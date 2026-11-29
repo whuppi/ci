@@ -4,6 +4,20 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.8.0
+
+- Stamped gates: `check_changelog_shape.sh`, `upgrade_pana.sh` and
+  `verify_web_gate_dart.sh` join `stamped-files.txt`, so the drift check
+  now holds each consumer's copy to this release's. The changelog shape
+  check carries every rule both earlier copies had: no trailing period, no
+  `###` or alert block, no link to a PR of the same repository (one in
+  another repository may be credited), Action then Breaking order, and a
+  lead of at most 80 words. Restamp a consumer in the PR that takes this
+  release.
+- `deploy/.deploy/secrets.sh`: `upload org` sets org secrets instead of
+  creating a repository environment named `org`, and `upload all` pushes
+  both scopes.
+
 ## 2.7.20
 
 - `upgrade-check`: the Flutter SDK PR's description says the project may
