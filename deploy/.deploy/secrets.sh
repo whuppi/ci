@@ -3,15 +3,17 @@
 # ci secrets manager
 #
 # Manages secrets for whuppi/ci ONLY.
-# Bitwarden Secrets Manager is the source of truth.
-# GitHub Environments are CI-accessible copies.
+# Bitwarden Secrets Manager is the source of truth; GitHub holds the copies CI
+# reads. Two scopes: `release`, the whuppi/ci release environment, and `org`,
+# org-wide secrets that reusable workflows read in a consumer's context.
+# secrets.json.example lists every secret each scope holds and what it grants.
 #
 # Usage:
 #   ./secrets.sh set   <env>/<KEY> <value>   Store in Bitwarden + push to GitHub
 #   ./secrets.sh get   <env>/<KEY>           Read from Bitwarden
-#   ./secrets.sh list  <env>                 List secret names  (env: release) for an environment
+#   ./secrets.sh list  <env>                 List secret names  (env: release or org)
 #   ./secrets.sh dump  <env>                 Show values (careful!)
-#   ./secrets.sh upload <env|all>            Push all from Bitwarden → GitHub
+#   ./secrets.sh upload <env|all>            Push all from Bitwarden → GitHub (all: both scopes)
 #   ./secrets.sh rm    <env>/<KEY>           Delete from Bitwarden + GitHub
 # ============================================================================
 set -e
@@ -243,6 +245,7 @@ cmd_upload() {
 
     if [ "$target" = "all" ]; then
         upload_env "release"
+        upload_env "org"
     else
         validate_env "$target"
         upload_env "$target"
@@ -257,7 +260,10 @@ upload_env() {
     echo ""
     echo "=== $BW_PREFIX/$env → GitHub ==="
 
-    gh api "repos/$REPO/environments/$env" -X PUT > /dev/null 2>&1
+    # `org` is the org's own secret store, never a repo environment of that name.
+    if [ "$env" != "org" ]; then
+        gh api "repos/$REPO/environments/$env" -X PUT > /dev/null 2>&1
+    fi
 
     $BWS secret list 2>/dev/null | python3 -c "
 import sys,json
@@ -268,9 +274,14 @@ for s in secrets:
         name = s['key'].replace(prefix, '')
         print(f'{name}\t{s[\"value\"]}')
 " | while IFS=$'\t' read -r key value; do
-        local ghn
+        local ghn scope
         ghn="$key"
-        if gh secret set "$ghn" --env "$env" --body "$value" --repo "$REPO" 2>/dev/null; then
+        if [ "$env" = "org" ]; then
+            scope=(--org "$ORG" --visibility all)
+        else
+            scope=(--env "$env" --repo "$REPO")
+        fi
+        if gh secret set "$ghn" "${scope[@]}" --body "$value" 2>/dev/null; then
             echo "  ✓ $ghn"
         else
             echo "  ✗ $ghn (failed)"
@@ -293,9 +304,9 @@ case "${1:-}" in
         echo "ci secrets manager"
         echo ""
         echo "Usage:"
-        echo "  ./secrets.sh set   <env>/<KEY> <value>   Store in Bitwarden + GitHub (env: release)"
+        echo "  ./secrets.sh set   <env>/<KEY> <value>   Store in Bitwarden + GitHub (env: release or org)"
         echo "  ./secrets.sh get   <env>/<KEY>           Read from Bitwarden"
-        echo "  ./secrets.sh list  <env>                 List secret names  (env: release)"
+        echo "  ./secrets.sh list  <env>                 List secret names  (env: release or org)"
         echo "  ./secrets.sh dump  <env>                 Show values (careful!)"
         echo "  ./secrets.sh upload <env|all>            Push Bitwarden → GitHub"
         echo "  ./secrets.sh rm    <env>/<KEY>           Delete from Bitwarden + GitHub"
@@ -303,7 +314,7 @@ case "${1:-}" in
         echo "Examples:"
         echo "  ./secrets.sh set release/RELEASE_TOKEN '{\"accessToken\":\"...\",\"refreshToken\":\"...\"}'"
         echo "  ./secrets.sh get release/RELEASE_TOKEN"
-        echo "  ./secrets.sh list prod"
+        echo "  ./secrets.sh list release"
         echo "  ./secrets.sh upload all"
         echo "  ./secrets.sh rm release/OLD_KEY"
         ;;
