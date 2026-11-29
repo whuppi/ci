@@ -4,6 +4,13 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.7.20
+
+- `upgrade-check`: the Flutter SDK PR's description says the project may
+  need migrating (Android build files, iOS and macOS setup, changed APIs),
+  links the release notes and migration guides, and asks for a full test
+  after the migration; the PR itself still changes only the `.fvmrc` pins.
+
 ## 2.7.19
 
 - `ios-simulator`: futureware-tech/simulator-action v6 (Node 24); `java`:
