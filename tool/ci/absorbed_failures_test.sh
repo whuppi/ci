@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Proves tool/ci/absorbed_failures.sh offline: a stub gh serves fixture JSON per
+# API path (applying --jq with real jq) and records the issue calls. Covers the
+# 30-day counts, the window, runs retried with no failed first attempt, and a
+# hostile job name that must reach the issue only as inert text. Run by
+# `make check`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+recent=$(jq -rn '(now - 2 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
+older=$(jq -rn '(now - 20 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
+
+mkdir -p "$dir/f"
+echo '{"workflows":[{"id":7,"name":"Full Test"}]}' > "$dir/f/workflows"
+cat > "$dir/f/runs" <<EOF
+{"workflow_runs":[
+ {"id":101,"run_attempt":2,"created_at":"$recent"},
+ {"id":102,"run_attempt":2,"created_at":"$older"},
+ {"id":103,"run_attempt":1,"created_at":"$recent"},
+ {"id":104,"run_attempt":2,"created_at":"$recent"}]}
+EOF
+cat > "$dir/f/jobs101" <<'EOF'
+{"jobs":[{"id":9001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","steps":[{"name":"make","conclusion":"failure"}]},
+ {"id":9002,"name":"x `$(touch /tmp/pwned)` @everyone <b>","conclusion":"failure","steps":[]},
+ {"id":9003,"name":"ok row","conclusion":"success","steps":[]}]}
+EOF
+echo '{"jobs":[{"id":9101,"name":"pkg: Web (macos-arm64)","conclusion":"failure","steps":[]}]}' > "$dir/f/jobs102"
+echo '{"jobs":[{"id":9301,"name":"cancelled row","conclusion":"cancelled","steps":[]}]}' > "$dir/f/jobs104"
+
+cat > "$dir/gh" <<'EOF'
+#!/usr/bin/env bash
+f="$FIX"; log="$LOG"
+if [ "$1" = api ]; then
+  path="$2"; expr=.
+  shift 2
+  while [ $# -gt 0 ]; do [ "$1" = --jq ] && expr="$2"; shift; done
+  case "$path" in
+    */actions/workflows) file=workflows ;;
+    */workflows/7/runs*) file=runs ;;
+    */runs/*/attempts/1/jobs*) id=${path#*/runs/}; file=jobs${id%%/*} ;;
+  esac
+  jq -r "$expr" "$f/$file"
+  exit 0
+fi
+printf '%s\n' "$*" >> "$log"
+case "$1 $2" in
+  "issue list") ;;
+  "issue create") echo "https://github.com/o/r/issues/5" ;;
+esac
+EOF
+chmod +x "$dir/gh"
+
+fails=0
+check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
+
+out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test")
+log=$(cat "$dir/log")
+check "counts the 30 days, highest first" '[[ "$log" == *"2 × \`Full Test / pkg: Web (macos-arm64)\`"* ]]'
+check "a run whose first attempt only cancelled is no failure" '[[ "$log" != *"cancelled row"* ]]'
+check "the window holds only the recent run" '[[ "$log" == *"runs/101/job/9001"* && "$log" != *"runs/102/job/9101"* ]]'
+check "names the failed step" '[[ "$log" == *"at step \`make\`"* ]]'
+check "a hostile name loses its code fence and markup" '[[ "$log" != *"\$(touch"* && "$log" != *"@everyone"* && "$log" != *"<b>"* ]]'
+check "nothing ran from a name" '[ ! -e /tmp/pwned ]'
+check "creates the issue when none is open" '[[ "$log" == *"issue create --repo o/r"* ]]'
+check "reports its counts" '[[ "$out" == *"3 in 30 days, 2 in the window"* ]]'
+
+: > "$dir/log"
+echo '{"workflow_runs":[]}' > "$dir/f/runs"
+GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" >/dev/null
+log=$(cat "$dir/log")
+check "no comment for an empty window" '[[ "$log" != *"issue comment"* ]]'
+check "bad input is refused" '! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Full Test" 2>/dev/null'
+
+[ "$fails" = 0 ] || { echo "absorbed_failures_test: $fails failed" >&2; exit 1; }
+echo "absorbed_failures_test: all passed"

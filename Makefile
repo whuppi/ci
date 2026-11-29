@@ -1,9 +1,13 @@
 # Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
 SHELL := /usr/bin/env bash
 
-.PHONY: check hooks lint-shell lint-actions pins-check release
+.PHONY: check test-tools hooks lint-shell lint-actions pins-check release
 
-check: lint-shell lint-actions
+check: lint-shell lint-actions test-tools
+
+# The fixture tests of tool/ci scripts that run offline.
+test-tools:
+	bash tool/ci/absorbed_failures_test.sh
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the
