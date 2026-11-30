@@ -53,25 +53,32 @@ EOF
 chmod +x "$dir/gh"
 
 fails=0
-check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
+# check NAME COMMAND...: runs the command; its status is the verdict.
+check() { local name="$1"; shift; if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fails=$((fails + 1)); fi; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+lacks() { ! has "$1" "$2"; }
+refused() { ! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Full Test" 2>/dev/null; }
 
 out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test")
 log=$(cat "$dir/log")
-check "counts the 30 days, highest first" '[[ "$log" == *"2 × \`Full Test / pkg: Web (macos-arm64)\`"* ]]'
-check "a run whose first attempt only cancelled is no failure" '[[ "$log" != *"cancelled row"* ]]'
-check "the window holds only the recent run" '[[ "$log" == *"runs/101/job/9001"* && "$log" != *"runs/102/job/9101"* ]]'
-check "names the failed step" '[[ "$log" == *"at step \`make\`"* ]]'
-check "a hostile name loses its code fence and markup" '[[ "$log" != *"\$(touch"* && "$log" != *"@everyone"* && "$log" != *"<b>"* ]]'
-check "nothing ran from a name" '[ ! -e /tmp/pwned ]'
-check "creates the issue when none is open" '[[ "$log" == *"issue create --repo o/r"* ]]'
-check "reports its counts" '[[ "$out" == *"3 in 30 days, 2 in the window"* ]]'
+check "counts the 30 days, highest first" has "$log" '2 × `Full Test / pkg: Web (macos-arm64)`'
+check "a run whose first attempt only cancelled is no failure" lacks "$log" "cancelled row"
+check "the window holds the recent run" has "$log" "runs/101/job/9001"
+check "the window leaves out the older run" lacks "$log" "runs/102/job/9101"
+check "names the failed step" has "$log" 'at step `make`'
+check "a hostile name loses its command" lacks "$log" '$(touch'
+check "a hostile name loses its mention" lacks "$log" "@everyone"
+check "a hostile name loses its markup" lacks "$log" "<b>"
+check "nothing ran from a name" test ! -e /tmp/pwned
+check "creates the issue when none is open" has "$log" "issue create --repo o/r"
+check "reports its counts" has "$out" "3 in 30 days, 2 in the window"
 
 : > "$dir/log"
 echo '{"workflow_runs":[]}' > "$dir/f/runs"
 GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" >/dev/null
 log=$(cat "$dir/log")
-check "no comment for an empty window" '[[ "$log" != *"issue comment"* ]]'
-check "bad input is refused" '! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Full Test" 2>/dev/null'
+check "no comment for an empty window" lacks "$log" "issue comment"
+check "bad input is refused" refused
 
 [ "$fails" = 0 ] || { echo "absorbed_failures_test: $fails failed" >&2; exit 1; }
 echo "absorbed_failures_test: all passed"
