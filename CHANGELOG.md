@@ -4,6 +4,16 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.9.0
+
+- `absorbed-failures.yml`: a reusable workflow that keeps one
+  `ci-absorbed-failure` issue per repository with every failure the
+  auto-retry absorbed. Run weekly from a schedule, it reads the Actions API
+  for runs that took a second attempt and lists each failed first-attempt
+  job, its failed step and a link, with a 30-day count per job. Add a
+  caller stub on `schedule` and `workflow_dispatch` to use it; `retry.yml`
+  is unchanged.
+
 ## 2.8.0
 
 - Stamped gates: `check_changelog_shape.sh`, `upgrade_pana.sh` and
