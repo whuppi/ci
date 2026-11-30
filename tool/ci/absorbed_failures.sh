@@ -40,7 +40,7 @@ clean() { # untrusted text -> safe code-span content
 rows=$(mktemp)
 trap 'rm -f "$rows"' EXIT
 for workflow in "$@"; do
-  id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$(clean "$workflow")\") | .id" | head -1)
+  id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$(clean "$workflow")\") | .id" | sed -n 1p)
   [ -n "$id" ] || { echo "absorbed_failures: no workflow named '$(clean "$workflow")'" >&2; continue; }
   $GH api "repos/$repo/actions/workflows/$id/runs?created=>=$since30&per_page=100" --paginate \
     --jq '.workflow_runs[] | select(.run_attempt > 1) | "\(.id)\t\(.created_at)"' |
