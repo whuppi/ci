@@ -1,0 +1,52 @@
+# Reusable ledger of the CI failures the auto-retry absorbed. retry.yml re-runs
+# the failed jobs of a first attempt once, and a green second attempt hides the
+# first; this reads the Actions API on a schedule and keeps one open issue
+# (label ci-absorbed-failure) with a comment per window that had any, and the
+# 30-day count per job in its body. The work is tool/ci/absorbed_failures.sh.
+#
+# The caller triggers it on a schedule (and dispatch), never on workflow_run or
+# pull_request, so no fork can start it; the job and step names it reads are
+# fork-influenced data, and the script treats them as text only.
+name: Absorbed failures
+
+on:
+  workflow_call:
+    inputs:
+      workflows:
+        description: "Comma-separated names of the workflows retry.yml re-runs"
+        type: string
+        default: "CI,Full Test"
+      days:
+        description: "The window of each comment, in days (the schedule's period)"
+        type: number
+        default: 7
+
+permissions: {}
+
+jobs:
+  ledger:
+    name: Record absorbed failures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read   # the runs and their first attempts' jobs
+      issues: write   # the one ledger issue and its comments
+    steps:
+      # whuppi/ci itself, for the script. Stamped to the release tag by
+      # self-release.yml, as every internal ref is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Record
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOWS: ${{ inputs.workflows }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          IFS=',' read -r -a names <<< "$WORKFLOWS"
+          bash .whuppi-ci/tool/ci/absorbed_failures.sh "$REPO" "$DAYS" "${names[@]}"
