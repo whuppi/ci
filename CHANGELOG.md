@@ -4,6 +4,11 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.9.1
+
+- `gradle-cache`: the stop step waits up to 60 s until no Gradle daemon and no Kotlin compile daemon is left, then kills the PIDs it found, so the save no longer fails with `file changed as we read it`
+- `gradle-cache`: a failed ghcr save no longer fails the job and ends in a `::warning::` that names the failure, as the gha save already did without one
+
 ## 2.9.0
 
 - `absorbed-failures.yml`: a reusable workflow that keeps one
