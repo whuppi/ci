@@ -199,7 +199,10 @@ the release-tool action, and this repo runs it directly. It's changelog-driven â
 a two-lane (`CHANGELOG.md` + `CHANGELOG.pre.md`) model for packages, single-lane
 (`CHANGELOG.md` on `main`) for this repo. It gates on "one new version at the
 top; every heading below is tagged", discovers the version, stamps a tag commit,
-and creates the release. Per-repo tree edits at stamp time are the
+and creates the release. A release starts when a push adds a version heading;
+a heading that carries the line `<!-- release: hold -->` starts none, and takes
+bullets over as many pull requests as the work needs, until a push removes the
+line. Per-repo tree edits at stamp time are the
 `release_stamp_tree` hook in each repo's `tool/ci/release_hooks.sh` (this repo:
 the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode
 tables live in each script's header â€” read those, not a copy here.

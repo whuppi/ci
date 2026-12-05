@@ -8,6 +8,8 @@
 # Nine modes
 # ───────────
 #   --gate               Check if this push should trigger a release.
+#                        A heading under '<!-- release: hold -->'
+#                        never does.
 #   --discover           Find the version, create the stamped tag and
 #                        the GitHub Release.
 #   --check-versions     Fail if the changelog adds >1 unreleased version.
@@ -191,6 +193,18 @@ extract_entry() {
 # List every "## version" heading in a changelog file, one per line.
 get_changelog_versions() {
   sed -n 's/^## \([^ ]*\).*/\1/p' "$1" 2>/dev/null || true
+}
+
+# List the headings of a changelog, read from stdin, that are NOT held.
+# A heading is held while a `<!-- release: hold -->` line sits anywhere in
+# its entry: the heading and its bullets may reach the branch, merge after
+# merge, and no release starts until a push removes that line.
+releasable_versions() {
+  awk '
+    /^## / { if (v != "" && !held) print v; v = $2; held = 0; next }
+    /<!--[[:space:]]*release:.*hold.*-->/ { if (v != "") held = 1 }
+    END { if (v != "" && !held) print v }
+  '
 }
 
 # Choose the changelog source file based on the version type.
@@ -573,6 +587,15 @@ build_pubdev_changelog() {
 # orphaned before-SHA, or a workflow_dispatch with an empty BEFORE — we
 # assume the file changed: a wasted run is cheap, a missed release is not.
 #
+# A release starts when a version becomes releasable in the push: its
+# heading is new, or its hold was removed. A hold is one reserved line in
+# the entry:
+#   ## 2.0.0-dev.0
+#   <!-- release: hold -->
+# A held heading can take bullets over many pull requests and starts
+# nothing, also on a run by hand. The line is stripped from the published
+# changelog by extract_entry, like every `release:` directive.
+#
 # Env     : BRANCH (optionally BEFORE, AFTER)
 # Outputs : should_run, version
 # ════════════════════════════════════════════════════════════════════
@@ -603,13 +626,20 @@ cmd_gate() {
       if [[ -n "$new_version" ]] && git rev-parse "v$new_version" &>/dev/null; then
         echo "Gate: top version $new_version already has tag v$new_version, skipping"
         new_version=""
+      elif [[ -n "$new_version" ]] \
+        && ! grep -Fx "$new_version" <<< "$(releasable_versions < "$target_file")" > /dev/null; then
+        echo "Gate: top version $new_version is held ('<!-- release: hold -->'), skipping"
+        new_version=""
       fi
     else
-      # Normal push — diff-based: trigger only if a new header was added.
-      local versions_before
-      versions_before=$(git show "${BEFORE}:$target_file" 2>/dev/null \
-        | sed -n 's/^## \([^ ]*\).*/\1/p' || true)
-      new_version=$(comm -23 <(sort <<< "$versions_after") <(sort <<< "$versions_before") | sed -n 1p)
+      # Normal push — diff-based: trigger only if a version became
+      # releasable in this push. That is a new header with no hold, or a
+      # header that was held before the push and is not held after it.
+      local releasable_before releasable_after
+      releasable_before=$(git show "${BEFORE}:$target_file" 2>/dev/null \
+        | releasable_versions || true)
+      releasable_after=$(releasable_versions < "$target_file")
+      new_version=$(comm -23 <(sort <<< "$releasable_after") <(sort <<< "$releasable_before") | sed -n 1p)
     fi
 
     if [[ -n "$new_version" ]]; then
