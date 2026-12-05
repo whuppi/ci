@@ -8,6 +8,7 @@ check: lint-shell lint-actions test-tools
 # The fixture tests of tool/ci scripts that run offline.
 test-tools:
 	bash tool/ci/absorbed_failures_test.sh
+	bash tool/ci/check_changelog_shape_test.sh
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the

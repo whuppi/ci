@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Proves the issue-credit rule of tool/check_changelog_shape.sh offline: each
+# case is a one-bullet changelog in a throwaway clone of whuppi/demo, and the
+# wall must pass or fail it as the case says. Run by `make check`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/tool"
+cp "$here/tool/check_changelog_shape.sh" "$dir/tool/"
+git -C "$dir" init -q
+git -C "$dir" remote add origin https://github.com/whuppi/demo.git
+
+failed=0
+# expect <pass|fail> <name> <bullet>
+expect() {
+  printf '# Changelog\n\n## 1.0.0\n\n- %s\n' "$3" > "$dir/CHANGELOG.md"
+  local got=pass
+  bash "$dir/tool/check_changelog_shape.sh" > "$dir/out" 2>&1 || got=fail
+  if [ "$got" = "$1" ]; then
+    echo "ok   $2"
+  else
+    echo "FAIL $2: wanted $1, got $got"
+    sed 's/^/     /' "$dir/out"
+    failed=1
+  fi
+}
+
+i=https://github.com/whuppi/demo/issues
+expect pass "an issue someone else opened, credited" \
+  "Fixed a crash ([#12]($i/12) reported by [@octo](https://github.com/octo))"
+expect pass "an issue the maintainer opened, linked" \
+  "Fixed a crash ([#12]($i/12))"
+expect pass "another repository's issue, named and linked" \
+  "Worked around a bug ([flutter/flutter#88234](https://github.com/flutter/flutter/issues/88234))"
+expect pass "a contributor's pull request in another repository" \
+  "Fixed the alignment ([PR whuppi/engine#1](https://github.com/whuppi/engine/pull/1), [@octo](https://github.com/octo))"
+expect pass "a hash inside a code span" \
+  "Fixed a MIME type written as \`text#232Fplain\`"
+expect fail "a bare issue number" \
+  "Fixed a crash (#12)"
+expect fail "a bare issue of another repository" \
+  "Worked around a bug (flutter/flutter#88234)"
+expect fail "an issue link to the wrong number" \
+  "Fixed a crash ([#12]($i/13))"
+expect fail "another repository's issue under a bare number" \
+  "Worked around a bug ([#88234](https://github.com/flutter/flutter/issues/88234))"
+expect fail "a reporter without a link" \
+  "Fixed a crash ([#12]($i/12) reported by octo)"
+expect fail "a reporter linked to another profile" \
+  "Fixed a crash ([#12]($i/12) reported by [@octo](https://github.com/someone))"
+
+exit "$failed"
