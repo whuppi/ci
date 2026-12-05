@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Proves the --gate mode of tool/ci/release.sh offline: each case is a push
+# to a throwaway repository, from one changelog to another, and the gate must
+# name the version that push releases, or none. Run by `make check`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+git -C "$dir" init -q
+git -C "$dir" config user.email test@example.invalid
+git -C "$dir" config user.name test
+
+failed=0
+hold='<!-- release: hold -->'
+
+# commit <changelog text>: writes CHANGELOG.pre.md, commits, prints the sha.
+commit() {
+  printf '# Changelog\n\n%b' "$1" > "$dir/CHANGELOG.pre.md"
+  git -C "$dir" add CHANGELOG.pre.md
+  git -C "$dir" commit -q --allow-empty -m change
+  git -C "$dir" rev-parse HEAD
+}
+
+# gate <before sha, or empty for a run by hand>: prints the version, or none.
+gate() {
+  local out="$dir/out"
+  : > "$out"
+  (cd "$dir" && BRANCH=dev BEFORE="$1" AFTER=HEAD GITHUB_OUTPUT="$out" \
+    GITHUB_REPOSITORY=whuppi/demo \
+    bash "$here/tool/ci/release.sh" --gate > "$dir/log" 2>&1)
+  local version
+  version=$(sed -n 's/^version=//p' "$out" | tail -1)
+  echo "${version:-none}"
+}
+
+# expect <name> <before text> <after text> <version or none>
+expect() {
+  local before got
+  before=$(commit "$2")
+  commit "$3" > /dev/null
+  got=$(gate "$before")
+  if [ "$got" = "$4" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: wanted $4, got $got"
+    sed 's/^/     /' "$dir/log"
+    failed=1
+  fi
+}
+
+old='## 1.0.0-dev.0\n\n- Added a thing\n'
+
+expect "a new heading releases" \
+  "$old" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" \
+  2.0.0-dev.0
+expect "bullets under an open heading release nothing" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" \
+  "## 2.0.0-dev.0\n\n- Added more\n- Fixed a crash\n\n$old" \
+  none
+expect "a new heading that is held releases nothing" \
+  "$old" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
+  none
+expect "bullets under a held heading release nothing" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n- Fixed a crash\n\n$old" \
+  none
+expect "removing the hold releases the heading" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" \
+  2.0.0-dev.0
+expect "a hold placed after the lead paragraph still holds" \
+  "$old" \
+  "## 2.0.0-dev.0\n\nA lead paragraph.\n\n$hold\n\n- Added more\n\n$old" \
+  none
+expect "a hold put on a heading that was open releases nothing" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
+  none
+expect "a hold with other spacing still holds" \
+  "$old" \
+  "## 2.0.0-dev.0\n<!--release:hold-->\n\n- Added more\n\n$old" \
+  none
+expect "a hold in an older entry does not hold the new heading" \
+  "## 1.0.0-dev.0\n$hold\n\n- Added a thing\n" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n## 1.0.0-dev.0\n$hold\n\n- Added a thing\n" \
+  2.0.0-dev.0
+
+# A run by hand has no before-sha: the top heading releases unless it is
+# tagged or held.
+by_hand() {
+  commit "$2" > /dev/null
+  local got
+  got=$(gate "")
+  if [ "$got" = "$3" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: wanted $3, got $got"
+    sed 's/^/     /' "$dir/log"
+    failed=1
+  fi
+}
+
+by_hand "by hand, an open heading releases" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" 2.0.0-dev.0
+by_hand "by hand, a held heading releases nothing" \
+  "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" none
+git -C "$dir" tag v2.0.0-dev.0
+by_hand "by hand, a tagged heading releases nothing" \
+  "## 2.0.0-dev.0\n\n- Added more\n\n$old" none
+
+exit "$failed"
