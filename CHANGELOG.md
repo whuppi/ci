@@ -6,7 +6,7 @@ live in the README. Newest first.
 
 ## 2.11.0
 
-- `release.sh --gate`: a changelog heading whose entry carries the line `<!-- release: hold -->` starts no release, on a push or on a run by hand, until a push removes the line, so a version can collect bullets over many pull requests; a heading without the line releases as before
+- `release.sh --gate`: a changelog heading whose entry carries the HTML-comment directive `release: hold` on a line of its own starts no release, on a push or on a run by hand, until a push removes the line, so a version can collect bullets over many pull requests; a heading without the line releases as before
 
 ## 2.10.0
 
