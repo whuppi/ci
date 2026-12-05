@@ -4,6 +4,11 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.10.0
+
+- `check_changelog_shape.sh`: a bullet names an issue only as its link, `([#N](issue url))`, another repository's issue as `[owner/repo#N](url)`, and a reporter only as `reported by [@user](profile url)`; a bare number fails. Restamp a consumer in the PR that takes this version
+- Chrome for Testing 158.0.8127.107, with chromedriver; the sha256s were re-verified against the downloads
+
 ## 2.9.1
 
 - `gradle-cache`: the stop step waits up to 60 s until no Gradle daemon and no Kotlin compile daemon is left, then kills the PIDs it found, so the save no longer fails with `file changed as we read it`
