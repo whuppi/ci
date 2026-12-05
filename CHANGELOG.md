@@ -542,7 +542,7 @@ Kotlin sources (file_picker, etc.) correctly:
   and Kotlin's incremental compiler calls `File.relativeTo` across the two
   drive roots — it throws `this and base files have different roots` and fails
   `assembleDebug` / `assembleRelease` for any plugin carrying Kotlin sources
-  (flutter/flutter#105395, #88234, #136160). Pinning the cache to the checkout
+  ([flutter/flutter#105395](https://github.com/flutter/flutter/issues/105395), [flutter/flutter#88234](https://github.com/flutter/flutter/issues/88234), [flutter/flutter#136160](https://github.com/flutter/flutter/issues/136160)). Pinning the cache to the checkout
   drive gives plugin sources and build output one shared root. The pub-cache
   cache-key path follows the same drive so caching still hits on Windows.
 
