@@ -4,6 +4,10 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.11.0
+
+- `release.sh --gate`: a changelog heading whose entry carries the line `<!-- release: hold -->` starts no release, on a push or on a run by hand, until a push removes the line, so a version can collect bullets over many pull requests; a heading without the line releases as before
+
 ## 2.10.0
 
 - `check_changelog_shape.sh`: a bullet names an issue only as its link, `([#N](issue url))`, another repository's issue as `[owner/repo#N](url)`, and a reporter only as `reported by [@user](profile url)`; a bare number fails. Restamp a consumer in the PR that takes this version
