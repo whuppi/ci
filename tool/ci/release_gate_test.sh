@@ -83,6 +83,10 @@ expect "a hold with other spacing still holds" \
   "$old" \
   "## 2.0.0-dev.0\n<!--release:hold-->\n\n- Added more\n\n$old" \
   none
+expect "a bullet that mentions the hold line holds nothing" \
+  "$old" \
+  "## 2.0.0-dev.0\n\n- Added the line \`$hold\` to hold a heading\n\n$old" \
+  2.0.0-dev.0
 expect "a hold in an older entry does not hold the new heading" \
   "## 1.0.0-dev.0\n$hold\n\n- Added a thing\n" \
   "## 2.0.0-dev.0\n\n- Added more\n\n## 1.0.0-dev.0\n$hold\n\n- Added a thing\n" \
