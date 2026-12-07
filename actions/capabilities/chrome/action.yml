@@ -1,7 +1,8 @@
 name: Chrome
 description: >
   Install pinned, hash-verified Chrome + ChromeDriver from Chrome for Testing.
-  Linux: apt remove old + install to /opt. macOS: install to /Applications.
+  Linux: apt remove old + install to /opt. macOS: install to /Applications,
+  with a launcher at the system Chrome's path.
   Windows: install to RUNNER_TEMP. Version + per-platform sha256 live in this
   repo's tool/versions.env (read via GITHUB_ACTION_PATH); upgrade.sh re-bumps
   on Chrome's ~4-week Stable cadence.
@@ -50,6 +51,17 @@ runs:
         unzip -qo /tmp/chromedriver.zip -d /tmp/driver-install && rm /tmp/chromedriver.zip
         sudo mv /tmp/driver-install/chromedriver-mac-arm64/chromedriver /usr/local/bin/chromedriver
         sudo chmod +x /usr/local/bin/chromedriver
+        # dart test looks for Chrome at one hardcoded path. Put a launcher
+        # there that runs the pinned build from its own bundle, in place of
+        # whatever Chrome the machine has (a hosted image ships its own
+        # version; a bare machine has none). A launcher, not a copy or a
+        # link: Chrome finds its frameworks from the path it was started as.
+        sudo rm -rf "/Applications/Google Chrome.app"
+        sudo mkdir -p "/Applications/Google Chrome.app/Contents/MacOS"
+        printf '%s\n' '#!/bin/sh' 'exec "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" "$@"' \
+          | sudo tee "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >/dev/null
+        sudo chmod +x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
         echo "CHROME_EXECUTABLE=/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" >> "$GITHUB_ENV"
 
     - name: Chrome (Windows)
