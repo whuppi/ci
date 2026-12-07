@@ -45,7 +45,7 @@ jobs:
             name="$(jq -r ".[$i].name" "$manifest")"
             color="$(jq -r ".[$i].color" "$manifest")"
             desc="$(jq -r ".[$i].description" "$manifest")"
-            if printf '%s\n' "$existing" | grep -qxF "$name"; then
+            if printf '%s\n' "$existing" | grep -xF "$name" >/dev/null; then
               gh api -X PATCH "repos/$REPO/labels/$name" \
                 -f color="$color" -f description="$desc" --silent
               echo "updated  $name"
@@ -61,7 +61,7 @@ jobs:
           wanted="$(jq -r '.[].name' "$manifest")"
           while IFS= read -r name; do
             [ -n "$name" ] || continue
-            if ! printf '%s\n' "$wanted" | grep -qxF "$name"; then
+            if ! printf '%s\n' "$wanted" | grep -xF "$name" >/dev/null; then
               gh api -X DELETE "repos/$REPO/labels/$name" --silent
               echo "deleted  $name"
             fi
