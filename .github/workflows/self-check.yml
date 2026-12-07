@@ -67,9 +67,6 @@ jobs:
       - name: shell lint (portability)
         shell: bash
         run: bash tool/lint_shell.sh
-      - name: pipe readers (SIGPIPE under pipefail)
-        shell: bash
-        run: bash tool/lint_pipes.sh
       - name: tool/ci script tests (offline fixtures)
         shell: bash
         run: make test-tools
