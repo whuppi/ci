@@ -205,12 +205,13 @@ class Slot(threading.Thread):
         self.runner_id: int | None = None
         self.failures = 0
 
-    def run(self) -> None:  # noqa: D102 - Thread.run
+    def run(self) -> None:
+        """One job after another until asked to stop; a failed round waits and tries again, five at most."""
         while not self.stop.is_set():
             try:
                 self.one_job()
                 self.failures = 0
-            except Exception as exc:  # noqa: BLE001 - a slot never dies of one bad round
+            except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
                 self.failures += 1
                 log(f"slot {self.index}: {exc}")
                 if self.failures >= 5:
