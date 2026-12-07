@@ -23,8 +23,8 @@ repo="${1:?usage: absorbed_failures.sh <owner/repo> <window-days> <workflow>...}
 days="${2:?}"
 shift 2
 [ "$#" -gt 0 ] || { echo "absorbed_failures: name at least one workflow" >&2; exit 2; }
-printf '%s' "$repo" | grep -Eq '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || { echo "absorbed_failures: bad repo '$repo'" >&2; exit 2; }
-printf '%s' "$days" | grep -Eq '^[0-9]+$' || { echo "absorbed_failures: bad window '$days'" >&2; exit 2; }
+printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "absorbed_failures: bad repo '$repo'" >&2; exit 2; }
+printf '%s' "$days" | grep -E '^[0-9]+$' >/dev/null || { echo "absorbed_failures: bad window '$days'" >&2; exit 2; }
 GH="${GH:-gh}"
 LABEL=ci-absorbed-failure
 TITLE="CI failures the auto-retry absorbed"
@@ -45,11 +45,11 @@ for workflow in "$@"; do
   $GH api "repos/$repo/actions/workflows/$id/runs?created=>=$since30&per_page=100" --paginate \
     --jq '.workflow_runs[] | select(.run_attempt > 1) | "\(.id)\t\(.created_at)"' |
     while IFS=$'\t' read -r run created; do
-      printf '%s' "$run" | grep -Eq '^[0-9]+$' || continue
+      printf '%s' "$run" | grep -E '^[0-9]+$' >/dev/null || continue
       $GH api "repos/$repo/actions/runs/$run/attempts/1/jobs?per_page=100" --paginate \
         --jq '.jobs[] | select(.conclusion == "failure") | "\(.id)\t\(.name)\t\(([.steps[]? | select(.conclusion == "failure") | .name] | first) // "")"' |
         while IFS=$'\t' read -r job name step; do
-          printf '%s' "$job" | grep -Eq '^[0-9]+$' || continue
+          printf '%s' "$job" | grep -E '^[0-9]+$' >/dev/null || continue
           printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$created" "$run" "$job" "$(clean "$workflow")" "$(clean "$name")" "$(clean "$step")" >> "$rows"
         done
     done

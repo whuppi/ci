@@ -175,7 +175,7 @@ git_ci_identity() {
 # A changelog version is owner-written, but it flows into seds, awk programs,
 # and file paths, so a stray / or & would corrupt them. Accept only semver.
 valid_semver() {  # X.Y.Z with optional -prerelease and +build
-  printf '%s' "$1" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+  printf '%s' "$1" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$' >/dev/null
 }
 
 # Extract one version's entry (body only, heading excluded) from a
@@ -332,7 +332,7 @@ JQ
       local ename ehash
       while IFS=$'\t' read -r ename ehash; do
         [ -z "$ename" ] && continue
-        printf '%s' "$ehash" | grep -qE '^[0-9a-f]{64}$' \
+        printf '%s' "$ehash" | grep -E '^[0-9a-f]{64}$' >/dev/null \
           || { echo "::error::release_extra_asset_hashes produced a non-sha256 for $ename" >&2; return 1; }
         extra_entries+="  '$ename': '$ehash',"$'\n'
         echo "  $ename ... ${ehash:0:12}... (hook)" >&2
