@@ -28,7 +28,8 @@ make check
 ```
 
 Runs the shell portability gate (`tool/lint_shell.sh` — shellcheck, bash-3.2
-scan, BSD-coreutils scan, workflow-shell check, versions.env single-writer) plus
+scan, BSD-coreutils scan, workflow-shell check, versions.env single-writer,
+no inline suppressions, pipes read to the end) plus
 the workflow/action YAML parse, actionlint, and zizmor. Must pass. Don't
 suppress findings — fix the underlying issue.
 
