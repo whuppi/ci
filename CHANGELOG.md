@@ -4,6 +4,12 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.12.0
+
+- `tool/lint_shell.sh` has a seventh check, which runs in every consumer: a pipe may not end in a reader that quits early (`head`, a quiet or max-count `grep`, a `sed` quit) in tracked `*.sh`, `*.yml`, `*.yaml`, `hooks/*` and `.githooks/*`. Under `pipefail` the writer of such a pipe can die of SIGPIPE, so the step fails at random. After this upgrade, re-stamp, then change your own lines the check names: `sed -n 1p` for a first line, a plain `grep` sent to `/dev/null` for a match test, or a here-string
+- The check no longer lets through a quiet `grep` fed by `printf` or `echo` of a variable: a variable that held a 34 KB text failed 3 of 30 runs. The 19 such lines in the workflows, the `oci-cache` action, `hooks/commit-msg`, `check_changelog_shape.sh`, `fetch_verified.sh` and the `tool/ci` scripts now read to the end
+- `tool/lint_pipes.sh` is removed; its check is the one above
+
 ## 2.11.0
 
 - `release.sh --gate`: a changelog heading whose entry carries the HTML-comment directive `release: hold` on a line of its own starts no release, on a push or on a run by hand, until a push removes the line, so a version can collect bullets over many pull requests; a heading without the line releases as before
