@@ -5,7 +5,8 @@ description: >
   to a GitHub-hosted runner otherwise. The Mac writes the time into an
   organization variable about once a minute while a VM waits for a job; a
   consumer passes that variable in as `seen`. The output is JSON, so the
-  consumer writes `runs-on: ${{ fromJSON(needs.<job>.outputs.<name>) }}`.
+  consumer passes the output through fromJSON in its runs-on (the README of
+  mac-runner shows the line).
   An empty, zero or old `seen` always picks the hosted runner, so a repo
   without the variable, or a Mac that is off, behaves exactly as before.
 
