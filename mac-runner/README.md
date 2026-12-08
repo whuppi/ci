@@ -37,6 +37,10 @@ The heartbeat is written only while all three hold:
   `--keep-free-percent` of the Mac's memory (default 15);
 - the load average plus the VM's CPUs does not pass the Mac's core count.
 
+A VM is counted at its whole memory because it takes it: a VM given 6,144 MB
+held 6,168 MB of the Mac's memory within a minute of its boot, after one
+forty-second job, and macOS gives none of it back until the VM is deleted.
+
 `runner.py status` prints `room: yes` or `room: no` with the reason. A job
 already sent here is served even when the room has gone since, and the log
 says so.
