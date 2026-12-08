@@ -30,6 +30,9 @@ jobs:
         with:
           variables: ${{ toJSON(vars) }}
           labels: macos-15
+          # This run exists to test the own machine, so it says so: a manual
+          # run would stay on hosted runners otherwise.
+          own: 'true'
 
   job:
     name: A job on the picked runner
