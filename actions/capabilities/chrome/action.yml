@@ -84,7 +84,8 @@ runs:
           rm -rf "${work:?}"
         fi
         "$launcher" --version
-        echo "CHROME_EXECUTABLE=$bin" >> "$GITHUB_ENV"
+        # A literal, never a variable: nothing computed reaches GITHUB_ENV.
+        echo "CHROME_EXECUTABLE=/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" >> "$GITHUB_ENV"
 
     - name: Chrome (Windows)
       if: runner.os == 'Windows'
