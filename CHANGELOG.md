@@ -4,6 +4,14 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.0.0
+
+- **Breaking:** `actions/pick-mac` is replaced by `actions/resolve-runners`, and the organization variable `MAC_RUNNER_SEEN` by one `OWN_RUNNER_<NAME>` per machine → pass `variables: ${{ toJSON(vars) }}` to the new action and read a job's runner as `fromJSON(needs.<job>.outputs.runners)[<hosted label>]`; `mac-runner/README.md` has the lines
+- `resolve-runners` answers for every hosted label of a workflow, and a machine stands in only for the labels it names exactly, so an arm64 Mac never takes a `macos-15-intel` row; only a pull request's run may use one, and a pull request labelled `hosted-runners` stays hosted
+- `mac-runner`: `--runners-per-vm` lets several runners share one virtual machine, the heartbeat is written only while a runner is free, and `--stands-in-for` names the hosted labels the machine replaces
+- `unattended-failures.yml`: a reusable workflow that keeps one issue labelled `ci-unattended-failure` open while the newest scheduled or pushed run of a workflow is red, lists each job with its failed step or that it never got a runner, and closes it when the run is green again
+- `capabilities/chrome` on macOS: jobs that share a machine install one at a time, and an install that finds the pinned build in place leaves it alone
+
 ## 2.13.0
 
 - `mac-runner/`: a controller that runs an organization's macOS jobs in throwaway Tart virtual machines on a Mac it owns, one just-in-time runner per job, with no shared folder and a network that reaches the internet only; its README has the setup, the commands and the removal

@@ -8,8 +8,9 @@ never sees this Mac's files: the VM gets no shared folder, and Softnet lets it
 reach the internet but not this Mac's local network.
 
 While at least one slot waits for a job, a heartbeat writes the time into an
-organization variable; workflows read it (the `pick-mac` action) and send
-their macOS jobs here only while it is fresh.
+organization variable; workflows read it (the `resolve-runners` action) and
+send the jobs of the hosted labels this machine stands in for here only while
+it is fresh.
 
 Commands: prepare, serve, off, status, clean. README.md beside this file says
 what each needs and how to run them.
@@ -29,7 +30,7 @@ from pathlib import Path
 
 LABEL = "whuppi-vm"
 LABELS = ["self-hosted", "macOS", "ARM64", LABEL]
-VARIABLE = "MAC_RUNNER_SEEN"
+IDLE_RECYCLE = 120
 HEARTBEAT_SECONDS = 60
 STATE = Path.home() / ".whuppi-mac-runner"
 STOP_FILE = STATE / "stop"
@@ -194,22 +195,25 @@ def cmd_prepare(args: argparse.Namespace) -> None:
 
 
 class Slot(threading.Thread):
+    """One VM at a time, with one or more runners in it. Each runner takes one job. The VM is deleted when every
+    runner has run its job, or when some have and the rest sat idle for IDLE_RECYCLE seconds; then a fresh one starts."""
+
     def __init__(self, index: int, args: argparse.Namespace, group: int, stop: threading.Event) -> None:
         super().__init__(daemon=True, name=f"slot-{index}")
         self.index = index
         self.args = args
         self.group = group
         self.stop = stop
-        self.waiting = False
         self.vm: str | None = None
-        self.runner_id: int | None = None
+        self.runner_ids: list[int] = []
+        self.ready = False
         self.failures = 0
 
     def run(self) -> None:
-        """One job after another until asked to stop; a failed round waits and tries again, five at most."""
+        """One VM after another until asked to stop; a failed round waits and tries again, five at most."""
         while not self.stop.is_set():
             try:
-                self.one_job()
+                self.one_vm()
                 self.failures = 0
             except (RuntimeError, OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
                 self.failures += 1
@@ -219,60 +223,99 @@ class Slot(threading.Thread):
                     return
                 self.stop.wait(min(300, 20 * self.failures))
 
-    def one_job(self) -> None:
+    def one_vm(self) -> None:
         name = f"{VM_PREFIX}{self.index}-{int(time.time())}"
         org = self.args.org
-        jit = gh(
-            "POST",
-            f"/orgs/{org}/actions/runners/generate-jitconfig",
-            {"name": name, "runner_group_id": self.group, "labels": LABELS, "work_folder": "_work"},
-        )
-        self.runner_id = jit["runner"]["id"]
-        self.vm = name
+        seats = self.args.runners_per_vm
         process = None
+        self.vm = name
         try:
+            configs = []
+            for seat in range(seats):
+                jit = gh(
+                    "POST",
+                    f"/orgs/{org}/actions/runners/generate-jitconfig",
+                    {"name": f"{name}-{seat}", "runner_group_id": self.group, "labels": LABELS, "work_folder": "_work"},
+                )
+                self.runner_ids.append(jit["runner"]["id"])
+                configs.append(jit["encoded_jit_config"])
             run("tart", "clone", self.args.image, name)
             run("tart", "set", name, "--cpu", str(self.args.cpu), "--memory", str(self.args.memory_mb))
             process = boot(name, isolated=True)
             wait_for_agent(name)
-            log(f"slot {self.index}: {name} waits for a job")
-            self.waiting = True
-            # One job, then the runner exits by itself. The config is single-use and is passed on the VM's own
-            # command line, inside the VM only.
-            result = vm_exec(
-                name,
-                f"cd {RUNNER_DIR} && ./run.sh --jitconfig '{jit['encoded_jit_config']}'",
-                check=False,
-            )
-            self.waiting = False
-            tail = (result.stdout or "").strip().splitlines()[-3:]
-            log(f"slot {self.index}: {name} done ({result.returncode}): {' | '.join(tail)[-300:]}")
+            # Each runner works in a folder of its own: a copy-on-write clone of the image's, made in the VM.
+            for seat in range(1, seats):
+                vm_exec(name, f"cp -Rc {RUNNER_DIR} {RUNNER_DIR}-{seat}", timeout=120)
+            done = [False] * seats
+
+            def seat_run(seat: int) -> None:
+                folder = RUNNER_DIR if seat == 0 else f"{RUNNER_DIR}-{seat}"
+                # One job, then the runner exits by itself. The config is single-use and only ever reaches the VM.
+                result = vm_exec(name, f"cd {folder} && ./run.sh --jitconfig '{configs[seat]}'", check=False)
+                done[seat] = True
+                tail = (result.stdout or "").strip().splitlines()[-2:]
+                log(f"slot {self.index}: {name}-{seat} done ({result.returncode}): {' | '.join(tail)[-200:]}")
+
+            threads = [threading.Thread(target=seat_run, args=(seat,), daemon=True) for seat in range(seats)]
+            for thread in threads:
+                thread.start()
+            self.ready = True
+            log(f"slot {self.index}: {name} waits for jobs, {seats} runner(s)")
+            idle_since: float | None = None
+            while not all(done) and process.poll() is None:
+                time.sleep(5)
+                if any(done) and self.busy_count() == 0:
+                    idle_since = idle_since or time.time()
+                    if time.time() - idle_since >= IDLE_RECYCLE:
+                        log(f"slot {self.index}: {name} used and idle, starting a fresh VM")
+                        break
+                else:
+                    idle_since = None
         finally:
-            self.waiting = False
+            self.ready = False
             destroy(name, process)
             # A runner that never took a job is still registered; one that ran is already gone (404).
-            gh("DELETE", f"/orgs/{org}/actions/runners/{self.runner_id}", check=False)
+            for runner_id in self.runner_ids:
+                gh("DELETE", f"/orgs/{org}/actions/runners/{runner_id}", check=False)
+            self.runner_ids = []
             self.vm = None
-            self.runner_id = None
 
-    def busy(self) -> bool:
-        if self.runner_id is None:
-            return False
-        return bool(gh("GET", f"/orgs/{self.args.org}/actions/runners/{self.runner_id}", check=False).get("busy"))
+    def _runners(self) -> list[dict]:
+        found = [gh("GET", f"/orgs/{self.args.org}/actions/runners/{i}", check=False) for i in list(self.runner_ids)]
+        return [r for r in found if r]
+
+    def busy_count(self) -> int:
+        return sum(1 for r in self._runners() if r.get("busy"))
+
+    def free_count(self) -> int:
+        """Runners of this slot that are online and have no job: what a new run could start on right now."""
+        if not self.ready:
+            return 0
+        return sum(1 for r in self._runners() if r.get("status") == "online" and not r.get("busy"))
 
 
 def heartbeat(args: argparse.Namespace, slots: list[Slot], stop: threading.Event) -> None:
-    """While a slot waits for a job, writes now() into the organization variable the workflows read."""
+    """While a runner is free, writes this machine's heartbeat into its organization variable; `resolve-runners`
+    reads it. Nothing is written while every runner is busy, so the heartbeat goes stale and new runs go elsewhere."""
     while not stop.is_set():
-        if any(s.waiting for s in slots):
-            set_variable(args.org, str(int(time.time())))
+        if any(slot.free_count() for slot in slots):
+            set_variable(args, int(time.time()))
         stop.wait(HEARTBEAT_SECONDS)
 
 
-def set_variable(org: str, value: str) -> None:
-    path = f"/orgs/{org}/actions/variables/{VARIABLE}"
-    if not gh("PATCH", path, {"value": value}, check=False) and not gh("GET", path, check=False):
-        gh("POST", f"/orgs/{org}/actions/variables", {"name": VARIABLE, "value": value, "visibility": "all"})
+def variable_name(args: argparse.Namespace) -> str:
+    return "OWN_RUNNER_" + "".join(c if c.isalnum() else "_" for c in args.name).upper()
+
+
+def set_variable(args: argparse.Namespace, seen: int) -> None:
+    """The heartbeat: when this machine last had a free runner (0: off), its runs-on labels, and the hosted
+    labels it stands in for."""
+    value = json.dumps({"seen": seen, "labels": LABELS, "for": args.stands_in_for})
+    path = f"/orgs/{args.org}/actions/variables/{variable_name(args)}"
+    if gh("GET", path, check=False):
+        gh("PATCH", path, {"value": value}, check=False)
+    else:
+        gh("POST", f"/orgs/{args.org}/actions/variables", {"name": variable_name(args), "value": value, "visibility": "all"})
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
@@ -296,23 +339,23 @@ def cmd_serve(args: argparse.Namespace) -> None:
         time.sleep(5)
     beat = threading.Thread(target=heartbeat, args=(args, slots, stop), daemon=True)
     beat.start()
-    log(f"serve: {args.slots} slot(s), {args.cpu} CPU and {args.memory_mb} MB each, image {args.image}")
+    log(f"serve: {args.slots} VM(s) with {args.runners_per_vm} runner(s) each, {args.cpu} CPU and {args.memory_mb} MB per VM, image {args.image}")
     try:
         while not STOP_FILE.exists() and any(s.is_alive() for s in slots):
             time.sleep(2)
         log("serve: stopping; no new VM starts, running jobs finish")
         stop.set()
-        set_variable(args.org, "0")
+        set_variable(args, 0)
         # GitHub may hand a job to a waiting runner in this very second; give it a moment, then let go of
         # every runner that is still idle. A busy one keeps its VM until its job ends.
         time.sleep(15)
         for slot in slots:
-            if slot.vm and not slot.busy():
+            if slot.vm and slot.busy_count() == 0:
                 run("tart", "stop", slot.vm, check=False, quiet=True)
         for slot in slots:
             slot.join()
     finally:
-        set_variable(args.org, "0")
+        set_variable(args, 0)
         awake.terminate()
         PID_FILE.unlink(missing_ok=True)
         STOP_FILE.unlink(missing_ok=True)
@@ -334,7 +377,7 @@ def _alive(pid: int) -> bool:
 
 def cmd_off(args: argparse.Namespace) -> None:
     if not PID_FILE.exists() or not _alive(int(PID_FILE.read_text() or 0)):
-        set_variable(args.org, "0")
+        set_variable(args, 0)
         print("not serving")
         return
     STOP_FILE.touch()
@@ -344,9 +387,13 @@ def cmd_off(args: argparse.Namespace) -> None:
 def cmd_status(args: argparse.Namespace) -> None:
     serving = PID_FILE.exists() and _alive(int(PID_FILE.read_text() or 0))
     print(f"serving: {'yes, pid ' + PID_FILE.read_text() if serving else 'no'}")
-    seen = gh("GET", f"/orgs/{args.org}/actions/variables/{VARIABLE}", check=False).get("value", "")
-    age = int(time.time()) - int(seen) if seen.isdigit() and int(seen) > 0 else None
-    print(f"heartbeat: {'never or off' if age is None else str(age) + ' s ago'}")
+    raw = gh("GET", f"/orgs/{args.org}/actions/variables/{variable_name(args)}", check=False).get("value", "")
+    try:
+        beat = json.loads(raw) if raw else {}
+    except json.JSONDecodeError:
+        beat = {}
+    seen = beat.get("seen", 0) if isinstance(beat, dict) else 0
+    print(f"heartbeat ({variable_name(args)}): {'never or off' if not seen else str(int(time.time()) - seen) + ' s ago'}")
     for runner in gh("GET", f"/orgs/{args.org}/actions/runners", check=False).get("runners", []):
         print(f"runner {runner['name']}: {runner['status']}, {'busy' if runner['busy'] else 'idle'}")
     for vm in local_vms():
@@ -374,6 +421,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--org", default=os.environ.get("MAC_RUNNER_ORG", "whuppi"))
     parser.add_argument("--image", default="whuppi-runner", help="the local Tart VM that job VMs are cloned from")
+    parser.add_argument("--name", default="mac", help="this machine's name; its heartbeat variable is OWN_RUNNER_<NAME>")
+    parser.add_argument(
+        "--stands-in-for",
+        nargs="+",
+        default=["macos-15"],
+        metavar="LABEL",
+        help="the hosted labels this machine's runners replace, named exactly; an arm64 Mac never names an Intel label",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare", help="build the runner image from a base image")
     p.add_argument("--base", default="whuppi-base")
@@ -381,6 +436,7 @@ def main() -> None:
     p.set_defaults(func=cmd_prepare)
     p = sub.add_parser("serve", help="take jobs until `off`")
     p.add_argument("--slots", type=int, default=2, choices=[1, 2], help="VMs at once; macOS allows two")
+    p.add_argument("--runners-per-vm", type=int, default=1, help="runners sharing one VM; their jobs share its disk and CPU")
     p.add_argument("--cpu", type=int, default=5)
     p.add_argument("--memory-mb", type=int, default=12288)
     p.set_defaults(func=cmd_serve)
