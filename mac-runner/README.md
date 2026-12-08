@@ -7,14 +7,16 @@ the same jobs go to a GitHub-hosted runner as before.
 
 ## How a job runs
 
-1. `runner.py serve` keeps no VM while no job waits. Every 20 seconds it asks
-   GitHub for queued jobs that carry its label, in the repositories that have
-   an open pull request and in the watched ones. For a job it finds, a slot
-   (one or two) clones the runner image with [Tart](https://tart.run), boots
-   the copy without a window, which takes about a minute, and asks GitHub for
-   a just-in-time runner: a registration that takes one job and is then
-   forgotten. A copy that gets no job and sees none queued is deleted after
-   two minutes.
+1. `runner.py serve` keeps no VM while no job waits. It asks GitHub for
+   queued jobs that carry its label, in the repositories that have an open
+   pull request and in the watched ones: every 20 seconds where a run is
+   active, once a minute elsewhere. For a job it finds, a slot (one or two)
+   clones the runner image with [Tart](https://tart.run), boots the copy
+   without a window, which takes about a minute, and asks GitHub for a
+   just-in-time runner: a registration that takes one job and is then
+   forgotten. A copy whose runners are all seen idle for two minutes, with no
+   job queued for them, is deleted; while GitHub does not answer, no copy is
+   deleted.
 2. Once a minute, while a slot is free and the host has room for a VM, the
    controller writes the time into the organization variable
    `OWN_RUNNER_<NAME>`: when, the runners' labels, and the hosted labels it

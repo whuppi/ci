@@ -96,6 +96,25 @@ class ReposWithOpenPrs(unittest.TestCase):
         self.assertEqual(runner.repos_with_open_prs(issues), ["b", "a"])
 
 
+class MayDelete(unittest.TestCase):
+    def test_a_vm_whose_runners_all_wait_with_nothing_queued_may_go(self) -> None:
+        self.assertTrue(runner.may_delete([False, False], 2, 0))
+
+    def test_a_vm_with_a_job_queued_for_it_stays(self) -> None:
+        self.assertFalse(runner.may_delete([False], 1, 1))
+
+    def test_no_answer_from_github_is_not_idle(self) -> None:
+        # A failed call shows no runner at all; a job may be running.
+        self.assertFalse(runner.may_delete([False], 0, 0))
+        self.assertFalse(runner.may_delete([True, False], 0, 0))
+
+    def test_a_used_vm_whose_other_runners_wait_may_go_even_with_jobs_queued(self) -> None:
+        self.assertTrue(runner.may_delete([True, False], 1, 3))
+
+    def test_a_vm_with_a_busy_runner_stays(self) -> None:
+        self.assertFalse(runner.may_delete([True, False, False], 1, 0))
+
+
 class DemandCount(unittest.TestCase):
     def setUp(self) -> None:
         self.calls: list[str] = []
@@ -148,6 +167,22 @@ class DemandCount(unittest.TestCase):
         before = len(self.calls)
         demand.count()
         self.assertGreater(len(self.calls), before)
+
+    def test_a_failed_runs_call_keeps_the_last_count(self) -> None:
+        self.fixtures()
+        demand = runner.Demand(self.args)
+        self.assertEqual(demand.count(), 2)
+        self.answers["/repos/o/r/actions/runs?"] = {}
+        demand.repos["r"] = 0.0
+        self.assertEqual(demand.count(), 2)
+
+    def test_a_failed_jobs_call_keeps_the_last_count(self) -> None:
+        self.fixtures()
+        demand = runner.Demand(self.args)
+        self.assertEqual(demand.count(), 2)
+        self.answers["/repos/o/r/actions/runs/7/jobs"] = {}
+        demand.repos["r"] = 0.0
+        self.assertEqual(demand.count(), 2)
 
     def test_a_failed_issues_call_keeps_the_earlier_repositories(self) -> None:
         self.fixtures()

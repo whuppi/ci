@@ -38,7 +38,7 @@ HEARTBEAT_SECONDS = 60
 # A queued job waits at most this long before its VM starts to boot.
 POLL_SECONDS = 20
 # A repository with no active run is asked less often; GitHub's rate limit is shared by every call here.
-COLD_SECONDS = 120
+COLD_SECONDS = 60
 DISCOVER_SECONDS = 120
 ACTIVE_RUN = {"queued", "in_progress", "requested", "waiting", "pending"}
 STATE = Path.home() / ".whuppi-mac-runner"
@@ -184,6 +184,13 @@ def vms_to_start(wanted: int, free_runners: int, idle_slots: int, seats: int) ->
     return max(0, min(idle_slots, math.ceil((wanted - free_runners) / seats)))
 
 
+def may_delete(done: list[bool], free_runners: int, wanted: int) -> bool:
+    """Whether a VM may go. Only on evidence: every runner that has not run a job is seen online and idle (a failed
+    call to GitHub shows none, and proves nothing), and either a job has run here or none is queued."""
+    waiting = done.count(False)
+    return waiting > 0 and free_runners == waiting and (any(done) or wanted == 0)
+
+
 def active_run_ids(runs: list[dict]) -> list[int]:
     return [r["id"] for r in runs if r.get("status") in ACTIVE_RUN]
 
@@ -247,12 +254,21 @@ class Demand:
             if time.time() < self.repos[repo]:
                 continue
             runs = gh("GET", f"/repos/{org}/{repo}/actions/runs?per_page=30", check=False)
-            ids = active_run_ids(runs.get("workflow_runs", []) if isinstance(runs, dict) else [])
+            if not isinstance(runs, dict) or "workflow_runs" not in runs:
+                # No answer is not "no job": the last count stands and the repository is asked again soon.
+                self.repos[repo] = time.time() + POLL_SECONDS
+                continue
+            ids = active_run_ids(runs["workflow_runs"])
             total = 0
+            answered = True
             for run_id in ids:
                 jobs = gh("GET", f"/repos/{org}/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", check=False)
-                total += wanted_jobs(jobs.get("jobs", []) if isinstance(jobs, dict) else [])
-            self.counts[repo] = total
+                if not isinstance(jobs, dict) or "jobs" not in jobs:
+                    answered = False
+                    break
+                total += wanted_jobs(jobs["jobs"])
+            if answered:
+                self.counts[repo] = total
             if ids:
                 self.hot.add(repo)
                 self.repos[repo] = time.time() + POLL_SECONDS
@@ -402,20 +418,12 @@ class Slot(threading.Thread):
             self.state = "up"
             log(f"slot {self.index}: {name} waits for jobs, {seats} runner(s)")
             idle_since: float | None = None
-            unwanted_since: float | None = None
             while not all(done) and process.poll() is None:
                 time.sleep(5)
-                if not any(done) and self.idle_wanted() == 0 and self.busy_count() == 0:
-                    unwanted_since = unwanted_since or time.time()
-                    if time.time() - unwanted_since >= IDLE_RECYCLE:
-                        log(f"slot {self.index}: {name} never got a job, deleting it")
-                        break
-                    continue
-                unwanted_since = None
-                if any(done) and self.busy_count() == 0:
+                if may_delete(done, self.free_count(), self.idle_wanted()):
                     idle_since = idle_since or time.time()
                     if time.time() - idle_since >= IDLE_RECYCLE:
-                        log(f"slot {self.index}: {name} used and idle, starting a fresh VM")
+                        log(f"slot {self.index}: {name} " + ("used and idle" if any(done) else "never got a job") + ", deleting it")
                         break
                 else:
                     idle_since = None

@@ -6,7 +6,8 @@ live in the README. Newest first.
 
 ## 3.2.0
 
-- `mac-runner` keeps no VM while idle: `serve` asks GitHub every 20 seconds for queued jobs that carry the machine's label and boots a VM when one is waiting, so an idle Mac holds no VM memory
+- `mac-runner` keeps no VM while idle: `serve` asks GitHub for queued jobs that carry the machine's label (every 20 seconds where a run is active, once a minute elsewhere) and boots a VM when one is waiting, so an idle Mac holds no VM memory
+- A VM is deleted only when its waiting runners are seen online and idle; before, two minutes without an answer from GitHub could delete a VM whose job was still running
 - The heartbeat is written only while a slot is free and the host has room for a VM: normal memory pressure, `--keep-free-percent` (default 15) of memory still free after the VM, and CPU load under the core count; `status` prints the answer and its reason
 - `serve --watch` names the repositories asked for queued jobs even without an open pull request (default `ci`)
 - The Mac is kept awake only while a VM exists
