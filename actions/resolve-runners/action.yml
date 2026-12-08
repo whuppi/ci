@@ -10,7 +10,8 @@ description: >
   `macos-15-intel`). A label a fresh heartbeat names resolves to that
   machine's labels; every other label resolves to itself, so a repository
   without the variables, or a machine that is off, behaves as if this step
-  were not there. The output is one JSON object keyed by hosted label; a job
+  were not there. Only a pull request's run may use an own machine, and one
+  that carries the `hosted-runners` label does not. The output is one JSON object keyed by hosted label; a job
   looks its own label up in it (mac-runner/README.md shows the line).
 
 inputs:
@@ -24,11 +25,18 @@ inputs:
     default: 'ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026'
   own:
     description: >
-      'false' resolves every label to itself, whatever the heartbeats say: for
-      the runs that must stay on hosted runners (a push to the main branch, a
-      schedule, a release), so what only a hosted image shows is still seen
+      Whether an own machine may be used at all. Empty (the default) decides
+      from the run itself: yes for a pull request that does not carry the
+      label named by `hosted-label`, no for every other run (a push, a
+      schedule, a manual run), so those still show what only a hosted image
+      shows and still write the caches a hosted runner reads. 'true' or
+      'false' overrides that.
     required: false
-    default: 'true'
+    default: ''
+  hosted-label:
+    description: "A pull request with this label runs on hosted runners only"
+    required: false
+    default: 'hosted-runners'
   max-age:
     description: "Seconds after which a heartbeat counts as stale"
     required: false
@@ -52,4 +60,7 @@ runs:
         LABELS: ${{ inputs.labels }}
         MAX_AGE: ${{ inputs.max-age }}
         OWN: ${{ inputs.own }}
+        HOSTED_LABEL: ${{ inputs.hosted-label }}
+        EVENT: ${{ github.event_name }}
+        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
       run: bash "$GITHUB_ACTION_PATH/resolve.sh"

@@ -7,7 +7,7 @@ live in the README. Newest first.
 ## 3.0.0
 
 - **Breaking:** `actions/pick-mac` is replaced by `actions/resolve-runners`, and the organization variable `MAC_RUNNER_SEEN` by one `OWN_RUNNER_<NAME>` per machine → pass `variables: ${{ toJSON(vars) }}` to the new action and read a job's runner as `fromJSON(needs.<job>.outputs.runners)[<hosted label>]`; `mac-runner/README.md` has the lines
-- `resolve-runners` answers for every hosted label of a workflow, and a machine stands in only for the labels it names exactly, so an arm64 Mac never takes a `macos-15-intel` row; `own: false` keeps a run on hosted runners
+- `resolve-runners` answers for every hosted label of a workflow, and a machine stands in only for the labels it names exactly, so an arm64 Mac never takes a `macos-15-intel` row; only a pull request's run may use one, and a pull request labelled `hosted-runners` stays hosted
 - `mac-runner`: `--runners-per-vm` lets several runners share one virtual machine, the heartbeat is written only while a runner is free, and `--stands-in-for` names the hosted labels the machine replaces
 - `capabilities/chrome` on macOS: jobs that share a machine install one at a time, and an install that finds the pinned build in place leaves it alone
 

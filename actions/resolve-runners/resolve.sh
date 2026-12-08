@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to GITHUB_OUTPUT. Inputs come by environment: VARIABLES (JSON object),
-# LABELS (space-separated hosted labels), MAX_AGE (seconds), OWN (true or
-# false), and NOW for tests.
+# LABELS (space-separated hosted labels), MAX_AGE (seconds), OWN (true, false
+# or empty), EVENT, PR_LABELS and HOSTED_LABEL (used when OWN is empty), and
+# NOW for tests.
 set -euo pipefail
 
 now="${NOW:-$(date +%s)}"
@@ -24,8 +25,18 @@ beats=$(jq -c --argjson now "$now" --argjson max "$MAX_AGE" '
     | select(all(.for[]; type == "string"))
   ] | sort_by(-.seen)' <<<"$variables")
 
-# OWN=false: no machine of ours is considered at all.
-if [ "${OWN:-true}" != "true" ]; then beats='[]'; fi
+# Whether an own machine may be used: OWN says so, or, when it is empty, the
+# run does: a pull request without the HOSTED_LABEL. PR_LABELS is the JSON
+# list of the pull request's label names (null outside a pull request).
+own_allowed="${OWN:-}"
+if [ -z "$own_allowed" ]; then
+  own_allowed=false
+  if [ "${EVENT:-}" = pull_request ] \
+     && ! jq -e --arg l "${HOSTED_LABEL:-hosted-runners}" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
+    own_allowed=true
+  fi
+fi
+if [ "$own_allowed" != true ]; then beats='[]'; fi
 
 runners='{}'
 own=""

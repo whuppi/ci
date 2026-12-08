@@ -114,6 +114,13 @@ input; the lookup answers with the label itself or with an own machine's
 labels. A label the workflow uses that is not in the action's default list is
 added through its `labels` input, or the lookup finds nothing for it.
 
+Only a pull request's run uses an own machine. A push, a schedule and a
+manual run always resolve to hosted runners: they are the runs that write the
+caches hosted runners read and that show what only a hosted image shows. A
+pull request that carries the label `hosted-runners` stays on hosted runners
+too, for debugging them or for comparing the two. The action's `own` input
+overrides both.
+
 A machine stands in only for the hosted labels it was started with
 (`--stands-in-for`, default `macos-15`). An Apple Silicon Mac cannot run an
 Intel macOS guest, so it never names `macos-15-intel`; those rows stay hosted.

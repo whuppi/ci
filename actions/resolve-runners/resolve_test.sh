@@ -5,7 +5,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fail=0
 check() { # name, expected runners JSON, variables JSON
   local got
-  got=$(NOW=1000 MAX_AGE=180 LABELS="ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026" VARIABLES="$3" \
+  got=$(OWN=true NOW=1000 MAX_AGE=180 LABELS="ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026" VARIABLES="$3" \
         GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected $2"; echo "  got      $got"; fail=1; fi
 }
@@ -34,5 +34,18 @@ check "two machines for one label: the newest heartbeat wins" \
 got=$(OWN=false NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')" \
       GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
 if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok   own false: a fresh heartbeat is not used"; else echo "FAIL own false: got $got"; fail=1; fi
+fresh=$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')
+decide() { # name, expected, EVENT, PR_LABELS
+  local got
+  got=$(OWN= EVENT="$3" PR_LABELS="$4" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+        GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
+  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got $got"; fail=1; fi
+}
+decide "a pull request may use the own machine" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '["ready-to-test"]'
+decide "a pull request with no labels may too" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '[]'
+decide "a pull request with the hosted label stays hosted" '{"macos-15":"macos-15"}' pull_request '["ready-to-test","hosted-runners"]'
+decide "a push stays hosted" '{"macos-15":"macos-15"}' push null
+decide "a schedule stays hosted" '{"macos-15":"macos-15"}' schedule null
+decide "a manual run stays hosted" '{"macos-15":"macos-15"}' workflow_dispatch null
 if VARIABLES='[1]' LABELS=x MAX_AGE=1 GITHUB_OUTPUT=/dev/null bash "$here/resolve.sh" 2>/dev/null; then echo "FAIL variables that are no object are refused"; fail=1; else echo "ok   variables that are no object are refused"; fi
 exit "$fail"
