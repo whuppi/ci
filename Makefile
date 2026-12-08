@@ -9,6 +9,7 @@ check: lint-shell lint-actions test-tools
 test-tools:
 	bash tool/ci/absorbed_failures_test.sh
 	bash tool/ci/apt_install_test.sh
+	python3 mac-runner/runner_test.py
 	bash tool/ci/check_changelog_shape_test.sh
 	bash tool/ci/release_gate_test.sh
 	bash actions/resolve-runners/resolve_test.sh

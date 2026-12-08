@@ -7,19 +7,49 @@ the same jobs go to a GitHub-hosted runner as before.
 
 ## How a job runs
 
-1. `runner.py serve` keeps one or two slots. Each slot clones the runner
-   image with [Tart](https://tart.run), boots the copy without a window, and
-   asks GitHub for a just-in-time runner: a registration that takes one job
-   and is then forgotten.
-2. While a copy waits for a job, the controller writes the time into the
-   organization variable `OWN_RUNNER_<NAME>` once a minute while a runner
-   is free: when, the runners' labels, and the hosted labels it stands in for.
+1. `runner.py serve` keeps no VM while no job waits. It asks GitHub for
+   queued jobs that carry its label, in the repositories that have an open
+   pull request and in the watched ones: every 20 seconds where a run is
+   active, once a minute elsewhere. For a job it finds, a slot (one or two)
+   clones the runner image with [Tart](https://tart.run), boots the copy
+   without a window, which takes about a minute, and asks GitHub for a
+   just-in-time runner: a registration that takes one job and is then
+   forgotten. A copy whose runners are all seen idle for two minutes, with no
+   job queued for them, is deleted; while GitHub does not answer, no copy is
+   deleted.
+2. Once a minute, while a slot is free and the host has room for a VM, the
+   controller writes the time into the organization variable
+   `OWN_RUNNER_<NAME>`: when, the runners' labels, and the hosted labels it
+   stands in for.
 3. A workflow's first job uses the `resolve-runners` action. For each hosted
    label a heartbeat younger than three minutes names, jobs go to this
    machine's runners; every other label, and every label when the heartbeat
    is old, zero or absent, stays on its hosted runner.
 4. The job runs inside the copy. When it ends, the copy is deleted. Nothing of
    one job reaches the next.
+
+## When the Mac has room
+
+The heartbeat is written only while all three hold:
+
+- the kernel reports normal memory pressure;
+- the free share of memory, minus what one VM takes, is still at least
+  `--keep-free-percent` of the Mac's memory (default 15);
+- the load average plus the VM's CPUs does not pass the Mac's core count.
+
+A VM is counted at its whole memory because it takes it: a VM given 6,144 MB
+held 6,168 MB of the Mac's memory within a minute of its boot, after one
+forty-second job, and macOS gives none of it back until the VM is deleted.
+
+`runner.py status` prints `room: yes` or `room: no` with the reason. A job
+already sent here is served even when the room has gone since, and the log
+says so.
+
+## Moving a run to a hosted runner
+
+A rerun of a run keeps the runners it resolved. To move a pull request's run
+to hosted runners, add the label `hosted-runners`, then remove and add
+`ready-to-test` again: that starts a new run, which resolves again.
 
 ## What a job can reach
 
@@ -79,8 +109,10 @@ job needs.
 
 | Command | Does |
 |---|---|
-| `runner.py serve [--slots 1\|2] [--cpu N] [--memory-mb N]` | takes jobs until `off`; keeps the Mac awake meanwhile. Two slots is the limit macOS sets for macOS VMs. Defaults: 2 slots, 5 CPUs and 12 GB each |
+| `runner.py serve [--slots 1\|2] [--cpu N] [--memory-mb N]` | takes jobs until `off`; keeps the Mac awake only while a VM exists. Two slots is the limit macOS sets for macOS VMs. Defaults: 2 slots, 5 CPUs and 12 GB each |
 | `… serve --runners-per-vm N` | N runners share each VM, so up to 2 × N jobs at once. Their jobs share the VM's disk, `/tmp`, ports and CPU: use it for light jobs of one repository, and give the VM more CPUs and memory. The VM is deleted when every runner has run a job, or two minutes after the last job when the others stayed idle |
+| `… serve --keep-free-percent N` | the share of the Mac's memory that must stay free after a VM takes its own; no heartbeat is written below it. Default 15 |
+| `… serve --watch REPO…` | repositories asked for queued jobs even without an open pull request. Default `ci`, where the self-test runs |
 | `runner.py --name <name> --stands-in-for <label>… serve` | the machine's name (its variable is `OWN_RUNNER_<NAME>`) and the hosted labels its runners replace |
 | `runner.py off` | no new job is taken, waiting VMs go, a running job finishes |
 | `runner.py status` | whether it serves, the heartbeat's age, the registered runners, the local VMs, the image |
