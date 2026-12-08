@@ -4,6 +4,13 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 2.13.0
+
+- `mac-runner/`: a controller that runs an organization's macOS jobs in throwaway Tart virtual machines on a Mac it owns, one just-in-time runner per job, with no shared folder and a network that reaches the internet only; its README has the setup, the commands and the removal
+- `actions/pick-mac`: sends a run's macOS jobs to that Mac while its heartbeat is fresh and to a GitHub-hosted runner otherwise; a consumer that does not use it changes nothing
+- `capabilities/chrome`: on macOS the pinned Chrome now answers at the path `dart test` looks at, through a launcher, as it already did on Linux and Windows; a hosted runner's web rows ran against the image's own Chrome before
+- `mac-runner-selftest.yml`: proves the pick, a job in a virtual machine and its network limits, by hand
+
 ## 2.12.0
 
 - `tool/lint_shell.sh` has a seventh check, which runs in every consumer: a pipe may not end in a reader that quits early (`head`, a quiet or max-count `grep`, a `sed` quit) in tracked `*.sh`, `*.yml`, `*.yaml`, `hooks/*` and `.githooks/*`. Under `pipefail` the writer of such a pipe can die of SIGPIPE, so the step fails at random. After this upgrade, re-stamp, then change your own lines the check names: `sed -n 1p` for a first line, a plain `grep` sent to `/dev/null` for a match test, or a here-string

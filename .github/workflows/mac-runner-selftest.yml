@@ -5,8 +5,6 @@ name: Mac runner self-test
 # hand after the image, Tart or the controller changes.
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/mac-runner]
 
 permissions:
   contents: read
