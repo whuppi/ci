@@ -8,4 +8,6 @@ runs:
   steps:
     - if: runner.os == 'Linux'
       shell: bash
-      run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+      run: |
+        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
+        bash "$CI_ROOT/tool/ci/apt_install.sh" xvfb

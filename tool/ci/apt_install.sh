@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Installs Ubuntu packages on a CI runner without waiting on a slow mirror.
+#
+# A hosted runner's first apt mirror sometimes answers at a crawl. apt has no
+# minimum speed, so it stays on that mirror for the whole download and the job
+# runs into its limit (actions/runner-images#14823). This script gives the
+# index and the download a time limit each. When one runs out, it removes the
+# mirror apt tries first from the runner's mirror list and tries again; files
+# already downloaded are kept. The install itself runs with no download, so
+# dpkg never waits on a mirror.
+#
+# Run by the capabilities that install an Ubuntu package (linux-packages,
+# headless-display, debug-ssh); tool/ci/apt_install_test.sh proves it offline.
+#
+# Usage: tool/ci/apt_install.sh <package>...
+# The limits can be changed for a test: APT_UPDATE_LIMIT, APT_DOWNLOAD_LIMIT
+# (seconds), APT_MIRRORS (the mirror list's path).
+set -euo pipefail
+
+[ $# -gt 0 ] || { echo "usage: $0 <package>..." >&2; exit 2; }
+
+update_limit="${APT_UPDATE_LIMIT:-90}"
+download_limit="${APT_DOWNLOAD_LIMIT:-120}"
+mirrors="${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
+lock=(-o DPkg::Lock::Timeout=60)
+
+# Removes the line with the lowest "priority:N" (the first line when no line
+# has one). Returns 1 when the list is missing or has one mirror left.
+drop_first_mirror() {
+  [ -f "$mirrors" ] || return 1
+  [ "$(grep -c . "$mirrors")" -gt 1 ] || return 1
+  local line
+  line="$(awk '
+    NF { p = 0; found = 0
+         for (i = 2; i <= NF; i++) if ($i ~ /^priority:[0-9]+$/) { split($i, a, ":"); p = a[2]; found = 1 }
+         if (!found) p = NR * 1000000
+         if (best == "" || p < bestp) { best = NR; bestp = p } }
+    END { print best }' "$mirrors")"
+  echo "apt: leaving mirror $(sed -n "${line}p" "$mirrors" | awk '{print $1}')"
+  local rest
+  rest="$(sed "${line}d" "$mirrors")"
+  printf '%s\n' "$rest" | sudo tee "$mirrors" >/dev/null
+}
+
+for attempt in 1 2 3; do
+  if sudo timeout -k 10 "$update_limit" apt-get "${lock[@]}" update &&
+     sudo timeout -k 10 "$download_limit" apt-get "${lock[@]}" install -y --download-only "$@"; then
+    sudo apt-get "${lock[@]}" install -y --no-download "$@"
+    exit 0
+  fi
+  echo "apt: attempt $attempt failed or ran past its limit (index ${update_limit}s, download ${download_limit}s)"
+  drop_first_mirror || echo "apt: no other mirror to move to; trying the same one again"
+done
+
+echo "apt: could not fetch $* in three attempts" >&2
+exit 1
