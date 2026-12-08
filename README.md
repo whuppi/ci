@@ -24,6 +24,7 @@ Shared CI for whuppi's Flutter/Dart package repos. Three things live here:
 | `labels.yml` | sync labels to `.github/labels.json` | `push` (labels.json) |
 | `retry.yml` | one auto-retry of a failed run | `workflow_run` |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed | `schedule`, `workflow_dispatch` |
+| `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green | `schedule`, `workflow_dispatch` |
 | `upgrade-check.yml` | Flutter-SDK + lockfile refresh PRs | `schedule` |
 | `release.yml` | gate → discover → publish to pub.dev | `push` (changelog) |
 | `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) |

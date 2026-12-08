@@ -1,0 +1,54 @@
+# Reusable watch on the CI runs nobody waits for. A schedule, or a push to the
+# development branch, can end red with no one to see it; retry.yml re-runs a red
+# first attempt once, and a second red attempt is a mark on a page nobody opens.
+# This reads the Actions API and keeps one open issue (label
+# ci-unattended-failure) while the newest unattended run of any named workflow is
+# red, and closes it when each is green again. The work is
+# tool/ci/unattended_failures.sh.
+#
+# The caller triggers it on a schedule (and dispatch), never on workflow_run or
+# pull_request, so no fork can start it; the job and step names it reads are
+# fork-influenced data, and the script treats them as text only.
+name: Unattended failures
+
+on:
+  workflow_call:
+    inputs:
+      workflows:
+        description: "Comma-separated names of the workflows to watch"
+        type: string
+        default: "Full Test"
+      branch:
+        description: "The development branch whose pushes and schedules are watched"
+        type: string
+        default: dev
+
+permissions: {}
+
+jobs:
+  watch:
+    name: Watch unattended runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read   # the runs and their jobs
+      issues: write   # the one issue and its comments
+    steps:
+      # whuppi/ci itself, for the script. Stamped to the release tag by
+      # self-release.yml, as every internal ref is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Watch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOWS: ${{ inputs.workflows }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          IFS=',' read -r -a names <<< "$WORKFLOWS"
+          bash .whuppi-ci/tool/ci/unattended_failures.sh "$REPO" "$BRANCH" "${names[@]}"
