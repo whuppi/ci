@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Resolve runners: prints nothing a caller parses; writes `runners` and `own`
+# to GITHUB_OUTPUT. Inputs come by environment: VARIABLES (JSON object),
+# LABELS (space-separated hosted labels), MAX_AGE (seconds), OWN (true or
+# false), and NOW for tests.
+set -euo pipefail
+
+now="${NOW:-$(date +%s)}"
+variables="${VARIABLES:-}"
+[ -n "$variables" ] || variables='{}'
+jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "resolve-runners: variables is not a JSON object" >&2; exit 1; }
+
+# Every machine's heartbeat, as text someone else wrote: anything that is not
+# the expected shape, or is old, or is in the future, is dropped. The newest
+# heartbeat first, so two machines that stand in for one label never mix.
+beats=$(jq -c --argjson now "$now" --argjson max "$MAX_AGE" '
+  [ to_entries[]
+    | select(.key | startswith("OWN_RUNNER_"))
+    | (.value | if type == "string" then (try fromjson catch null) else . end)
+    | select(type == "object")
+    | select((.seen | type) == "number" and (.labels | type) == "array" and (.for | type) == "array")
+    | select(.seen > 0 and ($now - .seen) >= 0 and ($now - .seen) <= $max)
+    | select((.labels | length) > 0 and all(.labels[]; type == "string" and length > 0))
+    | select(all(.for[]; type == "string"))
+  ] | sort_by(-.seen)' <<<"$variables")
+
+# OWN=false: no machine of ours is considered at all.
+if [ "${OWN:-true}" != "true" ]; then beats='[]'; fi
+
+runners='{}'
+own=""
+for label in ${LABELS:-}; do
+  # A machine stands in for exactly the hosted labels it names: nothing is
+  # inferred from a label's text, so an arm64 machine never takes an Intel row.
+  value=$(jq -c --arg l "$label" '(map(select(.for | index($l))) | .[0].labels) // $l' <<<"$beats")
+  if [ "$value" != "$(jq -n --arg l "$label" '$l')" ]; then own="${own:+$own }$label"; fi
+  runners=$(jq -c --arg l "$label" --argjson v "$value" '. + {($l): $v}' <<<"$runners")
+done
+
+{
+  echo "runners=$runners"
+  echo "own=$own"
+} >> "${GITHUB_OUTPUT:-/dev/stdout}"
+echo "resolve-runners: $runners" >&2

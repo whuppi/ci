@@ -42,27 +42,49 @@ runs:
         CI_ROOT="$GITHUB_ACTION_PATH/../../.."
         source "$CI_ROOT/tool/versions.env"
         base="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/mac-arm64"
+        app="/Applications/Google Chrome for Testing.app"
+        bin="$app/Contents/MacOS/Google Chrome for Testing"
+        launcher="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
         echo "Chrome for Testing: $CHROME_VERSION (pinned, verified)"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64" /tmp/chrome.zip
-        unzip -qo /tmp/chrome.zip -d /tmp/chrome-install && rm /tmp/chrome.zip
-        sudo rm -rf "/Applications/Google Chrome for Testing.app"
-        sudo mv "/tmp/chrome-install/chrome-mac-arm64/Google Chrome for Testing.app" "/Applications/Google Chrome for Testing.app"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chromedriver-mac-arm64.zip" "$CHROMEDRIVER_SHA256_MACOS_ARM64" /tmp/chromedriver.zip
-        unzip -qo /tmp/chromedriver.zip -d /tmp/driver-install && rm /tmp/chromedriver.zip
-        sudo mv /tmp/driver-install/chromedriver-mac-arm64/chromedriver /usr/local/bin/chromedriver
-        sudo chmod +x /usr/local/bin/chromedriver
-        # dart test looks for Chrome at one hardcoded path. Put a launcher
-        # there that runs the pinned build from its own bundle, in place of
-        # whatever Chrome the machine has (a hosted image ships its own
-        # version; a bare machine has none). A launcher, not a copy or a
-        # link: Chrome finds its frameworks from the path it was started as.
-        sudo rm -rf "/Applications/Google Chrome.app"
-        sudo mkdir -p "/Applications/Google Chrome.app/Contents/MacOS"
-        printf '%s\n' '#!/bin/sh' 'exec "/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" "$@"' \
-          | sudo tee "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" >/dev/null
-        sudo chmod +x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
-        echo "CHROME_EXECUTABLE=/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" >> "$GITHUB_ENV"
+        # Jobs can share one machine (several runners in one VM): only one
+        # installs at a time, and one that finds the pinned build in place
+        # leaves it alone, since another job may be running it.
+        lock=/tmp/whuppi-chrome-install.lock
+        waited=0
+        until mkdir "$lock" 2>/dev/null; do
+          if [ "$waited" -ge 600 ]; then echo "another Chrome install held $lock for 10 minutes" >&2; exit 1; fi
+          sleep 2; waited=$((waited + 2))
+        done
+        trap 'rmdir "$lock"' EXIT
+        have_chrome=$("$bin" --version 2>/dev/null || true)
+        have_driver=$(/usr/local/bin/chromedriver --version 2>/dev/null || true)
+        if [ "$have_chrome" = "Google Chrome for Testing $CHROME_VERSION " ] \
+           && [ "${have_driver#ChromeDriver $CHROME_VERSION }" != "$have_driver" ] && [ -x "$launcher" ]; then
+          echo "already installed"
+        else
+          work=$(mktemp -d)
+          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64" "$work/chrome.zip"
+          unzip -qo "$work/chrome.zip" -d "$work/chrome"
+          sudo rm -rf "$app"
+          sudo mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
+          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chromedriver-mac-arm64.zip" "$CHROMEDRIVER_SHA256_MACOS_ARM64" "$work/chromedriver.zip"
+          unzip -qo "$work/chromedriver.zip" -d "$work/driver"
+          sudo mkdir -p /usr/local/bin
+          sudo mv "$work/driver/chromedriver-mac-arm64/chromedriver" /usr/local/bin/chromedriver
+          sudo chmod +x /usr/local/bin/chromedriver
+          # dart test looks for Chrome at one hardcoded path. Put a launcher
+          # there that runs the pinned build from its own bundle, in place of
+          # whatever Chrome the machine has (a hosted image ships its own
+          # version; a bare machine has none). A launcher, not a copy or a
+          # link: Chrome finds its frameworks from the path it was started as.
+          sudo rm -rf "/Applications/Google Chrome.app"
+          sudo mkdir -p "$(dirname "$launcher")"
+          printf '%s\n' '#!/bin/sh' "exec \"$bin\" \"\$@\"" | sudo tee "$launcher" >/dev/null
+          sudo chmod +x "$launcher"
+          rm -rf "${work:?}"
+        fi
+        "$launcher" --version
+        echo "CHROME_EXECUTABLE=$bin" >> "$GITHUB_ENV"
 
     - name: Chrome (Windows)
       if: runner.os == 'Windows'

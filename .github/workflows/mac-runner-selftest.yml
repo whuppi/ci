@@ -1,7 +1,7 @@
 name: Mac runner self-test
 
 # Proves the organization's own Mac (mac-runner/README.md) end to end: the
-# pick, a job inside a throwaway VM, and the VM's network limits. Run it by
+# resolved runner, a job inside a throwaway VM, and the VM's network limits. Run it by
 # hand after the image, Tart or the controller changes.
 on:
   workflow_dispatch:
@@ -19,27 +19,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      runs-on: ${{ steps.pick.outputs.runs-on }}
-      where: ${{ steps.pick.outputs.where }}
+      runners: ${{ steps.resolve.outputs.runners }}
+      own: ${{ steps.resolve.outputs.own }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: pick
-        uses: ./actions/pick-mac
+      - id: resolve
+        uses: ./actions/resolve-runners
         with:
-          seen: ${{ vars.MAC_RUNNER_SEEN }}
+          variables: ${{ toJSON(vars) }}
+          labels: macos-15
 
   job:
     name: A job on the picked runner
     needs: pick
-    runs-on: ${{ fromJSON(needs.pick.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pick.outputs.runners)['macos-15'] }}
     timeout-minutes: 15
     steps:
       - name: Where this runs
         shell: bash
         env:
-          WHERE: ${{ needs.pick.outputs.where }}
+          WHERE: ${{ needs.pick.outputs.own != '' && 'own machine' || 'hosted' }}
         run: |
           echo "picked: $WHERE; runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
           sw_vers
@@ -48,7 +49,7 @@ jobs:
         shell: bash
         run: curl -fsS -m 20 -o /dev/null https://api.github.com/zen
       - name: The Mac and its network are not (own Mac only)
-        if: needs.pick.outputs.where == 'mac'
+        if: needs.pick.outputs.own != ''
         shell: bash
         run: |
           set -u

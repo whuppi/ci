@@ -1,0 +1,55 @@
+name: Resolve runners
+description: >
+  Decide, once per run, which machine each hosted runner label of a workflow
+  really means: the label itself, or a machine the organization owns that is
+  standing in for it right now. Each such machine writes a heartbeat into an
+  organization variable of its own, named OWN_RUNNER_<NAME>, while it has a
+  free runner: JSON with `seen` (seconds since the epoch), `labels` (the
+  runs-on labels of its runners) and `for` (the hosted labels it stands in
+  for, named exactly, so an arm64 Mac names `macos-15` and never
+  `macos-15-intel`). A label a fresh heartbeat names resolves to that
+  machine's labels; every other label resolves to itself, so a repository
+  without the variables, or a machine that is off, behaves as if this step
+  were not there. The output is one JSON object keyed by hosted label; a job
+  looks its own label up in it (mac-runner/README.md shows the line).
+
+inputs:
+  variables:
+    description: "The caller's variables as JSON: pass the vars context through toJSON"
+    required: false
+    default: '{}'
+  labels:
+    description: "The hosted labels the workflow uses, separated by spaces"
+    required: false
+    default: 'ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026'
+  own:
+    description: >
+      'false' resolves every label to itself, whatever the heartbeats say: for
+      the runs that must stay on hosted runners (a push to the main branch, a
+      schedule, a release), so what only a hosted image shows is still seen
+    required: false
+    default: 'true'
+  max-age:
+    description: "Seconds after which a heartbeat counts as stale"
+    required: false
+    default: '180'
+
+outputs:
+  runners:
+    description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
+    value: ${{ steps.resolve.outputs.runners }}
+  own:
+    description: "The hosted labels an own machine stands in for, separated by spaces; empty when none"
+    value: ${{ steps.resolve.outputs.own }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        VARIABLES: ${{ inputs.variables }}
+        LABELS: ${{ inputs.labels }}
+        MAX_AGE: ${{ inputs.max-age }}
+        OWN: ${{ inputs.own }}
+      run: bash "$GITHUB_ACTION_PATH/resolve.sh"

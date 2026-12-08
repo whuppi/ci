@@ -12,10 +12,12 @@ the same jobs go to a GitHub-hosted runner as before.
    asks GitHub for a just-in-time runner: a registration that takes one job
    and is then forgotten.
 2. While a copy waits for a job, the controller writes the time into the
-   organization variable `MAC_RUNNER_SEEN` once a minute.
-3. A workflow's first job uses the `pick-mac` action. A heartbeat younger than
-   three minutes sends the run's macOS jobs to the label `whuppi-vm`; an older
-   one, zero or none sends them to the hosted label.
+   organization variable `OWN_RUNNER_<NAME>` once a minute while a runner
+   is free: when, the runners' labels, and the hosted labels it stands in for.
+3. A workflow's first job uses the `resolve-runners` action. For each hosted
+   label a heartbeat younger than three minutes names, jobs go to this
+   machine's runners; every other label, and every label when the heartbeat
+   is old, zero or absent, stays on its hosted runner.
 4. The job runs inside the copy. When it ends, the copy is deleted. Nothing of
    one job reaches the next.
 
@@ -78,6 +80,8 @@ job needs.
 | Command | Does |
 |---|---|
 | `runner.py serve [--slots 1\|2] [--cpu N] [--memory-mb N]` | takes jobs until `off`; keeps the Mac awake meanwhile. Two slots is the limit macOS sets for macOS VMs. Defaults: 2 slots, 5 CPUs and 12 GB each |
+| `… serve --runners-per-vm N` | N runners share each VM, so up to 2 × N jobs at once. Their jobs share the VM's disk, `/tmp`, ports and CPU: use it for light jobs of one repository, and give the VM more CPUs and memory. The VM is deleted when every runner has run a job, or two minutes after the last job when the others stayed idle |
+| `runner.py --name <name> --stands-in-for <label>… serve` | the machine's name (its variable is `OWN_RUNNER_<NAME>`) and the hosted labels its runners replace |
 | `runner.py off` | no new job is taken, waiting VMs go, a running job finishes |
 | `runner.py status` | whether it serves, the heartbeat's age, the registered runners, the local VMs, the image |
 | `runner.py clean` | removes job VMs and runner registrations a crashed `serve` left; never an image |
@@ -93,17 +97,26 @@ jobs:
   inputs:
     runs-on: ubuntu-24.04
     outputs:
-      mac: ${{ steps.mac.outputs.runs-on }}
+      runners: ${{ steps.runners.outputs.runners }}
     steps:
-      - id: mac
-        uses: whuppi/ci/actions/pick-mac@<version>
+      - id: runners
+        uses: whuppi/ci/actions/resolve-runners@<version>
         with:
-          seen: ${{ vars.MAC_RUNNER_SEEN }}
+          variables: ${{ toJSON(vars) }}
 
   test:
     needs: inputs
-    runs-on: ${{ startsWith(matrix.runner, 'macos') && fromJSON(needs.inputs.outputs.mac) || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.inputs.outputs.runners)[matrix.runner] }}
 ```
+
+A workflow keeps naming hosted labels, in its matrix rows or its `runner`
+input; the lookup answers with the label itself or with an own machine's
+labels. A label the workflow uses that is not in the action's default list is
+added through its `labels` input, or the lookup finds nothing for it.
+
+A machine stands in only for the hosted labels it was started with
+(`--stands-in-for`, default `macos-15`). An Apple Silicon Mac cannot run an
+Intel macOS guest, so it never names `macos-15-intel`; those rows stay hosted.
 
 The pick is made once, when the run starts. A run that picked the Mac waits
 for it even when it is switched off a minute later: before `off`, look at
@@ -128,6 +141,6 @@ it; `macos-tahoe-xcode` is the base image for jobs that need it.
 `runner.py off`, then `runner.py clean`; `tart delete whuppi-runner
 whuppi-base` and `tart prune`; `sudo rm -r /usr/local/whuppi
 /etc/sudoers.d/whuppi-softnet`; `brew uninstall tart softnet`; delete the
-organization variable `MAC_RUNNER_SEEN`; set the runner group back to not
-allowing public repositories. Workflows that use `pick-mac` keep working:
+organization variable `OWN_RUNNER_<NAME>`; set the runner group back to not
+allowing public repositories. Workflows that use `resolve-runners` keep working:
 without a heartbeat every job goes to a hosted runner.
