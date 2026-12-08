@@ -219,3 +219,41 @@ jobs:
           [ "$HIT" = false ] || { echo "::error::fallback restore must not report an exact hit"; exit 1; }
           [ "$(cat "$HOME/.selfcheck-cache/marker.txt")" = hello ]
           echo "fallback round-trip OK"
+
+  # apt_install.sh against a real runner's apt and mirror list, which the
+  # offline test stubs: the capability installs what it is given, and a first
+  # mirror that accepts a connection and never answers is left at the limit.
+  apt-install:
+    name: apt install leaves a silent mirror
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install through the capability
+        uses: ./actions/capabilities/linux-packages
+        with:
+          packages: ninja-build libgtk-3-dev
+      - name: Verify the packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v ninja
+          pkg-config --exists gtk+-3.0
+      - name: A silent first mirror is left
+        shell: bash
+        run: |
+          set -euo pipefail
+          mirrors=/etc/apt/apt-mirrors.txt
+          echo "the runner's list:"; cat "$mirrors"
+          python3 -c 'import socket, time; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 8099)); s.listen(64); time.sleep(600)' &
+          rest="$(cat "$mirrors")"
+          printf 'http://127.0.0.1:8099/ubuntu/\tpriority:0\n%s\n' "$rest" | sudo tee "$mirrors" >/dev/null
+          APT_UPDATE_LIMIT=5 bash tool/ci/apt_install.sh sl | tee "$RUNNER_TEMP/apt.log"
+          grep "apt: leaving mirror http://127.0.0.1:8099/ubuntu/" "$RUNNER_TEMP/apt.log" >/dev/null || { echo "::error::the silent mirror was not left"; exit 1; }
+          if grep 127.0.0.1 "$mirrors" >/dev/null; then echo "::error::the silent mirror is still in the list"; exit 1; fi
+          dpkg -s sl >/dev/null
+          echo "silent mirror left, package installed"

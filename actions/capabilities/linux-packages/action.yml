@@ -1,0 +1,22 @@
+name: Linux Packages
+description: >
+  Installs Ubuntu packages a job needs (GTK for a Linux desktop build).
+  Linux: apt, through tool/ci/apt_install.sh, which leaves a slow mirror for
+  the next one. macOS: no-op. Windows: no-op.
+
+inputs:
+  packages:
+    description: "Package names, separated by spaces"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
+        read -r -a packages <<< "$PACKAGES"
+        bash "$CI_ROOT/tool/ci/apt_install.sh" "${packages[@]}"

@@ -23,7 +23,8 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | Capability | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability provisioning | DONE | fvm always; java/chrome/displays/hw-accel/caches/emulator/simulator/free-disk on demand |
+| make-target orchestrator + capability provisioning | DONE | fvm always; java/chrome/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk on demand |
+| apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |
 | Shared release script runner | DONE | `release-tool` — action-cache execution, Dependabot-bumpable |
 | Full-test row gating | DONE | `matrix-filter` |

@@ -4,6 +4,12 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.1.0
+
+- `make-target` takes `linux-packages`, a list of Ubuntu packages separated by spaces, and installs them on a Linux runner before the target runs; `capabilities/linux-packages` is the action behind it → a consumer whose Makefile installs GTK with `apt-get` on CI passes `linux-packages: ninja-build libgtk-3-dev` on its Linux desktop rows and removes that branch from the Makefile
+- Every apt install of the shared actions (`linux-packages`, `headless-display`, `debug-ssh`) goes through `tool/ci/apt_install.sh`: the index gets 90 seconds and the download 120, and when a limit runs out the mirror apt tries first leaves the runner's list and the fetch is tried again, with the files already fetched kept. A hosted runner's regional mirror sometimes serves packages at a crawl, and apt, which has no minimum speed, stayed on it until the job's limit ([actions/runner-images#14823](https://github.com/actions/runner-images/issues/14823))
+- `debug-ssh` prints apt's output when it installs the SSH server
+
 ## 3.0.0
 
 - **Breaking:** `actions/pick-mac` is replaced by `actions/resolve-runners`, and the organization variable `MAC_RUNNER_SEEN` by one `OWN_RUNNER_<NAME>` per machine → pass `variables: ${{ toJSON(vars) }}` to the new action and read a job's runner as `fromJSON(needs.<job>.outputs.runners)[<hosted label>]`; `mac-runner/README.md` has the lines

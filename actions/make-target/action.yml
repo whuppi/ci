@@ -30,6 +30,10 @@ inputs:
     description: "Virtual display for headless GUI"
     required: false
     default: 'false'
+  linux-packages:
+    description: "Ubuntu packages to install, separated by spaces (Linux)"
+    required: false
+    default: ''
   hw-accel:
     description: "Hardware acceleration for emulators"
     required: false
@@ -106,6 +110,11 @@ runs:
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
       if: inputs.headless-display == 'true'
+
+    - uses: whuppi/ci/actions/capabilities/linux-packages@main
+      if: inputs.linux-packages != ''
+      with:
+        packages: ${{ inputs.linux-packages }}
 
     - uses: whuppi/ci/actions/capabilities/hw-accel@main
       if: inputs.hw-accel == 'true'
