@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# unattended_failures.sh — one issue while an unattended CI run is red.
+#
+#   bash tool/ci/unattended_failures.sh <owner/repo> <branch> <workflow>...
+#
+# A CI run nobody waits for (a schedule, or a push to the development branch)
+# can end red and nobody learns of it: retry.yml re-runs a red first attempt
+# once, and a second red attempt is a mark on a page nobody opens. For each named
+# workflow this reads the completed runs on <branch> of the last 14 days, keeps
+# the schedule and push runs, and takes the newest run of each event as that
+# pair's state. It keeps one open issue labelled ci-unattended-failure: created
+# or edited while any pair is red, closed (with a comment) when none is.
+#
+# A red first attempt updated less than 30 minutes ago may still be re-run by
+# the retry, so then the script says so and changes nothing.
+#
+# Job and step names come from the run's workflow file, which a fork's pull
+# request can set, so they are data only: cut to 100 characters, kept to letters,
+# digits, spaces and _.,:()[]/+-, and printed in code spans. Links are built from
+# numeric ids. Nothing from the API reaches a shell expansion.
+#
+# The gh command is $GH (default gh), so the fixture test runs offline.
+# DRY_RUN=1 prints the body and changes nothing.
+set -euo pipefail
+
+repo="${1:?usage: unattended_failures.sh <owner/repo> <branch> <workflow>...}"
+branch="${2:?}"
+shift 2
+[ "$#" -gt 0 ] || { echo "unattended_failures: name at least one workflow" >&2; exit 2; }
+printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "unattended_failures: bad repo '$repo'" >&2; exit 2; }
+printf '%s' "$branch" | grep -E '^[A-Za-z0-9._/-]+$' >/dev/null || { echo "unattended_failures: bad branch '$branch'" >&2; exit 2; }
+GH="${GH:-gh}"
+LABEL=ci-unattended-failure
+TITLE="Unattended CI runs are red"
+
+since=$(jq -rn '(now - 14 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
+fresh=$(jq -rn '(now - 30 * 60) | strftime("%Y-%m-%dT%H:%M:%SZ")')
+
+clean() { # untrusted text -> safe code-span content
+  printf '%s' "$1" | tr -cd 'A-Za-z0-9 _.,:()[]/+-' | cut -c1-100
+}
+
+is_red() { # conclusion -> status 0 when the run counts as red
+  case "$1" in failure | cancelled | timed_out | startup_failure) return 0 ;; esac
+  return 1
+}
+
+# pairs: workflow<TAB>event<TAB>run<TAB>created<TAB>updated<TAB>attempt<TAB>conclusion
+pairs=$(mktemp)
+rows=$(mktemp)
+trap 'rm -f "$pairs" "$rows"' EXIT
+for workflow in "$@"; do
+  name=$(clean "$workflow")
+  id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$name\") | .id" | sed -n 1p)
+  printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || { echo "unattended_failures: no workflow named '$name'" >&2; continue; }
+  $GH api "repos/$repo/actions/workflows/$id/runs?branch=$branch&status=completed&created=>=$since&per_page=100" --paginate \
+    --jq '.workflow_runs[] | select(.event == "schedule" or .event == "push") | [.event, .created_at, .id, .updated_at, .run_attempt, (.conclusion // "")] | @tsv' > "$rows"
+  # the newest run of each event is that pair's state
+  sort -t $'\t' -k1,1 -k2,2r "$rows" | awk -F'\t' '!seen[$1]++' |
+    while IFS=$'\t' read -r event created run updated attempt conclusion; do
+      printf '%s' "$run" | grep -E '^[0-9]+$' >/dev/null || continue
+      printf '%s' "$attempt" | grep -E '^[0-9]+$' >/dev/null || continue
+      printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$event" "$run" "$created" "$updated" "$attempt" "$conclusion" >> "$pairs"
+    done
+done
+
+seen=$(grep -c . "$pairs" || true)
+
+# a red first attempt that the retry may still re-run decides nothing yet
+while IFS=$'\t' read -r name event run created updated attempt conclusion; do
+  if is_red "$conclusion" && [ "$attempt" = 1 ] && [[ "$updated" > "$fresh" ]]; then
+    echo "unattended_failures: $name on $event, run $run, ended red under 30 minutes ago and may still be re-run; nothing changed"
+    exit 0
+  fi
+done < "$pairs"
+
+# body: one heading per red pair, one bullet per job that did not pass
+red_ids=""
+body="This issue lists the unattended CI runs (a schedule, or a push to \`$branch\`) whose newest run ended red. It closes by itself when the newest unattended run of each workflow is green again (\`tool/ci/unattended_failures.sh\` in whuppi/ci)."
+red_list=""
+red_count=0
+green_list=""
+while IFS=$'\t' read -r name event run created updated attempt conclusion; do
+  day=$(printf '%s' "$created" | tr -cd '0-9-' | cut -c1-10)
+  link="https://github.com/$repo/actions/runs/$run"
+  if ! is_red "$conclusion"; then
+    green_list+="- $name on $event: [run]($link)"$'\n'
+    continue
+  fi
+  red_count=$((red_count + 1))
+  red_ids+="$run"$'\n'
+  red_list+="- **$name** on $event, $day, [run]($link)"$'\n'
+  body+=$'\n\n'"**$name on $event**, $day, [run]($link)"
+  jobs=$($GH api "repos/$repo/actions/runs/$run/jobs?filter=latest&per_page=100" --paginate --jq '
+    .jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+    | (.steps // []) as $s
+    | ([$s[] | select(.conclusion == "failure") | .name] | first // "") as $step
+    | [.id,
+       (if ((.runner_id // 0) == 0 and ($s | length) == 0) then "norunner"
+        elif $step != "" then "step"
+        elif .conclusion == "timed_out" then "timed_out"
+        elif .conclusion == "cancelled" then "cancelled"
+        else "failed" end),
+       .name, $step] | @tsv')
+  while IFS=$'\t' read -r job kind jname step; do
+    printf '%s' "$job" | grep -E '^[0-9]+$' >/dev/null || continue
+    case "$kind" in
+      norunner) class="no runner" ;;
+      step) class="failed at step \`$(clean "$step")\`" ;;
+      timed_out) class="timed out" ;;
+      cancelled) class="cancelled" ;;
+      *) class="failed" ;;
+    esac
+    body+=$'\n'"- \`$(clean "$jname")\`: $class ([job]($link/job/$job))"
+  done <<< "$jobs"
+done < "$pairs"
+red_marker=$(printf '%s' "$red_ids" | grep -E '^[0-9]+$' | sort -un | paste -sd, - || true)
+body+=$'\n\n'"<!-- runs: $red_marker -->"
+
+if [ -n "${DRY_RUN:-}" ]; then
+  if [ "$red_count" -gt 0 ]; then printf '%s\n' "$body"; else echo "no red pair"; fi
+  echo "unattended_failures: $seen pairs, $red_count red; dry run, no issue touched"
+  exit 0
+fi
+
+issue=$($GH issue list --repo "$repo" --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+if [ -n "$issue" ]; then
+  printf '%s' "$issue" | grep -E '^[0-9]+$' >/dev/null || { echo "unattended_failures: bad issue number" >&2; exit 1; }
+fi
+
+if [ "$red_count" -gt 0 ]; then
+  if [ -z "$issue" ]; then
+    $GH label create "$LABEL" --repo "$repo" --description "An unattended CI run ended red" --color b60205 >/dev/null 2>&1 || true
+    issue=$($GH issue create --repo "$repo" --title "$TITLE" --label "$LABEL" --body "$body" | sed -n 's#.*/issues/\([0-9][0-9]*\)$#\1#p')
+  else
+    old=$($GH issue view "$issue" --repo "$repo" --json body --jq .body | sed -n 's/.*<!-- runs: \([0-9,]*\) -->.*/\1/p' | sed -n 1p)
+    $GH issue edit "$issue" --repo "$repo" --body "$body" >/dev/null
+    if [ "$old" != "$red_marker" ]; then
+      $GH issue comment "$issue" --repo "$repo" --body "**Red unattended runs:**
+$red_list" >/dev/null
+    fi
+  fi
+elif [ -n "$issue" ]; then
+  $GH issue comment "$issue" --repo "$repo" --body "Green again:
+$green_list" >/dev/null
+  $GH issue close "$issue" --repo "$repo" >/dev/null
+fi
+if [ -n "$issue" ]; then where="issue #$issue"; else where="no issue"; fi
+echo "unattended_failures: $seen pairs, $red_count red; $where"
