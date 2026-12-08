@@ -28,6 +28,7 @@ Shared CI for whuppi's Flutter/Dart package repos. Three things live here:
 | `release.yml` | gate → discover → publish to pub.dev | `push` (changelog) |
 | `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) |
 | `oci-cache-prune.yml` | delete old versions of the ghcr cache package (`oci-cache` retention) | `schedule`, `workflow_dispatch` |
+| `mac-runner-selftest.yml` | prove the organization's own Mac runner: the pick, a job in a throwaway VM, its network limits (`mac-runner/README.md`) | `workflow_dispatch` |
 
 `oci-cache` (used via `cache-backend: ghcr` on `make-target`) is for **public
 repositories only** — it refuses to run in a private one. The package GHCR

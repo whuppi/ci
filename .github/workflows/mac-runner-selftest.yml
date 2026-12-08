@@ -1,0 +1,67 @@
+name: Mac runner self-test
+
+# Proves the organization's own Mac (mac-runner/README.md) end to end: the
+# pick, a job inside a throwaway VM, and the VM's network limits. Run it by
+# hand after the image, Tart or the controller changes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-runner-selftest
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    name: Pick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+      where: ${{ steps.pick.outputs.where }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pick
+        uses: ./actions/pick-mac
+        with:
+          seen: ${{ vars.MAC_RUNNER_SEEN }}
+
+  job:
+    name: A job on the picked runner
+    needs: pick
+    runs-on: ${{ fromJSON(needs.pick.outputs.runs-on) }}
+    timeout-minutes: 15
+    steps:
+      - name: Where this runs
+        shell: bash
+        env:
+          WHERE: ${{ needs.pick.outputs.where }}
+        run: |
+          echo "picked: $WHERE; runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          sw_vers
+          sysctl -n hw.ncpu hw.memsize
+      - name: The internet is reachable
+        shell: bash
+        run: curl -fsS -m 20 -o /dev/null https://api.github.com/zen
+      - name: The Mac and its network are not (own Mac only)
+        if: needs.pick.outputs.where == 'mac'
+        shell: bash
+        run: |
+          set -u
+          gateway=$(route -n get default | awk '/gateway/{print $2}')
+          fail=0
+          while read -r host port; do
+            if nc -z -G 4 "$host" "$port" 2>/dev/null; then echo "REACHABLE: $host:$port"; fail=1; else echo "blocked:   $host:$port"; fi
+          done <<TARGETS
+          $gateway 22
+          $gateway 1234
+          $gateway 5000
+          192.168.0.1 80
+          192.168.1.1 80
+          10.0.0.1 80
+          TARGETS
+          exit "$fail"

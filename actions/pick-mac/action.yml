@@ -1,0 +1,58 @@
+name: Pick macOS runner
+description: >
+  Decide where a run's macOS jobs go: to the organization's own Mac (throwaway
+  VMs, see mac-runner/README.md in whuppi/ci) while its heartbeat is fresh, or
+  to a GitHub-hosted runner otherwise. The Mac writes the time into an
+  organization variable about once a minute while a VM waits for a job; a
+  consumer passes that variable in as `seen`. The output is JSON, so the
+  consumer passes the output through fromJSON in its runs-on (the README of
+  mac-runner shows the line).
+  An empty, zero or old `seen` always picks the hosted runner, so a repo
+  without the variable, or a Mac that is off, behaves exactly as before.
+
+inputs:
+  seen:
+    description: "The organization variable MAC_RUNNER_SEEN (seconds since the epoch), or empty"
+    required: false
+    default: ''
+  hosted:
+    description: "The GitHub-hosted label used when the Mac is not available"
+    required: false
+    default: 'macos-15'
+  max-age:
+    description: "Seconds after which a heartbeat counts as stale"
+    required: false
+    default: '180'
+
+outputs:
+  runs-on:
+    description: "JSON for runs-on: a hosted label as a string, or the self-hosted labels as an array"
+    value: ${{ steps.pick.outputs.runs-on }}
+  where:
+    description: "'mac' or 'hosted'"
+    value: ${{ steps.pick.outputs.where }}
+
+runs:
+  using: composite
+  steps:
+    - id: pick
+      shell: bash
+      env:
+        SEEN: ${{ inputs.seen }}
+        HOSTED: ${{ inputs.hosted }}
+        MAX_AGE: ${{ inputs.max-age }}
+      run: |
+        set -euo pipefail
+        now=$(date +%s)
+        where=hosted
+        case "$SEEN" in
+          ''|*[!0-9]*) ;;
+          *) if [ "$SEEN" -gt 0 ] && [ $((now - SEEN)) -ge 0 ] && [ $((now - SEEN)) -le "$MAX_AGE" ]; then where=mac; fi ;;
+        esac
+        if [ "$where" = mac ]; then
+          echo 'runs-on=["self-hosted","macOS","ARM64","whuppi-vm"]' >> "$GITHUB_OUTPUT"
+        else
+          printf 'runs-on="%s"\n' "$HOSTED" >> "$GITHUB_OUTPUT"
+        fi
+        echo "where=$where" >> "$GITHUB_OUTPUT"
+        echo "macOS jobs of this run go to: $where (heartbeat '${SEEN:-none}', now $now)"
