@@ -4,6 +4,13 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.2.0
+
+- `mac-runner` keeps no VM while idle: `serve` asks GitHub every 20 seconds for queued jobs that carry the machine's label and boots a VM when one is waiting, so an idle Mac holds no VM memory
+- The heartbeat is written only while a slot is free and the host has room for a VM: normal memory pressure, `--keep-free-percent` (default 15) of memory still free after the VM, and CPU load under the core count; `status` prints the answer and its reason
+- `serve --watch` names the repositories asked for queued jobs even without an open pull request (default `ci`)
+- The Mac is kept awake only while a VM exists
+
 ## 3.1.0
 
 - `make-target` takes `linux-packages`, a list of Ubuntu packages separated by spaces, and installs them on a Linux runner before the target runs; `capabilities/linux-packages` is the action behind it → a consumer whose Makefile installs GTK with `apt-get` on CI passes `linux-packages: ninja-build libgtk-3-dev` on its Linux desktop rows and removes that branch from the Makefile

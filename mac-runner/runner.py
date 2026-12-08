@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Runs GitHub Actions jobs of one organization in throwaway macOS VMs on this Mac.
 
-Each slot repeats: clone the runner image, boot the copy, register it with
-GitHub as a just-in-time runner (one job, then GitHub forgets it), run that
-job, delete the copy. Nothing of a job survives into the next one, and a job
-never sees this Mac's files: the VM gets no shared folder, and Softnet lets it
-reach the internet but not this Mac's local network.
+No VM exists while no job waits. `serve` asks GitHub for queued jobs that carry
+this machine's label; for them a slot clones the runner image, boots the copy,
+registers it with GitHub as a just-in-time runner (one job, then GitHub forgets
+it), runs that job and deletes the copy. Nothing of a job survives into the
+next one, and a job never sees this Mac's files: the VM gets no shared folder,
+and Softnet lets it reach the internet but not this Mac's local network.
 
-While at least one slot waits for a job, a heartbeat writes the time into an
-organization variable; workflows read it (the `resolve-runners` action) and
-send the jobs of the hosted labels this machine stands in for here only while
-it is fresh.
+The heartbeat is an organization variable that `serve` writes only while a slot
+is free and the host has memory and CPU room for a VM; workflows read it (the
+`resolve-runners` action) and send the jobs of the hosted labels this machine
+stands in for here only while it is fresh.
 
 Commands: prepare, serve, off, status, clean. README.md beside this file says
 what each needs and how to run them.
@@ -20,18 +21,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import signal
 import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 LABEL = "whuppi-vm"
 LABELS = ["self-hosted", "macOS", "ARM64", LABEL]
 IDLE_RECYCLE = 120
 HEARTBEAT_SECONDS = 60
+# A queued job waits at most this long before its VM starts to boot.
+POLL_SECONDS = 20
+# A repository with no active run is asked less often; GitHub's rate limit is shared by every call here.
+COLD_SECONDS = 120
+DISCOVER_SECONDS = 120
+ACTIVE_RUN = {"queued", "in_progress", "requested", "waiting", "pending"}
 STATE = Path.home() / ".whuppi-mac-runner"
 STOP_FILE = STATE / "stop"
 PID_FILE = STATE / "serve.pid"
@@ -65,7 +74,7 @@ def run(*cmd: str, check: bool = True, timeout: float | None = None, quiet: bool
     return proc
 
 
-def gh(method: str, path: str, body: dict | None = None, check: bool = True) -> dict:
+def gh(method: str, path: str, body: dict | None = None, check: bool = True) -> dict | list:
     """One GitHub API call through the gh CLI, which holds the token; the token never reaches a VM."""
     cmd = ["gh", "api", "-X", method, path, "-H", "Accept: application/vnd.github+json"]
     data = None
@@ -140,6 +149,120 @@ def group_id(org: str) -> int:
     return next(g["id"] for g in groups if g["default"])
 
 
+# --------------------------------------------------------------------------- room and demand
+
+
+def room_for_vm(
+    free_percent: int,
+    pressure_level: int,
+    total_mb: int,
+    load1: float,
+    ncpu: int,
+    vm_memory_mb: int,
+    vm_cpu: int,
+    keep_free_percent: int,
+) -> tuple[bool, str]:
+    """Whether the host can take one more VM without starving it; the reason when it cannot."""
+    if pressure_level != 1:
+        return False, f"memory pressure level {pressure_level}"
+    # Whole numbers on both sides, so a host exactly at the floor is not turned away by float rounding.
+    if (free_percent - keep_free_percent) * total_mb < vm_memory_mb * 100:
+        free_mb = free_percent * total_mb // 100
+        keep_mb = keep_free_percent * total_mb // 100
+        return False, f"memory: {free_mb} MB free, a VM takes {vm_memory_mb} and {keep_mb} stay free"
+    if load1 + vm_cpu > ncpu:
+        return False, f"cpu: load {load1:.1f} plus {vm_cpu} over {ncpu} cores"
+    return True, "room"
+
+
+def wanted_jobs(jobs: list[dict]) -> int:
+    """Queued jobs of one workflow run that ask for this machine's label."""
+    return sum(1 for j in jobs if j.get("status") == "queued" and LABEL in (j.get("labels") or []))
+
+
+def vms_to_start(wanted: int, free_runners: int, idle_slots: int, seats: int) -> int:
+    return max(0, min(idle_slots, math.ceil((wanted - free_runners) / seats)))
+
+
+def active_run_ids(runs: list[dict]) -> list[int]:
+    return [r["id"] for r in runs if r.get("status") in ACTIVE_RUN]
+
+
+def repos_with_open_prs(issues: list[dict]) -> list[str]:
+    """The distinct repositories of an organization's open issues that are pull requests, in first-seen order."""
+    names: list[str] = []
+    for issue in issues:
+        if "pull_request" in issue and issue["repository"]["name"] not in names:
+            names.append(issue["repository"]["name"])
+    return names
+
+
+def _sysctl(name: str) -> int:
+    return int(run("sysctl", "-n", name, quiet=True).stdout.strip())
+
+
+def host_room(args: argparse.Namespace) -> tuple[bool, str]:
+    """Reads the kernel's own memory figures and the load, and asks `room_for_vm`."""
+    try:
+        free_percent = _sysctl("kern.memorystatus_level")
+        pressure = _sysctl("kern.memorystatus_vm_pressure_level")
+        total_mb = _sysctl("hw.memsize") // (1024 * 1024)
+        ncpu = _sysctl("hw.ncpu")
+        load1 = os.getloadavg()[0]
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError):
+        return False, "cannot read the host's memory state"
+    return room_for_vm(free_percent, pressure, total_mb, load1, ncpu, args.memory_mb, args.cpu, args.keep_free_percent)
+
+
+class Demand:
+    """Counts the queued jobs that ask for this machine. Repositories with an open pull request, and the watched
+    ones, are asked about their active runs; a repository with an active run is asked again soon, any other rarely."""
+
+    def __init__(self, args: argparse.Namespace) -> None:
+        self.args = args
+        self.repos: dict[str, float] = {}
+        self.hot: set[str] = set()
+        self.counts: dict[str, int] = {}
+        self.next_discover = 0.0
+        self.last = 0
+
+    def discover(self) -> None:
+        now = time.time()
+        if now < self.next_discover:
+            return
+        self.next_discover = now + DISCOVER_SECONDS
+        answer = gh("GET", f"/orgs/{self.args.org}/issues?filter=all&state=open&sort=updated&per_page=100", check=False)
+        if not isinstance(answer, list):
+            return
+        names = set(repos_with_open_prs(answer)) | set(self.args.watch)
+        self.repos = {name: self.repos.get(name, 0.0) for name in self.repos if name in names or name in self.hot}
+        for name in names:
+            self.repos.setdefault(name, 0.0)
+        self.counts = {name: n for name, n in self.counts.items() if name in self.repos}
+
+    def count(self) -> int:
+        self.discover()
+        org = self.args.org
+        for repo in list(self.repos):
+            if time.time() < self.repos[repo]:
+                continue
+            runs = gh("GET", f"/repos/{org}/{repo}/actions/runs?per_page=30", check=False)
+            ids = active_run_ids(runs.get("workflow_runs", []) if isinstance(runs, dict) else [])
+            total = 0
+            for run_id in ids:
+                jobs = gh("GET", f"/repos/{org}/{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100", check=False)
+                total += wanted_jobs(jobs.get("jobs", []) if isinstance(jobs, dict) else [])
+            self.counts[repo] = total
+            if ids:
+                self.hot.add(repo)
+                self.repos[repo] = time.time() + POLL_SECONDS
+            else:
+                self.hot.discard(repo)
+                self.repos[repo] = time.time() + COLD_SECONDS
+        self.last = sum(self.counts.get(repo, 0) for repo in self.repos)
+        return self.last
+
+
 # --------------------------------------------------------------------------- prepare
 
 
@@ -195,23 +318,38 @@ def cmd_prepare(args: argparse.Namespace) -> None:
 
 
 class Slot(threading.Thread):
-    """One VM at a time, with one or more runners in it. Each runner takes one job. The VM is deleted when every
-    runner has run its job, or when some have and the rest sat idle for IDLE_RECYCLE seconds; then a fresh one starts."""
+    """One VM when the controller wakes it, with one or more runners in it. Each runner takes one job. The VM is
+    deleted when every runner has run its job, when some have and the rest sat idle for IDLE_RECYCLE seconds, or when
+    none got a job and no job was queued for IDLE_RECYCLE seconds. Between VMs the slot holds nothing."""
 
-    def __init__(self, index: int, args: argparse.Namespace, group: int, stop: threading.Event) -> None:
+    def __init__(
+        self,
+        index: int,
+        args: argparse.Namespace,
+        group: int,
+        stop: threading.Event,
+        idle_wanted: Callable[[], int],
+    ) -> None:
         super().__init__(daemon=True, name=f"slot-{index}")
         self.index = index
         self.args = args
         self.group = group
         self.stop = stop
+        self.idle_wanted = idle_wanted
+        self.wake = threading.Event()
+        self.state = "idle"  # idle: no VM; booting: until a runner can take a job; up
         self.vm: str | None = None
         self.runner_ids: list[int] = []
         self.ready = False
         self.failures = 0
 
     def run(self) -> None:
-        """One VM after another until asked to stop; a failed round waits and tries again, five at most."""
+        """One VM per wake-up until asked to stop; a failed round waits and tries again, five at most."""
         while not self.stop.is_set():
+            self.wake.wait()
+            self.wake.clear()
+            if self.stop.is_set():
+                break
             try:
                 self.one_vm()
                 self.failures = 0
@@ -229,6 +367,7 @@ class Slot(threading.Thread):
         seats = self.args.runners_per_vm
         process = None
         self.vm = name
+        self.state = "booting"
         try:
             configs = []
             for seat in range(seats):
@@ -260,10 +399,19 @@ class Slot(threading.Thread):
             for thread in threads:
                 thread.start()
             self.ready = True
+            self.state = "up"
             log(f"slot {self.index}: {name} waits for jobs, {seats} runner(s)")
             idle_since: float | None = None
+            unwanted_since: float | None = None
             while not all(done) and process.poll() is None:
                 time.sleep(5)
+                if not any(done) and self.idle_wanted() == 0 and self.busy_count() == 0:
+                    unwanted_since = unwanted_since or time.time()
+                    if time.time() - unwanted_since >= IDLE_RECYCLE:
+                        log(f"slot {self.index}: {name} never got a job, deleting it")
+                        break
+                    continue
+                unwanted_since = None
                 if any(done) and self.busy_count() == 0:
                     idle_since = idle_since or time.time()
                     if time.time() - idle_since >= IDLE_RECYCLE:
@@ -279,6 +427,7 @@ class Slot(threading.Thread):
                 gh("DELETE", f"/orgs/{org}/actions/runners/{runner_id}", check=False)
             self.runner_ids = []
             self.vm = None
+            self.state = "idle"
 
     def _runners(self) -> list[dict]:
         found = [gh("GET", f"/orgs/{self.args.org}/actions/runners/{i}", check=False) for i in list(self.runner_ids)]
@@ -293,14 +442,9 @@ class Slot(threading.Thread):
             return 0
         return sum(1 for r in self._runners() if r.get("status") == "online" and not r.get("busy"))
 
-
-def heartbeat(args: argparse.Namespace, slots: list[Slot], stop: threading.Event) -> None:
-    """While a runner is free, writes this machine's heartbeat into its organization variable; `resolve-runners`
-    reads it. Nothing is written while every runner is busy, so the heartbeat goes stale and new runs go elsewhere."""
-    while not stop.is_set():
-        if any(slot.free_count() for slot in slots):
-            set_variable(args, int(time.time()))
-        stop.wait(HEARTBEAT_SECONDS)
+    def pending_seats(self) -> int:
+        """Runners of a VM that is still booting: they will be free soon, so no second VM starts for the same job."""
+        return self.args.runners_per_vm if self.state == "booting" else 0
 
 
 def variable_name(args: argparse.Namespace) -> str:
@@ -308,7 +452,7 @@ def variable_name(args: argparse.Namespace) -> str:
 
 
 def set_variable(args: argparse.Namespace, seen: int) -> None:
-    """The heartbeat: when this machine last had a free runner (0: off), its runs-on labels, and the hosted
+    """The heartbeat: when this machine last had a free slot and room for a VM (0: off), its runs-on labels, and the hosted
     labels it stands in for."""
     value = json.dumps({"seen": seen, "labels": LABELS, "for": args.stands_in_for})
     path = f"/orgs/{args.org}/actions/variables/{variable_name(args)}"
@@ -331,20 +475,52 @@ def cmd_serve(args: argparse.Namespace) -> None:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: STOP_FILE.touch())
     signal.signal(signal.SIGINT, lambda *_: STOP_FILE.touch())
-    awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     group = group_id(args.org)
-    slots = [Slot(i, args, group, stop) for i in range(args.slots)]
+    demand = Demand(args)
+    slots = [Slot(i, args, group, stop, lambda: demand.last) for i in range(args.slots)]
     for slot in slots:
         slot.start()
-        time.sleep(5)
-    beat = threading.Thread(target=heartbeat, args=(args, slots, stop), daemon=True)
-    beat.start()
-    log(f"serve: {args.slots} VM(s) with {args.runners_per_vm} runner(s) each, {args.cpu} CPU and {args.memory_mb} MB per VM, image {args.image}")
+    awake: subprocess.Popen | None = None
+    last_beat = 0.0
+    last_reason = ""
+    log(
+        f"serve: on demand, up to {args.slots} VM(s) with {args.runners_per_vm} runner(s) each, "
+        f"{args.cpu} CPU and {args.memory_mb} MB per VM, image {args.image}; no VM while idle"
+    )
     try:
         while not STOP_FILE.exists() and any(s.is_alive() for s in slots):
-            time.sleep(2)
+            wanted = demand.count()
+            free = sum(s.free_count() + s.pending_seats() for s in slots)
+            idle = [s for s in slots if s.state == "idle" and s.is_alive()]
+            for slot in idle[: vms_to_start(wanted, free, len(idle), args.runners_per_vm)]:
+                # A job already sent here is served even when room has gone since: it must not wait for ever.
+                ok, why = host_room(args)
+                log(f"serve: {wanted} job(s) queued, starting a VM in slot {slot.index}" + ("" if ok else f" although {why}"))
+                slot.state = "booting"
+                slot.wake.set()
+            any_vm = any(s.state != "idle" for s in slots)
+            if any_vm and awake is None:
+                awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            elif not any_vm and awake is not None:
+                awake.terminate()
+                awake = None
+            if time.time() - last_beat >= HEARTBEAT_SECONDS:
+                last_beat = time.time()
+                capacity = any(s.free_count() for s in slots) or any(s.state == "idle" and s.is_alive() for s in slots)
+                ok, why = host_room(args) if capacity else (False, "every slot is busy")
+                if ok:
+                    set_variable(args, int(time.time()))
+                elif why != last_reason:
+                    log(f"serve: no heartbeat: {why}")
+                last_reason = "" if ok else why
+            for _ in range(POLL_SECONDS):
+                if STOP_FILE.exists():
+                    break
+                time.sleep(1)
         log("serve: stopping; no new VM starts, running jobs finish")
         stop.set()
+        for slot in slots:
+            slot.wake.set()
         set_variable(args, 0)
         # GitHub may hand a job to a waiting runner in this very second; give it a moment, then let go of
         # every runner that is still idle. A busy one keeps its VM until its job ends.
@@ -356,7 +532,8 @@ def cmd_serve(args: argparse.Namespace) -> None:
             slot.join()
     finally:
         set_variable(args, 0)
-        awake.terminate()
+        if awake is not None:
+            awake.terminate()
         PID_FILE.unlink(missing_ok=True)
         STOP_FILE.unlink(missing_ok=True)
         log("serve: stopped")
@@ -394,6 +571,8 @@ def cmd_status(args: argparse.Namespace) -> None:
         beat = {}
     seen = beat.get("seen", 0) if isinstance(beat, dict) else 0
     print(f"heartbeat ({variable_name(args)}): {'never or off' if not seen else str(int(time.time()) - seen) + ' s ago'}")
+    ok, why = host_room(argparse.Namespace(cpu=5, memory_mb=12288, keep_free_percent=15))
+    print("room: yes" if ok else f"room: no, {why}")
     for runner in gh("GET", f"/orgs/{args.org}/actions/runners", check=False).get("runners", []):
         print(f"runner {runner['name']}: {runner['status']}, {'busy' if runner['busy'] else 'idle'}")
     for vm in local_vms():
@@ -439,6 +618,19 @@ def main() -> None:
     p.add_argument("--runners-per-vm", type=int, default=1, help="runners sharing one VM; their jobs share its disk and CPU")
     p.add_argument("--cpu", type=int, default=5)
     p.add_argument("--memory-mb", type=int, default=12288)
+    p.add_argument(
+        "--keep-free-percent",
+        type=int,
+        default=15,
+        help="share of the Mac's memory that must stay free after a VM takes its own; no heartbeat is written below it",
+    )
+    p.add_argument(
+        "--watch",
+        nargs="*",
+        default=["ci"],
+        metavar="REPO",
+        help="repositories asked for queued jobs even without an open pull request (the self-test runs in `ci`)",
+    )
     p.set_defaults(func=cmd_serve)
     sub.add_parser("off", help="stop taking jobs; running jobs finish").set_defaults(func=cmd_off)
     sub.add_parser("status", help="what runs now").set_defaults(func=cmd_status)
