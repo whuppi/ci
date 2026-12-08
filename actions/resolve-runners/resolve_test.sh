@@ -37,7 +37,7 @@ if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok   own false: a fresh he
 fresh=$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')
 decide() { # name, expected, EVENT, PR_LABELS
   local got
-  got=$(OWN= EVENT="$3" PR_LABELS="$4" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+  got=$(OWN="" EVENT="$3" PR_LABELS="$4" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
         GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got $got"; fail=1; fi
 }
