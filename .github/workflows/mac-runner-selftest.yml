@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mac-runner-selftest
+  cancel-in-progress: false
+
 jobs:
   pick:
     name: Pick
@@ -19,6 +23,8 @@ jobs:
       where: ${{ steps.pick.outputs.where }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: pick
         uses: ./actions/pick-mac
         with:
@@ -30,11 +36,12 @@ jobs:
     runs-on: ${{ fromJSON(needs.pick.outputs.runs-on) }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Where this runs
         shell: bash
+        env:
+          WHERE: ${{ needs.pick.outputs.where }}
         run: |
-          echo "picked: ${{ needs.pick.outputs.where }}; runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "picked: $WHERE; runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
           sw_vers
           sysctl -n hw.ncpu hw.memsize
       - name: The internet is reachable
