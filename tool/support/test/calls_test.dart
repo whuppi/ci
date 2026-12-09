@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 
 import '../src/calls.dart';
 import '../src/lock.dart';
+import '../src/markdown.dart';
 import '../src/model.dart';
 import '../src/types.dart';
 import 'helpers.dart';
@@ -181,6 +182,69 @@ void main() {
         symbols,
       );
       expect(r.calls.single.since, <String, String>{'chrome': 'never'});
+    });
+  });
+
+  group('a partial implementation', () {
+    LockCall partialCall() => resolve(<String>['web type X'],
+        bcd: data(<String, Object?>{'version_added': '3', 'partial_implementation': true})).calls.single;
+
+    test('lock keeps the version and writes partial for the statement that is partial', () {
+      final LockCall call = partialCall();
+      expect(call.since, <String, String>{'chrome': '3'});
+      expect(call.partial, <String>['chrome']);
+      final Model model = callModel();
+      final String text = encodeLock(lockOf(model, <LockCall>[call]));
+      expect(text, contains('"since": {\n        "chrome": "3"\n      },\n      "partial": [\n        "chrome"\n      ]'));
+      expect(decodeLock(text).calls!.single.partial, <String>['chrome']);
+    });
+
+    test('a full statement leaves partial out', () {
+      final LockCall call = resolve(<String>['web type X'],
+          bcd: data(<String, Object?>{'version_added': '3', 'partial_implementation': false})).calls.single;
+      expect(call.partial, isNull);
+      expect(encodeLock(lockOf(callModel(), <LockCall>[call])), isNot(contains('partial')));
+    });
+
+    test('only the statement that counts is looked at', () {
+      final LockCall call = resolve(<String>['web type X'],
+          bcd: data(<Object?>[
+            <String, Object?>{'version_added': '2', 'flags': <Object?>[], 'partial_implementation': true},
+            <String, Object?>{'version_added': '4'},
+          ])).calls.single;
+      expect(call.since, <String, String>{'chrome': '4'});
+      expect(call.partial, isNull);
+    });
+
+    test('check raises partial-support for the call and the id', () {
+      final Model model = callModel();
+      final List<Problem> problems =
+          checkCalls(model, lockOf(model, <LockCall>[partialCall()]), const <SourceFile>[]);
+      expect(problems.map((Problem p) => p.kind), <String>['partial-support']);
+      expect(problems.single.message, 'web type X: chrome has it only in part from 3');
+    });
+
+    test('check raises none when an exception covers the call', () {
+      final Model model = callModel(exceptions: '''
+exceptions:
+  - { call: X.*, how: detected, variant: a1, why: fine }''');
+      expect(checkCalls(model, lockOf(model, <LockCall>[partialCall()]), const <SourceFile>[]),
+          isEmpty);
+    });
+
+    test('the Note cell says in part, then the exception', () {
+      Model model = callModel();
+      String note(Model m) {
+        final String doc = renderDoc(m, lockOf(m, <LockCall>[partialCall()]),
+            const <RunRow>[], const <WorldReport>[], const <Problem>[]);
+        return doc.split('\n').firstWhere((String l) => l.startsWith('| `type X`'));
+      }
+
+      expect(note(model), '| `type X` | `api.X` | 3 | in part: chrome |');
+      model = callModel(exceptions: '''
+exceptions:
+  - { call: X.*, how: detected, variant: a1, why: fine }''');
+      expect(note(model), '| `type X` | `api.X` | 3 | in part: chrome; detected: fine |');
     });
   });
 

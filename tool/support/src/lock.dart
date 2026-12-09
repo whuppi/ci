@@ -54,7 +54,7 @@ class RangeFacts {
 /// One scanned call and what the data says about it.
 class LockCall {
   /// Creates a call entry.
-  const LockCall(this.call, {this.key, this.note, this.since});
+  const LockCall(this.call, {this.key, this.note, this.since, this.partial});
 
   /// The scanner's line, such as `web member LockManager.request`.
   final String call;
@@ -69,12 +69,17 @@ class LockCall {
   /// `?` when the data says only that it exists, or `never`.
   final Map<String, String>? since;
 
+  /// The tracked ids, in [since] order, whose statement is a partial
+  /// implementation; null when none is.
+  final List<String>? partial;
+
   /// The entry as the lock file holds it.
   Map<String, Object?> toJson() => <String, Object?>{
         'call': call,
         if (key != null) 'key': key,
         if (note != null) 'note': note,
         if (since != null) 'since': since,
+        if (partial != null) 'partial': partial,
       };
 }
 
@@ -324,6 +329,12 @@ Lock decodeLock(String json) {
         key: entry['key'] == null ? null : _text(entry['key'], '$at.key'),
         note: entry['note'] == null ? null : _text(entry['note'], '$at.note'),
         since: since,
+        partial: entry['partial'] == null
+            ? null
+            : <String>[
+                for (final Object? id in _list(entry['partial'], '$at.partial'))
+                  _text(id, '$at.partial'),
+              ],
       ));
     }
   }
@@ -333,6 +344,13 @@ Lock decodeLock(String json) {
 Map<String, Object?> _object(Object? node, String path) {
   if (node is! Map<String, dynamic>) {
     throw FormatException('$path: must be an object');
+  }
+  return node;
+}
+
+List<Object?> _list(Object? node, String path) {
+  if (node is! List<dynamic>) {
+    throw FormatException('$path: must be a list');
   }
   return node;
 }

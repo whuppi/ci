@@ -188,6 +188,7 @@ void _calls(
         for (final String id in ids) _cell(call.since?[id] ?? ''),
         _cell(<String>[
           if (call.note != null) call.note!,
+          if (call.partial != null) 'in part: ${call.partial!.join(', ')}',
           if (exceptionFor(model, call) case final CallException e)
             '${e.how.name}: ${e.why}',
         ].join('; ')),

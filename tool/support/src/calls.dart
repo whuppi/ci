@@ -96,10 +96,9 @@ String _version(Object? added) {
   return added == true ? '?' : 'never';
 }
 
-/// The first version of the browser [id] that has the data at [node]: the
-/// `version_added` of the first statement without `flags`, `prefix` or
-/// `alternative_name`, else `never`.
-String _since(Map<String, dynamic> node, String id) {
+/// The statement of the browser [id] that counts at [node]: the first one
+/// without `flags`, `prefix` or `alternative_name`, or null when none counts.
+Map<String, dynamic>? _statement(Map<String, dynamic> node, String id) {
   final Object? compat = node['__compat'];
   final Object? support = compat is Map<String, dynamic> ? compat['support'] : null;
   final Object? entry = support is Map<String, dynamic> ? support[id] : null;
@@ -109,10 +108,10 @@ String _since(Map<String, dynamic> node, String id) {
         !statement.containsKey('flags') &&
         !statement.containsKey('prefix') &&
         !statement.containsKey('alternative_name')) {
-      return _version(statement['version_added']);
+      return statement;
     }
   }
-  return 'never';
+  return null;
 }
 
 /// What resolving the scanner's lines yields.
@@ -145,17 +144,24 @@ Resolved resolveCalls(
   final List<LockCall> calls = <LockCall>[];
   final List<Problem> problems = <Problem>[];
 
-  Map<String, String>? sinceOf(String key) {
-    if (browsers.isEmpty) {
-      return null;
-    }
-    final Map<String, dynamic> node = _node(bcd, key)!;
-    return <String, String>{for (final String id in browsers) id: _since(node, id)};
-  }
-
   void data(String line, String key, {String? note}) {
     if (_hasData(bcd, key)) {
-      calls.add(LockCall(line, key: key, note: note, since: sinceOf(key)));
+      Map<String, String>? since;
+      List<String>? partial;
+      if (browsers.isNotEmpty) {
+        final Map<String, dynamic> node = _node(bcd, key)!;
+        since = <String, String>{};
+        final List<String> inPart = <String>[];
+        for (final String id in browsers) {
+          final Map<String, dynamic>? statement = _statement(node, id);
+          since[id] = statement == null ? 'never' : _version(statement['version_added']);
+          if (statement?['partial_implementation'] == true) {
+            inPart.add(id);
+          }
+        }
+        partial = inPart.isEmpty ? null : inPart;
+      }
+      calls.add(LockCall(line, key: key, note: note, since: since, partial: partial));
     } else {
       problems.add(Problem('no-data', '$line: the data has no $key'));
     }
@@ -385,6 +391,15 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
         problems.add(Problem('call-above-floor',
             '${call.call}: ${track.$2} has it from $value; the floor of ${entry.key} is $floor'));
       }
+    }
+  }
+  for (final LockCall call in calls) {
+    if (isExcepted(model, call)) {
+      continue;
+    }
+    for (final String id in call.partial ?? const <String>[]) {
+      problems.add(Problem('partial-support',
+          '${call.call}: $id has it only in part from ${call.since?[id]}'));
     }
   }
   for (int i = 0; i < model.exceptions.length; i++) {
