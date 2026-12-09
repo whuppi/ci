@@ -4,6 +4,11 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.6.1
+
+- Windows steps no longer need `unzip`. GitHub's Windows image of 2026-12-07 no longer carries it in Git bash, so `capabilities/fvm` died at `unzip: command not found` on a machine of that image
+- Archives are unpacked by `tool/ci/unpack_zip.sh <zip> <dest-dir> [member]`: `unzip` where the machine has one, Windows' own `tar.exe` when it has none. `capabilities/fvm`, `capabilities/chrome`, `capabilities/oci-cache` and `debug-ssh` call it → no change for a consumer
+
 ## 3.6.0
 
 - `tool/web_report_check.dart` is a stamped tool: `dart tool/web_report_check.dart <report.json> <browser>` reads the JSON report of `dart test --file-reporter json:` and fails unless every suite ran in that browser and at least one test passed; it prints what was skipped and why. `dart test` exits 0 when every test was skipped, so a browser row could end green having run nothing → a consumer's Makefile target runs it after the tests

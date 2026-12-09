@@ -227,7 +227,7 @@ runs:
         bash "$CI_ROOT/tool/fetch_verified.sh" \
           "https://github.com/ekzhang/bore/releases/download/$BORE_VERSION/bore-$BORE_VERSION-x86_64-pc-windows-msvc.zip" \
           "$BORE_SHA256_WINDOWS_X64" /tmp/bore.zip
-        unzip -qo /tmp/bore.zip -d /tmp && rm /tmp/bore.zip
+        bash "$CI_ROOT/tool/ci/unpack_zip.sh" /tmp/bore.zip /tmp && rm /tmp/bore.zip
 
         /tmp/bore.exe local 22 --to bore.pub > /tmp/bore.log 2>&1 &
         for _ in $(seq 1 30); do grep -q 'bore\.pub:[0-9]' /tmp/bore.log 2>/dev/null && break; sleep 1; done

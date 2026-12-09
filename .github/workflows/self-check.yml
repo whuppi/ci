@@ -75,7 +75,7 @@ jobs:
           bash tool/fetch_verified.sh \
             "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
             "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dartsdk.zip"
-          unzip -q "$RUNNER_TEMP/dartsdk.zip" -d "$RUNNER_TEMP"
+          bash tool/ci/unpack_zip.sh "$RUNNER_TEMP/dartsdk.zip" "$RUNNER_TEMP"
           "$RUNNER_TEMP/dart-sdk/bin/dart" --version
       - name: tool/ci script tests (offline fixtures)
         shell: bash
@@ -318,3 +318,36 @@ jobs:
           kill "$driver" || true
           echo "$answer"
           case "$answer" in *'"sessionId"'*) echo "session OK" ;; *) echo "::error::safaridriver gave no session"; exit 1 ;; esac
+
+  # tool/ci/unpack_zip.sh on Windows with `unzip` taken away: Windows' own
+  # tar.exe unpacks a whole zip and a single member. The image of 2026-12-07
+  # has no `unzip` in Git bash, but a machine of the older image still has
+  # one, so only forcing the fallback proves the path every machine will take.
+  unpack-zip:
+    name: unpack a zip without unzip (windows)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unpack with tar.exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/unpack-zip"
+          mkdir -p "$work"
+          cd "$work"
+          printf 'first\n' > one.txt
+          printf 'second\n' > two.txt
+          powershell -NoProfile -Command "Compress-Archive -Path one.txt,two.txt -DestinationPath a.zip"
+          script="$GITHUB_WORKSPACE/tool/ci/unpack_zip.sh"
+          UNPACK_ZIP_FORCE=tar bash "$script" a.zip out
+          [ "$(cat out/one.txt)" = first ] || { echo "::error::out/one.txt is wrong"; exit 1; }
+          [ "$(cat out/two.txt)" = second ] || { echo "::error::out/two.txt is wrong"; exit 1; }
+          UNPACK_ZIP_FORCE=tar bash "$script" a.zip one-only one.txt
+          [ "$(cat one-only/one.txt)" = first ] || { echo "::error::one-only/one.txt is wrong"; exit 1; }
+          [ ! -e one-only/two.txt ] || { echo "::error::one-only/two.txt was unpacked"; exit 1; }
+          echo "tar.exe unpacked the whole zip and one member"
