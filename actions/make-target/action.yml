@@ -138,7 +138,8 @@ runs:
       with:
         save: ${{ inputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/ios-simulator@main
+    - id: ios-simulator
+      uses: whuppi/ci/actions/capabilities/ios-simulator@main
       if: inputs.simulator == 'true'
 
     # ── Run ──
@@ -176,6 +177,7 @@ runs:
       env:
         INPUTS_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
         INPUTS_MAKE_TARGET: ${{ inputs.make-target }}
+        IOS_LAUNCH_WATCHDOG: ${{ steps.ios-simulator.outputs.launch-watchdog }}
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.

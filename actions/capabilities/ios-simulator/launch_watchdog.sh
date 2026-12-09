@@ -12,9 +12,10 @@
 # app and starts the command again. A command that ends by itself, with any
 # exit code, is never started again.
 #
-# Run by make-target as a prefix when the ios-simulator capability set
-# IOS_LAUNCH_WATCHDOG; launch_watchdog_test.sh proves it offline. The line it
-# watches is a trace line, so the target must run Flutter with -v on CI.
+# Run by make-target as a prefix on a row that boots a simulator (the
+# capability's output names this file); launch_watchdog_test.sh proves it
+# offline. The line it watches is a trace line, so the target must run Flutter
+# with -v on CI.
 #
 # Usage: launch_watchdog.sh <command> [args...]
 # IOS_LAUNCH_BOUND     seconds the launch line may stay the last line (default 120)

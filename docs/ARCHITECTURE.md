@@ -139,7 +139,7 @@ path is an input (`report-json`, default `test-results/int-android.json`) the
 consumer's make target must write to.
 
 An iOS simulator row carries a launch watchdog (`ios-simulator/launch_watchdog.sh`,
-set by the capability and applied by `make-target` as a prefix to the run).
+named by the capability's output and applied by `make-target` as a prefix to the run).
 Flutter's tool learns the VM service's address from one line of the simulator's
 live log and waits for it with no limit; when the app prints that line before
 the log stream has attached, the tool stays at "Waiting for VM Service port to be
