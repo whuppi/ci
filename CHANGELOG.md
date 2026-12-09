@@ -4,6 +4,10 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.3.1
+
+- The iOS launch watchdog's header and the architecture doc name the Flutter issue it works around ([flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771)) and when it may go: the tool is fixed from Flutter 3.51 on
+
 ## 3.3.0
 
 - An iOS simulator row ends a launch that lost Flutter's VM-service line and starts it again: when "Waiting for VM Service port to be available" stays the last output for 120 seconds (`IOS_LAUNCH_BOUND`), the target and the app in the simulator are ended and the target starts again, up to 2 more times (`IOS_LAUNCH_RESTARTS`), and the log says so. Flutter's tool waits for that line with no limit and the app can print it before the log stream has attached, so a row sat until the job's limit

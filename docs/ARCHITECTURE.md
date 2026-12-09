@@ -148,7 +148,10 @@ available..." until the job's limit. When that line stays the last output for
 in the simulator, says so in the log, and starts the target again, up to
 `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target
 must run Flutter with `-v` on CI. A run that ends by itself, with any exit code,
-is never started again, so a real failure is never retried.
+is never started again, so a real failure is never retried. The race is
+[flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed
+in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an
+older Flutter.
 
 A full-test matrix row gates itself with the `matrix-filter` action (portability
 toggle + name filter → a `match` output every later step checks), so a skipped
