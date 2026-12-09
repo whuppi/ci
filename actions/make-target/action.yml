@@ -138,7 +138,8 @@ runs:
       with:
         save: ${{ inputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/ios-simulator@main
+    - id: ios-simulator
+      uses: whuppi/ci/actions/capabilities/ios-simulator@main
       if: inputs.simulator == 'true'
 
     # ── Run ──
@@ -161,18 +162,22 @@ runs:
         EOF
         chmod +x /tmp/make-run.sh
 
-    # Direct path — normal and headless merged; xvfb-run is the only
-    # variable (a display prefix), applied to doctor + make alike.
+    # Direct path — normal and headless merged; the display prefix and, on an
+    # iOS row, the launch watchdog are the only variables, applied to doctor +
+    # make alike.
     - name: ${{ inputs.make-target }}
       if: inputs.emulator != 'true'
       shell: bash
       run: |
-        PREFIX=""
-        [ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && PREFIX="xvfb-run "
-        ${PREFIX}/tmp/make-run.sh "${INPUTS_MAKE_TARGET}"
+        cmd=()
+        [ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
+        [ -n "${IOS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$IOS_LAUNCH_WATCHDOG")
+        cmd+=(/tmp/make-run.sh "${INPUTS_MAKE_TARGET}")
+        "${cmd[@]}"
       env:
         INPUTS_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
         INPUTS_MAKE_TARGET: ${{ inputs.make-target }}
+        IOS_LAUNCH_WATCHDOG: ${{ steps.ios-simulator.outputs.launch-watchdog }}
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.

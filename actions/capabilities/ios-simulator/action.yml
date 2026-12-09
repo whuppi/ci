@@ -2,6 +2,7 @@ name: iOS Simulator
 description: >
   Boot iOS simulator.
   macOS: boots via simulator-action. Linux/Windows: not supported (requires Xcode).
+  A launch that loses Flutter's VM-service line is ended and started again.
 
 inputs:
   model:
@@ -9,9 +10,21 @@ inputs:
     required: false
     default: 'iPhone 16'
 
+outputs:
+  launch-watchdog:
+    description: "Path of launch_watchdog.sh; a caller runs its test command under it"
+    value: ${{ steps.watchdog.outputs.path }}
+
 runs:
   using: composite
   steps:
     - uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
       with:
         model: ${{ inputs.model }}
+
+    # Flutter's tool can miss the app's VM-service line on a simulator and then
+    # waits for ever; make-target runs its target under this watchdog, whose
+    # path it reads from the output (launch_watchdog.sh says what it does).
+    - id: watchdog
+      shell: bash
+      run: echo "path=$GITHUB_ACTION_PATH/launch_watchdog.sh" >> "$GITHUB_OUTPUT"

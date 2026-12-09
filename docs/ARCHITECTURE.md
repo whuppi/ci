@@ -138,6 +138,18 @@ report plus the captured console, not the killed process's exit code. The report
 path is an input (`report-json`, default `test-results/int-android.json`) the
 consumer's make target must write to.
 
+An iOS simulator row carries a launch watchdog (`ios-simulator/launch_watchdog.sh`,
+named by the capability's output and applied by `make-target` as a prefix to the run).
+Flutter's tool learns the VM service's address from one line of the simulator's
+live log and waits for it with no limit; when the app prints that line before
+the log stream has attached, the tool stays at "Waiting for VM Service port to be
+available..." until the job's limit. When that line stays the last output for
+`IOS_LAUNCH_BOUND` seconds (default 120), the watchdog ends the run and the app
+in the simulator, says so in the log, and starts the target again, up to
+`IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target
+must run Flutter with `-v` on CI. A run that ends by itself, with any exit code,
+is never started again, so a real failure is never retried.
+
 A full-test matrix row gates itself with the `matrix-filter` action (portability
 toggle + name filter → a `match` output every later step checks), so a skipped
 row completes green without provisioning anything.

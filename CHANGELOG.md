@@ -4,6 +4,12 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.3.0
+
+- An iOS simulator row ends a launch that lost Flutter's VM-service line and starts it again: when "Waiting for VM Service port to be available" stays the last output for 120 seconds (`IOS_LAUNCH_BOUND`), the target and the app in the simulator are ended and the target starts again, up to 2 more times (`IOS_LAUNCH_RESTARTS`), and the log says so. Flutter's tool waits for that line with no limit and the app can print it before the log stream has attached, so a row sat until the job's limit
+- A run that ends by itself, with any exit code, is never started again, so a failing test or a build error is never retried
+- The watchdog reads a trace line, so the row's target must run Flutter with `-v` on CI → a consumer changes nothing else: `make-target` with `simulator: true` applies it
+
 ## 3.2.0
 
 - `mac-runner` keeps no VM while idle: `serve` asks GitHub for queued jobs that carry the machine's label (every 20 seconds where a run is active, once a minute elsewhere) and boots a VM when one is waiting, so an idle Mac holds no VM memory
