@@ -4,6 +4,12 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.6.0
+
+- `tool/web_report_check.dart` is a stamped tool: `dart tool/web_report_check.dart <report.json> <browser>` reads the JSON report of `dart test --file-reporter json:` and fails unless every suite ran in that browser and at least one test passed; it prints what was skipped and why. `dart test` exits 0 when every test was skipped, so a browser row could end green having run nothing → a consumer's Makefile target runs it after the tests
+- `tool/web_driver.sh` is a stamped tool: `web_driver.sh <chrome|firefox|safari> <port> -- <command> [args...]` starts chromedriver, geckodriver or safaridriver, waits until the port accepts a connection, runs the command, ends the driver and exits with the command's exit code. It replaces a fixed `sleep` after the driver start; `firefox` also finds geckodriver in `$GECKOWEBDRIVER` when it is not on PATH
+- `capabilities/firefox` prints the geckodriver it finds, or a warning when the runner has none; a `dart test -p firefox` row needs no driver, a `flutter drive` row does
+
 ## 3.5.0
 
 - `make-target` takes `safari: true`, and `capabilities/safari` is the action behind it: on a macOS runner it switches Safari's remote automation on, which a test runner that drives Safari through `safaridriver` needs (Dart's `test` does from 1.33.0), and prints the driver's and Safari's versions; on another system it fails the job → a consumer adds a macOS row that runs its web tests with `-p safari` and sets `safari: true`; with `test` below 1.33.0 the row ends in "Timed out waiting for Safari to connect"

@@ -67,6 +67,9 @@ jobs:
       - name: shell lint (portability)
         shell: bash
         run: bash tool/lint_shell.sh
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+        with:
+          sdk: stable
       - name: tool/ci script tests (offline fixtures)
         shell: bash
         run: make test-tools

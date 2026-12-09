@@ -3,6 +3,9 @@ SHELL := /usr/bin/env bash
 
 .PHONY: check test-tools hooks lint-shell lint-actions pins-check release
 
+DART ?= dart
+export DART
+
 check: lint-shell lint-actions test-tools
 
 # The fixture tests of tool/ci scripts that run offline.
@@ -15,6 +18,8 @@ test-tools:
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash tool/ci/unattended_failures_test.sh
+	bash tool/ci/web_driver_test.sh
+	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the

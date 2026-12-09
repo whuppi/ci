@@ -12,3 +12,5 @@ verify_web_gate.sh
 upgrade_pana.sh
 verify_web_gate_dart.sh
 check_changelog_shape.sh
+web_report_check.dart
+web_driver.sh
