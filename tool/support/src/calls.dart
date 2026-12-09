@@ -1,0 +1,419 @@
+/// Resolves the calls a scanner found to the first versions that have them,
+/// and judges them against the floors of the model's ranges.
+library;
+
+import 'package:yaml/yaml.dart';
+
+import 'lock.dart';
+import 'types.dart';
+
+/// The data kind of the scanner's web lines.
+const String bcdKind = 'bcd';
+
+/// The data kind of the scanner's native lines.
+const String nativeKind = 'native';
+
+final RegExp _number = RegExp(r'^\d+(\.\d+)*$');
+
+/// The ids the model's ranges track for [kind] (`bcd` or `native`), in range
+/// order, each once.
+List<String> trackedIds(Model model, String kind) {
+  final List<String> ids = <String>[];
+  for (final RangeSource source in model.ranges.values) {
+    final String? tracks = source.tracks;
+    if (tracks != null && tracks.startsWith('$kind/')) {
+      final String id = tracks.substring(kind.length + 1);
+      if (!ids.contains(id)) {
+        ids.add(id);
+      }
+    }
+  }
+  return ids;
+}
+
+/// The `__meta.version` of a compat data file, or null when it has none.
+String? bcdVersion(Object? bcd) {
+  if (bcd is Map<String, dynamic>) {
+    final Object? meta = bcd['__meta'];
+    if (meta is Map<String, dynamic> && meta['version'] is String) {
+      return meta['version'] as String;
+    }
+  }
+  return null;
+}
+
+/// Reads the table of native symbols: symbol to the first version of each
+/// system that has it.
+///
+/// Throws a [FormatException] when the table is not that shape.
+Map<String, Map<String, String>> parseSymbols(String yamlText) {
+  final Object? root;
+  try {
+    root = loadYaml(yamlText);
+  } on YamlException catch (error) {
+    throw FormatException('symbols: ${error.message}');
+  }
+  if (root == null) {
+    return <String, Map<String, String>>{};
+  }
+  if (root is! YamlMap) {
+    throw const FormatException('symbols: must be a map');
+  }
+  final Map<String, Map<String, String>> out = <String, Map<String, String>>{};
+  for (final MapEntry<dynamic, dynamic> entry in root.entries) {
+    final String at = 'symbols.${entry.key}';
+    final Object? value = entry.value;
+    if (value is! YamlMap || value['since'] is! YamlMap) {
+      throw FormatException('$at.since: must be a map');
+    }
+    final YamlMap since = value['since'] as YamlMap;
+    out['${entry.key}'] = <String, String>{
+      for (final MapEntry<dynamic, dynamic> s in since.entries)
+        '${s.key}': '${s.value}',
+    };
+  }
+  return out;
+}
+
+Map<String, dynamic>? _node(Object? bcd, String key) {
+  Object? at = bcd;
+  for (final String part in key.split('.')) {
+    if (at is! Map<String, dynamic>) {
+      return null;
+    }
+    at = at[part];
+  }
+  return at is Map<String, dynamic> ? at : null;
+}
+
+bool _hasData(Object? bcd, String key) =>
+    _node(bcd, key)?.containsKey('__compat') ?? false;
+
+String _version(Object? added) {
+  if (added is String) {
+    return added.startsWith('≤') ? added.substring(1) : added;
+  }
+  return added == true ? '?' : 'never';
+}
+
+/// The first version of the browser [id] that has the data at [node]: the
+/// `version_added` of the first statement without `flags`, `prefix` or
+/// `alternative_name`, else `never`.
+String _since(Map<String, dynamic> node, String id) {
+  final Object? compat = node['__compat'];
+  final Object? support = compat is Map<String, dynamic> ? compat['support'] : null;
+  final Object? entry = support is Map<String, dynamic> ? support[id] : null;
+  final List<Object?> statements = entry is List<dynamic> ? entry : <Object?>[?entry];
+  for (final Object? statement in statements) {
+    if (statement is Map<String, dynamic> &&
+        !statement.containsKey('flags') &&
+        !statement.containsKey('prefix') &&
+        !statement.containsKey('alternative_name')) {
+      return _version(statement['version_added']);
+    }
+  }
+  return 'never';
+}
+
+/// What resolving the scanner's lines yields.
+class Resolved {
+  /// Creates a result.
+  const Resolved(this.calls, this.problems);
+
+  /// One entry per line, in order.
+  final List<LockCall> calls;
+
+  /// The lines that could not be resolved.
+  final List<Problem> problems;
+}
+
+const String _optionsNote = 'an options object, no data of its own';
+
+/// Resolves each of the scanner's [lines] against the compat data [bcd] (the
+/// decoded JSON file) and the table of [symbols].
+///
+/// The problems are `unmapped-name`, `unknown-symbol`, `no-data` and
+/// `unreadable-call`; a line with a problem has no entry.
+Resolved resolveCalls(
+  List<String> lines,
+  Model model,
+  Object? bcd,
+  Map<String, Map<String, String>> symbols,
+) {
+  final List<String> browsers = trackedIds(model, bcdKind);
+  final List<String> systems = trackedIds(model, nativeKind);
+  final List<LockCall> calls = <LockCall>[];
+  final List<Problem> problems = <Problem>[];
+
+  Map<String, String>? sinceOf(String key) {
+    if (browsers.isEmpty) {
+      return null;
+    }
+    final Map<String, dynamic> node = _node(bcd, key)!;
+    return <String, String>{for (final String id in browsers) id: _since(node, id)};
+  }
+
+  void data(String line, String key, {String? note}) {
+    if (_hasData(bcd, key)) {
+      calls.add(LockCall(line, key: key, note: note, since: sinceOf(key)));
+    } else {
+      problems.add(Problem('no-data', '$line: the data has no $key'));
+    }
+  }
+
+  void options(String line) => calls.add(LockCall(line, note: _optionsNote));
+
+  for (final String line in lines) {
+    final List<String> parts = line.split(' ');
+    final String kind = parts.length > 1 ? parts[1] : '';
+    final String rest = parts.skip(2).join(' ');
+    if (parts.first == 'native') {
+      if (rest == '?') {
+        problems.add(Problem('unreadable-call', '$line: the symbol is not a string literal'));
+        continue;
+      }
+      final Map<String, String>? row = symbols[rest];
+      if (row == null) {
+        problems.add(Problem('unknown-symbol', '$line: the table of symbols lacks it'));
+        continue;
+      }
+      final Map<String, String> since = <String, String>{
+        for (final String id in systems)
+          if (row.containsKey(id)) id: row[id]!,
+      };
+      calls.add(LockCall(line, since: since.isEmpty ? null : since));
+      continue;
+    }
+    switch (kind) {
+      case 'type':
+        if (_node(bcd, 'api.$rest') == null) {
+          options(line);
+        } else {
+          data(line, 'api.$rest');
+        }
+      case 'construct':
+        if (_node(bcd, 'api.$rest') == null) {
+          options(line);
+        } else {
+          data(line, 'api.$rest.$rest');
+        }
+      case 'static':
+        final List<String> at = rest.split('.');
+        data(line, 'api.${at.first}.${at.last}_static');
+      case 'setter':
+        final List<String> at = rest.split('.');
+        final String name = at.last;
+        final String member =
+            name.startsWith('on') && name.length > 2 ? '${name.substring(2)}_event' : name;
+        data(line, 'api.${at.first}.$member');
+      case 'member':
+        final List<String> at = rest.split('.');
+        final String name = at.last.endsWith('_')
+            ? at.last.substring(0, at.last.length - 1)
+            : at.last;
+        data(line, 'api.${at.first}.$name');
+      case 'argument':
+        final String parameter = parts[2].split('.').last;
+        final String via = parts[3];
+        if (via == '-') {
+          options(line);
+        } else if (_hasData(bcd, 'api.$via.options_${parameter}_parameter')) {
+          data(line, 'api.$via.options_${parameter}_parameter');
+        } else {
+          data(line, 'api.$via', note: 'no data of its own; takes the version of $via');
+        }
+      case 'name':
+        if (rest == '?') {
+          problems.add(Problem('unreadable-call', '$line: the name is not a string literal'));
+        } else {
+          final String? mapped = model.names[rest];
+          if (mapped == null) {
+            problems.add(Problem('unmapped-name', '$line: `names` does not say what "$rest" is'));
+          } else if (mapped == 'builtin') {
+            calls.add(LockCall(line, note: 'a name of the language'));
+          } else {
+            data(line, 'api.$mapped');
+          }
+        }
+      default:
+        problems.add(Problem('unreadable-call', '$line: not a line the scanner writes'));
+    }
+  }
+  return Resolved(calls, problems);
+}
+
+/// The `(kind, id)` a range tracks, or null when it tracks nothing.
+(String, String)? trackOf(RangeSource source) {
+  final String? tracks = source.tracks;
+  if (tracks == null) {
+    return null;
+  }
+  final int slash = tracks.indexOf('/');
+  return (tracks.substring(0, slash), tracks.substring(slash + 1));
+}
+
+/// The floor that counts for [range]: the lock's, else the model's.
+String? effectiveFloor(Model model, Lock? lock, String range) =>
+    lock?.ranges[range]?.floor ?? model.ranges[range]?.floor;
+
+/// Whether [call] is covered by an exception of the model.
+bool isExcepted(Model model, LockCall call) {
+  final String? key = call.key;
+  if (key == null || !key.startsWith('api.')) {
+    return false;
+  }
+  final String bare = key.substring(4);
+  return model.exceptions.any((CallException e) => e.covers(bare));
+}
+
+/// The exception that covers [call], or null.
+CallException? exceptionFor(Model model, LockCall call) {
+  final String? key = call.key;
+  if (key == null || !key.startsWith('api.')) {
+    return null;
+  }
+  final String bare = key.substring(4);
+  for (final CallException exception in model.exceptions) {
+    if (exception.covers(bare)) {
+      return exception;
+    }
+  }
+  return null;
+}
+
+bool _ofKind(LockCall call, String kind) =>
+    call.call.startsWith(kind == bcdKind ? 'web ' : 'native ');
+
+/// The greatest first version the unexcepted calls of [range] need: a dotted
+/// number, `never` when one of them is in no version, or null when no call has
+/// a number for the range's id (or the range tracks nothing).
+String? minimumFor(Model model, Lock lock, String range) {
+  final RangeSource? source = model.ranges[range];
+  final (String, String)? track = source == null ? null : trackOf(source);
+  if (track == null) {
+    return null;
+  }
+  String? greatest;
+  for (final LockCall call in lock.calls ?? const <LockCall>[]) {
+    final String? value = call.since?[track.$2];
+    if (!_ofKind(call, track.$1) ||
+        value == null ||
+        isExcepted(model, call) ||
+        (value != 'never' && !_number.hasMatch(value))) {
+      continue;
+    }
+    if (value == 'never') {
+      return 'never';
+    }
+    if (greatest == null || compareVersions(value, greatest) > 0) {
+      greatest = value;
+    }
+  }
+  return greatest;
+}
+
+/// The version older than [range]'s floor that its calls need, for the README
+/// column "May also run from": the minimum when the range tracks browser data
+/// and has no effective floor or the minimum is below it; else null.
+String? mayRunFrom(Model model, Lock lock, String range) {
+  final RangeSource? source = model.ranges[range];
+  final (String, String)? track = source == null ? null : trackOf(source);
+  if (track == null || track.$1 != bcdKind) {
+    return null;
+  }
+  final String? minimum = minimumFor(model, lock, range);
+  if (minimum == null || minimum == 'never') {
+    return null;
+  }
+  final String? floor = effectiveFloor(model, lock, range);
+  return floor == null || compareVersions(minimum, floor) < 0 ? minimum : null;
+}
+
+/// A source file by its path and text.
+typedef SourceFile = ({String path, String text});
+
+final RegExp _outsideImport = RegExp(
+  r'''^\s*(?:import|export)\s+['"](dart:ffi|dart:js_interop|dart:js_interop_unsafe|package:web/[^'"]*)['"]''',
+  multiLine: true,
+);
+
+String _clean(String folder) {
+  String out = folder;
+  while (out.startsWith('./')) {
+    out = out.substring(2);
+  }
+  while (out.endsWith('/')) {
+    out = out.substring(0, out.length - 1);
+  }
+  return out;
+}
+
+/// The problems the calls raise against the model: `floor-twice`,
+/// `call-above-floor`, `stale-exception` and, for [files] the model's
+/// `source` folders hold, `call-outside-seam`.
+///
+/// Nothing is judged for a model without `seams`.
+List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
+  final Seams? seams = model.seams;
+  if (seams == null) {
+    return const <Problem>[];
+  }
+  final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
+  final List<Problem> problems = <Problem>[];
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final RangeFacts? facts = lock?.ranges[entry.key];
+    if (entry.value.floor != null && facts?.floor != null) {
+      problems.add(Problem('floor-twice',
+          'ranges.${entry.key}: the model gives a floor and the lock already has ${facts!.floor}'));
+    }
+  }
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final (String, String)? track = trackOf(entry.value);
+    final String? floor = effectiveFloor(model, lock, entry.key);
+    if (track == null || floor == null) {
+      continue;
+    }
+    for (final LockCall call in calls) {
+      final String? value = call.since?[track.$2];
+      if (!_ofKind(call, track.$1) ||
+          value == null ||
+          isExcepted(model, call) ||
+          (value != 'never' && !_number.hasMatch(value))) {
+        continue;
+      }
+      if (value == 'never' || compareVersions(value, floor) > 0) {
+        problems.add(Problem('call-above-floor',
+            '${call.call}: ${track.$2} has it from $value; the floor of ${entry.key} is $floor'));
+      }
+    }
+  }
+  for (int i = 0; i < model.exceptions.length; i++) {
+    final CallException exception = model.exceptions[i];
+    final bool used = calls.any((LockCall c) {
+      final String? key = c.key;
+      return key != null &&
+          key.startsWith('api.') &&
+          exception.covers(key.substring(4));
+    });
+    if (!used) {
+      problems.add(Problem('stale-exception',
+          'exceptions[$i]: no scanned call matches ${exception.calls.join(', ')}'));
+    }
+  }
+  final List<String> folders = <String>[for (final String f in seams.all) _clean(f)];
+  for (final SourceFile file in files) {
+    final String path = _clean(file.path);
+    if (folders.any((String f) => path.startsWith('$f/'))) {
+      continue;
+    }
+    for (final RegExpMatch match in _outsideImport.allMatches(file.text)) {
+      problems.add(Problem('call-outside-seam',
+          '$path: imports ${match.group(1)}, outside every seam folder'));
+    }
+  }
+  return problems;
+}
+
+/// The scanner's lines of a lock's calls.
+List<String> callLines(Lock lock) =>
+    <String>[for (final LockCall call in lock.calls ?? const <LockCall>[]) call.call];

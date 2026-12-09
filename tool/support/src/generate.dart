@@ -1,6 +1,7 @@
 /// Writes the text blocks the workflows and the Makefile carry.
 library;
 
+import 'calls.dart';
 import 'lock.dart';
 import 'space.dart';
 import 'types.dart';
@@ -80,8 +81,8 @@ Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
   final List<String> readme = <String>[];
   if (model.claims.isNotEmpty && lock != null) {
     readme.addAll(<String>[
-      '| Target | Architectures | Supported versions |',
-      '|---|---|---|',
+      '| Target | Architectures | Supported versions | May also run from |',
+      '|---|---|---|---|',
     ]);
     for (final Claim claim in model.claims) {
       final RangeFacts? facts = lock.ranges[claim.range];
@@ -90,8 +91,11 @@ Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
             'claim ${claim.target}: the lock has no range "${claim.range}"'));
         continue;
       }
+      final String? stated = model.ranges[claim.range]?.floor;
+      final String phrase =
+          stated == null ? facts.phrase : '${facts.phrase}, and never below $stated';
       readme.add('| ${_cell(claim.target)} | ${_cell(facts.arch)} | '
-          '${_cell(facts.phrase)} |');
+          '${_cell(phrase)} | ${_cell(mayRunFrom(model, lock, claim.range) ?? '')} |');
     }
   }
 

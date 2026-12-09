@@ -1,0 +1,142 @@
+@Timeout(Duration(minutes: 5))
+library;
+
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'helpers.dart';
+
+final String script = File('support_gate.dart').absolute.path;
+
+ProcessResult gate(List<String> args, String cwd) => Process.runSync(
+      Platform.resolvedExecutable,
+      <String>[script, ...args],
+      workingDirectory: cwd,
+    );
+
+List<String> lines(Object? text) =>
+    '$text'.split('\n').where((String l) => l.isNotEmpty).toList();
+
+int count(ProcessResult result, String kind) => lines(result.stderr)
+    .where((String l) => l.startsWith('ERROR $kind: '))
+    .length;
+
+const List<String> checkArgs = <String>['check', '--model', 'support.yaml'];
+
+List<String> lockArgs({bool bcd = true}) => <String>[
+      'lock',
+      '--model',
+      'support.yaml',
+      '--flutter',
+      'supported-platforms.md',
+      '--flutter-ref',
+      '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
+      if (bcd) ...<String>['--bcd', 'bcd.json'],
+      '--native',
+      'data/native_symbols.yaml',
+    ];
+
+void main() {
+  test('check on the fixtures reports the counts and neither a stale nor a missing lock', () {
+    final Directory dir = scanCopy();
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(result.exitCode, 1, reason: '${result.stderr}');
+    expect(count(result, 'call-above-floor'), 1);
+    expect(result.stderr,
+        contains('ERROR call-above-floor: web member IDBFactory.databases: firefox has it from 126; the floor of firefox is 90'));
+    expect(count(result, 'stale-lock'), 0);
+    expect(count(result, 'missing-lock'), 0);
+    expect(count(result, 'stale-exception'), 0);
+    expect(count(result, 'call-outside-seam'), 0);
+  });
+
+  test('without the exception, the calls of Web Locks are above the floor of Firefox', () {
+    final Directory dir = scanCopy();
+    final File model = File('${dir.path}/support.yaml');
+    final String text = model.readAsStringSync();
+    final int start = text.indexOf('exceptions:');
+    final int end = text.indexOf('claims:');
+    model.writeAsStringSync(text.replaceRange(start, end, ''));
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(count(result, 'call-above-floor'), 4);
+    for (final String call in <String>[
+      'web member LockManager.request',
+      'web name locks',
+      'web type LockManager',
+    ]) {
+      expect(result.stderr, contains('ERROR call-above-floor: $call: firefox has it from 96'));
+    }
+  });
+
+  test('a call in a copy of the seam is a stale-lock', () {
+    final Directory dir = scanCopy();
+    final File seam = File('${dir.path}/lib/src/os/flush.dart');
+    seam.writeAsStringSync('${seam.readAsStringSync()}\n'
+        "final Pointer<NativeFunction<Int Function(Int)>> openAddress = _process.lookup('open');\n");
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(result.exitCode, 1);
+    expect(count(result, 'stale-lock'), 1);
+  });
+
+  test('an import of the outside world outside the seams is a call-outside-seam', () {
+    final Directory dir = scanCopy();
+    final File plain = File('${dir.path}/lib/plain.dart');
+    plain.writeAsStringSync("import 'dart:ffi';\n${plain.readAsStringSync()}");
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(count(result, 'call-outside-seam'), 1);
+    expect(result.stderr, contains('lib/plain.dart: imports dart:ffi'));
+  });
+
+  test('lock writes the golden lock and prints its path', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/support.lock.json').deleteSync();
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(lines(result.stdout), <String>['support.lock.json']);
+    expect(File('${dir.path}/support.lock.json').readAsStringSync(),
+        fixture('golden/support.lock.json'));
+  });
+
+  test('lock without --bcd, when a range tracks bcd, is a usage error', () {
+    final Directory dir = scanCopy();
+    expect(gate(lockArgs(bcd: false), dir.path).exitCode, 2);
+  });
+
+  test('lock with a call the data lacks exits 1 and writes nothing', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/support.lock.json').deleteSync();
+    final File seam = File('${dir.path}/lib/src/web/store.dart');
+    seam.writeAsStringSync(seam.readAsStringSync().replaceFirst('cursor.continue_();', 'cursor.advance(1);'));
+    final String stub = File('${dir.path}/stubs/web/lib/web.dart').readAsStringSync();
+    File('${dir.path}/stubs/web/lib/web.dart').writeAsStringSync(
+        stub.replaceFirst('external void continue_();', 'external void continue_();\n  external void advance(int n);'));
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 1);
+    expect(result.stderr, contains('ERROR no-data: web member IDBCursor.advance'));
+    expect(File('${dir.path}/support.lock.json').existsSync(), isFalse);
+  });
+
+  test('--bcd and --native belong to lock', () {
+    final Directory dir = scanCopy();
+    expect(gate(<String>[...checkArgs, '--bcd', 'bcd.json'], dir.path).exitCode, 2);
+  });
+
+  test('support_gate.dart and src/ never import the analyzer', () {
+    final List<File> files = <File>[
+      File('support_gate.dart'),
+      for (final FileSystemEntity e in Directory('src').listSync())
+        if (e is File && e.path.endsWith('.dart')) e,
+    ];
+    expect(files, isNotEmpty);
+    for (final File file in files) {
+      final List<String> imports = file
+          .readAsLinesSync()
+          .where((String l) => RegExp(r'^\s*(import|export)\s').hasMatch(l))
+          .toList();
+      for (final String line in imports) {
+        expect(line, isNot(contains('package:analyzer')), reason: file.path);
+      }
+    }
+  });
+}

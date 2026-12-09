@@ -2,15 +2,18 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID`, `doc` and `lock --flutter FILE --flutter-ref TEXT`, each with
-/// the option `--model PATH`. Exits 0 when clean, 1 on problems, 2 on a usage
-/// error or an unreadable model; `doc` exits 0 whatever the problems are and 2
-/// on a model or lock it cannot read.
+/// `cell ID`, `doc` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
+/// [--native FILE]`, each with the option `--model PATH`. Exits 0 when clean,
+/// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
+/// whatever the problems are and 2 on a model or lock it cannot read. `lock`
+/// and `check` run `scan.dart`, which sits beside this file, on the model's
+/// seam folders.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'src/calls.dart';
 import 'src/coverage.dart';
 import 'src/files.dart';
 import 'src/generate.dart';
@@ -24,10 +27,14 @@ import 'src/verdict.dart';
 
 const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | doc | lock --flutter FILE --flutter-ref TEXT>'
+    ' | cell ID | doc | lock --flutter FILE --flutter-ref TEXT'
+    ' [--bcd FILE] [--native FILE]>'
     ' [--model PATH]';
 
 const int _maxPerKind = 20;
+
+/// The table of native symbols a lock reads when `--native` is not given.
+const String _defaultSymbols = 'tool/support/data/native_symbols.yaml';
 
 /// Runs the gate on the command line [args].
 void main(List<String> args) {
@@ -38,10 +45,16 @@ int _run(List<String> args) {
   String modelPath = 'tool/support.yaml';
   String? flutterFile;
   String? flutterRef;
+  String? bcdFile;
+  String? nativeFile;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model' || arg == '--flutter' || arg == '--flutter-ref') {
+    if (arg == '--model' ||
+        arg == '--flutter' ||
+        arg == '--flutter-ref' ||
+        arg == '--bcd' ||
+        arg == '--native') {
       if (i + 1 >= args.length) {
         return _usageError('$arg needs a value');
       }
@@ -51,6 +64,10 @@ int _run(List<String> args) {
           modelPath = args[i];
         case '--flutter':
           flutterFile = args[i];
+        case '--bcd':
+          bcdFile = args[i];
+        case '--native':
+          nativeFile = args[i];
         default:
           flutterRef = args[i];
       }
@@ -78,8 +95,12 @@ int _run(List<String> args) {
   if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
     return _usageError('lock needs --flutter and --flutter-ref');
   }
-  if (command != 'lock' && (flutterFile != null || flutterRef != null)) {
-    return _usageError('--flutter and --flutter-ref belong to lock');
+  if (command != 'lock' &&
+      (flutterFile != null ||
+          flutterRef != null ||
+          bcdFile != null ||
+          nativeFile != null)) {
+    return _usageError('--flutter, --flutter-ref, --bcd and --native belong to lock');
   }
 
   final Model model;
@@ -105,7 +126,7 @@ int _run(List<String> args) {
     case 'suggest':
       return _suggest(model, positional[1]);
     case 'lock':
-      return _lock(model, flutterFile!, flutterRef!);
+      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile);
     case 'doc':
       return _doc(model);
     default:
@@ -166,22 +187,150 @@ int _usageError(String message) {
   }
 }
 
-int _lock(Model model, String flutterFile, String flutterRef) {
+/// The lines the scanner prints for the model's seam folders, web first, or
+/// null after printing why it could not scan.
+List<String>? _scan(Seams seams) {
+  final List<String> folders = seams.all;
+  if (folders.isEmpty) {
+    return <String>[];
+  }
+  final ProcessResult result = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>[Platform.script.resolve('scan.dart').toFilePath(), ...folders],
+  );
+  if (result.exitCode != 0) {
+    stderr.write(result.stderr);
+    stderr.writeln('support: the scanner failed (exit ${result.exitCode})');
+    return null;
+  }
+  return <String>[
+    for (final String line in '${result.stdout}'.split('\n'))
+      if (line.isNotEmpty) line,
+  ];
+}
+
+bool _sameLines(List<String> a, List<String> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// The `.dart` files under the model's `source` folders, in path order.
+List<SourceFile> _sourceFiles(Model model) {
+  final List<String> paths = <String>[];
+  for (final String folder in model.source) {
+    final Directory dir = Directory(folder);
+    if (!dir.existsSync()) {
+      continue;
+    }
+    for (final FileSystemEntity entity in dir.listSync(recursive: true)) {
+      if (entity is File && entity.path.endsWith('.dart')) {
+        paths.add(entity.path);
+      }
+    }
+  }
+  paths.sort();
+  return <SourceFile>[
+    for (final String path in paths)
+      (path: path, text: File(path).readAsStringSync()),
+  ];
+}
+
+int _lock(
+  Model model,
+  String flutterFile,
+  String flutterRef,
+  String? bcdFile,
+  String? nativeFile,
+) {
   final File source = File(flutterFile);
   if (!source.existsSync()) {
     stderr.writeln('support: no such file: $flutterFile');
     return 2;
   }
-  final Lock lock;
+  Lock lock;
   try {
     lock = buildLock(model, parseCards(source.readAsStringSync()), flutterRef);
   } on LockProblem catch (error) {
     _printProblems(<Problem>[error.problem]);
     return 1;
   }
+  final Seams? seams = model.seams;
+  if (seams != null) {
+    final (int?, Lock?) withCalls =
+        _lockCalls(model, lock, seams, bcdFile, nativeFile);
+    if (withCalls.$1 != null) {
+      return withCalls.$1!;
+    }
+    lock = withCalls.$2!;
+  }
   File(model.lock).writeAsStringSync(encodeLock(lock));
   stdout.writeln(model.lock);
   return 0;
+}
+
+/// [lock] with the model's scanned calls resolved, or the exit code when it
+/// stops.
+(int?, Lock?) _lockCalls(
+  Model model,
+  Lock lock,
+  Seams seams,
+  String? bcdFile,
+  String? nativeFile,
+) {
+  if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
+    return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
+  }
+  final List<String>? lines = _scan(seams);
+  if (lines == null) {
+    return (2, null);
+  }
+  Object? bcd = const <String, Object?>{};
+  final Map<String, String> sources = <String, String>{};
+  Map<String, Map<String, String>> symbols = <String, Map<String, String>>{};
+  try {
+    if (bcdFile != null) {
+      final File file = File(bcdFile);
+      if (!file.existsSync()) {
+        stderr.writeln('support: no such file: $bcdFile');
+        return (2, null);
+      }
+      bcd = jsonDecode(file.readAsStringSync());
+      final String? version = bcdVersion(bcd);
+      if (version == null) {
+        stderr.writeln('support: $bcdFile has no __meta.version');
+        return (2, null);
+      }
+      sources['bcd'] = version;
+    }
+    final File table = File(nativeFile ?? _defaultSymbols);
+    if (table.existsSync()) {
+      symbols = parseSymbols(table.readAsStringSync());
+    } else if (trackedIds(model, nativeKind).isNotEmpty &&
+        lines.any((String l) => l.startsWith('native '))) {
+      stderr.writeln('support: no such file: ${table.path}');
+      return (2, null);
+    }
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return (2, null);
+  }
+  final Resolved resolved = resolveCalls(lines, model, bcd, symbols);
+  if (resolved.problems.isNotEmpty) {
+    _printProblems(resolved.problems);
+    return (1, null);
+  }
+  return (
+    null,
+    Lock(lock.flutterRef, lock.cards, lock.ranges,
+        sources: sources, calls: resolved.calls),
+  );
 }
 
 /// What the gate finds in a model: the derived rows, the generated blocks and
@@ -220,6 +369,11 @@ _Analysis _analyse(Model model, Lock? lock) {
   return _Analysis(derived, generated, reports, <Problem>[
     ...derived.problems,
     ...generated.problems,
+    ...checkCalls(
+      model,
+      lock,
+      model.seams == null ? const <SourceFile>[] : _sourceFiles(model),
+    ),
     for (final WorldReport report in reports) ...report.problems,
   ]);
 }
@@ -241,12 +395,24 @@ int _check(Model model) {
     return 1;
   }
   final Lock? lock = loaded.$1;
+  final List<Problem> problems = <Problem>[];
+  final Seams? seams = model.seams;
+  if (seams != null) {
+    final List<String>? scanned = _scan(seams);
+    if (scanned == null) {
+      return 2;
+    }
+    if (lock == null || !_sameLines(scanned, callLines(lock))) {
+      problems.add(Problem('stale-lock',
+          '${model.lock}: the calls differ from what the seam folders hold; run lock'));
+    }
+  }
   final _Analysis analysis = _analyse(model, lock);
   final Generated generated = analysis.generated;
   for (final WorldReport report in analysis.reports) {
     stdout.writeln(_summary(report));
   }
-  final List<Problem> problems = <Problem>[...analysis.problems];
+  problems.addAll(analysis.problems);
   for (final String path in model.generated) {
     final String? text = readGenerated(path, problems);
     if (text == null) {

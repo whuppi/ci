@@ -3,6 +3,8 @@ library;
 
 import 'dart:io';
 
+import 'package:test/test.dart';
+
 import '../src/lock.dart';
 import '../src/model.dart';
 import '../src/rows.dart';
@@ -16,6 +18,45 @@ String fixture(String name) => File('$fixtureDir/$name').readAsStringSync();
 
 /// The text of the golden file [name], such as `matrix`.
 String golden(String name) => fixture('golden/$name.txt');
+
+/// Copies the folder [from] into [to], files and folders alike.
+void copyTree(Directory from, Directory to) {
+  to.createSync(recursive: true);
+  for (final FileSystemEntity entity in from.listSync()) {
+    final String name = entity.uri.pathSegments.where((String s) => s.isNotEmpty).last;
+    if (entity is Directory) {
+      copyTree(entity, Directory('${to.path}/$name'));
+    } else if (entity is File) {
+      entity.copySync('${to.path}/$name');
+    }
+  }
+}
+
+/// Writes the package configuration the scanner resolves the fixture's code
+/// through: the fixture package and the stand-in for `package:web`.
+void writePackageConfig(Directory dir) {
+  final File file = File('${dir.path}/.dart_tool/package_config.json');
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync('''
+{
+  "configVersion": 2,
+  "packages": [
+    {"name": "fixture", "rootUri": "../", "packageUri": "lib/", "languageVersion": "3.11"},
+    {"name": "web", "rootUri": "../stubs/web", "packageUri": "lib/", "languageVersion": "3.11"}
+  ]
+}
+''');
+}
+
+/// A temporary copy of the whole fixtures with its package configuration,
+/// deleted when the test ends.
+Directory scanCopy() {
+  final Directory dir = Directory.systemTemp.createTempSync('support_scan_');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  copyTree(Directory(fixtureDir), dir);
+  writePackageConfig(dir);
+  return dir;
+}
 
 /// The fixture model.
 Model fixtureModel() => parseModel(fixture('support.yaml'));

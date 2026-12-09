@@ -89,9 +89,21 @@ void main() {
     final Model model = fixtureModel();
     const String ref = '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e';
 
-    test('built from the fixture cards, it is the golden lock', () {
+    test('built from the fixture cards, with the golden calls, it is the golden lock', () {
+      final Lock golden = decodeLock(fixture('golden/support.lock.json'));
+      final Lock built = buildLock(model, cards, ref);
+      expect(
+        encodeLock(Lock(built.flutterRef, built.cards, built.ranges,
+            sources: golden.sources, calls: golden.calls)),
+        fixture('golden/support.lock.json'),
+      );
+    });
+
+    test('a lock without calls writes neither sources nor calls', () {
       expect(encodeLock(buildLock(model, cards, ref)),
-          fixture('golden/support.lock.json'));
+          isNot(contains('"calls"')));
+      expect(encodeLock(buildLock(model, cards, ref)),
+          isNot(contains('"sources"')));
     });
 
     test('decoding the golden lock and encoding it again changes nothing', () {

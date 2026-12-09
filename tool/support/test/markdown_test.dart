@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 
+import '../src/calls.dart';
 import '../src/generate.dart';
 import '../src/lock.dart';
 import '../src/markdown.dart';
@@ -35,6 +36,7 @@ String docOf(Model model, Lock? lock, [String? roadmap]) {
   return renderDoc(model, lock, derived.rows, reports, <Problem>[
     ...derived.problems,
     ...generated.problems,
+    ...checkCalls(model, lock, const <SourceFile>[]),
     for (final WorldReport report in reports) ...report.problems,
   ]);
 }

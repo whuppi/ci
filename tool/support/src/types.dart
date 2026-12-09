@@ -293,7 +293,21 @@ class RowSpec {
 /// Where the numbers of a named range come from.
 class RangeSource {
   /// Creates a range source; either [flutter] or the three stated parts.
-  const RangeSource({this.flutter, this.stated, this.arch, this.source});
+  const RangeSource({
+    this.flutter,
+    this.stated,
+    this.arch,
+    this.source,
+    this.tracks,
+    this.floor,
+  });
+
+  /// The data the range's calls are checked against, as `bcd/<browser id>` or
+  /// `native/<system id>`.
+  final String? tracks;
+
+  /// The oldest version the model promises for the range, as a dotted number.
+  final String? floor;
 
   /// The name of the card in Flutter's supported-platforms file.
   final String? flutter;
@@ -320,6 +334,64 @@ class Claim {
   final String range;
 }
 
+/// The folders that may call outside the package.
+class Seams {
+  /// Creates the seams.
+  const Seams({this.web = const <String>[], this.native = const <String>[]});
+
+  /// The folders that may call the browser.
+  final List<String> web;
+
+  /// The folders that may call the system.
+  final List<String> native;
+
+  /// Every seam folder.
+  List<String> get all => <String>[...web, ...native];
+}
+
+/// How a call newer than a floor is covered.
+enum ExceptionHow {
+  /// The code detects the missing feature and takes another path.
+  detected,
+
+  /// The call is left out of the minimum.
+  ignored,
+}
+
+/// A statement that some calls may be newer than a floor, and why.
+class CallException {
+  /// Creates an exception.
+  const CallException(this.calls, this.how, this.why, this.variant);
+
+  /// The patterns `<Interface>`, `<Interface>.<member>` and `<Interface>.*`.
+  final List<String> calls;
+
+  /// How the code copes.
+  final ExceptionHow how;
+
+  /// The reason.
+  final String why;
+
+  /// The value of some world's factor that runs without the feature, for a
+  /// detected call.
+  final String? variant;
+
+  /// Whether [key], a data key without its `api.` start, is covered.
+  bool covers(String key) {
+    for (final String pattern in calls) {
+      if (pattern.endsWith('.*')) {
+        final String owner = pattern.substring(0, pattern.length - 2);
+        if (key == owner || key.startsWith('$owner.')) {
+          return true;
+        }
+      } else if (key == pattern) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 /// The lock path a model without a `lock` key uses.
 const String defaultLockPath = 'tool/support.lock.json';
 
@@ -338,7 +410,24 @@ class Model {
     this.doc,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
+    this.seams,
+    this.source = const <String>['lib'],
+    this.names = const <String, String>{},
+    this.exceptions = const <CallException>[],
   });
+
+  /// The folders that may call outside the package, when the model says.
+  final Seams? seams;
+
+  /// The folders searched for imports of the outside world.
+  final List<String> source;
+
+  /// A name read as text to `builtin`, `<Interface>` or
+  /// `<Interface>.<member>`.
+  final Map<String, String> names;
+
+  /// The calls allowed to be newer than a floor.
+  final List<CallException> exceptions;
 
   /// Runner key to the runner, in file order.
   final Map<String, Runner> runners;

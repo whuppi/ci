@@ -2,6 +2,7 @@
 /// markdown file whose grids and cell lists a reader can scan on GitHub.
 library;
 
+import 'calls.dart';
 import 'lock.dart';
 import 'types.dart';
 import 'verdict.dart';
@@ -52,6 +53,11 @@ String renderDoc(
   _problems(out, problems);
   if (model.claims.isNotEmpty && lock != null) {
     _versions(out, model, lock);
+  }
+  final Seams? seams = model.seams;
+  if (seams != null && lock != null) {
+    _calls(out, model, lock, bcdKind, 'Browser calls', seams.web);
+    _calls(out, model, lock, nativeKind, 'System calls', seams.native);
   }
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);
@@ -124,16 +130,69 @@ void _versions(StringBuffer out, Model model, Lock lock) {
     if (facts == null) {
       continue;
     }
+    final String? stated = model.ranges[claim.range]?.floor;
     body.add(<String>[
       _cell(claim.target),
       _cell(facts.arch),
-      _cell(facts.phrase),
-      _cell(facts.floor ?? ''),
+      _cell(stated == null
+          ? facts.phrase
+          : '${facts.phrase}, and never below $stated'),
+      _cell(effectiveFloor(model, lock, claim.range) ?? ''),
       _cell(facts.newest ?? ''),
+      _cell(mayRunFrom(model, lock, claim.range) ?? ''),
     ]);
   }
-  _table(out, <String>['Target', 'Architectures', 'Supported', 'Floor', 'Newest'],
+  _table(
+      out,
+      <String>[
+        'Target',
+        'Architectures',
+        'Supported',
+        'Floor',
+        'Newest',
+        'May also run from',
+      ],
       body);
+}
+
+/// Writes the table of the calls of one [kind] (`bcd` or `native`) with a
+/// [title], when the lock holds any.
+void _calls(
+  StringBuffer out,
+  Model model,
+  Lock lock,
+  String kind,
+  String title,
+  List<String> folders,
+) {
+  final String prefix = kind == bcdKind ? 'web ' : 'native ';
+  final List<LockCall> calls = <LockCall>[
+    for (final LockCall call in lock.calls ?? const <LockCall>[])
+      if (call.call.startsWith(prefix)) call,
+  ];
+  if (calls.isEmpty) {
+    return;
+  }
+  final List<String> ids = trackedIds(model, kind);
+  out.writeln('## $title');
+  out.writeln();
+  out.writeln('Every call the code makes outside the package, and the first '
+      'version that has it. Found by scanning '
+      '${folders.map((String f) => '`$f`').join(', ')}.');
+  out.writeln();
+  _table(out, <String>['Call', 'Data', ...ids, 'Note'], <List<String>>[
+    for (final LockCall call in calls)
+      <String>[
+        _cell(call.call.substring(call.call.indexOf(' ') + 1), code: true),
+        call.key == null ? '' : _cell(call.key!, code: true),
+        for (final String id in ids) _cell(call.since?[id] ?? ''),
+        _cell(<String>[
+          if (call.note != null) call.note!,
+          if (exceptionFor(model, call) case final CallException e)
+            '${e.how.name}: ${e.why}',
+        ].join('; ')),
+      ],
+  ]);
 }
 
 /// The cells of a region as `factor=value|value, factor=value`.

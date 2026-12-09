@@ -51,10 +51,51 @@ class RangeFacts {
       };
 }
 
+/// One scanned call and what the data says about it.
+class LockCall {
+  /// Creates a call entry.
+  const LockCall(this.call, {this.key, this.note, this.since});
+
+  /// The scanner's line, such as `web member LockManager.request`.
+  final String call;
+
+  /// The data key the call's versions were read at, when it has one.
+  final String? key;
+
+  /// Why the call has no key of its own, or takes another's versions.
+  final String? note;
+
+  /// Tracked id to the first version that has the call: a dotted number,
+  /// `?` when the data says only that it exists, or `never`.
+  final Map<String, String>? since;
+
+  /// The entry as the lock file holds it.
+  Map<String, Object?> toJson() => <String, Object?>{
+        'call': call,
+        if (key != null) 'key': key,
+        if (note != null) 'note': note,
+        if (since != null) 'since': since,
+      };
+}
+
 /// The lock file: the cards it was read from and the ranges they yield.
 class Lock {
   /// Creates a lock.
-  const Lock(this.flutterRef, this.cards, this.ranges);
+  const Lock(
+    this.flutterRef,
+    this.cards,
+    this.ranges, {
+    this.sources,
+    this.calls,
+  });
+
+  /// The data files' versions, such as `bcd` to the compat data's version;
+  /// null for a lock that holds no scanned calls.
+  final Map<String, String>? sources;
+
+  /// The scanned calls in the scanner's order; null for a lock that holds
+  /// none.
+  final List<LockCall>? calls;
 
   /// The commit of Flutter's documentation the cards come from.
   final String flutterRef;
@@ -206,6 +247,9 @@ String encodeLock(Lock lock) {
       for (final MapEntry<String, RangeFacts> e in lock.ranges.entries)
         e.key: e.value.toJson(),
     },
+    if (lock.sources != null) 'sources': lock.sources,
+    if (lock.calls != null)
+      'calls': <Object?>[for (final LockCall c in lock.calls!) c.toJson()],
   };
   return '${const JsonEncoder.withIndent('  ').convert(json)}\n';
 }
@@ -249,7 +293,41 @@ Lock decodeLock(String json) {
       latest: latest as int?,
     );
   }
-  return Lock(ref, cards, ranges);
+  Map<String, String>? sources;
+  if (top.containsKey('sources')) {
+    sources = <String, String>{
+      for (final MapEntry<String, Object?> entry
+          in _object(top['sources'], 'sources').entries)
+        entry.key: _text(entry.value, 'sources.${entry.key}'),
+    };
+  }
+  List<LockCall>? calls;
+  if (top.containsKey('calls')) {
+    final Object? raw = top['calls'];
+    if (raw is! List<dynamic>) {
+      throw const FormatException('calls: must be a list');
+    }
+    calls = <LockCall>[];
+    for (int i = 0; i < raw.length; i++) {
+      final String at = 'calls[$i]';
+      final Map<String, Object?> entry = _object(raw[i], at);
+      Map<String, String>? since;
+      if (entry.containsKey('since')) {
+        since = <String, String>{
+          for (final MapEntry<String, Object?> s
+              in _object(entry['since'], '$at.since').entries)
+            s.key: _text(s.value, '$at.since.${s.key}'),
+        };
+      }
+      calls.add(LockCall(
+        _text(entry['call'], '$at.call'),
+        key: entry['key'] == null ? null : _text(entry['key'], '$at.key'),
+        note: entry['note'] == null ? null : _text(entry['note'], '$at.note'),
+        since: since,
+      ));
+    }
+  }
+  return Lock(ref, cards, ranges, sources: sources, calls: calls);
 }
 
 Map<String, Object?> _object(Object? node, String path) {

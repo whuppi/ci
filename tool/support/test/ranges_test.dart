@@ -313,10 +313,10 @@ void main() {
       ));
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.blocks['readme'], '''
-| Target | Architectures | Supported versions |
-|---|---|---|
-| A \\| B | x64 | 20.04 to 24.04 |
-| C | Arm64 | 15.6 and newer |
+| Target | Architectures | Supported versions | May also run from |
+|---|---|---|---|
+| A \\| B | x64 | 20.04 to 24.04 |  |
+| C | Arm64 | 15.6 and newer |  |
 ''');
     });
   });

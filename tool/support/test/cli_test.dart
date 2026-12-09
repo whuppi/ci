@@ -1,3 +1,6 @@
+@Timeout(Duration(minutes: 5))
+library;
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -53,6 +56,11 @@ Directory fixtureCopy() {
     target.parent.createSync(recursive: true);
     target.writeAsStringSync(fixture(name));
   }
+  for (final String name in <String>['lib', 'stubs', 'data']) {
+    copyTree(Directory('$fixtureDir/$name'), Directory('${dir.path}/$name'));
+  }
+  File('$fixtureDir/bcd.json').copySync('${dir.path}/bcd.json');
+  writePackageConfig(dir);
   return dir;
 }
 
@@ -65,13 +73,14 @@ List<String> staleFiles(ProcessResult result) => <String>[
 void main() {
   group('check', () {
     test('on the fixtures: the summaries, the counts, four stale blocks and a stale doc', () {
-      final ProcessResult result = gate(fixtureArgs('check'));
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (119 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
+      expect(problemCount(errors, 'call-above-floor'), 1);
       expect(problemCount(errors, 'stale-block'), 4);
       expect(problemCount(errors, 'stale-doc'), 1);
       expect(problemCount(errors, 'missing-lock'), 0);
@@ -329,6 +338,10 @@ More text a person wrote.
           'supported-platforms.md',
           '--flutter-ref',
           ref,
+          '--bcd',
+          'bcd.json',
+          '--native',
+          'data/native_symbols.yaml',
         ];
 
     test('writes the golden lock, byte for byte', () {

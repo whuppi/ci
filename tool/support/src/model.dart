@@ -19,6 +19,10 @@ Model parseModel(String yamlText) {
     'doc',
     'ranges',
     'claims',
+    'seams',
+    'source',
+    'names',
+    'exceptions',
     'runners',
     'paths',
     'checks',
@@ -135,6 +139,10 @@ Model parseModel(String yamlText) {
   final List<String> generated = top.containsKey('generated')
       ? _texts(top['generated'], 'generated')
       : <String>[];
+  final Set<String> variants = <String>{
+    for (final World world in worlds)
+      for (final Factor factor in world.factors) ...factor.valueNames,
+  };
   return Model(
     runners,
     paths,
@@ -147,16 +155,120 @@ Model parseModel(String yamlText) {
     doc: doc,
     ranges: ranges,
     claims: claims,
+    seams: top.containsKey('seams') ? _seams(top['seams']) : null,
+    source: top.containsKey('source')
+        ? _folders(top['source'], 'source')
+        : const <String>['lib'],
+    names: top.containsKey('names') ? _namesMap(top['names']) : const <String, String>{},
+    exceptions: top.containsKey('exceptions')
+        ? _exceptions(top['exceptions'], variants)
+        : const <CallException>[],
   );
+}
+
+Seams _seams(Object? node) {
+  final Map<String, Object?> map = _map(node, 'seams');
+  _only(map, 'seams', const <String>{'web', 'native'});
+  return Seams(
+    web: map.containsKey('web')
+        ? _folders(map['web'], 'seams.web')
+        : const <String>[],
+    native: map.containsKey('native')
+        ? _folders(map['native'], 'seams.native')
+        : const <String>[],
+  );
+}
+
+List<String> _folders(Object? node, String path) {
+  final List<String> folders = _texts(node, path);
+  for (int i = 0; i < folders.length; i++) {
+    if (folders[i].trim().isEmpty || _hasControl(folders[i])) {
+      throw FormatException('$path[$i]: must be a folder name');
+    }
+  }
+  return folders;
+}
+
+final RegExp _interfacePattern = RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)?$');
+final RegExp _callPattern = RegExp(r'^[A-Za-z0-9_]+(\.(\*|[A-Za-z0-9_$]+))?$');
+
+Map<String, String> _namesMap(Object? node) {
+  final Map<String, String> names = _textMap(node, 'names');
+  for (final MapEntry<String, String> entry in names.entries) {
+    final String at = 'names.${entry.key}';
+    if (entry.key.trim().isEmpty) {
+      throw const FormatException('names: has an empty name');
+    }
+    if (entry.value != 'builtin' && !_interfacePattern.hasMatch(entry.value)) {
+      throw FormatException(
+          '$at: "${entry.value}" is not builtin, <Interface> or <Interface>.<member>');
+    }
+  }
+  return names;
+}
+
+List<CallException> _exceptions(Object? node, Set<String> variants) {
+  final List<Object?> items = _list(node, 'exceptions');
+  final List<CallException> out = <CallException>[];
+  for (int i = 0; i < items.length; i++) {
+    final String at = 'exceptions[$i]';
+    final Map<String, Object?> item = _map(items[i], at);
+    _only(item, at, const <String>{'call', 'how', 'why', 'variant'});
+    final Object? raw = _need(item, at, 'call');
+    final List<String> calls = raw is YamlList
+        ? _texts(raw, '$at.call')
+        : <String>[_string(raw, '$at.call')];
+    if (calls.isEmpty) {
+      throw FormatException('$at.call: needs at least one pattern');
+    }
+    for (int j = 0; j < calls.length; j++) {
+      if (!_callPattern.hasMatch(calls[j])) {
+        throw FormatException(
+            '$at.call: "${calls[j]}" is not <Interface>, <Interface>.<member> or <Interface>.*');
+      }
+    }
+    final String howName = _string(_need(item, at, 'how'), '$at.how');
+    final ExceptionHow how;
+    switch (howName) {
+      case 'detected':
+        how = ExceptionHow.detected;
+      case 'ignored':
+        how = ExceptionHow.ignored;
+      default:
+        throw FormatException('$at.how: must be "detected" or "ignored", got "$howName"');
+    }
+    String? variant;
+    if (how == ExceptionHow.detected) {
+      variant = _text(_need(item, at, 'variant'), '$at.variant');
+      if (!variants.contains(variant)) {
+        throw FormatException('$at.variant: "$variant" is not a value of any factor');
+      }
+    } else if (item.containsKey('variant')) {
+      throw FormatException('$at.variant: an ignored call has none');
+    }
+    out.add(CallException(calls, how, _why(item, at), variant));
+  }
+  return out;
 }
 
 RangeSource _rangeSource(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
+  final String? tracks = map.containsKey('tracks')
+      ? _tracks(_string(map['tracks'], '$path.tracks'), '$path.tracks')
+      : null;
+  final String? floor = map.containsKey('floor')
+      ? _floor(_text(map['floor'], '$path.floor'), '$path.floor')
+      : null;
   if (map.containsKey('flutter')) {
-    _only(map, path, const <String>{'flutter'});
-    return RangeSource(flutter: _string(map['flutter'], '$path.flutter'));
+    _only(map, path, const <String>{'flutter', 'tracks', 'floor'});
+    return RangeSource(
+      flutter: _string(map['flutter'], '$path.flutter'),
+      tracks: tracks,
+      floor: floor,
+    );
   }
-  _only(map, path, const <String>{'stated', 'arch', 'source'});
+  _only(map, path,
+      const <String>{'stated', 'arch', 'source', 'tracks', 'floor'});
   return RangeSource(
     stated: _safe(_string(_need(map, path, 'stated'), '$path.stated'),
         '$path.stated',
@@ -164,7 +276,28 @@ RangeSource _rangeSource(Object? node, String path) {
     arch: _safe(_string(_need(map, path, 'arch'), '$path.arch'), '$path.arch',
         templates: false),
     source: _string(_need(map, path, 'source'), '$path.source'),
+    tracks: tracks,
+    floor: floor,
   );
+}
+
+final RegExp _tracksPattern = RegExp(r'^(bcd|native)/[A-Za-z0-9][A-Za-z0-9_-]*$');
+
+/// Throws unless [text] is `bcd/<browser id>` or `native/<system id>`.
+String _tracks(String text, String path) {
+  if (!_tracksPattern.hasMatch(text)) {
+    throw FormatException(
+        '$path: "$text" is not bcd/<browser id> or native/<system id>');
+  }
+  return text;
+}
+
+/// Throws unless [text] is a dotted number.
+String _floor(String text, String path) {
+  if (!_versionPattern.hasMatch(text)) {
+    throw FormatException('$path: "$text" is not a dotted number');
+  }
+  return text;
 }
 
 final RegExp _namePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
