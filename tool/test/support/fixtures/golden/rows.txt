@@ -11,3 +11,6 @@ pkg: Unit (win-x64) [P] | portability | windows-2025-vs2026 | test-unit | - | - 
 pkg: Unit FAT (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | fat-volume: fat | 20 | native/test-unit/linux/x64/fat/pinned
 int: CLI example (ubuntu-x64) | base | ubuntu-24.04 | test-example | - | - | 15 | native/test-example/linux/x64/default/pinned
 pkg: Stress (ubuntu-x64) | base | ubuntu-24.04 | test-stress | - | - | 60 | native/test-stress/linux/x64/default/pinned
+pkg: Unit (ubuntu-26) [ahead] | ahead | ubuntu-26.04 | test-unit | - | - | 20 | native/test-unit/linux/x64/default/pinned
+int: Android (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 24 | 40 | app/test-example-android/linux/floor
+int: Android API 37 (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 37 | 40 | app/test-example-android/linux/newest

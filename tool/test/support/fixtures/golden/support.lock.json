@@ -1,0 +1,114 @@
+{
+  "flutter": {
+    "ref": "080d98a0314d1ea7de80d9d9f577a4b6feb08f2e",
+    "cards": {
+      "Android": {
+        "arch": "x64, Arm32, Arm64",
+        "supported": "24 to 37",
+        "ci-tested": "24 to 37",
+        "unsupported": "23 and earlier"
+      },
+      "iOS": {
+        "arch": "Arm64",
+        "supported": "15 to 27",
+        "ci-tested": "18 and 26",
+        "unsupported": "14 and earlier"
+      },
+      "Windows": {
+        "arch": "x64, Arm64",
+        "supported": "10, 11",
+        "ci-tested": "10",
+        "unsupported": "8 and earlier"
+      },
+      "macOS": {
+        "arch": "x64, Arm64",
+        "supported": "Monterey (12) to Golden Gate (27)",
+        "ci-tested": "Sequoia (15) and Tahoe (26)",
+        "unsupported": "Big Sur (11) and earlier"
+      },
+      "Debian (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "10 to 13",
+        "ci-tested": "12",
+        "unsupported": "9 and earlier"
+      },
+      "Ubuntu (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "20.04 LTS to 24.04 LTS",
+        "ci-tested": "22.04 LTS",
+        "unsupported": "25.10 and earlier non-LTS"
+      },
+      "Chrome": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://chromereleases.googleblog.com/search/label/Stable%20updates)",
+        "ci-tested": "145",
+        "unsupported": "95 and earlier"
+      },
+      "Firefox": {
+        "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+        "supported": "[Latest 2](https://www.mozilla.org/en-US/firefox/releases/)",
+        "ci-tested": "148",
+        "unsupported": "98 and earlier"
+      },
+      "Safari": {
+        "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
+        "supported": "15.6 and newer",
+        "ci-tested": "26",
+        "unsupported": "15.5 and earlier"
+      },
+      "Edge": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel)",
+        "ci-tested": "145",
+        "unsupported": "95 and earlier"
+      }
+    }
+  },
+  "ranges": {
+    "android": {
+      "phrase": "24 to 37",
+      "arch": "x64, Arm32, Arm64",
+      "floor": "24",
+      "newest": "37"
+    },
+    "ios": {
+      "phrase": "15 to 27",
+      "arch": "Arm64",
+      "floor": "15",
+      "newest": "27"
+    },
+    "ubuntu": {
+      "phrase": "20.04 LTS to 24.04 LTS",
+      "arch": "x64, Arm64",
+      "floor": "20.04",
+      "newest": "24.04"
+    },
+    "chrome": {
+      "phrase": "Latest 2",
+      "arch": "JavaScript, WebAssembly",
+      "latest": 2
+    },
+    "firefox": {
+      "phrase": "Latest 2",
+      "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+      "latest": 2
+    },
+    "safari": {
+      "phrase": "15.6 and newer",
+      "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
+      "floor": "15.6"
+    },
+    "macos": {
+      "phrase": "Monterey (12) to Golden Gate (27)",
+      "arch": "x64, Arm64",
+      "floor": "12",
+      "newest": "27"
+    },
+    "dart-macos": {
+      "phrase": "15, 26, 27",
+      "arch": "x64, Arm64",
+      "floor": "15",
+      "newest": "27"
+    }
+  }
+}

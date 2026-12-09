@@ -1,11 +1,31 @@
 # Fixture: a cellar-like model in the final shape. The golden files beside it are what the tool must print.
 roadmap: docs/CAPABILITY_ROADMAP.md
-generated: [full-test.yml, ci.yml, Makefile]
+generated: [full-test.yml, ci.yml, Makefile, README.md]
+lock: support.lock.json
 
 runners:
-  ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64 } }
-  macos-15:            { label: macos-arm64, at: { where: macos,   system: macos,   cpu: arm64 } }
-  windows-2025-vs2026: { label: win-x64,     at: { where: windows, system: windows, cpu: x64 } }
+  ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }
+  macos-15:            { label: macos-arm64, at: { where: macos,   system: macos,   cpu: arm64, host: macos },   versions: { dart-macos: "15" } }
+  windows-2025-vs2026: { label: win-x64,     at: { where: windows, system: windows, cpu: x64,   host: windows } }
+  ubuntu-26.04:        { label: ubuntu-26,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "26.04" } }
+
+ranges:          # each named range and where its numbers come from
+  android:    { flutter: Android }
+  ios:        { flutter: iOS }
+  ubuntu:     { flutter: "Ubuntu (Linux)" }
+  chrome:     { flutter: Chrome }
+  firefox:    { flutter: Firefox }
+  safari:     { flutter: Safari }
+  macos:      { flutter: macOS }
+  dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
+
+claims:          # the README's table, one line per target
+  - { target: Android, range: android }
+  - { target: iOS, range: ios }
+  - { target: Chrome, range: chrome }
+  - { target: Safari, range: safari }
+  - { target: "macOS, in an app", range: macos }
+  - { target: "macOS, as a Dart tool", range: dart-macos }
 
 paths:
   code: [lib/**, test/**, example/**, pubspec.yaml, Makefile]
@@ -18,6 +38,7 @@ checks:
   test-web:     { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
   test-example: { kind: int, label: CLI example, world: native, paths: [code], timeout: 15 }
   test-stress:  { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-example-android: { kind: int, label: Android, world: app, paths: [code], timeout: 40, capabilities: { emulator: true } }
   test-example-device: { local: "needs a phone the developer plugs in" }
 
 worlds:
@@ -31,7 +52,10 @@ worlds:
           firefox: { label: Firefox, capabilities: { firefox: true } }
           safari:  { label: Safari,  capabilities: { safari: true } }
       where:    { from: runner, values: [linux, macos, windows, android, iphone] }
-      version:  { arg: BROWSER_VERSION, values: [newest, floor] }
+      version:
+        arg: BROWSER_VERSION
+        range: { by: browser, of: { chrome: chrome, firefox: firefox, safari: safari } }
+        values: [newest, floor]
       variant:
         arg: VARIANT
         values:
@@ -47,6 +71,17 @@ worlds:
       - { at: { variant: [private, no-web-locks] }, proof: todo, why: "variants are not built yet", roadmap: "Browser variants" }
       - { at: { compiler: wasm }, proof: todo, why: "the suite has never run under dart2wasm", roadmap: "The suite under dart2wasm" }
       - { at: { version: floor }, proof: todo, why: "floor builds are not provisioned yet", roadmap: "Browser floors" }
+  app:
+    factors:
+      check:   { from: check }
+      host:    { from: runner, values: [linux, macos, windows] }
+      api:
+        range: android
+        values:
+          floor:  { label: "API {floor}",  capabilities: { api-level: "{floor}" } }
+          newest: { label: "API {newest}", capabilities: { api-level: "{newest}" } }
+    verdicts:
+      - { at: { host: [macos, windows] }, proof: argued, why: "the emulator is the same image on every host" }
   native:
     factors:
       check:  { from: check }
@@ -83,3 +118,6 @@ rows:
   - { cell: native/test-unit/linux/x64/fat/pinned,          runner: ubuntu-24.04,        timeout: 20 }
   - { cell: native/test-example/linux/x64/default/pinned,   runner: ubuntu-24.04,        timeout: 15 }
   - { cell: native/test-stress/linux/x64/default/pinned,    runner: ubuntu-24.04,        timeout: 60 }
+  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout: 20 }
+  - { cell: app/test-example-android/linux/floor,           runner: ubuntu-24.04,        timeout: 40 }
+  - { cell: app/test-example-android/linux/newest,          runner: ubuntu-24.04,        timeout: 40 }

@@ -11,3 +11,6 @@
 - { name: "pkg: Unit FAT (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, fat-volume: fat, timeout: 20, class: base }
 - { name: "int: CLI example (ubuntu-x64)", runner: ubuntu-24.04, make: test-example, timeout: 15, class: base }
 - { name: "pkg: Stress (ubuntu-x64)", runner: ubuntu-24.04, make: test-stress, timeout: 60, class: base }
+- { name: "pkg: Unit (ubuntu-26) [ahead]", runner: ubuntu-26.04, make: test-unit, timeout: 20, class: ahead }
+- { name: "int: Android (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, emulator: true, api-level: 24, timeout: 40, class: base }
+- { name: "int: Android API 37 (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, emulator: true, api-level: 37, timeout: 40, class: base }

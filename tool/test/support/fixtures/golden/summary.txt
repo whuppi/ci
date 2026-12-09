@@ -1,2 +1,3 @@
 support: web: 180 combinations, 144 exist: run 7, covered 1, argued 24, todo 110, no verdict 2
+support: app: 6 combinations, 6 exist: run 2, argued 4
 support: native: 270 combinations, 168 exist: run 6, upstream 60, no verdict 102
