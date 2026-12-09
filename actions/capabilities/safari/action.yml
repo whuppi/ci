@@ -1,0 +1,23 @@
+name: Safari
+description: >
+  Safari for a test run: the runner image's own Safari, with remote
+  automation switched on. macOS only; Linux and Windows have no Safari.
+
+  A test runner drives Safari through `safaridriver`, which Safari refuses
+  until automation has been allowed once on the machine. `safaridriver
+  --enable` does that and needs root.
+
+runs:
+  using: composite
+  steps:
+    - if: runner.os != 'macOS'
+      shell: bash
+      run: |
+        echo "::error::The safari capability needs a macOS runner; this one is $RUNNER_OS."
+        exit 1
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        sudo safaridriver --enable
+        safaridriver --version
+        /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Safari.app/Contents/Info.plist
