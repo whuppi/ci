@@ -115,7 +115,7 @@ runs:
         if [[ "$OS" == "windows" ]]; then
           bash "$CI_ROOT/tool/fetch_verified.sh" \
             "$base/fvm-$FVM_VERSION-$OS-$ARCH.zip" "$EXPECTED" "$RUNNER_TEMP/fvm.zip"
-          unzip -qo "$RUNNER_TEMP/fvm.zip" -d "$INSTALL_DIR"
+          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/fvm.zip" "$INSTALL_DIR"
           rm -f "$RUNNER_TEMP/fvm.zip"
         else
           bash "$CI_ROOT/tool/fetch_verified.sh" \

@@ -119,7 +119,7 @@ runs:
         echo "oras $ORAS_VERSION ($OS-$ARCH, pinned, verified)"
         if [ "$OS" = windows ]; then
           bash "$CI_ROOT/tool/fetch_verified.sh" "$base/oras_${ORAS_VERSION}_${go_os}_${go_arch}.zip" "$EXPECTED" "$RUNNER_TEMP/oras.zip"
-          mkdir -p /c/oras && unzip -qo "$RUNNER_TEMP/oras.zip" oras.exe -d /c/oras && rm -f "$RUNNER_TEMP/oras.zip"
+          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/oras.zip" /c/oras oras.exe && rm -f "$RUNNER_TEMP/oras.zip"
           # Fixed literal on GITHUB_PATH (zizmor flags non-static writes); see fvm.
           echo "C:\oras" >> "$GITHUB_PATH"
           export PATH="/c/oras:$PATH"

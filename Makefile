@@ -18,6 +18,7 @@ test-tools:
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash tool/ci/unattended_failures_test.sh
+	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 
