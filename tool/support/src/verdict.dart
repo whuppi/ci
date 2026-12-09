@@ -98,6 +98,26 @@ WorldReport judge(World world, List<RunRow> rows, String? roadmapText) {
   return WorldReport(world, combinations(world).length, verdicts, problems);
 }
 
+/// The summary of a world's report, such as
+/// `web: 180 combinations, 144 exist: run 7, todo 110`.
+String reportSummary(WorldReport report) {
+  final Map<Proof?, int> counts = <Proof?, int>{};
+  for (final Verdict verdict in report.verdicts) {
+    counts[verdict.proof] = (counts[verdict.proof] ?? 0) + 1;
+  }
+  final List<String> parts = <String>[
+    for (final Proof proof in Proof.values)
+      if ((counts[proof] ?? 0) > 0) '${proof.name} ${counts[proof]}',
+  ];
+  final int unjudged = counts[null] ?? 0;
+  if (unjudged > 0) {
+    parts.add('no verdict $unjudged');
+  }
+  final String tail = parts.isEmpty ? '' : ': ${parts.join(', ')}';
+  return '${report.world.name}: ${report.combinations} combinations, '
+      '${report.verdicts.length} exist$tail';
+}
+
 Cell _swap(Cell cell, Map<String, String> by) {
   return Cell(cell.world, <String>[
     for (int i = 0; i < cell.values.length; i++)

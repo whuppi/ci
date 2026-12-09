@@ -166,13 +166,17 @@ class Region {
 /// A region that cannot exist, with the reason.
 class Never {
   /// Creates a never rule.
-  const Never(this.at, this.why);
+  const Never(this.at, this.why, {this.derived = false});
 
   /// The cells that cannot exist.
   final Region at;
 
   /// The reason they cannot.
   final String why;
+
+  /// Whether the model derived the rule from a check's `at` instead of the
+  /// file stating it.
+  final bool derived;
 }
 
 /// How a cell is shown to be supported.
@@ -240,6 +244,7 @@ class World {
     this.independent,
     this.allCombinations,
     this.rules,
+    this.view,
   );
 
   /// The world's name.
@@ -259,6 +264,11 @@ class World {
 
   /// The hand-written verdicts, in priority order.
   final List<Rule> rules;
+
+  /// The names of the factors whose value combinations are the rows of the
+  /// world's grids in the generated document; empty when the model has no
+  /// document and the world names none.
+  final List<String> view;
 
   /// The factor whose values are the world's checks.
   Factor get checkFactor =>
@@ -325,6 +335,7 @@ class Model {
     this.roadmap,
     this.generated, {
     this.lock = defaultLockPath,
+    this.doc,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
   });
@@ -352,6 +363,9 @@ class Model {
 
   /// The path of the lock file that holds the ranges' numbers.
   final String lock;
+
+  /// The path of the generated document, when the model names one.
+  final String? doc;
 
   /// Range name to where its numbers come from, in file order.
   final Map<String, RangeSource> ranges;

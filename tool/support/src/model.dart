@@ -16,6 +16,7 @@ Model parseModel(String yamlText) {
     'roadmap',
     'generated',
     'lock',
+    'doc',
     'ranges',
     'claims',
     'runners',
@@ -61,6 +62,14 @@ Model parseModel(String yamlText) {
     }
   }
 
+  String? doc;
+  if (top.containsKey('doc')) {
+    doc = _string(top['doc'], 'doc');
+    if (doc.trim().isEmpty) {
+      throw const FormatException('doc: is empty');
+    }
+  }
+
   final Map<String, Runner> runners = <String, Runner>{};
   final Map<String, Object?> runnersIn =
       _map(_need(top, '', 'runners'), 'runners');
@@ -101,7 +110,7 @@ Model parseModel(String yamlText) {
 
   final List<World> worlds = <World>[
     for (final MapEntry<String, Object?> entry in worldsIn.entries)
-      _world(entry.key, entry.value, checks, rangeNames),
+      _world(entry.key, entry.value, checks, rangeNames, doc != null),
   ];
 
   final List<RowSpec> rows = <RowSpec>[];
@@ -135,6 +144,7 @@ Model parseModel(String yamlText) {
     roadmap,
     generated,
     lock: lock,
+    doc: doc,
     ranges: ranges,
     claims: claims,
   );
@@ -320,11 +330,13 @@ World _world(
   Object? node,
   Map<String, Check> checks,
   Set<String> rangeNames,
+  bool hasDoc,
 ) {
   final String path = 'worlds.$name';
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{
+    'view',
     'factors',
     'never',
     'independent',
@@ -426,7 +438,54 @@ World _world(
     }
   }
 
-  return World(name, factors, never, independent, allCombinations, rules);
+  final List<String> view = _view(map, path, factors, hasDoc);
+
+  return World(name, factors, never, independent, allCombinations, rules, view);
+}
+
+/// The factors that label the rows of the world's grids: the listed `view`,
+/// else the factors that come from the runner, in factor order.
+List<String> _view(
+  Map<String, Object?> map,
+  String path,
+  List<Factor> factors,
+  bool hasDoc,
+) {
+  final String at = '$path.view';
+  if (!map.containsKey('view')) {
+    final List<String> runner = <String>[
+      for (final Factor f in factors)
+        if (f.from == FactorSource.runner) f.name,
+    ];
+    if (runner.isEmpty && hasDoc) {
+      throw FormatException(
+          '$at: is missing, and the world has no factor that comes from the runner');
+    }
+    return runner;
+  }
+  final List<Object?> items = _list(map['view'], at);
+  if (items.isEmpty) {
+    throw FormatException('$at: needs at least one factor');
+  }
+  final List<String> view = <String>[];
+  for (int i = 0; i < items.length; i++) {
+    final String name = _text(items[i], '$at[$i]');
+    final List<Factor> found = <Factor>[
+      for (final Factor f in factors)
+        if (f.name == name) f,
+    ];
+    if (found.isEmpty) {
+      throw FormatException('$at[$i]: the world has no factor "$name"');
+    }
+    if (found.first.from == FactorSource.check) {
+      throw FormatException('$at[$i]: "$name" is the factor that comes from the check');
+    }
+    if (view.contains(name)) {
+      throw FormatException('$at[$i]: "$name" is listed twice');
+    }
+    view.add(name);
+  }
+  return view;
 }
 
 /// The never rules that remove the cells of [check] outside its `at`: one per
@@ -457,6 +516,7 @@ List<Never> _narrowing(
           entry.key: others,
         }),
         why,
+        derived: true,
       ));
     }
   }

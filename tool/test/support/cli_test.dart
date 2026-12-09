@@ -64,15 +64,16 @@ List<String> staleFiles(ProcessResult result) => <String>[
 
 void main() {
   group('check', () {
-    test('on the fixtures: the summaries, the counts and four stale blocks', () {
+    test('on the fixtures: the summaries, the counts, four stale blocks and a stale doc', () {
       final ProcessResult result = gate(fixtureArgs('check'));
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (118 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (119 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
       expect(problemCount(errors, 'stale-block'), 4);
+      expect(problemCount(errors, 'stale-doc'), 1);
       expect(problemCount(errors, 'missing-lock'), 0);
       expect(problemCount(errors, 'stale-lock'), 0);
       expect(errors, contains('ERROR no-verdict: and 84 more'));
@@ -131,11 +132,17 @@ void main() {
       final ProcessResult written =
           gate(fixtureArgs('write'), cwd: dir.path);
       expect(written.exitCode, 0, reason: '${written.stderr}');
-      expect(lines(written.stdout),
-          <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
+      expect(lines(written.stdout), <String>[
+        'full-test.yml',
+        'ci.yml',
+        'Makefile',
+        'README.md',
+        'docs/SUPPORT.md',
+      ]);
 
       final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
       expect(staleFiles(checked), isEmpty);
+      expect(problemCount(lines(checked.stderr), 'stale-doc'), 0);
       expect(problemCount(lines(checked.stderr), 'no-verdict'), 104);
 
       final List<String> workflow =
@@ -243,31 +250,56 @@ More text a person wrote.
     });
   });
 
-  group('page', () {
-    test('writes the golden page and exits 0 whatever the problems are', () {
-      final Directory dir = fixtureCopy();
-      final ProcessResult result = gate(
-        <String>['page', '--model', 'support.yaml', '--out', 'page.html'],
-        cwd: dir.path,
-      );
+  group('doc', () {
+    test('prints the golden document and exits 0 whatever the problems are', () {
+      final ProcessResult result = gate(fixtureArgs('doc'));
       expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(File('${dir.path}/page.html').readAsStringSync(),
-          fixture('golden/page.html'));
+      expect(result.stdout, fixture('golden/SUPPORT.md'));
     });
 
-    test('a missing lock stops it with exit 2 and writes nothing', () {
+    test('a missing lock stops it with exit 2 and prints nothing', () {
       final Directory dir = fixtureCopy();
       File('${dir.path}/support.lock.json').deleteSync();
-      final ProcessResult result = gate(
-        <String>['page', '--model', 'support.yaml', '--out', 'page.html'],
-        cwd: dir.path,
-      );
+      final ProcessResult result = gate(fixtureArgs('doc'), cwd: dir.path);
       expect(result.exitCode, 2);
-      expect(File('${dir.path}/page.html').existsSync(), isFalse);
+      expect(result.stdout, isEmpty);
     });
 
-    test('needs --out', () {
-      expect(gate(<String>['page', '--model', 'support.yaml']).exitCode, 2);
+    test('write creates the folder and the golden document', () {
+      final Directory dir = fixtureCopy();
+      expect(File('${dir.path}/docs/SUPPORT.md').existsSync(), isFalse);
+      final ProcessResult result = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(File('${dir.path}/docs/SUPPORT.md').readAsStringSync(),
+          fixture('golden/SUPPORT.md'));
+    });
+
+    test('a second write changes nothing, and one edited character is a stale-doc', () {
+      final Directory dir = fixtureCopy();
+      gate(fixtureArgs('write'), cwd: dir.path);
+      final File doc = File('${dir.path}/docs/SUPPORT.md');
+      final String before = doc.readAsStringSync();
+      final ProcessResult again = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(again.exitCode, 0);
+      expect(lines(again.stdout), isEmpty);
+      expect(doc.readAsStringSync(), before);
+      expect(problemCount(lines(gate(fixtureArgs('check'), cwd: dir.path).stderr),
+          'stale-doc'), 0);
+
+      doc.writeAsStringSync(before.replaceFirst('## Problems', '## Problem'));
+      final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(problemCount(lines(checked.stderr), 'stale-doc'), 1);
+      expect(checked.stderr, contains('docs/SUPPORT.md'));
+    });
+
+    test('a missing document is a stale-doc', () {
+      final Directory dir = fixtureCopy();
+      final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(problemCount(lines(checked.stderr), 'stale-doc'), 1);
+    });
+
+    test('the page command is gone', () {
+      expect(gate(<String>['page', '--model', 'support.yaml', '--out', 'p.html']).exitCode, 2);
     });
   });
 

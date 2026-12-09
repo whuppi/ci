@@ -2,10 +2,10 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID`, `page --out PATH` and `lock --flutter FILE --flutter-ref TEXT`,
-/// each with the option `--model PATH`. Exits 0 when clean, 1 on problems, 2
-/// on a usage error or an unreadable model; `page` exits 0 whatever the
-/// problems are and 2 on a model or lock it cannot read.
+/// `cell ID`, `doc` and `lock --flutter FILE --flutter-ref TEXT`, each with
+/// the option `--model PATH`. Exits 0 when clean, 1 on problems, 2 on a usage
+/// error or an unreadable model; `doc` exits 0 whatever the problems are and 2
+/// on a model or lock it cannot read.
 library;
 
 import 'dart:convert';
@@ -15,8 +15,8 @@ import 'src/coverage.dart';
 import 'src/files.dart';
 import 'src/generate.dart';
 import 'src/lock.dart';
+import 'src/markdown.dart';
 import 'src/model.dart';
-import 'src/page.dart';
 import 'src/rows.dart';
 import 'src/space.dart';
 import 'src/types.dart';
@@ -24,7 +24,7 @@ import 'src/verdict.dart';
 
 const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | page --out PATH | lock --flutter FILE --flutter-ref TEXT>'
+    ' | cell ID | doc | lock --flutter FILE --flutter-ref TEXT>'
     ' [--model PATH]';
 
 const int _maxPerKind = 20;
@@ -38,14 +38,10 @@ int _run(List<String> args) {
   String modelPath = 'tool/support.yaml';
   String? flutterFile;
   String? flutterRef;
-  String? outPath;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model' ||
-        arg == '--flutter' ||
-        arg == '--flutter-ref' ||
-        arg == '--out') {
+    if (arg == '--model' || arg == '--flutter' || arg == '--flutter-ref') {
       if (i + 1 >= args.length) {
         return _usageError('$arg needs a value');
       }
@@ -55,8 +51,6 @@ int _run(List<String> args) {
           modelPath = args[i];
         case '--flutter':
           flutterFile = args[i];
-        case '--out':
-          outPath = args[i];
         default:
           flutterRef = args[i];
       }
@@ -71,7 +65,7 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' || 'write' || 'rows' || 'lock' || 'page' => 1,
+    'check' || 'write' || 'rows' || 'lock' || 'doc' => 1,
     'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
@@ -86,12 +80,6 @@ int _run(List<String> args) {
   }
   if (command != 'lock' && (flutterFile != null || flutterRef != null)) {
     return _usageError('--flutter and --flutter-ref belong to lock');
-  }
-  if (command == 'page' && outPath == null) {
-    return _usageError('page needs --out');
-  }
-  if (command != 'page' && outPath != null) {
-    return _usageError('--out belongs to page');
   }
 
   final Model model;
@@ -118,8 +106,8 @@ int _run(List<String> args) {
       return _suggest(model, positional[1]);
     case 'lock':
       return _lock(model, flutterFile!, flutterRef!);
-    case 'page':
-      return _page(model, outPath!);
+    case 'doc':
+      return _doc(model);
     default:
       return _cell(model, positional[1]);
   }
@@ -196,14 +184,28 @@ int _lock(Model model, String flutterFile, String flutterRef) {
   return 0;
 }
 
-int _check(Model model) {
-  final (Lock?, List<Problem>) loaded = _loadLock(model);
-  if (loaded.$2.isNotEmpty) {
-    _printProblems(loaded.$2);
-    stdout.writeln('support: FAIL (${loaded.$2.length} problems)');
-    return 1;
-  }
-  final Lock? lock = loaded.$1;
+/// What the gate finds in a model: the derived rows, the generated blocks and
+/// the judged worlds, with every problem they raise.
+class _Analysis {
+  /// Creates an analysis.
+  const _Analysis(this.derived, this.generated, this.reports, this.problems);
+
+  /// The rows the model asks for, derived.
+  final Derived derived;
+
+  /// The generated blocks.
+  final Generated generated;
+
+  /// One report per world of the model, in order.
+  final List<WorldReport> reports;
+
+  /// The problems of deriving, generating and judging; never a stale or
+  /// missing file.
+  final List<Problem> problems;
+}
+
+/// Derives the rows, generates the blocks and judges every world of [model].
+_Analysis _analyse(Model model, Lock? lock) {
   String? roadmapText;
   final String? roadmapPath = model.roadmap;
   if (roadmapPath != null && File(roadmapPath).existsSync()) {
@@ -215,14 +217,36 @@ int _check(Model model) {
     for (final World world in model.worlds)
       judge(world, derived.rows, roadmapText),
   ];
-  for (final WorldReport report in reports) {
-    stdout.writeln(_summary(report));
-  }
-  final List<Problem> problems = <Problem>[
+  return _Analysis(derived, generated, reports, <Problem>[
     ...derived.problems,
     ...generated.problems,
     for (final WorldReport report in reports) ...report.problems,
-  ];
+  ]);
+}
+
+/// The text of the model's document.
+String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
+      model,
+      lock,
+      analysis.derived.rows,
+      analysis.reports,
+      analysis.problems,
+    );
+
+int _check(Model model) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    stdout.writeln('support: FAIL (${loaded.$2.length} problems)');
+    return 1;
+  }
+  final Lock? lock = loaded.$1;
+  final _Analysis analysis = _analyse(model, lock);
+  final Generated generated = analysis.generated;
+  for (final WorldReport report in analysis.reports) {
+    stdout.writeln(_summary(report));
+  }
+  final List<Problem> problems = <Problem>[...analysis.problems];
   for (final String path in model.generated) {
     final String? text = readGenerated(path, problems);
     if (text == null) {
@@ -239,6 +263,16 @@ int _check(Model model) {
       problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
     }
   }
+  final String? docPath = model.doc;
+  if (docPath != null) {
+    final File file = File(docPath);
+    if (!file.existsSync()) {
+      problems.add(Problem('stale-doc', '$docPath: the file does not exist'));
+    } else if (file.readAsStringSync() != _docText(model, lock, analysis)) {
+      problems.add(Problem('stale-doc',
+          '$docPath: differs from what the model yields; run write'));
+    }
+  }
   _printProblems(problems);
   if (problems.isEmpty) {
     stdout.writeln('support: ok');
@@ -250,37 +284,13 @@ int _check(Model model) {
 
 String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 
-int _page(Model model, String outPath) {
+int _doc(Model model) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
   if (loaded.$2.isNotEmpty) {
     _printProblems(loaded.$2);
     return 2;
   }
-  final Lock? lock = loaded.$1;
-  String? roadmapText;
-  final String? roadmapPath = model.roadmap;
-  if (roadmapPath != null && File(roadmapPath).existsSync()) {
-    roadmapText = File(roadmapPath).readAsStringSync();
-  }
-  final Derived derived = deriveRows(model, lock);
-  final Generated generated = generateBlocks(model, derived.rows, lock);
-  final List<WorldReport> reports = <WorldReport>[
-    for (final World world in model.worlds)
-      judge(world, derived.rows, roadmapText),
-  ];
-  final List<Problem> problems = <Problem>[
-    ...derived.problems,
-    ...generated.problems,
-    for (final WorldReport report in reports) ...report.problems,
-  ];
-  try {
-    File(outPath)
-        .writeAsStringSync(renderPage(model, lock, derived.rows, reports, problems));
-  } on FileSystemException catch (error) {
-    stderr.writeln('support: ${error.message}: ${error.path}');
-    return 2;
-  }
-  stdout.writeln(outPath);
+  stdout.write(_docText(model, loaded.$1, _analyse(model, loaded.$1)));
   return 0;
 }
 
@@ -307,11 +317,10 @@ int _write(Model model) {
     stdout.writeln('support: nothing written (${loaded.$2.length} problems)');
     return 1;
   }
-  final Derived derived = deriveRows(model, loaded.$1);
-  final Generated generated = generateBlocks(model, derived.rows, loaded.$1);
+  final _Analysis analysis = _analyse(model, loaded.$1);
   final List<Problem> problems = <Problem>[
-    ...derived.problems,
-    ...generated.problems,
+    ...analysis.derived.problems,
+    ...analysis.generated.problems,
   ];
   final Map<String, String> changed = <String, String>{};
   for (final String path in model.generated) {
@@ -319,9 +328,18 @@ int _write(Model model) {
     if (text == null) {
       continue;
     }
-    final String after = rewrite(text, generated.blocks, problems, path);
+    final String after =
+        rewrite(text, analysis.generated.blocks, problems, path);
     if (after != text) {
       changed[path] = after;
+    }
+  }
+  final String? docPath = model.doc;
+  if (docPath != null) {
+    final String text = _docText(model, loaded.$1, analysis);
+    final File file = File(docPath);
+    if (!file.existsSync() || file.readAsStringSync() != text) {
+      changed[docPath] = text;
     }
   }
   if (problems.isNotEmpty) {
@@ -330,7 +348,9 @@ int _write(Model model) {
     return 1;
   }
   for (final MapEntry<String, String> entry in changed.entries) {
-    File(entry.key).writeAsStringSync(entry.value);
+    final File file = File(entry.key);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(entry.value);
     stdout.writeln(entry.key);
   }
   return 0;
