@@ -4,6 +4,11 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.4.0
+
+- `make-target` takes `firefox: true`, and `capabilities/firefox` is the action behind it: the runner image's own Firefox on Linux, macOS and Windows, with the prompt of `navigator.storage.persist()` answered "allow" through a policy file. Firefox asks the user there and waits, so a browser test of persistence never ended → a consumer adds a row that runs its web tests with `-p firefox` and sets `firefox: true`
+- The Firefox is the image's, so its version moves with the image; the action prints it
+
 ## 3.3.1
 
 - The iOS launch watchdog's header and the architecture doc name the Flutter issue it works around ([flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771)) and when it may go: the tool is fixed from Flutter 3.51 on
