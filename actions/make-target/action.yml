@@ -101,59 +101,59 @@ runs:
   using: composite
   steps:
     # ── Always ──
-    - uses: whuppi/ci/actions/capabilities/fvm@main
+    - uses: whuppi/ci/actions/capabilities/fvm@v3.6.0
       with:
         sdk-cache-backend: ${{ inputs.cache-backend }}
         cache-save: ${{ inputs.cache-save }}
 
     # ── On demand ──
-    - uses: whuppi/ci/actions/capabilities/free-disk-space@main
+    - uses: whuppi/ci/actions/capabilities/free-disk-space@v3.6.0
       if: inputs.free-disk == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/java@main
+    - uses: whuppi/ci/actions/capabilities/java@v3.6.0
       if: inputs.java == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/chrome@main
+    - uses: whuppi/ci/actions/capabilities/chrome@v3.6.0
       if: inputs.chrome == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/firefox@main
+    - uses: whuppi/ci/actions/capabilities/firefox@v3.6.0
       if: inputs.firefox == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/safari@main
+    - uses: whuppi/ci/actions/capabilities/safari@v3.6.0
       if: inputs.safari == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/headless-display@main
+    - uses: whuppi/ci/actions/capabilities/headless-display@v3.6.0
       if: inputs.headless-display == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/linux-packages@main
+    - uses: whuppi/ci/actions/capabilities/linux-packages@v3.6.0
       if: inputs.linux-packages != ''
       with:
         packages: ${{ inputs.linux-packages }}
 
-    - uses: whuppi/ci/actions/capabilities/hw-accel@main
+    - uses: whuppi/ci/actions/capabilities/hw-accel@v3.6.0
       if: inputs.hw-accel == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
+    - uses: whuppi/ci/actions/capabilities/gradle-cache@v3.6.0
       if: inputs.gradle-cache == 'true'
       with:
         phase: restore
         save: ${{ inputs.cache-save }}
         backend: ${{ inputs.cache-backend }}
 
-    - uses: whuppi/ci/actions/capabilities/xcode-cache@main
+    - uses: whuppi/ci/actions/capabilities/xcode-cache@v3.6.0
       if: inputs.xcode-cache == 'true'
       with:
         target: ${{ inputs.xcode-cache-target }}
         key-extra: ${{ inputs.xcode-key-extra }}
         save: ${{ inputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/pods-cache@main
+    - uses: whuppi/ci/actions/capabilities/pods-cache@v3.6.0
       if: inputs.pods-cache == 'true'
       with:
         save: ${{ inputs.cache-save }}
 
     - id: ios-simulator
-      uses: whuppi/ci/actions/capabilities/ios-simulator@main
+      uses: whuppi/ci/actions/capabilities/ios-simulator@v3.6.0
       if: inputs.simulator == 'true'
 
     # ── Run ──
@@ -195,7 +195,7 @@ runs:
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
-    - uses: whuppi/ci/actions/capabilities/android-emulator@main
+    - uses: whuppi/ci/actions/capabilities/android-emulator@v3.6.0
       if: inputs.emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ inputs.make-target }}"
@@ -204,7 +204,7 @@ runs:
         avd-cache-backend: ${{ inputs.cache-backend }}
         sdk-cache-backend: ${{ inputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
 
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
+    - uses: whuppi/ci/actions/capabilities/gradle-cache@v3.6.0
       if: always() && inputs.gradle-cache == 'true'
       with:
         phase: save
