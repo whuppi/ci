@@ -26,6 +26,10 @@ inputs:
     description: "Install Chrome + ChromeDriver"
     required: false
     default: 'false'
+  firefox:
+    description: "Firefox for a test run (the image's own, the persistence prompt answered)"
+    required: false
+    default: 'false'
   headless-display:
     description: "Virtual display for headless GUI"
     required: false
@@ -107,6 +111,9 @@ runs:
 
     - uses: whuppi/ci/actions/capabilities/chrome@main
       if: inputs.chrome == 'true'
+
+    - uses: whuppi/ci/actions/capabilities/firefox@main
+      if: inputs.firefox == 'true'
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
       if: inputs.headless-display == 'true'

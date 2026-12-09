@@ -257,3 +257,22 @@ jobs:
           if grep 127.0.0.1 "$mirrors" >/dev/null; then echo "::error::the silent mirror is still in the list"; exit 1; fi
           dpkg -s sl >/dev/null
           echo "silent mirror left, package installed"
+
+  # The firefox capability on every OS it names: the policy file lands where
+  # that OS's Firefox reads it and the image's Firefox starts. That Firefox
+  # then answers the persistence prompt is proven by a consumer's web tests.
+  firefox:
+    name: firefox capability (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/firefox

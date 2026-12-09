@@ -23,7 +23,8 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | Capability | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability provisioning | DONE | fvm always; java/chrome/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk on demand |
+| make-target orchestrator + capability provisioning | DONE | fvm always; java/chrome/firefox/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk on demand |
+| Firefox for a test run | DONE | `capabilities/firefox`: the image's own Firefox, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. No pinned build yet: the version is the runner image's |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
 | iOS launch that loses Flutter's VM-service line | DONE | `ios-simulator/launch_watchdog.sh`, named by the `ios-simulator` capability's output and applied by `make-target`: a launch that sits at "Waiting for VM Service port" for 120 seconds is ended and started again, twice at most; a run that ends by itself is never retried |
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |

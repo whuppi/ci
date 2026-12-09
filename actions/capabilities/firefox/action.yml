@@ -1,0 +1,32 @@
+name: Firefox
+description: >
+  Firefox for a test run: the runner image's own Firefox, with the one prompt
+  a test cannot answer switched to "allow". Linux, macOS and Windows.
+
+  `navigator.storage.persist()` shows the user a prompt in Firefox and its
+  promise stays open until the user answers, so a test of it never ends on a
+  machine with no user. Firefox's own tests answer the prompt through two
+  preferences (`dom.storageManager.prompt.testing` and `.allow`); this action
+  sets them through a policy file, which Firefox reads on every start and for
+  every profile, the fresh one of a test runner included.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Linux)   dir=/etc/firefox/policies; as_root=sudo ;;
+          macOS)   dir=/Applications/Firefox.app/Contents/Resources/distribution; as_root=sudo ;;
+          Windows) dir="$PROGRAMFILES/Mozilla Firefox/distribution"; as_root="" ;;
+          *)       echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
+        esac
+        policy='{"policies":{"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
+        $as_root mkdir -p "$dir"
+        echo "$policy" | $as_root tee "$dir/policies.json" >/dev/null
+        echo "Firefox policy: $dir/policies.json"
+        case "$RUNNER_OS" in
+          Linux)   firefox --version ;;
+          macOS)   /Applications/Firefox.app/Contents/MacOS/firefox --version ;;
+          Windows) "$PROGRAMFILES/Mozilla Firefox/firefox.exe" --version | cat ;;
+        esac
