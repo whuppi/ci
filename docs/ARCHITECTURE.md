@@ -52,6 +52,12 @@ internal-ref stamping in *The versioned-release model*):
 - Prefer reference over stamp: stamp only when it MUST run locally. If it's
   CI-only, make it a workflow or action and reference `@v`.
 
+Two stamped tools are not gates of the source. They are helpers of a browser
+row: `tool/web_report_check.dart` fails a row whose suites ran in another
+browser or in which no test passed, and `tool/web_driver.sh` starts the
+WebDriver server of a browser, runs a command and stops the server. They are
+stamped because the consumer's Makefile calls them, locally and in CI alike.
+
 ### Two boundary calls — decided
 
 1. **The stamped local gates stay stamped, hardened.** analyze_core, lint_shell,

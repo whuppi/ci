@@ -10,6 +10,8 @@ description: >
   sets them through a policy file, which Firefox reads on every start and for
   every profile, the fresh one of a test runner included.
 
+  It also prints the geckodriver that a `flutter drive` row uses.
+
 runs:
   using: composite
   steps:
@@ -30,3 +32,15 @@ runs:
           macOS)   /Applications/Firefox.app/Contents/MacOS/firefox --version ;;
           Windows) "$PROGRAMFILES/Mozilla Firefox/firefox.exe" --version | cat ;;
         esac
+        gecko=$(command -v geckodriver || true)
+        if [ -z "$gecko" ] && [ -n "${GECKOWEBDRIVER:-}" ]; then
+          for candidate in "$GECKOWEBDRIVER/geckodriver" "$GECKOWEBDRIVER/geckodriver.exe"; do
+            if [ -f "$candidate" ]; then gecko="$candidate"; break; fi
+          done
+        fi
+        if [ -n "$gecko" ]; then
+          gecko_version=$("$gecko" --version)
+          echo "geckodriver: $gecko: ${gecko_version%%$'\n'*}"
+        else
+          echo "::warning::no geckodriver on this runner"
+        fi
