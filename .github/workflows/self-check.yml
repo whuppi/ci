@@ -276,3 +276,33 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./actions/capabilities/firefox
+
+  # The safari capability on the one system that has Safari: automation is
+  # switched on and the driver gives a session, which is what a test runner
+  # asks of it first.
+  safari:
+    name: safari capability
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/safari
+      - name: The driver gives a session
+        shell: bash
+        run: |
+          set -euo pipefail
+          safaridriver --port 4567 &
+          driver=$!
+          answer=""
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            answer="$(/usr/bin/curl -fsS -m 60 -X POST -H 'Content-Type: application/json' -d '{"capabilities":{"alwaysMatch":{"browserName":"Safari"}}}' http://127.0.0.1:4567/session || true)"
+            [ -n "$answer" ] && break
+            sleep 1
+          done
+          kill "$driver" || true
+          echo "$answer"
+          case "$answer" in *'"sessionId"'*) echo "session OK" ;; *) echo "::error::safaridriver gave no session"; exit 1 ;; esac

@@ -30,6 +30,10 @@ inputs:
     description: "Firefox for a test run (the image's own, the persistence prompt answered)"
     required: false
     default: 'false'
+  safari:
+    description: "Safari for a test run (macOS: remote automation switched on)"
+    required: false
+    default: 'false'
   headless-display:
     description: "Virtual display for headless GUI"
     required: false
@@ -114,6 +118,9 @@ runs:
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
       if: inputs.firefox == 'true'
+
+    - uses: whuppi/ci/actions/capabilities/safari@main
+      if: inputs.safari == 'true'
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
       if: inputs.headless-display == 'true'
