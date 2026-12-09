@@ -6,13 +6,10 @@ import '../../support/src/types.dart';
 import '../../support/src/verdict.dart';
 import 'helpers.dart';
 
-String row(String name, String a, String b, String c) =>
-    '{ name: $name, runner: m1, make: t, args: "A=$a B=$b C=$c" }';
-
 final List<String> threeRows = <String>[
-  row('r1', 'a1', 'b1', 'c1'),
-  row('r2', 'a1', 'b2', 'c2'),
-  row('r3', 'a2', 'b1', 'c2'),
+  smallRow('a1', 'b1', 'c1'),
+  smallRow('a1', 'b2', 'c2'),
+  smallRow('a2', 'b1', 'c2'),
 ];
 
 WorldReport report(
@@ -20,9 +17,8 @@ WorldReport report(
   List<String> rows = const <String>[],
   String? roadmap = 'known item',
 }) {
-  final Model model = parseModel(smallModel(extra: extra));
-  return judge(
-      model, model.worlds.single, parseRows(smallWorkflow(rows)), roadmap);
+  final Model model = parseModel(smallModel(extra: extra, rows: rows));
+  return judge(model.worlds.single, deriveRows(model).rows, roadmap);
 }
 
 Map<String, int> kinds(WorldReport report) {
@@ -50,67 +46,68 @@ const String allArgued = '''
 
 void main() {
   group('the fixtures', () {
-    final Model model = fixtureModel();
-    final List<Row> rows = fixtureRows();
+    final List<RunRow> rows = fixtureRows();
     final String roadmap = fixtureRoadmap();
 
     test('web: the oracle counts and rule use', () {
-      final WorldReport web = judge(model, fixtureWorld('web'), rows, roadmap);
-      expect(web.combinations, 480);
-      expect(web.verdicts, hasLength(384));
+      final WorldReport web = judge(fixtureWorld('web'), rows, roadmap);
+      expect(web.combinations, 180);
+      expect(web.verdicts, hasLength(144));
       expect(counts(web), <Proof?, int>{
         Proof.run: 7,
-        Proof.argued: 64,
-        Proof.todo: 313,
+        Proof.covered: 1,
+        Proof.argued: 24,
+        Proof.todo: 110,
+        null: 2,
       });
-      final List<int> use = List<int>.filled(6, 0);
+      final List<int> use = List<int>.filled(5, 0);
       for (final Verdict verdict in web.verdicts) {
         final int? rule = verdict.rule;
         if (rule != null) {
           use[rule]++;
         }
       }
-      expect(use, <int>[64, 160, 48, 56, 42, 7]);
-      expect(web.problems, isEmpty);
+      expect(use, <int>[24, 36, 55, 14, 5]);
+      expect(kinds(web), <String, int>{'no-verdict': 2});
     });
 
     test('web: a run verdict names its rows', () {
-      final WorldReport web = judge(model, fixtureWorld('web'), rows, roadmap);
+      final WorldReport web = judge(fixtureWorld('web'), rows, roadmap);
       final Verdict run =
-          verdictOf(web, 'web/safari/macos/newest/normal/js/window');
+          verdictOf(web, 'web/test-web/safari/macos/newest/normal/js');
       expect(run.proof, Proof.run);
       expect(run.rows, <String>['pkg: Web Safari (macos-arm64)']);
     });
 
     test('web: an argued cell points at the cell it rests on', () {
-      final WorldReport web = judge(model, fixtureWorld('web'), rows, roadmap);
+      final WorldReport web = judge(fixtureWorld('web'), rows, roadmap);
       final Verdict argued =
-          verdictOf(web, 'web/chrome/iphone/newest/normal/js/window');
+          verdictOf(web, 'web/test-web/chrome/iphone/newest/normal/js');
       expect(argued.proof, Proof.argued);
       expect(argued.rule, 0);
-      expect(argued.by, 'web/safari/macos/newest/normal/js/window');
+      expect(argued.by, 'web/test-web/safari/macos/newest/normal/js');
     });
 
-    test('native: three runs and 53 cells without a verdict', () {
-      final WorldReport native =
-          judge(model, fixtureWorld('native'), rows, roadmap);
-      expect(native.combinations, 90);
-      expect(counts(native), <Proof?, int>{Proof.run: 3, null: 53});
-      expect(kinds(native), <String, int>{'no-verdict': 53});
+    test('native: six runs, sixty upstream and 102 cells without a verdict', () {
+      final WorldReport native = judge(fixtureWorld('native'), rows, roadmap);
+      expect(native.combinations, 270);
+      expect(counts(native),
+          <Proof?, int>{Proof.run: 6, Proof.upstream: 60, null: 102});
+      expect(kinds(native), <String, int>{'no-verdict': 102, 'group-not-run': 10});
     });
   });
 
   group('verdicts', () {
     test('independent turns an uncovered cell into a covered one', () {
       final WorldReport plain = report(allArgued, rows: threeRows);
-      expect(verdictOf(plain, 'w/a1/b2/c1').proof, Proof.argued);
+      expect(verdictOf(plain, 'w/t/a1/b2/c1').proof, Proof.argued);
       final WorldReport bare = report('', rows: threeRows);
-      expect(verdictOf(bare, 'w/a1/b2/c1').proof, isNull);
+      expect(verdictOf(bare, 'w/t/a1/b2/c1').proof, isNull);
       final WorldReport free = report('''
     independent:
       - { factors: [b, c], why: no link }''', rows: threeRows);
-      expect(verdictOf(free, 'w/a1/b2/c1').proof, Proof.covered);
-      expect(verdictOf(free, 'w/a2/b2/c2').proof, isNull);
+      expect(verdictOf(free, 'w/t/a1/b2/c1').proof, Proof.covered);
+      expect(verdictOf(free, 'w/t/a2/b2/c2').proof, isNull);
       expect(kinds(bare)['no-verdict'], 4);
       expect(kinds(free)['no-verdict'], 3);
     });
@@ -119,8 +116,8 @@ void main() {
       final WorldReport result = report('''
     verdicts:
       - { at: { a: a1 }, proof: argued, why: fine }''', rows: threeRows);
-      expect(verdictOf(result, 'w/a1/b1/c1').proof, Proof.run);
-      expect(verdictOf(result, 'w/a1/b1/c1').rule, isNull);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').proof, Proof.run);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').rule, isNull);
     });
 
     test('the first rule that holds wins', () {
@@ -129,8 +126,8 @@ void main() {
       - { at: { a: a1 }, proof: argued, why: one }
       - { at: { a: a1 }, proof: upstream, why: two }
       - { at: { a: a2 }, proof: impossible, why: three }''');
-      expect(verdictOf(result, 'w/a1/b1/c1').rule, 0);
-      expect(verdictOf(result, 'w/a2/b1/c1').proof, Proof.impossible);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').rule, 0);
+      expect(verdictOf(result, 'w/t/a2/b1/c1').proof, Proof.impossible);
     });
   });
 
@@ -196,18 +193,12 @@ void main() {
       expect(kinds(report(extra, roadmap: 'the Missing item here')), isEmpty);
     });
 
-    test('row problems and group problems reach the report', () {
+    test('group problems reach the report', () {
       final WorldReport result = report('''
-    groups:
+    all_combinations:
       - [a, b]
-$allArgued''', rows: <String>[
-        row('r1', 'a9', 'b1', 'c1'),
-        row('r2', 'a1', 'b1', 'c1'),
-      ]);
-      expect(kinds(result), <String, int>{
-        'bad-value': 1,
-        'group-not-run': 3,
-      });
+$allArgued''', rows: <String>[smallRow('a1', 'b1', 'c1')]);
+      expect(kinds(result), <String, int>{'group-not-run': 3});
     });
 
     test('a clean world has no problem', () {

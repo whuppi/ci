@@ -5,163 +5,197 @@ import '../../support/src/rows.dart';
 import '../../support/src/types.dart';
 import 'helpers.dart';
 
-Placement place(String model, List<String> rows) {
-  final Model parsed = parseModel(model);
-  return placeRows(parsed, parsed.worlds.single, parseRows(smallWorkflow(rows)));
-}
-
-const String machineModel = '''
-roadmap: road.md
-machines:
-  r1: { where: here, other: x }
-  r2: { where: nowhere }
+/// A model whose worlds hold a runner factor, an argument and a free factor.
+String rowsModel({
+  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
+  List<String> rows = const <String>[],
+}) {
+  return '''
+runners:
+  r1: { label: one, at: { where: here } }
+  r2: { label: two, at: { where: there } }
+  r3: { label: three, at: { where: here } }
+checks:
+$checks
 worlds:
   w:
-    runs: [t]
     factors:
-      where: { values: [here, there], from: machine }
-      kind:  { values: [k1, k2], from: "arg KIND" }
-      fs:    { values: [f1, f2], from: "row fs" }
+      check: { from: check }
+      where: { from: runner, values: [here, there] }
+      kind: { arg: KIND, values: [k1, k2] }
+      fs:
+        values:
+          f1: {}
+          f2: { label: FS two, capabilities: { fat: yes } }
+          f3: { label: k2 }
     never:
       - { at: { where: there, kind: k2 }, why: not there }
+rows:${rows.isEmpty ? ' []' : '\n${rows.map((String r) => '  - $r').join('\n')}'}
 ''';
+}
+
+String spec(String cell, String runner) =>
+    '{ cell: $cell, runner: $runner, timeout: 7 }';
+
+Derived derive(String yaml) => deriveRows(parseModel(yaml));
+
+List<String> kindsOf(Derived derived) =>
+    derived.problems.map((Problem p) => p.kind).toList();
 
 void main() {
-  group('parseRows', () {
-    test('reads the fixture rows with args and keys', () {
-      final List<Row> rows = fixtureRows();
-      expect(rows, hasLength(11));
-      final Row firefox =
-          rows.firstWhere((Row r) => r.name == 'pkg: Web Firefox (ubuntu-x64)');
+  group('deriveRows', () {
+    test('the fixture rows: names, arguments and capabilities', () {
+      final Derived derived = deriveRows(fixtureModel());
+      expect(derived.rows, hasLength(13));
+      final RunRow firefox = derived.rows
+          .firstWhere((RunRow r) => r.name == 'pkg: Web Firefox (ubuntu-x64)');
       expect(firefox.runner, 'ubuntu-24.04');
-      expect(firefox.make, 'test-web');
-      expect(firefox.args, <String, String>{'BROWSER': 'firefox'});
-      expect(firefox.keys['firefox'], 'true');
-      expect(firefox.keys['timeout'], '30');
+      expect(firefox.check, 'test-web');
+      expect(firefox.args, <String>['BROWSER=firefox']);
+      expect(firefox.capabilities, <String, String>{'firefox': 'true'});
+      expect(firefox.timeout, 30);
+      expect(firefox.rowClass, RowClass.base);
+      expect(derived.problems.map((Problem p) => p.kind), isEmpty);
     });
 
-    test('a job without a matrix list contributes nothing', () {
-      expect(parseRows('jobs:\n  a:\n    steps: []\n'), isEmpty);
-      expect(parseRows('name: x\n'), isEmpty);
-    });
-
-    test('an entry without name, runner and make is skipped', () {
-      final List<Row> rows = parseRows(smallWorkflow(<String>[
-        '{ name: a, runner: r1 }',
-        '{ name: b, runner: r1, make: t }',
+    test('a row one value from the base is base, with its title and args', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k2/f1', 'r1'),
       ]));
-      expect(rows.map((Row r) => r.name), <String>['b']);
+      expect(derived.problems, isEmpty);
+      final RunRow row = derived.rows.single;
+      expect(row.rowClass, RowClass.base);
+      expect(row.name, 'pkg: T k2 (one)');
+      expect(row.args, <String>['KIND=k2']);
+      expect(row.capabilities, isEmpty);
+      expect(row.cell, 'w/t/here/k2/f1');
     });
 
-    test('an args pair without = is refused', () {
-      expect(
-        () => parseRows(smallWorkflow(<String>[
-          '{ name: a, runner: r1, make: t, args: "KIND=k1 oops" }',
-        ])),
-        throwsA(isA<FormatException>().having(
-            (FormatException e) => e.message, 'message', startsWith('jobs.j'))),
-      );
+    test('a row two values from the base is pairWise', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k2/f2', 'r1'),
+      ]));
+      final RunRow row = derived.rows.single;
+      expect(row.rowClass, RowClass.pairWise);
+      expect(row.name, 'pkg: T k2, FS two (one) [pairs]');
+      expect(row.capabilities, <String, String>{'fat': 'yes'});
+    });
+
+    test('the same values on a second runner is portability', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k2/f1', 'r1'),
+        spec('w/t/here/k2/f1', 'r3'),
+      ]));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.map((RunRow r) => r.rowClass),
+          <RowClass>[RowClass.base, RowClass.portability]);
+      expect(derived.rows.last.name, 'pkg: T k2 (three) [P]');
+    });
+
+    test('capabilities of the check come before those of the values', () {
+      final Derived derived = derive(rowsModel(
+        checks:
+            '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { chrome: true } }',
+        rows: <String>[spec('w/t/here/k1/f2', 'r1')],
+      ));
+      expect(derived.rows.single.capabilities.entries.map((e) => e.key),
+          <String>['chrome', 'fat']);
     });
   });
 
-  group('placeRows', () {
-    test('the fixture rows land on the oracle cells', () {
-      final Model model = fixtureModel();
-      final List<Row> rows = fixtureRows();
-      final Placement web = placeRows(model, fixtureWorld('web'), rows);
-      expect(web.problems, isEmpty);
-      expect(web.rowsByCellId, <String, List<String>>{
-        'web/chrome/linux/newest/normal/js/window': <String>['pkg: Web (ubuntu-x64)'],
-        'web/chrome/macos/newest/normal/js/window': <String>['pkg: Web (macos-arm64) [P]'],
-        'web/chrome/windows/newest/normal/js/window': <String>['pkg: Web (win-x64) [P]'],
-        'web/firefox/linux/newest/normal/js/window': <String>['pkg: Web Firefox (ubuntu-x64)'],
-        'web/firefox/macos/newest/normal/js/window': <String>['pkg: Web Firefox (macos-arm64) [P]'],
-        'web/firefox/windows/newest/normal/js/window': <String>['pkg: Web Firefox (win-x64) [P]'],
-        'web/safari/macos/newest/normal/js/window': <String>['pkg: Web Safari (macos-arm64)'],
-      });
-      final Placement native = placeRows(model, fixtureWorld('native'), rows);
-      expect(native.problems, isEmpty);
-      expect(native.rowsByCellId, <String, List<String>>{
-        'native/linux/x64/default/pinned': <String>['pkg: Linux (ubuntu-x64)'],
-        'native/macos/arm64/default/pinned': <String>['pkg: macOS (macos-arm64)'],
-        'native/windows/x64/default/pinned': <String>['pkg: Windows (win-x64)'],
-      });
-    });
-
-    test('the row of another target is placed nowhere and is no problem', () {
-      final Placement placement = placeRows(
-          fixtureModel(), fixtureWorld('web'), fixtureRows());
-      expect(
-        placement.rowsByCellId.values.expand((List<String> n) => n),
-        isNot(contains('int: CLI example (ubuntu-x64)')),
-      );
-      expect(placement.problems, isEmpty);
-    });
-
-    test('args and row keys fill factors, and the base value is the default', () {
-      final Placement placement = place(machineModel, <String>[
-        '{ name: n1, runner: r1, make: t, args: "KIND=k2", fs: f2 }',
-        '{ name: n2, runner: r1, make: t }',
-      ]);
-      expect(placement.problems, isEmpty);
-      expect(placement.rowsByCellId, <String, List<String>>{
-        'w/here/k2/f2': <String>['n1'],
-        'w/here/k1/f1': <String>['n2'],
-      });
-    });
-
-    test('two rows on one cell keep file order', () {
-      final Placement placement = place(machineModel, <String>[
-        '{ name: n1, runner: r1, make: t }',
-        '{ name: n2, runner: r1, make: t }',
-      ]);
-      expect(placement.rowsByCellId['w/here/k1/f1'], <String>['n1', 'n2']);
-    });
-
+  group('deriveRows problems', () {
     test('unknown-runner', () {
-      final Placement placement = place(machineModel, <String>[
-        '{ name: n1, runner: ghost, make: t }',
-      ]);
-      expect(placement.problems.single.kind, 'unknown-runner');
-      expect(placement.problems.single.message, contains('n1'));
-      expect(placement.rowsByCellId, isEmpty);
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k1/f1', 'ghost'),
+      ]));
+      expect(kindsOf(derived), contains('unknown-runner'));
+      expect(derived.problems.first.message,
+          allOf(contains('w/t/here/k1/f1'), contains('ghost')));
+      expect(derived.rows, isEmpty);
     });
 
-    test('machine-lacks-factor', () {
-      final Model model = parseModel(machineModel.replaceFirst(
-          'r2: { where: nowhere }', 'r2: { other: nowhere }'));
-      final Placement placement = placeRows(
-        model,
-        model.worlds.single,
-        parseRows(smallWorkflow(<String>['{ name: n1, runner: r2, make: t }'])),
-      );
-      expect(placement.problems.single.kind, 'machine-lacks-factor');
-      expect(placement.problems.single.message, contains('n1'));
+    test('no-such-cell for a never, with its why', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/there/k2/f1', 'r2'),
+      ]));
+      final Problem problem =
+          derived.problems.firstWhere((Problem p) => p.kind == 'no-such-cell');
+      expect(problem.message, endsWith('not there'));
+      expect(problem.message, contains('r2'));
+      expect(derived.rows, isEmpty);
     });
 
-    test('bad-value', () {
-      final Placement placement = place(machineModel, <String>[
-        '{ name: n1, runner: r1, make: t, args: "KIND=k9" }',
-        '{ name: n2, runner: r2, make: t }',
-      ]);
-      expect(placement.problems.map((Problem p) => p.kind),
-          <String>['bad-value', 'bad-value']);
-      expect(placement.rowsByCellId, isEmpty);
+    test('no-such-cell for a check\'s at, with its why', () {
+      final Derived derived = derive(rowsModel(
+        checks: '''
+  t: { kind: pkg, label: T, world: w, timeout: 5 }
+  v: { kind: pkg, label: V, world: w, timeout: 5, at: { kind: k1 } }''',
+        rows: <String>[
+          spec('w/t/here/k1/f1', 'r1'),
+          spec('w/v/here/k2/f1', 'r1'),
+        ],
+      ));
+      final Problem problem =
+          derived.problems.firstWhere((Problem p) => p.kind == 'no-such-cell');
+      expect(problem.message, endsWith('v runs only at kind=k1'));
     });
 
-    test('row-on-never', () {
-      final Model model = parseModel(machineModel.replaceFirst(
-          'r2: { where: nowhere }', 'r2: { where: there }'));
-      final Placement placement = placeRows(
-        model,
-        model.worlds.single,
-        parseRows(smallWorkflow(<String>[
-          '{ name: n1, runner: r2, make: t, args: "KIND=k2" }',
-        ])),
-      );
-      expect(placement.problems.single.kind, 'row-on-never');
-      expect(placement.problems.single.message, contains('n1'));
-      expect(placement.rowsByCellId, isEmpty);
+    test('no-such-cell for an id that is no cell', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here', 'r1'),
+        spec('nowhere/x', 'r1'),
+      ]));
+      expect(kindsOf(derived).where((String k) => k == 'no-such-cell'), hasLength(2));
+    });
+
+    test('runner-mismatch', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/there/k1/f1', 'r1'),
+      ]));
+      expect(kindsOf(derived), contains('runner-mismatch'));
+      expect(derived.rows, isEmpty);
+    });
+
+    test('duplicate-row', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k1/f1', 'r1'),
+        spec('w/t/here/k1/f1', 'r1'),
+      ]));
+      expect(kindsOf(derived), contains('duplicate-row'));
+      expect(derived.rows, hasLength(1));
+    });
+
+    test('duplicate-row-name', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        spec('w/t/here/k2/f1', 'r1'),
+        spec('w/t/here/k1/f3', 'r1'),
+      ]));
+      expect(kindsOf(derived), contains('duplicate-row-name'));
+      expect(derived.problems.first.message, contains('pkg: T k2 (one)'));
+    });
+
+    test('capability-conflict', () {
+      final Derived derived = derive(rowsModel(
+        checks:
+            '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { fat: no } }',
+        rows: <String>[spec('w/t/here/k1/f2', 'r1')],
+      ));
+      expect(kindsOf(derived), contains('capability-conflict'));
+      expect(derived.problems.first.message, contains('fat'));
+    });
+
+    test('check-not-run names a world check with no row, not a local one', () {
+      final Derived derived = derive(rowsModel(
+        checks: '''
+  t: { kind: pkg, label: T, world: w, timeout: 5 }
+  lint: { kind: static, label: Lint, timeout: 5 }
+  phone: { local: needs a phone }''',
+        rows: <String>[spec('w/t/here/k1/f1', 'r1')],
+      ));
+      expect(derived.problems, isEmpty);
+      final Derived none = derive(rowsModel());
+      expect(none.problems.map((Problem p) => '${p.kind} ${p.message}'),
+          <String>['check-not-run t has no row']);
     });
   });
 }

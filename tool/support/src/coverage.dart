@@ -49,7 +49,7 @@ class Coverage {
   /// some existing cell has and no run cell has.
   List<Problem> groupProblems() {
     final List<Problem> problems = <Problem>[];
-    for (final Set<String> group in world.groups) {
+    for (final Set<String> group in world.allCombinations) {
       final List<int> indexes = <int>[
         for (int i = 0; i < world.factors.length; i++)
           if (group.contains(world.factors[i].name)) i,

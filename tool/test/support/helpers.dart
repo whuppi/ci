@@ -13,11 +13,14 @@ const String fixtureDir = 'test/support/fixtures';
 /// The text of a fixture file.
 String fixture(String name) => File('$fixtureDir/$name').readAsStringSync();
 
+/// The text of the golden file [name], such as `matrix`.
+String golden(String name) => fixture('golden/$name.txt');
+
 /// The fixture model.
 Model fixtureModel() => parseModel(fixture('support.yaml'));
 
-/// The fixture workflow's rows.
-List<Row> fixtureRows() => parseRows(fixture('full-test.yml'));
+/// The fixture's derived rows.
+List<RunRow> fixtureRows() => deriveRows(fixtureModel()).rows;
 
 /// The roadmap text of the fixtures.
 String fixtureRoadmap() => fixture('docs/CAPABILITY_ROADMAP.md');
@@ -26,41 +29,39 @@ String fixtureRoadmap() => fixture('docs/CAPABILITY_ROADMAP.md');
 World fixtureWorld(String name) =>
     fixtureModel().worlds.firstWhere((World w) => w.name == name);
 
-/// A model with one machine and one world, written from its pieces.
+/// A model with one runner, one check and one world `w`, written from its
+/// pieces.
 ///
-/// [factors] is the YAML body of the world's `factors:` map and [extra] more
-/// world keys (`never:`, `verdicts:` and so on); both come already indented.
+/// [factors] is the YAML body of the world's factors after `check`, [extra]
+/// more world keys (`never:`, `verdicts:` and so on), [rows] the entries of
+/// the top-level `rows:` list; all come already indented. [checks] and
+/// [runners] replace the default maps' bodies.
 String smallModel({
   String factors = '''
-      a: { values: [a1, a2], from: "arg A" }
-      b: { values: [b1, b2], from: "arg B" }
-      c: { values: [c1, c2], from: "arg C" }''',
+      a: { arg: A, values: [a1, a2] }
+      b: { arg: B, values: [b1, b2] }
+      c: { arg: C, values: [c1, c2] }''',
   String extra = '',
+  List<String> rows = const <String>[],
+  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
+  String runners = '  m1: { label: here, at: { where: here } }',
 }) {
   return '''
 roadmap: road.md
-machines:
-  m1: { where: here }
+runners:
+$runners
+checks:
+$checks
 worlds:
   w:
-    runs: [t]
     factors:
+      check: { from: check }
 $factors
 $extra
+rows:${rows.isEmpty ? ' []' : '\n${rows.map((String r) => '  - $r').join('\n')}'}
 ''';
 }
 
-/// A workflow with rows written as flow maps, one per list entry.
-String smallWorkflow(List<String> rows) {
-  final StringBuffer out = StringBuffer('''
-jobs:
-  j:
-    strategy:
-      matrix:
-        include:
-''');
-  for (final String row in rows) {
-    out.writeln('          - $row');
-  }
-  return out.toString();
-}
+/// A row spec on the small model's cell for the values [a], [b] and [c].
+String smallRow(String a, String b, String c, {String runner = 'm1'}) =>
+    '{ cell: w/t/$a/$b/$c, runner: $runner, timeout: 5 }';

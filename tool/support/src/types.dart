@@ -1,49 +1,120 @@
 /// The types the support gate passes between its stages.
 library;
 
-/// Where a factor's value comes from for a CI row.
-sealed class Binding {
-  /// Creates a binding.
-  const Binding();
+/// A machine a CI row runs on.
+class Runner {
+  /// Creates a runner.
+  const Runner(this.label, this.at);
+
+  /// The short name used in row names.
+  final String label;
+
+  /// Factor name to the value this runner has for it.
+  final Map<String, String> at;
 }
 
-/// The value is a property of the row's runner.
-final class MachineBinding extends Binding {
-  /// Creates a machine binding.
-  const MachineBinding();
-}
+/// A `make` target the gate knows about.
+class Check {
+  /// Creates a check.
+  const Check({
+    required this.name,
+    required this.local,
+    required this.kind,
+    required this.label,
+    required this.timeout,
+    required this.world,
+    required this.at,
+    required this.paths,
+    required this.capabilities,
+    required this.inCheck,
+  });
 
-/// The value is the argument [name] of the row's `args`.
-final class ArgBinding extends Binding {
-  /// Creates an argument binding.
-  const ArgBinding(this.name);
-
-  /// The argument name.
+  /// The `make` target.
   final String name;
+
+  /// Why the check cannot run in CI, or null when it can.
+  final String? local;
+
+  /// The kind that starts a row's name; empty for a local check.
+  final String kind;
+
+  /// The title in row names; empty for a local check.
+  final String label;
+
+  /// The CI timeout in minutes; 0 for a local check.
+  final int timeout;
+
+  /// The world whose cells the check's rows sit on, when it has one.
+  final String? world;
+
+  /// Factor name to the one value the check runs at; empty when it runs
+  /// everywhere in its world.
+  final Map<String, String> at;
+
+  /// Names from the model's `paths` that make the check run.
+  final List<String> paths;
+
+  /// Capability keys the check needs, as text.
+  final Map<String, String> capabilities;
+
+  /// Why `make check` leaves the check out, or null when it is in.
+  final String? inCheck;
+
+  /// Whether the check runs on a developer's own machine only.
+  bool get isLocal => local != null;
 }
 
-/// The value is the row's own key [key].
-final class RowBinding extends Binding {
-  /// Creates a row-key binding.
-  const RowBinding(this.key);
+/// One value of a factor, with its label and the capabilities it needs.
+class FactorValue {
+  /// Creates a value.
+  const FactorValue(this.name, this.label, this.capabilities);
 
-  /// The key of the matrix row.
-  final String key;
+  /// The value's name.
+  final String name;
+
+  /// The text for it in row names.
+  final String label;
+
+  /// Capability keys a row on this value needs, as text.
+  final Map<String, String> capabilities;
+}
+
+/// Where a factor's values come from.
+enum FactorSource {
+  /// The value is a property of the row's runner.
+  runner,
+
+  /// The values are the names of the checks that belong to the world.
+  check,
+
+  /// The value is a choice of the row, possibly passed as a make argument.
+  free,
 }
 
 /// One axis of a world; its first value is the base choice.
 class Factor {
   /// Creates a factor.
-  const Factor(this.name, this.values, this.from);
+  const Factor(this.name, this.values, this.from, this.arg);
 
   /// The factor's name.
   final String name;
 
   /// The values, the first being the base choice.
-  final List<String> values;
+  final List<FactorValue> values;
 
   /// Where a row's value for this factor comes from.
-  final Binding from;
+  final FactorSource from;
+
+  /// The make argument the value is passed in, when it is one.
+  final String? arg;
+
+  /// The names of the values, in order.
+  List<String> get valueNames =>
+      <String>[for (final FactorValue v in values) v.name];
+
+  /// The value named [name].
+  FactorValue valueNamed(String name) =>
+      values.firstWhere((FactorValue v) => v.name == name);
 }
 
 /// A set of cells: every factor named in [at] has one of the listed values.
@@ -137,49 +208,84 @@ class World {
   /// Creates a world.
   const World(
     this.name,
-    this.runs,
     this.factors,
     this.never,
     this.independent,
-    this.groups,
+    this.allCombinations,
     this.rules,
   );
 
   /// The world's name.
   final String name;
 
-  /// The `make` targets whose CI rows belong to this world.
-  final List<String> runs;
-
   /// The factors, in file order.
   final List<Factor> factors;
 
-  /// What cannot exist.
+  /// What cannot exist, the narrowing of the checks' `at` included.
   final List<Never> never;
 
   /// Factor pairs that need no joint run.
   final List<Independent> independent;
 
   /// Sets of factors whose every occurring combination must be run.
-  final List<Set<String>> groups;
+  final List<Set<String>> allCombinations;
 
   /// The hand-written verdicts, in priority order.
   final List<Rule> rules;
+
+  /// The factor whose values are the world's checks.
+  Factor get checkFactor =>
+      factors.firstWhere((Factor f) => f.from == FactorSource.check);
+}
+
+/// A row the model asks for: a cell, the runner it runs on and its timeout.
+class RowSpec {
+  /// Creates a row spec.
+  const RowSpec(this.cell, this.runner, this.timeout);
+
+  /// The id of the cell the row sits on.
+  final String cell;
+
+  /// The key of the runner in the model's `runners`.
+  final String runner;
+
+  /// The timeout in minutes.
+  final int timeout;
 }
 
 /// A whole support model.
 class Model {
   /// Creates a model.
-  const Model(this.machines, this.worlds, this.roadmap);
+  const Model(
+    this.runners,
+    this.paths,
+    this.checks,
+    this.worlds,
+    this.rows,
+    this.roadmap,
+    this.generated,
+  );
 
-  /// Runner label to its factor values.
-  final Map<String, Map<String, String>> machines;
+  /// Runner key to the runner, in file order.
+  final Map<String, Runner> runners;
+
+  /// Path-set name to its globs, in file order.
+  final Map<String, List<String>> paths;
+
+  /// Check name to the check, in file order.
+  final Map<String, Check> checks;
 
   /// The worlds, in file order.
   final List<World> worlds;
 
+  /// The rows, in file order.
+  final List<RowSpec> rows;
+
   /// The path of the roadmap file, when the model names one.
   final String? roadmap;
+
+  /// The files that carry generated blocks.
+  final List<String> generated;
 }
 
 /// One combination of factor values in a world.
@@ -213,25 +319,55 @@ class Cell {
   int get hashCode => id.hashCode;
 }
 
-/// One CI matrix row.
-class Row {
+/// How a row relates to the base of its check.
+enum RowClass {
+  /// At most one value away from the base choice.
+  base,
+
+  /// The same choices as an earlier row, on another runner.
+  portability,
+
+  /// More than one value away from the base choice.
+  pairWise,
+}
+
+/// One CI matrix row, derived from a [RowSpec].
+class RunRow {
   /// Creates a row.
-  const Row(this.name, this.runner, this.make, this.args, this.keys);
+  const RunRow(
+    this.name,
+    this.rowClass,
+    this.runner,
+    this.check,
+    this.args,
+    this.capabilities,
+    this.timeout,
+    this.cell,
+  );
 
   /// The row's name.
   final String name;
 
-  /// The runner label.
+  /// The row's class.
+  final RowClass rowClass;
+
+  /// The runner key.
   final String runner;
 
-  /// The make target it runs.
-  final String make;
+  /// The make target.
+  final String check;
 
-  /// The `NAME=value` pairs of its `args`.
-  final Map<String, String> args;
+  /// The `NAME=value` pairs, in factor order.
+  final List<String> args;
 
-  /// Every other key of the row, as text.
-  final Map<String, String> keys;
+  /// The capability keys the row needs, as text.
+  final Map<String, String> capabilities;
+
+  /// The timeout in minutes.
+  final int timeout;
+
+  /// The id of the cell the row sits on.
+  final String cell;
 }
 
 /// A finding that fails the gate.

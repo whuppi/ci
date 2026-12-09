@@ -1,130 +1,170 @@
-/// Reads CI matrix rows and places them on cells.
+/// Derives the CI matrix rows from the model's row specs.
 library;
-
-import 'package:yaml/yaml.dart';
 
 import 'space.dart';
 import 'types.dart';
 
-/// Reads every row under `jobs.<any>.strategy.matrix.include` that has the
-/// keys `name`, `runner` and `make`.
+/// The rows derived from a model, and what is wrong with the specs.
+class Derived {
+  /// Creates a result.
+  const Derived(this.rows, this.problems);
+
+  /// The rows without a problem, in file order.
+  final List<RunRow> rows;
+
+  /// What is wrong with the specs and the checks.
+  final List<Problem> problems;
+}
+
+/// Derives each spec's class, name, arguments and capability keys.
 ///
-/// Throws a [FormatException] when a row's `args` holds a pair without `=`.
-List<Row> parseRows(String workflowYaml) {
-  final Object? root = loadYaml(workflowYaml);
-  final List<Row> rows = <Row>[];
-  final Object? jobs = _child(root, 'jobs');
-  if (jobs is! YamlMap) {
-    return rows;
-  }
-  for (final MapEntry<Object?, Object?> job in jobs.entries) {
-    final Object? include =
-        _child(_child(_child(job.value, 'strategy'), 'matrix'), 'include');
-    if (include is! YamlList) {
+/// A spec with a problem yields no row. A check that has a world, is not
+/// local and has no row is a `check-not-run` problem.
+Derived deriveRows(Model model) {
+  final List<RunRow> rows = <RunRow>[];
+  final List<Problem> problems = <Problem>[];
+  final Set<String> placed = <String>{};
+  final Set<String> keys = <String>{};
+  final Set<String> names = <String>{};
+
+  for (final RowSpec spec in model.rows) {
+    final String who = 'row ${spec.cell} on ${spec.runner}';
+    final Runner? runner = model.runners[spec.runner];
+    if (runner == null) {
+      problems.add(Problem('unknown-runner', '$who: the runner is not in runners'));
       continue;
     }
-    for (final Object? item in include) {
-      if (item is! YamlMap ||
-          !item.containsKey('name') ||
-          !item.containsKey('runner') ||
-          !item.containsKey('make')) {
+    final (Cell?, String) found = _find(model, spec.cell);
+    final Cell? cell = found.$1;
+    if (cell == null) {
+      problems.add(Problem('no-such-cell', '$who: ${found.$2}'));
+      continue;
+    }
+    final World world = cell.world;
+    String? mismatch;
+    for (final Factor factor in world.factors) {
+      if (factor.from == FactorSource.runner &&
+          runner.at[factor.name] != cell.value(factor.name)) {
+        mismatch = '$who: the runner has ${factor.name}='
+            '${runner.at[factor.name]}, the cell has ${cell.value(factor.name)}';
+      }
+    }
+    if (mismatch != null) {
+      problems.add(Problem('runner-mismatch', mismatch));
+      continue;
+    }
+    if (!placed.add('${spec.cell}|${spec.runner}')) {
+      problems.add(Problem('duplicate-row', '$who: the row is listed twice'));
+      continue;
+    }
+
+    final Check check = model.checks[cell.value(world.checkFactor.name)]!;
+    final List<Factor> chosen = <Factor>[
+      for (final Factor factor in world.factors)
+        if (factor.from == FactorSource.free) factor,
+    ];
+    final String key = <String>[
+      world.name,
+      check.name,
+      for (final Factor factor in chosen) cell.value(factor.name),
+    ].join('\u0000');
+    final List<Factor> away = <Factor>[
+      for (final Factor factor in chosen)
+        if (cell.value(factor.name) != factor.values.first.name) factor,
+    ];
+    final RowClass rowClass = !keys.add(key)
+        ? RowClass.portability
+        : (away.length <= 1 ? RowClass.base : RowClass.pairWise);
+
+    final List<String> parts = <String>[
+      if (check.label.isNotEmpty) check.label,
+      for (final Factor factor in away)
+        factor.valueNamed(cell.value(factor.name)).label,
+    ];
+    final String title = parts.isEmpty
+        ? ''
+        : parts.first +
+            (parts.length > 1 ? ' ${parts.skip(1).join(', ')}' : '');
+    final String mark = switch (rowClass) {
+      RowClass.base => '',
+      RowClass.portability => ' [P]',
+      RowClass.pairWise => ' [pairs]',
+    };
+    final String name = '${check.kind}: $title (${runner.label})$mark';
+    if (!names.add(name)) {
+      problems.add(Problem('duplicate-row-name', '$who: the name "$name" is taken'));
+    }
+
+    final List<String> args = <String>[
+      for (final Factor factor in away)
+        if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
+    ];
+    final Map<String, String> capabilities =
+        Map<String, String>.of(check.capabilities);
+    for (final Factor factor in world.factors) {
+      if (factor.from == FactorSource.check) {
         continue;
       }
-      rows.add(_row(item, '${job.key}'));
-    }
-  }
-  return rows;
-}
-
-Object? _child(Object? node, String key) => node is YamlMap ? node[key] : null;
-
-Row _row(YamlMap item, String job) {
-  final String name = '${item['name']}';
-  final Map<String, String> args = <String, String>{};
-  final Map<String, String> keys = <String, String>{};
-  for (final MapEntry<Object?, Object?> entry in item.entries) {
-    final String key = '${entry.key}';
-    if (key == 'name' || key == 'runner' || key == 'make') {
-      continue;
-    }
-    if (key == 'args') {
-      final String text = '${entry.value}';
-      for (final String pair
-          in text.split(RegExp(r'\s+')).where((String s) => s.isNotEmpty)) {
-        final int at = pair.indexOf('=');
-        if (at < 0) {
-          throw FormatException(
-              'jobs.$job: row "$name" has an arg without "=": "$pair"');
+      final Map<String, String> more =
+          factor.valueNamed(cell.value(factor.name)).capabilities;
+      for (final MapEntry<String, String> entry in more.entries) {
+        final String? had = capabilities[entry.key];
+        if (had != null && had != entry.value) {
+          problems.add(Problem('capability-conflict',
+              '$who: ${entry.key} is "$had" and "${entry.value}"'));
+        } else {
+          capabilities[entry.key] = entry.value;
         }
-        args[pair.substring(0, at)] = pair.substring(at + 1);
       }
-    } else {
-      keys[key] = '${entry.value}';
+    }
+    rows.add(RunRow(name, rowClass, spec.runner, check.name, args, capabilities,
+        spec.timeout, spec.cell));
+  }
+
+  final Set<String> run = <String>{for (final RunRow row in rows) row.check};
+  for (final Check check in model.checks.values) {
+    if (check.world != null && !check.isLocal && !run.contains(check.name)) {
+      problems.add(Problem('check-not-run', '${check.name} has no row'));
     }
   }
-  return Row(name, '${item['runner']}', '${item['make']}', args, keys);
+  return Derived(rows, problems);
 }
 
-/// Puts each row whose `make` is one of the world's `runs` on its cell.
-///
-/// A row with a problem is placed nowhere.
-Placement placeRows(Model model, World world, List<Row> rows) {
-  final Set<String> existingIds = <String>{
-    for (final Cell cell in existing(world)) cell.id,
-  };
-  final Map<String, List<String>> byCell = <String, List<String>>{};
-  final List<Problem> problems = <Problem>[];
-
-  for (final Row row in rows) {
-    if (!world.runs.contains(row.make)) {
-      continue;
-    }
-    final List<String> values = <String>[];
-    String? failure;
-    String kind = '';
-    for (final Factor factor in world.factors) {
-      final Binding from = factor.from;
-      String? value;
-      switch (from) {
-        case MachineBinding():
-          final Map<String, String>? machine = model.machines[row.runner];
-          if (machine == null) {
-            kind = 'unknown-runner';
-            failure = 'row "${row.name}": runner "${row.runner}" is not in machines';
-          } else if (!machine.containsKey(factor.name)) {
-            kind = 'machine-lacks-factor';
-            failure = 'row "${row.name}": machine "${row.runner}" has no value '
-                'for "${factor.name}"';
-          } else {
-            value = machine[factor.name];
-          }
-        case ArgBinding(:final String name):
-          value = row.args[name] ?? factor.values.first;
-        case RowBinding(:final String key):
-          value = row.keys[key] ?? factor.values.first;
+/// The existing cell with the id [id], or the reason there is none.
+(Cell?, String) _find(Model model, String id) {
+  final int slash = id.indexOf('/');
+  World? world;
+  if (slash > 0) {
+    for (final World candidate in model.worlds) {
+      if (candidate.name == id.substring(0, slash)) {
+        world = candidate;
       }
-      if (failure != null) {
-        break;
-      }
-      if (value == null || !factor.values.contains(value)) {
-        kind = 'bad-value';
-        failure = 'row "${row.name}": "$value" is not a value of '
-            '"${factor.name}"';
-        break;
-      }
-      values.add(value);
     }
-    if (failure != null) {
-      problems.add(Problem(kind, failure));
-      continue;
-    }
-    final Cell cell = Cell(world, values);
-    if (!existingIds.contains(cell.id)) {
-      problems.add(Problem(
-          'row-on-never', 'row "${row.name}" sits on ${cell.id}, which cannot exist'));
-      continue;
-    }
-    byCell.putIfAbsent(cell.id, () => <String>[]).add(row.name);
   }
-  return Placement(byCell, problems);
+  if (world == null) {
+    return (null, 'the cell is in no world');
+  }
+  for (final Cell candidate in combinations(world)) {
+    if (candidate.id != id) {
+      continue;
+    }
+    for (final Never never in world.never) {
+      if (never.at.holds(candidate)) {
+        return (null, 'the cell cannot exist: ${never.why}');
+      }
+    }
+    return (candidate, '');
+  }
+  return (null, 'the id is no combination of ${world.name}');
+}
+
+/// Puts the rows of [world] on their cells.
+Placement placeRuns(World world, List<RunRow> rows) {
+  final Map<String, List<String>> byCell = <String, List<String>>{};
+  for (final RunRow row in rows) {
+    if (row.cell.startsWith('${world.name}/')) {
+      byCell.putIfAbsent(row.cell, () => <String>[]).add(row.name);
+    }
+  }
+  return Placement(byCell, const <Problem>[]);
 }

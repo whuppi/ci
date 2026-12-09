@@ -15,49 +15,79 @@ ProcessResult gate(List<String> args, {String? cwd}) {
   );
 }
 
-List<String> fixtureArgs(String command) => <String>[
-      command,
-      '--model',
-      'support.yaml',
-      '--workflow',
-      'full-test.yml',
-    ];
+List<String> fixtureArgs(String command) =>
+    <String>[command, '--model', 'support.yaml'];
 
 List<String> lines(Object? text) =>
     '$text'.split('\n').where((String l) => l.isNotEmpty).toList();
 
+/// How many problems of [kind] the error lines name, counting "and N more".
+int problemCount(List<String> errors, String kind) {
+  int count = 0;
+  for (final String error in errors) {
+    final RegExpMatch? more = RegExp('^ERROR $kind: and (\\d+) more\$').firstMatch(error);
+    if (more != null) {
+      count += int.parse(more.group(1)!);
+    } else if (error.startsWith('ERROR $kind: ')) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/// A temporary copy of the fixtures, deleted when the test ends.
+Directory fixtureCopy() {
+  final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  for (final String name in <String>[
+    'support.yaml',
+    'full-test.yml',
+    'ci.yml',
+    'Makefile',
+    'docs/CAPABILITY_ROADMAP.md',
+  ]) {
+    final File target = File('${dir.path}/$name');
+    target.parent.createSync(recursive: true);
+    target.writeAsStringSync(fixture(name));
+  }
+  return dir;
+}
+
+List<String> staleFiles(ProcessResult result) => <String>[
+      for (final String error in lines(result.stderr))
+        if (error.startsWith('ERROR stale-block: '))
+          error.substring('ERROR stale-block: '.length).split(':').first,
+    ];
+
 void main() {
   group('check', () {
-    test('on the fixtures: the summaries, 20 errors and the rest counted', () {
+    test('on the fixtures: the summaries, the counts and three stale blocks', () {
       final ProcessResult result = gate(fixtureArgs('check'));
       expect(result.exitCode, 1, reason: '${result.stderr}');
-      expect(lines(result.stdout), <String>[
-        'support: web: 480 combinations, 384 exist: run 7, argued 64, todo 313',
-        'support: native: 90 combinations, 56 exist: run 3, no verdict 53',
-        'support: FAIL (53 problems)',
-      ]);
+      expect(lines(result.stdout).take(2).join('\n'), golden('summary').trimRight());
+      expect(lines(result.stdout).last, 'support: FAIL (117 problems)');
       final List<String> errors = lines(result.stderr);
-      expect(errors, hasLength(21));
-      expect(errors.last, 'ERROR no-verdict: and 33 more');
-      for (final String error in errors.take(20)) {
-        expect(error, startsWith('ERROR no-verdict: native/'));
-      }
+      expect(problemCount(errors, 'no-verdict'), 104);
+      expect(problemCount(errors, 'group-not-run'), 10);
+      expect(problemCount(errors, 'stale-block'), 3);
+      expect(errors, contains('ERROR no-verdict: and 84 more'));
+      expect(staleFiles(result), <String>['full-test.yml', 'ci.yml', 'Makefile']);
     });
 
     test('on a clean model it prints ok and exits 0', () {
       final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
       addTearDown(() => dir.deleteSync(recursive: true));
-      File('${dir.path}/m.yaml').writeAsStringSync(smallModel(extra: '''
+      File('${dir.path}/m.yaml').writeAsStringSync(smallModel(
+        extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: fine }'''));
-      File('${dir.path}/w.yml').writeAsStringSync(smallWorkflow(<String>[]));
-      final ProcessResult result = gate(
-        <String>['check', '--model', 'm.yaml', '--workflow', 'w.yml'],
-        cwd: dir.path,
-      );
+      - { at: { a: [a1, a2] }, proof: argued, why: fine }''',
+        rows: <String>[smallRow('a1', 'b1', 'c1')],
+      ));
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
-        'support: w: 8 combinations, 8 exist: argued 8',
+        'support: w: 8 combinations, 8 exist: run 1, argued 7',
         'support: ok',
       ]);
       expect(result.stderr, isEmpty);
@@ -66,19 +96,109 @@ void main() {
     test('a bad model exits 2 with its path on stderr', () {
       final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
       addTearDown(() => dir.deleteSync(recursive: true));
-      File('${dir.path}/m.yaml').writeAsStringSync('machines: {}\nworlds: {}\nzzz: 1\n');
-      final ProcessResult result = gate(
-        <String>['check', '--model', 'm.yaml', '--workflow', 'w.yml'],
-        cwd: dir.path,
-      );
+      File('${dir.path}/m.yaml')
+          .writeAsStringSync('runners: {}\nchecks: {}\nworlds: {}\nzzz: 1\n');
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 2);
       expect(result.stderr, contains('zzz'));
     });
 
     test('a missing model file exits 2', () {
+      expect(gate(<String>['check', '--model', 'nope.yaml']).exitCode, 2);
+    });
+
+    test('a generated file that does not exist is a missing-block', () {
+      final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/m.yaml').writeAsStringSync(
+          'generated: [none.yml]\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}');
       final ProcessResult result =
-          gate(<String>['check', '--model', 'nope.yaml', '--workflow', 'full-test.yml']);
-      expect(result.exitCode, 2);
+          gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
+      expect(problemCount(lines(result.stderr), 'missing-block'), 1);
+    });
+  });
+
+  group('write', () {
+    test('writes each block at its marker, then check has no stale block', () {
+      final Directory dir = fixtureCopy();
+      final ProcessResult written =
+          gate(fixtureArgs('write'), cwd: dir.path);
+      expect(written.exitCode, 0, reason: '${written.stderr}');
+      expect(lines(written.stdout), <String>['full-test.yml', 'ci.yml', 'Makefile']);
+
+      final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(staleFiles(checked), isEmpty);
+      expect(problemCount(lines(checked.stderr), 'no-verdict'), 104);
+
+      final List<String> workflow =
+          File('${dir.path}/full-test.yml').readAsLinesSync();
+      final int begin =
+          workflow.indexWhere((String l) => l.contains('support:begin matrix'));
+      expect(workflow[begin + 1],
+          '          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, '
+          'make: test-web, chrome: true, timeout: 30, class: base }');
+      expect(workflow[begin + 1], startsWith('          - { name: "pkg: Web (ubuntu-x64)"'));
+      expect(workflow[begin + 1].startsWith('           '), isFalse);
+      expect(File('${dir.path}/Makefile').readAsStringSync(),
+          contains('# support:begin make-check\n${golden('make-check')}# support:end'));
+    });
+
+    test('a second write changes nothing and prints nothing', () {
+      final Directory dir = fixtureCopy();
+      gate(fixtureArgs('write'), cwd: dir.path);
+      final Map<String, String> before = <String, String>{
+        for (final String name in <String>['full-test.yml', 'ci.yml', 'Makefile'])
+          name: File('${dir.path}/$name').readAsStringSync(),
+      };
+      final ProcessResult again = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(again.exitCode, 0);
+      expect(lines(again.stdout), isEmpty);
+      for (final MapEntry<String, String> entry in before.entries) {
+        expect(File('${dir.path}/${entry.key}').readAsStringSync(), entry.value);
+      }
+    });
+
+    test('a hand-edited generated line is stale in that file only', () {
+      final Directory dir = fixtureCopy();
+      gate(fixtureArgs('write'), cwd: dir.path);
+      final File ci = File('${dir.path}/ci.yml');
+      ci.writeAsStringSync(ci.readAsStringSync().replaceFirst('timeout: 15', 'timeout: 16'));
+      final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(staleFiles(checked), <String>['ci.yml']);
+      expect(checked.stderr, contains('ci.yml: fast'));
+    });
+
+    test('a model with a problem writes nothing', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model
+          .readAsStringSync()
+          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ghost, timeout: 30 }'));
+      final ProcessResult written = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(written.exitCode, 1);
+      expect(written.stderr, contains('ERROR unknown-runner'));
+      expect(File('${dir.path}/Makefile').readAsStringSync(), fixture('Makefile'));
+    });
+  });
+
+  group('rows and block', () {
+    test('rows prints the golden rows', () {
+      final ProcessResult result = gate(fixtureArgs('rows'));
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, golden('rows'));
+    });
+
+    for (final String name in <String>['matrix', 'fast', 'paths', 'make-check']) {
+      test('block $name prints the golden file', () {
+        final ProcessResult result = gate(<String>[...fixtureArgs('block'), name]);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stdout, golden(name));
+      });
+    }
+
+    test('block of an unknown name exits 2', () {
+      expect(gate(<String>[...fixtureArgs('block'), 'nope']).exitCode, 2);
     });
   });
 
@@ -87,8 +207,10 @@ void main() {
       expect(gate(<String>[]).exitCode, 2);
       expect(gate(<String>['frobnicate']).exitCode, 2);
       expect(gate(<String>['suggest', '--model', 'support.yaml']).exitCode, 2);
+      expect(gate(<String>['block', '--model', 'support.yaml']).exitCode, 2);
       expect(gate(<String>['check', '--bogus']).exitCode, 2);
       expect(gate(<String>['check', '--model']).exitCode, 2);
+      expect(gate(<String>['check', '--workflow', 'x']).exitCode, 2);
     });
 
     test('suggest of an unknown world exits 2', () {
@@ -113,33 +235,43 @@ void main() {
   });
 
   group('cell', () {
-    test('prints the make line and the machine of a web cell', () {
+    test('prints the make line, the runner and the capabilities of a web cell', () {
       final ProcessResult result = gate(<String>[
         ...fixtureArgs('cell'),
-        'web/firefox/linux/newest/private/js/window',
+        'web/test-web/firefox/linux/newest/private/js',
       ]);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
         'make test-web BROWSER=firefox VARIANT=private',
-        'machine: where=linux',
+        'runner: where=linux',
+        'capabilities: firefox: true',
       ]);
     });
 
-    test('prints the row line of a native cell', () {
+    test('prints the capabilities of a native cell', () {
       final ProcessResult result = gate(
-          <String>[...fixtureArgs('cell'), 'native/linux/x64/fat/pinned']);
+          <String>[...fixtureArgs('cell'), 'native/test-unit/linux/x64/fat/pinned']);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
         'make test-unit',
-        'machine: system=linux, cpu=x64',
-        'row: fat-volume=fat',
+        'runner: system=linux, cpu=x64',
+        'capabilities: fat-volume: fat',
+      ]);
+    });
+
+    test('a cell without capabilities has two lines', () {
+      final ProcessResult result = gate(
+          <String>[...fixtureArgs('cell'), 'native/test-unit/linux/x64/default/floor']);
+      expect(lines(result.stdout), <String>[
+        'make test-unit DART_SDK=floor',
+        'runner: system=linux, cpu=x64',
       ]);
     });
 
     test('a cell that cannot exist exits 1 with the why', () {
       final ProcessResult result = gate(<String>[
         ...fixtureArgs('cell'),
-        'web/safari/linux/newest/normal/js/window',
+        'web/test-web/safari/linux/newest/normal/js',
       ]);
       expect(result.exitCode, 1);
       expect(result.stderr, contains("does not exist: Safari exists on Apple's systems only"));

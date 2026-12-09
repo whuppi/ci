@@ -1,0 +1,1 @@
+check: lint-shell analyze test-guards test-unit test-web test-example

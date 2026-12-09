@@ -10,7 +10,7 @@ List<Cell> combinations(World world) {
   for (final Factor factor in world.factors) {
     product = <List<String>>[
       for (final List<String> prefix in product)
-        for (final String value in factor.values) <String>[...prefix, value],
+        for (final String value in factor.valueNames) <String>[...prefix, value],
     ];
   }
   return <Cell>[for (final List<String> values in product) Cell(world, values)];

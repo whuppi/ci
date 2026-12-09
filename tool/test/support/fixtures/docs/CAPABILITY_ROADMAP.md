@@ -2,7 +2,6 @@
 
 | Capability | Status |
 |---|---|
-| The backend in a web worker | PLANNED |
 | Phone browsers | PLANNED |
 | Browser floors | PLANNED |
 | Browser variants | PLANNED |

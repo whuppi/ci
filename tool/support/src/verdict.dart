@@ -10,15 +10,11 @@ import 'types.dart';
 ///
 /// A cell is `run` when a row sits on it, `covered` when run cells show all
 /// its counted value pairs, else it takes the first rule whose region holds.
+/// [rows] are the derived rows; those on the world's cells are its run cells.
 /// [roadmapText] is the text a `todo` rule's `roadmap` must occur in.
-WorldReport judge(
-  Model model,
-  World world,
-  List<Row> rows,
-  String? roadmapText,
-) {
+WorldReport judge(World world, List<RunRow> rows, String? roadmapText) {
   final List<Cell> cells = existing(world);
-  final Placement placement = placeRows(model, world, rows);
+  final Placement placement = placeRuns(world, rows);
   final Coverage coverage =
       Coverage(world, cells, placement.rowsByCellId.keys.toSet());
 

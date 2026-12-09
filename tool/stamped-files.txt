@@ -21,3 +21,5 @@ support/src/space.dart
 support/src/rows.dart
 support/src/coverage.dart
 support/src/verdict.dart
+support/src/generate.dart
+support/src/files.dart

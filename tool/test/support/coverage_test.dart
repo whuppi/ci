@@ -7,10 +7,10 @@ import '../../support/src/types.dart';
 import 'helpers.dart';
 
 const Set<String> fourRows = <String>{
-  'w/a1/b1/c1',
-  'w/a1/b2/c2',
-  'w/a2/b1/c2',
-  'w/a2/b2/c1',
+  'w/t/a1/b1/c1',
+  'w/t/a1/b2/c2',
+  'w/t/a2/b1/c2',
+  'w/t/a2/b2/c1',
 };
 
 World small([String extra = '']) =>
@@ -39,35 +39,35 @@ void main() {
 
   test('without the last row exactly three cells lose covered', () {
     final World world = small();
-    final Set<String> three = <String>{...fourRows}..remove('w/a2/b2/c1');
+    final Set<String> three = <String>{...fourRows}..remove('w/t/a2/b2/c1');
     final Set<String> before = coveredIds(world, fourRows);
     final Set<String> after = coveredIds(world, three);
     // Left: a1/b1/c2 only. Lost: a1/b2/c1 (pair b2 c1), a2/b1/c1 (pair a2 c1),
     // a2/b2/c2 (pair a2 b2); a2/b2/c1 was a row and is neither run nor covered.
     expect(before.difference(after), <String>{
-      'w/a1/b2/c1',
-      'w/a2/b1/c1',
-      'w/a2/b2/c2',
-      'w/a2/b2/c1',
+      'w/t/a1/b2/c1',
+      'w/t/a2/b1/c1',
+      'w/t/a2/b2/c2',
+      'w/t/a2/b2/c1',
     });
-    expect(after, <String>{'w/a1/b1/c2', 'w/a1/b1/c1', 'w/a1/b2/c2', 'w/a2/b1/c2'});
+    expect(after, <String>{'w/t/a1/b1/c2', 'w/t/a1/b1/c1', 'w/t/a1/b2/c2', 'w/t/a2/b1/c2'});
   });
 
   test('independent factors stop counting their pair', () {
-    const Set<String> three = <String>{'w/a1/b1/c1', 'w/a1/b2/c2', 'w/a2/b1/c2'};
-    expect(coveredIds(small(), three), isNot(contains('w/a1/b2/c1')));
+    const Set<String> three = <String>{'w/t/a1/b1/c1', 'w/t/a1/b2/c2', 'w/t/a2/b1/c2'};
+    expect(coveredIds(small(), three), isNot(contains('w/t/a1/b2/c1')));
     final World free = small('''
     independent:
       - { factors: [b, c], why: no link }''');
-    expect(coveredIds(free, three), contains('w/a1/b2/c1'));
-    expect(coveredIds(free, three), isNot(contains('w/a2/b2/c2')));
+    expect(coveredIds(free, three), contains('w/t/a1/b2/c1'));
+    expect(coveredIds(free, three), isNot(contains('w/t/a2/b2/c2')));
   });
 
   group('suggest', () {
     test('every existing cell is run or covered after the cells it returns', () {
       final World world = small();
       final List<Cell> cells = existing(world);
-      const Set<String> first = <String>{'w/a1/b1/c1'};
+      const Set<String> first = <String>{'w/t/a1/b1/c1'};
       final List<Cell> added = suggest(world, cells, first);
       expect(added, isNotEmpty);
       final Set<String> run = <String>{...first, ...added.map((Cell c) => c.id)};
@@ -81,7 +81,7 @@ void main() {
     test('a second call returns the same list', () {
       final World world = small();
       final List<Cell> cells = existing(world);
-      const Set<String> first = <String>{'w/a1/b1/c1'};
+      const Set<String> first = <String>{'w/t/a1/b1/c1'};
       expect(suggest(world, cells, first).map((Cell c) => c.id).toList(),
           suggest(world, cells, first).map((Cell c) => c.id).toList());
     });
@@ -89,7 +89,7 @@ void main() {
     test('takes the earliest cell on a tie and nothing when all is shown', () {
       final World world = small();
       final List<Cell> cells = existing(world);
-      expect(suggest(world, cells, const <String>{}).first.id, 'w/a1/b1/c1');
+      expect(suggest(world, cells, const <String>{}).first.id, 'w/t/a1/b1/c1');
       expect(suggest(world, cells, fourRows), isEmpty);
     });
 
@@ -101,7 +101,7 @@ void main() {
       // Only the pair (a, b) counts: its four value pairs need four cells,
       // and one is already run.
       final List<Cell> added =
-          suggest(free, existing(free), const <String>{'w/a1/b1/c1'});
+          suggest(free, existing(free), const <String>{'w/t/a1/b1/c1'});
       expect(added, hasLength(3));
     });
   });
@@ -109,10 +109,10 @@ void main() {
   group('groupProblems', () {
     test('names a group combination that no run cell has', () {
       final World world = small('''
-    groups:
+    all_combinations:
       - [a, b]''');
       final Coverage coverage =
-          Coverage(world, existing(world), const <String>{'w/a1/b1/c1'});
+          Coverage(world, existing(world), const <String>{'w/t/a1/b1/c1'});
       final List<Problem> problems = coverage.groupProblems();
       expect(problems.map((Problem p) => p.kind).toSet(), <String>{'group-not-run'});
       expect(problems, hasLength(3));
@@ -122,7 +122,7 @@ void main() {
 
     test('is empty when every occurring combination is run', () {
       final World world = small('''
-    groups:
+    all_combinations:
       - [a, b]''');
       final Coverage coverage = Coverage(world, existing(world), fourRows);
       expect(coverage.groupProblems(), isEmpty);
@@ -132,12 +132,12 @@ void main() {
       final World world = small('''
     never:
       - { at: { a: a2, b: b2 }, why: gone }
-    groups:
+    all_combinations:
       - [a, b]''');
       final Coverage coverage = Coverage(
         world,
         existing(world),
-        const <String>{'w/a1/b1/c1', 'w/a1/b2/c1', 'w/a2/b1/c1'},
+        const <String>{'w/t/a1/b1/c1', 'w/t/a1/b2/c1', 'w/t/a2/b1/c1'},
       );
       expect(coverage.groupProblems(), isEmpty);
     });

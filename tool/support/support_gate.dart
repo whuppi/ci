@@ -1,22 +1,25 @@
 /// The support gate: checks that every cell a package's support model allows
-/// is proven or argued.
+/// is proven or argued, and writes the blocks the model generates.
 ///
-/// The commands are `check`, `suggest WORLD` and `cell ID`, each with the
-/// options `--model PATH` and `--workflow PATH`. Exits 0 when clean, 1 on
-/// problems, 2 on a usage error or an unreadable model.
+/// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`
+/// and `cell ID`, each with the option `--model PATH`. Exits 0 when clean, 1
+/// on problems, 2 on a usage error or an unreadable model.
 library;
 
 import 'dart:io';
 
 import 'src/coverage.dart';
+import 'src/files.dart';
+import 'src/generate.dart';
 import 'src/model.dart';
 import 'src/rows.dart';
 import 'src/space.dart';
 import 'src/types.dart';
 import 'src/verdict.dart';
 
-const String _usage = 'usage: support_gate.dart <check | suggest WORLD | cell ID>'
-    ' [--model PATH] [--workflow PATH]';
+const String _usage =
+    'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
+    ' | cell ID> [--model PATH]';
 
 const int _maxPerKind = 20;
 
@@ -27,20 +30,15 @@ void main(List<String> args) {
 
 int _run(List<String> args) {
   String modelPath = 'tool/support.yaml';
-  String workflowPath = '.github/workflows/full-test.yml';
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model' || arg == '--workflow') {
+    if (arg == '--model') {
       if (i + 1 >= args.length) {
         return _usageError('$arg needs a path');
       }
       i++;
-      if (arg == '--model') {
-        modelPath = args[i];
-      } else {
-        workflowPath = args[i];
-      }
+      modelPath = args[i];
     } else if (arg.startsWith('--')) {
       return _usageError('unknown option $arg');
     } else {
@@ -52,8 +50,8 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' => 1,
-    'suggest' || 'cell' => 2,
+    'check' || 'write' || 'rows' => 1,
+    'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
   if (expected == 0) {
@@ -64,10 +62,8 @@ int _run(List<String> args) {
   }
 
   final Model model;
-  final List<Row> rows;
   try {
-    model = parseModel(_read(modelPath));
-    rows = parseRows(_read(workflowPath));
+    model = parseModel(File(modelPath).readAsStringSync());
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return 2;
@@ -78,9 +74,15 @@ int _run(List<String> args) {
 
   switch (command) {
     case 'check':
-      return _check(model, rows);
+      return _check(model);
+    case 'write':
+      return _write(model);
+    case 'rows':
+      return _rows(model);
+    case 'block':
+      return _block(model, positional[1]);
     case 'suggest':
-      return _suggest(model, rows, positional[1]);
+      return _suggest(model, positional[1]);
     default:
       return _cell(model, positional[1]);
   }
@@ -92,31 +94,48 @@ int _usageError(String message) {
   return 2;
 }
 
-String _read(String path) => File(path).readAsStringSync();
-
-int _check(Model model, List<Row> rows) {
+int _check(Model model) {
   String? roadmapText;
   final String? roadmapPath = model.roadmap;
   if (roadmapPath != null && File(roadmapPath).existsSync()) {
-    roadmapText = _read(roadmapPath);
+    roadmapText = File(roadmapPath).readAsStringSync();
   }
+  final Derived derived = deriveRows(model);
+  final Generated generated = generateBlocks(model, derived.rows);
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
-      judge(model, world, rows, roadmapText),
+      judge(world, derived.rows, roadmapText),
   ];
   for (final WorldReport report in reports) {
     stdout.writeln(_summary(report));
   }
-  int total = 0;
-  for (final WorldReport report in reports) {
-    total += report.problems.length;
-    _printProblems(report.problems);
+  final List<Problem> problems = <Problem>[
+    ...derived.problems,
+    ...generated.problems,
+    for (final WorldReport report in reports) ...report.problems,
+  ];
+  for (final String path in model.generated) {
+    final String? text = readGenerated(path, problems);
+    if (text == null) {
+      continue;
+    }
+    final String after = rewrite(text, generated.blocks, problems, path);
+    if (after != text) {
+      final Map<String, String> was = blocksIn(text);
+      final Map<String, String> now = blocksIn(after);
+      final List<String> names = <String>[
+        for (final String name in now.keys)
+          if (was[name] != now[name]) name,
+      ];
+      problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
+    }
   }
-  if (total == 0) {
+  _printProblems(problems);
+  if (problems.isEmpty) {
     stdout.writeln('support: ok');
     return 0;
   }
-  stdout.writeln('support: FAIL ($total problems)');
+  stdout.writeln('support: FAIL (${problems.length} problems)');
   return 1;
 }
 
@@ -154,7 +173,75 @@ void _printProblems(List<Problem> problems) {
   }
 }
 
-int _suggest(Model model, List<Row> rows, String worldName) {
+int _write(Model model) {
+  final Derived derived = deriveRows(model);
+  final Generated generated = generateBlocks(model, derived.rows);
+  final List<Problem> problems = <Problem>[
+    ...derived.problems,
+    ...generated.problems,
+  ];
+  final Map<String, String> changed = <String, String>{};
+  for (final String path in model.generated) {
+    final String? text = readGenerated(path, problems);
+    if (text == null) {
+      continue;
+    }
+    final String after = rewrite(text, generated.blocks, problems, path);
+    if (after != text) {
+      changed[path] = after;
+    }
+  }
+  if (problems.isNotEmpty) {
+    _printProblems(problems);
+    stdout.writeln('support: nothing written (${problems.length} problems)');
+    return 1;
+  }
+  for (final MapEntry<String, String> entry in changed.entries) {
+    File(entry.key).writeAsStringSync(entry.value);
+    stdout.writeln(entry.key);
+  }
+  return 0;
+}
+
+int _rows(Model model) {
+  final Derived derived = deriveRows(model);
+  for (final RunRow row in derived.rows) {
+    stdout.writeln(<String>[
+      row.name,
+      rowClassName(row.rowClass),
+      row.runner,
+      row.check,
+      row.args.isEmpty ? '-' : row.args.join(' '),
+      row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
+      '${row.timeout}',
+      row.cell,
+    ].join(' | '));
+  }
+  _printProblems(derived.problems);
+  return derived.problems.isEmpty ? 0 : 1;
+}
+
+String _capabilityText(Map<String, String> capabilities) => capabilities.entries
+    .map((MapEntry<String, String> e) => '${e.key}: ${e.value}')
+    .join(', ');
+
+int _block(Model model, String name) {
+  final Derived derived = deriveRows(model);
+  final Generated generated = generateBlocks(model, derived.rows);
+  final String? text = generated.blocks[name];
+  if (text == null) {
+    return _usageError('no block named $name');
+  }
+  stdout.write(text);
+  final List<Problem> problems = <Problem>[
+    ...derived.problems,
+    ...generated.problems,
+  ];
+  _printProblems(problems);
+  return problems.isEmpty ? 0 : 1;
+}
+
+int _suggest(Model model, String worldName) {
   World? world;
   for (final World candidate in model.worlds) {
     if (candidate.name == worldName) {
@@ -164,7 +251,8 @@ int _suggest(Model model, List<Row> rows, String worldName) {
   if (world == null) {
     return _usageError('no world named $worldName');
   }
-  final Placement placement = placeRows(model, world, rows);
+  final Derived derived = deriveRows(model);
+  final Placement placement = placeRuns(world, derived.rows);
   final List<Cell> cells =
       suggest(world, existing(world), placement.rowsByCellId.keys.toSet());
   for (final Cell cell in cells) {
@@ -202,32 +290,35 @@ int _cell(Model model, String id) {
     }
   }
 
-  final StringBuffer make = StringBuffer('make ${world.runs.first}');
-  final List<String> machine = <String>[];
-  final List<String> row = <String>[];
+  final Check check = model.checks[cell.value(world.checkFactor.name)]!;
+  final StringBuffer make = StringBuffer('make ${check.name}');
+  final List<String> runner = <String>[];
+  final Map<String, String> capabilities =
+      Map<String, String>.of(check.capabilities);
   for (int i = 0; i < world.factors.length; i++) {
     final Factor factor = world.factors[i];
     final String value = cell.values[i];
-    final bool base = value == factor.values.first;
     switch (factor.from) {
-      case MachineBinding():
-        machine.add('${factor.name}=$value');
-      case ArgBinding(:final String name):
-        if (!base) {
-          make.write(' $name=$value');
+      case FactorSource.check:
+        break;
+      case FactorSource.runner:
+        runner.add('${factor.name}=$value');
+      case FactorSource.free:
+        final String? arg = factor.arg;
+        if (arg != null && value != factor.values.first.name) {
+          make.write(' $arg=$value');
         }
-      case RowBinding(:final String key):
-        if (!base) {
-          row.add('$key=$value');
-        }
+    }
+    if (factor.from != FactorSource.check) {
+      capabilities.addAll(factor.valueNamed(value).capabilities);
     }
   }
   stdout.writeln(make);
-  if (machine.isNotEmpty) {
-    stdout.writeln('machine: ${machine.join(', ')}');
+  if (runner.isNotEmpty) {
+    stdout.writeln('runner: ${runner.join(', ')}');
   }
-  if (row.isNotEmpty) {
-    stdout.writeln('row: ${row.join(', ')}');
+  if (capabilities.isNotEmpty) {
+    stdout.writeln('capabilities: ${_capabilityText(capabilities)}');
   }
   return 0;
 }
