@@ -11,14 +11,28 @@ runners:
   ubuntu-26.04:        { label: ubuntu-26,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "26.04" } }
 
 ranges:          # each named range and where its numbers come from
-  android:    { flutter: Android }
-  ios:        { flutter: iOS }
+  android:    { flutter: Android, tracks: native/android }
+  ios:        { flutter: iOS, tracks: native/ios }
   ubuntu:     { flutter: "Ubuntu (Linux)" }
-  chrome:     { flutter: Chrome }
-  firefox:    { flutter: Firefox }
-  safari:     { flutter: Safari }
+  chrome:     { flutter: Chrome, tracks: bcd/chrome, floor: "80" }
+  firefox:    { flutter: Firefox, tracks: bcd/firefox, floor: "90" }
+  safari:     { flutter: Safari, tracks: bcd/safari }
   macos:      { flutter: macOS }
   dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
+
+seams:           # the only folders that may call outside the package
+  web:    [lib/src/web]
+  native: [lib/src/os]
+
+names:           # a browser name read as text has no type: say once what it is
+  navigator: Navigator
+  locks: Navigator.locks
+
+exceptions:      # a call newer than a floor, and why that is fine
+  - call: ["LockManager.*", Navigator.locks]
+    how: detected
+    variant: no-web-locks
+    why: "without Web Locks a commit rests on its transaction alone"
 
 claims:          # the README's table, one line per target
   - { target: Android, range: android }

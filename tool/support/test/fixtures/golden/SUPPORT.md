@@ -6,19 +6,55 @@
 
 | Kind | Count |
 |---|---|
+| call-above-floor | 1 |
 | group-not-run | 10 |
 | no-verdict | 104 |
 
 ## Supported versions
 
-| Target | Architectures | Supported | Floor | Newest |
+| Target | Architectures | Supported | Floor | Newest | May also run from |
+|---|---|---|---|---|---|
+| Android | x64, Arm32, Arm64 | 24 to 37 | 24 | 37 |  |
+| iOS | Arm64 | 15 to 27 | 15 | 27 |  |
+| Chrome | JavaScript, WebAssembly | Latest 2, and never below 80 | 80 |  | 72 |
+| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 and newer | 15.6 |  | 15 |
+| macOS, in an app | x64, Arm64 | Monterey (12) to Golden Gate (27) | 12 | 27 |  |
+| macOS, as a Dart tool | x64, Arm64 | 15, 26, 27 | 15 | 27 |  |
+
+## Browser calls
+
+Every call the code makes outside the package, and the first version that has it. Found by scanning `lib/src/web`.
+
+| Call | Data | chrome | firefox | safari | Note |
+|---|---|---|---|---|---|
+| `argument IDBTransactionOptions.durability IDBDatabase.transaction` | `api.IDBDatabase.transaction` | 23 | 10 | 8 | no data of its own; takes the version of IDBDatabase.transaction |
+| `construct IDBTransactionOptions` |  |  |  |  | an options object, no data of its own |
+| `member IDBCursor.continue_` | `api.IDBCursor.continue` | 23 | 10 | 8 |  |
+| `member IDBDatabase.transaction` | `api.IDBDatabase.transaction` | 23 | 10 | 8 |  |
+| `member IDBFactory.databases` | `api.IDBFactory.databases` | 72 | 126 | 14 |  |
+| `member IDBFactory.open` | `api.IDBFactory.open` | 23 | 10 | 15 |  |
+| `member IDBRequest.result` | `api.IDBRequest.result` | 23 | 10 | 8 |  |
+| `member LockManager.request` | `api.LockManager.request` | 69 | 96 | 15.4 | detected: without Web Locks a commit rests on its transaction alone |
+| `name locks` | `api.Navigator.locks` | 69 | 96 | 15.4 | detected: without Web Locks a commit rests on its transaction alone |
+| `name navigator` | `api.Navigator` | 1 | 1 | 1 |  |
+| `setter IDBRequest.onsuccess` | `api.IDBRequest.success_event` | 23 | 10 | 8 |  |
+| `static URL.createObjectURL` | `api.URL.createObjectURL_static` | 19 | 19 | 6 |  |
+| `type IDBCursor` | `api.IDBCursor` | 24 | 16 | 8 |  |
+| `type IDBDatabase` | `api.IDBDatabase` | 24 | 16 | 8 |  |
+| `type IDBFactory` | `api.IDBFactory` | 24 | 16 | 8 |  |
+| `type IDBOpenDBRequest` | `api.IDBOpenDBRequest` | 24 | 16 | 8 |  |
+| `type IDBTransactionOptions` |  |  |  |  | an options object, no data of its own |
+| `type LockManager` | `api.LockManager` | 69 | 96 | 15.4 | detected: without Web Locks a commit rests on its transaction alone |
+| `type URL` | `api.URL` | 32 | 19 | 7 |  |
+
+## System calls
+
+Every call the code makes outside the package, and the first version that has it. Found by scanning `lib/src/os`.
+
+| Call | Data | android | ios | Note |
 |---|---|---|---|---|
-| Android | x64, Arm32, Arm64 | 24 to 37 | 24 | 37 |
-| iOS | Arm64 | 15 to 27 | 15 | 27 |
-| Chrome | JavaScript, WebAssembly | Latest 2 |  |  |
-| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 and newer | 15.6 |  |
-| macOS, in an app | x64, Arm64 | Monterey (12) to Golden Gate (27) | 12 | 27 |
-| macOS, as a Dart tool | x64, Arm64 | 15, 26, 27 | 15 | 27 |
+| `symbol close` |  | 1 | 2.0 |  |
+| `symbol fsync` |  | 1 | 2.0 |  |
 
 ## World: web
 

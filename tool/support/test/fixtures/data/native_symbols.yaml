@@ -1,0 +1,3 @@
+# symbol: the first version of each system that has it, and where that was read.
+fsync: { since: { android: "1", ios: "2.0" }, source: "https://example.org/fsync" }
+close: { since: { android: "1", ios: "2.0" }, source: "https://example.org/close" }

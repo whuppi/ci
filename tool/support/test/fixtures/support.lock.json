@@ -110,5 +110,186 @@
       "floor": "15",
       "newest": "27"
     }
-  }
+  },
+  "sources": {
+    "bcd": "8.1.12"
+  },
+  "calls": [
+    {
+      "call": "native symbol close",
+      "since": {
+        "android": "1",
+        "ios": "2.0"
+      }
+    },
+    {
+      "call": "native symbol fsync",
+      "since": {
+        "android": "1",
+        "ios": "2.0"
+      }
+    },
+    {
+      "call": "web argument IDBTransactionOptions.durability IDBDatabase.transaction",
+      "key": "api.IDBDatabase.transaction",
+      "note": "no data of its own; takes the version of IDBDatabase.transaction",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web construct IDBTransactionOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web member IDBCursor.continue_",
+      "key": "api.IDBCursor.continue",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member IDBDatabase.transaction",
+      "key": "api.IDBDatabase.transaction",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member IDBFactory.databases",
+      "key": "api.IDBFactory.databases",
+      "since": {
+        "chrome": "72",
+        "firefox": "126",
+        "safari": "14"
+      }
+    },
+    {
+      "call": "web member IDBFactory.open",
+      "key": "api.IDBFactory.open",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "15"
+      }
+    },
+    {
+      "call": "web member IDBRequest.result",
+      "key": "api.IDBRequest.result",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member LockManager.request",
+      "key": "api.LockManager.request",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web name locks",
+      "key": "api.Navigator.locks",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web name navigator",
+      "key": "api.Navigator",
+      "since": {
+        "chrome": "1",
+        "firefox": "1",
+        "safari": "1"
+      }
+    },
+    {
+      "call": "web setter IDBRequest.onsuccess",
+      "key": "api.IDBRequest.success_event",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web static URL.createObjectURL",
+      "key": "api.URL.createObjectURL_static",
+      "since": {
+        "chrome": "19",
+        "firefox": "19",
+        "safari": "6"
+      }
+    },
+    {
+      "call": "web type IDBCursor",
+      "key": "api.IDBCursor",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBDatabase",
+      "key": "api.IDBDatabase",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBFactory",
+      "key": "api.IDBFactory",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBOpenDBRequest",
+      "key": "api.IDBOpenDBRequest",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBTransactionOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type LockManager",
+      "key": "api.LockManager",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web type URL",
+      "key": "api.URL",
+      "since": {
+        "chrome": "32",
+        "firefox": "19",
+        "safari": "7"
+      }
+    }
+  ]
 }
