@@ -504,6 +504,9 @@ Factor _factor(
     if (map.containsKey('values')) {
       throw FormatException('$path.values: a from: check factor takes its values from the checks');
     }
+    if (map.containsKey('range')) {
+      throw FormatException('$path.range: a from: check factor has no range');
+    }
     return Factor(
       name,
       <FactorValue>[

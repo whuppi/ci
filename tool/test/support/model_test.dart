@@ -181,6 +181,22 @@ void main() {
         'worlds.w.factors.check.values',
       );
     });
+    test('from: check with a range', () {
+      final String text = '${smallModel().trimRight()}\n'
+              'ranges:\n  r: { stated: "1, 2", arch: x, source: s }\n'
+          .replaceFirst(
+        '      check: { from: check }',
+        '      check: { from: check, range: r }',
+      );
+      expect(
+        () => parseModel(text),
+        throwsA(isA<FormatException>().having(
+          (FormatException e) => e.message,
+          'message',
+          'worlds.w.factors.check.range: a from: check factor has no range',
+        )),
+      );
+    });
     test('a factor without values', () {
       expectPath(
         smallModel(factors: '      a: { arg: A }'),
