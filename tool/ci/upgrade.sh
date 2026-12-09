@@ -13,6 +13,7 @@ set -euo pipefail
 #   zizmor gate   ZIZMOR_VERSION                 PyPI (ZIZMOR_HOLD_BELOW caps it)
 #   actionlint    ACTIONLINT_VERSION             rhysd/actionlint
 #   pinact        PINACT_VERSION                 suzuki-shunsuke/pinact
+#   Dart SDK      DART_SDK_VERSION + 1 sha256    dart-archive stable channel
 #
 # Owned elsewhere by design (NOT here):
 #   GitHub-action SHAs             Dependabot (.github/dependabot.yml, this repo)
@@ -41,6 +42,8 @@ case "$MODE" in
 esac
 
 ensure_jq
+
+DART_ARCHIVE="https://storage.googleapis.com/dart-archive/channels/stable/release"
 
 drift=0
 blocked=0   # a bump whose asset fetch failed sets this; the run then exits
@@ -123,6 +126,7 @@ asset_urls() {
   printf 'oras\tmacos-arm64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_darwin_arm64.tar.gz" "$ORAS_SHA256_MACOS_ARM64"
   printf 'oras\tmacos-x64\t%s\t%s\n'   "$ou/oras_${ORAS_VERSION}_darwin_amd64.tar.gz" "$ORAS_SHA256_MACOS_X64"
   printf 'oras\twindows-x64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_windows_amd64.zip"   "$ORAS_SHA256_WINDOWS_X64"
+  printf 'dart-sdk\tlinux-x64\t%s\t%s\n' "$DART_ARCHIVE/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" "$DART_SDK_SHA256_LINUX_X64"
   printf 'chrome\tlinux-x64\t%s\t%s\n'   "$cu/linux64/chrome-linux64.zip"     "$CHROME_SHA256_LINUX_X64"
   printf 'chrome\tmacos-arm64\t%s\t%s\n' "$cu/mac-arm64/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64"
   printf 'chrome\twindows-x64\t%s\t%s\n' "$cu/win64/chrome-win64.zip"         "$CHROME_SHA256_WINDOWS_X64"
@@ -229,6 +233,27 @@ if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ]; then
     fi
   else
     drift=1; echo "oras: $ORAS_VERSION -> $oras_latest (apply fetches + verifies 4 sha256)"
+  fi
+fi
+
+# ── Dart SDK (version + 1 verified sha256; the self-check's test of tool/web_report_check.dart) ──
+# Google publishes the digest beside the zip (<zip url>.sha256sum). A bump takes
+# it only when the zip's own hash agrees.
+dart_latest="$(_fetch "$DART_ARCHIVE/latest/VERSION" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)"
+if [ -n "$dart_latest" ] && [ "$dart_latest" != "$DART_SDK_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="$DART_ARCHIVE/$dart_latest/sdk/dartsdk-linux-x64-release.zip"
+    published="$(_fetch "$u.sha256sum" 2>/dev/null | awk '{print $1}' || true)"
+    lx="$(sha256_of "$u")"
+    if [ -n "$lx" ] && [ "$lx" = "$published" ]; then
+      drift=1; echo "dart sdk: $DART_SDK_VERSION -> $dart_latest (+ 1 sha256)"
+      set_kv DART_SDK_VERSION "$dart_latest" "$VERSIONS"
+      set_kv DART_SDK_SHA256_LINUX_X64 "$lx" "$VERSIONS"
+    else
+      echo "::error::dart sdk: $dart_latest available but its download failed or disagrees with the published sha256; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "dart sdk: $DART_SDK_VERSION -> $dart_latest (apply fetches + verifies 1 sha256)"
   fi
 fi
 

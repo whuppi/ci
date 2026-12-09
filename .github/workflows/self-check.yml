@@ -67,11 +67,20 @@ jobs:
       - name: shell lint (portability)
         shell: bash
         run: bash tool/lint_shell.sh
-      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: stable
+      - name: Dart SDK (pinned, verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          bash tool/fetch_verified.sh \
+            "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dartsdk.zip"
+          unzip -q "$RUNNER_TEMP/dartsdk.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/dart-sdk/bin/dart" --version
       - name: tool/ci script tests (offline fixtures)
         shell: bash
+        env:
+          DART: ${{ runner.temp }}/dart-sdk/bin/dart
         run: make test-tools
 
   action-yaml-parse:
