@@ -12,6 +12,12 @@
 # app and starts the command again. A command that ends by itself, with any
 # exit code, is never started again.
 #
+# The race is https://github.com/flutter/flutter/issues/181771, fixed in the
+# tool by https://github.com/flutter/flutter/pull/193142, which is in Flutter
+# 3.51 and not in 3.50. This watchdog does by restarting what that fix does by
+# waiting for the log stream before the launch; it goes when no consumer pins a
+# Flutter older than the fix.
+#
 # Run by make-target as a prefix on a row that boots a simulator (the
 # capability's output names this file); launch_watchdog_test.sh proves it
 # offline. The line it watches is a trace line, so the target must run Flutter
