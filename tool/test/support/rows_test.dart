@@ -45,8 +45,8 @@ List<String> kindsOf(Derived derived) =>
 void main() {
   group('deriveRows', () {
     test('the fixture rows: names, arguments and capabilities', () {
-      final Derived derived = deriveRows(fixtureModel());
-      expect(derived.rows, hasLength(13));
+      final Derived derived = deriveRows(fixtureModel(), fixtureLock());
+      expect(derived.rows, hasLength(16));
       final RunRow firefox = derived.rows
           .firstWhere((RunRow r) => r.name == 'pkg: Web Firefox (ubuntu-x64)');
       expect(firefox.runner, 'ubuntu-24.04');

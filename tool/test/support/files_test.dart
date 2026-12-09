@@ -63,6 +63,40 @@ void main() {
       expect(kinds(problems), <String>['unclosed-block']);
     });
 
+    test('an HTML comment marker is rewritten and keeps its indent', () {
+      final List<Problem> problems = <Problem>[];
+      final String out = rewrite(
+        'text\n  <!-- support:begin one -->\n  old\n  <!-- support:end one -->\nmore\n',
+        blocks,
+        problems,
+        'README.md',
+      );
+      expect(out,
+          'text\n  <!-- support:begin one -->\n  first\n  second\n  <!-- support:end one -->\nmore\n');
+      expect(problems, isEmpty);
+    });
+
+    test('an HTML comment marker without its end line is unclosed-block', () {
+      final List<Problem> problems = <Problem>[];
+      const String text = '<!-- support:begin one -->\nkeep\n';
+      expect(rewrite(text, blocks, problems, 'README.md'), text);
+      expect(kinds(problems), <String>['unclosed-block']);
+    });
+
+    test('an end line in the other comment style does not close a block', () {
+      final List<Problem> problems = <Problem>[];
+      const String text = '<!-- support:begin one -->\nkeep\n# support:end one\n';
+      expect(rewrite(text, blocks, problems, 'README.md'), text);
+      expect(kinds(problems), <String>['unclosed-block']);
+    });
+
+    test('blocksIn reads an HTML comment block', () {
+      expect(
+        blocksIn('<!-- support:begin one -->\nx\n<!-- support:end one -->\n'),
+        <String, String>{'one': 'x'},
+      );
+    });
+
     test('missing-block for a text with no marker', () {
       final List<Problem> problems = <Problem>[];
       expect(rewrite('plain\n', blocks, problems, 'f.yml'), 'plain\n');

@@ -14,14 +14,22 @@ Generated generateOf(String yaml) {
 void main() {
   group('the fixture blocks equal the golden files', () {
     final Model model = fixtureModel();
-    final Generated generated = generateBlocks(model, deriveRows(model).rows);
+    final Generated generated =
+        generateBlocks(model, deriveRows(model, fixtureLock()).rows, fixtureLock());
 
     test('no problem', () {
       expect(generated.problems, isEmpty);
-      expect(generated.blocks.keys, <String>['matrix', 'fast', 'paths', 'make-check']);
+      expect(generated.blocks.keys,
+          <String>['matrix', 'fast', 'paths', 'make-check', 'readme']);
     });
 
-    for (final String name in <String>['matrix', 'fast', 'paths', 'make-check']) {
+    for (final String name in <String>[
+      'matrix',
+      'fast',
+      'paths',
+      'make-check',
+      'readme',
+    ]) {
       test(name, () {
         expect(generated.blocks[name], golden(name));
       });

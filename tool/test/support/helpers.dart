@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import '../../support/src/lock.dart';
 import '../../support/src/model.dart';
 import '../../support/src/rows.dart';
 import '../../support/src/types.dart';
@@ -19,8 +20,11 @@ String golden(String name) => fixture('golden/$name.txt');
 /// The fixture model.
 Model fixtureModel() => parseModel(fixture('support.yaml'));
 
+/// The fixture's lock.
+Lock fixtureLock() => decodeLock(fixture('support.lock.json'));
+
 /// The fixture's derived rows.
-List<RunRow> fixtureRows() => deriveRows(fixtureModel()).rows;
+List<RunRow> fixtureRows() => deriveRows(fixtureModel(), fixtureLock()).rows;
 
 /// The roadmap text of the fixtures.
 String fixtureRoadmap() => fixture('docs/CAPABILITY_ROADMAP.md');

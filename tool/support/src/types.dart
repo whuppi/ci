@@ -4,13 +4,16 @@ library;
 /// A machine a CI row runs on.
 class Runner {
   /// Creates a runner.
-  const Runner(this.label, this.at);
+  const Runner(this.label, this.at, [this.versions = const <String, String>{}]);
 
   /// The short name used in row names.
   final String label;
 
   /// Factor name to the value this runner has for it.
   final Map<String, String> at;
+
+  /// Range name to the dotted version number this runner has in it.
+  final Map<String, String> versions;
 }
 
 /// A `make` target the gate knows about.
@@ -91,10 +94,31 @@ enum FactorSource {
   free,
 }
 
+/// The range a factor's `floor` and `newest` resolve in: one named range, or
+/// one range per value of another factor of the world.
+class FactorRange {
+  /// Creates a range that is the same for every cell.
+  const FactorRange.named(String this.name)
+      : by = null,
+        of = const <String, String>{};
+
+  /// Creates a range chosen by the value the cell has for the factor [by].
+  const FactorRange.chosen(String this.by, this.of) : name = null;
+
+  /// The range name, when the range is the same for every cell.
+  final String? name;
+
+  /// The factor whose value picks the range, when one does.
+  final String? by;
+
+  /// Value of [by] to the range name.
+  final Map<String, String> of;
+}
+
 /// One axis of a world; its first value is the base choice.
 class Factor {
   /// Creates a factor.
-  const Factor(this.name, this.values, this.from, this.arg);
+  const Factor(this.name, this.values, this.from, this.arg, {this.range});
 
   /// The factor's name.
   final String name;
@@ -107,6 +131,9 @@ class Factor {
 
   /// The make argument the value is passed in, when it is one.
   final String? arg;
+
+  /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
+  final FactorRange? range;
 
   /// The names of the values, in order.
   List<String> get valueNames =>
@@ -253,6 +280,39 @@ class RowSpec {
   final int timeout;
 }
 
+/// Where the numbers of a named range come from.
+class RangeSource {
+  /// Creates a range source; either [flutter] or the three stated parts.
+  const RangeSource({this.flutter, this.stated, this.arch, this.source});
+
+  /// The name of the card in Flutter's supported-platforms file.
+  final String? flutter;
+
+  /// The phrase a hand entry states.
+  final String? stated;
+
+  /// The architectures a hand entry states.
+  final String? arch;
+
+  /// The address a hand entry's phrase comes from.
+  final String? source;
+}
+
+/// One line of the README's support table.
+class Claim {
+  /// Creates a claim.
+  const Claim(this.target, this.range);
+
+  /// What the line is about, such as `Android`.
+  final String target;
+
+  /// The name of the range that states its versions.
+  final String range;
+}
+
+/// The lock path a model without a `lock` key uses.
+const String defaultLockPath = 'tool/support.lock.json';
+
 /// A whole support model.
 class Model {
   /// Creates a model.
@@ -263,8 +323,11 @@ class Model {
     this.worlds,
     this.rows,
     this.roadmap,
-    this.generated,
-  );
+    this.generated, {
+    this.lock = defaultLockPath,
+    this.ranges = const <String, RangeSource>{},
+    this.claims = const <Claim>[],
+  });
 
   /// Runner key to the runner, in file order.
   final Map<String, Runner> runners;
@@ -286,6 +349,15 @@ class Model {
 
   /// The files that carry generated blocks.
   final List<String> generated;
+
+  /// The path of the lock file that holds the ranges' numbers.
+  final String lock;
+
+  /// Range name to where its numbers come from, in file order.
+  final Map<String, RangeSource> ranges;
+
+  /// The lines of the README's support table, in order.
+  final List<Claim> claims;
 }
 
 /// One combination of factor values in a world.
@@ -329,6 +401,9 @@ enum RowClass {
 
   /// More than one value away from the base choice.
   pairWise,
+
+  /// Runs on a runner whose version is newer than the newest supported one.
+  ahead,
 }
 
 /// One CI matrix row, derived from a [RowSpec].

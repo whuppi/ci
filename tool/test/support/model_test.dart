@@ -24,16 +24,21 @@ void main() {
 
     test('runners, paths, generated, roadmap and worlds in file order', () {
       expect(model.roadmap, 'docs/CAPABILITY_ROADMAP.md');
-      expect(model.generated, <String>['full-test.yml', 'ci.yml', 'Makefile']);
+      expect(model.generated,
+          <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
       expect(model.runners['macos-15']!.label, 'macos-arm64');
       expect(model.runners['macos-15']!.at, <String, String>{
         'where': 'macos',
         'system': 'macos',
         'cpu': 'arm64',
+        'host': 'macos',
       });
+      expect(model.runners['macos-15']!.versions, <String, String>{'dart-macos': '15'});
+      expect(model.runners['windows-2025-vs2026']!.versions, isEmpty);
       expect(model.paths['code'], hasLength(5));
-      expect(model.worlds.map((World w) => w.name), <String>['web', 'native']);
-      expect(model.rows, hasLength(13));
+      expect(model.worlds.map((World w) => w.name),
+          <String>['web', 'app', 'native']);
+      expect(model.rows, hasLength(16));
       expect(model.rows.first.cell, 'web/test-web/chrome/linux/newest/normal/js');
       expect(model.rows[2].timeout, 40);
     });
@@ -47,6 +52,7 @@ void main() {
         'test-web',
         'test-example',
         'test-stress',
+        'test-example-android',
         'test-example-device',
       ]);
       expect(model.checks['analyze']!.paths, <String>['code']);

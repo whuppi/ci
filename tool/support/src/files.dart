@@ -5,14 +5,24 @@ import 'dart:io';
 
 import 'types.dart';
 
-final RegExp _begin = RegExp(r'^(\s*)# support:begin (\S+)\s*$');
+final RegExp _begin =
+    RegExp(r'^(\s*)(?:# support:begin (\S+)|<!-- support:begin (\S+) -->)\s*$');
 
-RegExp _end(String name) =>
-    RegExp('^\\s*# support:end ${RegExp.escape(name)}\\s*\$');
+/// The name a begin line marks; [begin] must be a match of [_begin].
+String _nameOf(RegExpMatch begin) => (begin.group(2) ?? begin.group(3))!;
 
-/// Replaces the lines between each `# support:begin NAME` line and its
-/// `# support:end NAME` line with the block [blocks]`[NAME]`, each line
-/// prefixed with the begin line's indent.
+/// The end line that closes the begin line [begin] named [name], in the same
+/// comment style.
+RegExp _end(RegExpMatch begin, String name) {
+  final String escaped = RegExp.escape(name);
+  return begin.group(2) != null
+      ? RegExp('^\\s*# support:end $escaped\\s*\$')
+      : RegExp('^\\s*<!-- support:end $escaped -->\\s*\$');
+}
+
+/// Replaces the lines between each `# support:begin NAME` line (or
+/// `<!-- support:begin NAME -->` line) and its end line with the block
+/// [blocks]`[NAME]`, each line prefixed with the begin line's indent.
 ///
 /// Adds `unknown-block`, `unclosed-block` and, for a text with no marker at
 /// all, `missing-block` to [problems], naming [path]. A marker with a problem
@@ -36,9 +46,9 @@ String rewrite(
     }
     any = true;
     final String indent = begin.group(1)!;
-    final String name = begin.group(2)!;
+    final String name = _nameOf(begin);
     int close = -1;
-    final RegExp end = _end(name);
+    final RegExp end = _end(begin, name);
     for (int j = i + 1; j < lines.length; j++) {
       if (end.hasMatch(lines[j])) {
         close = j;
@@ -81,8 +91,8 @@ Map<String, String> blocksIn(String text) {
     if (begin == null) {
       continue;
     }
-    final String name = begin.group(2)!;
-    final RegExp end = _end(name);
+    final String name = _nameOf(begin);
+    final RegExp end = _end(begin, name);
     for (int j = i + 1; j < lines.length; j++) {
       if (end.hasMatch(lines[j])) {
         found.putIfAbsent(name, () => lines.sublist(i + 1, j).join('\n'));

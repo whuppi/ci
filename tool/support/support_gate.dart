@@ -1,16 +1,19 @@
 /// The support gate: checks that every cell a package's support model allows
 /// is proven or argued, and writes the blocks the model generates.
 ///
-/// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`
-/// and `cell ID`, each with the option `--model PATH`. Exits 0 when clean, 1
-/// on problems, 2 on a usage error or an unreadable model.
+/// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
+/// `cell ID` and `lock --flutter FILE --flutter-ref TEXT`, each with the
+/// option `--model PATH`. Exits 0 when clean, 1 on problems, 2 on a usage
+/// error or an unreadable model.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'src/coverage.dart';
 import 'src/files.dart';
 import 'src/generate.dart';
+import 'src/lock.dart';
 import 'src/model.dart';
 import 'src/rows.dart';
 import 'src/space.dart';
@@ -19,7 +22,7 @@ import 'src/verdict.dart';
 
 const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID> [--model PATH]';
+    ' | cell ID | lock --flutter FILE --flutter-ref TEXT> [--model PATH]';
 
 const int _maxPerKind = 20;
 
@@ -30,15 +33,24 @@ void main(List<String> args) {
 
 int _run(List<String> args) {
   String modelPath = 'tool/support.yaml';
+  String? flutterFile;
+  String? flutterRef;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model') {
+    if (arg == '--model' || arg == '--flutter' || arg == '--flutter-ref') {
       if (i + 1 >= args.length) {
-        return _usageError('$arg needs a path');
+        return _usageError('$arg needs a value');
       }
       i++;
-      modelPath = args[i];
+      switch (arg) {
+        case '--model':
+          modelPath = args[i];
+        case '--flutter':
+          flutterFile = args[i];
+        default:
+          flutterRef = args[i];
+      }
     } else if (arg.startsWith('--')) {
       return _usageError('unknown option $arg');
     } else {
@@ -50,7 +62,7 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' || 'write' || 'rows' => 1,
+    'check' || 'write' || 'rows' || 'lock' => 1,
     'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
@@ -59,6 +71,12 @@ int _run(List<String> args) {
   }
   if (positional.length != expected) {
     return _usageError('wrong number of arguments for $command');
+  }
+  if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
+    return _usageError('lock needs --flutter and --flutter-ref');
+  }
+  if (command != 'lock' && (flutterFile != null || flutterRef != null)) {
+    return _usageError('--flutter and --flutter-ref belong to lock');
   }
 
   final Model model;
@@ -83,6 +101,8 @@ int _run(List<String> args) {
       return _block(model, positional[1]);
     case 'suggest':
       return _suggest(model, positional[1]);
+    case 'lock':
+      return _lock(model, flutterFile!, flutterRef!);
     default:
       return _cell(model, positional[1]);
   }
@@ -94,14 +114,86 @@ int _usageError(String message) {
   return 2;
 }
 
+/// The model's lock, or null with no problem when the model has no ranges;
+/// a missing lock is a `missing-lock` problem, and one that is not what the
+/// model's ranges and the lock's own cards yield is a `stale-lock` problem.
+(Lock?, List<Problem>) _loadLock(Model model) {
+  if (model.ranges.isEmpty) {
+    return (null, const <Problem>[]);
+  }
+  final File file = File(model.lock);
+  if (!file.existsSync()) {
+    return (
+      null,
+      <Problem>[Problem('missing-lock', '${model.lock}: the file does not exist')],
+    );
+  }
+  try {
+    final Lock lock = decodeLock(file.readAsStringSync());
+    final Lock built = buildLock(model, lock.cards, lock.flutterRef);
+    final Set<String> have = lock.ranges.keys.toSet();
+    final Set<String> want = built.ranges.keys.toSet();
+    final bool same = have.length == want.length &&
+        have.containsAll(want) &&
+        want.every((String name) =>
+            jsonEncode(lock.ranges[name]!.toJson()) ==
+            jsonEncode(built.ranges[name]!.toJson()));
+    if (!same) {
+      return (
+        null,
+        <Problem>[
+          Problem('stale-lock',
+              '${model.lock}: the ranges differ from what the model and the lock\'s cards yield; run lock'),
+        ],
+      );
+    }
+    return (lock, const <Problem>[]);
+  } on FormatException catch (error) {
+    return (
+      null,
+      <Problem>[Problem('stale-lock', '${model.lock}: ${error.message}')],
+    );
+  } on LockProblem catch (error) {
+    return (
+      null,
+      <Problem>[Problem('stale-lock', '${model.lock}: ${error.problem.message}')],
+    );
+  }
+}
+
+int _lock(Model model, String flutterFile, String flutterRef) {
+  final File source = File(flutterFile);
+  if (!source.existsSync()) {
+    stderr.writeln('support: no such file: $flutterFile');
+    return 2;
+  }
+  final Lock lock;
+  try {
+    lock = buildLock(model, parseCards(source.readAsStringSync()), flutterRef);
+  } on LockProblem catch (error) {
+    _printProblems(<Problem>[error.problem]);
+    return 1;
+  }
+  File(model.lock).writeAsStringSync(encodeLock(lock));
+  stdout.writeln(model.lock);
+  return 0;
+}
+
 int _check(Model model) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    stdout.writeln('support: FAIL (${loaded.$2.length} problems)');
+    return 1;
+  }
+  final Lock? lock = loaded.$1;
   String? roadmapText;
   final String? roadmapPath = model.roadmap;
   if (roadmapPath != null && File(roadmapPath).existsSync()) {
     roadmapText = File(roadmapPath).readAsStringSync();
   }
-  final Derived derived = deriveRows(model);
-  final Generated generated = generateBlocks(model, derived.rows);
+  final Derived derived = deriveRows(model, lock);
+  final Generated generated = generateBlocks(model, derived.rows, lock);
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
       judge(world, derived.rows, roadmapText),
@@ -174,8 +266,14 @@ void _printProblems(List<Problem> problems) {
 }
 
 int _write(Model model) {
-  final Derived derived = deriveRows(model);
-  final Generated generated = generateBlocks(model, derived.rows);
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    stdout.writeln('support: nothing written (${loaded.$2.length} problems)');
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
+  final Generated generated = generateBlocks(model, derived.rows, loaded.$1);
   final List<Problem> problems = <Problem>[
     ...derived.problems,
     ...generated.problems,
@@ -204,7 +302,12 @@ int _write(Model model) {
 }
 
 int _rows(Model model) {
-  final Derived derived = deriveRows(model);
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
   for (final RunRow row in derived.rows) {
     stdout.writeln(<String>[
       row.name,
@@ -226,8 +329,13 @@ String _capabilityText(Map<String, String> capabilities) => capabilities.entries
     .join(', ');
 
 int _block(Model model, String name) {
-  final Derived derived = deriveRows(model);
-  final Generated generated = generateBlocks(model, derived.rows);
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
+  final Generated generated = generateBlocks(model, derived.rows, loaded.$1);
   final String? text = generated.blocks[name];
   if (text == null) {
     return _usageError('no block named $name');
@@ -251,7 +359,12 @@ int _suggest(Model model, String worldName) {
   if (world == null) {
     return _usageError('no world named $worldName');
   }
-  final Derived derived = deriveRows(model);
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
   final Placement placement = placeRuns(world, derived.rows);
   final List<Cell> cells =
       suggest(world, existing(world), placement.rowsByCellId.keys.toSet());
@@ -290,9 +403,16 @@ int _cell(Model model, String id) {
     }
   }
 
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Lock? lock = loaded.$1;
   final Check check = model.checks[cell.value(world.checkFactor.name)]!;
   final StringBuffer make = StringBuffer('make ${check.name}');
   final List<String> runner = <String>[];
+  final List<String> ranges = <String>[];
   final Map<String, String> capabilities =
       Map<String, String>.of(check.capabilities);
   for (int i = 0; i < world.factors.length; i++) {
@@ -309,8 +429,30 @@ int _cell(Model model, String id) {
           make.write(' $arg=$value');
         }
     }
-    if (factor.from != FactorSource.check) {
-      capabilities.addAll(factor.valueNamed(value).capabilities);
+    if (factor.from == FactorSource.check) {
+      continue;
+    }
+    final String? rangeName = rangeNameFor(factor, cell.value);
+    final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
+    for (final MapEntry<String, String> entry
+        in factor.valueNamed(value).capabilities.entries) {
+      final String? filled = fillTemplates(entry.value, facts);
+      if (filled == null) {
+        _printProblems(<Problem>[
+          Problem('no-number',
+              '$id: ${factor.name} needs a number that its range lacks'),
+        ]);
+        return 1;
+      }
+      capabilities[entry.key] = filled;
+    }
+    final String? number = switch (value) {
+      'floor' => facts?.floor,
+      'newest' => facts?.newest,
+      _ => null,
+    };
+    if (facts != null && number != null) {
+      ranges.add('range: ${factor.name}=$value is $number of "${facts.phrase}"');
     }
   }
   stdout.writeln(make);
@@ -320,5 +462,6 @@ int _cell(Model model, String id) {
   if (capabilities.isNotEmpty) {
     stdout.writeln('capabilities: ${_capabilityText(capabilities)}');
   }
+  ranges.forEach(stdout.writeln);
   return 0;
 }

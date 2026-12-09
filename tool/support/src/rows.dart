@@ -1,6 +1,7 @@
 /// Derives the CI matrix rows from the model's row specs.
 library;
 
+import 'lock.dart';
 import 'space.dart';
 import 'types.dart';
 
@@ -19,8 +20,10 @@ class Derived {
 /// Derives each spec's class, name, arguments and capability keys.
 ///
 /// A spec with a problem yields no row. A check that has a world, is not
-/// local and has no row is a `check-not-run` problem.
-Derived deriveRows(Model model) {
+/// local and has no row is a `check-not-run` problem. A template needing a
+/// number the range [lock] lacks is a `no-number` problem. A row on a runner
+/// newer than its range's newest version is `ahead`.
+Derived deriveRows(Model model, [Lock? lock]) {
   final List<RunRow> rows = <RunRow>[];
   final List<Problem> problems = <Problem>[];
   final Set<String> placed = <String>{};
@@ -59,36 +62,86 @@ Derived deriveRows(Model model) {
     }
 
     final Check check = model.checks[cell.value(world.checkFactor.name)]!;
+
+    String? missing;
+    String? fill(Factor factor, String text) {
+      final String? rangeName = rangeNameFor(factor, cell.value);
+      final String? filled = fillTemplates(
+          text, rangeName == null ? null : lock?.ranges[rangeName]);
+      if (filled == null) {
+        missing = '$who: ${factor.name} needs a number that its range '
+            '${rangeName == null ? '' : '"$rangeName" '}lacks';
+      }
+      return filled;
+    }
+
     final List<Factor> chosen = <Factor>[
       for (final Factor factor in world.factors)
         if (factor.from == FactorSource.free) factor,
     ];
+    final List<Factor> away = <Factor>[
+      for (final Factor factor in chosen)
+        if (cell.value(factor.name) != factor.values.first.name) factor,
+    ];
+    final List<String> labels = <String>[
+      if (check.label.isNotEmpty) check.label,
+      for (final Factor factor in away)
+        fill(factor, factor.valueNamed(cell.value(factor.name)).label) ?? '',
+    ];
+    final Map<String, String> capabilities =
+        Map<String, String>.of(check.capabilities);
+    final List<Problem> conflicts = <Problem>[];
+    for (final Factor factor in world.factors) {
+      if (factor.from == FactorSource.check) {
+        continue;
+      }
+      final Map<String, String> more =
+          factor.valueNamed(cell.value(factor.name)).capabilities;
+      for (final MapEntry<String, String> entry in more.entries) {
+        final String value = fill(factor, entry.value) ?? '';
+        final String? had = capabilities[entry.key];
+        if (had != null && had != value) {
+          conflicts.add(Problem('capability-conflict',
+              '$who: ${entry.key} is "$had" and "$value"'));
+        } else {
+          capabilities[entry.key] = value;
+        }
+      }
+    }
+    final String? gap = missing;
+    if (gap != null) {
+      problems.add(Problem('no-number', gap));
+      continue;
+    }
+    problems.addAll(conflicts);
+
+    bool ahead = false;
+    for (final MapEntry<String, String> entry in runner.versions.entries) {
+      final String? newest = lock?.ranges[entry.key]?.newest;
+      if (newest != null && compareVersions(entry.value, newest) > 0) {
+        ahead = true;
+      }
+    }
     final String key = <String>[
       world.name,
       check.name,
       for (final Factor factor in chosen) cell.value(factor.name),
     ].join('\u0000');
-    final List<Factor> away = <Factor>[
-      for (final Factor factor in chosen)
-        if (cell.value(factor.name) != factor.values.first.name) factor,
-    ];
-    final RowClass rowClass = !keys.add(key)
-        ? RowClass.portability
-        : (away.length <= 1 ? RowClass.base : RowClass.pairWise);
+    final RowClass rowClass = ahead
+        ? RowClass.ahead
+        : (!keys.add(key)
+            ? RowClass.portability
+            : (away.length <= 1 ? RowClass.base : RowClass.pairWise));
 
-    final List<String> parts = <String>[
-      if (check.label.isNotEmpty) check.label,
-      for (final Factor factor in away)
-        factor.valueNamed(cell.value(factor.name)).label,
-    ];
-    final String title = parts.isEmpty
+    final String title = labels.isEmpty
         ? ''
-        : parts.first +
-            (parts.length > 1 ? ' ${parts.skip(1).join(', ')}' : '');
+        : labels.first +
+            (labels.length > 1 ? ' ${labels.skip(1).join(', ')}' : '');
     final String mark = switch (rowClass) {
       RowClass.base => '',
       RowClass.portability => ' [P]',
       RowClass.pairWise => ' [pairs]',
+      RowClass.ahead => ' [ahead]',
     };
     final String name = '${check.kind}: $title (${runner.label})$mark';
     if (!names.add(name)) {
@@ -99,24 +152,6 @@ Derived deriveRows(Model model) {
       for (final Factor factor in away)
         if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
     ];
-    final Map<String, String> capabilities =
-        Map<String, String>.of(check.capabilities);
-    for (final Factor factor in world.factors) {
-      if (factor.from == FactorSource.check) {
-        continue;
-      }
-      final Map<String, String> more =
-          factor.valueNamed(cell.value(factor.name)).capabilities;
-      for (final MapEntry<String, String> entry in more.entries) {
-        final String? had = capabilities[entry.key];
-        if (had != null && had != entry.value) {
-          problems.add(Problem('capability-conflict',
-              '$who: ${entry.key} is "$had" and "${entry.value}"'));
-        } else {
-          capabilities[entry.key] = entry.value;
-        }
-      }
-    }
     rows.add(RunRow(name, rowClass, spec.runner, check.name, args, capabilities,
         spec.timeout, spec.cell));
   }

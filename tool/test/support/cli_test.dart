@@ -44,6 +44,9 @@ Directory fixtureCopy() {
     'full-test.yml',
     'ci.yml',
     'Makefile',
+    'README.md',
+    'support.lock.json',
+    'supported-platforms.md',
     'docs/CAPABILITY_ROADMAP.md',
   ]) {
     final File target = File('${dir.path}/$name');
@@ -61,17 +64,20 @@ List<String> staleFiles(ProcessResult result) => <String>[
 
 void main() {
   group('check', () {
-    test('on the fixtures: the summaries, the counts and three stale blocks', () {
+    test('on the fixtures: the summaries, the counts and four stale blocks', () {
       final ProcessResult result = gate(fixtureArgs('check'));
       expect(result.exitCode, 1, reason: '${result.stderr}');
-      expect(lines(result.stdout).take(2).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (117 problems)');
+      expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
+      expect(lines(result.stdout).last, 'support: FAIL (118 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
-      expect(problemCount(errors, 'stale-block'), 3);
+      expect(problemCount(errors, 'stale-block'), 4);
+      expect(problemCount(errors, 'missing-lock'), 0);
+      expect(problemCount(errors, 'stale-lock'), 0);
       expect(errors, contains('ERROR no-verdict: and 84 more'));
-      expect(staleFiles(result), <String>['full-test.yml', 'ci.yml', 'Makefile']);
+      expect(staleFiles(result),
+          <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
     });
 
     test('on a clean model it prints ok and exits 0', () {
@@ -125,7 +131,8 @@ void main() {
       final ProcessResult written =
           gate(fixtureArgs('write'), cwd: dir.path);
       expect(written.exitCode, 0, reason: '${written.stderr}');
-      expect(lines(written.stdout), <String>['full-test.yml', 'ci.yml', 'Makefile']);
+      expect(lines(written.stdout),
+          <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
 
       final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
       expect(staleFiles(checked), isEmpty);
@@ -142,6 +149,18 @@ void main() {
       expect(workflow[begin + 1].startsWith('           '), isFalse);
       expect(File('${dir.path}/Makefile').readAsStringSync(),
           contains('# support:begin make-check\n${golden('make-check')}# support:end'));
+      expect(File('${dir.path}/README.md').readAsStringSync(), '''
+# A package
+
+Text a person wrote.
+
+## Platform support
+
+<!-- support:begin readme -->
+${golden('readme')}<!-- support:end readme -->
+
+More text a person wrote.
+''');
     });
 
     test('a second write changes nothing and prints nothing', () {
@@ -189,7 +208,13 @@ void main() {
       expect(result.stdout, golden('rows'));
     });
 
-    for (final String name in <String>['matrix', 'fast', 'paths', 'make-check']) {
+    for (final String name in <String>[
+      'matrix',
+      'fast',
+      'paths',
+      'make-check',
+      'readme',
+    ]) {
       test('block $name prints the golden file', () {
         final ProcessResult result = gate(<String>[...fixtureArgs('block'), name]);
         expect(result.exitCode, 0, reason: '${result.stderr}');
@@ -234,6 +259,96 @@ void main() {
     });
   });
 
+  group('lock', () {
+    const String ref = '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e';
+    List<String> lockArgs() => <String>[
+          'lock',
+          '--model',
+          'support.yaml',
+          '--flutter',
+          'supported-platforms.md',
+          '--flutter-ref',
+          ref,
+        ];
+
+    test('writes the golden lock, byte for byte', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final ProcessResult result = gate(lockArgs(), cwd: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(File('${dir.path}/support.lock.json').readAsStringSync(),
+          fixture('golden/support.lock.json'));
+    });
+
+    test('an unknown card stops it with exit 1 and writes nothing', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(
+          model.readAsStringSync().replaceFirst('flutter: Safari', 'flutter: Opera'));
+      final ProcessResult result = gate(lockArgs(), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('ERROR unknown-card'));
+      expect(File('${dir.path}/support.lock.json').existsSync(), isFalse);
+    });
+
+    test('a phrase with no number stops it with exit 1', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final File cards = File('${dir.path}/supported-platforms.md');
+      cards.writeAsStringSync(
+          cards.readAsStringSync().replaceFirst('supported="15.6 and newer"', 'supported="recent"'));
+      final ProcessResult result = gate(lockArgs(), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('ERROR bad-phrase'));
+      expect(File('${dir.path}/support.lock.json').existsSync(), isFalse);
+    });
+
+    test('without --flutter-ref it is a usage error', () {
+      expect(gate(<String>['lock', '--model', 'support.yaml', '--flutter', 'x']).exitCode, 2);
+    });
+
+    test('check without the lock file is a missing-lock, and derives nothing', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(lines(result.stderr), hasLength(1));
+      expect(problemCount(lines(result.stderr), 'missing-lock'), 1);
+      expect(result.stdout, isNot(contains('combinations')));
+    });
+
+    test('check with a range the lock lacks is a stale-lock', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model
+          .readAsStringSync()
+          .replaceFirst('  safari:', '  edge: { flutter: Edge }\n  safari:'));
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(problemCount(lines(result.stderr), 'stale-lock'), 1);
+      expect(problemCount(lines(result.stderr), 'stale-block'), 0);
+    });
+
+    test('check with a number edited by hand in the lock is a stale-lock', () {
+      final Directory dir = fixtureCopy();
+      final File lock = File('${dir.path}/support.lock.json');
+      lock.writeAsStringSync(
+          lock.readAsStringSync().replaceFirst('"newest": "37"', '"newest": "38"'));
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(problemCount(lines(result.stderr), 'stale-lock'), 1);
+    });
+
+    test('write refuses a stale lock and writes nothing', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final ProcessResult result = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(File('${dir.path}/Makefile').readAsStringSync(), fixture('Makefile'));
+    });
+  });
+
   group('cell', () {
     test('prints the make line, the runner and the capabilities of a web cell', () {
       final ProcessResult result = gate(<String>[
@@ -275,6 +390,18 @@ void main() {
       ]);
       expect(result.exitCode, 1);
       expect(result.stderr, contains("does not exist: Safari exists on Apple's systems only"));
+    });
+
+    test('a cell with a range prints its resolved capabilities and range line', () {
+      final ProcessResult result = gate(
+          <String>[...fixtureArgs('cell'), 'app/test-example-android/linux/floor']);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(lines(result.stdout), <String>[
+        'make test-example-android',
+        'runner: host=linux',
+        'capabilities: emulator: true, api-level: 24',
+        'range: api=floor is 24 of "24 to 37"',
+      ]);
     });
 
     test('an id that is no cell exits 1', () {
