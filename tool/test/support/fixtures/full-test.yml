@@ -1,0 +1,22 @@
+name: Full Test
+on: { workflow_dispatch: {} }
+jobs:
+  matrix:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pkg: Linux (ubuntu-x64)",            runner: ubuntu-24.04,        make: test-unit, timeout: 20 }
+          - { name: "pkg: macOS (macos-arm64)",           runner: macos-15,            make: test-unit, timeout: 20 }
+          - { name: "pkg: Windows (win-x64)",             runner: windows-2025-vs2026, make: test-unit, timeout: 35 }
+          - { name: "pkg: Web (ubuntu-x64)",              runner: ubuntu-24.04,        make: test-web, timeout: 30, chrome: true }
+          - { name: "pkg: Web (macos-arm64) [P]",         runner: macos-15,            make: test-web, timeout: 30, chrome: true, portability: true }
+          - { name: "pkg: Web (win-x64) [P]",             runner: windows-2025-vs2026, make: test-web, timeout: 40, chrome: true, portability: true }
+          - { name: "pkg: Web Firefox (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-web, args: "BROWSER=firefox", timeout: 30, firefox: true }
+          - { name: "pkg: Web Firefox (macos-arm64) [P]", runner: macos-15,            make: test-web, args: "BROWSER=firefox", timeout: 30, firefox: true, portability: true }
+          - { name: "pkg: Web Firefox (win-x64) [P]",     runner: windows-2025-vs2026, make: test-web, args: "BROWSER=firefox", timeout: 40, firefox: true, portability: true }
+          - { name: "pkg: Web Safari (macos-arm64)",      runner: macos-15,            make: test-web, args: "BROWSER=safari", timeout: 30, safari: true }
+          - { name: "int: CLI example (ubuntu-x64)",      runner: ubuntu-24.04,        make: test-example, timeout: 15 }
+    steps:
+      - run: make ${{ matrix.make }} ${{ matrix.args }}

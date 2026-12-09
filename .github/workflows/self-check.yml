@@ -82,6 +82,15 @@ jobs:
         env:
           DART: ${{ runner.temp }}/dart-sdk/bin/dart
         run: make test-tools
+      - name: "support gate: analyze and unit tests"
+        shell: bash
+        env:
+          DART: ${{ runner.temp }}/dart-sdk/bin/dart
+        run: |
+          cd tool
+          "$DART" pub get
+          "$DART" analyze --fatal-infos support test
+          "$DART" test
 
   action-yaml-parse:
     name: Action YAML parse

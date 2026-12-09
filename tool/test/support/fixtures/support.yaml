@@ -1,0 +1,39 @@
+# Fixture: a cellar-like model. Test expectations in the plan are computed from it.
+roadmap: docs/CAPABILITY_ROADMAP.md
+machines:
+  ubuntu-24.04:        { where: linux,   system: linux,   cpu: x64 }
+  macos-15:            { where: macos,   system: macos,   cpu: arm64 }
+  windows-2025-vs2026: { where: windows, system: windows, cpu: x64 }
+worlds:
+  web:
+    runs: [test-web]
+    factors:
+      browser:  { values: [chrome, firefox, safari],                      from: "arg BROWSER" }
+      where:    { values: [linux, macos, windows, android, iphone],       from: machine }
+      version:  { values: [newest, floor],                                from: "arg BROWSER_VERSION" }
+      variant:  { values: [normal, private, no-web-locks, no-private-fs], from: "arg VARIANT" }
+      compiler: { values: [js, wasm],                                     from: "arg COMPILER" }
+      context:  { values: [window, worker],                               from: "arg CONTEXT" }
+    never:
+      - { at: { browser: safari, where: [linux, windows, android] }, why: "Safari exists on Apple's systems only" }
+    verdicts:
+      - { at: { where: iphone, browser: [chrome, firefox] }, proof: argued, by: { browser: safari, where: macos }, why: "every iPhone browser is WebKit" }
+      - { at: { context: worker }, proof: todo, why: "the backend reaches IndexedDB through window today", roadmap: "The backend in a web worker" }
+      - { at: { where: [android, iphone] }, proof: todo, why: "needs the harness that collects results over HTTP", roadmap: "Phone browsers" }
+      - { at: { version: floor }, proof: todo, why: "floor builds are not provisioned yet", roadmap: "Browser floors" }
+      - { at: { variant: [private, no-web-locks, no-private-fs] }, proof: todo, why: "variants are not built yet", roadmap: "Browser variants" }
+      - { at: { compiler: wasm }, proof: todo, why: "the suite has never run under dart2wasm", roadmap: "The suite under dart2wasm" }
+  native:
+    runs: [test-unit]
+    factors:
+      system: { values: [linux, macos, windows, android, ios], from: machine }
+      cpu:    { values: [x64, arm64, arm32],                   from: machine }
+      fs:     { values: [default, fat, exfat],                 from: "row fat-volume" }
+      sdk:    { values: [pinned, floor],                       from: "arg DART_FLOOR" }
+    never:
+      - { at: { cpu: arm32, system: [linux, macos, windows, ios] }, why: "32-bit ARM is claimed on Android only" }
+      - { at: { system: ios, cpu: [x64, arm32] }, why: "an iPhone is arm64" }
+      - { at: { system: ios, fs: [fat, exfat] }, why: "an app's folders on iOS are never on such a volume" }
+    independent:
+      - { factors: [cpu, fs], why: "no filesystem code reads the CPU" }
+    verdicts: []
