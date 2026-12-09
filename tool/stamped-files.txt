@@ -24,3 +24,4 @@ support/src/verdict.dart
 support/src/generate.dart
 support/src/files.dart
 support/src/lock.dart
+support/src/page.dart

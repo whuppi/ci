@@ -243,6 +243,34 @@ More text a person wrote.
     });
   });
 
+  group('page', () {
+    test('writes the golden page and exits 0 whatever the problems are', () {
+      final Directory dir = fixtureCopy();
+      final ProcessResult result = gate(
+        <String>['page', '--model', 'support.yaml', '--out', 'page.html'],
+        cwd: dir.path,
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(File('${dir.path}/page.html').readAsStringSync(),
+          fixture('golden/page.html'));
+    });
+
+    test('a missing lock stops it with exit 2 and writes nothing', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final ProcessResult result = gate(
+        <String>['page', '--model', 'support.yaml', '--out', 'page.html'],
+        cwd: dir.path,
+      );
+      expect(result.exitCode, 2);
+      expect(File('${dir.path}/page.html').existsSync(), isFalse);
+    });
+
+    test('needs --out', () {
+      expect(gate(<String>['page', '--model', 'support.yaml']).exitCode, 2);
+    });
+  });
+
   group('suggest', () {
     test('prints existing cells of the world, one per line', () {
       final ProcessResult result =

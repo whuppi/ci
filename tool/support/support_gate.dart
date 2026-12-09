@@ -2,9 +2,10 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID` and `lock --flutter FILE --flutter-ref TEXT`, each with the
-/// option `--model PATH`. Exits 0 when clean, 1 on problems, 2 on a usage
-/// error or an unreadable model.
+/// `cell ID`, `page --out PATH` and `lock --flutter FILE --flutter-ref TEXT`,
+/// each with the option `--model PATH`. Exits 0 when clean, 1 on problems, 2
+/// on a usage error or an unreadable model; `page` exits 0 whatever the
+/// problems are and 2 on a model or lock it cannot read.
 library;
 
 import 'dart:convert';
@@ -15,6 +16,7 @@ import 'src/files.dart';
 import 'src/generate.dart';
 import 'src/lock.dart';
 import 'src/model.dart';
+import 'src/page.dart';
 import 'src/rows.dart';
 import 'src/space.dart';
 import 'src/types.dart';
@@ -22,7 +24,8 @@ import 'src/verdict.dart';
 
 const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | lock --flutter FILE --flutter-ref TEXT> [--model PATH]';
+    ' | cell ID | page --out PATH | lock --flutter FILE --flutter-ref TEXT>'
+    ' [--model PATH]';
 
 const int _maxPerKind = 20;
 
@@ -35,10 +38,14 @@ int _run(List<String> args) {
   String modelPath = 'tool/support.yaml';
   String? flutterFile;
   String? flutterRef;
+  String? outPath;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model' || arg == '--flutter' || arg == '--flutter-ref') {
+    if (arg == '--model' ||
+        arg == '--flutter' ||
+        arg == '--flutter-ref' ||
+        arg == '--out') {
       if (i + 1 >= args.length) {
         return _usageError('$arg needs a value');
       }
@@ -48,6 +55,8 @@ int _run(List<String> args) {
           modelPath = args[i];
         case '--flutter':
           flutterFile = args[i];
+        case '--out':
+          outPath = args[i];
         default:
           flutterRef = args[i];
       }
@@ -62,7 +71,7 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' || 'write' || 'rows' || 'lock' => 1,
+    'check' || 'write' || 'rows' || 'lock' || 'page' => 1,
     'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
@@ -77,6 +86,12 @@ int _run(List<String> args) {
   }
   if (command != 'lock' && (flutterFile != null || flutterRef != null)) {
     return _usageError('--flutter and --flutter-ref belong to lock');
+  }
+  if (command == 'page' && outPath == null) {
+    return _usageError('page needs --out');
+  }
+  if (command != 'page' && outPath != null) {
+    return _usageError('--out belongs to page');
   }
 
   final Model model;
@@ -103,6 +118,8 @@ int _run(List<String> args) {
       return _suggest(model, positional[1]);
     case 'lock':
       return _lock(model, flutterFile!, flutterRef!);
+    case 'page':
+      return _page(model, outPath!);
     default:
       return _cell(model, positional[1]);
   }
@@ -231,22 +248,40 @@ int _check(Model model) {
   return 1;
 }
 
-String _summary(WorldReport report) {
-  final Map<Proof?, int> counts = <Proof?, int>{};
-  for (final Verdict verdict in report.verdicts) {
-    counts[verdict.proof] = (counts[verdict.proof] ?? 0) + 1;
+String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
+
+int _page(Model model, String outPath) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 2;
   }
-  final List<String> parts = <String>[
-    for (final Proof proof in Proof.values)
-      if ((counts[proof] ?? 0) > 0) '${proof.name} ${counts[proof]}',
+  final Lock? lock = loaded.$1;
+  String? roadmapText;
+  final String? roadmapPath = model.roadmap;
+  if (roadmapPath != null && File(roadmapPath).existsSync()) {
+    roadmapText = File(roadmapPath).readAsStringSync();
+  }
+  final Derived derived = deriveRows(model, lock);
+  final Generated generated = generateBlocks(model, derived.rows, lock);
+  final List<WorldReport> reports = <WorldReport>[
+    for (final World world in model.worlds)
+      judge(world, derived.rows, roadmapText),
   ];
-  final int unjudged = counts[null] ?? 0;
-  if (unjudged > 0) {
-    parts.add('no verdict $unjudged');
+  final List<Problem> problems = <Problem>[
+    ...derived.problems,
+    ...generated.problems,
+    for (final WorldReport report in reports) ...report.problems,
+  ];
+  try {
+    File(outPath)
+        .writeAsStringSync(renderPage(model, lock, derived.rows, reports, problems));
+  } on FileSystemException catch (error) {
+    stderr.writeln('support: ${error.message}: ${error.path}');
+    return 2;
   }
-  final String tail = parts.isEmpty ? '' : ': ${parts.join(', ')}';
-  return 'support: ${report.world.name}: ${report.combinations} combinations, '
-      '${report.verdicts.length} exist$tail';
+  stdout.writeln(outPath);
+  return 0;
 }
 
 void _printProblems(List<Problem> problems) {
