@@ -14,6 +14,9 @@ verify_web_gate_dart.sh
 check_changelog_shape.sh
 web_report_check.dart
 web_driver.sh
+support/pubspec.yaml
+support/pubspec.lock
+support/analysis_options.yaml
 support/support_gate.dart
 support/src/types.dart
 support/src/model.dart

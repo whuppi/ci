@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../../support/src/files.dart';
-import '../../support/src/types.dart';
+import '../src/files.dart';
+import '../src/types.dart';
 
 const Map<String, String> blocks = <String, String>{
   'one': 'first\nsecond\n',

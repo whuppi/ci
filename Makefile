@@ -21,7 +21,7 @@ test-tools:
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
-	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool && $(DART) pub get && $(DART) analyze --fatal-infos support test && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the

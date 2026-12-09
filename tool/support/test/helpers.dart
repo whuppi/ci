@@ -3,13 +3,13 @@ library;
 
 import 'dart:io';
 
-import '../../support/src/lock.dart';
-import '../../support/src/model.dart';
-import '../../support/src/rows.dart';
-import '../../support/src/types.dart';
+import '../src/lock.dart';
+import '../src/model.dart';
+import '../src/rows.dart';
+import '../src/types.dart';
 
-/// The folder of the copied fixtures, relative to the package root `tool/`.
-const String fixtureDir = 'test/support/fixtures';
+/// The folder of the copied fixtures, relative to the package root `tool/support/`.
+const String fixtureDir = 'test/fixtures';
 
 /// The text of a fixture file.
 String fixture(String name) => File('$fixtureDir/$name').readAsStringSync();

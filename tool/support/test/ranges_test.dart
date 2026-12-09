@@ -1,10 +1,10 @@
 import 'package:test/test.dart';
 
-import '../../support/src/generate.dart';
-import '../../support/src/lock.dart';
-import '../../support/src/model.dart';
-import '../../support/src/rows.dart';
-import '../../support/src/types.dart';
+import '../src/generate.dart';
+import '../src/lock.dart';
+import '../src/model.dart';
+import '../src/rows.dart';
+import '../src/types.dart';
 import 'helpers.dart';
 
 /// Two stated ranges: `r` is `20.04 to 24.04`, `s` is `15.6 and newer`.

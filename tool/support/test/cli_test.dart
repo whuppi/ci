@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
-final String script = File('support/support_gate.dart').absolute.path;
+final String script = File('support_gate.dart').absolute.path;
 final String fixtures = Directory(fixtureDir).absolute.path;
 
 ProcessResult gate(List<String> args, {String? cwd}) {

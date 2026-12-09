@@ -1,7 +1,7 @@
 import 'package:test/test.dart';
 
-import '../../support/src/lock.dart';
-import '../../support/src/types.dart';
+import '../src/lock.dart';
+import '../src/types.dart';
 import 'helpers.dart';
 
 /// The facts `parsePhrase` must give: the phrase, floor, newest and latest.

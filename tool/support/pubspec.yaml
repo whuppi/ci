@@ -1,10 +1,12 @@
-name: whuppi_ci_tools
+name: whuppi_support
 publish_to: none
 
 environment:
   sdk: ">=3.11.0 <4.0.0"
 
-dev_dependencies:
+dependencies:
   yaml: ^3.1.0
+
+dev_dependencies:
   test: ^1.25.0
   lints: ^6.0.0

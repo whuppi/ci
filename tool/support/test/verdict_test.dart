@@ -1,9 +1,9 @@
 import 'package:test/test.dart';
 
-import '../../support/src/model.dart';
-import '../../support/src/rows.dart';
-import '../../support/src/types.dart';
-import '../../support/src/verdict.dart';
+import '../src/model.dart';
+import '../src/rows.dart';
+import '../src/types.dart';
+import '../src/verdict.dart';
 import 'helpers.dart';
 
 final List<String> threeRows = <String>[

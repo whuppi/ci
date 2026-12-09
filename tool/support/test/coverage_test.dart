@@ -1,9 +1,9 @@
 import 'package:test/test.dart';
 
-import '../../support/src/coverage.dart';
-import '../../support/src/model.dart';
-import '../../support/src/space.dart';
-import '../../support/src/types.dart';
+import '../src/coverage.dart';
+import '../src/model.dart';
+import '../src/space.dart';
+import '../src/types.dart';
 import 'helpers.dart';
 
 const Set<String> fourRows = <String>{

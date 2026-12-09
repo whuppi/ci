@@ -1,12 +1,12 @@
 import 'package:test/test.dart';
 
-import '../../support/src/generate.dart';
-import '../../support/src/lock.dart';
-import '../../support/src/markdown.dart';
-import '../../support/src/model.dart';
-import '../../support/src/rows.dart';
-import '../../support/src/types.dart';
-import '../../support/src/verdict.dart';
+import '../src/generate.dart';
+import '../src/lock.dart';
+import '../src/markdown.dart';
+import '../src/model.dart';
+import '../src/rows.dart';
+import '../src/types.dart';
+import '../src/verdict.dart';
 import 'helpers.dart';
 
 /// Expects that parsing [yaml] throws a [FormatException] that starts with
