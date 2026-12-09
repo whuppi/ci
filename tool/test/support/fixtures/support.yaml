@@ -2,6 +2,7 @@
 roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [full-test.yml, ci.yml, Makefile, README.md]
 lock: support.lock.json
+doc: docs/SUPPORT.md
 
 runners:
   ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }
@@ -43,6 +44,7 @@ checks:
 
 worlds:
   web:
+    view: [browser, where]
     factors:
       check:    { from: check }
       browser:
@@ -72,6 +74,7 @@ worlds:
       - { at: { compiler: wasm }, proof: todo, why: "the suite has never run under dart2wasm", roadmap: "The suite under dart2wasm" }
       - { at: { version: floor }, proof: todo, why: "floor builds are not provisioned yet", roadmap: "Browser floors" }
   app:
+    view: [host]
     factors:
       check:   { from: check }
       host:    { from: runner, values: [linux, macos, windows] }
@@ -83,6 +86,7 @@ worlds:
     verdicts:
       - { at: { host: [macos, windows] }, proof: argued, why: "the emulator is the same image on every host" }
   native:
+    view: [system, cpu]
     factors:
       check:  { from: check }
       system: { from: runner, values: [linux, macos, windows, android, ios] }
