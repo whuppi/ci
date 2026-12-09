@@ -31,7 +31,7 @@ runs:
   steps:
     - name: Restore Gradle cache (ghcr)
       if: inputs.phase == 'restore' && inputs.backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/oci-cache@v3.6.1
       with:
         phase: restore
         name: gradle
@@ -125,7 +125,7 @@ runs:
       id: save-ghcr
       if: inputs.phase == 'save' && inputs.backend == 'ghcr'
       continue-on-error: true
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/oci-cache@v3.6.1
       with:
         phase: save
         save: ${{ inputs.save }}
