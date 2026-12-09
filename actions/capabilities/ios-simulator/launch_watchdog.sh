@@ -49,9 +49,9 @@ end_app() {
 
 # Ends the process group of $1: TERM, up to 10 seconds of grace, then KILL.
 end_group() {
-  local pid="$1" i
+  local pid="$1"
   kill -TERM -- "-$pid" 2>/dev/null || true
-  for i in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
   done
