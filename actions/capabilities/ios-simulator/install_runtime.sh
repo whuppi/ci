@@ -265,7 +265,15 @@ else
     download) download_runtime ;;
   esac
   list_runtime "$runtime"
-  [ -n "$listed_id" ] || die "iOS $runtime is not listed as available after the install"
+  if [ -z "$listed_id" ]; then
+    # The plain list names a runtime that is there and not usable, with the
+    # reason; the question above only sees the usable ones.
+    echo "what the machine lists after the install:"
+    all="$(bounded "$limit" xcrun simctl list runtimes 2>&1 || true)"
+    echo "$all"
+    said="$(grep -F "iOS $runtime" <<< "$all" | tr '\n' ' ' || true)"
+    die "iOS $runtime is not listed as available after the install; the machine says: ${said:-nothing of that version}"
+  fi
   echo "iOS $listed_version: runtime installed"
 fi
 
