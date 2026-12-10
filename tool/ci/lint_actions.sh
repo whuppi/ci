@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The architecture lint of the actions. Seven rules, each a section that prints a
-# "clean" line or every finding as <file>:<line>: <what>; the exit status is 1
-# when any rule has a finding, so one run shows everything that is wrong.
+# Checks this repository's own rules for how an action is built. Seven rules,
+# each a section that prints a "clean" line or every finding as
+# <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
+# one run shows everything that is wrong.
 #
 #   1. no logic in YAML   — a run: block of an action.yml has at most 8 lines
 #        that are not blank or comments, no line that begins with if, for,
@@ -39,22 +40,22 @@
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
 # without it, since a run: block's extent is never read by pattern.
 #
-# Usage: lint_architecture.sh [root]    (default: the git top level)
+# Usage: lint_actions.sh [root]    (default: the git top level)
 set -uo pipefail
 
 if [ "$#" -gt 1 ]; then
-  echo "usage: lint_architecture.sh [root]" >&2
+  echo "usage: lint_actions.sh [root]" >&2
   exit 2
 fi
 if [ "$#" -eq 1 ]; then
   root="$1"
 else
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "lint_architecture: run inside a git repo or give a root" >&2; exit 2; }
+  root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "lint_actions: run inside a git repo or give a root" >&2; exit 2; }
 fi
-cd "$root" || { echo "lint_architecture: cannot enter $root" >&2; exit 2; }
+cd "$root" || { echo "lint_actions: cannot enter $root" >&2; exit 2; }
 
 if ! command -v yq >/dev/null 2>&1; then
-  echo "lint_architecture: yq is required to read the run: blocks (brew install yq / snap install yq)" >&2
+  echo "lint_actions: yq is required to read the run: blocks (brew install yq / snap install yq)" >&2
   exit 2
 fi
 
@@ -308,8 +309,8 @@ end_section "every switch key is a folder name"
 
 echo ""
 if [ "$status" -eq 0 ]; then
-  echo "Architecture lint passed."
+  echo "Action rules passed."
 else
-  echo "Architecture lint FAILED." >&2
+  echo "Action rules FAILED." >&2
 fi
 exit "$status"

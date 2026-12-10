@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves lint_architecture.sh offline. Each rule gets a small repository built
+# Proves lint_actions.sh offline. Each rule gets a small repository built
 # in a temporary folder: one that passes, and one per way the rule can be
 # broken, each of which must exit 1 and print the finding. Covers:
 #   rule 1  nine command lines fail, eight (with blank and comment lines) pass;
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-lint="$here/lint_architecture.sh"
+lint="$here/lint_actions.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -80,10 +80,10 @@ build() {
     printf '\tbash actions/capabilities/linux-vm/x_test.sh\n'
     printf '\tbash actions/capabilities/linux-vm/check_row_for_vm_test.sh\n'
     printf '\tbash actions/capabilities/other/x_test.sh\n'
-    printf '\t@if true; then bash tool/ci/lint_architecture_test.sh; fi\n'
+    printf '\t@if true; then bash tool/ci/lint_actions_test.sh; fi\n'
     printf '\nother:\n\ttrue\n'
   } > "$dir/Makefile"
-  printf '#!/usr/bin/env bash\necho ok\n' > "$dir/tool/ci/lint_architecture_test.sh"
+  printf '#!/usr/bin/env bash\necho ok\n' > "$dir/tool/ci/lint_actions_test.sh"
   {
     printf 'jobs:\n  a:\n    steps:\n'
     printf '      - uses: ./actions/capabilities/cap\n'
@@ -102,7 +102,7 @@ lint() {
 passes() {
   lint "$2"
   [ "$code" -eq 0 ] || fail "$1: expected exit 0, got $code: $out"
-  case "$out" in *"Architecture lint passed."*) ;; *) fail "$1: no pass line: $out" ;; esac
+  case "$out" in *"Action rules passed."*) ;; *) fail "$1: no pass line: $out" ;; esac
   ok "$1"
 }
 
@@ -372,4 +372,4 @@ code=0
 out=$(bash "$lint" "$work/does-not-exist" 2>&1) || code=$?
 [ "$code" -eq 2 ] || fail "a root that is not a folder: expected exit 2, got $code"
 ok "a root that is not a folder exits 2"
-echo "lint_architecture_test: all cases pass"
+echo "lint_actions_test: all cases pass"

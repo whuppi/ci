@@ -1,6 +1,6 @@
 # Capabilities that no job of .github/workflows/self-check.yml proves, one per
 # line: <name><TAB><reason>. A capability that a hosted runner can prove gets a
-# job instead of a line here. tool/ci/lint_architecture.sh reads this file; a
+# job instead of a line here. tool/ci/lint_actions.sh reads this file; a
 # line for a capability that a job proves, and a line with no reason, fail it.
 fvm	every make-target job of self-check.yml runs it on three systems; it has no switch a row could name
 gradle-cache	its save and restore need the Gradle build of a Flutter app; a consumer's Android row is its first proof

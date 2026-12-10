@@ -1,7 +1,7 @@
 # Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
 SHELL := /usr/bin/env bash
 
-.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions lint-architecture pins-check release
+.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -57,7 +57,7 @@ test-tools:
 	bash actions/capabilities/linux-vm/check_row_for_vm_test.sh
 	bash actions/capabilities/linux-vm/run_row_in_vm_test.sh
 	bash tool/ci/local_refs_test.sh
-	bash tool/ci/lint_architecture_test.sh
+	bash tool/ci/lint_actions_test.sh
 	bash actions/release-tool/run_release_test.sh
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
@@ -68,11 +68,6 @@ test-tools:
 	bash tool/words_guard.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
-
-# The architecture of the actions: logic in scripts with tests, every row key
-# and every capability decided. tool/ci/lint_architecture.sh says each rule.
-lint-architecture:
-	bash tool/ci/lint_architecture.sh
 
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.
@@ -102,7 +97,8 @@ hooks:
 lint-shell:
 	bash tool/lint_shell.sh
 
-# Workflow + composite-action YAML parse, then actionlint + zizmor if present.
+# Workflow + composite-action YAML parse, then actionlint + zizmor if present,
+# then this repository's own rules for an action (tool/ci/lint_actions.sh).
 # Each external tool degrades to a note when missing — CI enforces the full set.
 lint-actions:
 	@files=$$(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml'); \
@@ -115,6 +111,7 @@ lint-actions:
 	fi
 	@command -v actionlint >/dev/null 2>&1 && { actionlint -color && echo "actionlint: OK"; } || echo "actionlint not installed — CI enforces it"
 	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
+	@bash tool/ci/lint_actions.sh
 
 # HEAD every pinned asset — flags a pruned pin before it breaks a build.
 pins-check:

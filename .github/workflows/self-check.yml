@@ -89,6 +89,9 @@ jobs:
       - name: shell lint (portability)
         shell: bash
         run: bash tool/lint_shell.sh
+      - name: this repository's rules for an action
+        shell: bash
+        run: bash tool/ci/lint_actions.sh
       - name: Dart SDK (pinned, verified)
         shell: bash
         run: |

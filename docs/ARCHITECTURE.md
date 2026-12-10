@@ -36,7 +36,7 @@ The naming boundary is load-bearing:
 - **`tool/`** holds what a consumer gets as a file stamp or runs through make:
   the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
 - **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade
-  job, the emulator reconciler, the architecture lint, the shared library
+  job, the emulator reconciler, the action rules, the shared library
   `lib.sh`), which a make target or an action may call. A consumer never gets one
   as a file stamp.
 

@@ -30,7 +30,7 @@ make check
 Runs the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan,
 BSD-coreutils scan, workflow-shell check, versions.env single-writer, no inline
 suppressions, pipes read to the end), the workflow and action YAML parse,
-actionlint, zizmor, the architecture lint and every offline test. Must pass.
+actionlint, zizmor, the action rules and every offline test. Must pass.
 Don't suppress findings; fix the underlying issue.
 
 ---

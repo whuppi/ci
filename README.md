@@ -138,7 +138,7 @@ deviation from the workspace standard in `whuppi/docs/universal/repo-setup.md`
 
 `make check` runs the shell lint, the workflow and action YAML parse, actionlint
 and zizmor (the last two when installed; CI enforces them regardless), the
-architecture lint and every offline test. `make pins-check` HEADs every pinned
+action rules and every offline test. `make pins-check` HEADs every pinned
 asset.
 
 ## Docs
