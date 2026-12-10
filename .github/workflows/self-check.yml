@@ -488,6 +488,76 @@ jobs:
             grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
           done
 
+  # The rust and prebuilt capabilities on a fixture package: the pinned
+  # toolchain, the engine's revision, the cargo settings file, one target
+  # folder, and an artifact built because no cache brought it.
+  rust-prebuilt:
+    name: rust and prebuilt capabilities (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      # The capability reads a revision from git and a pin from tool/versions.env
+      # in the workspace root, so the root becomes the fixture package. The lock
+      # file is made here because this repository ignores lock files.
+      - name: Make the fixture a package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R ci/tool/ci/fixtures/rust-package/. .
+          cargo generate-lockfile --manifest-path vendor/engine/Cargo.toml
+          git init -q .
+          git add -f Makefile tool vendor
+          git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
+      - name: Rust
+        id: rust
+        uses: ./ci/actions/capabilities/rust
+        with:
+          vendor-paths: vendor/engine
+          engine-glob: fixture_engine
+          target-dir-file: .selfcheck/target-dir
+          cache-key: selfcheck
+          save-if: 'false'
+      - name: The toolchain, the revision, the settings and the target folder
+        shell: bash
+        env:
+          ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
+          ENV_FILE: ${{ steps.rust.outputs.env-file }}
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          [ "$(rustc --version | cut -d' ' -f2)" = "$RUST_VERSION" ]
+          [ "$ENGINE_REV" = "$(git rev-parse HEAD:vendor/engine)" ]
+          grep -x 'export CARGO_INCREMENTAL=0' "$ENV_FILE" >/dev/null
+          [ "$(cat "$HOME/.selfcheck/target-dir")" = "$GITHUB_WORKSPACE/vendor/engine/target" ]
+          # The build runs with the settings file read first, as actions/run does.
+          bash -c '. "$1"; cargo build --manifest-path vendor/engine/Cargo.toml' _ "$ENV_FILE"
+          find vendor/engine/target -name '*fixture_engine*' | grep -F fixture_engine >/dev/null
+      - name: Prebuilt
+        id: prebuilt
+        uses: ./ci/actions/capabilities/prebuilt
+        with:
+          name: selfcheck-prebuilt
+          paths: out/artifact.txt
+          ready-files: out/artifact.txt
+          key-paths: vendor/engine
+          key-files: tool/versions.env
+          make: artifact
+          save: 'false'
+      - name: The artifact was built, not restored
+        shell: bash
+        env:
+          HIT: ${{ steps.prebuilt.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          [ "$HIT" != true ]
+          [ "$(cat out/artifact.txt)" = built ]
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.

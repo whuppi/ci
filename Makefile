@@ -32,6 +32,13 @@ test-tools:
 	bash actions/capabilities/chrome/install_test.sh
 	bash actions/capabilities/fvm/install_test.sh
 	bash actions/capabilities/gradle-cache/gradle_cache_test.sh
+	bash actions/capabilities/oci-cache/install_test.sh
+	bash actions/capabilities/oci-cache/login_test.sh
+	bash actions/capabilities/oci-cache/resolve_test.sh
+	bash actions/capabilities/oci-cache/restore_test.sh
+	bash actions/capabilities/oci-cache/save_test.sh
+	bash actions/capabilities/rust/rust_test.sh
+	bash actions/capabilities/prebuilt/prebuilt_test.sh
 	bash actions/capabilities/linux-vm/boot_test.sh
 	bash actions/capabilities/linux-vm/vm_run_test.sh
 	bash actions/capabilities/linux-vm/row_check_test.sh
