@@ -379,15 +379,12 @@ jobs:
               echo "$info"
               fstype="$(printf '%s\n' "$info" | awk -F: '/File System Personality/ {gsub(/^[ \t]+/, "", $2); print $2}')" ;;
             Windows)
-              # fsutil takes a volume's root, so the mount folder ends in a
-              # backslash. Its output is printed before it is judged: fsutil
-              # writes its errors to standard output.
+              # PowerShell names the volume that holds a path, which works for
+              # a volume mounted on a folder. The folder's mount is printed
+              # first, so a wrong answer can be read from the log.
               win="$(cygpath -w "$VOLUME")"
-              status=0
-              info="$(fsutil fsinfo volumeinfo "$win\\")" || status=$?
-              echo "$info"
-              if [ "$status" -ne 0 ]; then echo "::error::fsutil exited $status for $win"; exit 1; fi
-              fstype="$(printf '%s\n' "$info" | awk -F: '/File System Name/ {gsub(/[ \t\r]/, "", $2); print $2}')" ;;
+              MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' mountvol "$win" /L || true
+              fstype="$(WIN="$win" powershell -NoProfile -NonInteractive -Command '(Get-Volume -FilePath $env:WIN).FileSystemType' | tr -d '\r')" ;;
           esac
           echo "file system: $fstype"
           if [ "$KIND" = fat ]; then want='vfat|MS-DOS FAT32|FAT32'; else want='exfat|ExFAT'; fi

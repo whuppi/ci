@@ -77,7 +77,9 @@ run "$dir/co" ci
 [ "$got" = 1 ] || { cat "$dir/out" >&2; fail "second run exit $got, expected 1"; }
 grep -Fx "local_refs: 0 refs changed" "$dir/out" >/dev/null || fail "second run did not say 0"
 cmp "$a" "$dir/a.after" >/dev/null || fail "second run changed a file"
-ls "$dir/co/actions/a" | grep -F action.yml. >/dev/null && fail "a temporary file was left behind"
+for left in "$dir/co/actions/a"/action.yml.*; do
+  [ -e "$left" ] && fail "a temporary file was left behind"
+done
 ok "a second run changes nothing and exits 1"
 
 run "$dir/co" ci extra
