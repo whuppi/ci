@@ -13,7 +13,7 @@
 # `navigator.storage.persist()`'s prompt (dom.storageManager.prompt.testing and
 # .allow) in the pinned Firefox's own `distribution` folder.
 #
-# FIREFOX_FLOOR names the floor a package supports, a major version such as
+# INPUTS_FLOOR names the floor a package supports, a major version such as
 # 126; empty (the default) installs the pinned build. A floor reads the exact
 # build and its hashes from the caller's own tool/versions.env in the working
 # folder, through load_pins of this repository's tool/pins.sh (a variable of
@@ -29,12 +29,15 @@
 # "<floor>" and does not begin with "<floor>.", or when a hash this platform
 # needs is missing.
 #
-# Result: when INSTALL_RESULT names a file, it gets two lines at the end,
+# Result: when RESULT_FILE names a file, it gets two lines at the end,
 #   executable=<path of the Firefox program>
 #   driver-dir=<folder that holds geckodriver>
 # The script never writes GITHUB_ENV or GITHUB_PATH.
 #
-# Overrides for the offline test (install_test.sh); each default is what a runner
+# INPUTS_PINS_FILE is the caller's pin file for a floor (the action's `pins-file`
+# input; default tool/versions.env in the working folder, also when empty).
+#
+# Overrides for the offline test (install_firefox_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FIREFOX_OPT_DIR       Linux: folder of firefox-pinned and geckodriver-pinned;
 #                         macOS: folder of geckodriver-pinned (default /opt)
@@ -46,16 +49,13 @@
 #   FIREFOX_LOCK_DIR      folder of the macOS install lock (default /tmp)
 #   FIREFOX_TMP           folder of the Linux and macOS work folder (default
 #                         TMPDIR, else /tmp); Windows uses RUNNER_TEMP
-#   FIREFOX_PINS_FILE     the caller's pin file for a floor (default
-#                         tool/versions.env in the working folder); empty or
-#                         unset reads the default. The action's `pins-file`
-#                         input sets it.
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> [FIREFOX_FLOOR=<major>] install.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> [INPUTS_FLOOR=<major>] install_firefox.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../../.."
+source "$here/../../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 source "$CI_ROOT/tool/pins.sh"
 source "$CI_ROOT/tool/ci/browser_urls.sh"
@@ -63,11 +63,11 @@ source "$CI_ROOT/tool/ci/browser_urls.sh"
 opt_dir="${FIREFOX_OPT_DIR:-/opt}"
 mac_app="${FIREFOX_MAC_APP:-/Applications/Firefox Pinned.app}"
 win_driver_dir="${FIREFOX_WIN_DRIVER_DIR:-/c/geckodriver-pinned}"
-as_root="${FIREFOX_AS_ROOT-sudo}"
+as_root="$(as_root FIREFOX)"
 fetch="${FIREFOX_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 lock_dir="${FIREFOX_LOCK_DIR:-/tmp}"
 tmp_dir="${FIREFOX_TMP:-${TMPDIR:-/tmp}}"
-floor="${FIREFOX_FLOOR:-}"
+floor="${INPUTS_FLOOR:-}"
 
 # The key suffixes of this system's hashes; an unsupported system is refused
 # below, with the others.
@@ -84,11 +84,11 @@ gd_version="$GECKODRIVER_VERSION"
 ff_var="FIREFOX_SHA256_$ff_key"
 gd_var="GECKODRIVER_SHA256_$gd_key"
 if [ -n "$floor" ] && [ -n "$ff_key" ]; then
-  load_pins "${FIREFOX_PINS_FILE:-$PWD/tool/versions.env}"
+  load_pins "${INPUTS_PINS_FILE:-$PWD/tool/versions.env}"
   ff_version="${FIREFOX_FLOOR_VERSION:-}"
   case "$ff_version" in
     "$floor"|"$floor".*) ;;
-    *) echo "firefox: the row asks for floor $floor, tool/versions.env pins FIREFOX_FLOOR_VERSION=$ff_version" >&2; exit 1 ;;
+    *) echo "::error::firefox: the row asks for floor $floor, tool/versions.env pins FIREFOX_FLOOR_VERSION=$ff_version" >&2; exit 1 ;;
   esac
   ff_var="FIREFOX_FLOOR_SHA256_$ff_key"
   need="$ff_var"
@@ -99,7 +99,7 @@ if [ -n "$floor" ] && [ -n "$ff_key" ]; then
   fi
   for var in $need; do
     if [ -z "${!var:-}" ]; then
-      echo "firefox: the row asks for floor $floor, tool/versions.env pins no $var" >&2
+      echo "::error::firefox: the row asks for floor $floor, tool/versions.env pins no $var" >&2
       exit 1
     fi
   done
@@ -188,7 +188,7 @@ install_windows() {
   # one command.
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
   rm "$RUNNER_TEMP/firefox-setup.exe"
-  if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::the Firefox installer left no firefox.exe in $install_dir"; exit 1; fi
+  if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::firefox: the Firefox installer left no firefox.exe in $install_dir" >&2; exit 1; fi
   bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$RUNNER_TEMP/geckodriver.zip"
   mkdir -p "$win_driver_dir"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/geckodriver.zip" "$win_driver_dir" && rm "$RUNNER_TEMP/geckodriver.zip"
@@ -213,7 +213,7 @@ case "$RUNNER_OS" in
     as_root=""
     install_windows ;;
   *)
-    echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
+    echo "::error::firefox: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
 esac
 
 policy='{"policies":{"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
@@ -229,9 +229,5 @@ gecko=$(PATH="$driver_dir:$PATH" command -v geckodriver)
 gecko_version=$("$gecko" --version)
 echo "geckodriver: $gecko: ${gecko_version%%$'\n'*}"
 
-if [ -n "${INSTALL_RESULT:-}" ]; then
-  {
-    echo "executable=$executable"
-    echo "driver-dir=$driver_dir"
-  } > "$INSTALL_RESULT"
-fi
+write_result executable "$executable"
+write_result driver-dir "$driver_dir"

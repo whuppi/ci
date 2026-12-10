@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Proves install.sh offline, for each system. Nothing is downloaded and nothing
+# Proves install_chrome.sh offline, for each system. Nothing is downloaded and nothing
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the command that runs as
-# root, for apt-get and dpkg, and install.sh's absolute paths move inside the
+# root, for apt-get and dpkg, and install_chrome.sh's absolute paths move inside the
 # temporary folder through its CHROME_ROOT override. Covers:
 #   Linux    both archives unpacked, the links at the system Chrome's paths,
 #            the image's Chrome removed, the result file
@@ -92,17 +92,17 @@ PINS
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> <system> [VAR=value...]: runs install.sh for a system in
+# run <expected exit> <system> [VAR=value...]: runs install_chrome.sh for a system in
 # the caller's folder; output in $dir/out, the order log in $dir/order, the
 # result file in $dir/result. The system's root folder is $s (set by the caller).
 run() {
   local want="$1" os="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
-  (cd "$dir/caller" && env RUNNER_OS="$os" INSTALL_RESULT="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+  (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
     CHROME_FETCH="$dir/fetch.sh" CHROME_ROOT="$s" CHROME_AS_ROOT= \
     RUNNER_TEMP="$s/runner-temp" LOCALAPPDATA="$s/localappdata" TMPDIR="$dir/tmp" PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/install.sh" > "$dir/out" 2>&1) || got=$?
+    bash "$here/install_chrome.sh" > "$dir/out" 2>&1) || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 
@@ -137,9 +137,9 @@ has "$dir/result" "executable=$s/opt/chrome-for-testing/chrome-linux64/chrome"
 has "$dir/result" "driver-dir=$s/usr/local/bin"
 ok "Linux: the printed line and the result file"
 rm -f "$dir/result"
-run 0 Linux INSTALL_RESULT=
-[ ! -f "$dir/result" ] || fail "Linux: a result file was written with INSTALL_RESULT empty"
-ok "Linux: no result file is written when INSTALL_RESULT is empty"
+run 0 Linux RESULT_FILE=
+[ ! -f "$dir/result" ] || fail "Linux: a result file was written with RESULT_FILE empty"
+ok "Linux: no result file is written when RESULT_FILE is empty"
 
 # --- macOS ---------------------------------------------------------------
 
@@ -200,77 +200,77 @@ ok "Windows: the result file, the addresses and the pinned hashes"
 # --- the floor -----------------------------------------------------------
 
 fresh floor-linux
-run 0 Linux CHROME_FLOOR=115
+run 0 Linux INPUTS_FLOOR=115
 has "$dir/order" "fetch $site/115.0.5790.170/linux64/chrome-linux64.zip 1111111111111111111111111111111111111111111111111111111111111111"
 has "$dir/order" "fetch $site/115.0.5790.170/linux64/chromedriver-linux64.zip 2222222222222222222222222222222222222222222222222222222222222222"
 has "$dir/out" "Chrome for Testing: 115.0.5790.170 (pinned, verified)"
 [ -x "$s/opt/chrome-for-testing/chrome-linux64/chrome" ] || fail "floor: Linux build not installed"
 ok "floor: Linux takes the floor build's address and both hashes from the caller's pins"
 fresh floor-mac
-run 0 macOS CHROME_FLOOR=115
+run 0 macOS INPUTS_FLOOR=115
 has "$dir/order" "fetch $site/115.0.5790.170/mac-arm64/chrome-mac-arm64.zip 3333333333333333333333333333333333333333333333333333333333333333"
 has "$dir/order" "fetch $site/115.0.5790.170/mac-arm64/chromedriver-mac-arm64.zip 4444444444444444444444444444444444444444444444444444444444444444"
 fresh floor-win
-run 0 Windows CHROME_FLOOR=115
+run 0 Windows INPUTS_FLOOR=115
 has "$dir/order" "fetch $site/115.0.5790.170/win64/chrome-win64.zip 5555555555555555555555555555555555555555555555555555555555555555"
 has "$dir/order" "fetch $site/115.0.5790.170/win64/chromedriver-win64.zip 6666666666666666666666666666666666666666666666666666666666666666"
 ok "floor: macOS and Windows take the keys of their own platform"
 
 fresh floor-env
-run 0 Linux CHROME_FLOOR=115 CHROME_FLOOR_VERSION=115.0.9999.1
+run 0 Linux INPUTS_FLOOR=115 CHROME_FLOOR_VERSION=115.0.9999.1
 has "$dir/order" "fetch $site/115.0.9999.1/linux64/chrome-linux64.zip"
 ok "floor: a variable of the environment beats the caller's file"
 
 fresh floor-bad
-run 1 Linux CHROME_FLOOR=116
+run 1 Linux INPUTS_FLOOR=116
 has "$dir/out" "chrome: the row asks for floor 116, tool/versions.env pins CHROME_FLOOR_VERSION=115.0.5790.170"
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed for the wrong floor"
-run 1 Linux CHROME_FLOOR=11
+run 1 Linux INPUTS_FLOOR=11
 has "$dir/out" "chrome: the row asks for floor 11, tool/versions.env pins CHROME_FLOOR_VERSION=115.0.5790.170"
 [ ! -s "$dir/order" ] || fail "floor: 11 matched 115"
 ok "floor: a version that does not begin with <floor>. is refused before any download (11 does not match 115)"
 
 mv "$pin" "$kept"
 printf '# no floor here\nOTHER="1"\n' > "$pin"
-run 1 Linux CHROME_FLOOR=115
+run 1 Linux INPUTS_FLOOR=115
 has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins CHROME_FLOOR_VERSION="
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a version"
 ok "floor: a missing CHROME_FLOOR_VERSION is refused before any download"
 grep -v '^CHROMEDRIVER_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
-run 1 Linux CHROME_FLOOR=115
+run 1 Linux INPUTS_FLOOR=115
 has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins no CHROMEDRIVER_FLOOR_SHA256_LINUX_X64"
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a hash"
 grep -v '^CHROME_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
-run 1 Linux CHROME_FLOOR=115
+run 1 Linux INPUTS_FLOOR=115
 has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins no CHROME_FLOOR_SHA256_LINUX_X64"
-run 0 macOS CHROME_FLOOR=115
+run 0 macOS INPUTS_FLOOR=115
 ok "floor: a missing hash of this platform is refused before any download; another platform's hash is not needed"
 rm "$pin"
-run 1 Linux CHROME_FLOOR=115
+run 1 Linux INPUTS_FLOOR=115
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without a pin file"
 ok "floor: no pin file in the working folder is refused before any download"
 cp "$kept" "$dir/elsewhere.env"
-run 0 Linux CHROME_FLOOR=115 CHROME_PINS_FILE="$dir/elsewhere.env"
+run 0 Linux INPUTS_FLOOR=115 INPUTS_PINS_FILE="$dir/elsewhere.env"
 has "$dir/order" "fetch $site/115.0.5790.170/linux64/chrome-linux64.zip 1111111111111111111111111111111111111111111111111111111111111111"
-run 1 Linux CHROME_FLOOR=115 CHROME_PINS_FILE="$dir/no-such.env"
+run 1 Linux INPUTS_FLOOR=115 INPUTS_PINS_FILE="$dir/no-such.env"
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without the named pin file"
-ok "floor: CHROME_PINS_FILE names the pin file, wherever the working folder is"
+ok "floor: INPUTS_PINS_FILE names the pin file, wherever the working folder is"
 mv "$kept" "$pin"
 
 fresh floor-empty
-run 0 Linux CHROME_FLOOR=
+run 0 Linux INPUTS_FLOOR=
 has "$dir/order" "fetch $site/$CHROME_VERSION/linux64/chrome-linux64.zip $CHROME_SHA256_LINUX_X64"
 rm "$pin"
-run 0 Linux CHROME_FLOOR=
+run 0 Linux INPUTS_FLOOR=
 ok "floor: an empty floor installs the pinned build, and reads no file of the caller"
 
 # --- every system --------------------------------------------------------
 
 fresh other
 run 1 Plan9
-has "$dir/out" "::error::Unsupported OS: Plan9"
+has "$dir/out" "::error::chrome: Unsupported OS: Plan9"
 [ ! -s "$dir/order" ] || fail "an unsupported system fetched something"
 ok "an unsupported RUNNER_OS exits 1 before anything is fetched"
 

@@ -4,7 +4,7 @@ description: >
   Linux: apt remove old + install to /opt. macOS: install to /Applications,
   with a launcher at the system Chrome's path.
   Windows: install to RUNNER_TEMP. Version + per-platform sha256 live in this
-  repo's tool/versions.env (read by install.sh, which does all of the work);
+  repo's tool/versions.env (read by install_chrome.sh, which does all of the work);
   upgrade.sh re-bumps on Chrome's ~4-week Stable cadence.
 
   With `floor` set, the action installs the package's floor build instead:
@@ -35,12 +35,12 @@ runs:
     - name: Chrome
       shell: bash
       env:
-        CHROME_FLOOR: ${{ inputs.floor }}
-        CHROME_PINS_FILE: ${{ inputs.pins-file }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh"
+        INPUTS_FLOOR: ${{ inputs.floor }}
+        INPUTS_PINS_FILE: ${{ inputs.pins-file }}
+      run: bash "$GITHUB_ACTION_PATH/install_chrome.sh"
 
     # The writes below stay here, per system, because only a literal may
-    # reach GITHUB_ENV or GITHUB_PATH: install.sh never writes either.
+    # reach GITHUB_ENV or GITHUB_PATH: install_chrome.sh never writes either.
     - name: Chrome environment (macOS)
       if: runner.os == 'macOS'
       shell: bash

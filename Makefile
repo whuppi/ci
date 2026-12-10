@@ -41,8 +41,8 @@ test-tools:
 	bash tool/support/lock_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/fat-volume/make_test.sh
-	bash actions/capabilities/firefox/install_test.sh
-	bash actions/capabilities/chrome/install_test.sh
+	bash actions/capabilities/firefox/install_firefox_test.sh
+	bash actions/capabilities/chrome/install_chrome_test.sh
 	bash actions/capabilities/fvm/install_test.sh
 	bash actions/capabilities/gradle-cache/gradle_cache_test.sh
 	bash actions/capabilities/oci-cache/install_test.sh

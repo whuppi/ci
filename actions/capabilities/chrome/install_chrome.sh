@@ -15,7 +15,7 @@
 #   Windows  RUNNER_TEMP/chrome-for-testing, copied to the two folders where
 #            dart test and ChromeDriver look for Chrome
 #
-# CHROME_FLOOR names the floor a package supports, a major version such as
+# INPUTS_FLOOR names the floor a package supports, a major version such as
 # 115; empty (the default) installs the pinned build. A floor reads the exact
 # build and its hashes from the caller's own tool/versions.env in the working
 # folder, through load_pins of this repository's tool/pins.sh (a variable of
@@ -27,12 +27,15 @@
 # A floor is refused, before any download, when the version is missing or does
 # not begin with "<floor>.", or when either hash for this platform is missing.
 #
-# Result: when INSTALL_RESULT names a file, it gets two lines at the end,
+# Result: when RESULT_FILE names a file, it gets two lines at the end,
 #   executable=<path of the Chrome program>
 #   driver-dir=<folder that holds chromedriver>
 # The script never writes GITHUB_ENV or GITHUB_PATH.
 #
-# Overrides for the offline test (install_test.sh); each default is what a runner
+# INPUTS_PINS_FILE is the caller's pin file for a floor (the action's `pins-file`
+# input; default tool/versions.env in the working folder, also when empty).
+#
+# Overrides for the offline test (install_chrome_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   CHROME_ROOT       a prefix put before every absolute path the script
 #                     writes (/opt, /usr, /Applications, /tmp, /c); default
@@ -40,29 +43,27 @@
 #   CHROME_AS_ROOT    the command that runs a write as root on Linux and
 #                     macOS; set and empty runs it as the caller (default sudo)
 #   CHROME_FETCH      the download script (default tool/fetch_verified.sh)
-#   CHROME_PINS_FILE  the caller's pin file for a floor (default
-#                     tool/versions.env in the working folder); empty or unset
-#                     reads the default. The action's `pins-file` input sets it.
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> [CHROME_FLOOR=<major>] install.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> [INPUTS_FLOOR=<major>] install_chrome.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../../.."
+source "$here/../../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 source "$CI_ROOT/tool/pins.sh"
 source "$CI_ROOT/tool/ci/browser_urls.sh"
 
 root="${CHROME_ROOT:-}"
-as_root="${CHROME_AS_ROOT-sudo}"
+as_root="$(as_root CHROME)"
 fetch="${CHROME_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
-floor="${CHROME_FLOOR:-}"
+floor="${INPUTS_FLOOR:-}"
 
 case "$RUNNER_OS" in
   Linux)   platform=LINUX_X64 ;;
   macOS)   platform=MACOS_ARM64 ;;
   Windows) platform=WINDOWS_X64 ;;
-  *)       echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
+  *)       echo "::error::chrome: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
 esac
 
 # The build to install: the pinned one, or the caller's floor.
@@ -70,17 +71,17 @@ version="$CHROME_VERSION"
 chrome_var="CHROME_SHA256_$platform"
 driver_var="CHROMEDRIVER_SHA256_$platform"
 if [ -n "$floor" ]; then
-  load_pins "${CHROME_PINS_FILE:-$PWD/tool/versions.env}"
+  load_pins "${INPUTS_PINS_FILE:-$PWD/tool/versions.env}"
   version="${CHROME_FLOOR_VERSION:-}"
   case "$version" in
     "$floor".*) ;;
-    *) echo "chrome: the row asks for floor $floor, tool/versions.env pins CHROME_FLOOR_VERSION=$version" >&2; exit 1 ;;
+    *) echo "::error::chrome: the row asks for floor $floor, tool/versions.env pins CHROME_FLOOR_VERSION=$version" >&2; exit 1 ;;
   esac
   chrome_var="CHROME_FLOOR_SHA256_$platform"
   driver_var="CHROMEDRIVER_FLOOR_SHA256_$platform"
   for var in "$chrome_var" "$driver_var"; do
     if [ -z "${!var:-}" ]; then
-      echo "chrome: the row asks for floor $floor, tool/versions.env pins no $var" >&2
+      echo "::error::chrome: the row asks for floor $floor, tool/versions.env pins no $var" >&2
       exit 1
     fi
   done
@@ -193,9 +194,5 @@ case "$RUNNER_OS" in
     install_windows ;;
 esac
 
-if [ -n "${INSTALL_RESULT:-}" ]; then
-  {
-    echo "executable=$executable"
-    echo "driver-dir=$driver_dir"
-  } > "$INSTALL_RESULT"
-fi
+write_result executable "$executable"
+write_result driver-dir "$driver_dir"

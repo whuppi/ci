@@ -7,7 +7,7 @@ description: >
   of their own, never over the runner image's Firefox: Linux /opt, macOS
   /Applications/Firefox Pinned.app, Windows RUNNER_TEMP. Version and
   per-platform sha256 live in this repo's tool/versions.env (read by
-  install.sh, which does all of the work); upgrade.sh re-bumps them. The
+  install_firefox.sh, which does all of the work); upgrade.sh re-bumps them. The
   action exports FIREFOX_EXECUTABLE and puts geckodriver's folder first on
   the path.
 
@@ -49,12 +49,12 @@ runs:
     - name: Firefox
       shell: bash
       env:
-        FIREFOX_FLOOR: ${{ inputs.floor }}
-        FIREFOX_PINS_FILE: ${{ inputs.pins-file }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh"
+        INPUTS_FLOOR: ${{ inputs.floor }}
+        INPUTS_PINS_FILE: ${{ inputs.pins-file }}
+      run: bash "$GITHUB_ACTION_PATH/install_firefox.sh"
 
     # The two writes below stay here, per system, because only a literal may
-    # reach GITHUB_ENV or GITHUB_PATH: install.sh never writes either.
+    # reach GITHUB_ENV or GITHUB_PATH: install_firefox.sh never writes either.
     - name: Firefox environment (Linux)
       if: runner.os == 'Linux'
       shell: bash

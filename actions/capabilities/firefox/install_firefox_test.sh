@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Proves install.sh offline, for each system. Nothing is downloaded and nothing
+# Proves install_firefox.sh offline, for each system. Nothing is downloaded and nothing
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the command that runs as
-# root, for hdiutil, for cygpath and for the Windows installer, and install.sh's
+# root, for hdiutil, for cygpath and for the Windows installer, and install_firefox.sh's
 # folders point inside the temporary folder through its own overrides. Covers:
 #   Linux    both archives unpacked, the policy in the installation's
 #            distribution folder, the result file
@@ -128,7 +128,7 @@ PINS
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> <system> [VAR=value...]: runs install.sh for a system in
+# run <expected exit> <system> [VAR=value...]: runs install_firefox.sh for a system in
 # the caller's folder; output in $dir/out, the order log in $dir/order, the
 # result file in $dir/result. The folders of the system are $s (set by the
 # caller).
@@ -136,11 +136,11 @@ run() {
   local want="$1" os="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
-  (cd "$dir/caller" && env RUNNER_OS="$os" INSTALL_RESULT="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+  (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
     FIREFOX_FETCH="$dir/fetch.sh" FIREFOX_OPT_DIR="$s/opt" FIREFOX_MAC_APP="$s/Firefox Pinned.app" \
     FIREFOX_WIN_DRIVER_DIR="$s/gecko" FIREFOX_LOCK_DIR="$dir/tmp" FIREFOX_AS_ROOT= \
     RUNNER_TEMP="$s/runner-temp" FIREFOX_TMP="$dir/tmp" PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/install.sh" > "$dir/out" 2>&1) || got=$?
+    bash "$here/install_firefox.sh" > "$dir/out" 2>&1) || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 
@@ -176,12 +176,12 @@ has "$dir/order" "/firefox.tar.xz -C $s/opt/firefox-pinned"
 hasnt "$dir/order" "tar -xJf"
 ok "Linux: the URLs and the pinned hashes are the ones in versions.env, and the pinned .tar.xz is unpacked with tar -xf"
 rm -f "$dir/result"
-run 0 Linux FIREFOX_AS_ROOT="$dir/asroot.sh" INSTALL_RESULT=
+run 0 Linux FIREFOX_AS_ROOT="$dir/asroot.sh" RESULT_FILE=
 has "$dir/order" "root rm -rf $s/opt/firefox-pinned"
 has "$dir/order" "root chmod +x $s/opt/geckodriver-pinned/geckodriver"
 has "$dir/order" "root mkdir -p $s/opt/firefox-pinned/firefox/distribution"
-[ ! -f "$dir/result" ] || fail "Linux: a result file was written with INSTALL_RESULT empty"
-ok "Linux: writes go through the root command, and no result file is written when INSTALL_RESULT is empty"
+[ ! -f "$dir/result" ] || fail "Linux: a result file was written with RESULT_FILE empty"
+ok "Linux: writes go through the root command, and no result file is written when RESULT_FILE is empty"
 
 # --- macOS ---------------------------------------------------------------
 
@@ -241,7 +241,7 @@ has "$dir/out" "geckodriver: $s/gecko/geckodriver: geckodriver $GECKODRIVER_VERS
 ok "Windows: geckodriver unpacked, the policy beside firefox.exe, the result file"
 s="$dir/win-noop"; mkdir -p "$s/runner-temp"
 run 1 Windows SETUP_NOOP=1
-has "$dir/out" "::error::the Firefox installer left no firefox.exe in $s/runner-temp/firefox-pinned"
+has "$dir/out" "::error::firefox: the Firefox installer left no firefox.exe in $s/runner-temp/firefox-pinned"
 hasnt "$dir/order" "geckodriver"
 ok "Windows: an installer that leaves no firefox.exe stops the script before geckodriver"
 
@@ -258,7 +258,7 @@ h5=5555555555555555555555555555555555555555555555555555555555555555
 h6=6666666666666666666666666666666666666666666666666666666666666666
 
 fresh floor-linux
-run 0 Linux FIREFOX_FLOOR=126
+run 0 Linux INPUTS_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
 has "$dir/order" "fetch $gd_site/v0.34.0/geckodriver-v0.34.0-linux64.tar.gz $h4"
 has "$dir/out" "Firefox: 126.0 (pinned, verified)"
@@ -268,87 +268,87 @@ has "$dir/order" "/firefox.tar.bz2 -C $s/opt/firefox-pinned"
 hasnt "$dir/order" "tar -xJf"
 ok "floor: Linux takes the floor build's addresses and both hashes from the caller's pins, and unpacks the .tar.bz2 of a major below 135"
 fresh floor-xz
-run 0 Linux FIREFOX_FLOOR=135 FIREFOX_FLOOR_VERSION=135.0
+run 0 Linux INPUTS_FLOOR=135 FIREFOX_FLOOR_VERSION=135.0
 has "$dir/order" "fetch $ff_site/135.0/linux-x86_64/en-US/firefox-135.0.tar.xz $h1"
 [ -x "$s/opt/firefox-pinned/firefox/firefox" ] || fail "floor: the .tar.xz of a major from 135 not unpacked"
 has "$dir/order" "/firefox.tar.xz -C $s/opt/firefox-pinned"
 hasnt "$dir/order" "tar -xJf"
 ok "floor: a major from 135 is a .tar.xz and unpacks"
 fresh floor-mac
-run 0 macOS FIREFOX_FLOOR=126
+run 0 macOS INPUTS_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/mac/en-US/Firefox%20126.0.dmg $h2"
 has "$dir/order" "fetch $gd_site/v0.34.0/geckodriver-v0.34.0-macos-aarch64.tar.gz $h5"
 fresh floor-win
-run 0 Windows FIREFOX_FLOOR=126
+run 0 Windows INPUTS_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/win64/en-US/Firefox%20Setup%20126.0.exe $h3"
 has "$dir/order" "fetch $gd_site/v0.34.0/geckodriver-v0.34.0-win64.zip $h6"
 ok "floor: macOS and Windows take the keys of their own platform"
 
 fresh floor-env
-run 0 Linux FIREFOX_FLOOR=126 FIREFOX_FLOOR_VERSION=126.1
+run 0 Linux INPUTS_FLOOR=126 FIREFOX_FLOOR_VERSION=126.1
 has "$dir/order" "fetch $ff_site/126.1/linux-x86_64/en-US/firefox-126.1.tar.bz2"
-run 0 Linux FIREFOX_FLOOR=126.0 FIREFOX_FLOOR_VERSION=126.0
+run 0 Linux INPUTS_FLOOR=126.0 FIREFOX_FLOOR_VERSION=126.0
 has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2"
 ok "floor: a variable of the environment beats the caller's file, and a version equal to the floor is accepted"
 
 fresh floor-bad
-run 1 Linux FIREFOX_FLOOR=127
+run 1 Linux INPUTS_FLOOR=127
 has "$dir/out" "firefox: the row asks for floor 127, tool/versions.env pins FIREFOX_FLOOR_VERSION=126.0"
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed for the wrong floor"
-run 1 Linux FIREFOX_FLOOR=12
+run 1 Linux INPUTS_FLOOR=12
 has "$dir/out" "firefox: the row asks for floor 12, tool/versions.env pins FIREFOX_FLOOR_VERSION=126.0"
 [ ! -s "$dir/order" ] || fail "floor: 12 matched 126.0"
 ok "floor: a version that is not the floor and does not begin with <floor>. is refused before any download (12 does not match 126.0)"
 
 mv "$pin" "$kept"
 printf '# no floor here\nOTHER="1"\n' > "$pin"
-run 1 Linux FIREFOX_FLOOR=126
+run 1 Linux INPUTS_FLOOR=126
 has "$dir/out" "firefox: the row asks for floor 126, tool/versions.env pins FIREFOX_FLOOR_VERSION="
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a version"
 ok "floor: a missing FIREFOX_FLOOR_VERSION is refused before any download"
 grep -v '^FIREFOX_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
-run 1 Linux FIREFOX_FLOOR=126
+run 1 Linux INPUTS_FLOOR=126
 has "$dir/out" "firefox: the row asks for floor 126, tool/versions.env pins no FIREFOX_FLOOR_SHA256_LINUX_X64"
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a Firefox hash"
-run 0 macOS FIREFOX_FLOOR=126
+run 0 macOS INPUTS_FLOOR=126
 ok "floor: a missing Firefox hash of this platform is refused before any download; another platform's hash is not needed"
 grep -v '^GECKODRIVER_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
 fresh floor-no-gd-hash
-run 1 Linux FIREFOX_FLOOR=126
+run 1 Linux INPUTS_FLOOR=126
 has "$dir/out" "firefox: the row asks for floor 126, tool/versions.env pins no GECKODRIVER_FLOOR_SHA256_LINUX_X64"
 [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a geckodriver hash"
 ok "floor: a geckodriver floor version without its hash is refused before any download"
 grep -v '^GECKODRIVER_FLOOR_' "$kept" > "$pin"
-run 0 Linux FIREFOX_FLOOR=126
+run 0 Linux INPUTS_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
 has "$dir/order" "fetch $gd_site/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz $GECKODRIVER_SHA256_LINUX_X64"
 ok "floor: with no geckodriver floor the pinned geckodriver is installed"
 rm "$pin"
-run 1 Linux FIREFOX_FLOOR=126
+run 1 Linux INPUTS_FLOOR=126
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without a pin file"
 ok "floor: no pin file in the working folder is refused before any download"
 cp "$kept" "$dir/elsewhere.env"
-run 0 Linux FIREFOX_FLOOR=126 FIREFOX_PINS_FILE="$dir/elsewhere.env"
+run 0 Linux INPUTS_FLOOR=126 INPUTS_PINS_FILE="$dir/elsewhere.env"
 has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
-run 1 Linux FIREFOX_FLOOR=126 FIREFOX_PINS_FILE="$dir/no-such.env"
+run 1 Linux INPUTS_FLOOR=126 INPUTS_PINS_FILE="$dir/no-such.env"
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without the named pin file"
-ok "floor: FIREFOX_PINS_FILE names the pin file, wherever the working folder is"
+ok "floor: INPUTS_PINS_FILE names the pin file, wherever the working folder is"
 mv "$kept" "$pin"
 
 fresh floor-empty
-run 0 Linux FIREFOX_FLOOR=
+run 0 Linux INPUTS_FLOOR=
 has "$dir/order" "fetch $ff_site/$FIREFOX_VERSION/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz $FIREFOX_SHA256_LINUX_X64"
 rm "$pin"
-run 0 Linux FIREFOX_FLOOR=
+run 0 Linux INPUTS_FLOOR=
 ok "floor: an empty floor installs the pinned build, and reads no file of the caller"
 
 # --- every system --------------------------------------------------------
 
 s="$dir/other"; mkdir -p "$s"
 run 1 Plan9
-has "$dir/out" "::error::Unsupported OS: Plan9"
+has "$dir/out" "::error::firefox: Unsupported OS: Plan9"
 [ ! -s "$dir/order" ] || fail "an unsupported system fetched something"
 ok "an unsupported RUNNER_OS exits 1 before anything is fetched"
 
