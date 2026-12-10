@@ -1,1 +1,106 @@
-# symbol: the first version of each system that has it, and where that was read.
+# symbol: per system, a version from which the vendor's own files prove the symbol is there.
+# It is an upper bound on the first version, never a guess: where the vendor states the first
+# version, that is the value; where it states none, the value is the earliest the source proves.
+# android "9": the symbol is in bionic's export list with no "introduced" mark; Soong's map_files.md:
+#   "Symbol names for which no other rule applies will implicitly be introduced in first_version",
+#   and libc's ndk_library in bionic's libc/Android.bp says first_version: "9".
+# ios "15.0", macos "12.0" with a header as the source: the SDK declares the symbol with no availability
+#   mark (Availability.h: the marks tag "the OS version in which they were first available"), and that
+#   SDK's SDKSettings.json gives MinimumDeploymentTarget 15.0 (iOS 27.2 SDK) and 12.0 (macOS 27.2 SDK);
+#   Apple, SDK Compatibility Guide: "You can unconditionally use features from OS versions up to and
+#   including your deployment target setting."
+# windows: Microsoft, "Operating System Version": Windows 2000 is 5.0, XP 5.1, Vista 6.0, 7 6.1,
+#   8 6.2, 8.1 6.3, 10 and 11 are 10.0.
+open:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "open;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/sys/fcntl.h", quote: "int     open(const char *, int, ...) __DARWIN_ALIAS_C(open);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/sys/fcntl.h", quote: "int     open(const char *, int, ...) __DARWIN_ALIAS_C(open);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+close:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "close;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/unistd.h", quote: "int\t close(int) __DARWIN_ALIAS_C(close);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/unistd.h", quote: "int\t close(int) __DARWIN_ALIAS_C(close);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+fcntl:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "fcntl;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/sys/fcntl.h", quote: "int     fcntl(int, int, ...) __DARWIN_ALIAS_C(fcntl);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/sys/fcntl.h", quote: "int     fcntl(int, int, ...) __DARWIN_ALIAS_C(fcntl);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+flock:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "flock;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/sys/fcntl.h", quote: "int     flock(int, int);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/sys/fcntl.h", quote: "int     flock(int, int);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+fsync:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "fsync;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/unistd.h", quote: "int\t fsync(int) __DARWIN_ALIAS_C(fsync);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/unistd.h", quote: "int\t fsync(int) __DARWIN_ALIAS_C(fsync);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+link:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "link;   (in the LIBC { global: block, no introduced tag)" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/unistd.h", quote: "int\t link(const char *, const char *);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/unistd.h", quote: "int\t link(const char *, const char *);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+strerror:
+  since: { android: "9", ios: "15.0", macos: "12.0" }
+  source:
+    android: { page: "https://android.googlesource.com/platform/bionic/+/refs/heads/main/libc/libc.map.txt", quote: "strerror;   (in the LIBC { global: block, no introduced tag; the next line, strerror_l, carries '# introduced=23')" }
+    ios: { page: "iPhoneOS27.2.sdk: usr/include/_string.h", quote: "char *_LIBC_CSTR\tstrerror(int __errnum) __DARWIN_ALIAS(strerror);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: usr/include/_string.h", quote: "char *_LIBC_CSTR\tstrerror(int __errnum) __DARWIN_ALIAS(strerror);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+CFURLCreateFromFileSystemRepresentation:
+  since: { ios: "15.0", macos: "12.0" }
+  source:
+    ios: { page: "iPhoneOS27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFURL.h", quote: "CFURLRef CFURLCreateFromFileSystemRepresentation(CFAllocatorRef allocator, const UInt8 *buffer, CFIndex bufLen, Boolean isDirectory);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFURL.h", quote: "CFURLRef CFURLCreateFromFileSystemRepresentation(CFAllocatorRef allocator, const UInt8 *buffer, CFIndex bufLen, Boolean isDirectory);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+CFURLSetResourcePropertyForKey:
+  since: { ios: "4.0", macos: "10.6" }
+  source:
+    ios: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/cfurlsetresourcepropertyforkey(_:_:_:_:).json", quote: "introducedAt \"4.0\"  name \"iOS\"" }
+    macos: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/cfurlsetresourcepropertyforkey(_:_:_:_:).json", quote: "introducedAt \"10.6\"  name \"macOS\"" }
+CFURLCopyResourcePropertyForKey:
+  since: { ios: "4.0", macos: "10.6" }
+  source:
+    ios: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/cfurlcopyresourcepropertyforkey(_:_:_:_:).json", quote: "introducedAt \"4.0\"  name \"iOS\"" }
+    macos: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/cfurlcopyresourcepropertyforkey(_:_:_:_:).json", quote: "introducedAt \"10.6\"  name \"macOS\"" }
+CFBooleanGetValue:
+  since: { ios: "15.0", macos: "12.0" }
+  source:
+    ios: { page: "iPhoneOS27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFNumber.h", quote: "Boolean CFBooleanGetValue(CFBooleanRef boolean);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFNumber.h", quote: "Boolean CFBooleanGetValue(CFBooleanRef boolean);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+CFRelease:
+  since: { ios: "15.0", macos: "12.0" }
+  source:
+    ios: { page: "iPhoneOS27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h", quote: "void CFRelease(CFTypeRef cf);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFBase.h", quote: "void CFRelease(CFTypeRef cf);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+kCFBooleanTrue:
+  since: { ios: "15.0", macos: "12.0" }
+  source:
+    ios: { page: "iPhoneOS27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFNumber.h", quote: "const CFBooleanRef kCFBooleanTrue;", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "MacOSX27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFNumber.h", quote: "const CFBooleanRef kCFBooleanTrue;", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+kCFURLIsExcludedFromBackupKey:
+  since: { ios: "5.1", macos: "10.8" }
+  source:
+    ios: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/kcfurlisexcludedfrombackupkey.json", quote: "introducedAt \"5.1\"  name \"iOS\"" }
+    macos: { page: "https://developer.apple.com/tutorials/data/documentation/corefoundation/kcfurlisexcludedfrombackupkey.json", quote: "introducedAt \"10.8\"  name \"macOS\"" }
+CreateHardLinkW:
+  since: { windows: "5.1" }
+  source:
+    windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw", quote: "Minimum supported client | Windows XP [desktop apps only]" }
+FlushFileBuffers:
+  since: { windows: "5.1" }
+  source:
+    windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers", quote: "Minimum supported client | Windows XP [desktop apps | UWP apps]" }
+SetFileInformationByHandle:
+  since: { windows: "6.0" }
+  source:
+    windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle", quote: "Minimum supported client | Windows Vista [desktop apps | UWP apps]" }
+CloseHandle:
+  since: { windows: "5.0" }
+  source:
+    windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle", quote: "Minimum supported client | Windows 2000 Professional [desktop apps | UWP apps]" }
