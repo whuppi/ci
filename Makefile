@@ -1,7 +1,7 @@
 # Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
 SHELL := /usr/bin/env bash
 
-.PHONY: check test-tools hooks lint-shell lint-actions pins-check release
+.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -22,6 +22,11 @@ test-tools:
 	bash tool/ci/web_driver_test.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+
+# The support probe asks a real Chrome about every outside call of a model's
+# lock. Not part of `check`: it needs Chrome.
+test-support-browser:
+	cd tool/support && $(DART) pub get && $(DART) test -p chrome test/probe_browser_test.dart
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the

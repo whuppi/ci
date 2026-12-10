@@ -82,6 +82,13 @@ jobs:
         env:
           DART: ${{ runner.temp }}/dart-sdk/bin/dart
         run: make test-tools
+      - name: Chrome (pinned, verified)
+        uses: ./actions/capabilities/chrome
+      - name: support probe in a real browser
+        shell: bash
+        env:
+          DART: ${{ runner.temp }}/dart-sdk/bin/dart
+        run: make test-support-browser
 
   action-yaml-parse:
     name: Action YAML parse

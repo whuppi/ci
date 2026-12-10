@@ -408,6 +408,7 @@ class Model {
     this.generated, {
     this.lock = defaultLockPath,
     this.doc,
+    this.probe,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
     this.seams,
@@ -455,6 +456,9 @@ class Model {
 
   /// The path of the generated document, when the model names one.
   final String? doc;
+
+  /// The path of the generated probe file, when the model names one.
+  final String? probe;
 
   /// Range name to where its numbers come from, in file order.
   final Map<String, RangeSource> ranges;

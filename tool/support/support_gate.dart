@@ -2,7 +2,7 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID`, `doc` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
+/// `cell ID`, `doc`, `probe` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
 /// [--native FILE]`, each with the option `--model PATH` and the flag
 /// `--no-cache`, which makes `lock` and `check` scan again instead of reading
 /// the cached scan. Exits 0 when clean,
@@ -22,6 +22,7 @@ import 'src/generate.dart';
 import 'src/lock.dart';
 import 'src/markdown.dart';
 import 'src/model.dart';
+import 'src/probe.dart';
 import 'src/rows.dart';
 import 'src/scan_cache.dart';
 import 'src/space.dart';
@@ -30,7 +31,7 @@ import 'src/verdict.dart';
 
 const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | doc | lock --flutter FILE --flutter-ref TEXT'
+    ' | cell ID | doc | probe | lock --flutter FILE --flutter-ref TEXT'
     ' [--bcd FILE] [--native FILE]>'
     ' [--model PATH] [--no-cache]';
 
@@ -88,7 +89,7 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' || 'write' || 'rows' || 'lock' || 'doc' => 1,
+    'check' || 'write' || 'rows' || 'lock' || 'doc' || 'probe' => 1,
     'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
@@ -135,6 +136,8 @@ int _run(List<String> args) {
       return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
     case 'doc':
       return _doc(model);
+    case 'probe':
+      return _probe(model);
     default:
       return _cell(model, positional[1]);
   }
@@ -465,6 +468,19 @@ int _check(Model model, bool useCache) {
           '$docPath: differs from what the model yields; run write'));
     }
   }
+  final String? probePath = model.probe;
+  if (probePath != null) {
+    final (String?, Problem?) probe = _probeText(model, lock);
+    final File file = File(probePath);
+    if (probe.$2 != null) {
+      problems.add(probe.$2!);
+    } else if (!file.existsSync()) {
+      problems.add(Problem('stale-probe', '$probePath: the file does not exist'));
+    } else if (file.readAsStringSync() != probe.$1) {
+      problems.add(Problem('stale-probe',
+          '$probePath: differs from what the model yields; run write'));
+    }
+  }
   _printProblems(problems);
   if (problems.isEmpty) {
     stdout.writeln('support: ok');
@@ -475,6 +491,40 @@ int _check(Model model, bool useCache) {
 }
 
 String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
+
+/// The text of the model's probe file, or a `stale-probe` problem when it
+/// cannot be rendered.
+(String?, Problem?) _probeText(Model model, Lock? lock) {
+  if (lock == null) {
+    return (
+      null,
+      Problem('stale-probe', '${model.probe}: the model has no lock to take calls from'),
+    );
+  }
+  try {
+    return (renderProbe(model, lock), null);
+  } on StateError catch (error) {
+    return (null, Problem('stale-probe', '${model.probe}: ${error.message}'));
+  }
+}
+
+int _probe(Model model) {
+  if (model.probe == null) {
+    return _usageError('the model has no probe');
+  }
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 2;
+  }
+  final (String?, Problem?) probe = _probeText(model, loaded.$1);
+  if (probe.$2 != null) {
+    _printProblems(<Problem>[probe.$2!]);
+    return 2;
+  }
+  stdout.write(probe.$1);
+  return 0;
+}
 
 int _doc(Model model) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
@@ -532,6 +582,18 @@ int _write(Model model) {
     final File file = File(docPath);
     if (!file.existsSync() || file.readAsStringSync() != text) {
       changed[docPath] = text;
+    }
+  }
+  final String? probePath = model.probe;
+  if (probePath != null) {
+    final (String?, Problem?) probe = _probeText(model, loaded.$1);
+    if (probe.$2 != null) {
+      problems.add(probe.$2!);
+    } else {
+      final File file = File(probePath);
+      if (!file.existsSync() || file.readAsStringSync() != probe.$1) {
+        changed[probePath] = probe.$1!;
+      }
     }
   }
   if (problems.isNotEmpty) {

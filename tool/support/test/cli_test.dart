@@ -72,17 +72,18 @@ List<String> staleFiles(ProcessResult result) => <String>[
 
 void main() {
   group('check', () {
-    test('on the fixtures: the summaries, the counts, four stale blocks and a stale doc', () {
+    test('on the fixtures: the summaries, the counts, four stale blocks, a stale doc and a stale probe', () {
       final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (121 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
       expect(problemCount(errors, 'call-above-floor'), 1);
       expect(problemCount(errors, 'stale-block'), 4);
       expect(problemCount(errors, 'stale-doc'), 1);
+      expect(problemCount(errors, 'stale-probe'), 1);
       expect(problemCount(errors, 'missing-lock'), 0);
       expect(problemCount(errors, 'stale-lock'), 0);
       expect(errors, contains('ERROR no-verdict: and 84 more'));
@@ -147,6 +148,7 @@ void main() {
         'Makefile',
         'README.md',
         'docs/SUPPORT.md',
+        'test/support_probe.g.dart',
       ]);
 
       final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);

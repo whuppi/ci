@@ -17,6 +17,7 @@ Model parseModel(String yamlText) {
     'generated',
     'lock',
     'doc',
+    'probe',
     'ranges',
     'claims',
     'seams',
@@ -71,6 +72,17 @@ Model parseModel(String yamlText) {
     doc = _string(top['doc'], 'doc');
     if (doc.trim().isEmpty) {
       throw const FormatException('doc: is empty');
+    }
+  }
+
+  String? probe;
+  if (top.containsKey('probe')) {
+    probe = _string(top['probe'], 'probe');
+    if (probe.trim().isEmpty) {
+      throw const FormatException('probe: is empty');
+    }
+    if (!top.containsKey('seams')) {
+      throw const FormatException('probe: needs seams');
     }
   }
 
@@ -153,6 +165,7 @@ Model parseModel(String yamlText) {
     generated,
     lock: lock,
     doc: doc,
+    probe: probe,
     ranges: ranges,
     claims: claims,
     seams: top.containsKey('seams') ? _seams(top['seams']) : null,
