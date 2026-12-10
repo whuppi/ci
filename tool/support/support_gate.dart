@@ -118,6 +118,9 @@ int _run(List<String> args) {
     if (rowKeys != null) {
       readRowKeys(rowKeys);
     }
+    if (model.docLink != null) {
+      docLinkLine(model, _pubspecText(model));
+    }
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return 2;
@@ -146,6 +149,17 @@ int _run(List<String> args) {
     default:
       return _cell(model, positional[1]);
   }
+}
+
+/// The text of `pubspec.yaml` in the current folder when the model has
+/// `doc_link`, which needs its version and may need its repository; null
+/// when the model has none or the file does not exist.
+String? _pubspecText(Model model) {
+  if (model.docLink == null) {
+    return null;
+  }
+  final File file = File('pubspec.yaml');
+  return file.existsSync() ? file.readAsStringSync() : null;
 }
 
 int _usageError(String message) {
@@ -429,7 +443,8 @@ _Analysis _analyse(Model model, Lock? lock) {
     roadmapText = File(roadmapPath).readAsStringSync();
   }
   final Derived derived = deriveRows(model, lock);
-  final Generated generated = generateBlocks(model, derived.rows, lock);
+  final Generated generated =
+      generateBlocks(model, derived.rows, lock, _pubspecText(model));
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
       judge(world, derived.rows, roadmapText),
@@ -685,7 +700,8 @@ int _block(Model model, String name) {
     return 1;
   }
   final Derived derived = deriveRows(model, loaded.$1);
-  final Generated generated = generateBlocks(model, derived.rows, loaded.$1);
+  final Generated generated =
+      generateBlocks(model, derived.rows, loaded.$1, _pubspecText(model));
   final String? text = generated.blocks[name];
   if (text == null) {
     return _usageError('no block named $name');

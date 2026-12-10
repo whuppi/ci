@@ -257,6 +257,20 @@ Four kinds of text have a fixed shape:
 | Meaning | The generated support document. Section 8 describes it. |
 | Wrong value | An empty text: `doc: is empty`. With `doc` set, every world needs a `view` or a factor that comes from the runner. |
 
+### doc_link
+
+A map, optional. It ends the `readme` block with a link to the `doc` file at the tag of the pubspec's version, so a README published at a version points at the page of that version.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `repository` | text | no | The address `https://github.com/<owner>/<repo>`. Without it the tool reads `repository:` from `pubspec.yaml` in the current folder. `doc_link.repository: is empty` for an empty text. |
+
+`doc_link: needs doc` and `doc_link: needs claims` when the model lacks either. The tool reads `pubspec.yaml` when it reads the model; a pubspec with no `version:`, or no repository from either place, stops it with exit 2 and a message that starts with `doc_link:`.
+
+```yaml
+doc_link: { repository: "https://github.com/whuppi/example" }
+```
+
 ### probe
 
 | Property | Value |
@@ -711,7 +725,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 | `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
 | `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
 | `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
-| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. |
+| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. |
 
 A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
 
