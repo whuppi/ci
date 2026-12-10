@@ -331,8 +331,11 @@ jobs:
       - name: Make the support lock again
         if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support/lock.sh') != '' }}
         run: |
+          # The scanner reads the package's seams with their imports resolved,
+          # so the package's own dependencies come first.
+          fvm flutter pub get
           ( cd tool/support && fvm dart pub get )
-          bash tool/support/lock.sh
+          DART="fvm dart" bash tool/support/lock.sh
           fvm dart tool/support/support_gate.dart write
 
       - name: Commit + open or update the pins PR

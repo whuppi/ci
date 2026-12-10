@@ -15,6 +15,9 @@ test-tools:
 	python3 mac-runner/runner_test.py
 	bash tool/ci/check_changelog_shape_test.sh
 	bash tool/ci/pins_test.sh
+	bash tool/ci/radar_lib_test.sh
+	bash tool/ci/fleet_pins_test.sh
+	bash tool/ci/upgrade_availability_test.sh
 	bash tool/ci/release_gate_test.sh
 	bash actions/make-target/defaults_test.sh
 	bash actions/run/make_args_test.sh

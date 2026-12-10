@@ -16,6 +16,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | One auto-retry of failed runs | DONE | `retry.yml` |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry |
 | Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
+| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/fleet-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary shipper authors its own workflow around the same `release-tool` steps (pdf_manipulator is the reference) |
 
@@ -47,6 +48,8 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 |---|---|---|
 | Pinned, sha256-verified tool downloads | DONE | `versions.env` + `fetch_verified.sh`; single-writer `set_kv` |
 | Daily pin radar with repoint alarm | DONE | `self-upgrade.yml` |
+| A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
+| The makers' tables behind a support lock, fetched by pin | DONE | `tool/support/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
@@ -63,6 +66,5 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Capability | Status | Notes |
 |---|---|---|
 | A row that runs inside `linux-vm` | PLANNED | The capability boots the machine and runs one command. A row needs Flutter and a browser installed in the guest by the same scripts the runner uses, the package folder copied in, and a `linux-vm` key in `tool/row_keys.txt`. Waits for the first boots on GitHub, which decide the guest's setup time |
-| The Ubuntu 20.04 image on the pin radar | PLANNED | `LINUX_VM_UBUNTU_2004_URL` names a dated folder of `cloud-images.ubuntu.com` and is moved by hand; `tool/ci/upgrade.sh` has no block for it |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
 | AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |

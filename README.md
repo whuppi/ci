@@ -115,7 +115,7 @@ that stamping works is a maintainer detail — see
 | Pin | Owned by | Bumped by |
 |---|---|---|
 | fvm, Chrome, Firefox, geckodriver, bore, oras, zizmor, actionlint (+ sha256) | this repo (`tool/versions.env`) | `self-upgrade.yml` — one bump reaches every consumer via the next release |
-| Ubuntu 20.04 cloud image of `capabilities/linux-vm` (+ sha256) | this repo (`tool/versions.env`) | by hand: a dated folder of `cloud-images.ubuntu.com` |
+| Ubuntu 20.04 cloud image of `capabilities/linux-vm` (+ sha256) | this repo (`tool/versions.env`) | by hand, a decision: 20.04 has left standard support and nothing newer is published. The radar checks each day that the file can still be downloaded |
 | Flutter SDK (`.fvmrc`), lockfiles | consumer repo | reusable `upgrade-check.yml` |
 | pub deps, action SHAs | consumer repo / this repo | Dependabot |
 
