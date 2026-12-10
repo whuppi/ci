@@ -357,8 +357,10 @@ runs:
     - uses: whuppi/ci/actions/capabilities/headless-display@main
       if: steps.row.outputs.headless-display == 'true'
 
+    # A row inside the virtual machine gets its packages in the guest
+    # (linux-vm/row_run.sh), so the host installs none.
     - uses: whuppi/ci/actions/capabilities/linux-packages@main
-      if: steps.row.outputs.linux-packages != ''
+      if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == ''
       with:
         packages: ${{ steps.row.outputs.linux-packages }}
 
