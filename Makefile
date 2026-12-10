@@ -29,6 +29,9 @@ test-tools:
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/fat-volume/make_test.sh
 	bash actions/capabilities/firefox/install_test.sh
+	bash actions/capabilities/chrome/install_test.sh
+	bash actions/capabilities/fvm/install_test.sh
+	bash actions/capabilities/gradle-cache/gradle_cache_test.sh
 	bash actions/capabilities/linux-vm/boot_test.sh
 	bash actions/capabilities/linux-vm/vm_run_test.sh
 	bash actions/capabilities/linux-vm/row_check_test.sh
