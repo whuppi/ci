@@ -20,6 +20,11 @@ List<String> messages(List<Problem> problems) =>
 
 void main() {
   group('parseRowKeys', () {
+    test('a default after a tab is not part of the key', () {
+      expect(parseRowKeys('java\tfalse\nreport-json\ttest-results/x.json\nmake\n'),
+          <String>{'java', 'report-json', 'make'});
+    });
+
     test('one key per line, comments and blank lines skipped', () {
       expect(parseRowKeys('# the keys\nchrome\n\n  firefox  \n# more\nfat\n'),
           <String>{'chrome', 'firefox', 'fat'});

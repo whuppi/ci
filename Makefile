@@ -59,6 +59,7 @@ test-tools:
 	bash actions/capabilities/linux-vm/row_run_test.sh
 	bash tool/ci/local_refs_test.sh
 	bash tool/ci/lint_architecture_test.sh
+	bash actions/release-tool/run_test.sh
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
