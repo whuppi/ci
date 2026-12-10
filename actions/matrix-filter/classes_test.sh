@@ -64,7 +64,9 @@ check "labels that are not JSON" error EVENT=pull_request LABELS='not json'
 check "labels that are an object" error EVENT=pull_request LABELS='{"a":"b"}'
 check "labels that are a text" error EVENT=pull_request LABELS='"rows-all"'
 check "labels with a number in the array" error EVENT=pull_request LABELS='["rows-all",1]'
-check "labels that are null" error EVENT=pull_request LABELS=null
+check "labels that are null mean no labels on a pull request" "base portability" EVENT=pull_request BASE_REF=dev LABELS=null
+check "labels that are null mean no labels on a push" "base portability" EVENT=push LABELS=null
+check "labels that are null mean no labels on a schedule" "$all" EVENT=schedule LABELS=null
 check "bad labels are an error on a push too" error EVENT=push LABELS='[1]'
 said "the labels error says what is wrong" "labels are not a JSON array of text" EVENT=pull_request LABELS='[1]'
 

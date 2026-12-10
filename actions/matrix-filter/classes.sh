@@ -5,7 +5,7 @@
 #   EVENT        the event name (github.event_name)
 #   BASE_REF     a pull request's target branch
 #   LABELS       the pull request's label names as a JSON array of text, or
-#                empty
+#                empty or the JSON null (both mean no labels)
 #   PROD_BRANCH  the production branch (default prod)
 #   REQUESTED    classes the caller asked for, separated by spaces, or empty
 # The rule, in this order:
@@ -25,6 +25,7 @@ prod="${PROD_BRANCH:-prod}"
 requested="${REQUESTED:-}"
 labels="${LABELS:-}"
 
+if [ "$labels" = null ]; then labels=""; fi
 if [ -n "$labels" ]; then
   if ! jq -e 'type == "array" and all(.[]; type == "string")' <<< "$labels" > /dev/null 2>&1; then
     echo "::error::labels are not a JSON array of text: $labels"
