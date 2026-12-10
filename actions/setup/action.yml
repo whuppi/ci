@@ -36,11 +36,11 @@ inputs:
     required: false
     default: 'false'
   chrome:
-    description: "Install Chrome + ChromeDriver"
+    description: "Install Chrome + ChromeDriver: 'true' the pinned build, a major version such as '115' the package's floor build"
     required: false
     default: 'false'
   firefox:
-    description: "Firefox for a test run (the image's own, the persistence prompt answered)"
+    description: "Pinned Firefox for a test run, the persistence prompt answered: 'true' the pinned build, a major version such as '126' the package's floor build"
     required: false
     default: 'false'
   safari:
@@ -345,11 +345,17 @@ runs:
     - uses: whuppi/ci/actions/capabilities/java@main
       if: steps.row.outputs.java == 'true'
 
+    # A row's chrome or firefox is true (the pinned build), false or empty
+    # (off), or a major version (the package's floor build).
     - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: steps.row.outputs.chrome == 'true'
+      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false'
+      with:
+        floor: ${{ steps.row.outputs.chrome != 'true' && steps.row.outputs.chrome || '' }}
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: steps.row.outputs.firefox == 'true'
+      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false'
+      with:
+        floor: ${{ steps.row.outputs.firefox != 'true' && steps.row.outputs.firefox || '' }}
 
     - uses: whuppi/ci/actions/capabilities/safari@main
       if: steps.row.outputs.safari == 'true'

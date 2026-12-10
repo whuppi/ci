@@ -82,6 +82,11 @@ expect "a false boolean as text" free-disk false
 expect "a number as text" api-level 34
 expect "a fraction as text" rust-cache-key 1.5
 
+# A browser key may be a floor version, as text or as a number.
+run '{"make":"t","chrome":"115","firefox":126}' ''
+expect "a chrome floor version as text" chrome 115
+expect "a firefox floor version as a number" firefox 126
+
 # A value with a newline round-trips.
 nl=$'line one\nline two\n\nline four'
 row="$(jq -n --arg v "$nl" '{make: "t", "linux-packages": $v}')"
