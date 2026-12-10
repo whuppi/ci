@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Proves install.sh offline, for each system. Nothing is downloaded and nothing
+# is installed outside a temporary folder: a stub stands in for the download
+# script (it serves archives the test builds), for the command that runs as
+# root, for apt-get and dpkg, and install.sh's absolute paths move inside the
+# temporary folder through its CHROME_ROOT seam. Covers:
+#   Linux    both archives unpacked, the links at the system Chrome's paths,
+#            the image's Chrome removed, the result file
+#   macOS    the app, ChromeDriver and the launcher; an install that is
+#            already there is left alone; the lock is always released
+#   Windows  both archives unpacked and copied to the two folders, the result
+#            file
+#   all      a RUNNER_OS that is not supported exits 1, and a failed download
+#            stops the script before anything is installed
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$here/../../.."
+# shellcheck source=/dev/null
+source "$root/tool/versions.env"
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/bin" "$dir/serve" "$dir/tmp" "$dir/caller/tool"
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+
+# --- the stubs and the files they serve ---------------------------------
+
+app="Google Chrome for Testing.app"
+mkdir -p "$dir/build/linux/chrome-linux64" "$dir/build/linux/chromedriver-linux64" \
+  "$dir/build/mac/chrome-mac-arm64/$app/Contents/MacOS" "$dir/build/mac/chromedriver-mac-arm64" \
+  "$dir/build/win/chrome-win64" "$dir/build/win/chromedriver-win64"
+cat > "$dir/build/linux/chrome-linux64/chrome" <<STUB
+#!/usr/bin/env bash
+echo "Google Chrome for Testing $CHROME_VERSION "
+STUB
+cat > "$dir/build/linux/chromedriver-linux64/chromedriver" <<STUB
+#!/usr/bin/env bash
+echo "ChromeDriver $CHROME_VERSION (abc123)"
+STUB
+cp "$dir/build/linux/chrome-linux64/chrome" "$dir/build/mac/chrome-mac-arm64/$app/Contents/MacOS/Google Chrome for Testing"
+cp "$dir/build/linux/chromedriver-linux64/chromedriver" "$dir/build/mac/chromedriver-mac-arm64/chromedriver"
+echo "chrome.exe stub" > "$dir/build/win/chrome-win64/chrome.exe"
+echo "resource" > "$dir/build/win/chrome-win64/resources.pak"
+echo "chromedriver.exe stub" > "$dir/build/win/chromedriver-win64/chromedriver.exe"
+chmod +x "$dir/build/linux/chrome-linux64/chrome" "$dir/build/linux/chromedriver-linux64/chromedriver" \
+  "$dir/build/mac/chrome-mac-arm64/$app/Contents/MacOS/Google Chrome for Testing" \
+  "$dir/build/mac/chromedriver-mac-arm64/chromedriver"
+(cd "$dir/build/linux" && zip -qr "$dir/serve/chrome-linux64.zip" chrome-linux64 && zip -qr "$dir/serve/chromedriver-linux64.zip" chromedriver-linux64)
+(cd "$dir/build/mac" && zip -qr "$dir/serve/chrome-mac-arm64.zip" chrome-mac-arm64 && zip -qr "$dir/serve/chromedriver-mac-arm64.zip" chromedriver-mac-arm64)
+(cd "$dir/build/win" && zip -qr "$dir/serve/chrome-win64.zip" chrome-win64 && zip -qr "$dir/serve/chromedriver-win64.zip" chromedriver-win64)
+
+# fetch.sh <url> <sha> <dest>: logs the call and copies the archive the URL
+# names; FETCH_FAIL, when it matches the URL, makes the download fail.
+cat > "$dir/fetch.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "fetch $1 $2" >> "$ORDER_LOG"
+if [ -n "${FETCH_FAIL:-}" ] && [[ "$1" == *"$FETCH_FAIL"* ]]; then echo "download failed: $1" >&2; exit 1; fi
+cp "$SERVE/$(basename "$1")" "$3"
+STUB
+# asroot.sh <command...>: logs, then runs the command as the caller.
+cat > "$dir/asroot.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "root $*" >> "$ORDER_LOG"
+exec "$@"
+STUB
+# apt-get, dpkg and sleep: logged, and nothing more.
+for name in apt-get dpkg sleep; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$name" > "$dir/bin/$name"
+done
+chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/apt-get" "$dir/bin/dpkg" "$dir/bin/sleep"
+
+# --- running the script --------------------------------------------------
+
+# run <expected exit> <system> [VAR=value...]: runs install.sh for a system in
+# the caller's folder; output in $dir/out, the order log in $dir/order, the
+# result file in $dir/result. The system's root folder is $s (set by the caller).
+run() {
+  local want="$1" os="$2" got=0
+  shift 2
+  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
+  (cd "$dir/caller" && env RUNNER_OS="$os" INSTALL_RESULT="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+    CHROME_FETCH="$dir/fetch.sh" CHROME_ROOT="$s" CHROME_AS_ROOT= \
+    RUNNER_TEMP="$s/runner-temp" LOCALAPPDATA="$s/localappdata" TMPDIR="$dir/tmp" PATH="$dir/bin:$PATH" "$@" \
+    bash "$here/install.sh" > "$dir/out" 2>&1) || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
+}
+
+has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
+hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+site="https://storage.googleapis.com/chrome-for-testing-public"
+fresh() { s="$dir/$1"; rm -rf "$s"; mkdir -p "$s/tmp" "$s/usr/bin" "$s/usr/local/bin" "$s/Applications" "$s/runner-temp"; }
+
+# --- Linux ---------------------------------------------------------------
+
+fresh linux
+run 0 Linux CHROME_AS_ROOT="$dir/asroot.sh"
+[ -x "$s/opt/chrome-for-testing/chrome-linux64/chrome" ] || fail "Linux: Chrome not unpacked or not executable"
+[ -x "$s/opt/chrome-for-testing/chromedriver-linux64/chromedriver" ] || fail "Linux: ChromeDriver not unpacked or not executable"
+[ ! -e "$s/tmp/chrome.zip" ] && [ ! -e "$s/tmp/chromedriver.zip" ] || fail "Linux: a download was left behind"
+ok "Linux: both archives are unpacked, and the downloads removed"
+for link in usr/bin/google-chrome-stable usr/bin/google-chrome opt/google/chrome/chrome; do
+  [ "$(readlink "$s/$link")" = "$s/opt/chrome-for-testing/chrome-linux64/chrome" ] || fail "Linux: $link is not the pinned Chrome"
+done
+[ "$(readlink "$s/usr/local/bin/chromedriver")" = "$s/opt/chrome-for-testing/chromedriver-linux64/chromedriver" ] || fail "Linux: chromedriver link"
+ok "Linux: the system Chrome's paths and chromedriver link to the pinned build"
+has "$dir/order" "apt-get remove -y google-chrome-stable"
+has "$dir/order" "dpkg --purge google-chrome-stable"
+has "$dir/order" "root mkdir -p $s/opt/chrome-for-testing"
+has "$dir/order" "root chmod +x $s/opt/chrome-for-testing/chrome-linux64/chrome $s/opt/chrome-for-testing/chromedriver-linux64/chromedriver"
+ok "Linux: the image's Chrome is removed, and the writes go through the root command"
+has "$dir/order" "fetch $site/$CHROME_VERSION/linux64/chrome-linux64.zip $CHROME_SHA256_LINUX_X64"
+has "$dir/order" "fetch $site/$CHROME_VERSION/linux64/chromedriver-linux64.zip $CHROMEDRIVER_SHA256_LINUX_X64"
+ok "Linux: the addresses and the pinned hashes are the ones in versions.env"
+has "$dir/out" "Chrome for Testing: $CHROME_VERSION (pinned, verified)"
+has "$dir/result" "executable=$s/opt/chrome-for-testing/chrome-linux64/chrome"
+has "$dir/result" "driver-dir=$s/usr/local/bin"
+ok "Linux: the printed line and the result file"
+rm -f "$dir/result"
+run 0 Linux INSTALL_RESULT=
+[ ! -f "$dir/result" ] || fail "Linux: a result file was written with INSTALL_RESULT empty"
+ok "Linux: no result file is written when INSTALL_RESULT is empty"
+
+# --- macOS ---------------------------------------------------------------
+
+fresh mac
+run 0 macOS CHROME_AS_ROOT="$dir/asroot.sh"
+[ -x "$s/Applications/$app/Contents/MacOS/Google Chrome for Testing" ] || fail "macOS: the app is not in place"
+[ -x "$s/usr/local/bin/chromedriver" ] || fail "macOS: chromedriver not in place or not executable"
+launcher="$s/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+[ -x "$launcher" ] || fail "macOS: no launcher"
+has "$launcher" "exec \"$s/Applications/$app/Contents/MacOS/Google Chrome for Testing\" \"\$@\""
+ok "macOS: the app, chromedriver and a launcher that runs the app"
+has "$dir/out" "Google Chrome for Testing $CHROME_VERSION"
+has "$dir/result" "executable=$s/Applications/$app/Contents/MacOS/Google Chrome for Testing"
+has "$dir/result" "driver-dir=$s/usr/local/bin"
+[ ! -d "$s/tmp/whuppi-chrome-install.lock" ] || fail "macOS: the install lock was left"
+has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/chrome-mac-arm64.zip $CHROME_SHA256_MACOS_ARM64"
+has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/chromedriver-mac-arm64.zip $CHROMEDRIVER_SHA256_MACOS_ARM64"
+ok "macOS: the launcher prints the version, the result file, the addresses, the lock is released"
+
+# A pinned build already in place is left alone.
+run 0 macOS
+has "$dir/out" "already installed"
+[ -z "$(grep -F fetch "$dir/order" || true)" ] || { cat "$dir/order" >&2; fail "macOS: fetched although the pinned build is there"; }
+ok "macOS: the pinned build in place is left alone"
+
+# Another version in place is replaced.
+printf '#!/usr/bin/env bash\necho "Google Chrome for Testing 1.0 "\n' > "$s/Applications/$app/Contents/MacOS/Google Chrome for Testing"
+run 0 macOS
+hasnt "$dir/out" "already installed"
+has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/chrome-mac-arm64.zip"
+ok "macOS: another version in place is replaced"
+
+# A lock held by another job is waited for, and given up after 10 minutes.
+fresh mac-lock
+mkdir "$s/tmp/whuppi-chrome-install.lock"
+run 1 macOS
+has "$dir/out" "another Chrome install held $s/tmp/whuppi-chrome-install.lock for 10 minutes"
+[ -d "$s/tmp/whuppi-chrome-install.lock" ] || fail "macOS: the lock of another job was removed"
+[ "$(grep -c '^sleep 2$' "$dir/order")" = 300 ] || fail "macOS: expected 300 waits of 2 seconds"
+ok "macOS: a lock held by another job is waited for 10 minutes, then the script exits 1 and leaves the lock"
+
+# --- Windows -------------------------------------------------------------
+
+fresh win
+run 0 Windows
+[ -f "$s/runner-temp/chrome-for-testing/chrome-win64/chrome.exe" ] || fail "Windows: Chrome not unpacked"
+[ ! -e "$s/runner-temp/chrome.zip" ] && [ ! -e "$s/runner-temp/chromedriver.zip" ] || fail "Windows: a download was left behind"
+for d in "$s/localappdata/Google/Chrome/Application" "$s/c/Program Files/Google/Chrome/Application"; do
+  [ -f "$d/chrome.exe" ] && [ -f "$d/resources.pak" ] && [ -f "$d/chromedriver.exe" ] || fail "Windows: the folder $d lacks a file"
+done
+ok "Windows: Chrome and chromedriver are copied to both folders"
+has "$dir/result" "executable=$s/localappdata/Google/Chrome/Application/chrome.exe"
+has "$dir/result" "driver-dir=$s/localappdata/Google/Chrome/Application"
+has "$dir/order" "fetch $site/$CHROME_VERSION/win64/chrome-win64.zip $CHROME_SHA256_WINDOWS_X64"
+has "$dir/order" "fetch $site/$CHROME_VERSION/win64/chromedriver-win64.zip $CHROMEDRIVER_SHA256_WINDOWS_X64"
+ok "Windows: the result file, the addresses and the pinned hashes"
+
+# --- every system --------------------------------------------------------
+
+fresh other
+run 1 Plan9
+has "$dir/out" "::error::Unsupported OS: Plan9"
+[ ! -s "$dir/order" ] || fail "an unsupported system fetched something"
+ok "an unsupported RUNNER_OS exits 1 before anything is fetched"
+
+fresh linux-down
+run 1 Linux FETCH_FAIL=chromedriver-
+[ ! -e "$s/opt/chrome-for-testing/chromedriver-linux64" ] || fail "Linux: ChromeDriver installed after a failed download"
+[ ! -e "$s/usr/bin/google-chrome" ] || fail "Linux: the links were made after a failed download"
+[ ! -f "$dir/result" ] || fail "Linux: a result file after a failed download"
+hasnt "$dir/order" "apt-get"
+ok "Linux: a failed download stops the script before the image's Chrome is removed"
+fresh mac-down
+run 1 macOS FETCH_FAIL=chrome-mac
+[ -z "$(ls -A "$s/Applications")" ] || fail "macOS: something was installed after a failed download"
+[ ! -d "$s/tmp/whuppi-chrome-install.lock" ] || fail "macOS: the lock was left after a failed download"
+ok "macOS: a failed download installs nothing, and the lock is released"
+fresh win-down
+run 1 Windows FETCH_FAIL=chromedriver-
+[ ! -e "$s/localappdata" ] || fail "Windows: something was copied after a failed download"
+ok "Windows: a failed download stops the script before anything is copied"
