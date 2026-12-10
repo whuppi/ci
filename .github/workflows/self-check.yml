@@ -313,6 +313,59 @@ jobs:
             *) echo "::error::geckodriver is not the pinned $GECKODRIVER_VERSION"; exit 1 ;;
           esac
 
+  # The fat-volume capability: a FAT and an exFAT volume are made, mounted and
+  # written on each system, and the system itself names the file system. Only
+  # a real mount proves this; the capability's offline tests use stubs.
+  fat-volume:
+    name: fat-volume capability (${{ matrix.os }}, ${{ matrix.kind }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
+        kind: [fat, exfat]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/fat-volume
+        id: vol
+        with:
+          kind: ${{ matrix.kind }}
+      - name: The volume takes a file and is the file system asked for
+        shell: bash
+        env:
+          VOLUME: ${{ steps.vol.outputs.path }}
+          KIND: ${{ matrix.kind }}
+          OS_NAME: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          echo "hello" > "$VOLUME/self-check.txt"
+          [ "$(cat "$VOLUME/self-check.txt")" = hello ]
+          case "$OS_NAME" in
+            Linux)
+              fstype="$(findmnt -n -o FSTYPE --target "$VOLUME")"
+              df -T "$VOLUME" ;;
+            macOS)
+              info="$(diskutil info "$VOLUME")"
+              echo "$info"
+              fstype="$(printf '%s\n' "$info" | awk -F: '/File System Personality/ {gsub(/^[ \t]+/, "", $2); print $2}')" ;;
+            Windows)
+              win="$(cygpath -w "$VOLUME")"
+              info="$(fsutil fsinfo volumeinfo "$win")"
+              echo "$info"
+              fstype="$(printf '%s\n' "$info" | awk -F: '/File System Name/ {gsub(/[ \t\r]/, "", $2); print $2}')" ;;
+          esac
+          echo "file system: $fstype"
+          if [ "$KIND" = fat ]; then want='vfat|MS-DOS FAT32|FAT32'; else want='exfat|ExFAT'; fi
+          if ! grep -Eix "$want" <<<"$fstype" >/dev/null; then
+            echo "::error::expected $KIND, the system reports $fstype"
+            exit 1
+          fi
+
   # The linux-vm capability: the pinned Ubuntu 20.04 image boots under KVM on a
   # standard Linux runner and runs a command, with its own kernel and C library.
   # Only a real boot proves this; the capability's offline tests use stubs.
