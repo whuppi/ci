@@ -153,6 +153,19 @@ script runs on a developer's machine and inside `capabilities/linux-vm`'s
 guest, where no action runs. Capabilities written before this rule move to
 it when they are next changed.
 
+A row with `linux-vm` runs on a third path beside the direct one and the
+emulator one: `setup` refuses the keys that cannot work in the machine
+(`linux-vm/row_check.sh`), boots it after `fvm`, and `run` hands the same
+run script to `linux-vm/row_run.sh`, which copies the SDK and the package
+into the guest at the paths they have on the runner and runs the script
+there. The machine is stopped when the run ends, also after a failure.
+
+Inside `actions/`, every ref to this repository says `@main`, so a pull
+request here would test `main`'s copy of a nested action. `self-check.yml`
+therefore checks the repository out a second time, turns those refs into
+local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row
+through that copy of `make-target`.
+
 Capabilities are independent actions under `actions/capabilities/`, each
 provisioning one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
 flat list of `if:`-gated capability calls with zero logic of its own. The run

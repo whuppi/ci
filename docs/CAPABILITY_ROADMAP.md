@@ -38,9 +38,10 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |
 | An artifact built from vendored source | DONE | `capabilities/prebuilt`, behind `prebuilt: true`: restored from a cache keyed by the source's revisions and the files that shape it, built by make targets when the cache did not bring it; no restore-keys, on purpose |
 | A matrix row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `actions/row/resolve.sh` against `tool/row_keys.txt`; an unknown key fails the step |
+| make-target proven on a pull request of this repository | DONE | Two `self-check.yml` jobs run a row through `make-target` with the pull request's own code, on the host and inside `linux-vm`: `tool/ci/local_refs.sh` turns the `@main` refs of a second checkout into local paths first |
 | Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
 | A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
-| An old Linux under KVM | DONE | `capabilities/linux-vm`: a pinned Ubuntu 20.04 cloud image booted on a Linux runner, `vm_run.sh` to run a command in it, `stop.sh` to end it. Called directly; see Planned for the row switch |
+| A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `row_run.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `vm_run.sh` runs any one command in it |
 
 ## Supply chain + release model
 
@@ -65,6 +66,6 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | Capability | Status | Notes |
 |---|---|---|
-| A row that runs inside `linux-vm` | PLANNED | The capability boots the machine and runs one command. A row needs Flutter and a browser installed in the guest by the same scripts the runner uses, the package folder copied in, and a `linux-vm` key in `tool/row_keys.txt`. Waits for the first boots on GitHub, which decide the guest's setup time |
+| The other capabilities inside `linux-vm` | PLANNED | A row in the machine cannot yet use Java, a browser, a virtual display, an emulator, a FAT volume, Rust, a prebuilt artifact or the Gradle cache; `row_check.sh` refuses such a row and names the keys. Each needs its capability's logic as a script that can run in the guest (`capabilities/firefox` already is one); they move when a package has a row that needs one |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
 | AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |
