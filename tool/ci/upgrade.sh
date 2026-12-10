@@ -99,6 +99,16 @@ asset_urls() {
   printf 'geckodriver\twindows-x64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-win64.zip"             "$GECKODRIVER_SHA256_WINDOWS_X64"
 }
 
+# Pinned assets too large to download each day, same line format. Only
+# check_availability reads this list (a HEAD request); verify_pinned does not.
+# The Ubuntu image is about 600 MB, so the daily job never downloads it. Every
+# boot of capabilities/linux-vm verifies its sha256 through fetch_verified.sh.
+# Nothing here is bumped: Ubuntu 20.04 is out of standard support, and a move
+# to another image is a decision made by hand.
+large_asset_urls() {
+  printf 'ubuntu-image\tlinux-vm\t%s\t%s\n' "$LINUX_VM_UBUNTU_2004_URL" "$LINUX_VM_UBUNTU_2004_SHA256"
+}
+
 # HTTP status of a URL, following GitHub's asset redirect, or 000 if unreachable.
 # Always exits 0 so a caller's $(...) never trips set -e.
 http_status() {  # url -> code
@@ -143,7 +153,7 @@ check_availability() {
       404|410) echo "::error::pin unavailable: $tool $plat gone upstream ($code): $url" >&2; bad=1 ;;
       *) echo "::warning::pin check: $tool $plat HEAD returned $code (transient?): $url" >&2 ;;
     esac
-  done < <(asset_urls)
+  done < <(asset_urls; large_asset_urls)
   [ "$bad" -eq 0 ] && echo "check-availability: all pinned assets reachable."
   return "$bad"
 }
