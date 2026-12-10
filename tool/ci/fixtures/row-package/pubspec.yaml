@@ -1,0 +1,6 @@
+name: row_package
+description: The package self-check runs make-target on; it has no code.
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <5.0.0"

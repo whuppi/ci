@@ -428,6 +428,69 @@ jobs:
           LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
         run: bash actions/capabilities/linux-vm/stop.sh
 
+  # make-target end to end with this pull request's own code. The refs inside
+  # actions/ say @main, which a pull request cannot test, so a second checkout
+  # of this repository gets its refs rewritten to local paths and the fixture
+  # package is copied to the workspace root. The row is written here as the
+  # matrix of a consumer would write it. The host job runs the target on the
+  # runner; the linux-vm job runs it inside the Ubuntu 20.04 machine.
+  make-target-host:
+    name: make-target on a row (host)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"probe (host)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":20,"class":"base"}'
+      - name: The target ran on the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/probe.txt
+          grep -F 'PROBE=row' test-results/probe.txt >/dev/null || { echo "::error::the argument did not reach the target"; exit 1; }
+          grep -F 'Dart SDK version' test-results/probe.txt >/dev/null || { echo "::error::fvm dart gave no version"; exit 1; }
+
+  make-target-linux-vm:
+    name: make-target on a row (linux-vm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"probe (linux-vm)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
+      - name: The target ran inside the machine and its results came back
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/probe.txt
+          for want in '5.4.' '2.31' 'PROBE=row' 'Dart SDK version'; do
+            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          done
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.
