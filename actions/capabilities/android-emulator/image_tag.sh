@@ -36,5 +36,5 @@ esac
 case " $default_levels " in
   *" $level "*) echo default; exit 0 ;;
 esac
-echo "::error::no x86_64 system image for API level $level; the levels that have one: $default_levels" >&2
+echo "::error::android-emulator: no x86_64 system image for API level $level; the levels that have one: $default_levels" >&2
 exit 1

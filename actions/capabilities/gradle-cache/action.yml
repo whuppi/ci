@@ -67,7 +67,7 @@ runs:
       if: inputs.phase == 'save'
       id: hit
       shell: bash
-      run: INSTALL_RESULT="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/gradle_cache.sh" read
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/gradle_cache.sh" read
 
     # Skip the save after an exact hit: GitHub never overwrites an existing
     # key, so the save would tar ~1 GB (two minutes on Windows) only to be

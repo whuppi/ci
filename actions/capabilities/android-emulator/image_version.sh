@@ -10,18 +10,18 @@
 # of the cache is built from it.
 #
 # Env: ImageVersion, ANDROID_HOME. Exits 1 with an error line when either is empty.
-# Result lines, appended to the file the override names:
+# Result lines, appended to the file RESULT_FILE names:
 #   version=<the image's version>
 #   sdk=<the SDK root, as a POSIX path>
-#
-# Override for the offline test (image_version_test.sh); its default is what a
-# runner uses, so nothing changes when it is unset:
-#   RESULT   the file the result lines are appended to (default GITHUB_OUTPUT)
 set -eo pipefail
 
+here="$(cd "${0%/*}" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
+
 v="${ImageVersion:-}"
-[ -n "$v" ] || { echo "::error::ImageVersion is empty on this runner; the SDK cache key cannot roll with image updates"; exit 1; }
+[ -n "$v" ] || { echo "::error::android-emulator: ImageVersion is empty on this runner; the SDK cache key cannot roll with image updates" >&2; exit 1; }
 sdk="${ANDROID_HOME:-}"
-[ -n "$sdk" ] || { echo "::error::ANDROID_HOME is empty on this runner; the SDK cache has no paths to archive"; exit 1; }
+[ -n "$sdk" ] || { echo "::error::android-emulator: ANDROID_HOME is empty on this runner; the SDK cache has no paths to archive" >&2; exit 1; }
 if command -v cygpath &>/dev/null; then sdk="$(cygpath "$sdk")"; fi
-{ echo "version=$v"; echo "sdk=$sdk"; } >> "${RESULT:-$GITHUB_OUTPUT}"
+write_result version "$v"
+write_result sdk "$sdk"

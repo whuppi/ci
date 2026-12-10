@@ -22,7 +22,7 @@ run() { # run <expected exit> <PATH> [VAR=value...]: result in $dir/result, outp
   local want="$1" path="$2" got=0
   shift 2
   : > "$dir/result"
-  env -i PATH="$path" RESULT="$dir/result" "$@" bash "$here/image_version.sh" > "$dir/out" 2>&1 || got=$?
+  env -i PATH="$path" RESULT_FILE="$dir/result" "$@" bash "$here/image_version.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want"; }
 }
 
@@ -37,21 +37,20 @@ cmp -s "$dir/result" "$dir/want" || { cat "$dir/result" >&2; fail "cygpath resul
 ok "the SDK root goes through cygpath where there is one"
 
 run 1 "$dir/nobin" ImageVersion= ANDROID_HOME=/sdk
-grep -F '::error::ImageVersion is empty on this runner; the SDK cache key cannot roll with image updates' "$dir/out" >/dev/null || fail "no ImageVersion error"
+grep -F '::error::android-emulator: ImageVersion is empty on this runner; the SDK cache key cannot roll with image updates' "$dir/out" >/dev/null || fail "no ImageVersion error"
 [ ! -s "$dir/result" ] || fail "a result was written with ImageVersion empty"
 run 1 "$dir/nobin" ANDROID_HOME=/sdk
-grep -F '::error::ImageVersion is empty' "$dir/out" >/dev/null || fail "no ImageVersion error when it is unset"
+grep -F '::error::android-emulator: ImageVersion is empty' "$dir/out" >/dev/null || fail "no ImageVersion error when it is unset"
 ok "an empty or unset ImageVersion fails, and nothing is written"
 
 run 1 "$dir/nobin" ImageVersion=1 ANDROID_HOME=
-grep -F '::error::ANDROID_HOME is empty on this runner; the SDK cache has no paths to archive' "$dir/out" >/dev/null || fail "no ANDROID_HOME error"
+grep -F '::error::android-emulator: ANDROID_HOME is empty on this runner; the SDK cache has no paths to archive' "$dir/out" >/dev/null || fail "no ANDROID_HOME error"
 [ ! -s "$dir/result" ] || fail "a result was written with ANDROID_HOME empty"
 ok "an empty ANDROID_HOME fails, and nothing is written"
 
-# The default target is GITHUB_OUTPUT.
+# Without RESULT_FILE nothing is written.
 env -i PATH="$dir/nobin" GITHUB_OUTPUT="$dir/gh-output" ImageVersion=7 ANDROID_HOME=/sdk bash "$here/image_version.sh"
-[ "$(cat "$dir/gh-output")" = "version=7
-sdk=/sdk" ] || fail "GITHUB_OUTPUT did not get the result lines"
-ok "without the override the lines go to GITHUB_OUTPUT"
+[ ! -e "$dir/gh-output" ] || fail "GITHUB_OUTPUT got lines although RESULT_FILE was not set"
+ok "without RESULT_FILE no result line is written"
 
 echo "image_version_test: all cases pass"

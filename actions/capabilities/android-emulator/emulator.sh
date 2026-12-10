@@ -8,17 +8,17 @@
 #                                 settle, unlock, animations off, run <command>
 #                                 through teardown_watchdog.sh, kill
 #
-# Env: ANDROID_HOME, API (the AVD's API level), SNAP_FLAG for `run`
+# Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), SNAP_FLAG for `run`
 # (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot),
 # INPUTS_REPORT_JSON for `run` (read by the watchdog).
 #
 # Overrides for the offline test (emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   EMULATOR_TMP              folder of the pid file and the emulator's log
+#   ANDROID_EMULATOR_TMP              folder of the pid file and the emulator's log
 #                             (default /tmp)
-#   EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
-#   EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
-#   EMULATOR_WATCHDOG         the script that runs the command (default
+#   ANDROID_EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
+#   ANDROID_EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
+#   ANDROID_EMULATOR_WATCHDOG         the script that runs the command (default
 #                             teardown_watchdog.sh beside this file)
 #
 # Why settle, not sys.boot_completed: that property reads 1 when init has
@@ -37,12 +37,12 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 ADB="$SDK/platform-tools/adb"
 SERIAL=emulator-5554
-API="${API:?API is not set}"
-BOOT_SECONDS="${EMULATOR_BOOT_SECONDS:-600}"
-SETTLE_SECONDS="${EMULATOR_SETTLE_SECONDS:-300}"
-TMP="${EMULATOR_TMP:-/tmp}"
+API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
+BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
+SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
+TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
-WATCHDOG="${EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
+WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 
 adb_() { "$ADB" -s "$SERIAL" "$@"; }
 
@@ -54,7 +54,7 @@ ensure_avd() {
   tag="$(bash "$here/image_tag.sh" "$API")" || return 1
   pkg="system-images;android-${API};${tag};x86_64"
   avdmgr="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager' -type f | sed -n 1p)"
-  [ -n "$avdmgr" ] || { echo "::error::avdmanager not found under $SDK/cmdline-tools"; return 1; }
+  [ -n "$avdmgr" ] || { echo "::error::android-emulator: avdmanager not found under $SDK/cmdline-tools" >&2; return 1; }
   log "creating AVD test from $pkg"
   echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package "$pkg" >/dev/null
 }
@@ -143,7 +143,7 @@ case "$cmd" in
     ensure_avd || exit 1
     launch
     if ! settle; then
-      echo "::error::the emulator never settled; no snapshot is saved"
+      echo "::error::android-emulator: the emulator never settled; no snapshot is saved" >&2
       tail -40 "$TMP/emulator-stdout.log"
       stop
       rm -rf "$ANDROID_AVD_HOME/test.avd/snapshots"
@@ -154,7 +154,7 @@ case "$cmd" in
     sleep 5
     stop
     [ -d "$ANDROID_AVD_HOME/test.avd/snapshots/default_boot" ] \
-      || { echo "::error::the emulator exited without saving default_boot"; tail -40 "$TMP/emulator-stdout.log"; exit 1; }
+      || { echo "::error::android-emulator: the emulator exited without saving default_boot" >&2; tail -40 "$TMP/emulator-stdout.log"; exit 1; }
     log "snapshot default_boot saved"
     ;;
   run)
@@ -169,13 +169,13 @@ case "$cmd" in
       tail -40 "$TMP/emulator-stdout.log"
       stop
       launch -no-snapshot
-      settle || { echo "::error::the emulator did not settle on a cold boot either"; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
+      settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
-    prepare || { echo "::error::the emulator rejected input or settings after settling"; stop; exit 1; }
+    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
     bash "$WATCHDOG" "$2"
     status=$?
     if ! alive; then
-      echo "::error::the emulator process exited while the command ran; its last output:"
+      echo "::error::android-emulator: the emulator process exited while the command ran; its last output:" >&2
       tail -80 "$TMP/emulator-stdout.log"
       dmesg 2>/dev/null | tail -20 || true
     fi

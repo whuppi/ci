@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves windows.sh offline, in a fake SDK with stubs for cygpath, sdkmanager,
+# Proves windows_emulator.sh offline, in a fake SDK with stubs for cygpath, sdkmanager,
 # avdmanager, the emulator, adb and taskkill; HOME is a temporary folder. Covers:
 #   install  the licences, then the five packages; a missing launcher is an error
 #   run      the AVD is created only when missing; the snapshot flag for a cold
@@ -66,8 +66,8 @@ run() {
   if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
   env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
     INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
-    EMULATOR_BOOT_SECONDS=1 EMULATOR_RETRY_PAUSE=0 EMULATOR_SERVICE_TRIES=1 "$@" \
-    bash "$here/windows.sh" "$phase" > "$dir/out" 2>&1 || got=$?
+    ANDROID_EMULATOR_BOOT_SECONDS=1 ANDROID_EMULATOR_RETRY_PAUSE=0 ANDROID_EMULATOR_SERVICE_TRIES=1 "$@" \
+    bash "$here/windows_emulator.sh" "$phase" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; }
 }
 
@@ -82,12 +82,12 @@ ok "install: the licences, then the five packages, through the bin/ launcher"
 run 0 install INPUTS_API_LEVEL=24
 has "$dir/log" "sdkmanager --install build-tools;36.0.0 platform-tools platforms;android-24 emulator system-images;android-24;default;x86_64"
 run 1 install INPUTS_API_LEVEL=20
-has "$dir/out" "::error::no x86_64 system image for API level 20"
+has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
 ok "install: API 24 installs the default image; a level with no image is an error"
 
 rm "$dir/sdk/cmdline-tools/latest/bin/sdkmanager.bat"
 run 1 install
-has "$dir/out" "::error::sdkmanager.bat not found under $dir/sdk/cmdline-tools"
+has "$dir/out" "::error::android-emulator: sdkmanager.bat not found under $dir/sdk/cmdline-tools"
 ok "install: a missing launcher is an error that names the folder"
 
 # --- run -----------------------------------------------------------------
@@ -136,7 +136,7 @@ ok "run, a hung first boot: the emulator is killed and booted once more, cold, a
 
 # Both boots hang.
 run 1 run BOOT_MODE=never
-has "$dir/out" "::error::Emulator boot timeout, twice"
+has "$dir/out" "::error::android-emulator: Emulator boot timeout, twice"
 hasnt "$dir/out" "script-ran"
 ok "run, two hung boots: the error, and the command never runs"
 
@@ -157,7 +157,7 @@ ok "run: the command is parsed by bash -c, and its status is the script's"
 avd_present=0
 rm "$dir/sdk/cmdline-tools/latest/bin/avdmanager.bat"
 run 1 run
-has "$dir/out" "::error::avdmanager.bat not found under $dir/sdk/cmdline-tools"
+has "$dir/out" "::error::android-emulator: avdmanager.bat not found under $dir/sdk/cmdline-tools"
 ok "run: a missing avdmanager is an error that names the folder"
 
 # --- kill and usage --------------------------------------------------------
@@ -169,9 +169,9 @@ run 0 kill KILL_FAIL=1
 ok "kill: adb is asked to kill the emulator, and a failure is ignored"
 
 got=0
-bash "$here/windows.sh" > "$dir/out" 2>&1 || got=$?
+bash "$here/windows_emulator.sh" > "$dir/out" 2>&1 || got=$?
 [ "$got" = 2 ] || fail "no phase: exit $got, expected 2"
-has "$dir/out" "usage: windows.sh install | run | kill"
+has "$dir/out" "usage: windows_emulator.sh install | run | kill"
 ok "no phase: usage and exit 2"
 
 echo "windows_test: all cases pass"

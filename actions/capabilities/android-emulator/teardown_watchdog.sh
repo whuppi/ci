@@ -21,10 +21,10 @@
 #
 # Overrides for the offline test (teardown_watchdog_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
-#   EMULATOR_TMP             folder of the command's log (default /tmp)
-#   EMULATOR_WATCHDOG_TICK   seconds between two looks for a stuck teardown
+#   ANDROID_EMULATOR_TMP             folder of the command's log (default /tmp)
+#   ANDROID_EMULATOR_WATCHDOG_TICK   seconds between two looks for a stuck teardown
 #                            (default 30)
-#   EMULATOR_RECONCILE       the reconciler (default tool/ci/reconcile_test_json.sh
+#   ANDROID_EMULATOR_RECONCILE       the reconciler (default tool/ci/reconcile_test_json.sh
 #                            of this checkout, three levels up from this file)
 #
 # NOT -e: the result reconciler at the end must run even when the command exits
@@ -32,9 +32,10 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-TMP="${EMULATOR_TMP:-/tmp}"
-TICK="${EMULATOR_WATCHDOG_TICK:-30}"
-RECONCILE="${EMULATOR_RECONCILE:-$here/../../../tool/ci/reconcile_test_json.sh}"
+source "$here/../../../tool/ci/capability_lib.sh"
+TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
+TICK="${ANDROID_EMULATOR_WATCHDOG_TICK:-30}"
+RECONCILE="${ANDROID_EMULATOR_RECONCILE:-$(ci_root)/tool/ci/reconcile_test_json.sh}"
 RECONCILE_ON="${INPUTS_RECONCILE:-true}"
 if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"; fi
 

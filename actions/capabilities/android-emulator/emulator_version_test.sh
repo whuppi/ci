@@ -48,7 +48,7 @@ STUB
 run() { # run <expected exit> <sdk name>: result in $dir/result, output in $dir/out, calls in $dir/log
   local want="$1" got=0
   : > "$dir/result"; : > "$dir/log"
-  env ANDROID_HOME="$dir/$2" API="${api:-30}" RESULT="$dir/result" LOG="$dir/log" bash "$here/emulator_version.sh" > "$dir/out" 2>&1 || got=$?
+  env ANDROID_HOME="$dir/$2" INPUTS_API_LEVEL="${api:-30}" RESULT_FILE="$dir/result" LOG="$dir/log" bash "$here/emulator_version.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$2: exit $got, expected $want"; }
 }
 
@@ -81,7 +81,7 @@ ok "a missing system image alone triggers the install"
 # No launcher to install with.
 sdk nomgr-sdk nomgr noimg
 run 1 nomgr-sdk
-has "$dir/out" "::error::sdkmanager launcher not found under $dir/nomgr-sdk/cmdline-tools"
+has "$dir/out" "::error::android-emulator: sdkmanager launcher not found under $dir/nomgr-sdk/cmdline-tools"
 ok "no sdkmanager launcher: an error that names the folder"
 
 # No manifest: the version comes from running the emulator.
@@ -103,7 +103,7 @@ printf '#!/usr/bin/env bash\necho "needs a display"\n' > "$dir/noparse/emulator/
 run 1 noparse
 has "$dir/out" "--- emulator -version output ---"
 has "$dir/out" "needs a display"
-has "$dir/out" "::error::Android emulator version could not be read from $dir/noparse/emulator/emulator — the AVD cache key would be unversioned"
+has "$dir/out" "::error::android-emulator: Android emulator version could not be read from $dir/noparse/emulator/emulator — the AVD cache key would be unversioned"
 [ ! -s "$dir/result" ] || fail "a result was written without a version"
 ok "an unreadable version shows the emulator's output and fails, writing nothing"
 
@@ -111,7 +111,7 @@ ok "an unreadable version shows the emulator's output and fails, writing nothing
 sdk norevimg
 echo "Pkg.Desc=Image" > "$dir/norevimg/system-images/android-30/aosp_atd/x86_64/source.properties"
 run 1 norevimg
-has "$dir/out" "::error::system image revision could not be read from $dir/norevimg/system-images/android-30/aosp_atd/x86_64/source.properties — the AVD cache key would be unversioned"
+has "$dir/out" "::error::android-emulator: system image revision could not be read from $dir/norevimg/system-images/android-30/aosp_atd/x86_64/source.properties — the AVD cache key would be unversioned"
 [ ! -s "$dir/result" ] || fail "a result was written without an image revision"
 ok "an unreadable image revision fails, writing nothing"
 
@@ -137,7 +137,7 @@ ok "API 24: the default image's manifest is read, and its package is the one ins
 
 # A level with no image fails before anything is installed.
 api=20 run 1 full
-has "$dir/out" "::error::no x86_64 system image for API level 20"
+has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
 [ ! -s "$dir/log" ] || fail "API 20: sdkmanager was called"
 ok "a level with no image of any tag fails before the install"
 

@@ -2,10 +2,10 @@
 # The Android emulator on a Windows runner (Git bash): install the SDK, create
 # the AVD, boot, wait until the services exist, run the caller's command, kill.
 #
-#   windows.sh install   install the SDK packages the emulator needs
-#   windows.sh run       create the AVD when it is missing, boot, disable the
+#   windows_emulator.sh install   install the SDK packages the emulator needs
+#   windows_emulator.sh run       create the AVD when it is missing, boot, disable the
 #                        animations, run the command
-#   windows.sh kill      stop the emulator
+#   windows_emulator.sh kill      stop the emulator
 #
 # The reactivecircus action does not support Windows, so this replicates its
 # exact sequence: always install the SDK, conditionally create the AVD, boot,
@@ -20,18 +20,18 @@
 #   run      INPUTS_API_LEVEL, INPUTS_COLD_BOOT ("true" ignores the snapshot),
 #            AVD_RESTORED ("true" when the AVD cache hit), INPUTS_SCRIPT
 #
-# Overrides for the offline test (windows_test.sh); each default is what a runner
+# Overrides for the offline test (windows_emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   EMULATOR_BOOT_SECONDS    time to boot_completed (default 600)
-#   EMULATOR_RETRY_PAUSE     seconds between stopping a hung emulator and the
+#   ANDROID_EMULATOR_BOOT_SECONDS    time to boot_completed (default 600)
+#   ANDROID_EMULATOR_RETRY_PAUSE     seconds between stopping a hung emulator and the
 #                            cold boot that follows (default 5)
-#   EMULATOR_SERVICE_TRIES   seconds to wait for a system service (default 60)
+#   ANDROID_EMULATOR_SERVICE_TRIES   seconds to wait for a system service (default 60)
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-boot_seconds="${EMULATOR_BOOT_SECONDS:-600}"
-retry_pause="${EMULATOR_RETRY_PAUSE:-5}"
-service_tries="${EMULATOR_SERVICE_TRIES:-60}"
+boot_seconds="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
+retry_pause="${ANDROID_EMULATOR_RETRY_PAUSE:-5}"
+service_tries="${ANDROID_EMULATOR_SERVICE_TRIES:-60}"
 
 # Step 1: Install SDK (always — matches action's installAndroidSdk)
 install() {
@@ -39,7 +39,7 @@ install() {
   # Windows ships the launcher as bin/sdkmanager.bat; match the bin/
   # path (a name glob also matches lib/sdkmanager-classpath.jar).
   SDKMGR="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager.bat' -type f | sed -n 1p)"
-  [ -n "$SDKMGR" ] || { echo "::error::sdkmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+  [ -n "$SDKMGR" ] || { echo "::error::android-emulator: sdkmanager.bat not found under $SDK/cmdline-tools" >&2; exit 1; }
   TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
   yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
   "$SDKMGR" --install \
@@ -59,7 +59,7 @@ run() {
   AVD_DIR="$HOME/.android/avd/test.avd"
   if [ ! -d "$AVD_DIR" ]; then
     AVDMGR="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager.bat' -type f | sed -n 1p)"
-    [ -n "$AVDMGR" ] || { echo "::error::avdmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+    [ -n "$AVDMGR" ] || { echo "::error::android-emulator: avdmanager.bat not found under $SDK/cmdline-tools" >&2; exit 1; }
     TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
     echo no | "$AVDMGR" create avd --force -n test \
       --package "system-images;android-${INPUTS_API_LEVEL};${TAG};x86_64"
@@ -105,7 +105,7 @@ run() {
     sleep "$retry_pause"
     taskkill //F //IM qemu-system-x86_64.exe >/dev/null 2>&1 || true
     taskkill //F //IM emulator.exe >/dev/null 2>&1 || true
-    boot -no-snapshot || { echo "::error::Emulator boot timeout, twice"; exit 1; }
+    boot -no-snapshot || { echo "::error::android-emulator: Emulator boot timeout, twice" >&2; exit 1; }
   fi
 
   # sys.boot_completed flips when the kernel is up, but system
@@ -147,5 +147,5 @@ case "${1:-}" in
   install) install ;;
   run) run ;;
   kill) kill_emulator ;;
-  *) echo "usage: windows.sh install | run | kill" >&2; exit 2 ;;
+  *) echo "usage: windows_emulator.sh install | run | kill" >&2; exit 2 ;;
 esac

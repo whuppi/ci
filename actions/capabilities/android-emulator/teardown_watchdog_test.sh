@@ -70,7 +70,7 @@ run() {
   local want="$1" cmd="$2" got=0
   shift 2
   rm -rf "$dir/tmp" "$dir/log" "$dir/log.console"; mkdir -p "$dir/tmp"; : > "$dir/log"
-  env EMULATOR_TMP="$dir/tmp" EMULATOR_WATCHDOG_TICK=1 EMULATOR_RECONCILE="$dir/reconcile.sh" \
+  env ANDROID_EMULATOR_TMP="$dir/tmp" ANDROID_EMULATOR_WATCHDOG_TICK=1 ANDROID_EMULATOR_RECONCILE="$dir/reconcile.sh" \
     INPUTS_REPORT_JSON=test-results/int-android.json GITHUB_WORKSPACE="$dir/ws" \
     STUB="$dir/stub" LOG="$dir/log" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/teardown_watchdog.sh" "$cmd" > "$dir/out" 2>&1 || got=$?
@@ -101,7 +101,7 @@ ok "the command string is parsed by bash -c, quotes included"
 
 got=0
 mkdir -p "$dir/tmp2"
-env -u INPUTS_REPORT_JSON EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog.sh" "touch '$dir/ran'; sleep 1" > "$dir/out" 2>&1 || got=$?
+env -u INPUTS_REPORT_JSON ANDROID_EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog.sh" "touch '$dir/ran'; sleep 1" > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "no report path: the script did not fail"
 sleep 2
 [ ! -e "$dir/ran" ] || fail "no report path: the command was started"
@@ -122,7 +122,7 @@ ok "reconcile off, a failing command: its own exit code is the result"
 
 got=0
 mkdir -p "$dir/tmp3"
-env -u INPUTS_REPORT_JSON INPUTS_RECONCILE=false EMULATOR_TMP="$dir/tmp3" EMULATOR_WATCHDOG_TICK=1 PATH="$dir/bin:$PATH" \
+env -u INPUTS_REPORT_JSON INPUTS_RECONCILE=false ANDROID_EMULATOR_TMP="$dir/tmp3" ANDROID_EMULATOR_WATCHDOG_TICK=1 PATH="$dir/bin:$PATH" \
   bash "$here/teardown_watchdog.sh" 'true' > "$dir/out" 2>&1 || got=$?
 [ "$got" = 0 ] || { cat "$dir/out" >&2; fail "reconcile off, no report path: exit $got"; }
 ok "reconcile off needs no report path"

@@ -70,7 +70,7 @@ STUB
 cat > "$dir/watchdog.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
-if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$EMULATOR_TMP/emulator.pid")"; sleep 1; fi
+if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 1; fi
 exit "${CMD_EXIT:-0}"
 STUB
 chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/latest/bin/avdmanager" "$dir/watchdog.sh"
@@ -87,8 +87,8 @@ run() {
   shift
   while [ "$1" != -- ]; do args+=("$1"); shift; done
   shift
-  env ANDROID_HOME="$sdk" API=30 HOME="$dir/home" EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
-    EMULATOR_BOOT_SECONDS=2 EMULATOR_SETTLE_SECONDS=2 EMULATOR_WATCHDOG="$dir/watchdog.sh" \
+  env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
+    ANDROID_EMULATOR_BOOT_SECONDS=2 ANDROID_EMULATOR_SETTLE_SECONDS=2 ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want for: ${args[*]-}"; }
@@ -110,13 +110,13 @@ ok "snapshot: the AVD is created, the emulator boots with no snapshot flag, sett
 rm -rf "$dir/home/.android/avd/test.avd/snapshots"
 : > "$dir/log"
 run 1 snapshot -- EMU_SAVE=
-has "$dir/out" "::error::the emulator exited without saving default_boot"
+has "$dir/out" "::error::android-emulator: the emulator exited without saving default_boot"
 hasnt "$dir/log" "avdmanager"
 ok "snapshot: an emulator that saves nothing is an error; an AVD that exists is not created again"
 
 fresh
 run 1 snapshot -- BOOT_MODE=never EMU_PARTIAL=1
-has "$dir/out" "::error::the emulator never settled; no snapshot is saved"
+has "$dir/out" "::error::android-emulator: the emulator never settled; no snapshot is saved"
 has "$dir/out" "emulator boot log line"
 [ ! -e "$dir/home/.android/avd/test.avd/snapshots" ] || fail "snapshot: a partial snapshot was left"
 ok "snapshot: an emulator that never settles is an error, shows its log and leaves no snapshot"
@@ -149,11 +149,11 @@ ok "run: an AVD that exists is not created again, and an empty SNAP_FLAG adds no
 
 # API 24 has no ATD image: the AVD is made from the default image. API 20 has none at all.
 fresh
-run 0 run 'true' -- API=24
+run 0 run 'true' -- INPUTS_API_LEVEL=24
 has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-24;default;x86_64"
 fresh
-run 1 run 'true' -- API=20
-has "$dir/out" "::error::no x86_64 system image for API level 20"
+run 1 run 'true' -- INPUTS_API_LEVEL=20
+has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
 hasnt "$dir/log" "emulator -port"
 ok "run: the AVD of API 24 comes from the default image; a level with no image fails before any launch"
 
@@ -168,26 +168,26 @@ ok "run: a resumed snapshot that does not settle is stopped and booted once more
 
 fresh
 run 1 run 'true' -- SNAP_FLAG=-no-snapshot BOOT_MODE=never
-has "$dir/out" "::error::the emulator did not settle on a cold boot either"
+has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 hasnt "$dir/log" "watchdog"
 ok "run: a cold boot that does not settle is an error, and the command never runs"
 
 fresh
 run 1 run 'true' -- EMU_DIES=1 BOOT_MODE=never
 has "$dir/out" "emulator.sh: the emulator exited after"
-has "$dir/out" "::error::the emulator did not settle on a cold boot either"
+has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 ok "run: an emulator that exits at once is reported as exited"
 
 fresh
 run 1 run 'true' -- PREPARE_FAIL=1
-has "$dir/out" "::error::the emulator rejected input or settings after settling"
+has "$dir/out" "::error::android-emulator: the emulator rejected input or settings after settling"
 hasnt "$dir/log" "watchdog"
 has "$dir/log" "adb -s emulator-5554 emu kill"
 ok "run: input refused after settling is an error; the emulator is stopped and the command never runs"
 
 fresh
 run 0 run 'true' -- WD_KILL_EMU=1
-has "$dir/out" "::error::the emulator process exited while the command ran; its last output:"
+has "$dir/out" "::error::android-emulator: the emulator process exited while the command ran; its last output:"
 has "$dir/out" "emulator boot log line"
 ok "run: an emulator that dies while the command runs is reported with its last output"
 
@@ -201,11 +201,11 @@ has "$dir/out" "usage: emulator.sh run <command>"
 ok "usage: no command and no run command exit 2 with the usage line"
 
 got=0
-env -u API ANDROID_HOME="$sdk" HOME="$dir/home" bash "$here/emulator.sh" snapshot > "$dir/out" 2>&1 || got=$?
+env -u INPUTS_API_LEVEL ANDROID_HOME="$sdk" HOME="$dir/home" bash "$here/emulator.sh" snapshot > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "no API: the script did not fail"
-has "$dir/out" "API is not set"
+has "$dir/out" "INPUTS_API_LEVEL is not set"
 got=0
-env -u ANDROID_HOME API=30 HOME="$dir/home" bash "$here/emulator.sh" snapshot > "$dir/out" 2>&1 || got=$?
+env -u ANDROID_HOME INPUTS_API_LEVEL=30 HOME="$dir/home" bash "$here/emulator.sh" snapshot > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "no ANDROID_HOME: the script did not fail"
 has "$dir/out" "ANDROID_HOME is not set"
 ok "usage: a missing API or ANDROID_HOME stops the script with its name"

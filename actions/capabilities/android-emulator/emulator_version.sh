@@ -11,23 +11,23 @@
 # few seconds when present), then its version is read. Never fall back to a
 # constant here: a key without the version is a key that lies.
 #
-# Env: ANDROID_HOME, API (the Android API level).
-# Result lines, appended to the file the override names:
+# Env: ANDROID_HOME, INPUTS_API_LEVEL (the Android API level).
+# Result lines, appended to the file RESULT_FILE names:
 #   version=<the emulator's version, such as 36.1.9>
 #   image=<the system image's revision, a number>
 # Exits 1 with an error line when no sdkmanager is found or a version or revision
 # cannot be read.
-#
-# Override for the offline test (emulator_version_test.sh); its default is what a
-# runner uses, so nothing changes when it is unset:
-#   RESULT   the file the result lines are appended to (default GITHUB_OUTPUT)
 set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 
 SDK="$ANDROID_HOME"
 if command -v cygpath &>/dev/null; then SDK="$(cygpath "$SDK")"; fi
 EMU="$SDK/emulator/emulator"
 # Windows ships emulator.exe; Git Bash's execvp resolves the bare
 # name, but a file test must check the real name.
+API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
 TAG="$(bash "$(dirname "$0")/image_tag.sh" "$API")"
 IMG_PKG="system-images;android-${API};${TAG};x86_64"
 IMG_PROPS="$SDK/system-images/android-${API}/${TAG}/x86_64/source.properties"
@@ -37,7 +37,7 @@ if [ ! -f "$EMU" ] && [ ! -f "$EMU.exe" ] || [ ! -f "$IMG_PROPS" ]; then
   # lib/sdkmanager-classpath.jar, and bash then executes a zip
   # archive — match the bin/ path, never the name.
   SDKMGR="$(find "$SDK/cmdline-tools" \( -path '*/bin/sdkmanager' -o -path '*/bin/sdkmanager.bat' \) -type f | sed -n 1p)"
-  [ -n "$SDKMGR" ] || { echo "::error::sdkmanager launcher not found under $SDK/cmdline-tools"; exit 1; }
+  [ -n "$SDKMGR" ] || { echo "::error::android-emulator: sdkmanager launcher not found under $SDK/cmdline-tools" >&2; exit 1; }
   yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
   "$SDKMGR" "emulator" "platform-tools" "$IMG_PKG" > /dev/null
 fi
@@ -53,7 +53,7 @@ if [ -z "$VER" ]; then
   echo "--- emulator -version output ---"; "$EMU" -version 2>&1 | sed -n '1,20p' || true
 fi
 if [ -z "$VER" ]; then
-  echo "::error::Android emulator version could not be read from $EMU — the AVD cache key would be unversioned"
+  echo "::error::android-emulator: Android emulator version could not be read from $EMU — the AVD cache key would be unversioned" >&2
   exit 1
 fi
 # The snapshot is guest RAM taken on ONE system-image build. Google
@@ -66,8 +66,9 @@ fi
 # pins the same revision on every run, so the pair stays matched.
 IMG=$(grep -oE '^Pkg\.Revision=[0-9]+' "$IMG_PROPS" 2>/dev/null | sed -n 1p | cut -d= -f2 || true)
 if [ -z "$IMG" ]; then
-  echo "::error::system image revision could not be read from $IMG_PROPS — the AVD cache key would be unversioned"
+  echo "::error::android-emulator: system image revision could not be read from $IMG_PROPS — the AVD cache key would be unversioned" >&2
   exit 1
 fi
-{ echo "version=$VER"; echo "image=$IMG"; } >> "${RESULT:-$GITHUB_OUTPUT}"
+write_result version "$VER"
+write_result image "$IMG"
 echo "Emulator version: $VER; system image android-${API} ${TAG} revision $IMG"

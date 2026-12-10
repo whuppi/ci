@@ -112,7 +112,7 @@ runs:
       if: inputs.sdk-cache-backend == 'ghcr'
       id: img
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/image_version.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/image_version.sh"
 
     - name: Restore Android SDK components (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
@@ -148,8 +148,8 @@ runs:
       id: emu-ver
       shell: bash
       env:
-        API: ${{ inputs.api-level }}
-      run: bash "$GITHUB_ACTION_PATH/emulator_version.sh"
+        INPUTS_API_LEVEL: ${{ inputs.api-level }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/emulator_version.sh"
 
     # restore/save split (not the auto-saving actions/cache) so the write is
     # one gated step at the end, after the emulator has been killed.
@@ -198,7 +198,7 @@ runs:
         steps.avd-oci.outputs.cache-hit != 'true'
       shell: bash
       env:
-        API: ${{ inputs.api-level }}
+        INPUTS_API_LEVEL: ${{ inputs.api-level }}
       run: bash "$GITHUB_ACTION_PATH/emulator.sh" snapshot
 
     # ── Boot + run ──
@@ -213,7 +213,7 @@ runs:
       if: runner.os != 'Windows'
       shell: bash
       env:
-        API: ${{ inputs.api-level }}
+        INPUTS_API_LEVEL: ${{ inputs.api-level }}
         # Linux boots cold every run: 22 s measured, and a snapshot resumed on
         # another runner hung with its package manager silent.
         SNAP_FLAG: ${{ (inputs.cold-boot == 'true' || runner.os == 'Linux') && '-no-snapshot' || '-no-snapshot-save' }}
@@ -235,7 +235,7 @@ runs:
     - name: Install SDK (Windows)
       if: runner.os == 'Windows'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/windows.sh" install
+      run: bash "$GITHUB_ACTION_PATH/windows_emulator.sh" install
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
 
@@ -244,7 +244,7 @@ runs:
       id: windows-run
       if: runner.os == 'Windows'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/windows.sh" run
+      run: bash "$GITHUB_ACTION_PATH/windows_emulator.sh" run
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
         INPUTS_COLD_BOOT: ${{ inputs.cold-boot }}
@@ -255,7 +255,7 @@ runs:
     - name: Kill emulator (Windows)
       if: always() && runner.os == 'Windows'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/windows.sh" kill
+      run: bash "$GITHUB_ACTION_PATH/windows_emulator.sh" kill
 
     # ── AVD snapshot save (cold boot only) ──
     # Runs after the emulator is down, and only when the step that made the

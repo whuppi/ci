@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves gradle_cache.sh offline. Nothing is stopped or killed: stubs on PATH
 # stand in for uname, pgrep, powershell.exe, kill, taskkill and sleep, and a
-# stub gradlew sits in a folder the GRADLE_ANDROID_DIR override names. Covers:
+# stub gradlew sits in a folder the GRADLE_CACHE_ANDROID_DIR override names. Covers:
 #   remember  the hit file holds the restore's cache-hit text, false when empty
 #   read      exact=<hit> appended to the result file, false when no file
 #   stop      gradlew --stop first; a daemon that exits in time ends the wait
@@ -62,7 +62,7 @@ run() {
   local want="$1" phase="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/order.polls"; : > "$dir/out"
-  env ORDER_LOG="$dir/order" RUNNER_TEMP="$dir/runner-temp" GRADLE_ANDROID_DIR="$dir/android" \
+  env ORDER_LOG="$dir/order" RUNNER_TEMP="$dir/runner-temp" GRADLE_CACHE_ANDROID_DIR="$dir/android" \
     PATH="$dir/bin:$PATH" "$@" bash "$here/gradle_cache.sh" "$phase" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; fi
 }
@@ -73,7 +73,7 @@ count() { grep -c -- "$2" "$1" || true; }
 # --- remember and read ---------------------------------------------------
 
 hit="$dir/runner-temp/gradle-cache.hit"
-run 0 read INSTALL_RESULT="$dir/result"
+run 0 read RESULT_FILE="$dir/result"
 [ "$(cat "$dir/result")" = "exact=false" ] || fail "read: no hit file did not give exact=false"
 ok "read: with no hit file the line is exact=false"
 run 0 remember HIT=true
@@ -85,10 +85,10 @@ run 0 remember HIT=false
 ok "remember: the file holds the hit text, false when it is empty, and no newline"
 run 0 remember HIT=true
 rm -f "$dir/result"
-run 0 read INSTALL_RESULT="$dir/result"
+run 0 read RESULT_FILE="$dir/result"
 [ "$(cat "$dir/result")" = "exact=true" ] || fail "read: expected exact=true"
 printf 'earlier=1\n' > "$dir/result"
-run 0 read INSTALL_RESULT="$dir/result"
+run 0 read RESULT_FILE="$dir/result"
 [ "$(cat "$dir/result")" = "$(printf 'earlier=1\nexact=true')" ] || fail "read: the lines already in the result file were overwritten"
 ok "read: exact=true after a hit, appended to the lines already in the file"
 rm -f "$hit"
@@ -109,7 +109,7 @@ has "$dir/out" "no Gradle or Kotlin daemon left"
 hasnt "$dir/order" "kill"
 ok "stop: daemons that exit in time end the wait after three polls, and none is killed"
 
-run 0 stop PIDS="9000111 9000222" BUSY_CALLS=100 GRADLE_WAIT_SECONDS=4
+run 0 stop PIDS="9000111 9000222" BUSY_CALLS=100 GRADLE_CACHE_WAIT_SECONDS=4
 has "$dir/out" "still running after 4 s, killing: 9000111 9000222 "
 has "$dir/order" "kill -9 9000111"
 has "$dir/order" "kill -9 9000222"
@@ -118,7 +118,7 @@ has "$dir/order" "kill -9 9000222"
 hasnt "$dir/order" "taskkill"
 ok "stop: daemons still there after the wait are killed with kill -9, then two seconds pass"
 
-run 0 stop UNAME_S=MINGW64_NT-10.0 PIDS="9000333 9000444" BUSY_CALLS=100 GRADLE_WAIT_SECONDS=2
+run 0 stop UNAME_S=MINGW64_NT-10.0 PIDS="9000333 9000444" BUSY_CALLS=100 GRADLE_CACHE_WAIT_SECONDS=2
 has "$dir/order" "powershell.exe -NoProfile"
 hasnt "$dir/order" "pgrep"
 has "$dir/out" "still running after 2 s, killing: 9000333 9000444 "

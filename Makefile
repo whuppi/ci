@@ -34,7 +34,7 @@ test-tools:
 	bash actions/capabilities/android-emulator/emulator_version_test.sh
 	bash actions/capabilities/android-emulator/emulator_test.sh
 	bash actions/capabilities/android-emulator/teardown_watchdog_test.sh
-	bash actions/capabilities/android-emulator/windows_test.sh
+	bash actions/capabilities/android-emulator/windows_emulator_test.sh
 	bash actions/capabilities/android-emulator/image_tag_test.sh
 	bash actions/resolve-runners/resolve_test.sh
 		bash actions/setup/env_file_test.sh

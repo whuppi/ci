@@ -9,7 +9,7 @@
 #             GITHUB_ENV.
 #   read      names the result of the file for the save phase: the line
 #             exact=<true|false> (false when there is no file), appended to
-#             the file INSTALL_RESULT names (action.yml names GITHUB_OUTPUT)
+#             the file RESULT_FILE names (action.yml names GITHUB_OUTPUT)
 #   stop      stops the Gradle daemons before the cache is saved
 #
 # `gradlew --stop` only asks the daemons to exit. A daemon, or another
@@ -20,8 +20,8 @@
 #
 # Overrides for the offline test (gradle_cache_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
-#   GRADLE_ANDROID_DIR     the folder of gradlew (default example/android)
-#   GRADLE_WAIT_SECONDS    how long the stop waits for the daemons (default 60)
+#   GRADLE_CACHE_ANDROID_DIR     the folder of gradlew (default example/android)
+#   GRADLE_CACHE_WAIT_SECONDS    how long the stop waits for the daemons (default 60)
 #
 # The platform comes from uname, and the process list from pgrep or from
 # powershell.exe, which a test replaces by stubs on PATH.
@@ -29,10 +29,13 @@
 # Usage: gradle_cache.sh remember | read | stop
 set -eo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
+
 phase="${1:?usage: gradle_cache.sh remember | read | stop}"
 
-android_dir="${GRADLE_ANDROID_DIR:-example/android}"
-wait_seconds="${GRADLE_WAIT_SECONDS:-60}"
+android_dir="${GRADLE_CACHE_ANDROID_DIR:-example/android}"
+wait_seconds="${GRADLE_CACHE_WAIT_SECONDS:-60}"
 
 remember_hit() {
   printf '%s' "${HIT:-false}" > "$RUNNER_TEMP/gradle-cache.hit"
@@ -40,9 +43,7 @@ remember_hit() {
 
 read_hit() {
   hit=false; [ -f "$RUNNER_TEMP/gradle-cache.hit" ] && hit="$(cat "$RUNNER_TEMP/gradle-cache.hit")"
-  if [ -n "${INSTALL_RESULT:-}" ]; then
-    echo "exact=$hit" >> "$INSTALL_RESULT"
-  fi
+  write_result exact "$hit"
 }
 
 stop_daemons() {
