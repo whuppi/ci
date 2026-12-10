@@ -106,6 +106,7 @@ has "$dir/log" "adb -s emulator-5554 emu kill"
 has "$dir/out" "emulator.sh: boot_completed after"
 has "$dir/out" "emulator.sh: snapshot default_boot saved"
 [ -d "$dir/home/.android/avd/test.avd/snapshots/default_boot" ] || fail "snapshot: default_boot is missing"
+grep -Fx 'hw.ramSize=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "snapshot: the phone's memory is not set in its config.ini"
 ok "snapshot: the AVD is created, the emulator boots with no snapshot flag, settles and is killed, default_boot is saved"
 
 # An emulator that exits without saving.

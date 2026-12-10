@@ -43,6 +43,8 @@ report-json	test-results/int-android.json
 cache-save	true
 cache-backend	gha
 ios-simulator	false
+ios-simulator-model	iPhone 16
+ios-simulator-runtime	
 rust	false
 rust-vendor-paths	
 rust-vendor-root	vendor
