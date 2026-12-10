@@ -14,6 +14,16 @@ inputs:
   make-target:
     description: "Makefile target to run"
     required: true
+  make-args:
+    description: >
+      Arguments for make, separated by spaces: each NAME=value, with letters,
+      digits and ._/:+,@%- in the value. Anything else fails the step.
+    required: false
+    default: ''
+  api-level:
+    description: "Android API level for the emulator (empty: the capability's own default)"
+    required: false
+    default: ''
   free-disk:
     description: "Reclaim disk for build-heavy jobs (Linux)"
     required: false
@@ -163,16 +173,30 @@ runs:
     # two can never drift — doctor always runs against the fully-
     # provisioned environment (live emulator on Android, host elsewhere)
     # on the line right before make.
+    #
+    # The make-args input is checked by make_args.sh into one word per line
+    # in $RUNNER_TEMP/make-args.txt. The composed script reads that file into
+    # an array and hands the words to make separately. The path is written
+    # into the script text here ($RUNNER_TEMP is the runner's, never the
+    # caller's), so the emulator's fresh shell needs no environment for it.
+    - name: Check make-args
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
+      env:
+        INPUTS_MAKE_ARGS: ${{ inputs.make-args }}
+
     - name: Compose run script
       shell: bash
       run: |
-        cat > /tmp/make-run.sh << 'EOF'
-        #!/usr/bin/env bash
+        printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > /tmp/make-run.sh
+        cat >> /tmp/make-run.sh << 'EOF'
         set -uo pipefail
+        args=()
+        while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
         echo "::group::flutter doctor -v"
         fvm flutter doctor -v || true
         echo "::endgroup::"
-        make "$1"
+        make "$1" "${args[@]+"${args[@]}"}"
         EOF
         chmod +x /tmp/make-run.sh
 
@@ -199,6 +223,7 @@ runs:
       if: inputs.emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ inputs.make-target }}"
+        api-level: ${{ inputs.api-level || '30' }}
         report-json: ${{ inputs.report-json }}
         avd-cache-save: ${{ inputs.cache-save }}
         avd-cache-backend: ${{ inputs.cache-backend }}
