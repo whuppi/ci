@@ -196,6 +196,32 @@ int _usageError(String message) {
   }
 }
 
+/// What the Dart executable runs as the scanner: the kernel snapshot of
+/// [scanner], compiled once and kept under `.dart_tool/support`, or [scanner]
+/// itself when [useCache] is false or the compile failed, which is then said
+/// on stderr.
+String _scannerProgram(String scanner, {required bool useCache}) {
+  if (!useCache) {
+    return scanner;
+  }
+  final String key = snapshotKey(
+    scanner,
+    Platform.script.resolve('pubspec.lock').toFilePath(),
+    Platform.version,
+  );
+  final String snapshot = snapshotPath(key);
+  if (File(snapshot).existsSync()) {
+    return snapshot;
+  }
+  final String? failure = compileSnapshot(scanner, key);
+  if (failure != null) {
+    stderr.write(failure);
+    stderr.writeln('support: the scanner did not compile; it runs from source');
+    return scanner;
+  }
+  return snapshot;
+}
+
 /// The lines the scanner prints for the model's seam folders, web first, or
 /// null after printing why it could not scan.
 ///
@@ -219,7 +245,7 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
   }
   final ProcessResult result = Process.runSync(
     Platform.resolvedExecutable,
-    <String>[scanner, ...folders],
+    <String>[_scannerProgram(scanner, useCache: useCache), ...folders],
   );
   if (result.exitCode != 0) {
     stderr.write(result.stderr);

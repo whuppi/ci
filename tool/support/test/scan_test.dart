@@ -1,4 +1,4 @@
-@Timeout(Duration(minutes: 5))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:io';
@@ -7,12 +7,10 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
-final String scanScript = File('scan.dart').absolute.path;
-
 Future<ProcessResult> scan(List<String> folders, String cwd) =>
     Process.run(
       Platform.resolvedExecutable,
-      <String>[scanScript, ...folders],
+      <String>[scannerSnapshot(), ...folders],
       workingDirectory: cwd,
     );
 
@@ -143,28 +141,11 @@ void main() {
   });
 
   group('one line kind at a time', () {
-    final Map<String, Future<ProcessResult>> results =
-        <String, Future<ProcessResult>>{};
-    final List<Directory> made = <Directory>[];
-
-    setUpAll(() {
-      for (final Case c in cases) {
-        final Directory dir = smallPackage(c.body);
-        made.add(dir);
-        results[c.name] = scan(<String>['lib'], dir.path);
-      }
-    });
-
-    tearDownAll(() async {
-      await Future.wait(results.values);
-      for (final Directory dir in made) {
-        dir.deleteSync(recursive: true);
-      }
-    });
-
     for (final Case c in cases) {
       test(c.name, () async {
-        final ProcessResult result = await results[c.name]!;
+        final Directory dir = smallPackage(c.body);
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final ProcessResult result = await scan(<String>['lib'], dir.path);
         expect(result.exitCode, 0, reason: '${result.stderr}');
         expect(
           '${result.stdout}'.split('\n').where((String l) => l.isNotEmpty).toList(),

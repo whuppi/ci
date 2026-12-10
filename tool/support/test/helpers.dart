@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../src/lock.dart';
 import '../src/model.dart';
 import '../src/rows.dart';
+import '../src/scan_cache.dart';
 import '../src/types.dart';
 
 /// The folder of the copied fixtures, relative to the package root `tool/support/`.
@@ -56,6 +57,32 @@ Directory scanCopy() {
   copyTree(Directory(fixtureDir), dir);
   writePackageConfig(dir);
   return dir;
+}
+
+/// The kernel snapshot of the scanner that every test shares, compiled at most
+/// once per run, the first time it is asked for.
+///
+/// It lives under `.dart_tool/support_test/`, named by the scanner's key, and
+/// is made by compiling to a temporary name and renaming, so test files that
+/// ask at the same moment each end with a whole file.
+String scannerSnapshot() {
+  final String scanner = File('scan.dart').absolute.path;
+  final String key = snapshotKey(scanner, 'pubspec.lock', Platform.version);
+  final File snapshot =
+      File('${Directory('.dart_tool/support_test').absolute.path}/scan-$key.dill');
+  if (!snapshot.existsSync()) {
+    snapshot.parent.createSync(recursive: true);
+    final File temporary = File('${snapshot.path}.$pid.tmp');
+    final ProcessResult result = Process.runSync(
+      Platform.resolvedExecutable,
+      <String>['compile', 'kernel', scanner, '-o', temporary.path],
+    );
+    if (result.exitCode != 0) {
+      fail('the scanner did not compile: ${result.stdout}${result.stderr}');
+    }
+    temporary.renameSync(snapshot.path);
+  }
+  return snapshot.path;
 }
 
 /// The fixture model.

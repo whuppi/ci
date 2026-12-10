@@ -1,4 +1,4 @@
-@Timeout(Duration(minutes: 5))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:io';
@@ -32,7 +32,10 @@ List<File> cached(Directory dir) {
   }
   return <File>[
     for (final FileSystemEntity entity in folder.listSync())
-      if (entity is File && entity.path.contains('/scan-')) entity,
+      if (entity is File &&
+          entity.path.contains('/scan-') &&
+          entity.path.endsWith('.txt'))
+        entity,
   ];
 }
 
@@ -104,6 +107,122 @@ void main() {
       expect(
           scanKey(<String>['$base/lib/a'], '$base/missing.json', '$base/scan.dart'),
           isNotEmpty);
+    });
+  });
+
+  group('snapshotKey', () {
+    late Directory dir;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('snapshot_key_');
+      File('${dir.path}/scan.dart').writeAsStringSync('void main() {}\n');
+      File('${dir.path}/pubspec.lock').writeAsStringSync('packages: {}\n');
+    });
+
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    String key({String version = '3.50.1 (stable)'}) =>
+        snapshotKey('${dir.path}/scan.dart', '${dir.path}/pubspec.lock', version);
+
+    test('each of the scanner, the lock and the version changes it', () {
+      final String before = key();
+      expect(before, matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(key(), before);
+      expect(key(version: '3.51.0 (stable)'), isNot(before));
+
+      File('${dir.path}/pubspec.lock').writeAsStringSync('packages: { }\n');
+      final String lockKey = key();
+      expect(lockKey, isNot(before));
+
+      File('${dir.path}/scan.dart').writeAsStringSync('void main() { }\n');
+      final String scannerKey = key();
+      expect(scannerKey, isNot(lockKey));
+      expect(scannerKey, isNot(before));
+    });
+
+    test('a missing lock is an empty one, and the key names a different file', () {
+      File('${dir.path}/pubspec.lock').deleteSync();
+      final String missing = key();
+      expect(missing, matches(RegExp(r'^[0-9a-f]{64}$')));
+      File('${dir.path}/pubspec.lock').writeAsStringSync('');
+      expect(key(), missing);
+      expect(snapshotPath(missing), isNot(snapshotPath(key(version: 'x'))));
+      expect(snapshotPath(missing), endsWith('scan-$missing.dill'));
+    });
+  });
+
+  group('snapshot', () {
+    List<File> dills(Directory dir) {
+      final Directory folder = Directory('${dir.path}/.dart_tool/support');
+      if (!folder.existsSync()) {
+        return <File>[];
+      }
+      return <File>[
+        for (final FileSystemEntity entity in folder.listSync())
+          if (entity is File && entity.path.endsWith('.dill')) entity,
+      ];
+    }
+
+    test('check keeps exactly one, and a second check without the scan reuses it', () {
+      final Directory dir = scanCopy();
+      expect(gate(checkArgs, dir.path).exitCode, anyOf(0, 1));
+      final List<File> first = dills(dir);
+      expect(first, hasLength(1));
+      final DateTime made = first.single.lastModifiedSync();
+
+      for (final File file in cached(dir)) {
+        file.deleteSync();
+      }
+      expect(gate(checkArgs, dir.path).exitCode, anyOf(0, 1));
+      final List<File> second = dills(dir);
+      expect(second, hasLength(1));
+      expect(second.single.path, first.single.path);
+      expect(second.single.lastModifiedSync(), made);
+      expect(cached(dir), hasLength(1));
+    });
+
+    test('a stale snapshot is deleted when another one is made', () {
+      final Directory dir = scanCopy();
+      File('${dir.path}/.dart_tool/support/scan-0000.dill')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('old');
+      File('${dir.path}/.dart_tool/support/scan-0000.txt')
+          .writeAsStringSync('web type URL\n');
+      gate(checkArgs, dir.path);
+      final List<File> files = dills(dir);
+      expect(files, hasLength(1));
+      expect(files.single.path, isNot(endsWith('scan-0000.dill')));
+    });
+
+    test('--no-cache writes no snapshot', () {
+      final Directory dir = scanCopy();
+      final ProcessResult result =
+          gate(<String>[...checkArgs, '--no-cache'], dir.path);
+      expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
+      expect(dills(dir), isEmpty);
+    });
+
+    test('a scanner that does not compile is run from source, and says so', () {
+      final Directory tool = Directory.systemTemp.createTempSync('support_broken_');
+      addTearDown(() => tool.deleteSync(recursive: true));
+      final Directory here = Directory('.').absolute;
+      for (final String name in <String>['support_gate.dart', 'pubspec.yaml', 'pubspec.lock']) {
+        File('${here.path}/$name').copySync('${tool.path}/$name');
+      }
+      copyTree(Directory('${here.path}/src'), Directory('${tool.path}/src'));
+      Directory('${tool.path}/.dart_tool').createSync();
+      File('${here.path}/.dart_tool/package_config.json')
+          .copySync('${tool.path}/.dart_tool/package_config.json');
+      File('${tool.path}/scan.dart').writeAsStringSync('void main() { missing(; }\n');
+      final Directory dir = scanCopy();
+      final ProcessResult result = Process.runSync(
+        Platform.resolvedExecutable,
+        <String>['${tool.path}/support_gate.dart', ...checkArgs],
+        workingDirectory: dir.path,
+      );
+      expect('${result.stderr}', contains('the scanner did not compile; it runs from source'));
+      expect('${result.stderr}', contains('the scanner failed'));
+      expect(dills(dir), isEmpty);
     });
   });
 

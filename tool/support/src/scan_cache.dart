@@ -19,6 +19,9 @@ const String _filePrefix = 'scan-';
 /// The end of a cached scan's file name.
 const String _fileSuffix = '.txt';
 
+/// The end of a compiled scanner's file name.
+const String _snapshotSuffix = '.dill';
+
 /// A sink that keeps the one digest it is given.
 class _DigestKeeper implements Sink<Digest> {
   /// The digest, once the hash is closed.
@@ -85,6 +88,67 @@ String scanKey(
   }
   hash.close();
   return keeper.value.toString();
+}
+
+/// The SHA-256 hex of what a compiled scanner is made from: the bytes of the
+/// file at [scannerPath], a zero byte, the bytes of [lockPath] (empty when
+/// missing), a zero byte and the text [dartVersion].
+String snapshotKey(String scannerPath, String lockPath, String dartVersion) {
+  final _DigestKeeper keeper = _DigestKeeper();
+  final ByteConversionSink hash = sha256.startChunkedConversion(keeper);
+  hash.add(File(scannerPath).readAsBytesSync());
+  hash.add(const <int>[0]);
+  final File lock = File(lockPath);
+  if (lock.existsSync()) {
+    hash.add(lock.readAsBytesSync());
+  }
+  hash.add(const <int>[0]);
+  hash.add(utf8.encode(dartVersion));
+  hash.close();
+  return keeper.value.toString();
+}
+
+/// The kernel snapshot named by [key], under the current directory.
+String snapshotPath(String key) =>
+    '$_cacheFolder/$_filePrefix$key$_snapshotSuffix';
+
+/// Compiles the Dart program at [scannerPath] to the snapshot named by [key]
+/// and deletes every other snapshot in the folder.
+///
+/// The compiler writes a temporary file that is renamed to the snapshot's name,
+/// so two processes that compile at once both end with a whole file. Returns
+/// null on success, or the compiler's output when it failed.
+String? compileSnapshot(String scannerPath, String key) {
+  final String target = snapshotPath(key);
+  Directory(_cacheFolder).createSync(recursive: true);
+  final String temporary = '$target.$pid.tmp';
+  final ProcessResult result = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>['compile', 'kernel', scannerPath, '-o', temporary],
+  );
+  if (result.exitCode != 0 || !File(temporary).existsSync()) {
+    final File leftover = File(temporary);
+    if (leftover.existsSync()) {
+      leftover.deleteSync();
+    }
+    return '${result.stdout}${result.stderr}';
+  }
+  File(temporary).renameSync(target);
+  final String keep = '$_filePrefix$key$_snapshotSuffix';
+  for (final FileSystemEntity entity in Directory(_cacheFolder).listSync()) {
+    final String name = _relative(entity.path).split('/').last;
+    if (entity is File &&
+        name.startsWith(_filePrefix) &&
+        name.endsWith(_snapshotSuffix) &&
+        name != keep) {
+      try {
+        entity.deleteSync();
+      } on FileSystemException {
+        // Another process removed it first.
+      }
+    }
+  }
+  return null;
 }
 
 /// The file that holds the scan named by [key].
