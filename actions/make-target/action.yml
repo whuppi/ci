@@ -182,6 +182,10 @@ inputs:
       source.
     required: false
     default: 'true'
+  fat-volume:
+    description: "Empty: off. fat or exfat: make a volume of that file system; its folder reaches the make target as FAT_VOLUME"
+    required: false
+    default: ''
   prebuilt:
     description: >
       Restore an artifact built from vendored source from a cache keyed by
@@ -250,6 +254,7 @@ runs:
         rust-engine-key: ${{ inputs.rust-engine-key }}
         rust-ghcr-target: ${{ inputs.rust-ghcr-target }}
         rust-cache-save: ${{ inputs.rust-cache-save }}
+        fat-volume: ${{ inputs.fat-volume }}
         prebuilt: ${{ inputs.prebuilt }}
         prebuilt-name: ${{ inputs.prebuilt-name }}
         prebuilt-paths: ${{ inputs.prebuilt-paths }}
@@ -272,7 +277,7 @@ runs:
         cache-save: ${{ inputs.cache-save }}
         cache-backend: ${{ inputs.cache-backend }}
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
-        rust-env-file: ${{ steps.setup.outputs.rust-env-file }}
+        env-file: ${{ steps.setup.outputs.env-file }}
         rust-cache-save: ${{ inputs.rust-cache-save }}
         rust-ghcr-target-key: ${{ steps.setup.outputs.rust-ghcr-target-key }}
         rust-ghcr-target-fallback: ${{ steps.setup.outputs.rust-ghcr-target-fallback }}

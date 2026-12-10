@@ -1,0 +1,37 @@
+name: FAT volume
+description: >
+  Makes a FAT32 or exFAT volume, mounted writable by the runner's user, and
+  outputs its path. A store can live on a USB stick or an SD card, a
+  filesystem with no hard links and no permissions; a test points at this
+  folder to run on one. Linux, macOS and Windows.
+
+  The logic is make.sh beside this file: an image file, formatted and mounted
+  on a folder under RUNNER_TEMP, then one file written and read back. Linux
+  mounts through a loop device, macOS through hdiutil, Windows through a
+  diskpart script. actions/setup runs this capability for a row's fat-volume
+  key and puts the path into the run's env file as FAT_VOLUME.
+
+inputs:
+  kind:
+    description: "fat (FAT32) or exfat"
+    required: true
+  size-mb:
+    description: "Size of the volume in MB"
+    required: false
+    default: '256'
+
+outputs:
+  path:
+    description: "The mounted folder"
+    value: ${{ steps.make.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - id: make
+      shell: bash
+      # The result file is the step's output file: make.sh writes path=<folder>.
+      run: FAT_VOLUME_RESULT="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/make.sh"
+      env:
+        FAT_VOLUME_KIND: ${{ inputs.kind }}
+        FAT_VOLUME_SIZE_MB: ${{ inputs.size-mb }}

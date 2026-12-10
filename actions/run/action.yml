@@ -67,8 +67,8 @@ inputs:
     description: "The launch-watchdog output of actions/setup: an iOS row runs its make target under it"
     required: false
     default: ''
-  rust-env-file:
-    description: "The rust-env-file output of actions/setup: the run script sources it, so make sees the cargo settings"
+  env-file:
+    description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and FAT_VOLUME"
     required: false
     default: ''
   rust-cache-save:
@@ -133,13 +133,13 @@ runs:
     - name: Compose run script
       shell: bash
       env:
-        INPUTS_RUST_ENV_FILE: ${{ inputs.rust-env-file }}
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
       run: |
         printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > /tmp/make-run.sh
-        # The cargo settings setup's rust capability wrote: export lines, read
-        # here because the capability may not write GITHUB_ENV.
-        if [ -n "$INPUTS_RUST_ENV_FILE" ]; then
-          printf '. %q\n' "$INPUTS_RUST_ENV_FILE" >> /tmp/make-run.sh
+        # What setup's capabilities made (the cargo settings, FAT_VOLUME):
+        # export lines, read here because a capability may not write GITHUB_ENV.
+        if [ -n "$INPUTS_ENV_FILE" ]; then
+          printf '. %q\n' "$INPUTS_ENV_FILE" >> /tmp/make-run.sh
         fi
         cat >> /tmp/make-run.sh << 'EOF'
         set -uo pipefail

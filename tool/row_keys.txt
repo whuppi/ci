@@ -25,6 +25,7 @@ safari
 headless-display
 linux-packages
 hw-accel
+fat-volume
 gradle-cache
 xcode-cache
 xcode-cache-target

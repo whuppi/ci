@@ -105,7 +105,7 @@ inputs:
     description: >
       Install the Rust toolchain pinned by RUST_VERSION in tool/versions.env
       and cache cargo's target directory. Needs rust-vendor-paths. Pass the
-      rust-* outputs to actions/run (its rust-env-file, and for
+      rust-* outputs to actions/run (its env-file, and for
       rust-ghcr-target the key, fallback, paths and rust-cache-save).
     required: false
     default: 'false'
@@ -164,6 +164,13 @@ inputs:
       'false' on pull_request runs; the default branch is the warm source.
     required: false
     default: 'true'
+  fat-volume:
+    description: >
+      Empty: off. fat or exfat: make a volume of that file system and mount
+      it writable by the runner's user; its folder reaches the make target as
+      the environment variable FAT_VOLUME, through the env-file output.
+    required: false
+    default: ''
   prebuilt:
     description: >
       Restore an artifact built from vendored source from a cache keyed by
@@ -200,9 +207,9 @@ outputs:
   launch-watchdog:
     description: "Path of the iOS launch watchdog script when the simulator was booted, else empty; pass it to actions/run"
     value: ${{ steps.ios-simulator.outputs.launch-watchdog }}
-  rust-env-file:
-    description: "Path of the file of cargo settings when rust ran, else empty; pass it to actions/run as rust-env-file"
-    value: ${{ steps.rust.outputs.env-file }}
+  env-file:
+    description: "Path of the run's env file: export lines for what the capabilities made (the cargo settings when rust ran, FAT_VOLUME when fat-volume ran), empty when neither ran; pass it to actions/run as env-file"
+    value: ${{ steps.env-file.outputs.file }}
   rust-ghcr-target-key:
     description: "The oci-cache key of the Rust target archive when rust-ghcr-target ran, else empty; pass it to actions/run"
     value: ${{ steps.rust.outputs.ghcr-target-key }}
@@ -253,6 +260,7 @@ runs:
         IN_RUST_ENGINE_KEY: ${{ inputs.rust-engine-key }}
         IN_RUST_GHCR_TARGET: ${{ inputs.rust-ghcr-target }}
         IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
+        IN_FAT_VOLUME: ${{ inputs.fat-volume }}
         IN_PREBUILT: ${{ inputs.prebuilt }}
         IN_PREBUILT_NAME: ${{ inputs.prebuilt-name }}
         IN_PREBUILT_PATHS: ${{ inputs.prebuilt-paths }}
@@ -313,6 +321,12 @@ runs:
     - uses: whuppi/ci/actions/capabilities/hw-accel@main
       if: steps.row.outputs.hw-accel == 'true'
 
+    - id: fat-volume
+      uses: whuppi/ci/actions/capabilities/fat-volume@main
+      if: steps.row.outputs.fat-volume != ''
+      with:
+        kind: ${{ steps.row.outputs.fat-volume }}
+
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
       if: steps.row.outputs.gradle-cache == 'true'
       with:
@@ -346,3 +360,12 @@ runs:
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
       if: steps.row.outputs.simulator == 'true'
+
+    # The run's one env file: capabilities may not write GITHUB_ENV, so what
+    # the make target must see goes here and actions/run sources it.
+    - id: env-file
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/env_file.sh"
+      env:
+        RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
+        FAT_VOLUME: ${{ steps.fat-volume.outputs.path }}
