@@ -50,7 +50,9 @@ log() { echo "emulator.sh: $*"; }
 
 ensure_avd() {
   [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0
-  local avdmgr pkg="system-images;android-${API};aosp_atd;x86_64"
+  local avdmgr tag pkg
+  tag="$(bash "$here/image_tag.sh" "$API")" || return 1
+  pkg="system-images;android-${API};${tag};x86_64"
   avdmgr="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager' -type f | sed -n 1p)"
   [ -n "$avdmgr" ] || { echo "::error::avdmanager not found under $SDK/cmdline-tools"; return 1; }
   log "creating AVD test from $pkg"

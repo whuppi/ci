@@ -48,7 +48,7 @@ STUB
 run() { # run <expected exit> <sdk name>: result in $dir/result, output in $dir/out, calls in $dir/log
   local want="$1" got=0
   : > "$dir/result"; : > "$dir/log"
-  env ANDROID_HOME="$dir/$2" API=30 RESULT="$dir/result" LOG="$dir/log" bash "$here/emulator_version.sh" > "$dir/out" 2>&1 || got=$?
+  env ANDROID_HOME="$dir/$2" API="${api:-30}" RESULT="$dir/result" LOG="$dir/log" bash "$here/emulator_version.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$2: exit $got, expected $want"; }
 }
 
@@ -114,5 +114,31 @@ run 1 norevimg
 has "$dir/out" "::error::system image revision could not be read from $dir/norevimg/system-images/android-30/aosp_atd/x86_64/source.properties — the AVD cache key would be unversioned"
 [ ! -s "$dir/result" ] || fail "a result was written without an image revision"
 ok "an unreadable image revision fails, writing nothing"
+
+# API 24 has no ATD image: the default image's package, folder and manifest.
+mkdir -p "$dir/api24/emulator" "$dir/api24/system-images/android-24/default/x86_64" "$dir/api24/cmdline-tools/latest/bin"
+printf 'Pkg.Revision=36.1.9\n' > "$dir/api24/emulator/source.properties"
+printf 'Pkg.Revision=7\n' > "$dir/api24/system-images/android-24/default/x86_64/source.properties"
+printf '#!/usr/bin/env bash\n' > "$dir/api24/emulator/emulator"
+cat > "$dir/api24/cmdline-tools/latest/bin/sdkmanager" <<'STUB'
+#!/usr/bin/env bash
+echo "sdkmanager $*" >> "$LOG"
+STUB
+chmod +x "$dir/api24/cmdline-tools/latest/bin/sdkmanager"
+api=24 run 0 api24
+printf 'version=36.1.9\nimage=7\n' > "$dir/want"
+cmp -s "$dir/result" "$dir/want" || { cat "$dir/result" >&2; fail "API 24: result lines differ"; }
+has "$dir/out" "Emulator version: 36.1.9; system image android-24 default revision 7"
+[ ! -s "$dir/log" ] || fail "API 24: sdkmanager was called although the default image is installed"
+rm "$dir/api24/system-images/android-24/default/x86_64/source.properties"
+api=24 run 1 api24
+has "$dir/log" "sdkmanager emulator platform-tools system-images;android-24;default;x86_64"
+ok "API 24: the default image's manifest is read, and its package is the one installed when missing"
+
+# A level with no image fails before anything is installed.
+api=20 run 1 full
+has "$dir/out" "::error::no x86_64 system image for API level 20"
+[ ! -s "$dir/log" ] || fail "API 20: sdkmanager was called"
+ok "a level with no image of any tag fails before the install"
 
 echo "emulator_version_test: all cases pass"

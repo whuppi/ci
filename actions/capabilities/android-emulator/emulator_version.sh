@@ -28,8 +28,9 @@ if command -v cygpath &>/dev/null; then SDK="$(cygpath "$SDK")"; fi
 EMU="$SDK/emulator/emulator"
 # Windows ships emulator.exe; Git Bash's execvp resolves the bare
 # name, but a file test must check the real name.
-IMG_PKG="system-images;android-${API};aosp_atd;x86_64"
-IMG_PROPS="$SDK/system-images/android-${API}/aosp_atd/x86_64/source.properties"
+TAG="$(bash "$(dirname "$0")/image_tag.sh" "$API")"
+IMG_PKG="system-images;android-${API};${TAG};x86_64"
+IMG_PROPS="$SDK/system-images/android-${API}/${TAG}/x86_64/source.properties"
 if [ ! -f "$EMU" ] && [ ! -f "$EMU.exe" ] || [ ! -f "$IMG_PROPS" ]; then
   # The launcher lives at cmdline-tools/<version>/bin/sdkmanager, and
   # at bin/sdkmanager.bat on Windows. A name glob also matches
@@ -69,4 +70,4 @@ if [ -z "$IMG" ]; then
   exit 1
 fi
 { echo "version=$VER"; echo "image=$IMG"; } >> "${RESULT:-$GITHUB_OUTPUT}"
-echo "Emulator version: $VER; system image android-${API} aosp_atd revision $IMG"
+echo "Emulator version: $VER; system image android-${API} ${TAG} revision $IMG"

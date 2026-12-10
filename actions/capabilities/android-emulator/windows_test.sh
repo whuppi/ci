@@ -79,6 +79,12 @@ printf 'sdkmanager --licenses\nsdkmanager --install build-tools;36.0.0 platform-
 cmp -s "$dir/log" "$dir/want" || { cat "$dir/log" >&2; fail "install: the sdkmanager calls differ"; }
 ok "install: the licences, then the five packages, through the bin/ launcher"
 
+run 0 install INPUTS_API_LEVEL=24
+has "$dir/log" "sdkmanager --install build-tools;36.0.0 platform-tools platforms;android-24 emulator system-images;android-24;default;x86_64"
+run 1 install INPUTS_API_LEVEL=20
+has "$dir/out" "::error::no x86_64 system image for API level 20"
+ok "install: API 24 installs the default image; a level with no image is an error"
+
 rm "$dir/sdk/cmdline-tools/latest/bin/sdkmanager.bat"
 run 1 install
 has "$dir/out" "::error::sdkmanager.bat not found under $dir/sdk/cmdline-tools"
@@ -98,6 +104,10 @@ for s in window_animation_scale transition_animation_scale animator_duration_sca
   has "$dir/log" "adb -s emulator-5554 shell settings put global $s 0.0"
 done
 ok "run, a cache miss: the AVD is created, the emulator saves a snapshot on kill, the services are waited for, animations go off, the command runs"
+
+run 0 run INPUTS_API_LEVEL=24
+has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-24;default;x86_64"
+ok "run, API 24: the AVD is made from the default image"
 
 avd_present=1
 run 0 run AVD_RESTORED=true

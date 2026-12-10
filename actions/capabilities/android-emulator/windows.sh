@@ -28,6 +28,7 @@
 #   EMULATOR_SERVICE_TRIES   seconds to wait for a system service (default 60)
 set -eo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 boot_seconds="${EMULATOR_BOOT_SECONDS:-600}"
 retry_pause="${EMULATOR_RETRY_PAUSE:-5}"
 service_tries="${EMULATOR_SERVICE_TRIES:-60}"
@@ -39,13 +40,14 @@ install() {
   # path (a name glob also matches lib/sdkmanager-classpath.jar).
   SDKMGR="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager.bat' -type f | sed -n 1p)"
   [ -n "$SDKMGR" ] || { echo "::error::sdkmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+  TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
   yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
   "$SDKMGR" --install \
     "build-tools;36.0.0" \
     "platform-tools" \
     "platforms;android-${INPUTS_API_LEVEL}" \
     "emulator" \
-    "system-images;android-${INPUTS_API_LEVEL};aosp_atd;x86_64" > /dev/null
+    "system-images;android-${INPUTS_API_LEVEL};${TAG};x86_64" > /dev/null
 }
 
 # Step 2: Create AVD + boot + disable animations + run + kill
@@ -58,8 +60,9 @@ run() {
   if [ ! -d "$AVD_DIR" ]; then
     AVDMGR="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager.bat' -type f | sed -n 1p)"
     [ -n "$AVDMGR" ] || { echo "::error::avdmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+    TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
     echo no | "$AVDMGR" create avd --force -n test \
-      --package "system-images;android-${INPUTS_API_LEVEL};aosp_atd;x86_64"
+      --package "system-images;android-${INPUTS_API_LEVEL};${TAG};x86_64"
   fi
 
   ADB="$SDK/platform-tools/adb -s emulator-5554"

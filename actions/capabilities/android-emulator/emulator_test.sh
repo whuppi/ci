@@ -149,6 +149,16 @@ hasnt "$dir/log" "avdmanager"
 has "$dir/log" "emulator -port 5554 -avd test -gpu swiftshader_indirect -no-window -noaudio -no-boot-anim"
 ok "run: an AVD that exists is not created again, and an empty SNAP_FLAG adds no flag"
 
+# API 24 has no ATD image: the AVD is made from the default image. API 20 has none at all.
+fresh
+run 0 run 'true' -- API=24
+has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-24;default;x86_64"
+fresh
+run 1 run 'true' -- API=20
+has "$dir/out" "::error::no x86_64 system image for API level 20"
+hasnt "$dir/log" "emulator -port"
+ok "run: the AVD of API 24 comes from the default image; a level with no image fails before any launch"
+
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh
 run 0 run 'true' -- SNAP_FLAG=-no-snapshot-save BOOT_MODE=cold-only

@@ -3,7 +3,9 @@ description: >
   Boot Android emulator and run a script inside it.
 
   aosp_atd (Automated Test Device) — stripped-down CI image, no
-  Google Play, minimal UI, fast boot. x86_64 on all runners.
+  Google Play, minimal UI, fast boot. x86_64 on all runners. Google
+  publishes it from API 30; below that the default AOSP image is used
+  (image_tag.sh holds the table, with the address each line was read from).
   Linux: KVM. macOS Intel: HAXM/HVF. Windows: WHPX.
   macOS ARM (M1): cannot run emulators (no nested virtualization).
 
@@ -30,7 +32,7 @@ inputs:
       watchdog (teardown_watchdog.sh).
     required: true
   api-level:
-    description: "Android API level (30 is lightest ATD available)"
+    description: "Android API level, written as the system image's package path writes it (30, 37.0); 30 is the lowest ATD level, 21 the lowest of any image"
     required: false
     default: '30'
   avd-cache:
@@ -74,6 +76,16 @@ inputs:
 runs:
   using: composite
   steps:
+    # ── System image tag ──
+    # aosp_atd wherever Google publishes it (API 30 and up), the default image
+    # below that; image_tag.sh holds the table and fails a level with no image.
+    - name: System image tag
+      id: tag
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/image_tag.sh" "$INPUTS_API_LEVEL" | sed 's/^/tag=/' >> "$GITHUB_OUTPUT"
+      env:
+        INPUTS_API_LEVEL: ${{ inputs.api-level }}
+
     # ── SDK components (ghcr) ──
     # Before anything touches the SDK: adb (platform-tools), the emulator
     # and the system image all come out of this archive when it hits, and
@@ -101,7 +113,7 @@ runs:
       with:
         phase: restore
         name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-aosp_atd-x86_64-img${{ steps.img.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.version }}
         path: |
           ${{ steps.img.outputs.sdk }}/emulator
           ${{ steps.img.outputs.sdk }}/platform-tools
@@ -286,7 +298,7 @@ runs:
         phase: save
         save: ${{ inputs.avd-cache-save }}
         name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-aosp_atd-x86_64-img${{ steps.img.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.version }}
         path: |
           ${{ steps.img.outputs.sdk }}/emulator
           ${{ steps.img.outputs.sdk }}/platform-tools
