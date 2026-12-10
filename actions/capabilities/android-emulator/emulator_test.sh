@@ -34,6 +34,7 @@ echo "adb $*" >> "$LOG"
 case "$*" in
   *"emu kill"*) touch "$STATE/kill" ;;
   *"getprop sys.boot_completed"*)
+    [ -z "${ADB_HANGS:-}" ] || exec sleep 30
     case "${BOOT_MODE:-ok}" in
       ok) printf '1\r\n' ;;
       cold-only) if tail -n 1 "$STATE/flags" | grep -F -- ' -no-snapshot ' >/dev/null; then printf '1\r\n'; fi ;;
@@ -140,6 +141,14 @@ fresh
 run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1
 has "$dir/out" "emulator.sh: the package manager did not answer in 2s"
 ok "snapshot: a device with no boot animation service settles, and one whose animation still runs does not"
+
+# An adb call that never returns is ended, so the boot limit is still a limit.
+fresh
+start=$SECONDS
+run 1 snapshot -- ADB_HANGS=1 ANDROID_EMULATOR_ADB_SECONDS=1 EMU_PARTIAL=1
+[ $((SECONDS - start)) -lt 20 ] || fail "snapshot: a hanging adb held the script for $((SECONDS - start))s"
+has "$dir/out" "emulator.sh: no boot_completed in 2s"
+ok "snapshot: an adb call that hangs is ended after its seconds, and the wait for the boot ends at its limit"
 
 # --- run -----------------------------------------------------------------
 

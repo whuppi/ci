@@ -18,6 +18,7 @@
 #                             (default /tmp)
 #   ANDROID_EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
 #   ANDROID_EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
+#   ANDROID_EMULATOR_ADB_SECONDS      the longest one adb call may take (default 20)
 #   ANDROID_EMULATOR_WATCHDOG         the script that runs the command (default
 #                             teardown_watchdog.sh beside this file)
 #
@@ -43,11 +44,36 @@ SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
 # The phone's memory. It is part of the AVD cache keys in action.yml (ram4096):
 # change both together, or a cached snapshot of the old phone is resumed.
 RAM=4096M
+ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 
-adb_() { "$ADB" -s "$SERIAL" "$@"; }
+# Runs a command and ends it after <seconds>, returning 124 then. An adb
+# command sent to a device that is neither up nor gone can wait without end
+# (seen on a hosted runner at API 24 and 25: the wait for boot_completed sat
+# in one adb call for eleven minutes, past its own limit), so no adb call of
+# this script is made without it.
+bounded() {
+  local secs="$1" pid end
+  shift
+  "$@" &
+  pid=$!
+  end=$((SECONDS + secs))
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$end" ]; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 0.1
+  done
+  wait "$pid"
+}
+
+# Every adb call of this script, ended after ADB_SECONDS when the device does
+# not answer.
+adb_() { bounded "$ADB_SECONDS" "$ADB" -s "$SERIAL" "$@"; }
 
 log() { echo "emulator.sh: $*"; }
 
@@ -114,31 +140,15 @@ settings_answer() {
 # What the device says about itself when it did not settle: the last word of
 # the reason is never enough to tell a slow boot from a service that this
 # API level does not have.
-# Runs a command and ends it after <seconds>: a device that is offline makes
-# some adb commands wait for it without end, and a diagnostic must never be
-# what a job waits on.
-bounded() {
-  local secs="$1" pid killer rc
-  shift
-  "$@" &
-  pid=$!
-  ( sleep "$secs"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 &
-  killer=$!
-  rc=0
-  wait "$pid" 2>/dev/null || rc=$?
-  kill "$killer" 2>/dev/null || true
-  wait "$killer" 2>/dev/null || true
-  return "$rc"
-}
 
 why_not_settled() {
   echo "::group::the device, when it did not settle"
   grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$ANDROID_AVD_HOME/test.avd/config.ini" 2>/dev/null || true
-  bounded 10 adb_ devices -l 2>&1 || true
-  if [ "$(bounded 10 adb_ get-state 2>/dev/null | tr -d '\r')" = device ]; then
-    bounded 10 adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
-    bounded 10 adb_ shell service list 2>/dev/null | sed -n 1,200p || true
-    bounded 10 adb_ logcat -d -t 80 2>/dev/null || true
+  adb_ devices -l 2>&1 || true
+  if [ "$(adb_ get-state 2>/dev/null | tr -d '\r')" = device ]; then
+    adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
+    adb_ shell service list 2>/dev/null | sed -n 1,200p || true
+    adb_ logcat -d -t 80 2>/dev/null || true
   else
     echo "the device does not answer adb, so it is not asked anything more"
   fi
