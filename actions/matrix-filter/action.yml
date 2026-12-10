@@ -68,19 +68,19 @@ runs:
         EVENT: ${{ github.event_name }}
         BASE_REF: ${{ github.base_ref }}
         LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        PROD_BRANCH: ${{ inputs.prod-branch }}
-        REQUESTED: ${{ inputs.classes }}
+        INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
+        INPUTS_CLASSES: ${{ inputs.classes }}
       run: |
         out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
         echo "classes=$out" >> "$GITHUB_OUTPUT"
     - id: decide
       shell: bash
       env:
-        ROW: ${{ inputs.row }}
-        NAME: ${{ inputs.name }}
-        FILTER: ${{ inputs.filter }}
-        PORTABILITY: ${{ inputs.portability }}
-        ROW_PORTABILITY: ${{ inputs.row-portability }}
-        ROW_CLASS: ${{ inputs.class }}
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_NAME: ${{ inputs.name }}
+        INPUTS_FILTER: ${{ inputs.filter }}
+        INPUTS_PORTABILITY: ${{ inputs.portability }}
+        INPUTS_ROW_PORTABILITY: ${{ inputs.row-portability }}
+        INPUTS_CLASS: ${{ inputs.class }}
         CLASSES: ${{ steps.classes.outputs.classes }}
-      run: bash "$GITHUB_ACTION_PATH/decide.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/decide.sh"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves hold.sh offline: it ends when the stop file appears, ends when the
+# Proves hold_runner.sh offline: it ends when the stop file appears, ends when the
 # minutes are up (a stub of date moves the clock), and prints the connect line
 # first. Run by `make test-tools`.
 set -euo pipefail
@@ -15,8 +15,8 @@ ok() { echo "ok: $1"; }
 hold() { # hold <minutes> [VAR=value...]: output in $dir/out
   local minutes="$1"
   shift
-  env HOLD="$minutes" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 DEBUG_SSH_STOP_FILE="$dir/stop" \
-    DEBUG_SSH_HOLD_POLL=1 "$@" bash "$here/hold.sh" > "$dir/out" 2>&1
+  env INPUTS_HOLD_MINUTES="$minutes" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 DEBUG_SSH_STOP_FILE="$dir/stop" \
+    DEBUG_SSH_HOLD_POLL=1 "$@" bash "$here/hold_runner.sh" > "$dir/out" 2>&1
 }
 
 # The stop file ends the hold at once, however many minutes are left.

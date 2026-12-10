@@ -6,7 +6,7 @@
 # never drift: doctor always runs against the fully set-up environment
 # (a live emulator on Android, the host elsewhere) on the line right before make.
 #
-# The words for make are read by the written script from the file make_args.sh
+# The words for make are read by the written script from the file check_make_args.sh
 # made, one word per line, and handed to make separately. That file's path is
 # written into the script text ($RUNNER_TEMP is the runner's, never the caller's),
 # so the emulator's fresh shell needs no environment for it.

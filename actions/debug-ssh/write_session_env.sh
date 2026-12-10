@@ -10,7 +10,7 @@
 # DEVELOPER_DIR, FLUTTER_*).
 # Prints one line: how many lines the file has and where it is.
 #
-# The offline test is session_env_test.sh; HOME is its only override.
+# The offline test is write_session_env_test.sh; HOME is its only override.
 set -euo pipefail
 
 f="$HOME/.debug-ssh-env"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves session_env.sh offline, in a temporary home: the file holds PATH, the
+# Proves write_session_env.sh offline, in a temporary home: the file holds PATH, the
 # named toolchain variables and the cd line, each quoted so that a source
 # restores the exact value; a secret and an unrelated variable are left out;
 # every shell's rc file sources the file once, however often the script runs.
@@ -18,7 +18,7 @@ env -i HOME="$dir/home" PATH="/usr/bin:/bin:/odd dir/bin" GITHUB_WORKSPACE="$dir
   FVM_CACHE_PATH="/cache/with space" PUB_CACHE=/pub JAVA_HOME=/jdk ANDROID_HOME=/sdk FLUTTER_ROOT=/flutter \
   DEVELOPER_DIR=/xcode CARGO_HOME=/cargo RUSTUP_HOME=/rustup \
   GITHUB_TOKEN=tok-secret ACTIONS_RUNTIME_TOKEN=tok-runtime MY_SECRET=hunter2 PUB_CACHE_EXTRA=no JAVA_HOME_X64=no \
-  bash "$here/session_env.sh" > "$dir/out"
+  bash "$here/write_session_env.sh" > "$dir/out"
 
 f="$dir/home/.debug-ssh-env"
 grep -F 'tok-' "$f" >/dev/null && fail "a token is in the session file"
@@ -37,7 +37,7 @@ ok "sourcing the file restores PATH and the toolchain variables and starts in th
 for rc in .bashrc .bash_profile .zshenv .profile; do
   [ "$(grep -c debug-ssh-env "$dir/home/$rc")" = 1 ] || fail "$rc does not source the file exactly once"
 done
-env -i HOME="$dir/home" PATH="$PATH" GITHUB_WORKSPACE="$dir/work space" bash "$here/session_env.sh" > "$dir/out2"
+env -i HOME="$dir/home" PATH="$PATH" GITHUB_WORKSPACE="$dir/work space" bash "$here/write_session_env.sh" > "$dir/out2"
 for rc in .bashrc .bash_profile .zshenv .profile; do
   [ "$(grep -c debug-ssh-env "$dir/home/$rc")" = 1 ] || fail "$rc sources the file twice after a second run"
 done

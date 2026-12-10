@@ -78,10 +78,7 @@ runs:
         INPUTS_KEY_PATHS: ${{ inputs.key-paths }}
         INPUTS_MAKE: ${{ inputs.make }}
         FILES_HASH: ${{ inputs.key-files != '' && hashFiles(inputs.key-files) || '' }}
-      run: |
-        export PREBUILT_RESULT="$RUNNER_TEMP/prebuilt-key.out"
-        bash "$GITHUB_ACTION_PATH/prebuilt.sh" key
-        cat "$PREBUILT_RESULT" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/prebuilt.sh" key
 
     # Two steps, one runs: `actions/cache` saves from its own post step
     # (after the build, on a primary-key miss); a run that must not write

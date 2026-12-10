@@ -6,11 +6,11 @@
 #   BASE_REF     a pull request's target branch
 #   LABELS       the pull request's label names as a JSON array of text, or
 #                empty or the JSON null (both mean no labels)
-#   PROD_BRANCH  the production branch (default prod)
-#   REQUESTED    classes the caller asked for, separated by spaces, or empty
+#   INPUTS_PROD_BRANCH  the production branch (default prod)
+#   INPUTS_CLASSES    classes the caller asked for, separated by spaces, or empty
 # The rule, in this order:
-#   REQUESTED not empty: exactly those, labels are not added.
-#   schedule, or a pull_request whose BASE_REF is PROD_BRANCH:
+#   INPUTS_CLASSES not empty: exactly those, labels are not added.
+#   schedule, or a pull_request whose BASE_REF is INPUTS_PROD_BRANCH:
 #     base portability pair-wise ahead
 #   any other event: base portability
 #   then, on a pull_request, each label adds its class: rows-pair-wise adds
@@ -21,14 +21,14 @@ set -euo pipefail
 
 known="base portability pair-wise ahead"
 event="${EVENT:-}"
-prod="${PROD_BRANCH:-prod}"
-requested="${REQUESTED:-}"
+prod="${INPUTS_PROD_BRANCH:-prod}"
+requested="${INPUTS_CLASSES:-}"
 labels="${LABELS:-}"
 
 if [ "$labels" = null ]; then labels=""; fi
 if [ -n "$labels" ]; then
   if ! jq -e 'type == "array" and all(.[]; type == "string")' <<< "$labels" > /dev/null 2>&1; then
-    echo "::error::labels are not a JSON array of text: $labels"
+    echo "::error::matrix-filter: labels are not a JSON array of text: $labels" >&2
     exit 1
   fi
 fi
@@ -55,7 +55,7 @@ if [ -n "${requested// /}" ]; then
       [ "$k" = "$c" ] && ok=true
     done
     if [ "$ok" != true ]; then
-      echo "::error::unknown class \"$c\": the classes are base, portability, pair-wise and ahead"
+      echo "::error::matrix-filter: unknown class \"$c\": the classes are base, portability, pair-wise and ahead" >&2
       exit 1
     fi
     add "$c"

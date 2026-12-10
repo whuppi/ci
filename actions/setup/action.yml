@@ -54,8 +54,8 @@ runs:
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../tool/ci/resolve_row.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
       env:
-        ROW: ${{ inputs.row }}
-        EXTRA: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
 
     # A row that asks for the machine is checked before any capability runs:
     # a key that cannot work inside it fails here, not after the downloads.
@@ -116,7 +116,7 @@ runs:
         cache-key: ${{ steps.row.outputs.rust-cache-key != '' && steps.row.outputs.rust-cache-key || steps.row.outputs.make }}
         engine-key: ${{ steps.row.outputs.rust-engine-key }}
         ghcr-target: ${{ steps.row.outputs.rust-ghcr-target }}
-        save-if: ${{ steps.row.outputs.rust-cache-save }}
+        save: ${{ steps.row.outputs.rust-cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/java@main
       if: steps.row.outputs.java == 'true'
@@ -193,7 +193,7 @@ runs:
     # the make target must see goes here and actions/run sources it.
     - id: env-file
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/env_file.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/write_env_file.sh"
       env:
         RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
         FAT_VOLUME: ${{ steps.fat-volume.outputs.path }}

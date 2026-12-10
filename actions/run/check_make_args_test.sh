@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of make_args.sh: accepted words, refused words, and the read loop the
+# Tests of check_make_args.sh: accepted words, refused words, and the read loop the
 # composed run script uses to hand the words to make one by one.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +12,7 @@ bad() { echo "FAIL $1"; shift; for l in "$@"; do echo "  $l"; done; fail=1; }
 accept() { # name, text, expected file content (printf %b form)
   local out="$work/out.txt" want got
   rm -f "$out"
-  if ! bash "$here/make_args.sh" "$2" "$out" 2>"$work/err.txt"; then
+  if ! bash "$here/check_make_args.sh" "$2" "$out" 2>"$work/err.txt"; then
     bad "$1" "refused: $(cat "$work/err.txt")"; return
   fi
   want="$(printf '%b' "$3")"
@@ -22,7 +22,7 @@ accept() { # name, text, expected file content (printf %b form)
 refuse() { # name, text
   local out="$work/out.txt" code=0 err
   rm -f "$out"
-  bash "$here/make_args.sh" "$2" "$out" 2>"$work/err.txt" || code=$?
+  bash "$here/check_make_args.sh" "$2" "$out" 2>"$work/err.txt" || code=$?
   err="$(cat "$work/err.txt")"
   if [ "$code" != 2 ]; then bad "$1" "exit $code, expected 2"
   elif [ -e "$out" ]; then bad "$1" "an output file was left"
@@ -58,7 +58,7 @@ refuse "a glob character" 'A=*'
 
 out="$work/out.txt"
 rm -f "$out"
-bash "$here/make_args.sh" 'A=1 B=;x' "$out" 2>/dev/null || true
+bash "$here/check_make_args.sh" 'A=1 B=;x' "$out" 2>/dev/null || true
 if [ -e "$out" ]; then bad "no file after a refusal, even after good words"; else ok "no file after a refusal, even after good words"; fi
 
 # The composed run script reads the file with this loop; the line must be the
@@ -87,7 +87,7 @@ $call
 RUN
 runner() { # name, text, expected stub output (printf %b form)
   local got want
-  bash "$here/make_args.sh" "$2" "$work/args.txt"
+  bash "$here/check_make_args.sh" "$2" "$work/args.txt"
   got="$(PATH="$work/bin:$PATH" bash "$work/run.sh" test-web)"
   want="$(printf '%b' "$3")"
   if [ "$got" = "$want" ]; then ok "$1"; else bad "$1" "expected: $want" "got: $got"; fi

@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
-# to GITHUB_OUTPUT. Inputs come by environment: VARIABLES (JSON object),
-# LABELS (space-separated hosted labels), MAX_AGE (seconds), OWN (true, false
-# or empty), EVENT, PR_LABELS, HOSTED_LABEL, REPO (the repository the workflow
+# to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
+# INPUTS_LABELS (space-separated hosted labels), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
+# or empty), EVENT, PR_LABELS, INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
-# in), all used when OWN is empty, and NOW for tests.
+# in), all used when INPUTS_OWN is empty, and NOW for tests.
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../tool/ci/capability_lib.sh"
+
 now="${NOW:-$(date +%s)}"
-variables="${VARIABLES:-}"
+variables="${INPUTS_VARIABLES:-}"
 [ -n "$variables" ] || variables='{}'
 jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "resolve-runners: variables is not a JSON object" >&2; exit 1; }
 
 # Every machine's heartbeat, as text someone else wrote: anything that is not
 # the expected shape, or is old, or is in the future, is dropped. The newest
 # heartbeat first, so two machines that stand in for one label never mix.
-beats=$(jq -c --argjson now "$now" --argjson max "$MAX_AGE" '
+beats=$(jq -c --argjson now "$now" --argjson max "$INPUTS_MAX_AGE" '
   [ to_entries[]
     | select(.key | startswith("OWN_RUNNER_"))
     | (.value | if type == "string" then (try fromjson catch null) else . end)
@@ -26,14 +29,14 @@ beats=$(jq -c --argjson now "$now" --argjson max "$MAX_AGE" '
     | select(all(.for[]; type == "string"))
   ] | sort_by(-.seen)' <<<"$variables")
 
-# Whether an own machine may be used: OWN says so, or, when it is empty, the
-# run does: a pull request without the HOSTED_LABEL. PR_LABELS is the JSON
+# Whether an own machine may be used: INPUTS_OWN says so, or, when it is empty, the
+# run does: a pull request without the INPUTS_HOSTED_LABEL. PR_LABELS is the JSON
 # list of the pull request's label names (null outside a pull request).
-own_allowed="${OWN:-}"
+own_allowed="${INPUTS_OWN:-}"
 if [ -z "$own_allowed" ]; then
   own_allowed=false
   if [ "${EVENT:-}" = pull_request ] \
-     && ! jq -e --arg l "${HOSTED_LABEL:-hosted-runners}" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
+     && ! jq -e --arg l "${INPUTS_HOSTED_LABEL:-hosted-runners}" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
     # A pull request from another repository runs that repository's code, so
     # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is
     # another repository too.
@@ -48,7 +51,7 @@ if [ "$own_allowed" != true ]; then beats='[]'; fi
 
 runners='{}'
 own=""
-for label in ${LABELS:-}; do
+for label in ${INPUTS_LABELS:-}; do
   # A machine stands in for exactly the hosted labels it names: nothing is
   # inferred from a label's text, so an arm64 machine never takes an Intel row.
   value=$(jq -c --arg l "$label" '(map(select(.for | index($l))) | .[0].labels) // $l' <<<"$beats")
@@ -56,8 +59,6 @@ for label in ${LABELS:-}; do
   runners=$(jq -c --arg l "$label" --argjson v "$value" '. + {($l): $v}' <<<"$runners")
 done
 
-{
-  echo "runners=$runners"
-  echo "own=$own"
-} >> "${GITHUB_OUTPUT:-/dev/stdout}"
+write_result runners "$runners"
+write_result own "$own"
 echo "resolve-runners: $runners" >&2

@@ -27,15 +27,15 @@ said() {
 all="base portability pair-wise ahead"
 
 # One case per line of the rule.
-check "requested: exactly those" "base ahead" EVENT=schedule REQUESTED="base ahead"
-check "requested: one class" "pair-wise" EVENT=push REQUESTED=pair-wise
-check "requested: order and repeats are normalised" "base portability" EVENT=push REQUESTED="portability base portability"
-check "requested: wide spacing" "base ahead" EVENT=push REQUESTED="  base   ahead "
-check "requested: labels do not add" "base" EVENT=pull_request BASE_REF=dev LABELS='["rows-all"]' REQUESTED=base
+check "requested: exactly those" "base ahead" EVENT=schedule INPUTS_CLASSES="base ahead"
+check "requested: one class" "pair-wise" EVENT=push INPUTS_CLASSES=pair-wise
+check "requested: order and repeats are normalised" "base portability" EVENT=push INPUTS_CLASSES="portability base portability"
+check "requested: wide spacing" "base ahead" EVENT=push INPUTS_CLASSES="  base   ahead "
+check "requested: labels do not add" "base" EVENT=pull_request BASE_REF=dev LABELS='["rows-all"]' INPUTS_CLASSES=base
 check "schedule: all four" "$all" EVENT=schedule
 check "pull request to prod: all four" "$all" EVENT=pull_request BASE_REF=prod
-check "pull request to the named prod branch" "$all" EVENT=pull_request BASE_REF=release PROD_BRANCH=release
-check "pull request to prod when prod is renamed" "base portability" EVENT=pull_request BASE_REF=prod PROD_BRANCH=release
+check "pull request to the named prod branch" "$all" EVENT=pull_request BASE_REF=release INPUTS_PROD_BRANCH=release
+check "pull request to prod when prod is renamed" "base portability" EVENT=pull_request BASE_REF=prod INPUTS_PROD_BRANCH=release
 check "pull request to another branch" "base portability" EVENT=pull_request BASE_REF=dev
 check "push" "base portability" EVENT=push BASE_REF=prod
 check "workflow_dispatch" "base portability" EVENT=workflow_dispatch
@@ -57,9 +57,9 @@ check "a label on a schedule changes nothing" "$all" EVENT=schedule LABELS='["ro
 check "a label on workflow_dispatch is ignored" "base portability" EVENT=workflow_dispatch LABELS='["rows-ahead"]'
 
 # Errors.
-check "an unknown requested class" error EVENT=push REQUESTED="base nightly"
-check "a requested class in another case" error EVENT=push REQUESTED=Base
-said "the error names the four classes" "base, portability, pair-wise and ahead" EVENT=push REQUESTED=nightly
+check "an unknown requested class" error EVENT=push INPUTS_CLASSES="base nightly"
+check "a requested class in another case" error EVENT=push INPUTS_CLASSES=Base
+said "the error names the four classes" "base, portability, pair-wise and ahead" EVENT=push INPUTS_CLASSES=nightly
 check "labels that are not JSON" error EVENT=pull_request LABELS='not json'
 check "labels that are an object" error EVENT=pull_request LABELS='{"a":"b"}'
 check "labels that are a text" error EVENT=pull_request LABELS='"rows-all"'

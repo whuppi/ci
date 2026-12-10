@@ -19,7 +19,7 @@ run() {
   shift 2
   : > "$work/out"
   code=0
-  env -i PATH="$PATH" ROW="$row" EXTRA="$extra" GITHUB_OUTPUT="$work/out" "$@" \
+  env -i PATH="$PATH" INPUTS_ROW="$row" INPUTS_ROW_EXTRA_KEYS="$extra" GITHUB_OUTPUT="$work/out" "$@" \
     bash "$here/resolve_row.sh" "$keys" > /dev/null 2> "$work/err" || code=$?
 }
 
@@ -127,10 +127,10 @@ if [ "$code" = 1 ] && grep -qF 'row: "chrom" is not a known key' "$work/err" && 
 else bad "an unknown key is refused" "exit $code: $(cat "$work/err")"; fi
 if [ ! -s "$work/out" ]; then ok "an unknown key writes nothing"; else bad "an unknown key writes nothing"; fi
 run '{"make":"t","mine":"x"}' 'mine other'
-if [ "$code" = 0 ] && ! value mine > /dev/null; then ok "a key in EXTRA is accepted and not written"
-else bad "a key in EXTRA is accepted and not written" "exit $code"; fi
+if [ "$code" = 0 ] && ! value mine > /dev/null; then ok "a key in INPUTS_ROW_EXTRA_KEYS is accepted and not written"
+else bad "a key in INPUTS_ROW_EXTRA_KEYS is accepted and not written" "exit $code"; fi
 run '{"make":"t","mine":"x"}' 'other'
-[ "$code" = 1 ] && ok "a key outside EXTRA is refused" || bad "a key outside EXTRA is refused" "exit $code"
+[ "$code" = 1 ] && ok "a key outside INPUTS_ROW_EXTRA_KEYS is refused" || bad "a key outside INPUTS_ROW_EXTRA_KEYS is refused" "exit $code"
 run '{"make":"t","name":"Android","runner":"ubuntu-24.04","timeout":30,"class":"base","portability":false}' ''
 if [ "$code" = 0 ] && ! value name > /dev/null; then ok "row fields are accepted and not written"
 else bad "row fields are accepted and not written" "exit $code: $(cat "$work/err")"; fi

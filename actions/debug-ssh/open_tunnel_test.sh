@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Proves tunnel.sh offline, for each system. Nothing is downloaded, installed or
+# Proves open_tunnel.sh offline, for each system. Nothing is downloaded, installed or
 # opened: stubs stand in for curl, sudo, powershell, the download script, the
-# apt and unzip scripts and bore itself, and tunnel.sh's folders point inside a
+# apt and unzip scripts and bore itself, and open_tunnel.sh's folders point inside a
 # temporary folder through its own overrides. Covers:
 #   Linux    apt, the keys, the sshd settings and sshd through sudo, the pinned
 #            bore, the printed command and the ssh-info files
 #   macOS    remote login and sshd through sudo, the macOS bore
 #   Windows  both key files, the PowerShell call, the zip unpacked, port 22
 #   all      the key and the token never reach the output; a tunnel that does not
-#            open fails, or only warns with OPTIONAL=true; an unknown system fails
+#            open fails, or only warns with INPUTS_OPTIONAL=true; an unknown system fails
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -74,10 +74,10 @@ run() {
   rm -rf "${dir:?}/home" "${dir:?}/tmp"; mkdir -p "$dir/home" "$dir/tmp"
   : > "$dir/log"; : > "$dir/summary"
   env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" BORE_ARGS="$dir/bore-args" \
-    GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUT_USER= OPTIONAL=false \
+    GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
     DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
     DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" DEBUG_SSH_WAIT_TRIES=5 PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
+    bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
@@ -113,7 +113,7 @@ summary_ok Linux runner
 nothing_leaks
 ok "Linux: apt, keys, sshd through sudo without the token, the pinned bore, the printed command; nothing secret is printed"
 
-run 0 Linux INPUT_USER=other-user
+run 0 Linux INPUTS_GITHUB_USER=other-user
 has "$dir/log" "curl -sS https://github.com/other-user.keys"
 ok "Linux: the input user's keys are used in place of the actor's"
 
@@ -155,16 +155,16 @@ ok "Windows: the service is added when starting it fails"
 
 for os in Linux macOS Windows; do
   run 1 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=1
-  has "$dir/out" "::error::bore tunnel failed; set optional: true to continue without SSH"
+  has "$dir/out" "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
-  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=1 OPTIONAL=true
+  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=1 INPUTS_OPTIONAL=true
   has "$dir/out" "::warning::bore tunnel failed — continuing without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
 done
-ok "a tunnel that does not open fails, or only warns with OPTIONAL=true, on each system"
+ok "a tunnel that does not open fails, or only warns with INPUTS_OPTIONAL=true, on each system"
 
 run 1 Plan9
-has "$dir/out" "::error::Unsupported OS: Plan9"
+has "$dir/out" "::error::debug-ssh: Unsupported OS: Plan9"
 ok "an unsupported RUNNER_OS exits 1"
 
 echo "tunnel_test: all cases pass"

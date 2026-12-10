@@ -60,13 +60,13 @@ runs:
     - id: resolve
       shell: bash
       env:
-        VARIABLES: ${{ inputs.variables }}
-        LABELS: ${{ inputs.labels }}
-        MAX_AGE: ${{ inputs.max-age }}
-        OWN: ${{ inputs.own }}
-        HOSTED_LABEL: ${{ inputs.hosted-label }}
+        INPUTS_VARIABLES: ${{ inputs.variables }}
+        INPUTS_LABELS: ${{ inputs.labels }}
+        INPUTS_MAX_AGE: ${{ inputs.max-age }}
+        INPUTS_OWN: ${{ inputs.own }}
+        INPUTS_HOSTED_LABEL: ${{ inputs.hosted-label }}
         EVENT: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-      run: bash "$GITHUB_ACTION_PATH/resolve.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_runners.sh"

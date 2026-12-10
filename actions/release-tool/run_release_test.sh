@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of run.sh: a stub release.sh in a temporary root records its
+# Tests of run_release.sh: a stub release.sh in a temporary root records its
 # arguments, its working directory and what it was told to exit with. Offline.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,11 +19,11 @@ cat > "$work/root/tool/ci/release.sh" <<'EOF'
 exit "${STUB_EXIT:-0}"
 EOF
 
-# run <mode> <tag>: runs run.sh from the caller's folder.
+# run <mode> <tag>: runs run_release.sh from the caller's folder.
 run() {
   : > "$work/log"
-  (cd "$work/caller" && env -i PATH="$PATH" CI_ROOT="$work/root" STUB_LOG="$work/log" \
-    ${3:+STUB_EXIT="$3"} INPUTS_MODE="$1" INPUTS_TAG="$2" bash "$here/run.sh")
+  (cd "$work/caller" && env -i PATH="$PATH" RELEASE_TOOL_ROOT="$work/root" STUB_LOG="$work/log" \
+    ${3:+STUB_EXIT="$3"} INPUTS_MODE="$1" INPUTS_TAG="$2" bash "$here/run_release.sh")
 }
 
 run --gate ''
@@ -50,10 +50,11 @@ ok "release.sh's exit status is the script's"
 # With no override the root is two folders above the script: a copy of the action
 # in a temporary tree finds that tree's release.sh.
 mkdir -p "$work/tree/actions/release-tool" "$work/tree/tool/ci"
-cp "$here/run.sh" "$work/tree/actions/release-tool/run.sh"
+cp "$here/run_release.sh" "$work/tree/actions/release-tool/run_release.sh"
+cp "$here/../../tool/ci/capability_lib.sh" "$work/tree/tool/ci/capability_lib.sh"
 cp "$work/root/tool/ci/release.sh" "$work/tree/tool/ci/release.sh"
 : > "$work/log"
 (cd "$work/caller" && env -i PATH="$PATH" STUB_LOG="$work/log" INPUTS_MODE=--stamp-changelog INPUTS_TAG= \
-  bash "$work/tree/actions/release-tool/run.sh")
+  bash "$work/tree/actions/release-tool/run_release.sh")
 grep -qx 'arg=--stamp-changelog' "$work/log" || fail "the default root is two folders above the script" "$(cat "$work/log")"
 ok "the default root is two folders above the script"

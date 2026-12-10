@@ -58,7 +58,7 @@ runs:
     # set-up environment (live emulator on Android, host elsewhere)
     # on the line right before make.
     #
-    # The row's args are checked by make_args.sh into one word per line
+    # The row's args are checked by check_make_args.sh into one word per line
     # in $RUNNER_TEMP/make-args.txt. The composed script reads that file into
     # an array and hands the words to make separately. The path is written
     # into the script text here ($RUNNER_TEMP is the runner's, never the
@@ -70,15 +70,15 @@ runs:
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../../tool/ci/resolve_row.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
       env:
-        ROW: ${{ inputs.row }}
-        EXTRA: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
         REQUIRE_MAKE: 'true'
 
     - name: Check the make arguments
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
+      run: bash "$GITHUB_ACTION_PATH/check_make_args.sh" "$ROW_ARGS" "$RUNNER_TEMP/make-args.txt"
       env:
-        INPUTS_MAKE_ARGS: ${{ steps.row.outputs.args }}
+        ROW_ARGS: ${{ steps.row.outputs.args }}
 
     - name: Compose run script
       shell: bash
@@ -95,9 +95,9 @@ runs:
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/direct.sh"
       env:
-        INPUTS_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
-        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
-        IOS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        INPUTS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
 
     # Virtual machine path — the SAME script, run inside the machine setup
     # booted; row_run.sh copies the SDK and the folder in and test-results/ back.

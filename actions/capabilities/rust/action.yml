@@ -98,7 +98,7 @@ inputs:
       runs from actions/run, which takes the ghcr-target-* outputs.
     required: false
     default: 'false'
-  save-if:
+  save:
     description: >
       Whether this run may WRITE the cache. GitHub scopes caches to the branch
       that wrote them and lets a PR read only its base and the default branch,
@@ -138,10 +138,7 @@ runs:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
         INPUTS_CACHE: ${{ inputs.cache }}
         FAMILY: ${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}
-      run: |
-        export RUST_RESULT="$RUNNER_TEMP/rust-revisions.out"
-        bash "$GITHUB_ACTION_PATH/rust.sh" revisions
-        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" revisions
 
     # The toolchain is the runner's pre-installed rustup, driven directly
     # (rust.sh says why).
@@ -203,13 +200,13 @@ runs:
     # rust-cache's post step would read `inputs.save-if` from the caller,
     # which has no such input, get an empty string, and rust-cache saves on
     # empty. A literal in `with:` is not re-evaluated. Never merge these
-    # two steps into one with `save-if: ${{ inputs.save-if }}`, and keep
+    # two steps into one with `save-if: ${{ inputs.save }}`, and keep
     # their `with:` blocks identical except `save-if`.
     # add-job-id-key is off so every job of one family (cache-key) shares
     # ONE archive: with it on rust-cache appends the job id to the key and
     # each job of a family stores its own copy of the same tree.
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if == 'true'
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true'
       with:
         prefix-key: v1-rust
         workspaces: ${{ steps.sub.outputs.workspaces }}
@@ -219,7 +216,7 @@ runs:
         cache-on-failure: true
         save-if: true
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if != 'true'
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true'
       with:
         prefix-key: v1-rust
         workspaces: ${{ steps.sub.outputs.workspaces }}
@@ -261,7 +258,7 @@ runs:
     # would run before the build and save nothing under a key that then
     # blocks the real save forever.
     - name: Restore + save unhashed engine artifacts
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if == 'true' && inputs.engine-glob != ''
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true' && inputs.engine-glob != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -282,7 +279,7 @@ runs:
           ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
         key: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
     - name: Restore unhashed engine artifacts (read-only)
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save-if != 'true' && inputs.engine-glob != ''
+      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true' && inputs.engine-glob != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -315,10 +312,7 @@ runs:
         REVS: ${{ steps.sub.outputs.revs }}
         PATHS: ${{ steps.sub.outputs.paths }}
         HASHES: ${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
-      run: |
-        export RUST_RESULT="$RUNNER_TEMP/rust-target-key.out"
-        bash "$GITHUB_ACTION_PATH/rust.sh" target-key
-        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" target-key
     - name: Restore Rust target (ghcr)
       id: ghcr
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
@@ -381,7 +375,4 @@ runs:
     - name: Cargo settings for the run
       id: env
       shell: bash
-      run: |
-        export RUST_RESULT="$RUNNER_TEMP/rust-cargo-env.out"
-        bash "$GITHUB_ACTION_PATH/rust.sh" cargo-env
-        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" cargo-env

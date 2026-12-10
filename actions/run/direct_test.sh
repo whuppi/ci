@@ -22,8 +22,8 @@ chmod +x "$dir/bin/xvfb-run" "$dir/watchdog.sh" "$dir/make-run.sh"
 direct() { # direct <headless> <watchdog> [VAR=value...]: output in $dir/out
   local headless="$1" watchdog="$2" got=0
   shift 2
-  env PATH="$dir/bin:$PATH" RUN_SCRIPT="$dir/make-run.sh" INPUTS_HEADLESS_DISPLAY="$headless" \
-    IOS_LAUNCH_WATCHDOG="$watchdog" INPUTS_MAKE_TARGET=test-x "$@" bash "$here/direct.sh" > "$dir/out" 2>&1 || got=$?
+  env PATH="$dir/bin:$PATH" RUN_SCRIPT="$dir/make-run.sh" ROW_HEADLESS_DISPLAY="$headless" \
+    INPUTS_LAUNCH_WATCHDOG="$watchdog" ROW_MAKE=test-x "$@" bash "$here/direct.sh" > "$dir/out" 2>&1 || got=$?
   echo "$got" > "$dir/code"
 }
 expect() { # expect <name> <expected output>

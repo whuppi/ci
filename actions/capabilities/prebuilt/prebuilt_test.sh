@@ -60,7 +60,7 @@ run() {
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
   (
     cd "$dir/pkg"
-    env ORDER_LOG="$dir/order" PREBUILT_RESULT="$dir/result" RUNNER_OS=Linux RUNNER_ARCH=X64 \
+    env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" RUNNER_OS=Linux RUNNER_ARCH=X64 \
       PATH="$dir/bin:$PATH" "$@" \
       "$bash_bin" "$here/prebuilt.sh" "$phase"
   ) > "$dir/out" 2>&1 || got=$?

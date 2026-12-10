@@ -47,4 +47,4 @@ runs:
       env:
         INPUTS_MODE: ${{ inputs.mode }}
         INPUTS_TAG: ${{ inputs.tag }}
-      run: bash "$GITHUB_ACTION_PATH/run.sh"
+      run: bash "$GITHUB_ACTION_PATH/run_release.sh"

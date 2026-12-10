@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # resolve_row.sh <keys file>: turn a row into the inputs of a run. In the
 # environment:
-#   ROW    the row, a JSON object as text, or empty
-#   EXTRA  keys the caller declares its own, separated by spaces
+#   INPUTS_ROW    the row, a JSON object as text, or empty
+#   INPUTS_ROW_EXTRA_KEYS  keys the caller declares its own, separated by spaces
 #   REQUIRE_MAKE  "true" when the caller needs a make target
 # The keys file is tool/row_keys.txt: row fields first, then, after the line
 # that starts "# Read keys", the keys that are read, each with an optional
 # default after a tab (its header says the format). For each read key one
 # output goes to $GITHUB_OUTPUT: the row's value when the row has the key,
 # else the key's default, else empty. A key of the row that is in neither part
-# of the file nor in EXTRA exits 1, and so does a missing make target when
+# of the file nor in INPUTS_ROW_EXTRA_KEYS exits 1, and so does a missing make target when
 # REQUIRE_MAKE is true. Nothing is written when the exit is not 0.
 set -euo pipefail
 
@@ -40,14 +40,14 @@ if [ "$seen_reads" != true ]; then
   exit 1
 fi
 
-row="${ROW:-}"
+row="${INPUTS_ROW:-}"
 if [ -z "$row" ]; then row='{}'; fi
 if [ "$(jq -r 'type' <<< "$row" 2>/dev/null || true)" != object ]; then
   echo "::error::row: the row is not a JSON object" >&2
   exit 1
 fi
 
-known="$fields $reads ${EXTRA:-}"
+known="$fields $reads ${INPUTS_ROW_EXTRA_KEYS:-}"
 known_json="$(printf '%s\n' $known | jq -R -s 'split("\n") | map(select(. != ""))')"
 unknown="$(jq -r --argjson known "$known_json" '[keys_unsorted[] | select(. as $k | $known | index($k) | not)] | .[0] // empty' <<< "$row")"
 if [ -n "$unknown" ]; then

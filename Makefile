@@ -21,14 +21,14 @@ test-tools:
 	bash tool/ci/upgrade_availability_test.sh
 	bash tool/ci/release_gate_test.sh
 	bash actions/make-target/defaults_test.sh
-	bash actions/run/make_args_test.sh
+	bash actions/run/check_make_args_test.sh
 	bash actions/matrix-filter/decide_test.sh
 	bash actions/matrix-filter/classes_test.sh
 	bash actions/run/compose_test.sh
 	bash actions/run/direct_test.sh
-	bash actions/debug-ssh/tunnel_test.sh
-	bash actions/debug-ssh/session_env_test.sh
-	bash actions/debug-ssh/hold_test.sh
+	bash actions/debug-ssh/open_tunnel_test.sh
+	bash actions/debug-ssh/write_session_env_test.sh
+	bash actions/debug-ssh/hold_runner_test.sh
 	bash actions/capabilities/android-emulator/image_version_test.sh
 	bash actions/capabilities/android-emulator/adb_start_test.sh
 	bash actions/capabilities/android-emulator/emulator_version_test.sh
@@ -36,8 +36,8 @@ test-tools:
 	bash actions/capabilities/android-emulator/teardown_watchdog_test.sh
 	bash actions/capabilities/android-emulator/windows_emulator_test.sh
 	bash actions/capabilities/android-emulator/image_tag_test.sh
-	bash actions/resolve-runners/resolve_test.sh
-		bash actions/setup/env_file_test.sh
+	bash actions/resolve-runners/resolve_runners_test.sh
+		bash actions/setup/write_env_file_test.sh
 	bash tool/support/lock_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/fat-volume/make_volume_test.sh
@@ -58,7 +58,7 @@ test-tools:
 	bash actions/capabilities/linux-vm/run_row_in_vm_test.sh
 	bash tool/ci/local_refs_test.sh
 	bash tool/ci/lint_architecture_test.sh
-	bash actions/release-tool/run_test.sh
+	bash actions/release-tool/run_release_test.sh
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh

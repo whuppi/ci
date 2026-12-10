@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# make_args.sh <text> <output file>
+# check_make_args.sh <text> <output file>
 # Turns the make-args input into words for `make`: split on spaces and
 # newlines, every word NAME=value with a narrow value alphabet, one word per
 # line in the output file. A word outside that shape refuses the whole input
@@ -7,7 +7,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-[ "$#" -eq 2 ] || { echo "usage: make_args.sh <text> <output file>" >&2; exit 2; }
+[ "$#" -eq 2 ] || { echo "usage: check_make_args.sh <text> <output file>" >&2; exit 2; }
 text="$1"
 out="$2"
 

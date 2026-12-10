@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 # decide.sh: whether a row runs. Inputs come in the environment:
-#   NAME             the row's display name
-#   FILTER           'all', empty, or text the name must contain
-#   PORTABILITY      the run's portability toggle
-#   ROW_PORTABILITY  whether a hand-written row is a portability row
-#   ROW_CLASS        the row's class: base, portability, pair-wise or ahead
+#   INPUTS_NAME             the row's display name
+#   INPUTS_FILTER           'all', empty, or text the name must contain
+#   INPUTS_PORTABILITY      the run's portability toggle
+#   INPUTS_ROW_PORTABILITY  whether a hand-written row is a portability row
+#   INPUTS_CLASS        the row's class: base, portability, pair-wise or ahead
 #   CLASSES          the classes this run includes, separated by spaces
-#   ROW              optional: the row as a JSON object; its name,
-#                    class and portability win over NAME, ROW_CLASS and
-#                    ROW_PORTABILITY
-# Writes match=true or match=false to $GITHUB_OUTPUT. An unknown class, or a
-# ROW that is not a JSON object, exits 1.
+#   INPUTS_ROW              optional: the row as a JSON object; its name,
+#                    class and portability win over INPUTS_NAME, INPUTS_CLASS and
+#                    INPUTS_ROW_PORTABILITY
+# Writes match=true or match=false to the file RESULT_FILE names (the action sets
+# it to GITHUB_OUTPUT). An unknown class, or a
+# INPUTS_ROW that is not a JSON object, exits 1.
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../tool/ci/capability_lib.sh"
+
 allowed="base portability pair-wise ahead"
-name="${NAME:-}"
-row_class="${ROW_CLASS:-}"
-row_portability="${ROW_PORTABILITY:-}"
-row="${ROW:-}"
+name="${INPUTS_NAME:-}"
+row_class="${INPUTS_CLASS:-}"
+row_portability="${INPUTS_ROW_PORTABILITY:-}"
+row="${INPUTS_ROW:-}"
 if [ -n "$row" ]; then
   if [ "$(jq -r 'type' <<< "$row" 2>/dev/null || true)" != object ]; then
-    echo "::error::the row is not a JSON object"
+    echo "::error::matrix-filter: the row is not a JSON object" >&2
     exit 1
   fi
   if [ "$(jq -r 'has("name")' <<< "$row")" = true ]; then name="$(jq -r '.name | tostring' <<< "$row")"; fi
@@ -37,13 +41,13 @@ for c in $allowed; do
   [ "$c" = "$row_class" ] && known=true
 done
 if [ "$known" != true ]; then
-  echo "::error::unknown class \"$row_class\": the classes are base, portability, pair-wise and ahead"
+  echo "::error::matrix-filter: unknown class \"$row_class\": the classes are base, portability, pair-wise and ahead" >&2
   exit 1
 fi
 
 included=""
 for c in ${CLASSES:-base portability}; do
-  if [ "$c" = "portability" ] && [ "${PORTABILITY:-}" != "true" ]; then continue; fi
+  if [ "$c" = "portability" ] && [ "${INPUTS_PORTABILITY:-}" != "true" ]; then continue; fi
   included="$included $c"
 done
 included="${included# }"
@@ -54,16 +58,16 @@ for c in $included; do
 done
 if [ "$in_run" != true ]; then
   echo "Skipped: class $row_class is not in this run ($included)"
-  echo "match=false" >> "$GITHUB_OUTPUT"
+  write_result match false
   exit 0
 fi
 
-filter="${FILTER:-}"
+filter="${INPUTS_FILTER:-}"
 if [ "$filter" = "all" ] || [ -z "$filter" ]; then
-  echo "match=true" >> "$GITHUB_OUTPUT"
+  write_result match true
 elif grep -qiF -- "$filter" <<< "$name"; then
-  echo "match=true" >> "$GITHUB_OUTPUT"
+  write_result match true
 else
   echo "Skipped by filter: $filter ∉ $name"
-  echo "match=false" >> "$GITHUB_OUTPUT"
+  write_result match false
 fi

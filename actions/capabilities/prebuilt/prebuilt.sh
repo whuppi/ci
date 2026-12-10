@@ -9,8 +9,8 @@
 #          key path from git and writes the cache key
 #   build  runs the make targets unless every ready file exists
 #
-# Result: the key phase writes one line to PREBUILT_RESULT when it names a file
-# (the action copies it to GITHUB_OUTPUT):
+# Result: the key phase writes one line to RESULT_FILE when it names a file
+# (the action sets it to GITHUB_OUTPUT):
 #   key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
 #
 # Overrides for the offline test (prebuilt_test.sh): none beyond the environment
@@ -22,18 +22,21 @@
 #   build INPUTS_READY_FILES INPUTS_MAKE
 set -eo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
+
 phase_key() {
   set -u
   case "$INPUTS_NAME" in
     ''|*[!A-Za-z0-9._-]*)
-      echo "::error::prebuilt: name '$INPUTS_NAME' must be letters, digits and ._- only"
+      echo "::error::prebuilt: name '$INPUTS_NAME' must be letters, digits and ._- only" >&2
       exit 1 ;;
   esac
   # A make word that starts with a dash would be an option for make.
   for w in $INPUTS_MAKE; do
     case "$w" in
       -*|*[!A-Za-z0-9._/-]*)
-        echo "::error::prebuilt: make word '$w' must be a target name, with letters, digits and ._/- only"
+        echo "::error::prebuilt: make word '$w' must be a target name, with letters, digits and ._/- only" >&2
         exit 1 ;;
     esac
   done
@@ -42,13 +45,13 @@ phase_key() {
     [ -n "$p" ] || continue
     case "$p" in
       /*|*..*|*[!A-Za-z0-9._/-]*)
-        echo "::error::prebuilt: key path '$p' must be relative, with letters, digits and ._/- only"
+        echo "::error::prebuilt: key path '$p' must be relative, with letters, digits and ._/- only" >&2
         exit 1 ;;
     esac
-    rev=$(git rev-parse "HEAD:$p") || { echo "::error::prebuilt: git has no revision for key path '$p'"; exit 1; }
+    rev=$(git rev-parse "HEAD:$p") || { echo "::error::prebuilt: git has no revision for key path '$p'" >&2; exit 1; }
     revs="$revs-$rev"
   done <<< "$INPUTS_KEY_PATHS"
-  echo "key=$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH" > "${PREBUILT_RESULT:-/dev/null}"
+  write_result key "$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH"
 }
 
 # The build gate trusts a ready file by its mere existence, which is only safe

@@ -8,9 +8,9 @@
 #   watchdog   bash <watchdog> <run script> <target>
 #   both       xvfb-run bash <watchdog> <run script> <target>
 #
-# Env: INPUTS_HEADLESS_DISPLAY ("true" puts xvfb-run first), IOS_LAUNCH_WATCHDOG
+# Env: ROW_HEADLESS_DISPLAY ("true" puts xvfb-run first), INPUTS_LAUNCH_WATCHDOG
 # (the launch-watchdog output of actions/setup; empty for no watchdog),
-# INPUTS_MAKE_TARGET (the target).
+# ROW_MAKE (the target).
 #
 # Override for the offline test (direct_test.sh); its default is what a runner uses,
 # so nothing changes when it is unset:
@@ -18,7 +18,7 @@
 set -eo pipefail
 
 cmd=()
-[ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
-[ -n "${IOS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$IOS_LAUNCH_WATCHDOG")
-cmd+=("${RUN_SCRIPT:-/tmp/make-run.sh}" "${INPUTS_MAKE_TARGET}")
+[ "${ROW_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
+[ -n "${INPUTS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$INPUTS_LAUNCH_WATCHDOG")
+cmd+=("${RUN_SCRIPT:-/tmp/make-run.sh}" "${ROW_MAKE}")
 "${cmd[@]}"

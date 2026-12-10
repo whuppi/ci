@@ -95,7 +95,7 @@ run() {
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
   (
     cd "$dir/pkg"
-    env ORDER_LOG="$dir/order" RUST_RESULT="$dir/result" HOME="$dir/home" GITHUB_WORKSPACE="$dir/pkg" \
+    env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" HOME="$dir/home" GITHUB_WORKSPACE="$dir/pkg" \
       RUNNER_TEMP="$dir/rt" PATH="$dir/bin:$PATH" "$@" \
       "$bash_bin" "$here/rust.sh" "$phase"
   ) > "$dir/out" 2>&1 || got=$?
@@ -126,13 +126,13 @@ vendor/tool/target
 run 0 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=true FAMILY=fam
 same "$dir/result" "engine-rev=$engine_rev
 revs=$revs
-workspaces<<__RUST_WS__
+workspaces<<__RESULT_workspaces__
 vendor/engine -> target
 vendor/tool -> target
-__RUST_WS__
-paths<<__RUST_PATHS__
+__RESULT_workspaces__
+paths<<__RESULT_paths__
 $paths_out
-__RUST_PATHS__"
+__RESULT_paths__"
 ok "revisions: engine-rev, revs in vendor-paths order, the workspaces and the paths, in the exact lines and heredoc delimiters"
 
 run 0 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=false FAMILY=
@@ -184,16 +184,16 @@ keypaths="$paths_out"
 run 0 target-key FAMILY=engine-fam REVS="$revs" PATHS="$keypaths" HASHES=abc123 RUNNER_OS=Linux RUNNER_ARCH=X64
 same "$dir/result" "key=engine-fam-Linux-X64-$revs-abc123
 fallback=engine-fam-Linux-X64-latest
-paths<<__RUST_TARGET_PATHS__
+paths<<__RESULT_paths__
 $keypaths
-__RUST_TARGET_PATHS__"
+__RESULT_paths__"
 ok "target-key: the engine family's key, fallback and paths"
 run 0 target-key FAMILY=cache-fam REVS="$revs" PATHS="$keypaths" HASHES=abc123 RUNNER_OS=macOS RUNNER_ARCH=ARM64
 same "$dir/result" "key=cache-fam-macOS-ARM64-$revs-abc123
 fallback=cache-fam-macOS-ARM64-latest
-paths<<__RUST_TARGET_PATHS__
+paths<<__RESULT_paths__
 $keypaths
-__RUST_TARGET_PATHS__"
+__RESULT_paths__"
 ok "target-key: the cache family's key and fallback on another system"
 
 # --- drop-path-packages --------------------------------------------------
@@ -209,12 +209,12 @@ has "$dir/order" "cargo metadata --no-deps --format-version 1 --manifest-path ve
 ok "drop-path-packages: the set is cargo's own: the engine's path packages and every workspace member go, a registry crate stays"
 mkdir -p "$fp/engine-aaa"
 run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=resolve
-has "$dir/out" "::error::cargo metadata failed for vendor/engine"
+has "$dir/out" "::error::rust: cargo metadata failed for vendor/engine"
 [ -d "$fp/engine-aaa" ] || fail "a fingerprint was dropped after cargo failed"
 run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=members
-has "$dir/out" "::error::cargo metadata --no-deps failed in vendor/engine"
+has "$dir/out" "::error::rust: cargo metadata --no-deps failed in vendor/engine"
 run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=empty
-has "$dir/out" "::error::cargo metadata listed no package in vendor/engine"
+has "$dir/out" "::error::rust: cargo metadata listed no package in vendor/engine"
 ok "drop-path-packages: a cargo failure, or a workspace with no package, stops the job and drops nothing"
 
 # --- drop-fingerprints ---------------------------------------------------

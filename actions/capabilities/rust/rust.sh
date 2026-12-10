@@ -2,8 +2,8 @@
 # The rust capability's shell steps, one function per phase.
 #
 # action.yml calls `rust.sh <phase>` once per step, passes the step's values by
-# environment variables and copies the result lines this script writes to
-# RUST_RESULT into GITHUB_OUTPUT. The script never writes GITHUB_ENV or
+# environment variables and sets RESULT_FILE to GITHUB_OUTPUT, where the
+# result lines this script writes go. The script never writes GITHUB_ENV or
 # GITHUB_PATH. The rust-cache, actions/cache and oci-cache steps stay in
 # action.yml, since they are other actions.
 #
@@ -18,9 +18,9 @@
 #   pin-mtimes               pin vendor source mtimes for cargo freshness
 #   cargo-env                the cargo settings for the run, as a file of exports
 #
-# Result: when RUST_RESULT names a file, a phase that has outputs writes them
+# Result: when RESULT_FILE names a file, a phase that has outputs appends them
 # there, in the format of GITHUB_OUTPUT (name=value, or name<<DELIMITER, the
-# lines, DELIMITER):
+# lines, DELIMITER), through write_result:
 #   revisions    engine-rev, revs, workspaces, paths
 #   target-key   key, fallback, paths
 #   cargo-env    file
@@ -34,13 +34,14 @@
 # them.
 set -eo pipefail
 
-result_file() { printf '%s' "${RUST_RESULT:-/dev/null}"; }
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 
 # INPUTS_VENDOR_PATHS INPUTS_CACHE FAMILY
 phase_revisions() {
   set -u
   if [ "$INPUTS_CACHE" = true ] && [ -z "$FAMILY" ]; then
-    echo "::error::rust: cache is on and neither cache-key nor engine-key is set; an empty family would share one archive between unrelated rows"
+    echo "::error::rust: cache is on and neither cache-key nor engine-key is set; an empty family would share one archive between unrelated rows" >&2
     exit 1
   fi
   # A literal ~ in the paths: the cache actions expand it, never this shell.
@@ -53,29 +54,22 @@ phase_revisions() {
     [ -n "$p" ] || continue
     case "$p" in
       /*|*..*|*[!A-Za-z0-9._/-]*)
-        echo "::error::rust: vendor path '$p' must be relative, with letters, digits and ._/- only"
+        echo "::error::rust: vendor path '$p' must be relative, with letters, digits and ._/- only" >&2
         exit 1 ;;
     esac
-    rev=$(git rev-parse "HEAD:$p") || { echo "::error::rust: git has no revision for vendor path '$p'"; exit 1; }
+    rev=$(git rev-parse "HEAD:$p") || { echo "::error::rust: git has no revision for vendor path '$p'" >&2; exit 1; }
     [ -n "$engine_rev" ] || engine_rev="$rev"
     revs="${revs:+$revs-}$rev"
     workspaces="$workspaces$p -> target"$'\n'
     target_paths="$target_paths$p/target"$'\n'
   done <<< "$INPUTS_VENDOR_PATHS"
-  [ -n "$engine_rev" ] || { echo "::error::rust: vendor-paths is empty"; exit 1; }
-  {
-    echo "engine-rev=$engine_rev"
-    echo "revs=$revs"
-    echo "workspaces<<__RUST_WS__"
-    printf '%s' "$workspaces"
-    echo "__RUST_WS__"
-    echo "paths<<__RUST_PATHS__"
-    printf '%s' "$target_paths"
-    echo "$tilde/.cargo/registry/index"
-    echo "$tilde/.cargo/registry/cache"
-    echo "$tilde/.cargo/git/db"
-    echo "__RUST_PATHS__"
-  } > "$(result_file)"
+  [ -n "$engine_rev" ] || { echo "::error::rust: vendor-paths is empty" >&2; exit 1; }
+  write_result engine-rev "$engine_rev"
+  write_result revs "$revs"
+  write_result workspaces "${workspaces%$'\n'}"
+  write_result paths "${target_paths}$tilde/.cargo/registry/index
+$tilde/.cargo/registry/cache
+$tilde/.cargo/git/db"
 }
 
 # Drives the runner's pre-installed rustup directly. Do not swap in
@@ -110,7 +104,7 @@ phase_target_dir() {
   set -u
   case "$INPUTS_TARGET_DIR_FILE" in
     /*|*..*|*[!A-Za-z0-9._/-]*)
-      echo "::error::rust: target-dir-file '$INPUTS_TARGET_DIR_FILE' must be relative to HOME, with letters, digits and ._/- only"
+      echo "::error::rust: target-dir-file '$INPUTS_TARGET_DIR_FILE' must be relative to HOME, with letters, digits and ._/- only" >&2
       exit 1 ;;
   esac
   engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
@@ -132,13 +126,9 @@ phase_target_dir() {
 # shadow it.
 # FAMILY REVS PATHS HASHES RUNNER_OS RUNNER_ARCH
 phase_target_key() {
-  {
-    echo "key=$FAMILY-$RUNNER_OS-$RUNNER_ARCH-$REVS-$HASHES"
-    echo "fallback=$FAMILY-$RUNNER_OS-$RUNNER_ARCH-latest"
-    echo "paths<<__RUST_TARGET_PATHS__"
-    printf '%s\n' "$PATHS"
-    echo "__RUST_TARGET_PATHS__"
-  } > "$(result_file)"
+  write_result key "$FAMILY-$RUNNER_OS-$RUNNER_ARCH-$REVS-$HASHES"
+  write_result fallback "$FAMILY-$RUNNER_OS-$RUNNER_ARCH-latest"
+  write_result paths "$PATHS"
 }
 
 # The fallback key restores the target of ANOTHER vendored revision (the
@@ -163,14 +153,14 @@ phase_drop_path_packages() {
   # vendored crates as path dependencies, and has the lock)...
   names=$(cargo metadata --format-version 1 --locked --manifest-path "$engine/Cargo.toml" \
     | jq -r '.packages[]|select(.source==null)|.name') \
-    || { echo "::error::cargo metadata failed for $engine"; exit 1; }
+    || { echo "::error::rust: cargo metadata failed for $engine" >&2; exit 1; }
   # ...and every member of each vendored workspace, each built on its own
   # for its tests (an optional path dependency is not always resolved).
   while IFS= read -r ws; do
     [ -n "$ws" ] || continue
     members=$(cargo metadata --no-deps --format-version 1 --manifest-path "$ws/Cargo.toml" | jq -r '.packages[].name') \
-      || { echo "::error::cargo metadata --no-deps failed in $ws"; exit 1; }
-    [ -n "$members" ] || { echo "::error::cargo metadata listed no package in $ws"; exit 1; }
+      || { echo "::error::rust: cargo metadata --no-deps failed in $ws" >&2; exit 1; }
+    [ -n "$members" ] || { echo "::error::rust: cargo metadata listed no package in $ws" >&2; exit 1; }
     names=$(printf '%s\n%s\n' "$names" "$members")
   done <<< "$INPUTS_VENDOR_PATHS"
   dropped=0
@@ -280,7 +270,7 @@ phase_cargo_env() {
     # avoids that class.
     echo "export CARGO_HTTP_MULTIPLEXING=false"
   } > "$RUNNER_TEMP/cargo-env.sh"
-  echo "file=$RUNNER_TEMP/cargo-env.sh" > "$(result_file)"
+  write_result file "$RUNNER_TEMP/cargo-env.sh"
 }
 
 case "${1:-}" in

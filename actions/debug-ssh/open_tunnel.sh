@@ -8,12 +8,12 @@
 # tool/versions.env, both found from this file's own location. The authorized
 # keys go into files and are never printed.
 #
-# Env: INPUT_USER (the GitHub user whose keys are authorized; empty means
-# ACTOR), ACTOR (the user who triggered the run), OPTIONAL ("true": a tunnel that
+# Env: INPUTS_GITHUB_USER (the GitHub user whose keys are authorized; empty means
+# ACTOR), ACTOR (the user who triggered the run), INPUTS_OPTIONAL ("true": a tunnel that
 # does not open only warns and the script exits 0), GITHUB_STEP_SUMMARY.
 # Result: <tmp>/ssh-info/connect.txt (the ssh command) and port.txt.
 #
-# Overrides for the offline test (tunnel_test.sh); each default is what a runner
+# Overrides for the offline test (open_tunnel_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   DEBUG_SSH_TMP          folder of the bore download, its log and ssh-info (default /tmp)
 #   DEBUG_SSH_FETCH        the download script (default tool/fetch_verified.sh)
@@ -21,18 +21,19 @@
 #   DEBUG_SSH_UNPACK_ZIP   the unzip script, Windows (default tool/ci/unpack_zip.sh)
 #   DEBUG_SSH_WAIT_TRIES   seconds to wait for the tunnel's port (default 30)
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> tunnel.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> open_tunnel.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../.."
+source "$here/../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
 tmp="${DEBUG_SSH_TMP:-/tmp}"
 fetch="${DEBUG_SSH_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 apt_install="${DEBUG_SSH_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 unpack_zip="${DEBUG_SSH_UNPACK_ZIP:-$CI_ROOT/tool/ci/unpack_zip.sh}"
 wait_tries="${DEBUG_SSH_WAIT_TRIES:-30}"
 
-SSH_USER="${INPUT_USER:-$ACTOR}"
+SSH_USER="${INPUTS_GITHUB_USER:-$ACTOR}"
 unset GITHUB_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
 # Windows OpenSSH reads an admin user's keys from ProgramData, not ~/.ssh.
@@ -51,8 +52,8 @@ report() {
   BORE_PORT=$(grep -o 'bore\.pub:[0-9]*' "$tmp/bore.log" | cut -d: -f2 | sed -n 1p || true)
   if [ -z "$BORE_PORT" ]; then
     cat "$tmp/bore.log"
-    if [ "$OPTIONAL" = true ]; then echo "::warning::bore tunnel failed — continuing without SSH"; exit 0; fi
-    echo "::error::bore tunnel failed; set optional: true to continue without SSH"; exit 1
+    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::bore tunnel failed — continuing without SSH"; exit 0; fi
+    echo "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH" >&2; exit 1
   fi
 
   SSH_CMD="ssh -p $BORE_PORT -o StrictHostKeyChecking=no $login@bore.pub"
@@ -128,5 +129,5 @@ case "$RUNNER_OS" in
   Linux) linux ;;
   macOS) macos ;;
   Windows) windows ;;
-  *) echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
+  *) echo "::error::debug-ssh: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
 esac

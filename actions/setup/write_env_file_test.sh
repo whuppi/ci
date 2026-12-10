@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves env_file.sh offline: the file is always written, holds a line that
+# Proves write_env_file.sh offline: the file is always written, holds a line that
 # sources the rust capability's file only when there is one, and an export of
 # FAT_VOLUME only when a volume was made, quoted so that a path with spaces or
 # a dollar sign survives being sourced; the step output names the file.
@@ -16,7 +16,7 @@ ok() { echo "ok: $1"; }
 # run [VAR=value...]: runs the script with a clean temp and output file.
 run() {
   rm -rf "$dir/temp"; mkdir -p "$dir/temp"; : > "$dir/output"
-  env -u RUST_ENV_FILE -u FAT_VOLUME RUNNER_TEMP="$dir/temp" GITHUB_OUTPUT="$dir/output" "$@" bash "$here/env_file.sh"
+  env -u RUST_ENV_FILE -u FAT_VOLUME RUNNER_TEMP="$dir/temp" RESULT_FILE="$dir/output" "$@" bash "$here/write_env_file.sh"
   grep -Fx "file=$dir/temp/run-env.sh" "$dir/output" >/dev/null || fail "the output does not name the file"
 }
 
@@ -40,5 +40,5 @@ run RUST_ENV_FILE="$dir/rust env.sh" FAT_VOLUME=/mnt/x
 ( unset CARGO_HOME FAT_VOLUME; . "$dir/temp/run-env.sh"; [ "$CARGO_HOME" = /somewhere ] && [ "$FAT_VOLUME" = /mnt/x ] ) || fail "both: one of the two is lost"
 ok "both: the run sees the cargo settings and FAT_VOLUME"
 
-if env -u RUNNER_TEMP GITHUB_OUTPUT="$dir/output" bash "$here/env_file.sh" 2>/dev/null; then fail "no RUNNER_TEMP: the script did not fail"; fi
+if env -u RUNNER_TEMP RESULT_FILE="$dir/output" bash "$here/write_env_file.sh" 2>/dev/null; then fail "no RUNNER_TEMP: the script did not fail"; fi
 ok "a missing RUNNER_TEMP fails"
