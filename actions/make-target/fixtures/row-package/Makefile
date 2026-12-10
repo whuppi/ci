@@ -1,8 +1,15 @@
-# The one target self-check's make-target jobs run: it records the kernel, the C
+# The targets self-check's make-target jobs run. report records the kernel, the C
 # library, a JDK, a display and the kvm device when the machine has them, the
 # Dart SDK that fvm gives and the REPORT argument, so a job can
 # tell where the target ran and with what.
-.PHONY: report
+.PHONY: report firefox-version
+
+# Records the version of the Firefox the row asked for (firefox: true), so a
+# job can tell which build ran where the target ran.
+firefox-version:
+	mkdir -p test-results
+	"$${FIREFOX_EXECUTABLE:?no FIREFOX_EXECUTABLE}" --version > test-results/firefox-version.txt
+	cat test-results/firefox-version.txt
 
 report:
 	mkdir -p test-results

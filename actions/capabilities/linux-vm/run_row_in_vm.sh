@@ -6,6 +6,15 @@
 # the files in and runs the command; its exit code is this script's, and
 # test-results/ comes back through run_in_vm.sh.
 #
+# When the row asks for a capability that runs in the guest (the keys of
+# guest_setup.sh --list: a browser, a display, a FAT volume), the repository's
+# own folder is copied in too, and the one call splits in two: the first
+# copies the files in and runs guest_setup.sh, the second runs the command with
+# the env file that guest_setup.sh wrote sourced first, and under xvfb-run when
+# the row asks for headless-display. A guest_setup.sh that fails ends this
+# script with its exit code before the command starts. A row that asks for none
+# of them makes the one call it always made.
+#
 # Input by environment:
 #   LINUX_VM_DIR    the state folder of the machine (run_in_vm.sh's own default
 #                   when empty)
@@ -19,6 +28,10 @@
 #                   command sees the same path
 #   PUB_CACHE       the host's pub cache (default $HOME/.pub-cache); copied when
 #                   it exists, and the command sees the same path
+#   ROW_<KEY>       the row's value of each key guest_setup.sh --list names (the
+#                   key in upper case, _ for -); empty or false means not asked
+#   LINUX_VM_GUEST_DIR  the guest's state folder for guest_setup.sh (default
+#                   /tmp/linux-vm-guest)
 #   LINUX_VM_RUN    the program that runs a command in the machine (default
 #                   run_in_vm.sh beside this script); tests put a stub here
 #
@@ -57,12 +70,43 @@ bash "$vm_run" -- sudo apt-get update
 bash "$vm_run" -- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   make git unzip xz-utils curl ca-certificates ${words[@]+"${words[@]}"}
 
+# The capabilities of the row that run in the guest: the keys guest_setup.sh
+# lists, each asked when its ROW_ variable is anything but empty or false.
+ci_root="$(cd "$here/../../.." && pwd)"
+asked=()
+guest_env=()
+while IFS= read -r key; do
+  var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
+  case "${!var:-}" in
+    "" | false) ;;
+    *) asked+=("$key"); guest_env+=("$var=${!var}") ;;
+  esac
+done < <(bash "$here/guest_setup.sh" --list)
+
 syncs=(--sync-all "$(pwd)" --sync-all "$fvm_dir" --sync-all "$fvm_cache")
 if [ -d "$pub_cache" ]; then syncs+=(--sync-all "$pub_cache"); fi
+if [ "${#asked[@]}" -gt 0 ]; then syncs+=(--sync-all "$ci_root"); fi
 syncs+=(--sync "$run_script" --sync "$args_file")
 if [ -n "$env_file" ]; then syncs+=(--sync "$env_file"); fi
 
-exec bash "$vm_run" "${syncs[@]}" -- env \
-  "PATH=$fvm_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+guest_path="PATH=$fvm_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [ "${#asked[@]}" -eq 0 ]; then
+  exec bash "$vm_run" "${syncs[@]}" -- env \
+    "$guest_path" \
+    "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
+    bash "$run_script" "$target"
+fi
+
+guest_dir="${LINUX_VM_GUEST_DIR:-/tmp/linux-vm-guest}"
+bash "$vm_run" "${syncs[@]}" -- env "$guest_path" "LINUX_VM_GUEST_DIR=$guest_dir" "${guest_env[@]}" \
+  bash "$ci_root/actions/capabilities/linux-vm/guest_setup.sh" "${asked[@]}"
+
+# The display prefix goes first, as in actions/run/direct.sh; the shell sources
+# the env file and then becomes the run script.
+display=()
+case " ${asked[*]} " in *" headless-display "*) display=(xvfb-run) ;; esac
+exec bash "$vm_run" -- env \
+  "$guest_path" \
   "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
-  bash "$run_script" "$target"
+  ${display[@]+"${display[@]}"} bash -c '. "$0"; exec bash "$@"' "$guest_dir/env.sh" "$run_script" "$target"

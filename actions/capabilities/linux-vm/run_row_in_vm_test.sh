@@ -9,6 +9,10 @@
 #             empty env file are left out; the sync happens once
 #   command   the environment and the script of the command
 #   exit      the command's exit code comes back; no target is refused
+#   guest     a row that asks for a browser, a display or a FAT volume: the
+#             repository folder is synced, guest_setup.sh runs first and stops
+#             the run when it fails, the command sources its env file and
+#             runs under xvfb-run for a display; any other row is unchanged
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -115,4 +119,38 @@ ok "the command's exit code comes back"
 run 1 -- 
 [ ! -s "$dir/calls" ] || fail "a call ran without a make target"
 ok "no make target is refused before any call"
+# --- the capabilities that run in the guest --------------------------------
+
+ci="$(cd "$here/../../.." && pwd)"
+setup="$ci/actions/capabilities/linux-vm/guest_setup.sh"
+
+run 0 ROW_FIREFOX=126 ROW_FAT_VOLUME=fat ROW_CHROME=false -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 4 ] || { cat "$dir/calls" >&2; fail "not four calls"; }
+third="$(sed -n 3p "$dir/calls")"
+case "$third" in "--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pub --sync-all $ci --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env "*) ;; *) echo "$third" >&2; fail "wrong syncs of the guest call" ;; esac
+case "$third" in *" LINUX_VM_GUEST_DIR=/tmp/linux-vm-guest ROW_FIREFOX=126 ROW_FAT_VOLUME=fat bash $setup firefox fat-volume") ;; *) echo "$third" >&2; fail "wrong guest setup command" ;; esac
+ok "the repository folder goes with the sync, and guest_setup.sh gets the asked keys and their values (false is not asked)"
+
+fourth="$(sed -n 4p "$dir/calls")"
+case "$fourth" in "-- env PATH=$dir/fvm:"*" CI=true GITHUB_ACTIONS=true bash -c . \"\$0\"; exec bash \"\$@\" /tmp/linux-vm-guest/env.sh $dir/run.sh probe") ;; *) echo "$fourth" >&2; fail "wrong command after the setup" ;; esac
+case "$fourth" in *--sync*) fail "the command syncs again" ;; esac
+ok "the command syncs nothing, sources the guest env file, then runs the script with the target"
+
+run 0 ROW_HEADLESS_DISPLAY=true LINUX_VM_GUEST_DIR=/var/g -- probe
+fourth="$(sed -n 4p "$dir/calls")"
+case "$fourth" in *"GITHUB_ACTIONS=true xvfb-run bash -c "*"/var/g/env.sh $dir/run.sh probe") ;; *) echo "$fourth" >&2; fail "no xvfb-run" ;; esac
+ok "headless-display puts xvfb-run first, and the guest folder can be set"
+
+run 0 ROW_FIREFOX=true -- probe
+case "$(sed -n 4p "$dir/calls")" in *xvfb-run*) fail "xvfb-run without headless-display" ;; esac
+ok "no xvfb-run without headless-display"
+
+run 5 ROW_CHROME=true STUB_EXIT=5 -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "the command ran after a failing setup"; }
+ok "a failing guest setup ends the run before the command, with its exit code"
+
+run 0 ROW_JAVA=true ROW_RUST=true -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "keys of the host path made a guest call"; }
+case "$(sed -n 3p "$dir/calls")" in *"--sync-all $ci "*) fail "the repository folder went in without a guest capability" ;; esac
+ok "a key that is not a guest capability changes nothing"
 echo "run_row_in_vm_test: all cases pass"

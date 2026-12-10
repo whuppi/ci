@@ -110,6 +110,10 @@ runs:
         ROW_MAKE: ${{ steps.row.outputs.make }}
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
         ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_CHROME: ${{ steps.row.outputs.chrome }}
+        ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         ARGS_FILE: ${{ runner.temp }}/make-args.txt
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
 

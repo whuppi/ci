@@ -73,6 +73,7 @@ runs:
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
         ROW_HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
         ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_API_LEVEL: ${{ steps.row.outputs.api-level }}
         ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
         ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
@@ -121,15 +122,17 @@ runs:
     - uses: whuppi/ci/actions/capabilities/java@main
       if: steps.row.outputs.java == 'true'
 
+    # A row inside the virtual machine gets its browsers, display and FAT volume
+    # in the guest (linux-vm/guest_setup.sh), so the host sets up none of them.
     # A row's chrome or firefox is true (the pinned build), false or empty
     # (off), or a major version (the package's floor build).
     - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false'
+      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false' && steps.row.outputs.linux-vm == ''
       with:
         floor: ${{ steps.row.outputs.chrome != 'true' && steps.row.outputs.chrome || '' }}
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false'
+      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false' && steps.row.outputs.linux-vm == ''
       with:
         floor: ${{ steps.row.outputs.firefox != 'true' && steps.row.outputs.firefox || '' }}
 
@@ -137,7 +140,7 @@ runs:
       if: steps.row.outputs.safari == 'true'
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
-      if: steps.row.outputs.headless-display == 'true'
+      if: steps.row.outputs.headless-display == 'true' && steps.row.outputs.linux-vm == ''
 
     # A row inside the virtual machine gets its packages in the guest
     # (linux-vm/run_row_in_vm.sh), so the host installs none.
@@ -151,7 +154,7 @@ runs:
 
     - id: fat-volume
       uses: whuppi/ci/actions/capabilities/fat-volume@main
-      if: steps.row.outputs.fat-volume != ''
+      if: steps.row.outputs.fat-volume != '' && steps.row.outputs.linux-vm == ''
       with:
         kind: ${{ steps.row.outputs.fat-volume }}
 
