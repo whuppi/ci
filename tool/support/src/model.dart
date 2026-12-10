@@ -852,6 +852,9 @@ Rule _rule(Object? node, String path, Map<String, Set<String>> valuesOf) {
   if (proof == Proof.todo && roadmap == null) {
     throw FormatException('$path.roadmap: a todo verdict needs one');
   }
+  if (proof != Proof.todo && roadmap != null) {
+    throw FormatException('$path.roadmap: only a todo rule has a roadmap line');
+  }
   return Rule(at, proof, why, by, roadmap);
 }
 

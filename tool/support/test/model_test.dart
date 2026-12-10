@@ -301,6 +301,18 @@ void main() {
         'worlds.w.verdicts[0].roadmap',
       );
     });
+    test('a roadmap line on a rule that is not todo', () {
+      expect(
+        () => parseModel(smallModel(extra: '''
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: x, roadmap: Some item }''')),
+        throwsA(isA<FormatException>().having(
+          (FormatException e) => e.message,
+          'message',
+          'worlds.w.verdicts[0].roadmap: only a todo rule has a roadmap line',
+        )),
+      );
+    });
     test('a rule without at', () {
       expectPath(
         smallModel(extra: '''

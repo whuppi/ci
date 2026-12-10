@@ -513,7 +513,7 @@ all_combinations:
 | `proof` | text | yes | `argued`, `upstream`, `todo` or `impossible`. `run` and `covered`: `"run" is computed, not written`. Another word: `"x" is not a proof`. Section 5 says what each means. |
 | `why` | text | yes | The reason; not empty. |
 | `by` | region with one value per factor | no | Factor values to replace, to find the cell this verdict rests on. More or fewer than one value: `by.f: needs exactly one value`. |
-| `roadmap` | text, not empty | with `todo` | The item in the roadmap file that names the missing work. A `todo` without it: `a todo verdict needs one`. The parser accepts it on any proof and uses it only for `todo`. |
+| `roadmap` | text, not empty | with `todo` | The item in the roadmap file that names the missing work. A `todo` without it: `a todo verdict needs one`. On any other proof: `only a todo rule has a roadmap line`. |
 
 ```yaml
 verdicts:
