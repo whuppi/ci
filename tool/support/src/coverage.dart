@@ -95,12 +95,19 @@ String _key(Cell cell, (int, int) pair) =>
 /// Existing cells, in the order taken, that together show every value pair
 /// some existing cell has and no run cell has.
 ///
+/// A cell a rule of [world] already judges is neither taken nor counted: a
+/// pair only such cells have is not asked for.
+///
 /// Greedy and deterministic: each step takes the cell that meets the most
 /// still-unmet pairs, the earliest in [existing] on a tie.
 List<Cell> suggest(World world, List<Cell> existing, Set<String> runIds) {
   final Coverage coverage = Coverage(world, existing, runIds);
+  final List<Cell> open = <Cell>[
+    for (final Cell cell in existing)
+      if (!world.rules.any((Rule rule) => rule.at.holds(cell))) cell,
+  ];
   final Set<String> unmet = <String>{};
-  for (final Cell cell in existing) {
+  for (final Cell cell in open) {
     for (final (int, int) pair in coverage.pairs) {
       final String key = _key(cell, pair);
       if (!coverage._seen.contains(key)) {
@@ -112,7 +119,7 @@ List<Cell> suggest(World world, List<Cell> existing, Set<String> runIds) {
   while (unmet.isNotEmpty) {
     Cell? best;
     int bestGain = 0;
-    for (final Cell cell in existing) {
+    for (final Cell cell in open) {
       int gain = 0;
       for (final (int, int) pair in coverage.pairs) {
         if (unmet.contains(_key(cell, pair))) {

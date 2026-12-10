@@ -93,6 +93,22 @@ void main() {
       expect(suggest(world, cells, fourRows), isEmpty);
     });
 
+    test('leaves out the cells a rule already judges', () {
+      final World judged = small('''
+    verdicts:
+      - { at: { a: a2 }, proof: argued, why: fine }''');
+      final List<Cell> added =
+          suggest(judged, existing(judged), const <String>{'w/t/a1/b1/c1'});
+      expect(added, isNotEmpty);
+      for (final Cell cell in added) {
+        expect(cell.value('a'), 'a1', reason: cell.id);
+      }
+      // The three cells of a1 that are not run are all it takes: b2/c2 meets
+      // the most pairs, then b1/c2 and b2/c1 meet one each.
+      expect(added.map((Cell c) => c.id).toList(),
+          <String>['w/t/a1/b2/c2', 'w/t/a1/b1/c2', 'w/t/a1/b2/c1']);
+    });
+
     test('honours independent pairs', () {
       final World free = small('''
     independent:

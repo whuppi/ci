@@ -138,13 +138,12 @@ $ dart run tool/support/support_gate.dart block fast
 
 ### suggest WORLD
 
-`suggest WORLD` prints the ids of cells to turn into rows, one per line, until every pair of values that some cell has is shown by a run cell. It picks greedily: each step takes the cell that meets the most pairs not yet shown, the first in cell order on a tie. It ignores the rules, so it also lists cells a rule already judges. It exits 2 when the model has no such world, 1 when the lock has a problem, and 0 otherwise.
+`suggest WORLD` prints the ids of cells to turn into rows, one per line, until every pair of values that some cell has is shown by a run cell. It picks greedily: each step takes the cell that meets the most pairs not yet shown, the first in cell order on a tie. It leaves out every cell that a rule already judges, and does not ask for a pair that only such cells have. It exits 2 when the model has no such world, 1 when the lock has a problem, and 0 otherwise.
+
+On the model above it prints nothing: the rows and the rules judge every cell. After the row `native/test-unit/macos/floor` is deleted from the model, it prints the cell that row sat on:
 
 ```text
-native/test-unit/windows/pinned
-native/test-unit/windows/floor
-native/test-stress/macos/pinned
-native/test-stress/windows/pinned
+native/test-unit/macos/floor
 ```
 
 ### cell ID
