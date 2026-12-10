@@ -24,7 +24,7 @@ void main() {
       parseCards(fixture('supported-platforms.md'));
 
   group('parseCards', () {
-    test('reads the ten cards in order and keeps four attributes', () {
+    test('reads the ten cards in order and keeps the two attributes read', () {
       expect(cards.keys, <String>[
         'Android',
         'iOS',
@@ -37,8 +37,7 @@ void main() {
         'Safari',
         'Edge',
       ]);
-      expect(cards['Android']!.keys,
-          <String>['arch', 'supported', 'ci-tested', 'unsupported']);
+      expect(cards['Android']!.keys, <String>['arch', 'supported']);
       expect(cards['Android']!['supported'], '24 to 37');
       expect(cards['Safari']!['arch'],
           'JavaScript, WebAssembly (26.2+ with opt-in)');

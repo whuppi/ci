@@ -185,7 +185,7 @@ range: api=newest is 37 of "24 to 37"
 
 | Option | Meaning |
 |---|---|
-| `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch`, `supported`, `ci-tested` and `unsupported` of each card. |
+| `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. |
 | `--flutter-ref TEXT` | The commit of Flutter's documentation the file comes from. The tool stores the text as it is. |
 | `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
 | `--native FILE` | The table of native symbols. The default is `tool/support/data/native_symbols.yaml`. |

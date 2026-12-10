@@ -133,15 +133,10 @@ final RegExp _toRange = RegExp(r'^(.+?) to (.+)$');
 final RegExp _bracketed = RegExp(r'\((\d+(?:\.\d+)*)\)');
 final RegExp _dotted = RegExp(r'\d+(?:\.\d+)*');
 
-const List<String> _keptAttributes = <String>[
-  'arch',
-  'supported',
-  'ci-tested',
-  'unsupported',
-];
+const List<String> _keptAttributes = <String>['arch', 'supported'];
 
 /// Every `<PlatformCard ... />` of [markdown] by its `name`, in order, with
-/// the attributes `arch`, `supported`, `ci-tested` and `unsupported`.
+/// the attributes `arch` and `supported`.
 Map<String, Map<String, String>> parseCards(String markdown) {
   final Map<String, Map<String, String>> cards = <String, Map<String, String>>{};
   for (final RegExpMatch card in _card.allMatches(markdown)) {
