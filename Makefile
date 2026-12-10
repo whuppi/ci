@@ -23,6 +23,17 @@ test-tools:
 	bash actions/run/make_args_test.sh
 	bash actions/matrix-filter/decide_test.sh
 	bash actions/matrix-filter/classes_test.sh
+	bash actions/run/compose_test.sh
+	bash actions/run/direct_test.sh
+	bash actions/debug-ssh/tunnel_test.sh
+	bash actions/debug-ssh/session_env_test.sh
+	bash actions/debug-ssh/hold_test.sh
+	bash actions/capabilities/android-emulator/image_version_test.sh
+	bash actions/capabilities/android-emulator/adb_start_test.sh
+	bash actions/capabilities/android-emulator/emulator_version_test.sh
+	bash actions/capabilities/android-emulator/emulator_test.sh
+	bash actions/capabilities/android-emulator/teardown_watchdog_test.sh
+	bash actions/capabilities/android-emulator/windows_test.sh
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/row/resolve_test.sh
 	bash actions/setup/env_file_test.sh
