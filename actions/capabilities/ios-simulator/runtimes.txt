@@ -42,11 +42,8 @@
 # iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
 # installs them by hand. The three older ones have an address in tool/versions.env
 # and no sha256 yet.
-# pin pending: 15.0 has no IOS_RUNTIME_15_0_SHA256 yet
 15.0	package	macos-15	pair-wise	iPhone 13
-# pin pending: 15.2 has no IOS_RUNTIME_15_2_SHA256 yet
 15.2	package	macos-15	pair-wise	iPhone 13
-# pin pending: 15.4 has no IOS_RUNTIME_15_4_SHA256 yet
 15.4	package	macos-15	pair-wise	iPhone 13
 15.5	package	macos-15	base	iPhone 13
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
@@ -78,6 +75,6 @@
 26.1	download	macos-15	pair-wise	iPhone SE (3rd generation)
 26.2	download	macos-15	pair-wise	iPhone SE (3rd generation)
 26.3.1	download	macos-15	pair-wise	iPhone SE (3rd generation)
-26.4	download	macos-26	pair-wise	iPhone 17
-26.4.1	download	macos-26	pair-wise	iPhone 17
-26.5	download	macos-26	pair-wise	iPhone 17
+26.4	download	macos-15	pair-wise	iPhone SE (3rd generation)
+26.4.1	download	macos-15	pair-wise	iPhone SE (3rd generation)
+26.5	download	macos-15	pair-wise	iPhone SE (3rd generation)

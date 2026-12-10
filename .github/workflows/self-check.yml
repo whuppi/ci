@@ -830,37 +830,6 @@ jobs:
           INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
-  # The sha256 of the three iOS 15 packages that are not pinned yet: each is
-  # downloaded and hashed; the assistant copies the printed line into
-  # tool/versions.env as IOS_RUNTIME_<version with _>_SHA256, adds the pin and
-  # the row to the ios-simulator job, and removes this job. Needs no Mac: the
-  # file is hashed as it is.
-  ios-package-hash:
-    name: ios-package-hash (${{ matrix.version }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { version: '15.0', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_0-15.0.1.1633542405.dmg' }
-          - { version: '15.2', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_2-15.2.1.1643410298.dmg' }
-          - { version: '15.4', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_4-15.4.1.1650505652.dmg' }
-    steps:
-      - name: Download and hash the package
-        shell: bash
-        env:
-          VERSION: ${{ matrix.version }}
-          URL: ${{ matrix.url }}
-        run: |
-          set -euo pipefail
-          file="$RUNNER_TEMP/runtime.dmg"
-          curl -fsSL --retry 3 --max-time 1200 -o "$file" "$URL"
-          ls -l "$file"
-          echo "IOS_RUNTIME_${VERSION//./_}_SHA256=\"$(shasum -a 256 < "$file" | cut -d' ' -f1)\""
-
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.

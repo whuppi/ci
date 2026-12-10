@@ -329,10 +329,11 @@ ok "every version of the table is accepted by the check of the input"
 # A package whose sha256 is not in tool/versions.env yet is refused, not
 # fetched; a listed one is used as it is.
 prep pending "17.5"
-run pending INPUTS_RUNTIME=15.0
-[ "$status" = 1 ] || fail "15.0 without a pinned sha256 exited $status, expected 1"
-grep -F "tool/versions.env pins no IOS_RUNTIME_15_0_URL and IOS_RUNTIME_15_0_SHA256" "$STATE/err" > /dev/null \
-  || [ -n "${IOS_RUNTIME_15_0_SHA256:-}" ] || fail "no refusal naming the missing pin: $(cat "$STATE/err")"
+printf '15.1\tpackage\tmacos-15\tpair-wise\tiPhone 13\n' > "$dir/unpinned.txt"
+run pending INPUTS_RUNTIME=15.1 IOS_SIMULATOR_TABLE="$dir/unpinned.txt"
+[ "$status" = 1 ] || fail "a package without a pinned sha256 exited $status, expected 1"
+grep -F "tool/versions.env pins no IOS_RUNTIME_15_1_URL and IOS_RUNTIME_15_1_SHA256" "$STATE/err" > /dev/null \
+  || fail "no refusal naming the missing pin: $(cat "$STATE/err")"
 [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "a package without a pinned sha256 was fetched: $(cat "$STATE/calls")"
 prep pending2 "15.0 17.5"
 run pending2 INPUTS_RUNTIME=15.0

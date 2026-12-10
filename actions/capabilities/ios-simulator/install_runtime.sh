@@ -20,7 +20,7 @@
 # A runtime that Apple's command fetches is not hash-pinned by this repository:
 # it comes through the system vendor's own channel, as the runtimes on a runner
 # image do. A package is pinned and hash-verified; one whose sha256 is not in
-# tool/versions.env yet (runtimes.txt says "pin pending") is refused.
+# tool/versions.env is refused.
 #
 # Apple's command needs no sign-in on a hosted runner (measured for 16.4, 17.5
 # and 18.2), but it fails with exit 70 and "Unable to connect to simulator" when
@@ -72,6 +72,7 @@
 #   IOS_SIMULATOR_AS_ROOT     the command that runs the install as root; set and
 #                             empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_FETCH       the download script (default tool/fetch_verified.sh)
+#   IOS_SIMULATOR_TABLE       the table of runtimes (default runtimes.txt beside this script)
 #   IOS_SIMULATOR_TMP         folder of the work folder (default RUNNER_TEMP,
 #                             else TMPDIR, else /tmp)
 #   IOS_SIMULATOR_LIMIT       seconds a short command may run (default 120)
@@ -82,7 +83,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-table="$here/runtimes.txt"
+table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 source "$here/../../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
