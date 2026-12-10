@@ -784,6 +784,8 @@ jobs:
         shell: bash
         env:
           INPUTS_IMAGE: macos-15
+          # A probe of six versions; this line leaves before the merge.
+          IOS_SIMULATOR_ONLY: '15.0 18.0 18.1 26.4 26.4.1 26.5'
           INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 

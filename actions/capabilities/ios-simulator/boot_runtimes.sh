@@ -48,6 +48,10 @@
 #   IOS_SIMULATOR_LIMIT          seconds a short command may run (default 120)
 #   IOS_SIMULATOR_VERSION_LIMIT  seconds one version may run (default 1500)
 #
+# For one run of a few versions, on a runner or a developer's Mac:
+#   IOS_SIMULATOR_ONLY           versions to take, as words (default: every
+#                                line of the image and the classes)
+#
 # Usage: INPUTS_IMAGE=macos-15 INPUTS_CLASSES='base pair-wise' boot_runtimes.sh
 set -euo pipefail
 
@@ -123,6 +127,9 @@ while IFS=$'\t' read -r version how runner class model; do
   [ "$runner" = "$image" ] || continue
   case " $classes " in *" $class "*) ;; *) continue ;; esac
   case "$pending" in *" $version "*) continue ;; esac
+  if [ -n "${IOS_SIMULATOR_ONLY:-}" ]; then
+    case " $IOS_SIMULATOR_ONLY " in *" $version "*) ;; *) continue ;; esac
+  fi
   picked="$picked$version"$'\t'"$how"$'\t'"$model"$'\n'
 done < <(awk '$0 !~ /^#/ && NF' "$table")
 
@@ -148,7 +155,9 @@ check_version() {
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device"; return 1; }
   xcrun simctl bootstatus "$udid" -b || { echo "::error::ios-simulator: $v: the device did not boot"; return 1; }
+  echo "iOS $v: booted; asking the machine for its runtimes"
   runtimes="$(xcrun simctl list runtimes -j)"
+  echo "iOS $v: asking for the booted devices"
   id="$(xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
   booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   echo "booted runtime $booted"
@@ -164,6 +173,23 @@ check_version() {
     "$mm" | "$mm".*) ;;
     *) echo "::error::ios-simulator: Safari '$sv' does not begin with $mm"; return 1 ;;
   esac
+}
+
+# disk_report: the free disk, the disk images the simulator service still
+# holds, and the size of each folder a runtime can leave something in.
+disk_report() {
+  local d
+  df -h /
+  bounded "$limit" xcrun simctl runtime list || true
+  for d in /Library/Developer/CoreSimulator/Images /Library/Developer/CoreSimulator/Volumes \
+    /Library/Developer/CoreSimulator/Cryptex /Library/Developer/CoreSimulator/Caches \
+    /Library/Developer/CoreSimulator/Profiles/Runtimes "$HOME/Library/Developer/CoreSimulator" \
+    "$HOME/Library/Developer/Xcode" "$HOME/Library/Caches" \
+    /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime /private/var/folders; do
+    [ -d "$d" ] || continue
+    # $as_root is a command prefix, empty or a word list, never quoted.
+    bounded "$limit" $as_root du -sh "$d" 2>/dev/null || true
+  done
 }
 
 # remove_runtime <version> <how>: removes a runtime this script fetched.
@@ -221,7 +247,7 @@ while IFS=$'\t' read -r version how model; do
       result="$result, runtime not removed"
     fi
   fi
-  df -h /
+  disk_report
   echo "::endgroup::"
   [ "$result" = ok ] || failed=1
   rows="$rows$version"$'\t'"$got"$'\t'"$result"$'\t'"$((SECONDS - start))"$'\n'
