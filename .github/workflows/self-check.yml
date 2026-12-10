@@ -762,6 +762,39 @@ jobs:
           xcrun simctl list devices booted
           xcrun simctl list devices booted | grep -F '(Booted)' >/dev/null
 
+  # An experiment, gone before the release: with 4096 MB every level boots but
+  # 24 and 25, which answer adb's device list and nothing else; with the 96 MB
+  # avdmanager writes, 24 boots and 37.0 does not. Which memory boots all three?
+  android-memory-probe:
+    name: probe, the phone's memory (API ${{ matrix.api }}, ${{ matrix.ram }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['24', '25', '37.0']
+        ram: ['1536M', '2048M', '3072M']
+    env:
+      ANDROID_EMULATOR_BOOT_SECONDS: '120'
+      ANDROID_EMULATOR_SETTLE_SECONDS: '60'
+      ANDROID_EMULATOR_RAM: ${{ matrix.ram }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/hw-accel
+      - uses: ./actions/capabilities/android-emulator
+        with:
+          api-level: ${{ matrix.api }}
+          avd-cache: 'false'
+          reconcile: 'false'
+          script: >-
+            "$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk;
+            "$ANDROID_HOME/platform-tools/adb" shell cat /proc/meminfo | sed -n 1p
+
   # The oldest iOS simulator Apple still serves, on a hosted Mac: Apple's own
   # package, pinned and hash-verified, installed and booted, with Safari 15.5
   # inside. Flutter's table gives Safari 15.6 as its floor and Apple published

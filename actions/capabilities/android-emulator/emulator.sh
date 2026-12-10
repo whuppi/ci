@@ -43,7 +43,7 @@ BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
 SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
 # The phone's memory. It is part of the AVD cache keys in action.yml (ram4096):
 # change both together, or a cached snapshot of the old phone is resumed.
-RAM=4096M
+RAM="${ANDROID_EMULATOR_RAM:-4096M}"
 ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"

@@ -60,7 +60,7 @@ ok "the SDK key of API 30 (the default level), 34 and 36 is the text it was with
 avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram4096'
 [ "$(grep -cF -- "key: $avd" "$here/action.yml")" = 2 ] || fail "action.yml: the ghcr AVD key changed"
 [ "$(grep -cF -- "key: avd-$avd" "$here/action.yml")" = 2 ] || fail "action.yml: the gha AVD key changed"
-grep -F 'RAM=4096M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram4096)"
+grep -F 'RAM="${ANDROID_EMULATOR_RAM:-4096M}"' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram4096)"
 ok "the AVD keys carry no tag and name the phone's memory"
 
 # The android-emulator job of self-check.yml has one row for every level of
