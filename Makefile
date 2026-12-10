@@ -37,8 +37,7 @@ test-tools:
 	bash actions/capabilities/android-emulator/windows_test.sh
 	bash actions/capabilities/android-emulator/image_tag_test.sh
 	bash actions/resolve-runners/resolve_test.sh
-	bash actions/row/resolve_test.sh
-	bash actions/setup/env_file_test.sh
+		bash actions/setup/env_file_test.sh
 	bash tool/support/lock_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/fat-volume/make_test.sh
@@ -63,6 +62,7 @@ test-tools:
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
+	bash tool/ci/resolve_row_test.sh
 	bash tool/ci/words_guard_test.sh
 	bash tool/words_guard.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi

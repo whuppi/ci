@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# resolve.sh <keys file>: turn a row into the inputs of a run. In the
+# resolve_row.sh <keys file>: turn a row into the inputs of a run. In the
 # environment:
 #   ROW    the row, a JSON object as text, or empty
 #   EXTRA  keys the caller declares its own, separated by spaces
@@ -13,7 +13,7 @@
 # REQUIRE_MAKE is true. Nothing is written when the exit is not 0.
 set -euo pipefail
 
-keys_file="${1:?usage: resolve.sh <keys file>}"
+keys_file="${1:?usage: resolve_row.sh <keys file>}"
 [ -f "$keys_file" ] || { echo "::error::row: no keys file at $keys_file" >&2; exit 1; }
 
 fields=""

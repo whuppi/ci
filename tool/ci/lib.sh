@@ -2,7 +2,7 @@
 # Shared helpers — ONLY functions used by 2+ scripts belong here.
 # Single-use functions stay in their own script. Source, don't execute.
 #
-#   source "$(dirname "$0")/lib.sh"
+#   source "$(dirname "$0")/lib.sh"      (from a script of tool/ci/)
 
 # Gate for tools that ship on every GitHub runner but aren't cleanly
 # auto-installable (gh, jq). Present → use it. Missing → error with

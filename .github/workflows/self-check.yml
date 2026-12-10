@@ -445,13 +445,13 @@ jobs:
           # The Linux row also asks for the capabilities that only set up:
           # a JDK, a virtual display, the kvm device and the disk clean-up.
           - os: ubuntu-24.04
-            row: '{"name":"probe (ubuntu)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk":true}'
+            row: '{"name":"report (ubuntu)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk":true}'
             also: 'java=present display=set kvm=writable'
           - os: macos-15
-            row: '{"name":"probe (macos)","runner":"macos-15","make":"probe","args":"PROBE=row","timeout":30,"class":"base"}'
+            row: '{"name":"report (macos)","runner":"macos-15","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
             also: ''
           - os: windows-2025-vs2026
-            row: '{"name":"probe (windows)","runner":"windows-2025-vs2026","make":"probe","args":"PROBE=row","timeout":30,"class":"base"}'
+            row: '{"name":"report (windows)","runner":"windows-2025-vs2026","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
             also: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -463,7 +463,7 @@ jobs:
         run: |
           set -euo pipefail
           bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
       - uses: ./ci/actions/make-target
         with:
           row: ${{ matrix.row }}
@@ -473,9 +473,9 @@ jobs:
           ALSO: ${{ matrix.also }}
         run: |
           set -euo pipefail
-          cat test-results/probe.txt
-          for want in 'PROBE=row' 'Dart SDK version' $ALSO; do
-            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          cat test-results/report.txt
+          for want in 'REPORT=row' 'Dart SDK version' $ALSO; do
+            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
           done
 
   make-target-linux-vm:
@@ -494,17 +494,17 @@ jobs:
         run: |
           set -euo pipefail
           bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
       - uses: ./ci/actions/make-target
         with:
-          row: '{"name":"probe (linux-vm)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
+          row: '{"name":"report (linux-vm)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
       - name: The target ran inside the machine and its results came back
         shell: bash
         run: |
           set -euo pipefail
-          cat test-results/probe.txt
-          for want in '5.4.' '2.31' 'PROBE=row' 'Dart SDK version'; do
-            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          cat test-results/report.txt
+          for want in '5.4.' '2.31' 'REPORT=row' 'Dart SDK version'; do
+            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
           done
 
   # The rust and prebuilt capabilities on a fixture package: the pinned
@@ -528,7 +528,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp -R ci/tool/ci/fixtures/rust-package/. .
+          cp -R ci/actions/capabilities/rust/fixtures/rust-package/. .
           cargo generate-lockfile --manifest-path vendor/engine/Cargo.toml
           git init -q .
           git add -f Makefile tool vendor
@@ -593,7 +593,7 @@ jobs:
       - uses: ./actions/matrix-filter
         id: mf
         with:
-          row: '{"name":"probe","class":"base"}'
+          row: '{"name":"report","class":"base"}'
       - name: A base row runs, and the classes begin with base and portability
         shell: bash
         env:

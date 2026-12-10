@@ -1,6 +1,6 @@
 # The keys a row may carry, one per line, and the one list of them.
-# Blank lines and lines that start with # are skipped. actions/row/resolve.sh
-# reads this file, and actions/row/resolve_test.sh checks the second part
+# Blank lines and lines that start with # are skipped. tool/ci/resolve_row.sh
+# reads this file, and tool/ci/resolve_row_test.sh checks the second part
 # against the steps.row.outputs of actions/setup and actions/run.
 #
 # Format: <key>, or <key><TAB><default> for a read key. A row that lacks the
@@ -14,7 +14,7 @@ timeout
 class
 portability
 
-# Read keys: each becomes an output of actions/row/resolve.sh. make is the
+# Read keys: each becomes an output of tool/ci/resolve_row.sh. make is the
 # make target and args the make arguments; every other key is read under its
 # own name.
 make

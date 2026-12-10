@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of resolve.sh: run it with a fixed row and inputs, read the output file
+# Tests of resolve_row.sh: run it with a fixed row and inputs, read the output file
 # back the way the runner does, and compare. Offline.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,7 +11,7 @@ fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1${2:+: $2}"; fail=1; }
 
-# run <row> <extra> VAR=value...: runs resolve.sh into $work/out and $work/err;
+# run <row> <extra> VAR=value...: runs resolve_row.sh into $work/out and $work/err;
 # sets code to its exit status.
 code=0
 run() {
@@ -20,7 +20,7 @@ run() {
   : > "$work/out"
   code=0
   env -i PATH="$PATH" ROW="$row" EXTRA="$extra" GITHUB_OUTPUT="$work/out" "$@" \
-    bash "$here/resolve.sh" "$keys" > /dev/null 2> "$work/err" || code=$?
+    bash "$here/resolve_row.sh" "$keys" > /dev/null 2> "$work/err" || code=$?
 }
 
 # value <key>: the value written for the key, read as the runner reads the

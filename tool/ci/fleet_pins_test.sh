@@ -25,7 +25,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/fleet_pins.sh"
 # shellcheck source=/dev/null
-source "$here/../lib.sh"
+source "$here/lib.sh"
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

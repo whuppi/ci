@@ -52,7 +52,7 @@ runs:
     # Every later step reads its switches from this step's outputs.
     - id: row
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/resolve_row.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
       env:
         ROW: ${{ inputs.row }}
         EXTRA: ${{ inputs.row-extra-keys }}

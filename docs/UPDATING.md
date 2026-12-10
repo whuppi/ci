@@ -48,7 +48,7 @@ and releasing are separate, deliberate steps.
    upgrade job owns it.
 2. Wire it into `actions/setup/action.yml`: an `if:`-gated call using `@main`
    (never a version tag) that reads `steps.row.outputs.<key>`, and the key, with
-   its default, in `tool/row_keys.txt`. `actions/row/resolve_test.sh` fails when
+   its default, in `tool/row_keys.txt`. `tool/ci/resolve_row_test.sh` fails when
    the keys of the file and the outputs `setup` and `run` read differ.
 3. Add the test to the `test-tools` target of the Makefile, and a job to
    `self-check.yml` that runs the capability on a real runner. Decide whether

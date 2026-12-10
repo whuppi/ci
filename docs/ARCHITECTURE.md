@@ -33,12 +33,12 @@ both where it sits and how it's shared:
 - **Specific → own it** (enumerated in *What stays consumer-side*).
 
 The naming boundary is load-bearing:
-- **`tool/*.sh`** — a human runs it via a `make` target; CI runs the same target.
-- **`tool/ci/*.sh`** — CI-only; never run by hand (release_hooks, the upgrade
-  job, the emulator reconciler). May `source` a `tool/*.sh`, but is not a gate.
-
-The folder is the line: never wire a `tool/ci/*.sh` into a `make` gate, and never
-drop a CI-only helper into `tool/` root.
+- **`tool/`** holds what a consumer gets as a file stamp or runs through make:
+  the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade
+  job, the emulator reconciler, the architecture lint, the shared library
+  `lib.sh`), which a make target or an action may call. A consumer never gets one
+  as a file stamp.
 
 Discipline for the stamp quadrant — the file stamp, the only drift-prone one
 (the workspace stampers copy the files of `tool/stamped-files.txt`, the git
@@ -110,7 +110,7 @@ consumer checkout). Depth from an action file to the repo root:
 
 Each such `run:` block sets a `CI_ROOT` from that depth and sources
 `"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `actions/row/resolve.sh`. `make-target`'s YAML reads no repo file.
+`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `tool/ci/resolve_row.sh`. `make-target`'s YAML reads no repo file.
 
 For running the shared release.sh, prefer the `release-tool` action over a
 workspace checkout, in every workflow — reusable AND consumer-authored. It runs
@@ -132,7 +132,7 @@ calls `setup`, its own steps, then `run`, and needs no copy of anything.
 When `setup` fails, `run` is skipped whole, its cache save included.
 
 A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The
-first step of `setup` and of `run` is `actions/row/resolve.sh`, which gives
+first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives
 every later step its value: the row's key when the row has it, else the input
 of the same name. `tool/row_keys.txt` lists the keys; a key it does not list
 fails the step, unless the caller names it in `row-extra-keys`. A test holds

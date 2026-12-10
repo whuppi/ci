@@ -58,7 +58,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=/dev/null
-source "$here/../lib.sh"
+source "$here/lib.sh"
 # shellcheck source=/dev/null
 source "$here/radar_lib.sh"
 # shellcheck source=/dev/null

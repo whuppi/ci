@@ -122,13 +122,13 @@ case "$RUNNER_OS" in
 esac
 
 # The volume must take a write and give it back.
-probe="$mnt/whuppi-fat-volume-check"
-echo "fat-volume check" > "$probe" || { echo "::error::fat-volume: cannot write to $mnt"; exit 1; }
-if [ "$(cat "$probe")" != "fat-volume check" ]; then
+check_file="$mnt/whuppi-fat-volume-check"
+echo "fat-volume check" > "$check_file" || { echo "::error::fat-volume: cannot write to $mnt"; exit 1; }
+if [ "$(cat "$check_file")" != "fat-volume check" ]; then
   echo "::error::fat-volume: a file written to $mnt did not read back"
   exit 1
 fi
-rm -f "$probe"
+rm -f "$check_file"
 
 echo "path=$mnt"
 if [ -n "${FAT_VOLUME_RESULT:-}" ]; then

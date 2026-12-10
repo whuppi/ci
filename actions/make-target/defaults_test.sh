@@ -67,7 +67,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 : > "$work/out"
 env -i PATH="$PATH" ROW='' EXTRA='' GITHUB_OUTPUT="$work/out" \
-  bash "$ROOT/actions/row/resolve.sh" "$ROOT/tool/row_keys.txt"
+  bash "$ROOT/tool/ci/resolve_row.sh" "$ROOT/tool/row_keys.txt"
 
 fail=0
 count=0
@@ -89,4 +89,4 @@ if [ -n "$extra" ]; then
   fail=1
 fi
 [ "$fail" = 0 ] || exit 1
-echo "ok: $count defaults of tool/row_keys.txt equal the defaults of the former inputs"
+echo "ok: $count defaults of tool/row_keys.txt equal the table"

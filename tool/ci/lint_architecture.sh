@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The architecture lint of the actions. Five rules, each a section that prints a
+# The architecture lint of the actions. Six rules, each a section that prints a
 # "clean" line or every finding as <file>:<line>: <what>; the exit status is 1
 # when any rule has a finding, so one run shows everything that is wrong.
 #
@@ -23,6 +23,11 @@
 #        or as a row key inside a row: value), or has a line
 #        `<name><TAB><reason>` in tool/ci/unproven_capabilities.txt. A line for
 #        a capability that a job proves, and a line with no reason, are findings.
+#
+#   6. every action folder has an action.yml — each folder directly under
+#        actions/ (except capabilities) and under actions/capabilities/ holds
+#        an action.yml; a folder of scripts alone is a place that belongs
+#        beside the action that uses it, or in tool/ci/.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
@@ -239,6 +244,27 @@ for cap in ${caps[@]+"${caps[@]}"}; do
   finding "actions/capabilities/$cap" 1 "no job of $workflow proves it and $excuses has no line for it"
 done
 end_section "every capability has a job or a reason"
+
+# ── 6. every action folder has an action.yml ─────────────────────────
+begin "every folder directly under actions/ and actions/capabilities/ has an action.yml"
+action_dirs=""
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in
+    actions/capabilities/*/*) rest="${f#actions/capabilities/}"; dir="actions/capabilities/${rest%%/*}" ;;
+    actions/capabilities/*) continue ;;
+    actions/*/*) rest="${f#actions/}"; dir="actions/${rest%%/*}" ;;
+    *) continue ;;
+  esac
+  case " $action_dirs " in *" $dir "*) ;; *) action_dirs="$action_dirs $dir" ;; esac
+done
+for dir in $action_dirs; do
+  [ "$dir" = actions/capabilities ] && continue
+  case " ${all_files[*]} " in
+    *" $dir/action.yml "*) ;;
+    *) finding "$dir" 1 "no action.yml in this folder; a folder of scripts or fixtures belongs beside the action that uses it, or in tool/ci/" ;;
+  esac
+done
+end_section "every action folder has an action.yml"
 
 echo ""
 if [ "$status" -eq 0 ]; then

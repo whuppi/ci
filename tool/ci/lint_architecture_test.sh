@@ -15,6 +15,8 @@
 #   rule 5  a capability with no job and no line fails; a job by either path,
 #           or a row key, or a line with a reason passes; a comment proves
 #           nothing; an empty reason and a line for a proven capability fail
+#   rule 6  a folder directly under actions/ or actions/capabilities/ without an
+#           action.yml fails; a fixtures folder below an action passes
 #   all     every finding of every rule is printed in one run; without yq the
 #           lint refuses to run with exit 2
 # Run by `make test-tools`.
@@ -268,6 +270,26 @@ fresh
 rm "$d/tool/ci/unproven_capabilities.txt"
 fails "rule 5: no excuses file leaves an unproven capability a finding" "$d" "actions/capabilities/other:1: no job"
 
+# --- rule 6: every action folder has an action.yml ----------------------
+
+fresh
+mkdir -p "$d/actions/stray"
+printf '#!/usr/bin/env bash\n' > "$d/actions/stray/x.sh"
+printf '#!/usr/bin/env bash\n' > "$d/actions/stray/x_test.sh"
+fails "rule 6: a folder under actions/ with no action.yml fails" "$d" "actions/stray:1: no action.yml"
+
+fresh
+mkdir -p "$d/actions/capabilities/stray"
+printf 'x\n' > "$d/actions/capabilities/stray/notes.txt"
+fails "rule 6: a folder under actions/capabilities/ with no action.yml fails" "$d" "actions/capabilities/stray:1: no action.yml"
+
+fresh
+mkdir -p "$d/actions/make-target/fixtures/pkg" "$d/actions/capabilities/cap/fixtures/pkg"
+printf 'name: make-target\ndescription: a fixture\nruns:\n  using: composite\n  steps: []\n' > "$d/actions/make-target/action.yml"
+printf 'x\n' > "$d/actions/make-target/fixtures/pkg/Makefile"
+printf 'x\n' > "$d/actions/capabilities/cap/fixtures/pkg/Makefile"
+passes "rule 6: a folder below an action is not an action folder; actions/capabilities itself needs none" "$d"
+
 # --- all rules at once, and the tools ------------------------------------
 
 fresh
@@ -281,7 +303,7 @@ lint "$d"
 for want in 'action.yml:9: run: block has control flow' 'cap/y.sh:1: no y_test.sh' 'new_test.sh:1: not run by' 'key extra is in none' 'capabilities/other:1: no job'; do
   case "$out" in *"$want"*) ;; *) fail "all rules: '$want' missing from the single run: $out" ;; esac
 done
-ok "all five rules print their findings in one run"
+ok "all six rules print their findings in one run"
 
 fresh
 mkdir "$work/nobin"

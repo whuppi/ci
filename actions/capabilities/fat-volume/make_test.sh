@@ -103,7 +103,7 @@ before "$dir/order" "mkfs.vfat" "mount"
 has "$dir/order" "root mount -o loop,uid=$(id -u),gid=$(id -g) $s/state/volume.img $s/state/mnt"
 ok "Linux fat: dosfstools, a 256 MB image, mkfs.vfat -F 32, then a loop mount for the user"
 result_ok "$s/state/mnt"
-[ ! -e "$s/state/mnt/whuppi-fat-volume-check" ] || fail "Linux: the probe file was left in the volume"
+[ ! -e "$s/state/mnt/whuppi-fat-volume-check" ] || fail "Linux: the check file was left in the volume"
 ok "Linux fat: the result file and stdout hold the mounted folder, and a file was written and read back"
 
 s="$dir/linux-exfat"; mkdir -p "$s"
