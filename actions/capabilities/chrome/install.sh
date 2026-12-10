@@ -14,6 +14,18 @@
 #   Windows  RUNNER_TEMP/chrome-for-testing, copied to the two folders where
 #            dart test and ChromeDriver look for Chrome
 #
+# CHROME_FLOOR names the floor a package supports, a major version such as
+# 115; empty (the default) installs the pinned build. A floor reads the exact
+# build and its hashes from the caller's own tool/versions.env in the working
+# folder, through load_pins of this repository's tool/pins.sh (a variable of
+# the environment wins):
+#   CHROME_FLOOR_VERSION                 a full version, such as 115.0.5790.170
+#   CHROME_FLOOR_SHA256_<PLATFORM>       the Chrome archive
+#   CHROMEDRIVER_FLOOR_SHA256_<PLATFORM> the ChromeDriver archive
+# <PLATFORM> is LINUX_X64, MACOS_ARM64 or WINDOWS_X64, as in the pinned keys.
+# A floor is refused, before any download, when the version is missing or does
+# not begin with "<floor>.", or when either hash for this platform is missing.
+#
 # Result: when INSTALL_RESULT names a file, it gets two lines at the end,
 #   executable=<path of the Chrome program>
 #   driver-dir=<folder that holds chromedriver>
@@ -28,16 +40,18 @@
 #                     macOS; set and empty runs it as the caller (default sudo)
 #   CHROME_FETCH      the download script (default tool/fetch_verified.sh)
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> install.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> [CHROME_FLOOR=<major>] install.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 CI_ROOT="$here/../../.."
 source "$CI_ROOT/tool/versions.env"
+source "$CI_ROOT/tool/pins.sh"
 
 root="${CHROME_ROOT:-}"
 as_root="${CHROME_AS_ROOT-sudo}"
 fetch="${CHROME_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
+floor="${CHROME_FLOOR:-}"
 
 case "$RUNNER_OS" in
   Linux)   platform=LINUX_X64 ;;
@@ -46,9 +60,26 @@ case "$RUNNER_OS" in
   *)       echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
 esac
 
+# The build to install: the pinned one, or the caller's floor.
 version="$CHROME_VERSION"
 chrome_var="CHROME_SHA256_$platform"
 driver_var="CHROMEDRIVER_SHA256_$platform"
+if [ -n "$floor" ]; then
+  load_pins "$PWD/tool/versions.env"
+  version="${CHROME_FLOOR_VERSION:-}"
+  case "$version" in
+    "$floor".*) ;;
+    *) echo "chrome: the row asks for floor $floor, tool/versions.env pins CHROME_FLOOR_VERSION=$version" >&2; exit 1 ;;
+  esac
+  chrome_var="CHROME_FLOOR_SHA256_$platform"
+  driver_var="CHROMEDRIVER_FLOOR_SHA256_$platform"
+  for var in "$chrome_var" "$driver_var"; do
+    if [ -z "${!var:-}" ]; then
+      echo "chrome: the row asks for floor $floor, tool/versions.env pins no $var" >&2
+      exit 1
+    fi
+  done
+fi
 chrome_sha="${!chrome_var:-}"
 driver_sha="${!driver_var:-}"
 base="https://storage.googleapis.com/chrome-for-testing-public/$version"

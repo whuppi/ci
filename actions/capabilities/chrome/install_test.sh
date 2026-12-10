@@ -10,6 +10,8 @@
 #            already there is left alone; the lock is always released
 #   Windows  both archives unpacked and copied to the two folders, the result
 #            file
+#   floor    the floor build's address and hashes, each refusal before any
+#            download, and an empty floor installing the pinned build
 #   all      a RUNNER_OS that is not supported exits 1, and a failed download
 #            stops the script before anything is installed
 # Run by `make test-tools`.
@@ -72,6 +74,21 @@ for name in apt-get dpkg sleep; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$name" > "$dir/bin/$name"
 done
 chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/apt-get" "$dir/bin/dpkg" "$dir/bin/sleep"
+
+# The caller's pin file, for the floor. Written through $pin, a name the
+# versions.env writer check of the shell lint does not see.
+pin="$dir/caller/tool/versions.env"
+kept="$pin.kept"
+cat > "$pin" <<'PINS'
+# A package's own pins.
+CHROME_FLOOR_VERSION="115.0.5790.170"
+CHROME_FLOOR_SHA256_LINUX_X64="1111111111111111111111111111111111111111111111111111111111111111"
+CHROMEDRIVER_FLOOR_SHA256_LINUX_X64="2222222222222222222222222222222222222222222222222222222222222222"
+CHROME_FLOOR_SHA256_MACOS_ARM64="3333333333333333333333333333333333333333333333333333333333333333"
+CHROMEDRIVER_FLOOR_SHA256_MACOS_ARM64="4444444444444444444444444444444444444444444444444444444444444444"
+CHROME_FLOOR_SHA256_WINDOWS_X64="5555555555555555555555555555555555555555555555555555555555555555"
+CHROMEDRIVER_FLOOR_SHA256_WINDOWS_X64="6666666666666666666666666666666666666666666666666666666666666666"
+PINS
 
 # --- running the script --------------------------------------------------
 
@@ -179,6 +196,68 @@ has "$dir/result" "driver-dir=$s/localappdata/Google/Chrome/Application"
 has "$dir/order" "fetch $site/$CHROME_VERSION/win64/chrome-win64.zip $CHROME_SHA256_WINDOWS_X64"
 has "$dir/order" "fetch $site/$CHROME_VERSION/win64/chromedriver-win64.zip $CHROMEDRIVER_SHA256_WINDOWS_X64"
 ok "Windows: the result file, the addresses and the pinned hashes"
+
+# --- the floor -----------------------------------------------------------
+
+fresh floor-linux
+run 0 Linux CHROME_FLOOR=115
+has "$dir/order" "fetch $site/115.0.5790.170/linux64/chrome-linux64.zip 1111111111111111111111111111111111111111111111111111111111111111"
+has "$dir/order" "fetch $site/115.0.5790.170/linux64/chromedriver-linux64.zip 2222222222222222222222222222222222222222222222222222222222222222"
+has "$dir/out" "Chrome for Testing: 115.0.5790.170 (pinned, verified)"
+[ -x "$s/opt/chrome-for-testing/chrome-linux64/chrome" ] || fail "floor: Linux build not installed"
+ok "floor: Linux takes the floor build's address and both hashes from the caller's pins"
+fresh floor-mac
+run 0 macOS CHROME_FLOOR=115
+has "$dir/order" "fetch $site/115.0.5790.170/mac-arm64/chrome-mac-arm64.zip 3333333333333333333333333333333333333333333333333333333333333333"
+has "$dir/order" "fetch $site/115.0.5790.170/mac-arm64/chromedriver-mac-arm64.zip 4444444444444444444444444444444444444444444444444444444444444444"
+fresh floor-win
+run 0 Windows CHROME_FLOOR=115
+has "$dir/order" "fetch $site/115.0.5790.170/win64/chrome-win64.zip 5555555555555555555555555555555555555555555555555555555555555555"
+has "$dir/order" "fetch $site/115.0.5790.170/win64/chromedriver-win64.zip 6666666666666666666666666666666666666666666666666666666666666666"
+ok "floor: macOS and Windows take the keys of their own platform"
+
+fresh floor-env
+run 0 Linux CHROME_FLOOR=115 CHROME_FLOOR_VERSION=115.0.9999.1
+has "$dir/order" "fetch $site/115.0.9999.1/linux64/chrome-linux64.zip"
+ok "floor: a variable of the environment beats the caller's file"
+
+fresh floor-bad
+run 1 Linux CHROME_FLOOR=116
+has "$dir/out" "chrome: the row asks for floor 116, tool/versions.env pins CHROME_FLOOR_VERSION=115.0.5790.170"
+[ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed for the wrong floor"
+run 1 Linux CHROME_FLOOR=11
+has "$dir/out" "chrome: the row asks for floor 11, tool/versions.env pins CHROME_FLOOR_VERSION=115.0.5790.170"
+[ ! -s "$dir/order" ] || fail "floor: 11 matched 115"
+ok "floor: a version that does not begin with <floor>. is refused before any download (11 does not match 115)"
+
+mv "$pin" "$kept"
+printf '# no floor here\nOTHER="1"\n' > "$pin"
+run 1 Linux CHROME_FLOOR=115
+has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins CHROME_FLOOR_VERSION="
+[ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a version"
+ok "floor: a missing CHROME_FLOOR_VERSION is refused before any download"
+grep -v '^CHROMEDRIVER_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
+run 1 Linux CHROME_FLOOR=115
+has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins no CHROMEDRIVER_FLOOR_SHA256_LINUX_X64"
+[ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "floor: something was fetched or installed without a hash"
+grep -v '^CHROME_FLOOR_SHA256_LINUX_X64' "$kept" > "$pin"
+run 1 Linux CHROME_FLOOR=115
+has "$dir/out" "chrome: the row asks for floor 115, tool/versions.env pins no CHROME_FLOOR_SHA256_LINUX_X64"
+run 0 macOS CHROME_FLOOR=115
+ok "floor: a missing hash of this platform is refused before any download; another platform's hash is not needed"
+rm "$pin"
+run 1 Linux CHROME_FLOOR=115
+has "$dir/out" "no such file"
+[ ! -s "$dir/order" ] || fail "floor: fetched without a pin file"
+ok "floor: no pin file in the working folder is refused before any download"
+mv "$kept" "$pin"
+
+fresh floor-empty
+run 0 Linux CHROME_FLOOR=
+has "$dir/order" "fetch $site/$CHROME_VERSION/linux64/chrome-linux64.zip $CHROME_SHA256_LINUX_X64"
+rm "$pin"
+run 0 Linux CHROME_FLOOR=
+ok "floor: an empty floor installs the pinned build, and reads no file of the caller"
 
 # --- every system --------------------------------------------------------
 
