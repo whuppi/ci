@@ -1,9 +1,9 @@
 name: iOS simulator
 description: >
   Boot iOS simulator.
-  macOS: boots via simulator-action, or, with `runtime`, a device on a pinned
-  old iOS runtime that the action installs first. Linux/Windows: not supported
-  (requires Xcode).
+  macOS: boots via simulator-action, or, with `runtime`, a device on the iOS
+  runtime asked for, which the action finds or installs first. Linux/Windows:
+  not supported (requires Xcode).
   A launch that loses Flutter's VM-service line is ended and started again.
 
 inputs:
@@ -13,14 +13,19 @@ inputs:
     default: 'iPhone 16'
   runtime:
     description: >
-      An old iOS runtime to install and boot, such as '15.5' (the one known
-      value; another is refused with the known values). Empty (the default)
-      boots the runner image's own simulator. The runtime is Apple's public
-      package, pinned and hash-verified in this repo's tool/versions.env; it is
-      5.4 GB, and the download and install take about five minutes.
-      install_runtime.sh does the work and creates the device ci-<runtime> of
-      `model` on it; the device is then the only booted simulator, which is the
-      one Flutter picks.
+      The iOS runtime to boot. Empty (the default) boots the runner image's own
+      simulator. 'newest' is the newest runtime the machine lists as available.
+      Otherwise a version of runtimes.txt, the table beside this action (every
+      released iOS from 15.0 that a hosted Mac can run); any other value is
+      refused with the table's versions. A version the machine lists (18.6, or
+      26.0 for a listed 26.0.1) is used as it is. The table says how another is
+      fetched: an iOS 15 as Apple's public package, pinned and hash-verified in
+      this repo's tool/versions.env (5.4 GB, about five minutes), any later one
+      with Apple's own `xcodebuild -downloadPlatform iOS -buildVersion` (6 to 9 GB,
+      no sign-in on a hosted Mac; not hash-pinned). The table also names the
+      hosted image whose Xcode can run each version. install_runtime.sh does the
+      work and creates the device ci-<version> of `model` on the runtime; the
+      device is then the only booted simulator, which is the one Flutter picks.
     required: false
     default: ''
 
@@ -29,8 +34,11 @@ outputs:
     description: "Path of launch_watchdog.sh; a caller runs its test command under it"
     value: ${{ steps.watchdog.outputs.path }}
   udid:
-    description: "Id of the device on the installed runtime; empty when `runtime` is empty"
+    description: "Id of the device on the runtime; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.udid }}
+  version:
+    description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.version }}
 
 runs:
   using: composite

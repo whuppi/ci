@@ -1,0 +1,79 @@
+# The iOS runtimes the ios-simulator capability accepts, one per line, and the
+# one list of them. install_runtime.sh reads it, a version that is not here is
+# refused with these versions, and the ios-simulator job of
+# .github/workflows/self-check.yml has one row for each line (runtimes_test.sh
+# holds the two equal). A new iOS reaches a row only by a change of this file.
+# Blank lines and lines that start with # are skipped.
+#
+# Format: <version><TAB><how><TAB><runner>
+#   version  as Apple's index writes it (15.5, 17.0.1, 18.3.1).
+#   how      package: Apple's public package, pinned and hash-verified; the pin
+#            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
+#            download: Apple's own `xcodebuild -downloadPlatform iOS
+#            -buildVersion <version>`; not pinned, it comes through the
+#            vendor's own channel.
+#   runner   the hosted image whose Xcode can run it: macos-15 (Xcodes 16.0 to
+#            16.4 and 26.0.1 to 26.3) or macos-26 (26.0.1 to 26.6).
+#
+# Source: Apple's index of simulator downloads,
+# https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex
+# (sha256 cde1ab107ca04da467fab08adccf171dd3826322f83907d96f3886b3e4320b07),
+# read on 2026-12-10: every iOS entry from 15.0 up that is not a beta or a
+# release candidate. contentType package is `package` here (iOS 15: a public
+# address, no sign-in); diskImage with authentication virtual (16 and 17) and
+# cryptexDiskImage (18 and up) are `download`: Apple's command needs no sign-in
+# for them on a hosted runner (measured for 16.4, 17.5 and 18.2).
+# The runner: the index maps each runtime's build to the SDK it runs
+# (sdkToSimulatorMappings); the support page of Xcode,
+# https://developer.apple.com/support/xcode/, gives the SDK of each Xcode.
+# macos-15 has Xcode up to 26.3, whose SDK is iOS 26.2; a runtime that runs the
+# SDK iOS 26.4 or 26.5 (Xcodes 26.4.1 and 26.5) goes to macos-26. Every other
+# line runs on an Xcode macos-15 has. iOS 27 (index entries 27.0 to 27.2) is not
+# here: its Xcode 27 needs macOS Tahoe 26.6 or later and neither hosted image
+# has an Xcode 27 (the images' readmes end at 26.3 and 26.6). The daily
+# `tool/ci/upgrade.sh check-ios-runtimes` compares this table with the index and
+# skips the major on the next line; a hosted Xcode 27 removes it and adds lines.
+# excluded major: 27
+#
+# iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
+# installs them by hand. The three older ones have an address in tool/versions.env
+# and no sha256 yet.
+# pin pending: 15.0 has no IOS_RUNTIME_15_0_SHA256 yet
+15.0	package	macos-15
+# pin pending: 15.2 has no IOS_RUNTIME_15_2_SHA256 yet
+15.2	package	macos-15
+# pin pending: 15.4 has no IOS_RUNTIME_15_4_SHA256 yet
+15.4	package	macos-15
+15.5	package	macos-15
+# iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
+# (the index has none).
+16.0	download	macos-15
+16.1	download	macos-15
+16.2	download	macos-15
+16.4	download	macos-15
+17.0	download	macos-15
+17.0.1	download	macos-15
+17.2	download	macos-15
+17.4	download	macos-15
+17.5	download	macos-15
+# iOS 18: 18.0 to 18.5 map to the SDKs iphoneos18.0 to 18.5 (Xcodes 16.0 to 16.4),
+# 18.3.1 to iphoneos18.2, 18.6 to iphoneos18.5. 18.5 and 18.6 are on the image.
+18.0	download	macos-15
+18.1	download	macos-15
+18.2	download	macos-15
+18.3.1	download	macos-15
+18.4	download	macos-15
+18.5	download	macos-15
+18.6	download	macos-15
+# iOS 26: 26.0, 26.0.1 and 26.1 map to the SDKs iphoneos26.0 and 26.1, 26.2 and
+# 26.3.1 to iphoneos26.2 (Xcode 26.3). The macos-15 image lists 26.0.1 (which
+# answers 26.0), 26.1 and 26.2, so those need no download there; 26.3.1 does.
+# 26.4, 26.4.1 and 26.5 map to iphoneos26.4 and 26.5.
+26.0	download	macos-15
+26.0.1	download	macos-15
+26.1	download	macos-15
+26.2	download	macos-15
+26.3.1	download	macos-15
+26.4	download	macos-26
+26.4.1	download	macos-26
+26.5	download	macos-26

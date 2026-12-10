@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
 # Proves install_runtime.sh offline. Nothing is downloaded, mounted or
-# installed: stubs stand in for xcrun, hdiutil, pkgutil, installer, the
-# download script and the command that runs as root, and every call is logged.
-# Covers:
-#   order      fetch, attach, expand, detach, flatten, install, then the device
-#   package    the PackageInfo that reaches the installer has the install location
-#   skip       a runtime that is already listed is neither fetched nor mounted
-#   refusals   an unknown or empty runtime, before any command runs; an empty
-#              model; a failed fetch, before the mount
+# installed: stubs stand in for xcrun, xcodebuild, hdiutil, pkgutil, installer,
+# the download script and the command that runs as root, and every call is
+# logged. Covers:
+#   modes      newest and a listed version use the listed runtime and download
+#              nothing; a 26.0 asked for answers a listed 26.0.1; a version of
+#              major 16 or later that is not listed is fetched by Apple's
+#              command after the simulator service is started, and must be
+#              listed afterwards
+#   download   the retry after "Unable to connect to simulator", once and only
+#              for that; a refusal by Apple's command is printed, not retried;
+#              a runtime still not listed after the download is an error
+#   package    15.5: fetch, attach, expand, detach, flatten, install, then the
+#              device; the PackageInfo that reaches the installer has the
+#              install location; a listed runtime is neither fetched nor mounted
+#   refusals   every input that is not accepted, before any command runs; an
+#              empty model; a failed fetch, before the mount
 #   cleanup    a failed expand still detaches; the work folder is gone after
 #              every run
 #   device     created once and reused; an unknown model lists the runtime's
 #              device types and creates nothing
-#   limit      a command that never ends is ended when its limit runs out
-#   result     the udid and runtime lines of RESULT_FILE
+#   limit      a mount or a download that never ends is ended when its limit
+#              runs out
+#   result     the udid, runtime and version lines of RESULT_FILE
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -31,36 +40,51 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 # --- the stubs -------------------------------------------------------------
-# State lives in $STATE (a folder per case): `calls` is the log, `installed`
-# exists once the runtime is installed, `device` holds the created device's id.
+# State lives in $STATE (a folder per case): `calls` is the log, `runtimes.json`
+# is what `simctl list runtimes -j` prints (the download and the installer
+# replace it with `after.json` when that exists), `devices.tsv` holds the
+# devices as runtime id, name, udid.
 
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
-case "$*" in
-  "simctl list runtimes -j")
-    echo '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-15-5","supportedDeviceTypes":[{"name":"iPhone 13"},{"name":"iPhone 8"}]}]}' ;;
-  "simctl list runtimes")
-    echo "== Runtimes =="
-    echo "iOS 17.5 (17.5 - 21F79) - com.apple.CoreSimulator.SimRuntime.iOS-17-5"
-    if [ -e "$STATE/installed" ]; then echo "iOS 15.5 (15.5 - 19F70) - com.apple.CoreSimulator.SimRuntime.iOS-15-5"; fi
-    if [ -e "$STATE/unavailable" ]; then echo "iOS 15.5 (15.5 - 19F70) - com.apple.CoreSimulator.SimRuntime.iOS-15-5 (unavailable, broken)"; fi ;;
-  "simctl list devices")
-    echo "== Devices =="
-    echo "-- iOS 17.5 --"
-    echo "    ci-15.5 (11111111-2222-3333-4444-555555555555) (Shutdown)"
-    if [ -e "$STATE/device" ]; then
-      echo "-- iOS 15.5 --"
-      echo "    iPhone 8 (99999999-2222-3333-4444-555555555555) (Shutdown)"
-      echo "    ci-15.5 ($(cat "$STATE/device")) (Shutdown)"
-    fi ;;
-  "simctl create ci-15.5 iPhone 13 com.apple.CoreSimulator.SimRuntime.iOS-15-5")
-    echo "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE" > "$STATE/device"
-    cat "$STATE/device" ;;
-  simctl\ create*)
-    echo "Invalid device type: $*" >&2
-    exit 1 ;;
-  *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
+if [ "$1 $2 $3" = "simctl list runtimes" ]; then
+  if [ "${4:-}" = "-j" ]; then cat "$STATE/runtimes.json"; else echo "== Runtimes =="; fi
+elif [ "$1 $2 $3 ${4:-}" = "simctl list devices -j" ]; then
+  jq -R -s '{devices: (split("\n") | map(select(length > 0) | split("\t")) | group_by(.[0])
+    | map({key: .[0][0], value: map({name: .[1], udid: .[2]})}) | from_entries)}' "$STATE/devices.tsv"
+elif [ "$1 $2" = "simctl create" ]; then
+  case "$4" in
+    "iPhone 8" | "iPhone 13" | "iPhone 14" | "iPhone 15" | "iPhone 16") ;;
+    *) echo "Invalid device type: $4" >&2; exit 1 ;;
+  esac
+  udid="AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+  printf '%s\t%s\t%s\n' "$5" "$3" "$udid" >> "$STATE/devices.tsv"
+  echo "$udid"
+else
+  echo "unexpected xcrun call: $*" >&2
+  exit 1
+fi
+STUB
+
+cat > "$dir/bin/xcodebuild" <<'STUB'
+#!/usr/bin/env bash
+echo "xcodebuild $*" >> "$STATE/calls"
+n="$(grep -c '^xcodebuild ' "$STATE/calls")"
+download() {
+  echo "Downloading iOS Simulator: 10%"
+  echo "Downloading iOS Simulator: 100%"
+  if [ -e "$STATE/after.json" ]; then cp "$STATE/after.json" "$STATE/runtimes.json"; fi
+  exit 0
+}
+unable() { echo "Finding content..."; echo "Unable to connect to simulator."; exit 70; }
+case "${XCB_MODE:-ok}" in
+  ok) download ;;
+  unable_once) if [ "$n" = 1 ]; then unable; else download; fi ;;
+  unable_always) unable ;;
+  refused) echo "Finding content..."; echo "No needed downloadables found for 99.9"; exit 1 ;;
+  other70) echo "xcodebuild: error: something else broke"; exit 70 ;;
+  hang) echo "$$" > "$STATE/hung.pid"; exec sleep 30 ;;
 esac
 STUB
 
@@ -92,7 +116,7 @@ cat > "$dir/bin/installer" <<'STUB'
 #!/usr/bin/env bash
 echo "installer $*" >> "$STATE/calls"
 cp "$2" "$STATE/installed-package"
-: > "$STATE/installed"
+if [ -e "$STATE/after.json" ]; then cp "$STATE/after.json" "$STATE/runtimes.json"; fi
 STUB
 
 cat > "$dir/bin/asroot" <<'STUB'
@@ -109,12 +133,32 @@ echo "disk image" > "$3"
 STUB
 chmod +x "$dir/bin"/*
 
-# run <state-name> [VAR=value ...]: runs the script in a fresh or kept state
-# folder with the stubs first on the path; sets $status and $STATE.
+# json <versions>: the runtimes JSON for versions such as "17.5 26.0.1"; a
+# version with ! after it is unavailable. A tvOS 99.0 is always there.
+json() {
+  printf '%s\n' $1 | jq -R -s '
+    def rt($v; $plat; $avail): {
+      identifier: ("com.apple.CoreSimulator.SimRuntime.\($plat)-" + ($v | gsub("\\."; "-"))),
+      version: $v, platform: $plat, isAvailable: $avail,
+      supportedDeviceTypes: [{name: "iPhone 8"}, {name: "iPhone 13"}, {name: "iPhone 14"}, {name: "iPhone 15"}, {name: "iPhone 16"}]};
+    {runtimes: ([split("\n")[] | select(length > 0)
+      | if endswith("!") then rt(.[:-1]; "iOS"; false) else rt(.; "iOS"; true) end] + [rt("99.0"; "tvOS"; true)])}'
+}
+
+# prep <state-name> <runtimes> [<runtimes after the download or install>]
+prep() {
+  local s="$dir/state-$1"
+  mkdir -p "$s"
+  : > "$s/devices.tsv"
+  json "$2" > "$s/runtimes.json"
+  if [ -n "${3:-}" ]; then json "$3" > "$s/after.json"; fi
+}
+
+# run <state-name> [VAR=value ...]: runs the script in the state folder with the
+# stubs first on the path; sets $status and $STATE.
 run() {
   STATE="$dir/state-$1"
   shift
-  mkdir -p "$STATE"
   : > "$STATE/calls"
   : > "$STATE/result"
   status=0
@@ -124,21 +168,115 @@ run() {
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
 }
 
-nth() { grep -n -F -- "$1" "$STATE/calls" | sed -n 1p | cut -d: -f1 || true; }
+# nth <text>: the line of the first call that has the text; with a leading =, of
+# the first call that is exactly the text.
+nth() {
+  case "$1" in
+    =*) grep -n -x -F -- "${1#=}" "$STATE/calls" | sed -n 1p | cut -d: -f1 || true ;;
+    *) grep -n -F -- "$1" "$STATE/calls" | sed -n 1p | cut -d: -f1 || true ;;
+  esac
+}
 count() { grep -c -F -- "$1" "$STATE/calls" || true; }
 leftovers() { find "$dir/tmp" -mindepth 1 | wc -l | tr -d ' '; }
+order() {
+  local prev=0 n step
+  for step in "$@"; do
+    n="$(nth "$step")"
+    [ -n "$n" ] || fail "no call '$step': $(cat "$STATE/calls")"
+    [ "$n" -gt "$prev" ] || fail "'$step' ran out of order: $(cat "$STATE/calls")"
+    prev="$n"
+  done
+}
+result_has() { grep -F -x -- "$1" "$STATE/result" > /dev/null || fail "no result line '$1': $(cat "$STATE/result")"; }
+nothing_fetched() {
+  [ "$(count xcodebuild)" = 0 ] && [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] \
+    || fail "$1 fetched or installed something: $(cat "$STATE/calls")"
+}
+ok_run() { [ "$status" = 0 ] || { cat "$STATE/err" >&2; fail "$1 exited $status"; }; }
 
-# --- a fresh install -------------------------------------------------------
+# --- newest and a listed version: nothing is downloaded --------------------
 
+prep newest "17.5 18.6 26.0.1 27.0!"
+run newest INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "newest"
+nothing_fetched "newest"
+order "xcrun simctl list runtimes -j" "xcrun simctl list devices -j" "xcrun simctl create ci-26.0.1 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-26-0-1"
+result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+result_has "runtime=newest"
+result_has "version=26.0.1"
+ok "newest picks the newest available iOS runtime (not tvOS, not an unavailable 27.0), downloads nothing, and names the device by the version simctl reports"
+
+prep listed "17.5 18.6 26.0.1"
+run listed INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 16'
+ok_run "a listed version"
+nothing_fetched "a listed version"
+order "xcrun simctl create ci-18.6 iPhone 16 com.apple.CoreSimulator.SimRuntime.iOS-18-6"
+result_has "version=18.6"
+run listed INPUTS_RUNTIME=26.0 INPUTS_MODEL='iPhone 16'
+ok_run "26.0 against a listed 26.0.1"
+nothing_fetched "26.0 against a listed 26.0.1"
+result_has "runtime=26.0"
+result_has "version=26.0.1"
+ok "a listed version is used as it is, downloads nothing, and 26.0 answers a listed 26.0.1"
+
+# --- a version that is not listed: Apple's command -------------------------
+
+prep download "18.5 26.0.1" "18.5 17.5 26.0.1"
+run download INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15'
+ok_run "a download"
+order "=xcrun simctl list runtimes -j" "=xcrun simctl list runtimes" "xcodebuild -downloadPlatform iOS -buildVersion 17.5" "xcrun simctl list devices -j" "xcrun simctl create ci-17.5 iPhone 15 com.apple.CoreSimulator.SimRuntime.iOS-17-5"
+[ "$(count 'xcrun simctl list runtimes -j')" = 2 ] || fail "the runtimes were not listed again after the download: $(cat "$STATE/calls")"
+[ "$(count xcodebuild)" = 1 ] && [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "the download used more than Apple's command: $(cat "$STATE/calls")"
+result_has "version=17.5"
+[ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a download"
+ok "a version that is not listed is fetched by Apple's command after the service is started, listed afterwards, and the work folder is gone"
+
+prep retry "18.5" "18.5 16.4"
+run retry INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=unable_once
+ok_run "a download that first cannot reach the simulator"
+[ "$(count xcodebuild)" = 2 ] && [ "$(count 'xcrun simctl list runtimes')" -ge 3 ] || fail "no second try after the service text: $(cat "$STATE/calls")"
+order "xcodebuild -downloadPlatform iOS -buildVersion 16.4" "xcrun simctl list devices -j"
+n1="$(grep -n '^xcodebuild ' "$STATE/calls" | sed -n 1p | cut -d: -f1)"
+n2="$(grep -n '^xcodebuild ' "$STATE/calls" | sed -n 2p | cut -d: -f1)"
+[ "$(sed -n "$((n1 + 1)),$((n2 - 1))p" "$STATE/calls" | grep -c -F 'xcrun simctl list runtimes')" -ge 1 ] || fail "no list between the two tries: $(cat "$STATE/calls")"
+result_has "version=16.4"
+ok "exit 70 with 'Unable to connect to simulator' is tried once more after another list"
+
+prep retry2 "18.5" "18.5 16.4"
+run retry2 INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=unable_always
+[ "$status" = 1 ] || fail "a download that never connects exited $status, expected 1"
+[ "$(count xcodebuild)" = 2 ] || fail "the second try was not the last: $(cat "$STATE/calls")"
+grep -F "Unable to connect to simulator" "$STATE/err" > /dev/null || fail "the command's output is not printed: $(cat "$STATE/err")"
+[ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made after a failed download"
+ok "a service that stays down is tried twice, then reported with the command's own output"
+
+prep refused "18.5" "18.5 17.5"
+run refused INPUTS_RUNTIME=17.5 XCB_MODE=refused
+[ "$status" = 1 ] || fail "a refused download exited $status, expected 1"
+[ "$(count xcodebuild)" = 1 ] || fail "a refusal was tried again: $(cat "$STATE/calls")"
+grep -F "No needed downloadables found for 99.9" "$STATE/err" > /dev/null || fail "Apple's words are not printed: $(cat "$STATE/err")"
+grep -F "failed (exit 1)" "$STATE/err" > /dev/null || fail "the exit status is not named: $(cat "$STATE/err")"
+[ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a refusal"
+prep other70 "18.5" "18.5 17.5"
+run other70 INPUTS_RUNTIME=17.5 XCB_MODE=other70
+[ "$status" = 1 ] && [ "$(count xcodebuild)" = 1 ] || fail "an exit 70 without the service text was tried again or passed: $(cat "$STATE/calls")"
+grep -F "something else broke" "$STATE/err" > /dev/null || fail "the command's output is not printed: $(cat "$STATE/err")"
+ok "a refusal by Apple's command is printed with its own words and not tried again, also exit 70 without the service text"
+
+prep unlisted "18.5"
+run unlisted INPUTS_RUNTIME=17.5
+[ "$status" = 1 ] || fail "a runtime still missing after the download exited $status, expected 1"
+grep -F "iOS 17.5 is not listed as available after the install" "$STATE/err" > /dev/null || fail "no message for a missing runtime: $(cat "$STATE/err")"
+[ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made on a runtime that is not listed"
+ok "a download that leaves the runtime unlisted is an error and makes no device"
+
+# --- the 15.5 package -------------------------------------------------------
+
+prep fresh "17.5" "17.5 15.5"
 run fresh
-[ "$status" = 0 ] || { cat "$STATE/err" >&2; fail "a fresh install exited $status"; }
-prev=0
-for step in "fetch $IOS_RUNTIME_15_5_URL $IOS_RUNTIME_15_5_SHA256" "hdiutil attach" "pkgutil --expand" "hdiutil detach" "pkgutil --flatten" "root installer -pkg" "xcrun simctl create ci-15.5 iPhone 13"; do
-  n="$(nth "$step")"
-  [ -n "$n" ] || fail "no call '$step': $(cat "$STATE/calls")"
-  [ "$n" -gt "$prev" ] || fail "'$step' ran out of order: $(cat "$STATE/calls")"
-  prev="$n"
-done
+ok_run "a fresh package install"
+order "fetch $IOS_RUNTIME_15_5_URL $IOS_RUNTIME_15_5_SHA256" "hdiutil attach" "pkgutil --expand" "hdiutil detach" "pkgutil --flatten" "root installer -pkg" "xcrun simctl create ci-15.5 iPhone 13"
+[ "$(count xcodebuild)" = 0 ] || fail "the 15.5 package went through xcodebuild"
 ok "fetch, attach, expand, detach, flatten, install and the device, in that order, with the pinned address and hash"
 
 grep -F -- "-target /" "$STATE/calls" > /dev/null || fail "installer has no -target /"
@@ -148,71 +286,109 @@ grep -F 'install-location="/Library/Developer/CoreSimulator/Profiles/Runtimes/iO
 ok "the PackageInfo that reaches the installer carries the install location"
 
 [ "$(count 'xcrun simctl create')" = 1 ] || fail "the device was not created once"
-grep -F "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE" "$STATE/result" > /dev/null || fail "no udid line: $(cat "$STATE/result")"
-grep -F "runtime=15.5" "$STATE/result" > /dev/null || fail "no runtime line: $(cat "$STATE/result")"
+result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+result_has "runtime=15.5"
+result_has "version=15.5"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind: $(find "$dir/tmp")"
-ok "the result file has the udid and the runtime, and nothing is left in the temp folder"
+ok "the result file has the udid, the runtime and the version, and nothing is left in the temp folder"
 
-# --- the same state again: the runtime and the device are reused ----------
-
-before="$(cat "$STATE/device")"
 run fresh
-[ "$status" = 0 ] || { cat "$STATE/err" >&2; fail "a second run exited $status"; }
-[ "$(count 'fetch ')" = 0 ] && [ "$(count 'hdiutil')" = 0 ] && [ "$(count 'installer')" = 0 ] || fail "an installed runtime was fetched or installed again: $(cat "$STATE/calls")"
+ok_run "a second run"
+nothing_fetched "an installed runtime"
 [ "$(count 'xcrun simctl create')" = 0 ] || fail "the device was created again"
-grep -F "udid=$before" "$STATE/result" > /dev/null || fail "the second run named another device: $(cat "$STATE/result")"
+result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 ok "an installed runtime skips the fetch and the install, and the device is created once and reused"
 
-# --- a runtime listed as unavailable is not installed ----------------------
-
-mkdir -p "$dir/state-unavailable"
-: > "$dir/state-unavailable/unavailable"
+prep unavailable "17.5 15.5!" "17.5 15.5"
 run unavailable
-[ "$status" = 0 ] || { cat "$STATE/err" >&2; fail "a run with an unavailable runtime exited $status"; }
+ok_run "a run with an unavailable runtime"
 [ "$(count 'fetch ')" = 1 ] || fail "a runtime marked unavailable was not installed again: $(cat "$STATE/calls")"
 ok "a runtime marked unavailable counts as not installed"
 
 # --- refusals ---------------------------------------------------------------
 
-run unknown INPUTS_RUNTIME=16.0
-[ "$status" = 1 ] || fail "an unknown runtime exited $status, expected 1"
-[ ! -s "$STATE/calls" ] || fail "an unknown runtime ran commands: $(cat "$STATE/calls")"
-grep -F "known runtimes: 15.5" "$STATE/err" > /dev/null || fail "no list of known runtimes: $(cat "$STATE/err")"
-run empty INPUTS_RUNTIME=
-[ "$status" = 1 ] && [ ! -s "$STATE/calls" ] || fail "an empty runtime did not stop before any command"
-ok "an unknown or empty runtime is refused with the known values, before any command"
+prep refuse "17.5"
+versions="$(awk -F'\t' '$0 !~ /^#/ && NF >= 3 { printf "%s%s", sep, $1; sep = " " }' "$here/runtimes.txt")"
+for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.0 27.2 17.5.1.2 1.2.3 abc latest 16. .16 16..4 -16.4 16.4-beta "15.5 16.4"; do
+  run refuse INPUTS_RUNTIME="$bad"
+  [ "$status" = 1 ] || fail "the runtime '$bad' exited $status, expected 1"
+  [ ! -s "$STATE/calls" ] || fail "the runtime '$bad' ran commands: $(cat "$STATE/calls")"
+  grep -F "accepted: newest, or a version of runtimes.txt: $versions" "$STATE/err" > /dev/null || fail "no list of the table's versions for '$bad': $(cat "$STATE/err")"
+done
+ok "every input that is not in the table is refused with the table's versions, before any command"
 
-run nomodel INPUTS_MODEL=
+# Every version of the table passes the check of the input: with no runtime
+# listed and no command that can run, it gets as far as asking for the list.
+for v in $versions; do
+  prep table "17.5"
+  run table INPUTS_RUNTIME="$v"
+  grep -F "is not accepted" "$STATE/err" > /dev/null && fail "the table's own version $v is refused"
+done
+ok "every version of the table is accepted by the check of the input"
+
+# A package whose sha256 is not in tool/versions.env yet is refused, not
+# fetched; a listed one is used as it is.
+prep pending "17.5"
+run pending INPUTS_RUNTIME=15.0
+[ "$status" = 1 ] || fail "15.0 without a pinned sha256 exited $status, expected 1"
+grep -F "tool/versions.env pins no IOS_RUNTIME_15_0_URL and IOS_RUNTIME_15_0_SHA256" "$STATE/err" > /dev/null \
+  || [ -n "${IOS_RUNTIME_15_0_SHA256:-}" ] || fail "no refusal naming the missing pin: $(cat "$STATE/err")"
+[ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "a package without a pinned sha256 was fetched: $(cat "$STATE/calls")"
+prep pending2 "15.0 17.5"
+run pending2 INPUTS_RUNTIME=15.0
+ok_run "a listed 15.0"
+nothing_fetched "a listed 15.0"
+result_has "version=15.0"
+ok "a package without a pinned sha256 is refused before any fetch, and a listed one is still used"
+
+run refuse INPUTS_MODEL=
 [ "$status" = 1 ] && [ ! -s "$STATE/calls" ] || fail "an empty model did not stop before any command"
 ok "an empty model is refused before any command"
 
+prep fetchfail "17.5" "17.5 15.5"
 run fetchfail FETCH_FAILS=1
 [ "$status" = 1 ] || fail "a failed fetch exited $status, expected 1"
-[ "$(count 'hdiutil')" = 0 ] && [ "$(count 'installer')" = 0 ] || fail "a failed fetch went on: $(cat "$STATE/calls")"
+[ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "a failed fetch went on: $(cat "$STATE/calls")"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a failed fetch"
 ok "a failed fetch stops before the mount and leaves nothing behind"
 
 # --- cleanup ----------------------------------------------------------------
 
+prep expandfail "17.5" "17.5 15.5"
 run expandfail EXPAND_FAILS=1
 [ "$status" = 1 ] || fail "a failed expand exited $status, expected 1"
 a="$(nth 'hdiutil attach')"
 d="$(nth 'hdiutil detach')"
 [ -n "$a" ] && [ -n "$d" ] && [ "$d" -gt "$a" ] || fail "the mount was not detached after a failed expand: $(cat "$STATE/calls")"
-[ "$(count 'installer')" = 0 ] || fail "a failed expand still installed"
+[ "$(count installer)" = 0 ] || fail "a failed expand still installed"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a failed expand"
 ok "a failed expand still detaches the mount, installs nothing and removes the work folder"
 
-# --- the device model -------------------------------------------------------
+# --- the device -------------------------------------------------------------
 
-run badmodel INPUTS_MODEL='iPhone 16'
+prep device "18.6"
+printf '%s\t%s\t%s\n' "com.apple.CoreSimulator.SimRuntime.iOS-18-6" "ci-18.6" "11111111-2222-3333-4444-555555555555" > "$dir/state-device/devices.tsv"
+run device INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 16'
+ok_run "a runtime with a device"
+[ "$(count 'xcrun simctl create')" = 0 ] || fail "a device that is there was created again"
+result_has "udid=11111111-2222-3333-4444-555555555555"
+prep device2 "18.6 17.5"
+printf '%s\t%s\t%s\n' "com.apple.CoreSimulator.SimRuntime.iOS-17-5" "ci-18.6" "99999999-2222-3333-4444-555555555555" > "$dir/state-device2/devices.tsv"
+run device2 INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 16'
+ok_run "a device of the same name on another runtime"
+[ "$(count 'xcrun simctl create')" = 1 ] || fail "a device of another runtime was taken for this one: $(cat "$STATE/calls")"
+ok "a device is reused on its own runtime only, and created once"
+
+prep badmodel "18.6"
+run badmodel INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 99'
 [ "$status" = 1 ] || fail "an unknown model exited $status, expected 1"
-[ ! -e "$STATE/device" ] || fail "a device was made for an unknown model"
+[ ! -s "$STATE/devices.tsv" ] || fail "a device was made for an unknown model"
 grep -F "iPhone 13" "$STATE/err" > /dev/null && grep -F "iPhone 8" "$STATE/err" > /dev/null || fail "the error does not list the device types: $(cat "$STATE/err")"
 ok "a model the runtime does not have lists its device types and creates nothing"
 
 # --- the time limit ---------------------------------------------------------
 
+prep hang "17.5" "17.5 15.5"
 started=$SECONDS
 run hang HANG_ATTACH=1 IOS_SIMULATOR_LIMIT_LONG=1
 [ "$status" = 1 ] || fail "a hung mount exited $status, expected 1"
@@ -220,6 +396,16 @@ run hang HANG_ATTACH=1 IOS_SIMULATOR_LIMIT_LONG=1
 grep -F "did not end in 1 seconds" "$STATE/err" > /dev/null || fail "no limit message: $(cat "$STATE/err")"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fail "the hung command is still running"; fi
-ok "a command that never ends is ended when its limit runs out"
+
+prep hangdl "18.5" "18.5 17.5"
+started=$SECONDS
+run hangdl INPUTS_RUNTIME=17.5 XCB_MODE=hang IOS_SIMULATOR_LIMIT_LONG=1
+[ "$status" = 1 ] || fail "a hung download exited $status, expected 1"
+[ $((SECONDS - started)) -lt 20 ] || fail "a hung download was not ended by its limit"
+grep -F "did not end in 1 seconds" "$STATE/err" > /dev/null || fail "no limit message for the download: $(cat "$STATE/err")"
+[ "$(count xcodebuild)" = 1 ] || fail "a download that timed out was tried again"
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fail "the hung download is still running"; fi
+ok "a mount or a download that never ends is ended when its limit runs out, and a timeout is not tried again"
 
 echo "install_runtime_test: all cases pass"

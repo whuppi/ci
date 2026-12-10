@@ -1,42 +1,71 @@
 #!/usr/bin/env bash
-# Installs a pinned old iOS simulator runtime and makes a device on it.
+# Finds or installs an iOS simulator runtime and makes a device on it.
 #
 # The ios-simulator capability's logic for its `runtime` input; action.yml runs
 # this script and then boots the device it names. Run it on a macOS runner.
-# Apple's own download command (xcodebuild -downloadPlatform) refuses the old
-# iOS 15 packages, so the install does by hand what the xcodes tool does for a
-# package: it mounts the downloaded disk image, expands the one package in it,
-# gives it the install location of a runtime, flattens it again and installs
-# it. The package is Apple's public one; its address and sha256 are the
-# IOS_RUNTIME_<version>_URL and _SHA256 pins of tool/versions.env, fetched
+# INPUTS_RUNTIME says what is wanted:
+#
+#   newest          the newest iOS runtime `xcrun simctl list runtimes -j` shows
+#                   as available; nothing is downloaded
+#   a version of runtimes.txt (the table beside this script, one line per
+#                   iOS the capability accepts), such as 18.6 or 17.5: a runtime
+#                   the machine already lists (a listed 26.0.1 answers 26.0) is
+#                   used as it is; any other is fetched as the table says:
+#                   `package` (iOS 15: Apple's pinned package, installed by
+#                   hand, below) or `download`
+#                   (`xcodebuild -downloadPlatform iOS -buildVersion <version>`,
+#                   which must then list the runtime)
+#   anything else   refused before any command runs, with the table's versions
+#
+# A runtime that Apple's command fetches is not hash-pinned by this repository:
+# it comes through the system vendor's own channel, as the runtimes on a runner
+# image do. A package is pinned and hash-verified; one whose sha256 is not in
+# tool/versions.env yet (runtimes.txt says "pin pending") is refused.
+#
+# Apple's command needs no sign-in on a hosted runner (measured for 16.4, 17.5
+# and 18.2), but it fails with exit 70 and "Unable to connect to simulator" when
+# the simulator service is not up yet. So `xcrun simctl list runtimes`, which
+# starts that service, runs before every download; when the download still
+# exits 70 with that text, it is tried once more after another list. Any other
+# failure is printed with the command's own output and is not retried. An 8.7 GB
+# runtime came at 4.5 GB in 80 seconds on a hosted Mac, about three minutes in
+# all; the download is bounded by the long limit below.
+#
+# A package: Apple's own download command (xcodebuild -downloadPlatform)
+# refuses the old iOS 15 packages, so the install does by hand what the xcodes
+# tool does for a package: it mounts the downloaded disk image, expands the one
+# package in it, gives it the install location of a runtime, flattens it again
+# and installs it. The package is Apple's public one; its address and sha256 are
+# the IOS_RUNTIME_<version>_URL and _SHA256 pins of tool/versions.env, fetched
 # through tool/fetch_verified.sh, so a changed file is refused.
+# Its steps: fetch the disk image into a folder under RUNNER_TEMP; mount it;
+# expand the package; unmount and delete the image; add the install location to
+# the package's PackageInfo; flatten; delete the expanded folder; install as
+# root; check the runtime is listed.
 #
-# The steps, in order: refuse a runtime that is not known (15.5 is the one);
-# stop when `xcrun simctl list runtimes` already shows the runtime; fetch the
-# disk image into a folder under RUNNER_TEMP; mount it; expand the package;
-# unmount and delete the image; add the install location to the package's
-# PackageInfo; flatten; delete the expanded folder; install as root; check the
-# runtime is listed. Then, unless it exists, create a device named
-# ci-<runtime> of the model (INPUTS_MODEL) on the runtime. A model the runtime
-# does not have is an error that prints the device types it does have.
+# Then, for every path, unless it exists, a device named ci-<version> of the
+# model (INPUTS_MODEL) is created on the runtime, <version> being the version
+# `simctl` reports for it. A model the runtime does not have is an error that
+# prints the device types it does have.
 #
-# Disk: the image is 5.4 GB and a hosted runner has about 44 GB free; the
+# Disk: a package image is 5.4 GB and a hosted runner has about 44 GB free; the
 # image, the expanded package, the flattened package and the installed runtime
 # together need about 16 GB while the install runs. That is why each is
 # deleted as soon as the next step has it. The mount is detached, and the work
 # folder removed, also when a step fails.
 #
 # Every command that can wait for ever on a broken machine (mount, expand,
-# flatten, install, device creation) runs under bounded(): the command is
-# started in the background and the script ends it when its time limit runs
+# flatten, install, download, device creation) runs under bounded(): the command
+# is started in the background and the script ends it when its time limit runs
 # out. macOS ships no timeout command, so this is the bash 3.2 way.
 #
-# INPUTS_RUNTIME is the runtime to install ('15.5'); INPUTS_MODEL the device
-# model ('iPhone 13': the model must exist in that iOS).
+# INPUTS_RUNTIME is the runtime wanted; INPUTS_MODEL the device model ('iPhone
+# 13': the model must exist in that iOS).
 #
-# Result: when RESULT_FILE names a file, it gets two lines at the end,
+# Result: when RESULT_FILE names a file, it gets three lines at the end,
 #   udid=<id of the device on the runtime>
-#   runtime=<the runtime>
+#   runtime=<INPUTS_RUNTIME as asked>
+#   version=<the runtime's version as simctl reports it, such as 26.0.1>
 #
 # Overrides for the offline test (install_runtime_test.sh); each default is what
 # a runner uses, so nothing changes when they are unset:
@@ -46,13 +75,14 @@
 #   IOS_SIMULATOR_TMP         folder of the work folder (default RUNNER_TEMP,
 #                             else TMPDIR, else /tmp)
 #   IOS_SIMULATOR_LIMIT       seconds a short command may run (default 120)
-#   IOS_SIMULATOR_LIMIT_LONG  seconds mount, expand, flatten and install may
-#                             run (default 900)
+#   IOS_SIMULATOR_LIMIT_LONG  seconds mount, expand, flatten, install and the
+#                             download may run (default 900)
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+table="$here/runtimes.txt"
 source "$here/../../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
@@ -62,7 +92,6 @@ fetch="${IOS_SIMULATOR_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
 limit="${IOS_SIMULATOR_LIMIT:-120}"
 limit_long="${IOS_SIMULATOR_LIMIT_LONG:-900}"
-known="15.5"
 
 runtime="${INPUTS_RUNTIME:-}"
 model="${INPUTS_MODEL:-}"
@@ -96,22 +125,22 @@ bounded() {
   return "$status"
 }
 
-ok_runtime=""
-for v in $known; do
-  [ "$runtime" = "$v" ] && ok_runtime="$v"
-done
-[ -n "$ok_runtime" ] || die "runtime '$runtime' is not known; known runtimes: $known"
+# The input decides the mode before any command runs: newest, or the `how` of
+# the version's line in runtimes.txt (package or download); anything else is
+# refused with the table's versions.
+if [ "$runtime" = newest ]; then
+  mode=newest
+else
+  mode="$(awk -F'\t' -v v="$runtime" '$0 !~ /^#/ && NF >= 3 && ($1 "") == (v "") { print $2; exit }' "$table")"
+  case "$mode" in
+    package | download) ;;
+    *)
+      versions="$(awk -F'\t' '$0 !~ /^#/ && NF >= 3 { printf "%s%s", sep, $1; sep = " " }' "$table")"
+      die "runtime '$runtime' is not accepted; accepted: newest, or a version of runtimes.txt: $versions"
+      ;;
+  esac
+fi
 [ -n "$model" ] || die "runtime $runtime needs a device model, the input model is empty"
-
-pin="${runtime//./_}"
-url_var="IOS_RUNTIME_${pin}_URL"
-sha_var="IOS_RUNTIME_${pin}_SHA256"
-url="${!url_var:-}"
-sha="${!sha_var:-}"
-[ -n "$url" ] && [ -n "$sha" ] || die "tool/versions.env pins no $url_var and $sha_var"
-runtime_id="com.apple.CoreSimulator.SimRuntime.iOS-${runtime//./-}"
-location="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS $runtime.simruntime"
-name="ci-$runtime"
 
 work=""
 mnt=""
@@ -125,26 +154,35 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 0 when the runtime is listed and not marked unavailable.
-runtime_listed() {
-  local listing
-  listing="$(bounded "$limit" xcrun simctl list runtimes)" || die "xcrun simctl list runtimes failed"
-  case "$listing" in
-    *"$runtime_id"*) ;;
-    *) return 1 ;;
-  esac
-  # A line for this runtime without "unavailable" in it.
-  while IFS= read -r line; do
-    case "$line" in
-      *"$runtime_id"*)
-        case "$line" in *unavailable*) ;; *) return 0 ;; esac ;;
-    esac
-  done <<< "$listing"
-  return 1
+make_work() {
+  [ -n "$work" ] || work="$(mktemp -d "$tmp_dir/ios-runtime.XXXXXX")"
 }
 
-install_runtime() {
-  work="$(mktemp -d "$tmp_dir/ios-runtime.XXXXXX")"
+# Reads the runtimes into runtimes_json and sets listed_id and listed_version to
+# the newest available iOS runtime that is wanted, or to nothing. wanted is the
+# version asked for (a listed 26.0.1 answers 26.0), or empty for any.
+runtimes_json=""
+listed_id=""
+listed_version=""
+list_runtime() {
+  local wanted="$1" line
+  runtimes_json="$(bounded "$limit" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
+  line="$(jq -r --arg want "$wanted" '
+    [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
+      | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
+    | sort_by(.version | split(".") | map(tonumber? // 0)) | last // empty
+    | "\(.identifier) \(.version)"' <<< "$runtimes_json")" || die "the list of runtimes is not JSON"
+  listed_id="${line% *}"
+  listed_version="${line#* }"
+  [ -n "$line" ] || { listed_id=""; listed_version=""; }
+}
+
+install_package() {
+  local url_var="IOS_RUNTIME_${runtime//./_}_URL" sha_var="IOS_RUNTIME_${runtime//./_}_SHA256"
+  local url="${!url_var:-}" sha="${!sha_var:-}"
+  [ -n "$url" ] && [ -n "$sha" ] || die "tool/versions.env pins no $url_var and $sha_var"
+  local location="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS $runtime.simruntime"
+  make_work
   local dmg="$work/runtime.dmg" expanded="$work/expanded" flat="$work/runtime.pkg" pkg="" count=0 f
   echo "iOS $runtime: fetching $url"
   bash "$fetch" "$url" "$sha" "$dmg" || die "the download of the iOS $runtime runtime failed"
@@ -178,27 +216,69 @@ install_runtime() {
   rm -f "$flat"
 }
 
-if runtime_listed; then
-  echo "iOS $runtime: runtime already installed"
+# Runs in a background subshell under bounded(); exec lets the time limit end
+# xcodebuild itself.
+run_download() {
+  exec xcodebuild -downloadPlatform iOS -buildVersion "$runtime" > "$work/download.log" 2>&1
+}
+
+# `simctl list runtimes` starts the simulator service, which Apple's download
+# needs as the first simulator command of a job.
+start_service() {
+  bounded "$limit" xcrun simctl list runtimes > /dev/null || die "xcrun simctl list runtimes failed"
+}
+
+download_runtime() {
+  local status=0 attempt
+  make_work
+  for attempt in 1 2; do
+    start_service
+    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime"
+    status=0
+    bounded "$limit_long" run_download || status=$?
+    if [ "$status" -eq 0 ]; then
+      tail -n 3 "$work/download.log"
+      return 0
+    fi
+    if [ "$attempt" -eq 1 ] && [ "$status" -eq 70 ] && grep -F 'Unable to connect to simulator' "$work/download.log" > /dev/null; then
+      echo "iOS $runtime: the simulator service was not up; trying once more"
+      continue
+    fi
+    break
+  done
+  cat "$work/download.log" >&2
+  die "xcodebuild -downloadPlatform iOS -buildVersion $runtime failed (exit $status); its output is above"
+}
+
+case "$mode" in
+  newest) list_runtime "" ;;
+  *) list_runtime "$runtime" ;;
+esac
+
+if [ -n "$listed_id" ]; then
+  echo "iOS $listed_version: runtime already listed"
 else
-  install_runtime
-  runtime_listed || die "the runtime $runtime_id is not listed after the install"
-  echo "iOS $runtime: runtime installed"
+  case "$mode" in
+    newest) die "no iOS runtime is available on this machine" ;;
+    package) install_package ;;
+    download) download_runtime ;;
+  esac
+  list_runtime "$runtime"
+  [ -n "$listed_id" ] || die "iOS $runtime is not listed as available after the install"
+  echo "iOS $listed_version: runtime installed"
 fi
 
-# The device of an earlier run is reused: the line under this runtime's heading
-# that begins with the device's name holds its id in the first parentheses.
-devices="$(bounded "$limit" xcrun simctl list devices)" || die "xcrun simctl list devices failed"
-udid="$(awk -v section="-- iOS $runtime --" -v want="    $name (" '
-  /^-- / { in_section = ($0 == section) }
-  in_section && index($0, want) == 1 { split($0, parts, "("); sub(/\).*/, "", parts[2]); print parts[2]; exit }
-' <<< "$devices")"
+# The device of an earlier run is reused.
+name="ci-$listed_version"
+devices="$(bounded "$limit" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
+udid="$(jq -r --arg id "$listed_id" --arg name "$name" \
+  '.devices[$id] // [] | map(select(.name == $name)) | first // empty | .udid' <<< "$devices")"
 if [ -n "$udid" ]; then
   echo "device $name: $udid (already there)"
 else
-  if ! udid="$(bounded "$limit" xcrun simctl create "$name" "$model" "$runtime_id")"; then
-    echo "::error::ios-simulator: no device '$model' on iOS $runtime. Device types of this runtime:" >&2
-    xcrun simctl list runtimes -j | jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[].name' >&2 || true
+  if ! udid="$(bounded "$limit" xcrun simctl create "$name" "$model" "$listed_id")"; then
+    echo "::error::ios-simulator: no device '$model' on iOS $listed_version. Device types of this runtime:" >&2
+    jq -r --arg id "$listed_id" '.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[].name' <<< "$runtimes_json" >&2 || true
     exit 1
   fi
   echo "device $name: $udid (created, $model)"
@@ -206,3 +286,4 @@ fi
 
 write_result udid "$udid"
 write_result runtime "$runtime"
+write_result version "$listed_version"
