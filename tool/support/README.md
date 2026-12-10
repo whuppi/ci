@@ -181,7 +181,7 @@ range: api=newest is 37 of "24 to 37"
 
 ### lock
 
-`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It needs the folder of that file to exist: it does not create it, and a missing folder is an unhandled exception.
+`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
 
 | Option | Meaning |
 |---|---|

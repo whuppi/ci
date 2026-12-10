@@ -385,6 +385,20 @@ More text a person wrote.
           fixture('golden/support.lock.json'));
     });
 
+    test('creates the folder of the lock file when it is not there', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').deleteSync();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model
+          .readAsStringSync()
+          .replaceFirst('lock: support.lock.json', 'lock: made/here/support.lock.json'));
+      final ProcessResult result = gate(lockArgs(), cwd: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(lines(result.stdout), <String>['made/here/support.lock.json']);
+      expect(File('${dir.path}/made/here/support.lock.json').readAsStringSync(),
+          fixture('golden/support.lock.json'));
+    });
+
     test('an unknown card stops it with exit 1 and writes nothing', () {
       final Directory dir = fixtureCopy();
       File('${dir.path}/support.lock.json').deleteSync();

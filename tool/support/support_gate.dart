@@ -330,7 +330,9 @@ int _lock(
     }
     lock = withCalls.$2!;
   }
-  File(model.lock).writeAsStringSync(encodeLock(lock));
+  final File lockFile = File(model.lock);
+  lockFile.parent.createSync(recursive: true);
+  lockFile.writeAsStringSync(encodeLock(lock));
   stdout.writeln(model.lock);
   return 0;
 }
