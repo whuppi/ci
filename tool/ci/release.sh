@@ -62,7 +62,7 @@ MODE="${1:---help}"
 TAG="${2:-}"
 VERSION="${TAG:+${TAG#v}}"
 
-# lib.sh holds the helpers that release.sh, upgrade.sh and fleet_pins.sh share.
+# lib.sh holds the helpers that release.sh, upgrade.sh and shared_pins.sh share.
 source "$SCRIPT_DIR/lib.sh"
 ensure_jq  # this script parses pub.dev JSON via jq
 

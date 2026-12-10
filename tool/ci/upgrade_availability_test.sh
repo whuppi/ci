@@ -17,7 +17,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/repo/tool/ci" "$dir/bin"
 cp "$root/tool/versions.env" "$dir/repo/tool/"
-cp "$here/upgrade.sh" "$here/radar_lib.sh" "$here/lib.sh" "$dir/repo/tool/ci/"
+cp "$here/upgrade.sh" "$here/upgrade_lib.sh" "$here/lib.sh" "$dir/repo/tool/ci/"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }

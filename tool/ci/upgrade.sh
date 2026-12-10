@@ -36,7 +36,7 @@ VERSIONS="$ROOT/tool/versions.env"
 # shellcheck source=/dev/null  # runtime path; not followed at lint time
 source "$VERSIONS"
 source "$ROOT/tool/ci/lib.sh"
-source "$ROOT/tool/ci/radar_lib.sh"
+source "$ROOT/tool/ci/upgrade_lib.sh"
 
 MODE="${1:-check}"
 case "$MODE" in

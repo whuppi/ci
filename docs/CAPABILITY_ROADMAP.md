@@ -16,7 +16,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | One auto-retry of failed runs | DONE | `retry.yml` |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry |
 | Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
-| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/fleet-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
+| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary shipper authors its own workflow around the same `release-tool` steps (pdf_manipulator is the reference) |
 

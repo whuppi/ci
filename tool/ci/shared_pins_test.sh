@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Proves tool/ci/fleet_pins.sh offline. A stub stands in for curl through the
-# script's own override (FLEET_PINS_CURL): it serves canned answers by address, logs
+# Proves tool/ci/shared_pins.sh offline. A stub stands in for curl through the
+# script's own override (SHARED_PINS_CURL): it serves canned answers by address, logs
 # every address it is asked and fails for an address it holds no answer for.
 # Nothing touches the network. Covers:
 #   apply     each group moves (pana; mdn-bcd with the tarball's own sha256;
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-script="$here/fleet_pins.sh"
+script="$here/shared_pins.sh"
 # shellcheck source=/dev/null
 source "$here/lib.sh"
 
@@ -103,7 +103,7 @@ EOF
 
 run() {  # args of the script; sets $status, $dir/out (stdout), $dir/err
   status=0
-  ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" FLEET_PINS_CURL="$dir/bin/curl" PATH="$PATH" bash "$script" "$@" > "$dir/out" 2> "$dir/err" ) || status=$?
+  ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" SHARED_PINS_CURL="$dir/bin/curl" PATH="$PATH" bash "$script" "$@" > "$dir/out" 2> "$dir/err" ) || status=$?
 }
 
 has() { grep -qF -- "$2" "$1" || { echo "--- $1:" >&2; cat "$1" >&2; fail "'$2' not found in $1"; }; }
@@ -134,7 +134,7 @@ reset_serve; fresh
 mkdir -p "$dir/pkg-root/tool"
 cp "$dir/pins.env" "$dir/pkg-root/tool/versions.env"
 status=0
-( cd "$dir/pkg-root" && env ASKED="$dir/asked" SERVE="$SERVE" FLEET_PINS_CURL="$dir/bin/curl" bash "$script" apply > "$dir/out" 2> "$dir/err" ) || status=$?
+( cd "$dir/pkg-root" && env ASKED="$dir/asked" SERVE="$SERVE" SHARED_PINS_CURL="$dir/bin/curl" bash "$script" apply > "$dir/out" 2> "$dir/err" ) || status=$?
 [ "$status" = 0 ] || fail "default file: exit $status"
 grep -q '^PANA_VERSION="0.23.19"$' "$dir/pkg-root/tool/versions.env" || fail "the default file tool/versions.env was not moved"
 ok "with no file argument the script moves tool/versions.env under the current folder"
@@ -255,7 +255,7 @@ ok "a malformed registry version is refused before it is put in an address"
 
 reset_serve; fresh
 status=0
-( cd "$dir" && env GH_TOKEN=tok123 ASKED="$dir/asked" SERVE="$SERVE" FLEET_PINS_CURL="$dir/bin/curl" bash "$script" apply "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
+( cd "$dir" && env GH_TOKEN=tok123 ASKED="$dir/asked" SERVE="$SERVE" SHARED_PINS_CURL="$dir/bin/curl" bash "$script" apply "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
 [ "$status" = 0 ] || fail "token: exit $status"
 has "$dir/asked" "Bearer tok123"
 [ "$(grep -c 'Bearer' "$dir/asked")" = 1 ] || fail "the token went to more than one address"
@@ -282,7 +282,7 @@ head_code() {  # address code
 }
 run_floors() {  # args after the mode; sets $status, $dir/out, $dir/err
   status=0
-  ( cd "$dir" && env ASKED="$dir/asked" HEADS="$HEADS" FLEET_PINS_CURL="$dir/bin/curl-head" PATH="$PATH" bash "$script" floors "$@" > "$dir/out" 2> "$dir/err" ) || status=$?
+  ( cd "$dir" && env ASKED="$dir/asked" HEADS="$HEADS" SHARED_PINS_CURL="$dir/bin/curl-head" PATH="$PATH" bash "$script" floors "$@" > "$dir/out" 2> "$dir/err" ) || status=$?
 }
 
 cft="https://storage.googleapis.com/chrome-for-testing-public/115.0.5790.170"
@@ -384,7 +384,7 @@ ok "a file with no floor keys asks nothing and exits 0"
 for mode in check apply; do
   reset_serve; floor_file
   status=0
-  ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" FLEET_PINS_CURL="$dir/bin/curl" bash "$script" "$mode" "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
+  ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" SHARED_PINS_CURL="$dir/bin/curl" bash "$script" "$mode" "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
   [ "$status" = 0 ] || { cat "$dir/err" >&2; fail "$mode with floor keys: exit $status"; }
   [ "$(grep -c 'FLOOR' "$dir/pins.env")" = 15 ] || fail "$mode: a floor key was removed or added"
   [ "$(grep 'FLOOR' "$dir/pins.env")" = "$(grep 'FLOOR' "$dir/before")" ] || fail "$mode: a floor key changed"

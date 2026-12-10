@@ -40,14 +40,14 @@
 # success (a timeout, a server error) prints a warning, since the build is not
 # known to be gone, and the exit status stays 0.
 #
-# Usage: tool/ci/fleet_pins.sh <check|apply|floors> [versions file]
+# Usage: tool/ci/shared_pins.sh <check|apply|floors> [versions file]
 #   check   prints the moves, writes nothing
 #   apply   prints the moves and writes them
 #   floors  asks that each floor build can still be downloaded
 #   the file defaults to tool/versions.env under the current folder
 #
 # Override by environment, today's value as the default:
-#   FLEET_PINS_CURL   the program that fetches an address (default curl); it is
+#   SHARED_PINS_CURL   the program that fetches an address (default curl); it is
 #                     called as curl is: options, then the address, and it
 #                     writes the answer to stdout or to the file after -o; in
 #                     `floors` it is called with -w '%{http_code}' and prints
@@ -60,17 +60,17 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=/dev/null
 source "$here/lib.sh"
 # shellcheck source=/dev/null
-source "$here/radar_lib.sh"
+source "$here/upgrade_lib.sh"
 # shellcheck source=/dev/null
 source "$here/browser_urls.sh"
 
 mode="${1:-}"
 case "$mode" in
   check|apply|floors) ;;
-  *) echo "usage: tool/ci/fleet_pins.sh <check|apply|floors> [versions file]" >&2; exit 2 ;;
+  *) echo "usage: tool/ci/shared_pins.sh <check|apply|floors> [versions file]" >&2; exit 2 ;;
 esac
 file="${2:-tool/versions.env}"
-[ -f "$file" ] || { echo "fleet_pins: no such file: $file" >&2; exit 2; }
+[ -f "$file" ] || { echo "shared_pins: no such file: $file" >&2; exit 2; }
 
 refused=0
 
@@ -80,8 +80,8 @@ get_kv() {  # KEY -> the quoted value the file holds
   sed -n "s/^$1=\"\(.*\)\"\$/\1/p" "$file" | sed -n 1p
 }
 
-warn() { echo "::warning::fleet_pins: $1" >&2; }
-refuse() { echo "::error::fleet_pins: $1" >&2; refused=1; }
+warn() { echo "::warning::shared_pins: $1" >&2; }
+refuse() { echo "::error::shared_pins: $1" >&2; refused=1; }
 
 # ── floor builds ─────────────────────────────────────────────────────
 # Asks, for every floor asset the file holds a hash for, that its address
@@ -91,7 +91,7 @@ if [ "$mode" = floors ]; then
   # code is read from curl's own output.
   asset() {
     local name="$1" platform="$2" url="$3" code
-    code="$("${FLEET_PINS_CURL:-curl}" -sSIL -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 60 "$url" 2>/dev/null || true)"
+    code="$("${SHARED_PINS_CURL:-curl}" -sSIL -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 60 "$url" 2>/dev/null || true)"
     case "$code" in
       2??) echo "$name $platform ok ($code)" ;;
       404|410) echo "$name $platform gone upstream ($code)"; refuse "$name $platform gone upstream ($code): $url" ;;
@@ -129,7 +129,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Hardened GET like _fetch of the upgrade library, through the override; the longer limit is
 # for the tarball.
-pins_get() { "${FLEET_PINS_CURL:-curl}" -fsSL --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 120 "$@"; }
+pins_get() { "${SHARED_PINS_CURL:-curl}" -fsSL --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 120 "$@"; }
 
 # name old new KEY value [KEY value]...: writes the pairs to a copy, and only
 # when every one passes set_kv does apply move the copy over the file. A key

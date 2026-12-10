@@ -1,6 +1,6 @@
-name: Fleet Pins
+name: Shared pins
 description: >
-  Run the shared fleet_pins.sh (from this action's own whuppi/ci copy) in the
+  Run the shared shared_pins.sh (from this action's own whuppi/ci copy) in the
   consumer's working directory: it finds the newest value of each shared pin
   the consumer's tool/versions.env holds (pana, the MDN browser-compat data,
   the Flutter supported-platforms page) and, in apply mode, writes it. Each
@@ -37,14 +37,14 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         CI_ROOT="$GITHUB_ACTION_PATH/../.."
-        moves="$RUNNER_TEMP/fleet-pins-moves.txt"
+        moves="$RUNNER_TEMP/shared-pins-moves.txt"
         : > "$moves"
         echo "moves-file=$moves" >> "$GITHUB_OUTPUT"
-        bash "$CI_ROOT/tool/ci/fleet_pins.sh" "$INPUTS_MODE" | tee "$moves"
+        bash "$CI_ROOT/tool/ci/shared_pins.sh" "$INPUTS_MODE" | tee "$moves"
 
     # After the moves: a floor build is never moved, only watched. A build gone
     # from its host fails the step; the moves file holds moves only.
     - name: Floor builds
       if: inputs.floors == 'true'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/fleet_pins.sh" floors
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/shared_pins.sh" floors

@@ -25,7 +25,7 @@ Shared CI for whuppi's Flutter/Dart package repos. Four things live here:
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
 | `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
-| `actions/fleet-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
+| `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
 
 ## Consuming

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tool/ci/radar_lib.sh offline: set_kv for each key shape it accepts
+# Proves tool/ci/upgrade_lib.sh offline: set_kv for each key shape it accepts
 # (a version, a sha256 with and without a platform suffix, a commit id) and each
 # refusal (a malformed value, an unknown key, a value with a pipe, an ampersand
 # or a backslash), the file left whole when the write fails and when a value is
@@ -12,7 +12,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=/dev/null
-source "$here/radar_lib.sh"
+source "$here/upgrade_lib.sh"
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

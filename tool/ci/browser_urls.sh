@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The download addresses of the browsers and drivers the capabilities install,
 # in one place: the chrome and firefox capabilities build their addresses
-# here, and tool/ci/fleet_pins.sh asks the same addresses in `floors`, so the
+# here, and tool/ci/shared_pins.sh asks the same addresses in `floors`, so the
 # build that is downloaded and the build that is watched can never differ.
 #
 # Source it, never run it. Each function prints one address, or returns 1 for

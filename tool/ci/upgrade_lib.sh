@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The functions every upgrade script needs. Sourced, never run: this
-# repository's tool/ci/upgrade.sh and tool/ci/fleet_pins.sh source it, and a
+# repository's tool/ci/upgrade.sh and tool/ci/shared_pins.sh source it, and a
 # package's own upgrade script can do the same from a whuppi/ci checkout.
 #
 #   gh_latest_tag   owner/repo -> the latest release tag, verbatim
