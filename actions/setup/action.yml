@@ -149,6 +149,37 @@ inputs:
       'false' on pull_request runs; the default branch is the warm source.
     required: false
     default: 'true'
+  prebuilt:
+    description: >
+      Restore an artifact built from vendored source from a cache keyed by
+      that source's revisions, and build it with make when the cache did not
+      bring it. Needs prebuilt-paths, prebuilt-ready-files and prebuilt-make.
+    required: false
+    default: 'false'
+  prebuilt-name:
+    description: "Key prefix: the artifact's family"
+    required: false
+    default: 'prebuilt'
+  prebuilt-paths:
+    description: "The files the cache holds, one glob per line"
+    required: false
+    default: ''
+  prebuilt-ready-files:
+    description: "Files that must all exist for the build to be skipped, one per line"
+    required: false
+    default: ''
+  prebuilt-key-paths:
+    description: "Vendored source directories (git submodules), one per line, whose revisions key the cache"
+    required: false
+    default: ''
+  prebuilt-key-files:
+    description: "Glob patterns of files whose contents key the cache, one per line"
+    required: false
+    default: ''
+  prebuilt-make:
+    description: "Make targets that build the artifact, separated by spaces"
+    required: false
+    default: ''
 
 outputs:
   launch-watchdog:
@@ -237,6 +268,17 @@ runs:
     - uses: whuppi/ci/actions/capabilities/pods-cache@main
       if: inputs.pods-cache == 'true'
       with:
+        save: ${{ inputs.cache-save }}
+
+    - uses: whuppi/ci/actions/capabilities/prebuilt@main
+      if: inputs.prebuilt == 'true'
+      with:
+        name: ${{ inputs.prebuilt-name }}
+        paths: ${{ inputs.prebuilt-paths }}
+        ready-files: ${{ inputs.prebuilt-ready-files }}
+        key-paths: ${{ inputs.prebuilt-key-paths }}
+        key-files: ${{ inputs.prebuilt-key-files }}
+        make: ${{ inputs.prebuilt-make }}
         save: ${{ inputs.cache-save }}
 
     - id: ios-simulator
