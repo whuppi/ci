@@ -692,6 +692,68 @@ jobs:
           xcrun simctl list devices booted
           xcrun simctl list devices booted | grep -F '(Booted)' >/dev/null
 
+  # An experiment, gone before the release: can a hosted Mac run the oldest
+  # iOS 15 simulator Apple still serves? Apple's index of downloads
+  # (https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex)
+  # lists iOS 15.0, 15.2, 15.4 and 15.5 as packages for hosts and Xcodes up to
+  # 26.99, on its public address, and no 15.6. The install is the one the
+  # xcodes tool does for a package: expand it, give it its install location,
+  # flatten it, install it.
+  ios-runtime-probe:
+    name: probe, the iOS 15.5 runtime (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 60
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: Ask xcodebuild first
+        shell: bash
+        run: |
+          set -uo pipefail
+          xcodebuild -version
+          status=0
+          xcodebuild -downloadPlatform iOS -buildVersion 15.5 || status=$?
+          echo "xcodebuild download exit: $status"
+          xcrun simctl list runtimes
+      - name: Install Apple's package by hand
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ios155"
+          mkdir -p "$work"
+          url="https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_5-15.5.1.1653527639.dmg"
+          /usr/bin/curl -fsSL --retry 3 -o "$work/runtime.dmg" "$url"
+          ls -l "$work/runtime.dmg"
+          shasum -a 256 "$work/runtime.dmg"
+          hdiutil attach -nobrowse -mountpoint "$work/mnt" "$work/runtime.dmg"
+          pkg=""
+          for f in "$work/mnt"/*.pkg; do pkg="$f"; done
+          echo "package: $pkg"
+          pkgutil --expand "$pkg" "$work/expanded"
+          hdiutil detach "$work/mnt"
+          cat "$work/expanded/PackageInfo"
+          sed 's|<pkg-info|<pkg-info install-location="/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 15.5.simruntime"|' "$work/expanded/PackageInfo" > "$work/PackageInfo.new"
+          mv "$work/PackageInfo.new" "$work/expanded/PackageInfo"
+          pkgutil --flatten "$work/expanded" "$work/runtime.pkg"
+          sudo installer -pkg "$work/runtime.pkg" -target /
+          xcrun simctl list runtimes
+      - name: Boot it and ask what it is
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list runtimes | grep -F 'iOS 15.5' >/dev/null
+          xcrun simctl list devicetypes | grep -F 'iPhone 13' || true
+          udid="$(xcrun simctl create probe-155 'iPhone 13' com.apple.CoreSimulator.SimRuntime.iOS-15-5)"
+          echo "device: $udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" sw_vers
+          safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)"
+          echo "Safari: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
+          xcrun simctl openurl "$udid" https://example.com
+          xcrun simctl shutdown "$udid"
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.
