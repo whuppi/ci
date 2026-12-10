@@ -123,8 +123,10 @@ Generated generateBlocks(
 ///
 /// [pubspec] is the text of `pubspec.yaml`, or null when there is none. The
 /// repository is the model's own, else the pubspec's `repository:`. Throws a
-/// [FormatException] at `doc_link` when either the repository or the version
-/// is missing.
+/// [FormatException] at `doc_link` when the repository or the version is
+/// missing, and at `doc_link.repository` (or `doc_link` for the pubspec's)
+/// when the repository, after its trailing `/` and `.git` are removed, is not
+/// `https://github.com/<owner>/<repo>`.
 String docLinkLine(Model model, String? pubspec) {
   Object? root;
   if (pubspec != null) {
@@ -138,7 +140,8 @@ String docLinkLine(Model model, String? pubspec) {
   if (version is! String || version.trim().isEmpty) {
     throw const FormatException('doc_link: pubspec.yaml has no version:');
   }
-  Object? repository = model.docLink?.repository;
+  final String? given = model.docLink?.repository;
+  Object? repository = given;
   if (repository == null && root is YamlMap) {
     repository = root['repository'];
   }
@@ -146,10 +149,27 @@ String docLinkLine(Model model, String? pubspec) {
     throw const FormatException(
         'doc_link: no repository: set doc_link.repository or the pubspec\'s repository:');
   }
+  String address = repository.trim();
+  if (address.endsWith('/')) {
+    address = address.substring(0, address.length - 1);
+  }
+  if (address.endsWith('.git')) {
+    address = address.substring(0, address.length - 4);
+  }
+  if (!_githubAddress.hasMatch(address)) {
+    final String at =
+        given != null ? 'doc_link.repository' : 'doc_link: pubspec.yaml repository';
+    throw FormatException(
+        '$at: "$repository" is not of the form https://github.com/<owner>/<repo>');
+  }
   final String path = model.doc!;
   return 'Every cell, its proof and its command: '
-      '[$path]($repository/blob/v$version/$path)';
+      '[$path]($address/blob/v$version/$path)';
 }
+
+/// A GitHub repository address: https, the host, and two path parts.
+final RegExp _githubAddress =
+    RegExp(r'^https://github\.com/[^/?#\s]+/[^/?#\s]+$');
 
 String _cell(String text) => text.replaceAll('|', r'\|');
 

@@ -265,6 +265,8 @@ A map, optional. It ends the `readme` block with a link to the `doc` file at the
 |---|---|---|---|
 | `repository` | text | no | The address `https://github.com/<owner>/<repo>`. Without it the tool reads `repository:` from `pubspec.yaml` in the current folder. `doc_link.repository: is empty` for an empty text. |
 
+A trailing `/` and a trailing `.git` are removed, from either source. What is left must be `https://github.com/<owner>/<repo>`: `https`, the host `github.com`, exactly two path parts, no query and no fragment. Any other value is refused with the form that is wanted, at `doc_link.repository` for the model's value and at `doc_link` for the pubspec's.
+
 `doc_link: needs doc` and `doc_link: needs claims` when the model lacks either. The tool reads `pubspec.yaml` when it reads the model; a pubspec with no `version:`, or no repository from either place, stops it with exit 2 and a message that starts with `doc_link:`.
 
 ```yaml

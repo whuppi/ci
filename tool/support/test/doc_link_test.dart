@@ -64,6 +64,43 @@ void main() {
       );
     });
 
+    for (final String ending in <String>['/', '.git', '.git/']) {
+      test('a repository ending in "$ending" is cleaned before the link', () {
+        expect(
+          _readme(linked('doc_link: { repository: "https://github.com/o/r$ending" }\n'),
+              'version: 1.0.0\n'),
+          endsWith('(https://github.com/o/r/blob/v1.0.0/docs/SUPPORT.md)\n'),
+        );
+        expect(
+          _readme(linked('doc_link: {}\n'),
+              'repository: https://github.com/o/r$ending\nversion: 1.0.0\n'),
+          endsWith('(https://github.com/o/r/blob/v1.0.0/docs/SUPPORT.md)\n'),
+        );
+      });
+    }
+
+    for (final String bad in <String>[
+      'http://github.com/o/r',
+      'https://gitlab.com/o/r',
+      'https://github.com/o/r/tree/main',
+      'https://github.com/o',
+      'https://github.com/o/r?x=1',
+      'https://github.com/o/r#top',
+    ]) {
+      test('the repository "$bad" is refused', () {
+        expect(
+          () => _readme(linked('doc_link: { repository: "$bad" }\n'), 'version: 1.0.0\n'),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message,
+              'message', allOf(startsWith('doc_link.repository: '), contains('https://github.com/<owner>/<repo>')))),
+        );
+        expect(
+          () => _readme(linked('doc_link: {}\n'), 'repository: $bad\nversion: 1.0.0\n'),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message,
+              'message', allOf(startsWith('doc_link: '), contains('https://github.com/<owner>/<repo>')))),
+        );
+      });
+    }
+
     test('no repository anywhere is a FormatException at doc_link', () {
       expect(
         () => _readme(linked('doc_link: {}\n'), 'version: 1.0.0\n'),
