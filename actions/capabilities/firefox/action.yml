@@ -36,6 +36,12 @@ inputs:
       missing.
     required: false
     default: ''
+  pins-file:
+    description: >
+      The package's pin file for a floor. Empty reads tool/versions.env in the
+      working folder.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -44,6 +50,7 @@ runs:
       shell: bash
       env:
         FIREFOX_FLOOR: ${{ inputs.floor }}
+        FIREFOX_PINS_FILE: ${{ inputs.pins-file }}
       run: bash "$GITHUB_ACTION_PATH/install.sh"
 
     # The two writes below stay here, per system, because only a literal may

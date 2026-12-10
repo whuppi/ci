@@ -44,6 +44,7 @@ echo "second line, never printed"
 STUB
 chmod +x "$dir/build/ff/firefox/firefox" "$dir/build/gd/geckodriver"
 tar -cJf "$dir/serve/firefox.tar.xz" -C "$dir/build/ff" firefox
+tar -cjf "$dir/serve/firefox.tar.bz2" -C "$dir/build/ff" firefox
 tar -czf "$dir/serve/geckodriver.tar.gz" -C "$dir/build/gd" geckodriver
 (cd "$dir/build/gd" && zip -q "$dir/serve/geckodriver.zip" geckodriver)
 : > "$dir/serve/firefox.dmg"
@@ -67,10 +68,11 @@ chmod +x "$dir/serve/setup.exe"
 # FETCH_FAIL, when it matches the URL, makes the download fail.
 cat > "$dir/fetch.sh" <<'STUB'
 #!/usr/bin/env bash
-echo "fetch $1 $2" >> "$ORDER_LOG"
+echo "fetch $1 $2 $3" >> "$ORDER_LOG"
 if [ -n "${FETCH_FAIL:-}" ] && [[ "$1" == *"$FETCH_FAIL"* ]]; then echo "download failed: $1" >&2; exit 1; fi
 case "$1" in
   *.tar.xz) src=firefox.tar.xz ;;
+  *.tar.bz2) src=firefox.tar.bz2 ;;
   *.dmg) src=firefox.dmg ;;
   *Setup*.exe) src=setup.exe ;;
   *.zip) src=geckodriver.zip ;;
@@ -102,6 +104,9 @@ if [ "$1" = attach ]; then
 fi
 exit 0
 STUB
+# tar: logged, then the real one, so a test sees which flags unpacked what.
+printf '#!/usr/bin/env bash\necho "tar $*" >> "$ORDER_LOG"\nexec /usr/bin/tar "$@"\n' > "$dir/bin/tar"
+chmod +x "$dir/bin/tar"
 printf '#!/usr/bin/env bash\n[ "$1" = -w ] && shift\nprintf "%%s\\n" "$1"\n' > "$dir/bin/cygpath"
 chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/hdiutil" "$dir/bin/cygpath"
 
@@ -167,7 +172,9 @@ hasnt "$dir/out" "second line"
 ok "Linux: the printed lines are the ones the action printed"
 has "$dir/order" "fetch https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz $FIREFOX_SHA256_LINUX_X64"
 has "$dir/order" "fetch https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz $GECKODRIVER_SHA256_LINUX_X64"
-ok "Linux: the URLs and the pinned hashes are the ones in versions.env"
+has "$dir/order" "/firefox.tar.xz -C $s/opt/firefox-pinned"
+hasnt "$dir/order" "tar -xJf"
+ok "Linux: the URLs and the pinned hashes are the ones in versions.env, and the pinned .tar.xz is unpacked with tar -xf"
 rm -f "$dir/result"
 run 0 Linux FIREFOX_AS_ROOT="$dir/asroot.sh" INSTALL_RESULT=
 has "$dir/order" "root rm -rf $s/opt/firefox-pinned"
@@ -252,11 +259,21 @@ h6=6666666666666666666666666666666666666666666666666666666666666666
 
 fresh floor-linux
 run 0 Linux FIREFOX_FLOOR=126
-has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.xz $h1"
+has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
 has "$dir/order" "fetch $gd_site/v0.34.0/geckodriver-v0.34.0-linux64.tar.gz $h4"
 has "$dir/out" "Firefox: 126.0 (pinned, verified)"
 [ -x "$s/opt/firefox-pinned/firefox/firefox" ] || fail "floor: Linux build not installed"
-ok "floor: Linux takes the floor build's addresses and both hashes from the caller's pins"
+has "$dir/order" "tar -xf $dir/tmp/"
+has "$dir/order" "/firefox.tar.bz2 -C $s/opt/firefox-pinned"
+hasnt "$dir/order" "tar -xJf"
+ok "floor: Linux takes the floor build's addresses and both hashes from the caller's pins, and unpacks the .tar.bz2 of a major below 135"
+fresh floor-xz
+run 0 Linux FIREFOX_FLOOR=135 FIREFOX_FLOOR_VERSION=135.0
+has "$dir/order" "fetch $ff_site/135.0/linux-x86_64/en-US/firefox-135.0.tar.xz $h1"
+[ -x "$s/opt/firefox-pinned/firefox/firefox" ] || fail "floor: the .tar.xz of a major from 135 not unpacked"
+has "$dir/order" "/firefox.tar.xz -C $s/opt/firefox-pinned"
+hasnt "$dir/order" "tar -xJf"
+ok "floor: a major from 135 is a .tar.xz and unpacks"
 fresh floor-mac
 run 0 macOS FIREFOX_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/mac/en-US/Firefox%20126.0.dmg $h2"
@@ -269,9 +286,9 @@ ok "floor: macOS and Windows take the keys of their own platform"
 
 fresh floor-env
 run 0 Linux FIREFOX_FLOOR=126 FIREFOX_FLOOR_VERSION=126.1
-has "$dir/order" "fetch $ff_site/126.1/linux-x86_64/en-US/firefox-126.1.tar.xz"
+has "$dir/order" "fetch $ff_site/126.1/linux-x86_64/en-US/firefox-126.1.tar.bz2"
 run 0 Linux FIREFOX_FLOOR=126.0 FIREFOX_FLOOR_VERSION=126.0
-has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.xz"
+has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2"
 ok "floor: a variable of the environment beats the caller's file, and a version equal to the floor is accepted"
 
 fresh floor-bad
@@ -303,7 +320,7 @@ has "$dir/out" "firefox: the row asks for floor 126, tool/versions.env pins no G
 ok "floor: a geckodriver floor version without its hash is refused before any download"
 grep -v '^GECKODRIVER_FLOOR_' "$kept" > "$pin"
 run 0 Linux FIREFOX_FLOOR=126
-has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.xz $h1"
+has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
 has "$dir/order" "fetch $gd_site/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz $GECKODRIVER_SHA256_LINUX_X64"
 ok "floor: with no geckodriver floor the pinned geckodriver is installed"
 rm "$pin"
@@ -311,6 +328,13 @@ run 1 Linux FIREFOX_FLOOR=126
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without a pin file"
 ok "floor: no pin file in the working folder is refused before any download"
+cp "$kept" "$dir/elsewhere.env"
+run 0 Linux FIREFOX_FLOOR=126 FIREFOX_PINS_FILE="$dir/elsewhere.env"
+has "$dir/order" "fetch $ff_site/126.0/linux-x86_64/en-US/firefox-126.0.tar.bz2 $h1"
+run 1 Linux FIREFOX_FLOOR=126 FIREFOX_PINS_FILE="$dir/no-such.env"
+has "$dir/out" "no such file"
+[ ! -s "$dir/order" ] || fail "floor: fetched without the named pin file"
+ok "floor: FIREFOX_PINS_FILE names the pin file, wherever the working folder is"
 mv "$kept" "$pin"
 
 fresh floor-empty

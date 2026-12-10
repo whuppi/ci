@@ -295,7 +295,7 @@ $cft/win64/chrome-win64.zip
 $cft/linux64/chromedriver-linux64.zip
 $cft/mac-arm64/chromedriver-mac-arm64.zip
 $cft/win64/chromedriver-win64.zip
-$ffs/linux-x86_64/en-US/firefox-126.0.tar.xz
+$ffs/linux-x86_64/en-US/firefox-126.0.tar.bz2
 $ffs/mac/en-US/Firefox%20126.0.dmg
 $ffs/win64/en-US/Firefox%20Setup%20126.0.exe
 $gds/geckodriver-v0.34.0-linux64.tar.gz
@@ -332,6 +332,8 @@ has "$dir/out" "chrome LINUX_X64 ok (200)"
 has "$dir/out" "chromedriver WINDOWS_X64 ok (200)"
 has "$dir/out" "firefox MACOS ok (200)"
 has "$dir/out" "geckodriver MACOS_ARM64 ok (200)"
+has "$dir/asked" "$ffs/linux-x86_64/en-US/firefox-126.0.tar.bz2"
+hasnt "$dir/asked" "firefox-126.0.tar.xz"
 unchanged "floors"
 [ "$(wc -l < "$dir/asked" | tr -d ' ')" = 12 ] || fail "floors: expected twelve requests"
 [ "$(grep -c -- '-sSIL' "$dir/asked")" = 12 ] || fail "floors: a request was not a HEAD request"

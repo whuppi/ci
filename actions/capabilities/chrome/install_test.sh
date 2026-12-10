@@ -250,6 +250,13 @@ run 1 Linux CHROME_FLOOR=115
 has "$dir/out" "no such file"
 [ ! -s "$dir/order" ] || fail "floor: fetched without a pin file"
 ok "floor: no pin file in the working folder is refused before any download"
+cp "$kept" "$dir/elsewhere.env"
+run 0 Linux CHROME_FLOOR=115 CHROME_PINS_FILE="$dir/elsewhere.env"
+has "$dir/order" "fetch $site/115.0.5790.170/linux64/chrome-linux64.zip 1111111111111111111111111111111111111111111111111111111111111111"
+run 1 Linux CHROME_FLOOR=115 CHROME_PINS_FILE="$dir/no-such.env"
+has "$dir/out" "no such file"
+[ ! -s "$dir/order" ] || fail "floor: fetched without the named pin file"
+ok "floor: CHROME_PINS_FILE names the pin file, wherever the working folder is"
 mv "$kept" "$pin"
 
 fresh floor-empty

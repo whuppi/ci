@@ -46,6 +46,10 @@
 #   FIREFOX_LOCK_DIR      folder of the macOS install lock (default /tmp)
 #   FIREFOX_TMP           folder of the Linux and macOS work folder (default
 #                         TMPDIR, else /tmp); Windows uses RUNNER_TEMP
+#   FIREFOX_PINS_FILE     the caller's pin file for a floor (default
+#                         tool/versions.env in the working folder); empty or
+#                         unset reads the default. The action's `pins-file`
+#                         input sets it.
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> [FIREFOX_FLOOR=<major>] install.sh
 set -euo pipefail
@@ -80,7 +84,7 @@ gd_version="$GECKODRIVER_VERSION"
 ff_var="FIREFOX_SHA256_$ff_key"
 gd_var="GECKODRIVER_SHA256_$gd_key"
 if [ -n "$floor" ] && [ -n "$ff_key" ]; then
-  load_pins "$PWD/tool/versions.env"
+  load_pins "${FIREFOX_PINS_FILE:-$PWD/tool/versions.env}"
   ff_version="${FIREFOX_FLOOR_VERSION:-}"
   case "$ff_version" in
     "$floor"|"$floor".*) ;;
@@ -106,10 +110,14 @@ gd_sha="${!gd_var:-}"
 install_linux() {
   echo "Firefox: $ff_version (pinned, verified)"
   work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
-  bash "$fetch" "$(firefox_url "$ff_version" "$ff_key")" "$ff_sha" "$work/firefox.tar.xz"
+  # .tar.xz or .tar.bz2 by the version (tool/ci/browser_urls.sh); tar -xf
+  # detects the compression.
+  url="$(firefox_url "$ff_version" "$ff_key")"
+  archive="$work/firefox.tar.${url##*.tar.}"
+  bash "$fetch" "$url" "$ff_sha" "$archive"
   $as_root rm -rf "$opt_dir/firefox-pinned"
   $as_root mkdir -p "$opt_dir/firefox-pinned"
-  $as_root tar -xJf "$work/firefox.tar.xz" -C "$opt_dir/firefox-pinned"
+  $as_root tar -xf "$archive" -C "$opt_dir/firefox-pinned"
   bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$work/geckodriver.tar.gz"
   $as_root rm -rf "$opt_dir/geckodriver-pinned"
   $as_root mkdir -p "$opt_dir/geckodriver-pinned"

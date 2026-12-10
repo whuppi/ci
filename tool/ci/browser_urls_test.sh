@@ -27,7 +27,16 @@ is "chromedriver windows" "$cft/win64/chromedriver-win64.zip" "$(chrome_url 115.
 ok "Chrome and ChromeDriver: the address of each platform"
 
 ff="https://archive.mozilla.org/pub/firefox/releases/126.0"
-is "firefox linux" "$ff/linux-x86_64/en-US/firefox-126.0.tar.xz" "$(firefox_url 126.0 LINUX_X64)"
+is "firefox linux 126.0" "$ff/linux-x86_64/en-US/firefox-126.0.tar.bz2" "$(firefox_url 126.0 LINUX_X64)"
+rel="https://archive.mozilla.org/pub/firefox/releases"
+is "firefox linux 134.0" "$rel/134.0/linux-x86_64/en-US/firefox-134.0.tar.bz2" "$(firefox_url 134.0 LINUX_X64)"
+is "firefox linux 135.0" "$rel/135.0/linux-x86_64/en-US/firefox-135.0.tar.xz" "$(firefox_url 135.0 LINUX_X64)"
+pinned="$(sed -n 's/^FIREFOX_VERSION="\(.*\)"$/\1/p' "$here/../versions.env" | sed -n 1p)"
+case "$pinned" in
+  ''|*[!0-9.]*) fail "the pinned FIREFOX_VERSION is not a plain version: '$pinned'" ;;
+esac
+[ "${pinned%%.*}" -ge 135 ] || fail "the pinned Firefox $pinned is below 135: the test expects .tar.xz"
+is "firefox linux, the pinned $pinned" "$rel/$pinned/linux-x86_64/en-US/firefox-$pinned.tar.xz" "$(firefox_url "$pinned" LINUX_X64)"
 is "firefox mac" "$ff/mac/en-US/Firefox%20126.0.dmg" "$(firefox_url 126.0 MACOS)"
 is "firefox windows" "$ff/win64/en-US/Firefox%20Setup%20126.0.exe" "$(firefox_url 126.0 WINDOWS_X64)"
 ok "Firefox: the address of each platform"

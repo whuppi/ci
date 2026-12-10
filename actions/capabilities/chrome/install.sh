@@ -40,6 +40,9 @@
 #   CHROME_AS_ROOT    the command that runs a write as root on Linux and
 #                     macOS; set and empty runs it as the caller (default sudo)
 #   CHROME_FETCH      the download script (default tool/fetch_verified.sh)
+#   CHROME_PINS_FILE  the caller's pin file for a floor (default
+#                     tool/versions.env in the working folder); empty or unset
+#                     reads the default. The action's `pins-file` input sets it.
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> [CHROME_FLOOR=<major>] install.sh
 set -euo pipefail
@@ -67,7 +70,7 @@ version="$CHROME_VERSION"
 chrome_var="CHROME_SHA256_$platform"
 driver_var="CHROMEDRIVER_SHA256_$platform"
 if [ -n "$floor" ]; then
-  load_pins "$PWD/tool/versions.env"
+  load_pins "${CHROME_PINS_FILE:-$PWD/tool/versions.env}"
   version="${CHROME_FLOOR_VERSION:-}"
   case "$version" in
     "$floor".*) ;;

@@ -26,10 +26,14 @@ chrome_url() {
   esac
 }
 
+# The Linux archive is .tar.bz2 for a major version below 135 and .tar.xz from
+# 135 on: read in each release's SHA256SUMS on archive.mozilla.org (126.0 and
+# 134.0 list firefox-<v>.tar.bz2, 135.0 lists firefox-<v>.tar.xz).
 firefox_url() {
-  local version="$1" platform="$2" site="https://archive.mozilla.org/pub/firefox/releases"
+  local version="$1" platform="$2" site="https://archive.mozilla.org/pub/firefox/releases" ext=tar.xz
+  if [ "${version%%.*}" -lt 135 ]; then ext=tar.bz2; fi
   case "$platform" in
-    LINUX_X64)   echo "$site/$version/linux-x86_64/en-US/firefox-$version.tar.xz" ;;
+    LINUX_X64)   echo "$site/$version/linux-x86_64/en-US/firefox-$version.$ext" ;;
     MACOS)       echo "$site/$version/mac/en-US/Firefox%20$version.dmg" ;;
     WINDOWS_X64) echo "$site/$version/win64/en-US/Firefox%20Setup%20$version.exe" ;;
     *) return 1 ;;
