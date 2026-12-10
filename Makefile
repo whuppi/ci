@@ -8,65 +8,14 @@ export DART
 
 check: lint-shell lint-actions test-tools
 
-# The offline tests of tool/ci scripts that run offline.
+# Every offline test of this repository: each *_test.sh that git lists (tracked
+# or new), in path order, one at a time; the first failure stops the run. Then
+# the Python test, the words guard on this repository, and the Dart suite of
+# tool/support when a Dart SDK is there. A new test is picked up by its name.
 test-tools:
-	bash tool/ci/absorbed_failures_test.sh
-	bash tool/ci/apt_install_test.sh
+	@set -e; for t in $$(git ls-files -co --exclude-standard '*_test.sh' | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
-	bash tool/ci/check_changelog_shape_test.sh
-	bash tool/ci/pins_test.sh
-	bash tool/ci/upgrade_lib_test.sh
-	bash tool/ci/shared_pins_test.sh
-	bash tool/ci/browser_urls_test.sh
-	bash tool/ci/upgrade_availability_test.sh
-	bash tool/ci/release_gate_test.sh
-	bash actions/make-target/defaults_test.sh
-	bash actions/run/check_make_args_test.sh
-	bash actions/matrix-filter/decide_test.sh
-	bash actions/matrix-filter/classes_test.sh
-	bash actions/run/compose_test.sh
-	bash actions/run/direct_test.sh
-	bash actions/debug-ssh/open_tunnel_test.sh
-	bash actions/debug-ssh/write_session_env_test.sh
-	bash actions/debug-ssh/hold_runner_test.sh
-	bash actions/capabilities/android-emulator/image_version_test.sh
-	bash actions/capabilities/android-emulator/adb_start_test.sh
-	bash actions/capabilities/android-emulator/emulator_version_test.sh
-	bash actions/capabilities/android-emulator/emulator_test.sh
-	bash actions/capabilities/android-emulator/teardown_watchdog_test.sh
-	bash actions/capabilities/android-emulator/windows_emulator_test.sh
-	bash actions/capabilities/android-emulator/image_tag_test.sh
-	bash actions/resolve-runners/resolve_runners_test.sh
-		bash actions/setup/write_env_file_test.sh
-	bash tool/support/lock_test.sh
-	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
-	bash actions/capabilities/fat-volume/make_volume_test.sh
-	bash actions/capabilities/firefox/install_firefox_test.sh
-	bash actions/capabilities/chrome/install_chrome_test.sh
-	bash actions/capabilities/fvm/fvm_test.sh
-	bash actions/capabilities/gradle-cache/gradle_cache_test.sh
-	bash actions/capabilities/oci-cache/install_oras_test.sh
-	bash actions/capabilities/oci-cache/login_registry_test.sh
-	bash actions/capabilities/oci-cache/resolve_cache_ref_test.sh
-	bash actions/capabilities/oci-cache/restore_cache_test.sh
-	bash actions/capabilities/oci-cache/save_cache_test.sh
-	bash actions/capabilities/rust/rust_test.sh
-	bash actions/capabilities/prebuilt/prebuilt_test.sh
-	bash actions/capabilities/linux-vm/boot_vm_test.sh
-	bash actions/capabilities/linux-vm/run_in_vm_test.sh
-	bash actions/capabilities/linux-vm/check_row_for_vm_test.sh
-	bash actions/capabilities/linux-vm/run_row_in_vm_test.sh
-	bash tool/ci/local_refs_test.sh
-	bash tool/ci/lint_actions_test.sh
-	bash actions/release-tool/run_release_test.sh
-	bash tool/ci/unattended_failures_test.sh
-	bash tool/ci/unpack_zip_test.sh
-	bash tool/ci/web_driver_test.sh
-	bash tool/ci/resolve_row_test.sh
-	bash tool/ci/capability_lib_test.sh
-	bash tool/ci/words_guard_test.sh
 	bash tool/words_guard.sh
-	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
 
 # The support probe asks a real Chrome about every outside call of a model's

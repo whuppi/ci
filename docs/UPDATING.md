@@ -50,8 +50,9 @@ and releasing are separate, deliberate steps.
    (never a version tag) that reads `steps.row.outputs.<key>`, and the key, with
    its default, in `tool/row_keys.txt`. `tool/ci/resolve_row_test.sh` fails when
    the keys of the file and the outputs `setup` and `run` read differ.
-3. Add the test to the `test-tools` target of the Makefile, and a job to
-   `self-check.yml` that runs the capability on a real runner. Decide whether
+3. Add a job to `self-check.yml` that runs the capability on a real runner;
+   `make test-tools` finds the test by its name, and `tool/ci/lint_actions.sh`
+   says what the folder still lacks. Decide whether
    the key works inside `linux-vm`; when it does not, add it to the list in
    `actions/capabilities/linux-vm/check_row_for_vm.sh`.
 4. `make check`, then a MINOR release. Consumers opt in by a key in a row —

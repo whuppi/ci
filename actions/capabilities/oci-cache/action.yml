@@ -65,6 +65,7 @@ inputs:
     required: false
     default: ''
   registry:
+    description: "The registry host the archives are pushed to and pulled from"
     required: false
     default: 'ghcr.io'
 

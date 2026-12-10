@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Seven rules,
+# Checks this repository's own rules for how an action is built. Fourteen rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
@@ -12,8 +12,10 @@
 #   2. every script has a test — each *.sh under actions/ has <name>_test.sh
 #        beside it, or its name is written in the header of a *_test.sh beside
 #        it as `Tests: a.sh b.sh`.
-#   3. every test runs   — each *_test.sh of the repository is named in the
-#        test-tools target of the Makefile, and each one named there exists.
+#   3. every test is beside its script — each *_test.sh has <name>.sh beside
+#        it, or `# Tests: <path of the script>` as its line 2, and ends with the
+#        line `echo "<file name without .sh>: all cases pass"`. `make test-tools`
+#        runs every *_test.sh it finds, so a test is never left out of a list.
 #   4. every row key is decided for the machine — each key of the second part
 #        of tool/row_keys.txt (the read keys) is in exactly one of the lists
 #        that actions/capabilities/linux-vm/check_row_for_vm.sh holds, each written as
@@ -35,6 +37,26 @@
 #        and a key of tool/row_keys.txt with the default false is a folder
 #        name or starts with a folder name and a hyphen (rust-ghcr-target).
 #        A key with another default is a value key and is not checked.
+#   8. no two scripts share a name — a *.sh that is not a test has a name no
+#        other script under actions/ or tool/ has.
+#   9. every input and output is described — each input and output of an
+#        action.yml has a description, and its id is lower case (letters,
+#        digits, hyphens and underscores, starting with a letter).
+#  10. a long script has its reason — a *.sh over 300 lines has a line
+#        `<path><TAB><reason>` in tool/ci/long_scripts.txt; a line for a script
+#        that is not over 300 lines, or with no reason, is a finding.
+#  11. an override is the capability's — each variable a script under actions/
+#        lists under `# Overrides for the offline test` starts with the
+#        folder's name in upper case and an underscore.
+#  12. a result goes through write_result — a script under actions/ names no
+#        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
+#  13. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
+#        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
+#        docs/*.md exists, or has a line `<path><TAB><where it lives>` in
+#        tool/ci/doc_paths_elsewhere.txt (a file of a consumer).
+#  14. a script says what it does on line 2 — line 2 of a *.sh under actions/
+#        and tool/ci/ is a comment sentence that does not begin with the file's
+#        own name.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
@@ -135,42 +157,26 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every script has a test beside it"
 
-# ── 3. every test runs ────────────────────────────────────────────────
-begin "every *_test.sh is in the test-tools target of the Makefile"
-listed_tests=""
-if [ ! -f Makefile ]; then
-  finding Makefile 1 "no Makefile"
-else
-  # The target's body: from the test-tools line to the next line that does not
-  # start with a tab (a blank line ends it too).
-  target=$(awk '
-    /^test-tools:/ { on = 1; found = 1; next }
-    on && /^\t/ { print NR "\t" $0; next }
-    on { on = 0 }
-    END { if (!found) print "none" }
-  ' Makefile)
-  if [ "$target" = none ]; then
-    finding Makefile 1 "no test-tools target"
-  else
-    while IFS= read -r tline; do
-      [ -n "$tline" ] || continue
-      lineno="${tline%%$'\t'*}"
-      words=$(grep -oE '[A-Za-z0-9_./-]+_test\.sh' <<<"${tline#*$'\t'}" || true)
-      for word in $words; do
-        listed_tests="$listed_tests $word"
-        [ -f "$word" ] || finding Makefile "$lineno" "test-tools names $word, which does not exist"
-      done
-    done <<<"$target"
+# ── 3. every test is beside its script and closes ────────────────────
+begin "every *_test.sh is beside its script or names it on line 2, and ends with its closing line"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in *_test.sh) ;; *) continue ;; esac
+  name="${f##*/}"
+  case "$f" in */*) dir="${f%/*}" ;; *) dir=. ;; esac
+  base="${name%_test.sh}"
+  line2="$(sed -n 2p "$f")"
+  tested=""
+  case "$line2" in "# Tests: "*) tested="${line2#\# Tests: }" ;; esac
+  if [ ! -f "$dir/$base.sh" ] && [ -z "$tested" ]; then
+    finding "$f" 1 "no $base.sh beside it, and line 2 is not '# Tests: <path of the script>'"
   fi
-  for f in ${all_files[@]+"${all_files[@]}"}; do
-    case "$f" in *_test.sh) ;; *) continue ;; esac
-    case " $listed_tests " in
-      *" $f "*) ;;
-      *) finding "$f" 1 "not run by the test-tools target of the Makefile" ;;
-    esac
+  for word in $tested; do
+    [ -f "$word" ] || [ -f "$dir/$word" ] || finding "$f" 2 "its Tests line names $word, which does not exist"
   done
-fi
-end_section "every test is run, and every test named exists"
+  last="$(awk 'NF { l = $0 } END { print l }' "$f")"
+  [ "$last" = "echo \"${name%.sh}: all cases pass\"" ] || finding "$f" 1 "does not end with: echo \"${name%.sh}: all cases pass\""
+done
+end_section "every test is beside its script or names it, and closes"
 
 # ── 4. every row key is decided for the machine ───────────────────────
 begin "every read key of tool/row_keys.txt is decided in check_row_for_vm.sh"
@@ -306,6 +312,145 @@ if [ -f tool/row_keys.txt ]; then
   done < tool/row_keys.txt
 fi
 end_section "every switch key is a folder name"
+
+# ── 8. no two scripts share a name ───────────────────────────────────
+begin "no two scripts under actions/ and tool/ share a name"
+names=""
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh | tool/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh) continue ;; esac
+  names="$names${f##*/}"$'\t'"$f"$'\n'
+done
+dups=$(printf '%s' "$names" | awk -F'\t' '{ if ($1 in first) print $2 "\t" first[$1]; else first[$1] = $2 }')
+while IFS=$'\t' read -r dup first; do
+  [ -n "$dup" ] || continue
+  finding "$dup" 1 "the name is also the name of $first"
+done <<<"$dups"
+end_section "every script has a name of its own"
+
+# ── 9. every input and output is described ────────────────────────────
+begin "every input and output of an action.yml has a description and a lower-case id"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*/action.yml) ;; *) continue ;; esac
+  for kind in inputs outputs; do
+    rows=$(yq ".$kind // {} | to_entries | .[] | ((.key | line) | tostring) + \"\\t\" + (.key | tostring) + \"\\t\" + (((.value // {}) | has(\"description\")) | tostring)" "$f" 2>/dev/null) || continue
+    [ -n "$rows" ] || continue
+    while IFS=$'\t' read -r line id described; do
+      [ -n "$id" ] || continue
+      [[ "$id" =~ ^[a-z][a-z0-9_-]*$ ]] || finding "$f" "$line" "$kind id $id is not lower case letters, digits, hyphens and underscores"
+      [ "$described" = true ] || finding "$f" "$line" "$kind $id has no description"
+    done <<<"$rows"
+  done
+done
+end_section "every input and output is described"
+
+# ── 10. a long script has its reason ──────────────────────────────────
+begin "every script over 300 lines has a reason in tool/ci/long_scripts.txt"
+allow=tool/ci/long_scripts.txt
+listed=""
+if [ -f "$allow" ]; then
+  n=0
+  while IFS= read -r l || [ -n "$l" ]; do
+    n=$((n + 1))
+    case "$l" in "" | "#"*) continue ;; esac
+    path="${l%%$'\t'*}"
+    reason=""
+    case "$l" in *$'\t'*) reason="${l#*$'\t'}" ;; esac
+    listed="$listed $path"
+    if [ -z "${reason//[[:space:]]/}" ]; then
+      finding "$allow" "$n" "$path has no reason"
+    fi
+    if [ ! -f "$path" ]; then
+      finding "$allow" "$n" "$path does not exist"
+    elif [ "$(( $(wc -l < "$path") ))" -le 300 ]; then
+      finding "$allow" "$n" "$path is not over 300 lines; remove its line"
+    fi
+  done <"$allow"
+fi
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in *.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh) continue ;; esac
+  count=$(( $(wc -l < "$f") ))
+  [ "$count" -gt 300 ] || continue
+  case " $listed " in *" $f "*) ;; *) finding "$f" 1 "has $count lines, over 300, and $allow has no line for it" ;; esac
+done
+end_section "every long script has a reason"
+
+# ── 11. an override is the capability's ───────────────────────────────
+begin "every override a script lists starts with its folder's name"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh) continue ;; esac
+  folder="${f%/*}"
+  folder="${folder##*/}"
+  prefix="$(printf '%s' "$folder" | tr 'a-z-' 'A-Z_')_"
+  vars=$(awk '/^# Overrides? for the offline test/ { on = 1; next } on && !/^#/ { on = 0 } on && /^#   [A-Z][A-Z0-9_]+( |$)/ { print NR "\t" $2 }' "$f")
+  while IFS=$'\t' read -r line var; do
+    [ -n "$var" ] || continue
+    case "$var" in "$prefix"*) ;; *) finding "$f" "$line" "override $var does not start with $prefix" ;; esac
+  done <<<"$vars"
+done
+end_section "every override starts with its folder's name"
+
+# ── 12. a result goes through write_result ────────────────────────────
+begin "no script under actions/ writes a result by hand"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh) continue ;; esac
+  hits=$(grep -nE '^[^#]*(GITHUB_OUTPUT|>>?[[:space:]]*"?\$\{?RESULT_FILE)' "$f" || true)
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    finding "$f" "${hit%%:*}" "writes a result by hand; call write_result from tool/ci/capability_lib.sh"
+  done <<<"$hits"
+done
+end_section "every result goes through write_result"
+
+# ── 13. a doc names paths that exist ──────────────────────────────────
+begin "every path a doc names in backticks exists"
+elsewhere=tool/ci/doc_paths_elsewhere.txt
+away=""
+if [ -f "$elsewhere" ]; then
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in "" | "#"*) continue ;; esac
+    away="$away ${l%%$'\t'*}"
+  done <"$elsewhere"
+fi
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in README.md | CONTRIBUTING.md | docs/*.md) ;; *) continue ;; esac
+  hits=$(grep -noE '`(actions|tool|hooks|\.github)/[A-Za-z0-9_./-]+`' "$f" || true)
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    line="${hit%%:*}"
+    path="${hit#*:}"
+    path="${path//\`/}"
+    path="${path%/}"
+    case " $away " in *" $path "*) continue ;; esac
+    found=0
+    for g in ${all_files[@]+"${all_files[@]}"}; do
+      case "$g" in "$path" | "$path"/*) found=1; break ;; esac
+    done
+    [ "$found" -eq 1 ] || finding "$f" "$line" "names $path, which does not exist; a path of a consumer goes in $elsewhere"
+  done <<<"$hits"
+done
+end_section "every path a doc names exists"
+
+# ── 14. a script says what it does on line 2 ──────────────────────────
+begin "line 2 of every script under actions/ and tool/ci/ says what it does"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh | tool/ci/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh) continue ;; esac
+  name="${f##*/}"
+  line2="$(sed -n 2p "$f")"
+  case "$line2" in
+    "# "*) ;;
+    *) finding "$f" 2 "line 2 is not a comment sentence"; continue ;;
+  esac
+  rest="${line2#\# }"
+  case "$rest" in
+    "$name"* | "${name%.sh}"* | shellcheck*) finding "$f" 2 "line 2 begins with the file's own name or a directive; say what the script does" ;;
+  esac
+done
+end_section "every script says what it does on line 2"
 
 echo ""
 if [ "$status" -eq 0 ]; then

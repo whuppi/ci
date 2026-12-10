@@ -1,0 +1,7 @@
+# Scripts over 300 lines, one per line: <path><TAB><reason>. A script over 300
+# lines that is not here, a line for a script that is not over 300 lines, and a
+# line with no reason are findings of tool/ci/lint_actions.sh (rule 10).
+tool/ci/release.sh	its modes, outputs and hooks are a contract with every consumer's release; split by mode is planned
+tool/ci/upgrade.sh	one watcher for each pinned tool, each with its bump block and its asset addresses, behind four modes; it is the only writer of tool/versions.env
+deploy/.deploy/secrets.sh	the workspace's secrets tool for every repository, kept as the workspace's convention; a rewrite is the workspace's decision
+tool/ci/lint_actions.sh	one section for each rule, each independent of the others; a new rule is a new section
