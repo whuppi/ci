@@ -3,17 +3,16 @@
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts: its
 # lines are well formed and in order, every package line has its address in
 # tool/versions.env and its sha256 (or the comment line "pin pending" for that
-# version while the sha256 is not there), and the ios-simulator job of
-# self-check.yml has one row for every line that can run, plus `newest`, with
-# the line's runner and the class base for 15.5 and newest and pair-wise for the
-# rest. IOS_SIMULATOR_WORKFLOW names another workflow file to read the rows from.
+# version while the sha256 is not there), every line has a class (base or
+# pair-wise) and a model, and exactly one line is base: the job reads the table,
+# so a line is all a runtime needs. The first three columns still read the way
+# install_runtime.sh and the upgrade script read them.
 # Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../../.."
 table="$here/runtimes.txt"
-workflow="${IOS_SIMULATOR_WORKFLOW:-$root/.github/workflows/self-check.yml}"
 # shellcheck source=/dev/null
 source "$root/tool/versions.env"
 
@@ -26,12 +25,15 @@ lines="$(awk '$0 !~ /^#/ && NF { print }' "$table")"
 [ -n "$lines" ] || fail "runtimes.txt has no line"
 prev=""
 seen=" "
+bases=0
 while IFS= read -r line; do
   fields="$(awk -F'\t' '{ print NF }' <<< "$line")"
-  [ "$fields" = 3 ] || fail "not three tab-separated fields: $line"
+  [ "$fields" = 5 ] || fail "not five tab-separated fields: $line"
   version="$(cut -f1 <<< "$line")"
   how="$(cut -f2 <<< "$line")"
   runner="$(cut -f3 <<< "$line")"
+  class="$(cut -f4 <<< "$line")"
+  model="$(cut -f5 <<< "$line")"
   case "$version" in
     [0-9]*.[0-9]* | [0-9]*.[0-9]*.[0-9]*) ;;
     *) fail "not a version: $line" ;;
@@ -39,6 +41,9 @@ while IFS= read -r line; do
   case "$version" in *[!0-9.]*) fail "not a version: $line" ;; esac
   case "$how" in package | download) ;; *) fail "how is neither package nor download: $line" ;; esac
   case "$runner" in macos-15 | macos-26) ;; *) fail "runner is neither macos-15 nor macos-26: $line" ;; esac
+  case "$class" in base | pair-wise) ;; *) fail "class is neither base nor pair-wise: $line" ;; esac
+  [ "$class" = base ] && bases=$((bases + 1))
+  [ -n "$model" ] || fail "no model: $line"
   case "$seen" in *" $version "*) fail "version listed twice: $version" ;; esac
   seen="$seen$version "
   if [ -n "$prev" ]; then
@@ -47,7 +52,8 @@ while IFS= read -r line; do
   fi
   prev="$version"
 done <<< "$lines"
-ok "every line has a version, how and runner, and the versions are unique and in order"
+[ "$bases" = 1 ] || fail "exactly one line must be class base, found $bases"
+ok "every line has a version, how, runner, class and model, exactly one is base, and the versions are unique and in order"
 
 # --- the pins ---------------------------------------------------------------
 
@@ -76,20 +82,5 @@ for v in $pending; do
     || fail "'pin pending' names $v, which is not a package line"
 done
 ok "every package has its address, and its sha256 or a pending comment"
-
-# --- the job of self-check.yml ----------------------------------------------
-
-rows="$(awk '/^  ios-simulator:$/ { in_job = 1; next } in_job && /^  [a-z][a-z0-9-]*:/ { in_job = 0 } in_job { print }' "$workflow" \
-  | sed -n "s/^          - { runtime: '\\([^']*\\)', model: '[^']\\{1,\\}', runner: '\\([^']*\\)', class: \\([a-z-]*\\) }\$/\\1 \\2 \\3/p")"
-[ -n "$rows" ] || fail "$workflow: no row of the ios-simulator job was found"
-want="newest macos-15 base"
-while IFS=$'\t' read -r version _ runner; do
-  case "$pending" in *" $version "*) continue ;; esac
-  class=pair-wise
-  [ "$version" = 15.5 ] && class=base
-  want="$want"$'\n'"$version $runner $class"
-done <<< "$lines"
-[ "$rows" = "$want" ] || { diff <(printf '%s\n' "$want") <(printf '%s\n' "$rows") >&2 || true; fail "the rows of the ios-simulator job are not the table's lines (runtime, runner, class), want first"; }
-ok "the ios-simulator job has newest and one row for every line that can run, with its runner and class"
 
 echo "runtimes_test: all cases pass"
