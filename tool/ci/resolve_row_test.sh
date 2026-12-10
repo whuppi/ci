@@ -93,9 +93,9 @@ expect "a row key wins in a small file" plain x
 keys="$saved_keys"
 
 # Booleans and numbers become text.
-run '{"make":"t","emulator":true,"api-level":34,"free-disk":false,"rust-cache-key":1.5}' ''
-expect "a true boolean as text" emulator true
-expect "a false boolean as text" free-disk false
+run '{"make":"t","android-emulator":true,"api-level":34,"free-disk-space":false,"rust-cache-key":1.5}' ''
+expect "a true boolean as text" android-emulator true
+expect "a false boolean as text" free-disk-space false
 expect "a number as text" api-level 34
 expect "a fraction as text" rust-cache-key 1.5
 

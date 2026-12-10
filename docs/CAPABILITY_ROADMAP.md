@@ -24,7 +24,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | What | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability set-up | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk/rust/prebuilt/fat-volume on demand |
+| make-target orchestrator + capability set-up | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/android-emulator/ios-simulator/free-disk-space/rust/prebuilt/fat-volume on demand |
 | Safari for a test run | DONE | `capabilities/safari`: macOS only; switches remote automation on (`safaridriver --enable`), which a test program that drives Safari through `safaridriver` needs, and prints the versions |
 | Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install.sh` holds the logic and has an offline test |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |

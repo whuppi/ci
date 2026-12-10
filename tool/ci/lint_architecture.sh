@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The architecture lint of the actions. Six rules, each a section that prints a
+# The architecture lint of the actions. Seven rules, each a section that prints a
 # "clean" line or every finding as <file>:<line>: <what>; the exit status is 1
 # when any rule has a finding, so one run shows everything that is wrong.
 #
@@ -28,6 +28,12 @@
 #        actions/ (except capabilities) and under actions/capabilities/ holds
 #        an action.yml; a folder of scripts alone is a place that belongs
 #        beside the action that uses it, or in tool/ci/.
+#   7. a switch key is its capability's folder name — in actions/setup and
+#        actions/run, the first steps.row.outputs.<key> that the `if:` of a step
+#        reads, when the step uses actions/capabilities/<folder>, is <folder>;
+#        and a key of tool/row_keys.txt with the default false is a folder
+#        name or starts with a folder name and a hyphen (rust-ghcr-target).
+#        A key with another default is a value key and is not checked.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
@@ -265,6 +271,40 @@ for dir in $action_dirs; do
   esac
 done
 end_section "every action folder has an action.yml"
+
+# ── 7. a switch key is its capability's folder name ───────────────────
+begin "every switch key is the folder name of its capability"
+folders=""
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/capabilities/*/action.yml) rest="${f#actions/capabilities/}"; folders="$folders ${rest%%/*}" ;; esac
+done
+for f in actions/setup/action.yml actions/run/action.yml; do
+  case " ${all_files[*]} " in *" $f "*) ;; *) continue ;; esac
+  rows=$(yq '(.runs.steps // [])[] | select(has("uses") and has("if")) | ((.if | line) | tostring) + "\t" + .uses + "\t" + .if' "$f" 2>/dev/null) || continue
+  [ -n "$rows" ] || continue
+  while IFS=$'\t' read -r line uses cond; do
+    case "$uses" in */actions/capabilities/*@*) ;; *) continue ;; esac
+    folder="${uses#*/actions/capabilities/}"
+    folder="${folder%%@*}"
+    if [[ "$cond" =~ steps\.row\.outputs\.([a-z0-9-]+) ]]; then
+      key="${BASH_REMATCH[1]}"
+      [ "$key" = "$folder" ] || finding "$f" "$line" "the if of a step that uses capabilities/$folder reads steps.row.outputs.$key first; the switch key must be $folder"
+    fi
+  done <<<"$rows"
+done
+if [ -f tool/row_keys.txt ]; then
+  n=0
+  while IFS=$'\t' read -r key default; do
+    n=$((n + 1))
+    [ "$default" = false ] || continue
+    is_folder=0
+    for folder in $folders; do
+      case "$key" in "$folder" | "$folder"-*) is_folder=1 ;; esac
+    done
+    [ "$is_folder" -eq 1 ] || finding tool/row_keys.txt "$n" "key $key has the default false but is not a capability folder name and does not start with one and a hyphen"
+  done < tool/row_keys.txt
+fi
+end_section "every switch key is a folder name"
 
 echo ""
 if [ "$status" -eq 0 ]; then

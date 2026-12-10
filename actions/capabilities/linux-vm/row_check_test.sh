@@ -11,7 +11,7 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-keys="java chrome firefox safari headless-display hw-accel emulator simulator fat-volume rust prebuilt gradle-cache xcode-cache pods-cache"
+keys="java chrome firefox safari headless-display hw-accel android-emulator ios-simulator fat-volume rust prebuilt gradle-cache xcode-cache pods-cache"
 
 # run <expected exit> [VAR=value...]: a clean environment, a good runner.
 run() {

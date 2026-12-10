@@ -17,6 +17,8 @@
 #           nothing; an empty reason and a line for a proven capability fail
 #   rule 6  a folder directly under actions/ or actions/capabilities/ without an
 #           action.yml fails; a fixtures folder below an action passes
+#   rule 7  a capability step whose if reads another key first fails; a key with
+#           the default false that is no folder name fails
 #   all     every finding of every rule is printed in one run; without yq the
 #           lint refuses to run with exit 2
 # Run by `make test-tools`.
@@ -290,6 +292,59 @@ printf 'x\n' > "$d/actions/make-target/fixtures/pkg/Makefile"
 printf 'x\n' > "$d/actions/capabilities/cap/fixtures/pkg/Makefile"
 passes "rule 6: a folder below an action is not an action folder; actions/capabilities itself needs none" "$d"
 
+# --- rule 7: a switch key is its capability's folder name -----------------
+
+# write_setup <dir> <uses folder> <if expression>: an actions/setup/action.yml
+# with one step that uses the capability folder under that if.
+write_setup() {
+  mkdir -p "$1/actions/setup"
+  {
+    echo "name: setup"
+    echo "description: a fixture"
+    echo "runs:"
+    echo "  using: composite"
+    echo "  steps:"
+    echo "    - uses: whuppi/ci/actions/capabilities/$2@main"
+    echo "      if: $3"
+  } > "$1/actions/setup/action.yml"
+}
+
+# finds <name> <dir> <text>: the lint prints the text, which names the finding.
+finds() {
+  lint "$2"
+  case "$out" in *"$3"*) ok "$1" ;; *) fail "$1: '$3' not printed: $out" ;; esac
+}
+
+# lacks <name> <dir> <text>: the lint does not print the text.
+lacks() {
+  lint "$2"
+  case "$out" in *"$3"*) fail "$1: '$3' printed: $out" ;; *) ok "$1" ;; esac
+}
+
+fresh
+write_setup "$d" cap "steps.row.outputs.other == 'true'"
+finds "rule 7: a step whose if reads another key first fails" "$d" "actions/setup/action.yml:7: the if of a step that uses capabilities/cap reads steps.row.outputs.other first"
+
+fresh
+write_setup "$d" cap "steps.row.outputs.cap == 'true' && steps.row.outputs.other == ''"
+lacks "rule 7: the folder's own key first passes, other keys after it" "$d" "reads steps.row.outputs"
+
+fresh
+write_setup "$d" cap "always()"
+lacks "rule 7: an if with no row key is not checked" "$d" "reads steps.row.outputs"
+
+fresh
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\nemu\tfalse\n' > "$d/tool/row_keys.txt"
+finds "rule 7: a key with the default false that is no folder fails, at its line" "$d" "tool/row_keys.txt:9: key emu has the default false"
+
+fresh
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\ncap\tfalse\ncap-extra\tfalse\nmake\n' > "$d/tool/row_keys.txt"
+lacks "rule 7: a false key that is a folder, or starts with a folder and a hyphen, passes" "$d" "has the default false"
+
+fresh
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\ncap\ttrue\nsome\tx\nmake\n' > "$d/tool/row_keys.txt"
+lacks "rule 7: a key whose default is not false is not checked" "$d" "has the default false"
+
 # --- all rules at once, and the tools ------------------------------------
 
 fresh
@@ -303,7 +358,7 @@ lint "$d"
 for want in 'action.yml:9: run: block has control flow' 'cap/y.sh:1: no y_test.sh' 'new_test.sh:1: not run by' 'key extra is in none' 'capabilities/other:1: no job'; do
   case "$out" in *"$want"*) ;; *) fail "all rules: '$want' missing from the single run: $out" ;; esac
 done
-ok "all six rules print their findings in one run"
+ok "all seven rules print their findings in one run"
 
 fresh
 mkdir "$work/nobin"

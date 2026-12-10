@@ -54,7 +54,7 @@ checks:
   test-web:     { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
   test-example: { kind: int, label: CLI example, world: native, paths: [code], timeout: 15 }
   test-stress:  { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
-  test-example-android: { kind: int, label: Android, world: app, paths: [code], timeout: 40, capabilities: { emulator: true } }
+  test-example-android: { kind: int, label: Android, world: app, paths: [code], timeout: 40, capabilities: { android-emulator: true } }
   test-example-device: { local: "needs a phone the developer plugs in" }
 
 worlds:

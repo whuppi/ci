@@ -5,7 +5,7 @@
 # Input by environment: RUNNER_OS and RUNNER_ARCH (the runner's own), and one
 # variable per row key that cannot work in the machine, named as the key in
 # upper case with _ for - (JAVA, CHROME, FIREFOX, SAFARI, HEADLESS_DISPLAY,
-# HW_ACCEL, EMULATOR, SIMULATOR, FAT_VOLUME, RUST, PREBUILT, GRADLE_CACHE,
+# HW_ACCEL, ANDROID_EMULATOR, IOS_SIMULATOR, FAT_VOLUME, RUST, PREBUILT, GRADLE_CACHE,
 # XCODE_CACHE, PODS_CACHE). A key counts as set when its value is anything but
 # empty or false. Exit 1, naming every key that is set in one message, or when
 # the runner is not Linux X64.
@@ -19,7 +19,7 @@ if [ "${RUNNER_OS:-}" != Linux ] || [ "${RUNNER_ARCH:-}" != X64 ]; then
 fi
 
 bad=""
-for key in java chrome firefox safari headless-display hw-accel emulator simulator fat-volume rust prebuilt gradle-cache xcode-cache pods-cache; do
+for key in java chrome firefox safari headless-display hw-accel android-emulator ios-simulator fat-volume rust prebuilt gradle-cache xcode-cache pods-cache; do
   var="$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   value="${!var:-}"
   case "$value" in

@@ -445,7 +445,7 @@ jobs:
           # The Linux row also asks for the capabilities that only set up:
           # a JDK, a virtual display, the kvm device and the disk clean-up.
           - os: ubuntu-24.04
-            row: '{"name":"report (ubuntu)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk":true}'
+            row: '{"name":"report (ubuntu)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk-space":true}'
             also: 'java=present display=set kvm=writable'
           - os: macos-15
             row: '{"name":"report (macos)","runner":"macos-15","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'

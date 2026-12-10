@@ -166,7 +166,7 @@ On a model with ranges, the fixture's cell `app/test-example-android/linux/newes
 ```text
 make test-example-android
 runner: host=linux
-capabilities: emulator: true, api-level: 37
+capabilities: android-emulator: true, api-level: 37
 range: api=newest is 37 of "24 to 37"
 ```
 
@@ -432,7 +432,7 @@ Any other check has these keys:
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
 | `paths` | list of path-set names | no | The path sets that make the check run. A name that does not exist: `there is no path set "x"`. |
-| `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `emulator: true`. No templates. |
+| `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
 | `in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
 
 ```yaml

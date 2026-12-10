@@ -545,7 +545,7 @@ More text a person wrote.
       expect(lines(result.stdout), <String>[
         'make test-example-android',
         'runner: host=linux',
-        'capabilities: emulator: true, api-level: 24',
+        'capabilities: android-emulator: true, api-level: 24',
         'range: api=floor is 24 of "24 to 37"',
       ]);
     });

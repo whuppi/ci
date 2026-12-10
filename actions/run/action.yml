@@ -91,7 +91,7 @@ runs:
     # make alike. Not run when the row has a virtual machine: the machine path
     # below runs the same script.
     - name: ${{ steps.row.outputs.make }}
-      if: steps.row.outputs.emulator != 'true' && inputs.linux-vm-dir == ''
+      if: steps.row.outputs.android-emulator != 'true' && inputs.linux-vm-dir == ''
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/direct.sh"
       env:
@@ -116,7 +116,7 @@ runs:
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
-      if: steps.row.outputs.emulator == 'true'
+      if: steps.row.outputs.android-emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
         api-level: ${{ steps.row.outputs.api-level || '30' }}

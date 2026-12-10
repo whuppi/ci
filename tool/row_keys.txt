@@ -20,7 +20,7 @@ portability
 make
 args
 api-level
-free-disk	false
+free-disk-space	false
 java	false
 chrome	false
 firefox	false
@@ -35,11 +35,11 @@ xcode-cache	false
 xcode-cache-target
 xcode-key-extra
 pods-cache	false
-emulator	false
+android-emulator	false
 report-json	test-results/int-android.json
 cache-save	true
 cache-backend	gha
-simulator	false
+ios-simulator	false
 rust	false
 rust-vendor-paths
 rust-vendor-root	vendor

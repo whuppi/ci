@@ -72,8 +72,8 @@ runs:
         SAFARI: ${{ steps.row.outputs.safari }}
         HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
         HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
-        EMULATOR: ${{ steps.row.outputs.emulator }}
-        SIMULATOR: ${{ steps.row.outputs.simulator }}
+        ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
         FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         RUST: ${{ steps.row.outputs.rust }}
         PREBUILT: ${{ steps.row.outputs.prebuilt }}
@@ -97,7 +97,7 @@ runs:
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main
-      if: steps.row.outputs.free-disk == 'true'
+      if: steps.row.outputs.free-disk-space == 'true'
 
     # After the disk reclaim, which this action runs before everything else
     # that installs. The xcode-cache below keys on the engine's revision.
@@ -187,7 +187,7 @@ runs:
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: steps.row.outputs.simulator == 'true'
+      if: steps.row.outputs.ios-simulator == 'true'
 
     # The run's one env file: capabilities may not write GITHUB_ENV, so what
     # the make target must see goes here and actions/run sources it.
