@@ -6,9 +6,10 @@ description: >
   Firefox and geckodriver install through tool/fetch_verified.sh into folders
   of their own, never over the runner image's Firefox: Linux /opt, macOS
   /Applications/Firefox Pinned.app, Windows RUNNER_TEMP. Version and
-  per-platform sha256 live in this repo's tool/versions.env (read via
-  GITHUB_ACTION_PATH); upgrade.sh re-bumps them. The action exports
-  FIREFOX_EXECUTABLE and puts geckodriver's folder first on the path.
+  per-platform sha256 live in this repo's tool/versions.env (read by
+  install.sh, which does all of the work); upgrade.sh re-bumps them. The
+  action exports FIREFOX_EXECUTABLE and puts geckodriver's folder first on
+  the path.
 
   `navigator.storage.persist()` shows the user a prompt in Firefox and its
   promise stays open until the user answers, so a test of it never ends on a
@@ -21,103 +22,36 @@ description: >
 runs:
   using: composite
   steps:
-    - name: Firefox (Linux)
+    - name: Firefox
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    # The two writes below stay here, per system, because only a literal may
+    # reach GITHUB_ENV or GITHUB_PATH: install.sh never writes either.
+    - name: Firefox environment (Linux)
       if: runner.os == 'Linux'
       shell: bash
       run: |
         set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
-        work=$(mktemp -d)
-        bash "$CI_ROOT/tool/fetch_verified.sh" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz" "$FIREFOX_SHA256_LINUX_X64" "$work/firefox.tar.xz"
-        sudo rm -rf /opt/firefox-pinned
-        sudo mkdir -p /opt/firefox-pinned
-        sudo tar -xJf "$work/firefox.tar.xz" -C /opt/firefox-pinned
-        bash "$CI_ROOT/tool/fetch_verified.sh" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz" "$GECKODRIVER_SHA256_LINUX_X64" "$work/geckodriver.tar.gz"
-        sudo rm -rf /opt/geckodriver-pinned
-        sudo mkdir -p /opt/geckodriver-pinned
-        sudo tar -xzf "$work/geckodriver.tar.gz" -C /opt/geckodriver-pinned
-        sudo chmod +x /opt/geckodriver-pinned/geckodriver
-        rm -rf "${work:?}"
         # Literals, never a variable: nothing computed reaches GITHUB_ENV or GITHUB_PATH.
         echo "/opt/geckodriver-pinned" >> "$GITHUB_PATH"
         echo "FIREFOX_EXECUTABLE=/opt/firefox-pinned/firefox/firefox" >> "$GITHUB_ENV"
 
-    - name: Firefox (macOS)
+    - name: Firefox environment (macOS)
       if: runner.os == 'macOS'
       shell: bash
       run: |
         set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        # A fixed path under /Applications, so GITHUB_ENV can hold a literal
-        # (RUNNER_TEMP differs per job) and the image's Firefox stays as it is.
-        app="/Applications/Firefox Pinned.app"
-        bin="$app/Contents/MacOS/firefox"
-        driver_dir="/opt/geckodriver-pinned"
-        echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
-        # Jobs can share one machine (several runners in one VM): only one
-        # installs at a time, and one that finds the pinned build in place
-        # leaves it alone, since another job may be running it.
-        lock=/tmp/whuppi-firefox-install.lock
-        mnt=""
-        cleanup() {
-          if [ -n "$mnt" ]; then hdiutil detach "$mnt" -force >/dev/null 2>&1 || true; fi
-          rmdir "$lock" 2>/dev/null || true
-        }
-        waited=0
-        until mkdir "$lock" 2>/dev/null; do
-          if [ "$waited" -ge 600 ]; then echo "another Firefox install held $lock for 10 minutes" >&2; exit 1; fi
-          sleep 2; waited=$((waited + 2))
-        done
-        trap cleanup EXIT
-        have_firefox=$("$bin" --version 2>/dev/null || true)
-        have_driver=$("$driver_dir/geckodriver" --version 2>/dev/null || true)
-        if [ "$have_firefox" = "Mozilla Firefox $FIREFOX_VERSION" ] \
-           && [ "${have_driver#geckodriver $GECKODRIVER_VERSION }" != "$have_driver" ]; then
-          echo "already installed"
-        else
-          work=$(mktemp -d)
-          bash "$CI_ROOT/tool/fetch_verified.sh" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/mac/en-US/Firefox%20$FIREFOX_VERSION.dmg" "$FIREFOX_SHA256_MACOS" "$work/firefox.dmg"
-          mnt="$work/mnt"
-          mkdir -p "$mnt"
-          hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mnt" "$work/firefox.dmg" >/dev/null
-          sudo rm -rf "$app"
-          sudo cp -R "$mnt/Firefox.app" "$app"
-          hdiutil detach "$mnt" >/dev/null
-          mnt=""
-          bash "$CI_ROOT/tool/fetch_verified.sh" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-macos-aarch64.tar.gz" "$GECKODRIVER_SHA256_MACOS_ARM64" "$work/geckodriver.tar.gz"
-          sudo rm -rf "$driver_dir"
-          sudo mkdir -p "$driver_dir"
-          sudo tar -xzf "$work/geckodriver.tar.gz" -C "$driver_dir"
-          sudo chmod +x "$driver_dir/geckodriver"
-          rm -rf "${work:?}"
-        fi
         # Literals, never a variable: nothing computed reaches GITHUB_ENV or GITHUB_PATH.
         echo "/opt/geckodriver-pinned" >> "$GITHUB_PATH"
         echo "FIREFOX_EXECUTABLE=/Applications/Firefox Pinned.app/Contents/MacOS/firefox" >> "$GITHUB_ENV"
 
-    - name: Firefox (Windows)
+    - name: Firefox environment (Windows)
       if: runner.os == 'Windows'
       shell: bash
       run: |
         set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
         install_dir="$RUNNER_TEMP/firefox-pinned"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/win64/en-US/Firefox%20Setup%20$FIREFOX_VERSION.exe" "$FIREFOX_SHA256_WINDOWS_X64" "$RUNNER_TEMP/firefox-setup.exe"
-        # The full installer's silent switches are documented at
-        # https://firefox-source-docs.mozilla.org/browser/installer/windows/installer/FullConfig.html :
-        # /S installs without a window, /InstallDirectoryPath is the whole
-        # install location, /MaintenanceService=false skips the update service.
-        "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
-        rm "$RUNNER_TEMP/firefox-setup.exe"
-        if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::the Firefox installer left no firefox.exe in $install_dir"; exit 1; fi
-        bash "$CI_ROOT/tool/fetch_verified.sh" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-win64.zip" "$GECKODRIVER_SHA256_WINDOWS_X64" "$RUNNER_TEMP/geckodriver.zip"
-        mkdir -p /c/geckodriver-pinned
-        bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/geckodriver.zip" /c/geckodriver-pinned && rm "$RUNNER_TEMP/geckodriver.zip"
         # A literal on GITHUB_PATH: no runner-derived value reaches it, so a
         # stray newline can't inject a shadow directory.
         echo "C:\geckodriver-pinned" >> "$GITHUB_PATH"
@@ -128,25 +62,3 @@ runs:
           echo "$install_dir/firefox.exe"
           echo "__FFX_ENV__"
         } >> "$GITHUB_ENV"
-
-    - name: Firefox policy
-      shell: bash
-      run: |
-        set -euo pipefail
-        case "$RUNNER_OS" in
-          Linux)   dir="$(dirname "$FIREFOX_EXECUTABLE")/distribution"; as_root=sudo ;;
-          macOS)   dir="$(dirname "$FIREFOX_EXECUTABLE")/../Resources/distribution"; as_root=sudo ;;
-          Windows) dir="$(dirname "$FIREFOX_EXECUTABLE")/distribution"; as_root="" ;;
-          *)       echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
-        esac
-        policy='{"policies":{"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
-        $as_root mkdir -p "$dir"
-        echo "$policy" | $as_root tee "$dir/policies.json" >/dev/null
-        echo "Firefox policy: $dir/policies.json"
-        case "$RUNNER_OS" in
-          Windows) "$FIREFOX_EXECUTABLE" --version | cat ;;
-          *)       "$FIREFOX_EXECUTABLE" --version ;;
-        esac
-        gecko=$(command -v geckodriver)
-        gecko_version=$("$gecko" --version)
-        echo "geckodriver: $gecko: ${gecko_version%%$'\n'*}"
