@@ -23,6 +23,8 @@ test-tools:
 	bash actions/row/resolve_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/firefox/install_test.sh
+	bash actions/capabilities/linux-vm/boot_test.sh
+	bash actions/capabilities/linux-vm/vm_run_test.sh
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
