@@ -4,7 +4,8 @@
 ///
 /// `dart scan.dart FOLDER...` resolves every `.dart` file under the folders and
 /// prints one line per distinct call, sorted. Exits 0, and 2 with a message
-/// when a folder does not exist or a file does not resolve.
+/// when a folder does not exist, a folder has no package configuration, a file
+/// does not resolve, or an import, export or part directive does not resolve.
 library;
 
 import 'dart:io';
@@ -14,6 +15,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart';
 
 /// Scans the folders named on the command line.
 Future<void> main(List<String> args) async {
@@ -32,9 +34,18 @@ Future<void> main(List<String> args) async {
     }
     folders.add(dir.resolveSymbolicLinksSync());
   }
+  for (final String folder in folders) {
+    if (_packageConfigOf(folder) == null) {
+      stderr.writeln('scan: no $_packageConfig found for $folder or above it: '
+          'run `dart pub get` (or `flutter pub get`) first');
+      exitCode = 2;
+      return;
+    }
+  }
   final AnalysisContextCollection collection =
       AnalysisContextCollection(includedPaths: folders);
   final Set<String> calls = <String>{};
+  final List<String> unresolved = <String>[];
   try {
     for (final String folder in folders) {
       final List<String> files = <String>[
@@ -52,17 +63,62 @@ Future<void> main(List<String> args) async {
           exitCode = 2;
           return;
         }
+        unresolved.addAll(_unresolvedDirectives(result));
         result.unit.accept(_Finder(calls));
       }
     }
   } finally {
     await collection.dispose();
   }
+  if (unresolved.isNotEmpty) {
+    stderr.writeln(unresolved.join('\n'));
+    exitCode = 2;
+    return;
+  }
   final List<String> sorted = calls.toList()..sort();
   for (final String call in sorted) {
     stdout.writeln(call);
   }
 }
+
+const String _packageConfig = '.dart_tool/package_config.json';
+
+/// The package configuration the analyzer finds for [folder]: the nearest
+/// `.dart_tool/package_config.json` in it or a folder above it, or null.
+File? _packageConfigOf(String folder) {
+  Directory at = Directory(folder);
+  while (true) {
+    final File file = File('${at.path}/$_packageConfig');
+    if (file.existsSync()) {
+      return file;
+    }
+    final Directory parent = at.parent;
+    if (parent.path == at.path) {
+      return null;
+    }
+    at = parent;
+  }
+}
+
+/// One line, `<file>:<line>: cannot resolve '<uri>'`, for each import, export
+/// or part directive of [result] that the analyzer reports as unresolvable.
+List<String> _unresolvedDirectives(ResolvedUnitResult result) {
+  const Set<String> codes = <String>{
+    'uri_does_not_exist',
+    'uri_has_not_been_generated',
+  };
+  return <String>[
+    for (final Diagnostic diagnostic in result.diagnostics)
+      if (codes.contains(diagnostic.diagnosticCode.lowerCaseName))
+        '${result.path}:'
+            '${result.lineInfo.getLocation(diagnostic.offset).lineNumber}: '
+            "cannot resolve '${_unquoted(result.content.substring(diagnostic.offset, diagnostic.offset + diagnostic.length))}'",
+  ];
+}
+
+/// [literal] without its quotes.
+String _unquoted(String literal) =>
+    literal.length >= 2 ? literal.substring(1, literal.length - 1) : literal;
 
 /// Whether [element] is declared in a library of `package:web`.
 bool _isWeb(Element? element) =>
