@@ -92,6 +92,37 @@ expect 2 "a row without three columns exits 2" "" --table "$dir/bad1.tsv" --repo
 printf '(unclosed\tsay\t-\n' > bad2.tsv
 expect 2 "an invalid expression exits 2" "" --table "$dir/bad2.tsv" --repo demo a.md
 
+# Text a person reads inside code: a YAML description or name, an ::error:: line.
+printf 'inputs:\n  x:\n    description: "A tier of rows"\n' > n1.yml
+expect 1 "a hit in a yaml description value" 'n1.yml:3: "tier"' --table "$dir/small.tsv" --repo demo n1.yml
+
+printf 'inputs:\n  x:\n    description: >\n      First line.\n      The tier is here.\n    required: true\n' > n2.yml
+expect 1 "a hit in the lines of a block description" 'n2.yml:5: "tier"' --table "$dir/small.tsv" --repo demo n2.yml
+
+printf 'name: A tier action\nruns:\n  using: composite\n' > n3.yml
+expect 1 "a hit in a yaml name value" 'n3.yml:1: "tier"' --table "$dir/small.tsv" --repo demo n3.yml
+
+printf 'steps:\n  - name: Run the tier\n    run: echo hi\n' > n4.yaml
+expect 1 "a hit in a step name of a .yaml file" 'n4.yaml:2: "tier"' --table "$dir/small.tsv" --repo demo n4.yaml
+
+printf 'inputs:\n  x:\n    description: >\n      Fine.\n    default: tier\n    other: tier\n' > n5.yml
+expect 0 "a word in a yaml value that is not a description or name is no hit" "" --table "$dir/small.tsv" --repo demo n5.yml
+
+printf 'inputs:\n  x:\n    description: >\n      Fine.\n    required: tier\n' > n6.yml
+expect 0 "a block description ends at the next key" "" --table "$dir/small.tsv" --repo demo n6.yml
+
+printf 'echo "::error::the tier is wrong" >&2\n' > o1.sh
+expect 1 "a hit in an ::error:: line of a script" 'o1.sh:1: "tier"' --table "$dir/small.tsv" --repo demo o1.sh
+
+printf 'printf "%%s\\n" "::warning::a best-effort row"\n' > o2.sh
+expect 1 "a hit in a ::warning:: line of a script" 'o2.sh:1: "best-effort"' --table "$dir/small.tsv" --repo demo o2.sh
+
+printf 'echo "::notice::a tier"\n' > o3.sh
+expect 1 "a hit in a ::notice:: line of a script" 'o3.sh:1: "tier"' --table "$dir/small.tsv" --repo demo o3.sh
+
+printf 'echo "the tier is wrong" >&2\ntier=1\n' > o4.sh
+expect 0 "a plain echo and code in a script are no hit" "" --table "$dir/small.tsv" --repo demo o4.sh
+
 printf 'Nothing to see.\n' > m.md
 expect 0 "no hit exits 0" "" --repo demo m.md
 

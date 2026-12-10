@@ -3,7 +3,7 @@ description: >
   Safari for a test run: the runner image's own Safari, with remote
   automation switched on. macOS only; Linux and Windows have no Safari.
 
-  A test runner drives Safari through `safaridriver`, which Safari refuses
+  A test program drives Safari through `safaridriver`, which Safari refuses
   until automation has been allowed once on the machine. `safaridriver
   --enable` does that and needs root.
 

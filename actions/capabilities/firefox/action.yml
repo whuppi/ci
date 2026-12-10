@@ -17,7 +17,7 @@ description: >
   preferences (`dom.storageManager.prompt.testing` and `.allow`); this action
   sets them through a policy file in the pinned Firefox's own `distribution`
   folder. Firefox reads it on every start and for every profile, the fresh
-  one of a test runner included.
+  one of a test program included.
 
   With `floor` set, the action installs the package's floor build instead:
   the exact version and its hashes come from the package's own
