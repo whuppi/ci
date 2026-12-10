@@ -14,7 +14,11 @@ test-tools:
 	bash tool/ci/apt_install_test.sh
 	python3 mac-runner/runner_test.py
 	bash tool/ci/check_changelog_shape_test.sh
+	bash tool/ci/pins_test.sh
 	bash tool/ci/release_gate_test.sh
+	bash actions/make-target/defaults_test.sh
+	bash actions/make-target/make_args_test.sh
+	bash actions/matrix-filter/decide_test.sh
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash tool/ci/unattended_failures_test.sh
