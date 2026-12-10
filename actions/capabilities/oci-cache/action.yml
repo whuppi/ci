@@ -26,6 +26,9 @@ description: >
   credential (~/.ssh, ~/.cargo/credentials.toml, ~/.netrc); the save step
   refuses those paths by name.
 
+  The logic of every step is a script beside this file (install.sh, login.sh,
+  resolve.sh, restore.sh, save.sh), each with an offline test (*_test.sh).
+
 inputs:
   phase:
     description: "'restore' before the work, 'save' after it"
@@ -87,50 +90,28 @@ runs:
     # ── oras, pinned + verified, on every OS (Linux ships one on the
     # runner image, but an unpinned tool is a tool that changes under CI).
     - name: Install oras
+      id: oras
       shell: bash
       env:
         # Lets fetch_verified.sh reach the release asset through the API when
         # the release-download URL fails (an authenticated rate limit).
         GH_TOKEN: ${{ github.token }}
       run: |
-        set -euo pipefail
-        if command -v oras >/dev/null 2>&1 && [ -f /tmp/.oras-pinned ]; then exit 0; fi
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        case "$(uname -s)" in
-          Linux*)  OS=linux ;;
-          Darwin*) OS=macos ;;
-          MINGW*|MSYS*|CYGWIN*) OS=windows ;;
-          *) echo "::error::Unsupported OS: $(uname -s)"; exit 1 ;;
-        esac
-        case "$(uname -m)" in
-          x86_64) ARCH=x64 ;;
-          arm64|aarch64) ARCH=arm64 ;;
-          *) echo "::error::Unsupported arch: $(uname -m)"; exit 1 ;;
-        esac
-        os_up=$(printf '%s' "$OS" | tr '[:lower:]' '[:upper:]')
-        arch_up=$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')
-        HASH_VAR="ORAS_SHA256_${os_up}_${arch_up}"
-        EXPECTED="${!HASH_VAR:-}"
-        # Release asset names use Go's OS/arch words.
-        case "$OS" in linux) go_os=linux ;; macos) go_os=darwin ;; windows) go_os=windows ;; esac
-        case "$ARCH" in x64) go_arch=amd64 ;; arm64) go_arch=arm64 ;; esac
-        base="https://github.com/oras-project/oras/releases/download/v$ORAS_VERSION"
-        echo "oras $ORAS_VERSION ($OS-$ARCH, pinned, verified)"
-        if [ "$OS" = windows ]; then
-          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/oras_${ORAS_VERSION}_${go_os}_${go_arch}.zip" "$EXPECTED" "$RUNNER_TEMP/oras.zip"
-          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/oras.zip" /c/oras oras.exe && rm -f "$RUNNER_TEMP/oras.zip"
-          # Fixed literal on GITHUB_PATH (zizmor flags non-static writes); see fvm.
-          echo "C:\oras" >> "$GITHUB_PATH"
-          export PATH="/c/oras:$PATH"
-        else
-          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/oras_${ORAS_VERSION}_${go_os}_${go_arch}.tar.gz" "$EXPECTED" "$RUNNER_TEMP/oras.tar.gz"
-          sudo mkdir -p /opt/oras && sudo tar xzf "$RUNNER_TEMP/oras.tar.gz" -C /opt/oras oras && rm -f "$RUNNER_TEMP/oras.tar.gz"
-          echo "/opt/oras" >> "$GITHUB_PATH"
-          export PATH="/opt/oras:$PATH"
-        fi
-        oras version | sed -n 1p
-        touch /tmp/.oras-pinned
+        export INSTALL_RESULT="$RUNNER_TEMP/oci-cache-install.out"
+        bash "$GITHUB_ACTION_PATH/install.sh"
+        cat "$INSTALL_RESULT" >> "$GITHUB_OUTPUT"
+
+    # The PATH writes are fixed literals per system (zizmor flags non-static
+    # writes; see fvm), made only when this run installed oras.
+    - name: oras on the path (Linux and macOS)
+      if: runner.os != 'Windows' && steps.oras.outputs.installed == 'true'
+      shell: bash
+      run: echo "/opt/oras" >> "$GITHUB_PATH"
+
+    - name: oras on the path (Windows)
+      if: runner.os == 'Windows' && steps.oras.outputs.installed == 'true'
+      shell: bash
+      run: echo "C:\oras" >> "$GITHUB_PATH"
 
     - name: Login
       shell: bash
@@ -138,13 +119,10 @@ runs:
         REGISTRY: ${{ inputs.registry }}
         ACTOR: ${{ github.actor }}
         TOKEN: ${{ github.token }}
-      run: |
-        set -euo pipefail
-        printf '%s' "$TOKEN" | oras login "$REGISTRY" --username "$ACTOR" --password-stdin >/dev/null
-        echo "logged in to $REGISTRY as $ACTOR"
+      run: bash "$GITHUB_ACTION_PATH/login.sh"
 
-    # Shared shell for both phases: ref + tag rules + path list. Written to
-    # a file each phase sources, so the two never drift.
+    # Shared by both phases: ref + tag rules + state file. One script, so the
+    # two never drift.
     - name: Resolve reference
       id: ref
       shell: bash
@@ -156,31 +134,9 @@ runs:
         KEY: ${{ inputs.key }}
         FALLBACK: ${{ inputs.fallback }}
       run: |
-        set -euo pipefail
-        # Package paths are lowercase on GHCR.
-        pkg="${PACKAGE:-$REPO/cache}"; pkg=$(printf '%s' "$pkg" | tr '[:upper:]' '[:lower:]')
-        # An OCI tag is [A-Za-z0-9_][A-Za-z0-9_.-]{0,127}; keys carry the
-        # family name so two families can never collide on one tag.
-        tag_of() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.\n-' '-' | cut -c1-128 | sed -E 's/^[.-]/_/'; }
-        for v in NAME KEY FALLBACK; do
-          if printf '%s' "${!v}" | grep '[^A-Za-z0-9_.-]' >/dev/null; then echo "::warning::oci-cache: $v contains characters outside [A-Za-z0-9_.-]; they become '-'"; fi
-        done
-        # FORMAT is part of every tag. Bump it whenever the way archives are
-        # PRODUCED changes (tar flags, symlink handling, compression): an
-        # exact-key hit never re-saves, so without the bump every existing
-        # tag keeps serving an archive the new restore rules can't use.
-        FORMAT=2
-        key_tag=$(tag_of "v$FORMAT-$NAME-$KEY")
-        fb_tag=""; [ -n "$FALLBACK" ] && fb_tag=$(tag_of "v$FORMAT-$NAME-$FALLBACK")
-        {
-          echo "ref=$REGISTRY/$pkg:$key_tag"
-          echo "fallback_ref=${fb_tag:+$REGISTRY/$pkg:$fb_tag}"
-          # The restore result crosses to the save phase (a separate
-          # invocation) through a file in RUNNER_TEMP — never GITHUB_ENV,
-          # whose dynamic writes are a code-execution surface.
-          echo "state=$RUNNER_TEMP/oci-cache/$(printf '%s' "$NAME" | tr -c 'A-Za-z0-9\n' '_').hit"
-        } >> "$GITHUB_OUTPUT"
-        echo "ref: $REGISTRY/$pkg:$key_tag"
+        export RESOLVE_RESULT="$RUNNER_TEMP/oci-cache-resolve.out"
+        bash "$GITHUB_ACTION_PATH/resolve.sh"
+        cat "$RESOLVE_RESULT" >> "$GITHUB_OUTPUT"
 
     - name: Restore
       id: restore
@@ -191,53 +147,9 @@ runs:
         FALLBACK_REF: ${{ steps.ref.outputs.fallback_ref }}
         STATE: ${{ steps.ref.outputs.state }}
       run: |
-        set -euo pipefail
-        # Windows: the work dir goes through cygpath so tar never sees a
-        # "D:/…" path (GNU tar reads that as host:path).
-        tmp="$RUNNER_TEMP"
-        if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; fi
-        work="$tmp/oci-cache-restore"; rm -rf "$work"; mkdir -p "$work"
-        hit=false; used=""
-        if oras pull "$REF" -o "$work" >/dev/null 2>&1; then hit=true; used="$REF"
-        elif [ -n "$FALLBACK_REF" ] && oras pull "$FALLBACK_REF" -o "$work" >/dev/null 2>&1; then used="$FALLBACK_REF"
-        fi
-        if [ -n "$used" ]; then
-          archive=$(find "$work" -maxdepth 1 -type f \( -name 'cache.tzst' -o -name 'cache.tgz' \) | sed -n 1p)
-          [ -n "$archive" ] || { echo "::warning::oci-cache: $used holds no archive; treating as miss"; used=""; hit=false; }
-        fi
-        if [ -n "$used" ]; then
-          size=$(du -h "$archive" | cut -f1)
-          # Explicit pipes, not tar's --use-compress-program: GNU tar and
-          # macOS bsdtar disagree on how that program is driven on extract.
-          # A cache that cannot be extracted is a MISS, never a red job —
-          # the build that follows does not depend on it.
-          #
-          # Directories that already exist keep their metadata. An archive
-          # may land inside a tree the runner user can write into but does
-          # not own (the hosted image's Android SDK root is root-owned):
-          # GNU tar's final step restores each directory's mode and mtime,
-          # which fails with EPERM on such a directory and turns a good
-          # restore into a miss every run. GNU-only flag; bsdtar (macOS)
-          # leaves existing directories alone already.
-          keep_dirs=""
-          if tar --version 2>/dev/null | grep "GNU tar" >/dev/null; then keep_dirs="--no-overwrite-dir"; fi
-          if [ "${archive##*.}" = tzst ]; then
-            zstd -d -c "$archive" | tar $keep_dirs -xPf - 2>"$work/tar.err" && ok=true || ok=false
-          else
-            gzip -d -c "$archive" | tar $keep_dirs -xPf - 2>"$work/tar.err" && ok=true || ok=false
-          fi
-          if [ "$ok" = true ]; then
-            echo "restored $size from $used (exact: $hit)"
-          else
-            echo "::warning::oci-cache: could not extract $used — treating as a miss ($(head -c 300 "$work/tar.err" | tr '\n' ' '))"
-            hit=false
-          fi
-        else
-          echo "no cache for $REF${FALLBACK_REF:+ or $FALLBACK_REF}"
-        fi
-        rm -rf "$work"
-        echo "hit=$hit" >> "$GITHUB_OUTPUT"
-        mkdir -p "$(dirname "$STATE")"; printf '%s' "$hit" > "$STATE"
+        export RESTORE_RESULT="$RUNNER_TEMP/oci-cache-restore.out"
+        bash "$GITHUB_ACTION_PATH/restore.sh"
+        cat "$RESTORE_RESULT" >> "$GITHUB_OUTPUT"
 
     - name: Save
       if: inputs.phase == 'save' && inputs.save == 'true'
@@ -249,53 +161,4 @@ runs:
         PATHS: ${{ inputs.path }}
         KEY: ${{ inputs.key }}
         NAME: ${{ inputs.name }}
-      run: |
-        set -euo pipefail
-        # An exact hit means this key already exists with these bytes.
-        if [ -f "$STATE" ] && [ "$(cat "$STATE")" = true ]; then echo "exact hit on restore — nothing to save"; exit 0; fi
-        tmp="$RUNNER_TEMP"
-        if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; fi
-        work="$tmp/oci-cache-save"; rm -rf "$work"; mkdir -p "$work"
-        manifest="$work/manifest.txt"; : > "$manifest"
-        while IFS= read -r p; do
-          p="${p%%#*}"; p="$(printf '%s' "$p" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"; [ -n "$p" ] || continue
-          p="${p/#\~/$HOME}"
-          case "$p" in
-            *.ssh*|*credentials*|*.netrc*|*.gnupg*|*.docker/config.json*)
-              echo "::error::oci-cache: refusing to archive a credential-bearing path: $p"; exit 1 ;;
-          esac
-          if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")"; fi
-          # Globs are expanded here, not by tar.
-          for m in $p; do
-            [ -e "$m" ] && printf '%s\n' "$m" >> "$manifest"
-          done
-        done <<< "$PATHS"
-        if [ ! -s "$manifest" ]; then echo "::warning::oci-cache: nothing to save for $NAME (no listed path exists)"; exit 0; fi
-        # Windows: store symlink TARGETS (-h). Git-bash tar cannot create
-        # symlinks on extract (the Flutter SDK has a few), and an archive
-        # is only ever restored on the OS that saved it (the key names it).
-        deref=""; command -v cygpath >/dev/null 2>&1 && deref="-h"
-        if command -v zstd >/dev/null 2>&1; then
-          archive="$work/cache.tzst"; tar --posix $deref -cPf - --files-from "$manifest" | zstd -T0 -3 -q -o "$archive"
-          media=application/vnd.whuppi.ci-cache.tar+zstd
-        else
-          archive="$work/cache.tgz"; tar --posix $deref -cPf - --files-from "$manifest" | gzip -6 > "$archive"
-          media=application/vnd.whuppi.ci-cache.tar+gzip
-        fi
-        size=$(du -h "$archive" | cut -f1)
-        # Failing to save is a warning, never a red job — the build already
-        # happened. A missing `packages: write` on the caller lands here.
-        if ( cd "$work" && oras push "$REF" \
-              --artifact-type application/vnd.whuppi.ci-cache.v1 \
-              --annotation "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-              --annotation "io.whuppi.ci-cache.key=$KEY" \
-              --annotation "io.whuppi.ci-cache.family=$NAME" \
-              "$(basename "$archive"):$media" >/dev/null ); then
-          echo "saved $size to $REF"
-          if [ -n "$FALLBACK_REF" ]; then
-            oras tag "$REF" "${FALLBACK_REF##*:}" >/dev/null && echo "fallback tag now points here: $FALLBACK_REF"
-          fi
-        else
-          echo "::warning::oci-cache: push to $REF failed (does the job grant packages: write?)"
-        fi
-        rm -rf "$work"
+      run: bash "$GITHUB_ACTION_PATH/save.sh"
