@@ -139,89 +139,27 @@ runs:
         INPUTS_CACHE: ${{ inputs.cache }}
         FAMILY: ${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}
       run: |
-        set -euo pipefail
-        if [ "$INPUTS_CACHE" = true ] && [ -z "$FAMILY" ]; then
-          echo "::error::rust: cache is on and neither cache-key nor engine-key is set; an empty family would share one archive between unrelated rows"
-          exit 1
-        fi
-        revs=""
-        engine_rev=""
-        workspaces=""
-        target_paths=""
-        while IFS= read -r p; do
-          [ -n "$p" ] || continue
-          case "$p" in
-            /*|*..*|*[!A-Za-z0-9._/-]*)
-              echo "::error::rust: vendor path '$p' must be relative, with letters, digits and ._/- only"
-              exit 1 ;;
-          esac
-          rev=$(git rev-parse "HEAD:$p") || { echo "::error::rust: git has no revision for vendor path '$p'"; exit 1; }
-          [ -n "$engine_rev" ] || engine_rev="$rev"
-          revs="${revs:+$revs-}$rev"
-          workspaces="$workspaces$p -> target"$'\n'
-          target_paths="$target_paths$p/target"$'\n'
-        done <<< "$INPUTS_VENDOR_PATHS"
-        [ -n "$engine_rev" ] || { echo "::error::rust: vendor-paths is empty"; exit 1; }
-        {
-          echo "engine-rev=$engine_rev"
-          echo "revs=$revs"
-          echo "workspaces<<__RUST_WS__"
-          printf '%s' "$workspaces"
-          echo "__RUST_WS__"
-          echo "paths<<__RUST_PATHS__"
-          printf '%s' "$target_paths"
-          echo "~/.cargo/registry/index"
-          echo "~/.cargo/registry/cache"
-          echo "~/.cargo/git/db"
-          echo "__RUST_PATHS__"
-        } >> "$GITHUB_OUTPUT"
+        export RUST_RESULT="$RUNNER_TEMP/rust-revisions.out"
+        bash "$GITHUB_ACTION_PATH/rust.sh" revisions
+        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
 
-    # Drive the runner's pre-installed rustup directly. Do not swap in
-    # dtolnay/rust-toolchain: it ships no version tags, so it can only be
-    # pinned to a rolling master SHA.
+    # The toolchain is the runner's pre-installed rustup, driven directly
+    # (rust.sh says why).
     - name: Install Rust toolchain
       shell: bash
       env:
         INPUTS_TARGETS: ${{ inputs.targets }}
-      run: |
-        # RUST_VERSION is the single pin in tool/versions.env: install
-        # exactly it (a rolling `stable` would make CI non-reproducible and
-        # never test the engine's declared minimum version).
-        source tool/versions.env
-        rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
-        rustup default "$RUST_VERSION"
-        # targets input is comma- or space-separated; empty means no extra targets
-        for t in $(tr ',' ' ' <<< "$INPUTS_TARGETS"); do
-          rustup target add "$t"
-        done
-        rustc --version
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" toolchain
 
-    # ONE cargo target dir for every build path in the job: the consumer
-    # hook (a build inside Gradle or Xcode), a release cross-compiler script
-    # and `cargo test` all land in the engine's target/. Same triple + profile
-    # + features = same artifact, reused; and rust-cache below persists that
-    # one tree.
-    #
-    # The hook cannot take this from an env var: its runner strips the
-    # environment to a fixed allowlist before spawning it. HOME survives, so
-    # the override is a file under it, named by the target-dir-file input.
+    # ONE cargo target dir for every build path in the job (rust.sh says
+    # why); rust-cache below persists that one tree.
     - name: One cargo target dir for every build path
       if: inputs.target-dir-file != ''
       shell: bash
       env:
         INPUTS_TARGET_DIR_FILE: ${{ inputs.target-dir-file }}
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
-      run: |
-        set -euo pipefail
-        case "$INPUTS_TARGET_DIR_FILE" in
-          /*|*..*|*[!A-Za-z0-9._/-]*)
-            echo "::error::rust: target-dir-file '$INPUTS_TARGET_DIR_FILE' must be relative to HOME, with letters, digits and ._/- only"
-            exit 1 ;;
-        esac
-        engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
-        mkdir -p "$(dirname "$HOME/$INPUTS_TARGET_DIR_FILE")"
-        printf '%s\n' "$GITHUB_WORKSPACE/$engine/target" > "$HOME/$INPUTS_TARGET_DIR_FILE"
-        echo "cargo target dir: $GITHUB_WORKSPACE/$engine/target"
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" target-dir
 
     # rust-cache caches ~/.cargo (registry, git deps) and the workspace
     # target dirs as ONE archive per key, cleaned of incremental + unused
@@ -365,45 +303,9 @@ runs:
           ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
         key: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
 
-    # cargo fingerprints a PATH crate (the vendored engine, unlike a
-    # registry crate, which is fingerprinted by content) by its sources'
-    # mtimes, two ways, and both must agree between the run that saved the
-    # cache and the run that restores it:
-    #   1. every source must be OLDER than the cached dep-info, and
-    #   2. the package fingerprint records "the newest file's mtime AND its
-    #      path" and compares that string for equality
-    #      (PrecalculatedComponentsChanged in cargo's fingerprint log).
-    # A checkout stamps every file "now", so (1) fails on every run and the
-    # engine recompiles while the cache only serves dependencies. Pinning
-    # all of the vendor root to one past instant fixes (1) but breaks (2):
-    # with every mtime equal, which file counts as "newest" is decided by
-    # directory-walk order, which differs between runner VMs. So after the
-    # pin, each package's Cargo.toml is bumped one day later: one file,
-    # deterministically the newest, and both runs record the same string.
-    #
-    # This is ONLY correct because the cache key names the exact vendored
-    # revisions: same key means byte-identical sources, so reusing the
-    # artifact is right; any source change means a new revision, a new key
-    # and a cold build. It was measured, not assumed: with the pin in place
-    # cargo does NOT notice an edited source file (its mtime is older than
-    # the cached dep-info), so the revisions in the key are the ONLY thing
-    # standing between this step and a stale binary. Remove them and it
-    # serves one. The ghcr mode's fallback key is the one restore that
-    # brings another revision's target; the step that drops its path
-    # packages runs before this pin. Never widen the touch to anything
-    # outside the vendor root, and never run it on a developer machine:
-    # local builds rely on real mtimes.
     # ghcr-target mode: the whole tree, restored before the mtime pin below
-    # (the pin must run AFTER every restore, or the restored dep-info would
-    # be older than the sources it describes).
-    #
-    # The family is engine-key when set, else cache-key. A row whose
-    # target tree differs from the others' MUST NOT share their family:
-    # rust-cache saves once per key from whichever job finishes first, and a
-    # near-empty tree finishes before a compile row, so the compile row's
-    # dependency tree was never saved and every "warm" run rebuilt all of it.
-    # One family per compile target, whole target dir, on ghcr: nothing can
-    # shadow it.
+    # (rust.sh says why the pin must run after every restore). The family is
+    # engine-key when set, else cache-key (rust.sh says why).
     - name: ghcr-target key
       id: tkey
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
@@ -414,13 +316,9 @@ runs:
         PATHS: ${{ steps.sub.outputs.paths }}
         HASHES: ${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
       run: |
-        {
-          echo "key=$FAMILY-$RUNNER_OS-$RUNNER_ARCH-$REVS-$HASHES"
-          echo "fallback=$FAMILY-$RUNNER_OS-$RUNNER_ARCH-latest"
-          echo "paths<<__RUST_TARGET_PATHS__"
-          printf '%s\n' "$PATHS"
-          echo "__RUST_TARGET_PATHS__"
-        } >> "$GITHUB_OUTPUT"
+        export RUST_RESULT="$RUNNER_TEMP/rust-target-key.out"
+        bash "$GITHUB_ACTION_PATH/rust.sh" target-key
+        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
     - name: Restore Rust target (ghcr)
       id: ghcr
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
@@ -439,131 +337,51 @@ runs:
         path: ${{ steps.tkey.outputs.paths }}
 
     # The fallback key restores the target of ANOTHER vendored revision (the
-    # family's latest). Its registry crates are still right, but every
-    # PATH package (one whose sources live in this checkout: the engines and
-    # tools of the workspace) was built from other sources, and the mtime
-    # pin below makes cargo accept it anyway: the row would run the old build
-    # as the new one. A hand-kept list of names once missed a build tool, so a
-    # stale binary ran with flags it did not know. So the set is cargo's own,
-    # never a list: every member of the vendored workspaces plus every
-    # package cargo resolves with no source (`source == null`, a path
-    # package) from each workspace root. Their fingerprints are dropped and
-    # cargo rebuilds them under the pin; registry crates are reused. A
-    # package whose name a registry crate shares is dropped too, which costs a
-    # rebuild and never a stale build. If cargo cannot list them, the job
-    # fails: an empty list here would mean a stale build, never a clean one.
+    # family's latest), so every path package's fingerprint is dropped before
+    # the mtime pin below makes cargo accept it (rust.sh says why and how).
     - name: Drop every path package a fallback restore brought
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true' && steps.ghcr.outputs.cache-hit != 'true'
       shell: bash
       env:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
         INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: |
-        set -euo pipefail
-        engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
-        # Every path package the engine's build resolves (it builds the other
-        # vendored crates as path dependencies, and has the lock)...
-        names=$(cargo metadata --format-version 1 --locked --manifest-path "$engine/Cargo.toml" \
-          | jq -r '.packages[]|select(.source==null)|.name') \
-          || { echo "::error::cargo metadata failed for $engine"; exit 1; }
-        # ...and every member of each vendored workspace, each built on its own
-        # for its tests (an optional path dependency is not always resolved).
-        while IFS= read -r ws; do
-          [ -n "$ws" ] || continue
-          members=$(cargo metadata --no-deps --format-version 1 --manifest-path "$ws/Cargo.toml" | jq -r '.packages[].name') \
-            || { echo "::error::cargo metadata --no-deps failed in $ws"; exit 1; }
-          [ -n "$members" ] || { echo "::error::cargo metadata listed no package in $ws"; exit 1; }
-          names=$(printf '%s\n%s\n' "$names" "$members")
-        done <<< "$INPUTS_VENDOR_PATHS"
-        dropped=0
-        while IFS= read -r name; do
-          [ -n "$name" ] || continue
-          while IFS= read -r dir; do
-            rm -rf "${dir:?}"
-            dropped=$((dropped + 1))
-          done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' -path '*/.fingerprint/*' -type d -name "$name-*" -prune)
-        done < <(printf '%s\n' "$names" | sort -u)
-        echo "fallback restore: $dropped fingerprints of path packages dropped ($(printf '%s\n' "$names" | sort -u | grep -c .) packages); they rebuild"
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" drop-path-packages
 
-    # A restored tree can hold a library unit's fingerprint whose library
-    # is gone or empty: an archive saved after a partial prune, or by a run
-    # that failed mid-write (failed runs save too, so the fix-up push is
-    # warm). Cargo trusts the fingerprint, and rustc then fails a dependent
-    # with "can't find crate". So drop every library fingerprint whose
-    # `deps/lib<name>-<hash>.*` files are missing or any of them empty;
-    # cargo rebuilds those units.
+    # A restored tree can hold a library unit's fingerprint whose library is
+    # gone or empty (rust.sh says why it is dropped).
     - name: Drop fingerprints whose library is gone or empty
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
       shell: bash
       env:
         INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: |
-        dropped=0
-        while IFS= read -r fp; do
-          unit_dir=$(dirname "$fp")
-          profile=$(dirname "$(dirname "$unit_dir")")
-          broken=true
-          for lib in "$profile"/deps/lib*-"${unit_dir##*-}".*; do
-            [ -s "$lib" ] || { broken=true; break; }
-            broken=false
-          done
-          if $broken; then
-            rm -rf "${unit_dir:?}"
-            dropped=$((dropped + 1))
-          fi
-        done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' -path '*/.fingerprint/*' -type f -name 'lib-*' ! -name '*.json')
-        echo "library fingerprints dropped for a missing or empty library: $dropped"
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" drop-fingerprints
 
-    # What the restores actually brought back, per target triple: the
-    # engine outputs and their fingerprints. When a warm row still
-    # compiles, this line says whether the cache was missing something or
-    # cargo rejected what was there.
+    # What the restores actually brought back, per target triple (the log line
+    # says whether the cache was missing something or cargo rejected it).
     - name: Restored engine artifacts
       if: inputs.cache == 'true' && inputs.engine-glob != ''
       shell: bash
       env:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
         INPUTS_ENGINE_GLOB: ${{ inputs.engine-glob }}
-      run: |
-        engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
-        for t in "$engine"/target/*/ "$engine"/target/*/*/; do
-          [ -d "$t/deps" ] || continue
-          so=$(find "$t/deps" -maxdepth 1 \( -name "lib${INPUTS_ENGINE_GLOB}.so" -o -name "lib${INPUTS_ENGINE_GLOB}.dylib" -o -name "${INPUTS_ENGINE_GLOB}.dll" -o -name "lib${INPUTS_ENGINE_GLOB}.a" -o -name "${INPUTS_ENGINE_GLOB}.wasm" \) 2>/dev/null | wc -l | tr -d ' ')
-          rl=$(find "$t/deps" -maxdepth 1 -name "lib${INPUTS_ENGINE_GLOB}*.rlib" 2>/dev/null | wc -l | tr -d ' ')
-          fp=$(find "$t/.fingerprint" -maxdepth 1 -name "${INPUTS_ENGINE_GLOB}-*" 2>/dev/null | wc -l | tr -d ' ')
-          echo "  ${t#"$engine"/target/}: engine outputs=$so rlibs=$rl fingerprints=$fp"
-        done
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" restored-artifacts
 
+    # Pinned after every restore above; rust.sh says what the pin does and why
+    # the cache key must name the exact vendored revisions for it to be safe.
     - name: Pin vendor source mtimes for cargo freshness
       if: inputs.cache == 'true'
       shell: bash
       env:
         INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: |
-        find "$INPUTS_VENDOR_ROOT" -type f -not -path '*/target/*' -exec touch -t 200001010000 {} +
-        find "$INPUTS_VENDOR_ROOT" -name Cargo.toml -not -path '*/target/*' -exec touch -t 200001020000 {} +
-        echo "vendor mtimes pinned (Cargo.toml newest)"
+      run: bash "$GITHUB_ACTION_PATH/rust.sh" pin-mtimes
 
     # The cargo settings for CI, as a file of export lines that actions/run
-    # sources before the make target (nothing here writes GITHUB_ENV, so
-    # every line is a literal). They are written last, as the settings used to
-    # reach the environment after every step above, so none of them enters
-    # a cache key.
+    # sources before the make target (nothing here writes GITHUB_ENV). Written
+    # last, so none of them enters a cache key.
     - name: Cargo settings for the run
       id: env
       shell: bash
       run: |
-        {
-          # Incremental artifacts are useless on a fresh runner, bloat the
-          # cache, and rust-cache strips them anyway. Keep this 0 in CI.
-          echo "export CARGO_INCREMENTAL=0"
-          # crates.io fetches occasionally drop mid-transfer on CI (curl 56,
-          # connection reset). cargo's default is 3 retries; 10 rides out a
-          # short registry blip instead of failing the whole build.
-          echo "export CARGO_NET_RETRY=10"
-          # HTTP/2 multiplexing intermittently fails crates.io with a framing
-          # layer error (curl 16) that the retry above doesn't catch; HTTP/1.1
-          # avoids that class.
-          echo "export CARGO_HTTP_MULTIPLEXING=false"
-        } > "$RUNNER_TEMP/cargo-env.sh"
-        echo "file=$RUNNER_TEMP/cargo-env.sh" >> "$GITHUB_OUTPUT"
+        export RUST_RESULT="$RUNNER_TEMP/rust-cargo-env.out"
+        bash "$GITHUB_ACTION_PATH/rust.sh" cargo-env
+        cat "$RUST_RESULT" >> "$GITHUB_OUTPUT"
