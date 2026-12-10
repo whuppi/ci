@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# The prebuilt capability's two shell steps, one function per phase.
+#
+# action.yml calls `prebuilt.sh <phase>` once per step and passes the step's
+# values by environment variables. The cache steps stay in action.yml, since
+# they are another action.
+#
+#   key    validates the name and the make words, reads the revision of every
+#          key path from git and writes the cache key
+#   build  runs the make targets unless every ready file exists
+#
+# Result: the key phase writes one line to PREBUILT_RESULT when it names a file
+# (the action copies it to GITHUB_OUTPUT):
+#   key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
+#
+# Seams for the offline test (prebuilt_test.sh): none beyond the environment
+# each phase reads, and the `git` and `make` programs found on PATH, which the
+# test replaces with a stub for make.
+#
+# Usage: prebuilt.sh key|build
+#   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE FILES_HASH RUNNER_OS RUNNER_ARCH
+#   build INPUTS_READY_FILES INPUTS_MAKE
+set -eo pipefail
+
+phase_key() {
+  set -u
+  case "$INPUTS_NAME" in
+    ''|*[!A-Za-z0-9._-]*)
+      echo "::error::prebuilt: name '$INPUTS_NAME' must be letters, digits and ._- only"
+      exit 1 ;;
+  esac
+  # A make word that starts with a dash would be an option for make.
+  for w in $INPUTS_MAKE; do
+    case "$w" in
+      -*|*[!A-Za-z0-9._/-]*)
+        echo "::error::prebuilt: make word '$w' must be a target name, with letters, digits and ._/- only"
+        exit 1 ;;
+    esac
+  done
+  revs=""
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    case "$p" in
+      /*|*..*|*[!A-Za-z0-9._/-]*)
+        echo "::error::prebuilt: key path '$p' must be relative, with letters, digits and ._/- only"
+        exit 1 ;;
+    esac
+    rev=$(git rev-parse "HEAD:$p") || { echo "::error::prebuilt: git has no revision for key path '$p'"; exit 1; }
+    revs="$revs-$rev"
+  done <<< "$INPUTS_KEY_PATHS"
+  echo "key=$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH" > "${PREBUILT_RESULT:-/dev/null}"
+}
+
+# The build gate trusts a ready file by its mere existence, which is only safe
+# because the key names every input that shapes the file.
+phase_build() {
+  ready=true
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -f "$f" ] || { ready=false; break; }
+  done <<< "$INPUTS_READY_FILES"
+  if $ready; then
+    echo "prebuilt artifact present: skipping the build"
+  else
+    read -r -a targets <<< "$INPUTS_MAKE"
+    make "${targets[@]}"
+  fi
+}
+
+case "${1:-}" in
+  key)   phase_key ;;
+  build) phase_build ;;
+  *)
+    echo "usage: prebuilt.sh key|build" >&2
+    exit 2 ;;
+esac
