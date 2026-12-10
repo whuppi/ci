@@ -19,11 +19,31 @@ description: >
   folder. Firefox reads it on every start and for every profile, the fresh
   one of a test runner included.
 
+  With `floor` set, the action installs the package's floor build instead:
+  the exact version and its hashes come from the package's own
+  tool/versions.env (FIREFOX_FLOOR_VERSION, FIREFOX_FLOOR_SHA256_<PLATFORM>,
+  and optionally GECKODRIVER_FLOOR_VERSION with
+  GECKODRIVER_FLOOR_SHA256_<PLATFORM>).
+
+inputs:
+  floor:
+    description: >
+      The Firefox major version the package supports as its floor, such as
+      '126'. Empty installs the pinned build. When set, the package's
+      tool/versions.env must pin FIREFOX_FLOOR_VERSION (the floor, or
+      beginning with the floor and a dot) and the Firefox hash of the
+      runner's platform; the step fails before any download when one is
+      missing.
+    required: false
+    default: ''
+
 runs:
   using: composite
   steps:
     - name: Firefox
       shell: bash
+      env:
+        FIREFOX_FLOOR: ${{ inputs.floor }}
       run: bash "$GITHUB_ACTION_PATH/install.sh"
 
     # The two writes below stay here, per system, because only a literal may

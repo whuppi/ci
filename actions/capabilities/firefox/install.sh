@@ -12,6 +12,22 @@
 # `navigator.storage.persist()`'s prompt (dom.storageManager.prompt.testing and
 # .allow) in the pinned Firefox's own `distribution` folder.
 #
+# FIREFOX_FLOOR names the floor a package supports, a major version such as
+# 126; empty (the default) installs the pinned build. A floor reads the exact
+# build and its hashes from the caller's own tool/versions.env in the working
+# folder, through load_pins of this repository's tool/pins.sh (a variable of
+# the environment wins):
+#   FIREFOX_FLOOR_VERSION                 a full version, such as 126.0
+#   FIREFOX_FLOOR_SHA256_<PLATFORM>       the Firefox archive
+#   GECKODRIVER_FLOOR_VERSION             optional: a geckodriver of the floor
+#   GECKODRIVER_FLOOR_SHA256_<PLATFORM>   its archive (needed with the version)
+# <PLATFORM> is LINUX_X64, MACOS or WINDOWS_X64 for Firefox, and LINUX_X64,
+# MACOS_ARM64 or WINDOWS_X64 for geckodriver, as in the pinned keys. Without
+# GECKODRIVER_FLOOR_VERSION the pinned geckodriver is installed. A floor is
+# refused, before any download, when the Firefox version is missing, is not
+# "<floor>" and does not begin with "<floor>.", or when a hash this platform
+# needs is missing.
+#
 # Result: when INSTALL_RESULT names a file, it gets two lines at the end,
 #   executable=<path of the Firefox program>
 #   driver-dir=<folder that holds geckodriver>
@@ -30,12 +46,13 @@
 #   FIREFOX_TMP           folder of the Linux and macOS work folder (default
 #                         TMPDIR, else /tmp); Windows uses RUNNER_TEMP
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> install.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> [FIREFOX_FLOOR=<major>] install.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 CI_ROOT="$here/../../.."
 source "$CI_ROOT/tool/versions.env"
+source "$CI_ROOT/tool/pins.sh"
 
 opt_dir="${FIREFOX_OPT_DIR:-/opt}"
 mac_app="${FIREFOX_MAC_APP:-/Applications/Firefox Pinned.app}"
@@ -44,15 +61,54 @@ as_root="${FIREFOX_AS_ROOT-sudo}"
 fetch="${FIREFOX_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 lock_dir="${FIREFOX_LOCK_DIR:-/tmp}"
 tmp_dir="${FIREFOX_TMP:-${TMPDIR:-/tmp}}"
+floor="${FIREFOX_FLOOR:-}"
+
+# The key suffixes of this system's hashes; an unsupported system is refused
+# below, with the others.
+case "$RUNNER_OS" in
+  Linux)   ff_key=LINUX_X64;   gd_key=LINUX_X64 ;;
+  macOS)   ff_key=MACOS;       gd_key=MACOS_ARM64 ;;
+  Windows) ff_key=WINDOWS_X64; gd_key=WINDOWS_X64 ;;
+  *)       ff_key="";          gd_key="" ;;
+esac
+
+# The builds to install: the pinned ones, or the caller's floor.
+ff_version="$FIREFOX_VERSION"
+gd_version="$GECKODRIVER_VERSION"
+ff_var="FIREFOX_SHA256_$ff_key"
+gd_var="GECKODRIVER_SHA256_$gd_key"
+if [ -n "$floor" ] && [ -n "$ff_key" ]; then
+  load_pins "$PWD/tool/versions.env"
+  ff_version="${FIREFOX_FLOOR_VERSION:-}"
+  case "$ff_version" in
+    "$floor"|"$floor".*) ;;
+    *) echo "firefox: the row asks for floor $floor, tool/versions.env pins FIREFOX_FLOOR_VERSION=$ff_version" >&2; exit 1 ;;
+  esac
+  ff_var="FIREFOX_FLOOR_SHA256_$ff_key"
+  need="$ff_var"
+  if [ -n "${GECKODRIVER_FLOOR_VERSION:-}" ]; then
+    gd_version="$GECKODRIVER_FLOOR_VERSION"
+    gd_var="GECKODRIVER_FLOOR_SHA256_$gd_key"
+    need="$need $gd_var"
+  fi
+  for var in $need; do
+    if [ -z "${!var:-}" ]; then
+      echo "firefox: the row asks for floor $floor, tool/versions.env pins no $var" >&2
+      exit 1
+    fi
+  done
+fi
+ff_sha="${!ff_var:-}"
+gd_sha="${!gd_var:-}"
 
 install_linux() {
-  echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
+  echo "Firefox: $ff_version (pinned, verified)"
   work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
-  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz" "$FIREFOX_SHA256_LINUX_X64" "$work/firefox.tar.xz"
+  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/linux-x86_64/en-US/firefox-$ff_version.tar.xz" "$ff_sha" "$work/firefox.tar.xz"
   $as_root rm -rf "$opt_dir/firefox-pinned"
   $as_root mkdir -p "$opt_dir/firefox-pinned"
   $as_root tar -xJf "$work/firefox.tar.xz" -C "$opt_dir/firefox-pinned"
-  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz" "$GECKODRIVER_SHA256_LINUX_X64" "$work/geckodriver.tar.gz"
+  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-linux64.tar.gz" "$gd_sha" "$work/geckodriver.tar.gz"
   $as_root rm -rf "$opt_dir/geckodriver-pinned"
   $as_root mkdir -p "$opt_dir/geckodriver-pinned"
   $as_root tar -xzf "$work/geckodriver.tar.gz" -C "$opt_dir/geckodriver-pinned"
@@ -66,7 +122,7 @@ install_macos() {
   local app="$mac_app"
   local bin="$app/Contents/MacOS/firefox"
   local driver_dir="$opt_dir/geckodriver-pinned"
-  echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
+  echo "Firefox: $ff_version (pinned, verified)"
   # Jobs can share one machine (several runners in one VM): only one
   # installs at a time, and one that finds the pinned build in place
   # leaves it alone, since another job may be running it.
@@ -87,12 +143,12 @@ install_macos() {
   local have_firefox have_driver
   have_firefox=$("$bin" --version 2>/dev/null || true)
   have_driver=$("$driver_dir/geckodriver" --version 2>/dev/null || true)
-  if [ "$have_firefox" = "Mozilla Firefox $FIREFOX_VERSION" ] \
-     && [ "${have_driver#geckodriver $GECKODRIVER_VERSION }" != "$have_driver" ]; then
+  if [ "$have_firefox" = "Mozilla Firefox $ff_version" ] \
+     && [ "${have_driver#geckodriver $gd_version }" != "$have_driver" ]; then
     echo "already installed"
   else
     work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
-    bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/mac/en-US/Firefox%20$FIREFOX_VERSION.dmg" "$FIREFOX_SHA256_MACOS" "$work/firefox.dmg"
+    bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/mac/en-US/Firefox%20$ff_version.dmg" "$ff_sha" "$work/firefox.dmg"
     mnt="$work/mnt"
     mkdir -p "$mnt"
     hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mnt" "$work/firefox.dmg" >/dev/null
@@ -100,7 +156,7 @@ install_macos() {
     $as_root cp -R "$mnt/Firefox.app" "$app"
     hdiutil detach "$mnt" >/dev/null
     mnt=""
-    bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-macos-aarch64.tar.gz" "$GECKODRIVER_SHA256_MACOS_ARM64" "$work/geckodriver.tar.gz"
+    bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-macos-aarch64.tar.gz" "$gd_sha" "$work/geckodriver.tar.gz"
     $as_root rm -rf "$driver_dir"
     $as_root mkdir -p "$driver_dir"
     $as_root tar -xzf "$work/geckodriver.tar.gz" -C "$driver_dir"
@@ -110,8 +166,8 @@ install_macos() {
 }
 
 install_windows() {
-  echo "Firefox: $FIREFOX_VERSION (pinned, verified)"
-  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/win64/en-US/Firefox%20Setup%20$FIREFOX_VERSION.exe" "$FIREFOX_SHA256_WINDOWS_X64" "$RUNNER_TEMP/firefox-setup.exe"
+  echo "Firefox: $ff_version (pinned, verified)"
+  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/win64/en-US/Firefox%20Setup%20$ff_version.exe" "$ff_sha" "$RUNNER_TEMP/firefox-setup.exe"
   # The full installer's silent switches are documented at
   # https://firefox-source-docs.mozilla.org/browser/installer/windows/installer/FullConfig.html :
   # /S installs without a window, /InstallDirectoryPath is the whole
@@ -123,7 +179,7 @@ install_windows() {
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
   rm "$RUNNER_TEMP/firefox-setup.exe"
   if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::the Firefox installer left no firefox.exe in $install_dir"; exit 1; fi
-  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-win64.zip" "$GECKODRIVER_SHA256_WINDOWS_X64" "$RUNNER_TEMP/geckodriver.zip"
+  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-win64.zip" "$gd_sha" "$RUNNER_TEMP/geckodriver.zip"
   mkdir -p "$win_driver_dir"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/geckodriver.zip" "$win_driver_dir" && rm "$RUNNER_TEMP/geckodriver.zip"
 }
