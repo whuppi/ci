@@ -3,6 +3,7 @@ roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [full-test.yml, ci.yml, Makefile, README.md]
 lock: support.lock.json
 doc: docs/SUPPORT.md
+probe: test/support_probe.g.dart
 
 runners:
   ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }

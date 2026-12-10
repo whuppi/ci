@@ -1,3 +1,11 @@
-# symbol: the first version of each system that has it, and where that was read.
-fsync: { since: { android: "1", ios: "2.0" }, source: "https://example.org/fsync" }
-close: { since: { android: "1", ios: "2.0" }, source: "https://example.org/close" }
+# symbol: per system, a version from which the vendor's own files prove the symbol is there.
+fsync:
+  since: { android: "1", ios: "2.0" }
+  source:
+    android: { page: "https://example.org/fsync-android", quote: "fsync;" }
+    ios: { page: "https://example.org/fsync-ios", quote: "introducedAt 2.0" }
+close:
+  since: { android: "1", ios: "2.0" }
+  source:
+    android: { page: "https://example.org/close-android", quote: "close;" }
+    ios: { page: "https://example.org/close-ios", quote: "introducedAt 2.0" }
