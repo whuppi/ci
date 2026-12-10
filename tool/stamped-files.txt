@@ -9,6 +9,7 @@ analyze_core.sh
 lint_shell.sh
 platforms_gate.sh
 pins.sh
+row_keys.txt
 verify_web_gate.sh
 upgrade_pana.sh
 verify_web_gate_dart.sh

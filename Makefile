@@ -20,6 +20,7 @@ test-tools:
 	bash actions/run/make_args_test.sh
 	bash actions/matrix-filter/decide_test.sh
 	bash actions/resolve-runners/resolve_test.sh
+	bash actions/row/resolve_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/firefox/install_test.sh
 	bash tool/ci/unattended_failures_test.sh
