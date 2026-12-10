@@ -16,8 +16,9 @@ source "$root/tool/versions.env"
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/repo/tool/ci" "$dir/bin"
+mkdir -p "$dir/repo/tool/ci" "$dir/repo/actions/capabilities/ios-simulator" "$dir/bin"
 cp "$root/tool/versions.env" "$dir/repo/tool/"
+cp "$root/actions/capabilities/ios-simulator/runtimes.txt" "$dir/repo/actions/capabilities/ios-simulator/"
 cp "$here/upgrade.sh" "$here/upgrade_lib.sh" "$here/lib.sh" "$dir/repo/tool/ci/"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
@@ -63,6 +64,15 @@ CODE_FOR_IMAGE=404 run check-availability
 [ "$status" = 1 ] || fail "a 404 for the image exited $status, expected 1"
 grep -F "ubuntu-image linux-vm gone upstream (404)" "$dir/err" > /dev/null || fail "no error naming the image: $(cat "$dir/err")"
 ok "a 404 for the image fails check-availability and names it"
+
+run check-availability
+packages="$(awk -F'\t' '$0 !~ /^#/ && $2 == "package" { print $1 }' "$root/actions/capabilities/ios-simulator/runtimes.txt")"
+[ -n "$packages" ] || fail "runtimes.txt has no package line, the test proves nothing"
+for v in $packages; do
+  url_var="IOS_RUNTIME_${v//./_}_URL"
+  [ "$(grep -c -F -- "${!url_var}" "$dir/calls")" = 1 ] || fail "the address of the iOS $v package was not asked for once: $(cat "$dir/calls")"
+done
+ok "check-availability sends one HEAD for the address of every package line of runtimes.txt"
 
 run verify-pinned
 [ -z "$(image_calls)" ] || fail "verify-pinned asked for the image: $(image_calls)"

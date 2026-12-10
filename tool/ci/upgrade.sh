@@ -27,6 +27,8 @@
 #         tool/ci/upgrade.sh apply              # rewrite the pinned files in place
 #         tool/ci/upgrade.sh verify-pinned      # re-hash the pins, flag a repoint
 #         tool/ci/upgrade.sh check-availability # HEAD the pins, flag a prune
+#         tool/ci/upgrade.sh check-ios-runtimes # an iOS in Apple's index that the
+#                                               # ios-simulator table lacks (reads only)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # tool/ci/ → repo root
@@ -39,8 +41,8 @@ source "$ROOT/tool/ci/upgrade_lib.sh"
 
 MODE="${1:-check}"
 case "$MODE" in
-  check|apply|verify-pinned|check-availability) ;;
-  *) echo "usage: tool/ci/upgrade.sh [check|apply|verify-pinned|check-availability]" >&2; exit 2 ;;
+  check|apply|verify-pinned|check-availability|check-ios-runtimes) ;;
+  *) echo "usage: tool/ci/upgrade.sh [check|apply|verify-pinned|check-availability|check-ios-runtimes]" >&2; exit 2 ;;
 esac
 
 ensure_jq
@@ -100,15 +102,75 @@ asset_urls() {
 
 # Pinned assets too large to download each day, same line format. Only
 # check_availability reads this list (a HEAD request); verify_pinned does not.
-# The Ubuntu image is about 600 MB and the iOS 15.5 simulator runtime 5.4 GB,
+# The Ubuntu image is about 600 MB and each iOS 15 simulator runtime 5.4 GB,
 # so the daily job never downloads them. Every boot of capabilities/linux-vm
 # and every install of capabilities/ios-simulator verifies its sha256 through
-# fetch_verified.sh. Nothing here is bumped: Ubuntu 20.04 is out of standard
-# support and Apple publishes no newer iOS 15 simulator, so a move to another
-# image or runtime is a decision made by hand.
+# fetch_verified.sh. The iOS lines are the `package` lines of the capability's
+# runtimes.txt (a package whose sha256 is not pinned yet has an empty one).
+# Nothing here is bumped: Ubuntu 20.04 is out of standard support and Apple
+# publishes no newer iOS 15 simulator, so a move to another image or runtime is
+# a decision made by hand.
+IOS_RUNTIMES_TABLE="$ROOT/actions/capabilities/ios-simulator/runtimes.txt"
 large_asset_urls() {
+  local version how url_var sha_var
   printf 'ubuntu-image\tlinux-vm\t%s\t%s\n' "$LINUX_VM_UBUNTU_2004_URL" "$LINUX_VM_UBUNTU_2004_SHA256"
-  printf 'ios-runtime\tios-simulator\t%s\t%s\n' "$IOS_RUNTIME_15_5_URL" "$IOS_RUNTIME_15_5_SHA256"
+  while IFS=$'\t' read -r version how _; do
+    [ "$how" = package ] || continue
+    url_var="IOS_RUNTIME_${version//./_}_URL"
+    sha_var="IOS_RUNTIME_${version//./_}_SHA256"
+    printf 'ios-runtime\tios-simulator-%s\t%s\t%s\n' "$version" "${!url_var:-}" "${!sha_var:-}"
+  done < <(awk '$0 !~ /^#/ && NF' "$IOS_RUNTIMES_TABLE")
+}
+
+# Apple's index of simulator downloads, as a plist.
+IOS_RUNTIME_INDEX_URL="${IOS_RUNTIME_INDEX_URL:-https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex}"
+
+# Released iOS versions in the index file $1, one per line: every entry named
+# "iOS ..." that is not a beta or a release candidate, by the version of its
+# simulatorVersion. The plist is XML with one tag to a line.
+ios_index_versions() {  # index file -> versions
+  awk '
+    /<key>name<\/key>/ { getline; name = $0; sub(/.*<string>/, "", name); sub(/<\/string>.*/, "", name); in_sim = 0; next }
+    /<key>simulatorVersion<\/key>/ { in_sim = 1; next }
+    in_sim && /<key>version<\/key>/ {
+      getline; v = $0; sub(/.*<string>/, "", v); sub(/<\/string>.*/, "", v); in_sim = 0
+      if (name ~ /^iOS / && name !~ /beta/ && name !~ /Release Candidate/) print v
+    }' "$1" | sort -u
+}
+
+# Reports, never writes, a released iOS version of Apple's index that runtimes.txt
+# lacks, as `ios-runtime <version> is in Apple's index and not in runtimes.txt`,
+# and fails on one: a new iOS becomes a visible finding, then a pull request that
+# adds the line (and its row in self-check.yml). Majors before 15 and the majors
+# the table's `# excluded major:` lines name (no hosted Xcode runs them) are
+# skipped. An unreachable index is a warning; an index with no version in it is
+# an error, since the reading then proves nothing.
+check_ios_runtimes() {
+  local index found=0 bad=0 version major
+  index="$(mktemp)"
+  if ! _fetch "$IOS_RUNTIME_INDEX_URL" -o "$index" 2>/dev/null; then
+    rm -f "$index"
+    echo "::warning::ios-runtime: Apple's index could not be fetched (transient?): $IOS_RUNTIME_INDEX_URL" >&2
+    return 0
+  fi
+  while IFS= read -r version; do
+    found=1
+    major="${version%%.*}"
+    [ "$major" -ge 15 ] 2>/dev/null || continue
+    if grep -E "^# excluded major: $major\$" "$IOS_RUNTIMES_TABLE" > /dev/null; then continue; fi
+
+    if ! awk -F'\t' -v v="$version" '$0 !~ /^#/ && ($1 "") == v { f = 1 } END { exit !f }' "$IOS_RUNTIMES_TABLE"; then
+      echo "::error::ios-runtime $version is in Apple's index and not in runtimes.txt" >&2
+      bad=1
+    fi
+  done < <(ios_index_versions "$index")
+  rm -f "$index"
+  if [ "$found" -eq 0 ]; then
+    echo "::error::ios-runtime: no iOS version could be read from Apple's index: $IOS_RUNTIME_INDEX_URL" >&2
+    return 1
+  fi
+  [ "$bad" -eq 0 ] && echo "check-ios-runtimes: every released iOS version of Apple's index is in runtimes.txt."
+  return "$bad"
 }
 
 # HTTP status of a URL, following GitHub's asset redirect, or 000 if unreachable.
@@ -163,6 +225,7 @@ check_availability() {
 # Each check runs alone, then exits.
 if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi
 if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi
+if [ "$MODE" = check-ios-runtimes ]; then check_ios_runtimes && exit 0; exit 1; fi
 
 # ── fvm tool (version + 4 verified sha256, all in versions.env) ──────
 fvm_latest="$(gh_latest_tag leoafarias/fvm | sed 's/^v//')"
