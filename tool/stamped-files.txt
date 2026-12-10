@@ -9,6 +9,7 @@ analyze_core.sh
 lint_shell.sh
 platforms_gate.sh
 pins.sh
+fetch_verified.sh
 row_keys.txt
 verify_web_gate.sh
 upgrade_pana.sh
@@ -37,4 +38,5 @@ support/src/calls.dart
 support/src/probe.dart
 support/src/scan_cache.dart
 support/scan.dart
+support/lock.sh
 support/data/native_symbols.yaml

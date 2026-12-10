@@ -22,6 +22,7 @@ test-tools:
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/row/resolve_test.sh
 	bash actions/setup/env_file_test.sh
+	bash tool/support/lock_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
 	bash actions/capabilities/fat-volume/make_test.sh
 	bash actions/capabilities/firefox/install_test.sh
