@@ -40,13 +40,8 @@
 # success (a timeout, a server error) prints a warning, since the build is not
 # known to be gone, and the exit status stays 0.
 #
-# Usage: tool/ci/shared_pins.sh <check|apply|floors> [versions file]
-#   check   prints the moves, writes nothing
-#   apply   prints the moves and writes them
-#   floors  asks that each floor build can still be downloaded
-#   the file defaults to tool/versions.env under the current folder
-#
-# Override by environment, today's value as the default:
+# Overrides for the offline test (shared_pins_test.sh), each with today's value as
+# the default:
 #   SHARED_PINS_CURL   the program that fetches an address (default curl); it is
 #                     called as curl is: options, then the address, and it
 #                     writes the answer to stdout or to the file after -o; in
@@ -54,6 +49,13 @@
 #                     the status code of the address
 #   GH_TOKEN          when set, sent as a bearer token to api.github.com only,
 #                     to lift the rate limit of the commits request
+#
+# Usage: tool/ci/shared_pins.sh <check|apply|floors> [versions file]
+#   check   prints the moves, writes nothing
+#   apply   prints the moves and writes them
+#   floors  asks that each floor build can still be downloaded
+#   the file defaults to tool/versions.env under the current folder
+#
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

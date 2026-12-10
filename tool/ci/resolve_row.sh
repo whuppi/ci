@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# resolve_row.sh <keys file>: turn a row into the inputs of a run. In the
-# environment:
+# Turns a row into the inputs of a run; takes the keys file as its one argument.
+# In the environment:
 #   INPUTS_ROW    the row, a JSON object as text, or empty
 #   INPUTS_ROW_EXTRA_KEYS  keys the caller declares its own, separated by spaces
 #   REQUIRE_MAKE  "true" when the caller needs a make target

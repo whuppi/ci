@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# check_make_args.sh <text> <output file>
-# Turns the make-args input into words for `make`: split on spaces and
+# Turns the make arguments into words for `make`, given as <text> <output file>: split on spaces and
 # newlines, every word NAME=value with a narrow value alphabet, one word per
 # line in the output file. A word outside that shape refuses the whole input
 # (exit 2) and no file is written, so an argument can never become shell code.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# unattended_failures.sh — one issue while an unattended CI run is red.
+# One issue while an unattended CI run is red.
 #
 #   bash tool/ci/unattended_failures.sh <owner/repo> <branch> <workflow>...
 #

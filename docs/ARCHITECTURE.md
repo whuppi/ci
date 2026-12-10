@@ -145,9 +145,17 @@ settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources
 it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a
 step of the caller between the two does not see these values.
 
-A capability's logic is a script beside its `action.yml` (`install.sh`,
-`boot.sh`, `make.sh`), with a test that runs offline on stubs and fakes; the YAML
-passes inputs and writes the fixed lines that only YAML may write. Such a
+A capability's logic is a script beside its `action.yml` (`install_firefox.sh`,
+`boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes;
+the YAML passes inputs and writes the fixed lines that only YAML may write. A
+script that does one thing is named `<verb>_<object>.sh`; a script with phases is
+`<object>.sh <phase>`; no two scripts share a name. A script finds the
+repository root, runs a write as root and hands results back through
+`tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `write_result`): a result is
+a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets
+to `GITHUB_OUTPUT`. A script reaches a step as `INPUTS_<NAME>` for an input and
+`ROW_<NAME>` for a row value; an override for the offline test is
+`<CAPABILITY>_<WHAT>`; a fault is `::error::<capability>: <message>` on stderr. Such a
 script runs on a developer's machine and inside `capabilities/linux-vm`'s
 guest, where no action runs.
 

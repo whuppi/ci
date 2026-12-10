@@ -4,9 +4,9 @@
 # The oci-cache capability's login step. The token arrives by the TOKEN
 # environment variable and goes to `oras login --password-stdin`: it is never
 # an argument of any command and is never printed.
+# The offline test (login_registry_test.sh) puts a stub `oras` first on PATH.
 #
 # Usage: INPUTS_REGISTRY=<host> ACTOR=<user> TOKEN=<token> login_registry.sh
-# The offline test (login_registry_test.sh) puts a stub `oras` first on PATH.
 set -euo pipefail
 
 printf '%s' "$TOKEN" | oras login "$INPUTS_REGISTRY" --username "$ACTOR" --password-stdin >/dev/null

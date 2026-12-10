@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# absorbed_failures.sh — the ledger of failures the auto-retry absorbed.
+# The ledger of failures the auto-retry absorbed.
 #
 #   bash tool/ci/absorbed_failures.sh <owner/repo> <window-days> <workflow>...
 #

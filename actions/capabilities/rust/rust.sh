@@ -29,9 +29,10 @@
 # phase reads, and the `git`, `rustup`, `rustc`, `cargo` and `jq` programs found
 # on PATH, which the test replaces with stubs.
 #
-# Usage: rust.sh <phase>
 # Each phase reads the variables its step set; the header of its function names
 # them.
+#
+# Usage: rust.sh <phase>
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

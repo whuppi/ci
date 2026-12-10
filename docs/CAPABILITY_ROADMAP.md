@@ -26,7 +26,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 |---|---|---|
 | make-target orchestrator + capability set-up | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/android-emulator/ios-simulator/free-disk-space/rust/prebuilt/fat-volume on demand |
 | Safari for a test run | DONE | `capabilities/safari`: macOS only; switches remote automation on (`safaridriver --enable`), which a test program that drives Safari through `safaridriver` needs, and prints the versions |
-| Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install.sh` holds the logic and has an offline test |
+| Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install_firefox.sh` holds the logic and has an offline test |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
 | iOS launch that loses Flutter's VM-service line | DONE | `ios-simulator/launch_watchdog.sh`, named by the `ios-simulator` capability's output and applied by `make-target`: a launch that sits at "Waiting for VM Service port" for 120 seconds is ended and started again, twice at most; a run that ends by itself is never retried |
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |
@@ -41,7 +41,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | make-target proven on a pull request of this repository | DONE | Two `self-check.yml` jobs run a row through `make-target` with the pull request's own code, on the host and inside `linux-vm`: `tool/ci/local_refs.sh` turns the `@main` refs of a second checkout into local paths first |
 | Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
 | A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
-| A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `row_run.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `vm_run.sh` runs any one command in it |
+| A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `run_row_in_vm.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `run_in_vm.sh` runs any one command in it |
 
 ## Supply chain + release model
 

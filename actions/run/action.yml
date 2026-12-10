@@ -100,7 +100,7 @@ runs:
         INPUTS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
 
     # Virtual machine path — the SAME script, run inside the machine setup
-    # booted; row_run.sh copies the SDK and the folder in and test-results/ back.
+    # booted; run_row_in_vm.sh copies the SDK and the folder in and test-results/ back.
     # The SDK cache folder is FVM_CACHE_PATH, which the fvm capability exports.
     - name: ${{ steps.row.outputs.make }} (in the virtual machine)
       if: inputs.linux-vm-dir != ''

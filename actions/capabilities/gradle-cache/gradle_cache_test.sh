@@ -49,7 +49,7 @@ for name in taskkill sleep; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$name" > "$dir/bin/$name"
 done
 # kill is a builtin, which a stub on PATH never replaces; an exported function
-# does, in the bash that install.sh runs. Nothing real is ever killed.
+# does, in the bash that gradle_cache.sh runs. Nothing real is ever killed.
 kill() { echo "kill $*" >> "$ORDER_LOG"; }
 export -f kill
 chmod +x "$dir/android/gradlew" "$dir/bin/"*

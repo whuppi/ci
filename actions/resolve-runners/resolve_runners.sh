@@ -13,7 +13,7 @@ source "$here/../../tool/ci/capability_lib.sh"
 now="${NOW:-$(date +%s)}"
 variables="${INPUTS_VARIABLES:-}"
 [ -n "$variables" ] || variables='{}'
-jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "resolve-runners: variables is not a JSON object" >&2; exit 1; }
+jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "::error::resolve-runners: variables is not a JSON object" >&2; exit 1; }
 
 # Every machine's heartbeat, as text someone else wrote: anything that is not
 # the expected shape, or is old, or is in the future, is dropped. The newest

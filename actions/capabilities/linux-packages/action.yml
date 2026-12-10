@@ -15,8 +15,8 @@ runs:
     - if: runner.os == 'Linux'
       shell: bash
       env:
-        PACKAGES: ${{ inputs.packages }}
+        INPUTS_PACKAGES: ${{ inputs.packages }}
       run: |
         CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        read -r -a packages <<< "$PACKAGES"
+        read -r -a packages <<< "$INPUTS_PACKAGES"
         bash "$CI_ROOT/tool/ci/apt_install.sh" "${packages[@]}"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-set -euo pipefail
-#
 # The upgrade job — the ONE place that watches every pinned tool/binary version
 # whuppi/ci owns and can bump automatically. self-upgrade.yml runs `apply`
 # daily and opens a single reviewed PR with whatever drifted; a whuppi/ci
@@ -29,6 +27,7 @@ set -euo pipefail
 #         tool/ci/upgrade.sh apply              # rewrite the pinned files in place
 #         tool/ci/upgrade.sh verify-pinned      # re-hash the pins, flag a repoint
 #         tool/ci/upgrade.sh check-availability # HEAD the pins, flag a prune
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"  # tool/ci/ → repo root
 VERSIONS="$ROOT/tool/versions.env"

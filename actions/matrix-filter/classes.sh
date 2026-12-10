@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# classes.sh: the classes a run includes, printed on one line, separated by
+# The classes a run includes, printed on one line, separated by
 # spaces, in the order base portability pair-wise ahead, none twice. Inputs
 # come in the environment:
 #   EVENT        the event name (github.event_name)

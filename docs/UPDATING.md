@@ -39,7 +39,7 @@ and releasing are separate, deliberate steps.
 ## Adding a capability
 
 1. New folder `actions/capabilities/<name>/`. The logic is a script there
-   (`install.sh`, or a name that says what it does) with a test beside it
+   (`install_<tool>.sh`, or a verb and an object that say what it does) with a test beside it
    that runs offline on stubs and fakes; `action.yml` passes the inputs and calls
    the script. `capabilities/firefox` is the pattern. If it downloads a
    binary: pin the version and the sha256 of each platform in

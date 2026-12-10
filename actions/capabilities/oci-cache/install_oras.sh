@@ -2,8 +2,8 @@
 # Installs the pinned, hash-verified oras on any runner.
 #
 # The oci-cache capability's install step: action.yml only runs this script,
-# copies its result lines to GITHUB_OUTPUT and writes the fixed PATH literals
-# per system. Linux ships an oras on the runner image, but an unpinned tool is
+# sets RESULT_FILE to GITHUB_OUTPUT and writes the fixed PATH literals per
+# system. Linux ships an oras on the runner image, but an unpinned tool is
 # a tool that changes under CI, so the pinned one is installed on every OS. It
 # reads the pins from tool/versions.env and downloads through
 # tool/fetch_verified.sh, both found from this file's own location. A marker

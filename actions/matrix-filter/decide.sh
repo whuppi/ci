@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# decide.sh: whether a row runs. Inputs come in the environment:
+# Decides whether a row runs. Inputs come in the environment:
 #   INPUTS_NAME             the row's display name
 #   INPUTS_FILTER           'all', empty, or text the name must contain
 #   INPUTS_PORTABILITY      the run's portability toggle

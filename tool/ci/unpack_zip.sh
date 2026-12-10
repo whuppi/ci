@@ -11,10 +11,11 @@
 # debug-ssh); tool/ci/unpack_zip_test.sh proves it offline, and the
 # unpack-zip job of self-check.yml proves the Windows path.
 #
-# Usage: tool/ci/unpack_zip.sh <zip> <dest-dir> [member]
 # Prints nothing on success and exits with the extractor's exit code.
 # UNPACK_ZIP_FORCE=tar skips `unzip` even when it exists, so a test can take
 # the Windows path on any machine.
+#
+# Usage: tool/ci/unpack_zip.sh <zip> <dest-dir> [member]
 set -euo pipefail
 
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
