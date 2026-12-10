@@ -41,7 +41,7 @@ case "$*" in
   *"service check settings"*) echo "Service settings: not found" ;;
   *"service check"*) echo "Service $6: found" ;;
   *"settings get global airplane_mode_on"*) [ -n "${NO_SETTINGS:-}" ] || printf '0\r\n' ;;
-  *"getprop init.svc.bootanim"*) printf 'stopped\r\n' ;;
+  *"getprop init.svc.bootanim"*) case "${BOOTANIM:-stopped}" in none) ;; *) printf '%s\r\n' "${BOOTANIM:-stopped}" ;; esac ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
   *"input keyevent"*) [ -z "${PREPARE_FAIL:-}" ] || exit 1 ;;
 esac
@@ -130,6 +130,16 @@ fresh
 run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1
 has "$dir/out" "emulator.sh: the settings command did not answer in 2s"
 ok "snapshot: a device with no settings service settles, and one whose settings command gives no answer does not"
+
+# Level 37.0 has no boot animation service when started with -no-boot-anim:
+# an empty property is "over"; one that says running is not.
+fresh
+run 0 snapshot -- EMU_SAVE=1 BOOTANIM=none
+has "$dir/out" "emulator.sh: settled after"
+fresh
+run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1
+has "$dir/out" "emulator.sh: the package manager did not answer in 2s"
+ok "snapshot: a device with no boot animation service settles, and one whose animation still runs does not"
 
 # --- run -----------------------------------------------------------------
 

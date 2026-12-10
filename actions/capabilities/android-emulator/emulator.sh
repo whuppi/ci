@@ -165,7 +165,10 @@ settle() {
     [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "the settings command did not answer in ${SETTLE_SECONDS}s"; return 1; }
     sleep 1
   done
-  until [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" = stopped ] \
+  # The boot animation is over: its service has stopped, or never ran (level
+  # 37.0 started with -no-boot-anim has no such service at all, so the
+  # property is empty there).
+  until [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] \
     && adb_ shell pm path android 2>/dev/null | grep '^package:' >/dev/null; do
     [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "the package manager did not answer in ${SETTLE_SECONDS}s"; return 1; }
     sleep 1

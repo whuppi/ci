@@ -63,13 +63,13 @@ avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.em
 grep -F 'RAM=4096M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram4096)"
 ok "the AVD keys carry no tag and name the phone's memory"
 
-# The weekly job of self-check.yml boots every level of the table, no more
-# and no fewer.
+# The android-emulator job of self-check.yml has one row for every level of
+# the table, no more and no fewer.
 workflow="$here/../../../.github/workflows/self-check.yml"
-listed="$(sed -n 's/^        api: \[\(.*\)\]$/\1/p' "$workflow" | tr -d "' " | tr ',' ' ')"
+listed="$(sed -n "s/^          - { api: '\\([0-9.]*\\)', expect: .*$/\\1/p" "$workflow" | tr '\n' ' ' | sed 's/ $//')"
 table="$(sed -n 's/^default_levels="\(.*\)"$/\1/p' "$here/image_tag.sh")"
-[ -n "$listed" ] || fail "self-check.yml: the every-level matrix was not found"
+[ -n "$listed" ] || fail "self-check.yml: the rows of the android-emulator job were not found"
 [ "$listed" = "$table" ] || fail "self-check.yml boots [$listed], image_tag.sh accepts [$table]"
-ok "the weekly job boots exactly the levels the table accepts"
+ok "self-check.yml has a row for exactly the levels the table accepts"
 
 echo "image_tag_test: all cases pass"
