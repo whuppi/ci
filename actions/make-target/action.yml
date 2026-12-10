@@ -1,13 +1,12 @@
 name: Make Target
 description: >
-  Orchestrator. Provisions capabilities then runs a make target.
-  Each capability is an independent action under actions/capabilities/.
-  This file is a flat list of conditional capability calls — zero
-  logic of its own.
+  Orchestrator. Provisions capabilities then runs a make target: actions/setup
+  followed by actions/run. A package that must run steps of its own between
+  the two calls them itself instead of this action.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
   release tag in each release commit, so a consumer calling this action
-  @vX.Y.Z gets capability refs that also say @vX.Y.Z. Never hand-write a
+  @vX.Y.Z gets internal refs that also say @vX.Y.Z. Never hand-write a
   version tag into a ref below.
 
 inputs:
@@ -110,128 +109,35 @@ inputs:
 runs:
   using: composite
   steps:
-    # ── Always ──
-    - uses: whuppi/ci/actions/capabilities/fvm@main
+    - id: setup
+      uses: whuppi/ci/actions/setup@main
       with:
-        sdk-cache-backend: ${{ inputs.cache-backend }}
+        free-disk: ${{ inputs.free-disk }}
+        java: ${{ inputs.java }}
+        chrome: ${{ inputs.chrome }}
+        firefox: ${{ inputs.firefox }}
+        safari: ${{ inputs.safari }}
+        headless-display: ${{ inputs.headless-display }}
+        linux-packages: ${{ inputs.linux-packages }}
+        hw-accel: ${{ inputs.hw-accel }}
+        gradle-cache: ${{ inputs.gradle-cache }}
+        xcode-cache: ${{ inputs.xcode-cache }}
+        xcode-cache-target: ${{ inputs.xcode-cache-target }}
+        xcode-key-extra: ${{ inputs.xcode-key-extra }}
+        pods-cache: ${{ inputs.pods-cache }}
         cache-save: ${{ inputs.cache-save }}
+        cache-backend: ${{ inputs.cache-backend }}
+        simulator: ${{ inputs.simulator }}
 
-    # ── On demand ──
-    - uses: whuppi/ci/actions/capabilities/free-disk-space@main
-      if: inputs.free-disk == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/java@main
-      if: inputs.java == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: inputs.chrome == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: inputs.firefox == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/safari@main
-      if: inputs.safari == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/headless-display@main
-      if: inputs.headless-display == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/linux-packages@main
-      if: inputs.linux-packages != ''
+    - uses: whuppi/ci/actions/run@main
       with:
-        packages: ${{ inputs.linux-packages }}
-
-    - uses: whuppi/ci/actions/capabilities/hw-accel@main
-      if: inputs.hw-accel == 'true'
-
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: inputs.gradle-cache == 'true'
-      with:
-        phase: restore
-        save: ${{ inputs.cache-save }}
-        backend: ${{ inputs.cache-backend }}
-
-    - uses: whuppi/ci/actions/capabilities/xcode-cache@main
-      if: inputs.xcode-cache == 'true'
-      with:
-        target: ${{ inputs.xcode-cache-target }}
-        key-extra: ${{ inputs.xcode-key-extra }}
-        save: ${{ inputs.cache-save }}
-
-    - uses: whuppi/ci/actions/capabilities/pods-cache@main
-      if: inputs.pods-cache == 'true'
-      with:
-        save: ${{ inputs.cache-save }}
-
-    - id: ios-simulator
-      uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: inputs.simulator == 'true'
-
-    # ── Run ──
-    # The run command is authored ONCE, here, into /tmp/make-run.sh:
-    # `flutter doctor -v` immediately before `make <target>`. Both the
-    # direct path and the emulator path execute this same file, so the
-    # two can never drift — doctor always runs against the fully-
-    # provisioned environment (live emulator on Android, host elsewhere)
-    # on the line right before make.
-    #
-    # The make-args input is checked by make_args.sh into one word per line
-    # in $RUNNER_TEMP/make-args.txt. The composed script reads that file into
-    # an array and hands the words to make separately. The path is written
-    # into the script text here ($RUNNER_TEMP is the runner's, never the
-    # caller's), so the emulator's fresh shell needs no environment for it.
-    - name: Check make-args
-      shell: bash
-      run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
-      env:
-        INPUTS_MAKE_ARGS: ${{ inputs.make-args }}
-
-    - name: Compose run script
-      shell: bash
-      run: |
-        printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > /tmp/make-run.sh
-        cat >> /tmp/make-run.sh << 'EOF'
-        set -uo pipefail
-        args=()
-        while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
-        echo "::group::flutter doctor -v"
-        fvm flutter doctor -v || true
-        echo "::endgroup::"
-        make "$1" "${args[@]+"${args[@]}"}"
-        EOF
-        chmod +x /tmp/make-run.sh
-
-    # Direct path — normal and headless merged; the display prefix and, on an
-    # iOS row, the launch watchdog are the only variables, applied to doctor +
-    # make alike.
-    - name: ${{ inputs.make-target }}
-      if: inputs.emulator != 'true'
-      shell: bash
-      run: |
-        cmd=()
-        [ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
-        [ -n "${IOS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$IOS_LAUNCH_WATCHDOG")
-        cmd+=(/tmp/make-run.sh "${INPUTS_MAKE_TARGET}")
-        "${cmd[@]}"
-      env:
-        INPUTS_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
-        INPUTS_MAKE_TARGET: ${{ inputs.make-target }}
-        IOS_LAUNCH_WATCHDOG: ${{ steps.ios-simulator.outputs.launch-watchdog }}
-
-    # Emulator path — the SAME script, executed inside the live emulator
-    # by the capability's teardown-watchdog wrapper.
-    - uses: whuppi/ci/actions/capabilities/android-emulator@main
-      if: inputs.emulator == 'true'
-      with:
-        script: /tmp/make-run.sh "${{ inputs.make-target }}"
-        api-level: ${{ inputs.api-level || '30' }}
+        make-target: ${{ inputs.make-target }}
+        make-args: ${{ inputs.make-args }}
+        api-level: ${{ inputs.api-level }}
+        headless-display: ${{ inputs.headless-display }}
+        gradle-cache: ${{ inputs.gradle-cache }}
+        emulator: ${{ inputs.emulator }}
         report-json: ${{ inputs.report-json }}
-        avd-cache-save: ${{ inputs.cache-save }}
-        avd-cache-backend: ${{ inputs.cache-backend }}
-        sdk-cache-backend: ${{ inputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
-
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: always() && inputs.gradle-cache == 'true'
-      with:
-        phase: save
-        save: ${{ inputs.cache-save }}
-        backend: ${{ inputs.cache-backend }}
+        cache-save: ${{ inputs.cache-save }}
+        cache-backend: ${{ inputs.cache-backend }}
+        launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
