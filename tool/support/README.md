@@ -190,6 +190,17 @@ range: api=newest is 37 of "24 to 37"
 | `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
 | `--native FILE` | The table of native symbols. The default is `tool/support/data/native_symbols.yaml`. |
 
+`tool/support/lock.sh` runs this command with its files fetched for you. From the package root, `bash tool/support/lock.sh` reads four pins from `tool/versions.env`, downloads both files through `tool/fetch_verified.sh`, which refuses a file whose sha256 differs from its pin, and passes every argument of its own on to `lock`:
+
+| Pin | Holds |
+|---|---|
+| `FLUTTER_PLATFORMS_REF` | A full commit id of `flutter/website`. The script fetches `sites/docs/src/content/reference/supported-platforms.md` at that commit. |
+| `FLUTTER_PLATFORMS_SHA256` | The sha256 of that file. |
+| `MDN_BCD_VERSION` | A version of the npm package `@mdn/browser-compat-data`. Leave it out when no range tracks `bcd/...`; the script then passes no `--bcd`. |
+| `MDN_BCD_SHA256` | The sha256 of that version's tarball. |
+
+A variable that is set in the environment wins over the file, so `MDN_BCD_VERSION=... MDN_BCD_SHA256=... bash tool/support/lock.sh` tries another version for one run. `DART` names the Dart command (default `dart`).
+
 When the model has `seams`, `lock` also runs the scanner and resolves every call. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The four lock options belong to `lock`: another command given one exits 2.
 
 ## 4. The model, key by key

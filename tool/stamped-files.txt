@@ -40,3 +40,4 @@ support/src/scan_cache.dart
 support/scan.dart
 support/lock.sh
 support/data/native_symbols.yaml
+support/README.md
