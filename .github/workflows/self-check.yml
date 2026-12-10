@@ -762,6 +762,82 @@ jobs:
           xcrun simctl list devices booted
           xcrun simctl list devices booted | grep -F '(Booted)' >/dev/null
 
+  # An experiment, gone before the release: which iOS runtimes between 15.5
+  # and the image's own a hosted Mac can get. GitHub's runner-images
+  # maintainers name Apple's command for it (issues 13570 and 12758); Apple's
+  # index marks 16 and 17 `authentication: virtual`, and no page says whether a
+  # runner needs a sign-in. So: ask for one of each, boot it, read Safari.
+  ios-download-probe:
+    name: probe, an iOS runtime by Apple's command (${{ matrix.ios }})
+    runs-on: macos-15
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: '16.4', model: 'iPhone 14' }
+          - { ios: '17.5', model: 'iPhone 15' }
+    steps:
+      - name: Download, boot, read Safari
+        shell: bash
+        env:
+          IOS: ${{ matrix.ios }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -uo pipefail
+          xcodebuild -version
+          df -h / | sed -n 2p
+          start=$SECONDS
+          status=0
+          xcodebuild -downloadPlatform iOS -buildVersion "$IOS" || status=$?
+          echo "download exit: $status after $((SECONDS - start))s"
+          xcrun simctl list runtimes
+          df -h / | sed -n 2p
+          id="com.apple.CoreSimulator.SimRuntime.iOS-${IOS//./-}"
+          udid="$(xcrun simctl create "probe-$IOS" "$MODEL" "$id")" || { echo "create failed"; xcrun simctl list devicetypes | sed -n 1,40p; exit 1; }
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices booted
+          safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)"
+          echo "Safari $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
+
+  # The same experiment's second question: does the list of runtimes depend on
+  # the selected Xcode, and does a runtime of the 26 line boot while 16.4 is
+  # selected? Nothing is downloaded.
+  ios-xcode-probe:
+    name: probe, runtimes and the selected Xcode (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 12
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: List under each Xcode, boot the newest under the default
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "== default"; xcode-select -p; xcodebuild -version; xcrun simctl list runtimes
+          newest=""
+          for app in /Applications/Xcode_26*.app; do newest="$app"; done
+          echo "== under $newest, by DEVELOPER_DIR, nothing selected"
+          DEVELOPER_DIR="$newest/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$newest/Contents/Developer" xcrun simctl list runtimes
+          echo "== back under the default: boot the newest runtime listed there"
+          id="$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')"
+          echo "newest under the default Xcode: $id"
+          udid="$(xcrun simctl create probe-newest 'iPhone 16' "$id")"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices booted
+          echo "== a runtime of the 26 line while the default Xcode is selected"
+          id26="$(DEVELOPER_DIR="$newest/Contents/Developer" xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')"
+          echo "newest under $newest: $id26"
+          status=0
+          u26="$(xcrun simctl create probe-26 'iPhone 16' "$id26")" || status=$?
+          echo "create under the default Xcode: exit $status"
+          if [ "$status" -eq 0 ]; then xcrun simctl bootstatus "$u26" -b; xcrun simctl list devices booted; fi
+
   # The oldest iOS simulator Apple still serves, on a hosted Mac: Apple's own
   # package, pinned and hash-verified, installed and booted, with Safari 15.5
   # inside. Flutter's table gives Safari 15.6 as its floor and Apple published
