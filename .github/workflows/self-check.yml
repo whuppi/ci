@@ -586,6 +586,81 @@ jobs:
           [ "$MATCH" = true ]
           grep '^base portability' <<<"$CLASSES" >/dev/null
 
+  # A package's floor build: Firefox 126.0, whose Linux archive is a tar.bz2
+  # (Mozilla moved to tar.xz at 135), installed from a pin file that stands in
+  # for a package's own. The hash is the line of
+  # https://archive.mozilla.org/pub/firefox/releases/126.0/SHA256SUMS.
+  firefox-floor:
+    name: firefox capability, a floor build (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A package's floor pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/floor-pins"
+          printf '%s\n' \
+            'FIREFOX_FLOOR_VERSION="126.0"' \
+            'FIREFOX_FLOOR_SHA256_LINUX_X64="f029b9dd18e1955fa1391cfaac2fdbe338343ddff59eeb1f4b2f509cc01b4584"' \
+            > "$RUNNER_TEMP/floor-pins/pins.env"
+      - uses: ./actions/capabilities/firefox
+        with:
+          floor: '126'
+          pins-file: ${{ runner.temp }}/floor-pins/pins.env
+      - name: The floor build is what runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$FIREFOX_EXECUTABLE" --version
+          "$FIREFOX_EXECUTABLE" --version | grep -F 'Mozilla Firefox 126.0' >/dev/null
+
+  # Which iOS simulator runtimes a hosted Mac can install: Apple's support
+  # page says its Xcode runs iOS 15 simulators, and its release notes say the
+  # download command takes 16.0 and later. This job asks the machine. It is an
+  # experiment and leaves before the release.
+  ios-runtime-probe:
+    name: probe, the iOS 15.6 runtime (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    continue-on-error: true
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    steps:
+      - name: What the machine has
+        shell: bash
+        run: |
+          set -uo pipefail
+          sw_vers
+          for app in /Applications/Xcode*.app; do echo "$app"; done
+          xcode-select -p
+          xcodebuild -version
+          xcrun simctl list runtimes
+          df -h /
+      - name: Ask for iOS 15.6
+        shell: bash
+        run: |
+          set -uo pipefail
+          newest=""
+          for app in /Applications/Xcode_26*.app; do newest="$app"; done
+          echo "using $newest"
+          sudo xcode-select -s "$newest"
+          xcodebuild -version
+          status=0
+          xcodebuild -downloadPlatform iOS -buildVersion 15.6 || status=$?
+          echo "download exit: $status"
+          xcrun simctl list runtimes
+          df -h /
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.

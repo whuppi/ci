@@ -17,6 +17,7 @@ test-tools:
 	bash tool/ci/pins_test.sh
 	bash tool/ci/radar_lib_test.sh
 	bash tool/ci/fleet_pins_test.sh
+	bash tool/ci/browser_urls_test.sh
 	bash tool/ci/upgrade_availability_test.sh
 	bash tool/ci/release_gate_test.sh
 	bash actions/make-target/defaults_test.sh
