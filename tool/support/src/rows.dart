@@ -64,13 +64,12 @@ Derived deriveRows(Model model, [Lock? lock]) {
 
     final Check check = model.checks[cell.value(world.checkFactor.name)]!;
 
-    String? missing;
+    Problem? missing;
     String? fill(Factor factor, String text) {
       final String? rangeName = rangeNameFor(factor, cell.value);
       final String? filled = fillForRange(model, lock, rangeName, text);
       if (filled == null) {
-        missing = '$who: ${factor.name} needs a number that its range '
-            '${rangeName == null ? '' : '"$rangeName" '}lacks';
+        missing = noNumber(model, lock, rangeName, text, who);
       }
       return filled;
     }
@@ -108,9 +107,9 @@ Derived deriveRows(Model model, [Lock? lock]) {
         }
       }
     }
-    final String? gap = missing;
+    final Problem? gap = missing;
     if (gap != null) {
-      problems.add(Problem('no-number', gap));
+      problems.add(gap);
       continue;
     }
     problems.addAll(conflicts);

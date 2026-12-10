@@ -390,14 +390,21 @@ final RegExp _template = RegExp(r'\{(floor|newest)\}');
 ///
 /// [floor] is the range's one floor, which `effectiveFloor` gives.
 String? fillTemplates(String text, RangeFacts? facts, String? floor) {
-  bool missing = false;
-  final String out = text.replaceAllMapped(_template, (Match m) {
-    final String? number = m.group(1) == 'floor' ? floor : facts?.newest;
-    if (number == null) {
-      missing = true;
-      return '';
+  if (missingNumber(text, facts, floor) != null) {
+    return null;
+  }
+  return text.replaceAllMapped(_template,
+      (Match m) => m.group(1) == 'floor' ? floor! : facts!.newest!);
+}
+
+/// `floor` or `newest` for the first template of [text] whose number is
+/// missing, or null when none is. [floor] is as in [fillTemplates].
+String? missingNumber(String text, RangeFacts? facts, String? floor) {
+  for (final RegExpMatch match in _template.allMatches(text)) {
+    final String kind = match.group(1)!;
+    if ((kind == 'floor' ? floor : facts?.newest) == null) {
+      return kind;
     }
-    return number;
-  });
-  return missing ? null : out;
+  }
+  return null;
 }

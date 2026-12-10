@@ -459,6 +459,33 @@ More text a person wrote.
       expect(problemCount(lines(result.stderr), 'stale-lock'), 1);
     });
 
+    test('check with a lock that is not JSON is a bad-lock, not a stale-lock', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').writeAsStringSync('{ not json');
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(problemCount(lines(result.stderr), 'bad-lock'), 1);
+      expect(problemCount(lines(result.stderr), 'stale-lock'), 0);
+    });
+
+    test('check with a lock that is no lock is a bad-lock', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json').writeAsStringSync('{"ranges": {}}');
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(problemCount(lines(result.stderr), 'bad-lock'), 1);
+      expect(problemCount(lines(result.stderr), 'stale-lock'), 0);
+    });
+
+    test('check with a lock file that cannot be read is a bad-lock', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/support.lock.json')
+          .writeAsBytesSync(<int>[0xff, 0xfe, 0x80]);
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(problemCount(lines(result.stderr), 'bad-lock'), 1);
+      expect(problemCount(lines(result.stderr), 'stale-lock'), 0);
+    });
+
     test('write refuses a stale lock and writes nothing', () {
       final Directory dir = fixtureCopy();
       File('${dir.path}/support.lock.json').deleteSync();
@@ -554,6 +581,35 @@ ${smallModel(factors: '''
         'capabilities: ver: 80',
         'range: a=floor is 80 of "Latest 2"',
       ]);
+    });
+
+    test('a template for a number the range lacks is a no-number with the one message', () {
+      final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/support.yaml').writeAsStringSync('''
+ranges:
+  l: { stated: "Latest 2", arch: x, source: "https://example.org" }
+${smallModel(factors: '''
+      a:
+        range: l
+        values:
+          floor: { capabilities: { ver: "{floor}" } }''')}''');
+      File('${dir.path}/cards.md').writeAsStringSync('');
+      final ProcessResult locked = gate(<String>[
+        'lock',
+        '--model',
+        'support.yaml',
+        '--flutter',
+        'cards.md',
+        '--flutter-ref',
+        'abc',
+      ], cwd: dir.path);
+      expect(locked.exitCode, 0, reason: '${locked.stderr}');
+      final ProcessResult result =
+          gate(<String>[...fixtureArgs('cell'), 'w/t/floor'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(lines(result.stderr),
+          <String>['ERROR no-number: w/t/floor: the range "l" has no floor number']);
     });
 
     test('an id that is no cell exits 1', () {

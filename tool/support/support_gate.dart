@@ -157,7 +157,7 @@ int _usageError(String message) {
 /// The model's lock, or null with no problem when the model has neither
 /// ranges nor seams; a missing lock is a `missing-lock` problem, and one that
 /// is not what the model's ranges and the lock's own cards yield is a
-/// `stale-lock` problem.
+/// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
 (Lock?, List<Problem>) _loadLock(Model model) {
   if (model.ranges.isEmpty && model.seams == null) {
     return (null, const <Problem>[]);
@@ -192,7 +192,12 @@ int _usageError(String message) {
   } on FormatException catch (error) {
     return (
       null,
-      <Problem>[Problem('stale-lock', '${model.lock}: ${error.message}')],
+      <Problem>[Problem('bad-lock', '${model.lock}: ${error.message}')],
+    );
+  } on FileSystemException catch (error) {
+    return (
+      null,
+      <Problem>[Problem('bad-lock', '${model.lock}: ${error.message}')],
     );
   } on LockProblem catch (error) {
     return (
@@ -783,10 +788,8 @@ int _cell(Model model, String id) {
         in factor.valueNamed(value).capabilities.entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
-        _printProblems(<Problem>[
-          Problem('no-number',
-              '$id: ${factor.name} needs a number that its range lacks'),
-        ]);
+        _printProblems(
+            <Problem>[noNumber(model, lock, rangeName, entry.value, id)!]);
         return 1;
       }
       capabilities[entry.key] = filled;

@@ -123,6 +123,8 @@ void main() {
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.rows, isEmpty);
       expect(derived.problems.first.kind, 'no-number');
+      expect(derived.problems.first.message,
+          'row w/t/a2 on m1: the range "s" has no newest number');
     });
 
     test('no-number in the fast block: the check has no line', () {
@@ -135,6 +137,8 @@ void main() {
       ));
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.problems.map((Problem p) => p.kind), <String>['no-number']);
+      expect(generated.problems.single.message,
+          't: the range "s" has no newest number');
       expect(generated.blocks['fast'], '');
     });
 

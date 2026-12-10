@@ -321,6 +321,26 @@ String? fillForRange(Model model, Lock? lock, String? rangeName, String text) =>
       rangeName == null ? null : effectiveFloor(model, lock, rangeName),
     );
 
+/// The `no-number` problem for [text] at [where], when the range [rangeName]
+/// lacks a number a template of [text] needs; else null.
+Problem? noNumber(
+  Model model,
+  Lock? lock,
+  String? rangeName,
+  String text,
+  String where,
+) {
+  final String? missing = missingNumber(
+    text,
+    rangeName == null ? null : lock?.ranges[rangeName],
+    rangeName == null ? null : effectiveFloor(model, lock, rangeName),
+  );
+  return missing == null
+      ? null
+      : Problem('no-number',
+          '$where: the range "${rangeName ?? ''}" has no $missing number');
+}
+
 /// The words of [facts] for [range] as a table says them: the phrase, and
 /// `, and never below N` when the floor comes from the model alone.
 String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {

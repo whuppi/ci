@@ -173,11 +173,11 @@ range: api=newest is 37 of "24 to 37"
 
 ### doc
 
-`doc` prints the support document that `write` would put in the file named by `doc`, whatever the problems are, and exits 0. It exits 2 when the lock is missing or stale. Section 8 describes the document.
+`doc` prints the support document that `write` would put in the file named by `doc`, whatever the problems are, and exits 0. It exits 2 when the lock is missing, bad or stale. Section 8 describes the document.
 
 ### probe
 
-`probe` prints the Dart file that `write` would put in the file named by `probe`. It exits 2 when the model has no `probe` (with the usage line), when the lock is missing or stale, and when a call line cannot be put into the file (a `'`, a `\` or a `$` in it, or a `web name` that `names` lacks). Section 7 describes the file.
+`probe` prints the Dart file that `write` would put in the file named by `probe`. It exits 2 when the model has no `probe` (with the usage line), when the lock is missing, bad or stale, and when a call line cannot be put into the file (a `'`, a `\` or a `$` in it, or a `web name` that `names` lacks). Section 7 describes the file.
 
 ### lock
 
@@ -566,10 +566,11 @@ The summary line counts verdicts with these names: `run 7, covered 1, argued 24,
 
 ### Problems
 
-Every problem name the tool can report. A row whose second column starts with `lock:` is raised by the command `lock` only; `check` raises all the others. `rows`, `block`, `write` and `cell` stop on the lock problems (`missing-lock`, `stale-lock`) and on the problems of deriving rows and blocks.
+Every problem name the tool can report. A row whose second column starts with `lock:` is raised by the command `lock` only; `check` raises all the others. `rows`, `block`, `write` and `cell` stop on the lock problems (`missing-lock`, `bad-lock`, `stale-lock`) and on the problems of deriving rows and blocks.
 
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
+| `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_gate.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
@@ -585,7 +586,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_gate.dart` |
 | `no-base-cell` | A check's base cell does not exist, or the first runner has no value for a runner factor of the world. | Change the first runner, or the `never` entry. | `src/generate.dart` |
 | `no-data` | `lock`: the compat data has no entry for a call. | Check the key in the message against the compat data. | `src/calls.dart` |
-| `no-number` | A template needs a number that the range's phrase lacks, such as `{floor}` for `Latest 2`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_gate.dart` |
+| `no-number` | A template needs a number that the range lacks, such as `{newest}` for `Latest 2`. The message is `<where>: the range "<name>" has no <floor\|newest> number`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_gate.dart` |
 | `no-such-cell` | A row names an id that is no combination, or a cell a `never` entry removes. | Fix the id; the message says why. | `src/rows.dart` |
 | `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
 | `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
@@ -593,7 +594,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-block` | A block in a generated file differs from what the model yields. | Run `write`. | `support_gate.dart` |
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_gate.dart` |
 | `stale-exception` | No scanned call matches an exception. | Delete the exception, or fix its pattern. | `src/calls.dart` |
-| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the lock cannot be read, the scanned calls differ from the lock's, or a claim names a range the lock lacks. | Run `lock`. | `support_gate.dart`, `src/generate.dart` |
+| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls differ from the lock's, or a claim names a range the lock lacks. | Run `lock`. | `support_gate.dart`, `src/generate.dart` |
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_gate.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
@@ -630,7 +631,7 @@ How a range gives a number:
 
 `lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`, `latest`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
 
-`check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
+`check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. A lock file that cannot be read or parsed is `bad-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
 
 ## 7. Outside calls
 

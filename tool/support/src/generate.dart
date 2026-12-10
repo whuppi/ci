@@ -172,8 +172,8 @@ Map<String, String>? _baseCapabilities(
         in factor.valueNamed(values[i]).capabilities.entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
-        problems.add(Problem('no-number',
-            '${check.name}: ${factor.name} needs a number that its range lacks'));
+        problems.add(
+            noNumber(model, lock, rangeName, entry.value, check.name)!);
         return null;
       }
       capabilities[entry.key] = filled;
