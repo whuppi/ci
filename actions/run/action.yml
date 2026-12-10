@@ -95,7 +95,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # The run command is authored ONCE, here, into /tmp/make-run.sh:
+    # The run command is authored ONCE, by compose.sh, into /tmp/make-run.sh:
     # `flutter doctor -v` immediately before `make <target>`. Both the
     # direct path and the emulator path execute this same file, so the
     # two can never drift — doctor always runs against the fully-
@@ -138,23 +138,7 @@ runs:
       shell: bash
       env:
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
-      run: |
-        printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > /tmp/make-run.sh
-        # What setup's capabilities made (the cargo settings, FAT_VOLUME):
-        # export lines, read here because a capability may not write GITHUB_ENV.
-        if [ -n "$INPUTS_ENV_FILE" ]; then
-          printf '. %q\n' "$INPUTS_ENV_FILE" >> /tmp/make-run.sh
-        fi
-        cat >> /tmp/make-run.sh << 'EOF'
-        set -uo pipefail
-        args=()
-        while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
-        echo "::group::flutter doctor -v"
-        fvm flutter doctor -v || true
-        echo "::endgroup::"
-        make "$1" "${args[@]+"${args[@]}"}"
-        EOF
-        chmod +x /tmp/make-run.sh
+      run: bash "$GITHUB_ACTION_PATH/compose.sh"
 
     # Direct path — normal and headless merged; the display prefix and, on an
     # iOS row, the launch watchdog are the only variables, applied to doctor +
@@ -163,12 +147,7 @@ runs:
     - name: ${{ steps.row.outputs.make }}
       if: steps.row.outputs.emulator != 'true' && inputs.linux-vm-dir == ''
       shell: bash
-      run: |
-        cmd=()
-        [ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
-        [ -n "${IOS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$IOS_LAUNCH_WATCHDOG")
-        cmd+=(/tmp/make-run.sh "${INPUTS_MAKE_TARGET}")
-        "${cmd[@]}"
+      run: bash "$GITHUB_ACTION_PATH/direct.sh"
       env:
         INPUTS_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
         INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}

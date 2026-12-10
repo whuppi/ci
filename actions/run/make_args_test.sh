@@ -62,13 +62,13 @@ bash "$here/make_args.sh" 'A=1 B=;x' "$out" 2>/dev/null || true
 if [ -e "$out" ]; then bad "no file after a refusal, even after good words"; else ok "no file after a refusal, even after good words"; fi
 
 # The composed run script reads the file with this loop; the line must be the
-# one action.yml carries.
+# one compose.sh writes.
 loop='while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"'
 call='make "$1" "${args[@]+"${args[@]}"}"'
-if grep -qF -- "$loop" "$here/action.yml" && grep -qF -- "$call" "$here/action.yml"; then
-  ok "action.yml carries the read loop and the make call under test"
+if grep -qF -- "$loop" "$here/compose.sh" && grep -qF -- "$call" "$here/compose.sh"; then
+  ok "compose.sh carries the read loop and the make call under test"
 else
-  bad "action.yml carries the read loop and the make call under test"
+  bad "compose.sh carries the read loop and the make call under test"
 fi
 
 mkdir "$work/bin"
