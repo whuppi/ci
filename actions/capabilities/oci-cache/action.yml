@@ -1,4 +1,4 @@
-name: OCI Cache
+name: OCI cache
 description: >
   actions/cache with the GitHub Container Registry as the store. GitHub's
   Actions cache is capped at 10 GB per repository on the free plan and

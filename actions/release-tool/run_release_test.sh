@@ -5,8 +5,8 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-fail() { echo "FAIL $1${2:+: $2}"; exit 1; }
-ok() { echo "ok   $1"; }
+fail() { echo "FAIL: $1${2:+: $2}" >&2; exit 1; }
+ok() { echo "ok: $1"; }
 
 mkdir -p "$work/root/tool/ci" "$work/caller"
 cat > "$work/root/tool/ci/release.sh" <<'EOF'
@@ -58,3 +58,5 @@ cp "$work/root/tool/ci/release.sh" "$work/tree/tool/ci/release.sh"
   bash "$work/tree/actions/release-tool/run_release.sh")
 grep -qx 'arg=--stamp-changelog' "$work/log" || fail "the default root is two folders above the script" "$(cat "$work/log")"
 ok "the default root is two folders above the script"
+
+echo "run_release_test: all cases pass"

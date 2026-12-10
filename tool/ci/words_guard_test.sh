@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/words_guard.sh
 # Proves tool/words_guard.sh offline: each case is a throwaway tree, and the
 # guard must pass, fail or reject it as the case says. Run by `make check`.
 set -euo pipefail
@@ -16,20 +17,19 @@ cat > "$dir/small.tsv" <<EOF
 \\bwebonly\\b${tab}the web suite${tab}demo,other
 EOF
 
-failed=0
 # expect <exit code> <name> <output must contain, or empty> <guard args...>
 expect() {
   local want="$1" name="$2" needle="$3" got=0
   shift 3
   bash "$guard" "$@" > "$dir/out" 2> "$dir/err" || got=$?
   if [ "$got" != "$want" ]; then
-    echo "FAIL: $name: wanted exit $want, got $got"
-    sed 's/^/     /' "$dir/out" "$dir/err"
-    failed=1
+    echo "FAIL: $name: wanted exit $want, got $got" >&2
+    sed 's/^/     /' "$dir/out" "$dir/err" >&2
+    exit 1
   elif [ -n "$needle" ] && ! grep -F -- "$needle" "$dir/out" > /dev/null; then
-    echo "FAIL: $name: output lacks: $needle"
-    sed 's/^/     /' "$dir/out"
-    failed=1
+    echo "FAIL: $name: output lacks: $needle" >&2
+    sed 's/^/     /' "$dir/out" >&2
+    exit 1
   else
     echo "ok: $name"
   fi
@@ -135,4 +135,4 @@ git -C "$dir/g" add n.md
 cd "$dir/g"
 expect 1 "with no path it checks the tracked files, the table beside the script" 'n.md:1: "tier"'
 
-exit "$failed"
+echo "words_guard_test: all cases pass"

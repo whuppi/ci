@@ -1,4 +1,4 @@
-name: Matrix Filter
+name: Matrix filter
 description: >
   Decide whether a full-test row runs. Two gates: a row whose class
   (base, portability, pair-wise or ahead) is not among the run's classes is

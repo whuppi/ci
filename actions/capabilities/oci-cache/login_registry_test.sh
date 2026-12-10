@@ -42,3 +42,4 @@ env DIR="$dir" TOKEN="$token" INPUTS_REGISTRY=ghcr.io ACTOR=octocat ORAS_FAIL=1 
 [ "$got" != 0 ] || fail "a failed login did not stop the script"
 if grep -F "logged in" "$dir/out" >/dev/null; then fail "a failed login printed that it logged in"; fi
 ok "a failed login stops the script before it says it logged in"
+echo "login_registry_test: all cases pass"

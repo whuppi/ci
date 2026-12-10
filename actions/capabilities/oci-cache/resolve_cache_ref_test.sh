@@ -82,3 +82,4 @@ ok "the format prefix keeps a leading dot or dash of the family or key from star
 
 env INPUTS_REGISTRY=ghcr.io INPUTS_PACKAGE="" REPO="Whuppi/CI" INPUTS_NAME=n INPUTS_KEY=k INPUTS_FALLBACK="" RUNNER_TEMP=/tmp/rt bash "$here/resolve_cache_ref.sh" > "$dir/out" 2>&1 || fail "run without a result file"
 ok "without RESULT_FILE the script still prints and exits 0"
+echo "resolve_cache_ref_test: all cases pass"

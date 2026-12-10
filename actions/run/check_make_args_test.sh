@@ -5,9 +5,8 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-fail=0
-ok() { echo "ok   $1"; }
-bad() { echo "FAIL $1"; shift; for l in "$@"; do echo "  $l"; done; fail=1; }
+ok() { echo "ok: $1"; }
+bad() { echo "FAIL: $1" >&2; shift; for l in "$@"; do echo "  $l"; done; exit 1; }
 
 accept() { # name, text, expected file content (printf %b form)
   local out="$work/out.txt" want got
@@ -95,4 +94,4 @@ runner() { # name, text, expected stub output (printf %b form)
 runner "the runner passes no extra word for empty args" "" "[test-web]"
 runner "the runner passes each pair as its own word" "BROWSER=firefox VARIANT=private" "[test-web]\n[BROWSER=firefox]\n[VARIANT=private]"
 
-exit "$fail"
+echo "check_make_args_test: all cases pass"

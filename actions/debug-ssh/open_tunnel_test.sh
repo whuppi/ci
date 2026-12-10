@@ -167,4 +167,4 @@ run 1 Plan9
 has "$dir/out" "::error::debug-ssh: Unsupported OS: Plan9"
 ok "an unsupported RUNNER_OS exits 1"
 
-echo "tunnel_test: all cases pass"
+echo "open_tunnel_test: all cases pass"

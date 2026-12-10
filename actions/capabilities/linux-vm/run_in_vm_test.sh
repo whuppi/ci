@@ -147,3 +147,4 @@ rm "$dir/state/ssh_config"
 run 1 -- -- true
 has "$dir/out" "run boot_vm.sh first"
 ok "no machine in the state folder is refused"
+echo "run_in_vm_test: all cases pass"

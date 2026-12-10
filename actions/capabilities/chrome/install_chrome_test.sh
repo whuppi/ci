@@ -290,3 +290,4 @@ fresh win-down
 run 1 Windows FETCH_FAIL=chromedriver-
 [ ! -e "$s/localappdata" ] || fail "Windows: something was copied after a failed download"
 ok "Windows: a failed download stops the script before anything is copied"
+echo "install_chrome_test: all cases pass"

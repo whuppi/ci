@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/web_report_check.dart
 # Proves tool/web_report_check.dart offline: reports in the JSON-lines format of
 # `dart test --file-reporter json:` are written as fixtures and the tool is run
 # on them. Covers a row that passed with one skipped test (its counts and the

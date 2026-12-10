@@ -211,3 +211,4 @@ ok "sdk: a failing fvm install or pub get exits 1, and stops what follows"
 
 run 2 bogus Linux x86_64
 ok "a phase that does not exist exits 2"
+echo "fvm_test: all cases pass"

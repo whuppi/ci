@@ -2,12 +2,11 @@
 # Tests of resolve_runners.sh: run it with fixed inputs and compare the `runners` line.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-fail=0
 check() { # name, expected runners JSON, variables JSON
   local got
   got=$(INPUTS_OWN=true NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026" INPUTS_VARIABLES="$3" \
         RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
-  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected $2"; echo "  got      $got"; fail=1; fi
+  if [ "$got" = "$2" ]; then echo "ok: $1"; else echo "FAIL: $1" >&2; echo "  expected $2" >&2; echo "  got      $got" >&2; exit 1; fi
 }
 hosted='{"ubuntu-24.04":"ubuntu-24.04","macos-15":"macos-15","macos-15-intel":"macos-15-intel","windows-2025-vs2026":"windows-2025-vs2026"}'
 mac='{"ubuntu-24.04":"ubuntu-24.04","macos-15":["self-hosted","macOS","vm"],"macos-15-intel":"macos-15-intel","windows-2025-vs2026":"windows-2025-vs2026"}'
@@ -33,13 +32,13 @@ check "two machines for one label: the newest heartbeat wins" \
   "$(jq -n '{OWN_RUNNER_A: ({seen:900,labels:["a"],for:["macos-15"]}|tojson), OWN_RUNNER_B: ({seen:950,labels:["b"],for:["macos-15"]}|tojson)}')"
 got=$(INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')" \
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
-if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok   own false: a fresh heartbeat is not used"; else echo "FAIL own false: got $got"; fail=1; fi
+if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok: own false: a fresh heartbeat is not used"; else echo "FAIL: own false: got $got" >&2; exit 1; fi
 fresh=$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')
 decide() { # name, expected, EVENT, PR_LABELS, REPO (default o/r), HEAD_REPO (default o/r), INPUTS_OWN (default empty)
   local got
   got=$(INPUTS_OWN="${7-}" EVENT="$3" PR_LABELS="$4" REPO="${5-o/r}" HEAD_REPO="${6-o/r}" INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
         RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
-  if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got $got"; fail=1; fi
+  if [ "$got" = "$2" ]; then echo "ok: $1"; else echo "FAIL: $1: got $got" >&2; exit 1; fi
 }
 ownjson='{"macos-15":["self-hosted","macOS","vm"]}'
 hostedjson='{"macos-15":"macos-15"}'
@@ -60,20 +59,20 @@ decide "a repository name that only starts the same is another repository" "$hos
 msg=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO=someone/r INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
       RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>&1 >/dev/null || true)
 case "$msg" in
-  *"resolve-runners: the pull request comes from another repository (someone/r); hosted runners only"*) echo "ok   a fork is refused with its message" ;;
-  *) echo "FAIL a fork is refused with its message: got $msg"; fail=1 ;;
+  *"resolve-runners: the pull request comes from another repository (someone/r); hosted runners only"*) echo "ok: a fork is refused with its message" ;;
+  *) echo "FAIL: a fork is refused with its message: got $msg" >&2; exit 1 ;;
 esac
 msg=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO="" INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
       RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>&1 >/dev/null || true)
 case "$msg" in
-  *"another repository (unknown); hosted runners only"*) echo "ok   an empty head repository is named unknown" ;;
-  *) echo "FAIL an empty head repository is named unknown: got $msg"; fail=1 ;;
+  *"another repository (unknown); hosted runners only"*) echo "ok: an empty head repository is named unknown" ;;
+  *) echo "FAIL: an empty head repository is named unknown: got $msg" >&2; exit 1 ;;
 esac
 msg=$(INPUTS_OWN="" EVENT=push PR_LABELS=null REPO=o/r HEAD_REPO="" INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
       RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>&1 >/dev/null || true)
 case "$msg" in
-  *"another repository"*) echo "FAIL a push does not print the fork message: got $msg"; fail=1 ;;
-  *) echo "ok   a push does not print the fork message" ;;
+  *"another repository"*) echo "FAIL: a push does not print the fork message: got $msg" >&2; exit 1 ;;
+  *) echo "ok: a push does not print the fork message" ;;
 esac
-if INPUTS_VARIABLES='[1]' INPUTS_LABELS=x INPUTS_MAX_AGE=1 RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>/dev/null; then echo "FAIL variables that are no object are refused"; fail=1; else echo "ok   variables that are no object are refused"; fi
-exit "$fail"
+if INPUTS_VARIABLES='[1]' INPUTS_LABELS=x INPUTS_MAX_AGE=1 RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>/dev/null; then echo "FAIL: variables that are no object are refused" >&2; exit 1; else echo "ok: variables that are no object are refused"; fi
+echo "resolve_runners_test: all cases pass"

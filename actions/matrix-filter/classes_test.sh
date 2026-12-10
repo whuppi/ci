@@ -3,25 +3,24 @@
 # classes and the exit code. Offline; needs jq.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-fail=0
 # check <name> <expected classes, or "error"> VAR=value...
 check() {
   local name="$1" want="$2" out code=0
   shift 2
   out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>/dev/null)" || code=$?
   if [ "$want" = error ]; then
-    if [ "$code" = 1 ]; then echo "ok   $name"; else echo "FAIL $name: exit $code, expected 1"; fail=1; fi
+    if [ "$code" = 1 ]; then echo "ok: $name"; else echo "FAIL: $name: exit $code, expected 1" >&2; exit 1; fi
     return
   fi
-  if [ "$code" = 0 ] && [ "$out" = "$want" ]; then echo "ok   $name"
-  else echo "FAIL $name: exit $code, got \"$out\", expected \"$want\""; fail=1; fi
+  if [ "$code" = 0 ] && [ "$out" = "$want" ]; then echo "ok: $name"
+  else echo "FAIL: $name: exit $code, got \"$out\", expected \"$want\"" >&2; exit 1; fi
 }
 # said <name> <expected text> VAR=value...: the output holds the text.
 said() {
   local name="$1" text="$2" out
   shift 2
   out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>&1 || true)"
-  if grep -qF -- "$text" <<< "$out"; then echo "ok   $name"; else echo "FAIL $name: no \"$text\" in: $out"; fail=1; fi
+  if grep -qF -- "$text" <<< "$out"; then echo "ok: $name"; else echo "FAIL: $name: no \"$text\" in: $out" >&2; exit 1; fi
 }
 
 all="base portability pair-wise ahead"
@@ -70,4 +69,4 @@ check "labels that are null mean no labels on a schedule" "$all" EVENT=schedule 
 check "bad labels are an error on a push too" error EVENT=push LABELS='[1]'
 said "the labels error says what is wrong" "labels are not a JSON array of text" EVENT=pull_request LABELS='[1]'
 
-exit "$fail"
+echo "classes_test: all cases pass"

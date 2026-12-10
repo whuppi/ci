@@ -1,4 +1,4 @@
-name: Android Emulator
+name: Android emulator
 description: >
   Boot Android emulator and run a script inside it.
 

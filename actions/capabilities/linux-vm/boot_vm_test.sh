@@ -204,3 +204,4 @@ LINUX_VM_DIR="$dir/stop" bash "$here/stop_vm.sh" > "$dir/out" 2>&1 || fail "stop
 echo 999999 > "$dir/stop/qemu.pid"
 LINUX_VM_DIR="$dir/stop" bash "$here/stop_vm.sh" > "$dir/out" 2>&1 || fail "stop_vm.sh failed with a gone machine"
 ok "stop is no error when the machine is gone or was never started"
+echo "boot_vm_test: all cases pass"

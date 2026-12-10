@@ -1,4 +1,4 @@
-name: Free Disk Space
+name: Free disk space
 description: >
   Reclaim disk for build-heavy jobs that overrun a stock runner's ~14 GB
   free (large native builds, parallel linkers). Linux: deletes the

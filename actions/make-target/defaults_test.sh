@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/ci/resolve_row.sh
 # Two pins on defaults. Offline.
 #
 # 1. actions/run repeats the android-emulator capability's default API level,
@@ -66,16 +67,15 @@ TABLE
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 : > "$work/out"
-env -i PATH="$PATH" ROW='' EXTRA='' GITHUB_OUTPUT="$work/out" \
+env -i PATH="$PATH" INPUTS_ROW='' INPUTS_ROW_EXTRA_KEYS='' GITHUB_OUTPUT="$work/out" \
   bash "$ROOT/tool/ci/resolve_row.sh" "$ROOT/tool/row_keys.txt"
 
-fail=0
 count=0
 while IFS=$'\t' read -r key want; do
   line="$(grep -E "^${key}[=<]" "$work/out" || true)"
   if [ "$line" != "$key=$want" ]; then
     echo "FAIL: $key is '${line#*=}', its input defaulted to '$want'" >&2
-    fail=1
+    exit 1
   fi
   count=$((count + 1))
 done <<< "$pinned"
@@ -86,7 +86,7 @@ listed_keys="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print $1}' "$ROOT/
 extra="$(comm -13 <(sort <<< "$pinned_keys") <(sort <<< "$listed_keys"))"
 if [ -n "$extra" ]; then
   echo "FAIL: read keys with no pinned default: $(echo "$extra" | tr '\n' ' ')" >&2
-  fail=1
+  exit 1
 fi
-[ "$fail" = 0 ] || exit 1
 echo "ok: $count defaults of tool/row_keys.txt equal the table"
+echo "defaults_test: all cases pass"

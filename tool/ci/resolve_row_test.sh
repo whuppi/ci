@@ -7,9 +7,8 @@ root="$(cd "$here/../.." && pwd)"
 keys="$root/tool/row_keys.txt"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-fail=0
-ok() { echo "ok   $1"; }
-bad() { echo "FAIL $1${2:+: $2}"; fail=1; }
+ok() { echo "ok: $1"; }
+bad() { echo "FAIL: $1${2:+: $2}" >&2; exit 1; }
 
 # run <row> <extra> VAR=value...: runs resolve_row.sh into $work/out and $work/err;
 # sets code to its exit status.
@@ -201,4 +200,4 @@ else
   else bad "every read key is used by setup or run" "unused: $unused_keys"; fi
 fi
 
-exit "$fail"
+echo "resolve_row_test: all cases pass"

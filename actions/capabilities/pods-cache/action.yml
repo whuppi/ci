@@ -1,4 +1,4 @@
-name: CocoaPods Cache
+name: CocoaPods cache
 description: >
   Cache CocoaPods for iOS builds. Restore always; save only when `save` is
   true, so PR runs can read the default branch's warm cache without writing

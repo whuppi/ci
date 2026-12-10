@@ -1,4 +1,4 @@
-name: Release Tool
+name: Release tool
 description: >
   Run the shared release.sh (from this action's own whuppi/ci copy) in the
   consumer's working directory. Preferred over checking whuppi/ci out into the

@@ -174,4 +174,4 @@ bash "$here/windows_emulator.sh" > "$dir/out" 2>&1 || got=$?
 has "$dir/out" "usage: windows_emulator.sh install | run | kill"
 ok "no phase: usage and exit 2"
 
-echo "windows_test: all cases pass"
+echo "windows_emulator_test: all cases pass"

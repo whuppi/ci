@@ -167,3 +167,4 @@ ok "a failed push is a warning, the fallback is not re-pointed, the script ends 
 run "$dir/bin-cyg" 0 "$dir/data/keep.txt"
 has "$dir/order" "tar --posix -h -cPf - --files-from"
 ok "with cygpath on PATH tar stores symlink targets (-h)"
+echo "save_cache_test: all cases pass"

@@ -1,4 +1,4 @@
-name: Xcode Cache
+name: Xcode cache
 description: Cache Xcode derived data for Apple builds.
 
 inputs:

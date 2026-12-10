@@ -368,3 +368,4 @@ run 1 Windows FETCH_FAIL=Setup
 hasnt "$dir/order" "setup /S"
 [ ! -e "$s/runner-temp/firefox-pinned" ] || fail "Windows: something was installed after a failed download"
 ok "Windows: a failed download stops the script before anything is installed"
+echo "install_firefox_test: all cases pass"

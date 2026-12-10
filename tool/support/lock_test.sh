@@ -170,3 +170,4 @@ run "FLUTTER_PLATFORMS_REF=$REF_ENV" --
 grepcalls -q -e "--flutter-ref $REF_ENV " || fail "the environment's ref did not win: $(calls)"
 grepcalls -q "/flutter/website/$REF_ENV/" || fail "the environment's ref was not fetched: $(calls)"
 ok "a pin set in the environment wins over the file"
+echo "lock_test: all cases pass"

@@ -47,4 +47,4 @@ hold 1 CLOCK="$dir/clock" PATH="$dir/bin:$PATH"
 [ -s "$dir/clock" ] || fail "the clock stub was not used"
 ok "the minutes end the hold when no stop file comes"
 
-echo "hold_test: all cases pass"
+echo "hold_runner_test: all cases pass"

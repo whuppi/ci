@@ -3,27 +3,26 @@
 # and the exit code.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-fail=0
 # check <name> <expected match, or "error"> VAR=value...
 check() {
   local name="$1" want="$2" out code=0
   shift 2
   out="$(env -i PATH="$PATH" RESULT_FILE=/dev/stdout "$@" bash "$here/decide.sh" 2>/dev/null)" || code=$?
   if [ "$want" = error ]; then
-    if [ "$code" = 1 ]; then echo "ok   $name"; else echo "FAIL $name: exit $code, expected 1"; fail=1; fi
+    if [ "$code" = 1 ]; then echo "ok: $name"; else echo "FAIL: $name: exit $code, expected 1" >&2; exit 1; fi
     return
   fi
   local got
   got="$(printf '%s\n' "$out" | sed -n 's/^match=//p')"
-  if [ "$code" = 0 ] && [ "$got" = "$want" ]; then echo "ok   $name"
-  else echo "FAIL $name: exit $code, match=$got, expected $want"; fail=1; fi
+  if [ "$code" = 0 ] && [ "$got" = "$want" ]; then echo "ok: $name"
+  else echo "FAIL: $name: exit $code, match=$got, expected $want" >&2; exit 1; fi
 }
 # said <name> <expected text> VAR=value...: the output holds the text.
 said() {
   local name="$1" text="$2" out
   shift 2
   out="$(env -i PATH="$PATH" RESULT_FILE=/dev/stdout "$@" bash "$here/decide.sh" 2>&1 || true)"
-  if grep -qF -- "$text" <<< "$out"; then echo "ok   $name"; else echo "FAIL $name: no \"$text\" in: $out"; fail=1; fi
+  if grep -qF -- "$text" <<< "$out"; then echo "ok: $name"; else echo "FAIL: $name: no \"$text\" in: $out" >&2; exit 1; fi
 }
 
 # The old inputs alone give the old answers.
@@ -86,4 +85,4 @@ check "row: text that is not JSON is an error" error INPUTS_ROW='not json'
 check "row: an array is an error" error INPUTS_ROW='["x"]'
 said "row: the error says what is wrong" "the row is not a JSON object" INPUTS_ROW='[1]'
 
-exit "$fail"
+echo "decide_test: all cases pass"

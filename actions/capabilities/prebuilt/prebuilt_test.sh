@@ -158,3 +158,4 @@ ok "build: a make that fails fails the step with its status"
 run 2 no-such-phase
 has "$dir/out" "usage: prebuilt.sh"
 ok "an unknown phase prints the usage and exits 2"
+echo "prebuilt_test: all cases pass"

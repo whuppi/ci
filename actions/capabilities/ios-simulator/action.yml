@@ -1,4 +1,4 @@
-name: iOS Simulator
+name: iOS simulator
 description: >
   Boot iOS simulator.
   macOS: boots via simulator-action. Linux/Windows: not supported (requires Xcode).

@@ -87,3 +87,4 @@ run "$dir/co" ci extra
 run "$dir/nowhere" ci
 [ "$got" = 2 ] || fail "no actions folder: exit $got"
 ok "a usage error exits 2"
+echo "local_refs_test: all cases pass"

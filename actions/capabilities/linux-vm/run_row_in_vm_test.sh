@@ -115,3 +115,4 @@ ok "the command's exit code comes back"
 run 1 -- 
 [ ! -s "$dir/calls" ] || fail "a call ran without a make target"
 ok "no make target is refused before any call"
+echo "run_row_in_vm_test: all cases pass"

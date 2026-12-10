@@ -1,4 +1,4 @@
-name: Hardware Acceleration
+name: Hardware acceleration
 description: >
   Enable hardware acceleration for emulators.
   Linux: enables KVM. macOS: no-op (Hypervisor.framework built-in). Windows: no-op (WHPX built-in).

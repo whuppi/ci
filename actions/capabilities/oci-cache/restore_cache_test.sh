@@ -176,3 +176,4 @@ run "ref-exact=cache.tgz" RESULT_FILE=
 [ ! -e "$dir/result" ] || fail "a result file with RESULT_FILE empty"
 [ "$(cat "$dir/state")" = true ] || fail "no state file with RESULT_FILE empty"
 ok "with no result file named, the state file is still written"
+echo "restore_cache_test: all cases pass"

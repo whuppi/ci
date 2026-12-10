@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/ci/upgrade.sh
 # Proves, offline, how tool/ci/upgrade.sh treats the Ubuntu image of
 # capabilities/linux-vm, which is too large to download each day: a copy of the
 # script runs with a stub curl that logs every call and answers 200 for a HEAD.
@@ -67,3 +68,4 @@ run verify-pinned
 [ -z "$(image_calls)" ] || fail "verify-pinned asked for the image: $(image_calls)"
 [ -s "$dir/calls" ] || fail "verify-pinned asked for nothing, the test proves nothing"
 ok "verify-pinned never asks for the image"
+echo "upgrade_availability_test: all cases pass"

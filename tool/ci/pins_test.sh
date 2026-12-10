@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/pins.sh
 # Proves tool/pins.sh offline: a key the environment lacks takes the file's
 # value, a key the environment sets (even to empty) keeps its own, quotes are
 # removed, a value is text and never runs, comments and blank lines are
@@ -109,3 +110,4 @@ STUB
 else
   echo "note: no jq on this machine; case 9 is skipped"
 fi
+echo "pins_test: all cases pass"

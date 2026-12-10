@@ -152,3 +152,4 @@ ok "_fetch runs curl fail-closed with capped redirects, retries and timeouts, th
 [ "$(cat "$dir/call")" = "api repos/good/repo/releases/latest --jq .tag_name" ] || fail "gh_latest_tag asked: $(cat "$dir/call")"
 [ -z "$(CALL_LOG="$dir/call" PATH="$dir/bin:$PATH" gh_latest_tag bad/repo)" ] || fail "gh_latest_tag printed after a failed call"
 ok "gh_latest_tag returns the tag verbatim and nothing when gh fails"
+echo "upgrade_lib_test: all cases pass"

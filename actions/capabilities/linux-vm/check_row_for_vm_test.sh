@@ -49,3 +49,4 @@ run 1 RUNNER_OS=Windows
 run 1 RUNNER_ARCH=ARM64
 has "Linux X64"
 ok "a runner that is not Linux X64 is refused"
+echo "check_row_for_vm_test: all cases pass"

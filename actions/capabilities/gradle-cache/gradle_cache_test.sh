@@ -141,3 +141,4 @@ ok "stop: a failing or a missing gradlew does not stop the script"
 
 run 2 bogus
 ok "a phase that does not exist exits 2"
+echo "gradle_cache_test: all cases pass"

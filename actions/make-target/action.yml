@@ -1,4 +1,4 @@
-name: Make Target
+name: Make target
 description: >
   Orchestrator. Sets up capabilities then runs a make target: actions/setup
   followed by actions/run. A package that must run steps of its own between

@@ -42,3 +42,4 @@ ok "both: the run sees the cargo settings and FAT_VOLUME"
 
 if env -u RUNNER_TEMP RESULT_FILE="$dir/output" bash "$here/write_env_file.sh" 2>/dev/null; then fail "no RUNNER_TEMP: the script did not fail"; fi
 ok "a missing RUNNER_TEMP fails"
+echo "write_env_file_test: all cases pass"

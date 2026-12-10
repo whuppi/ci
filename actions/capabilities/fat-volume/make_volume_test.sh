@@ -199,3 +199,4 @@ run 1 Linux INPUTS_SIZE_MB=12x
 has "$dir/out" "size-mb must be a whole number of MB"
 [ ! -s "$dir/order" ] || fail "a bad size ran a command"
 ok "a size that is not a whole number exits 1 before any command"
+echo "make_volume_test: all cases pass"

@@ -48,4 +48,4 @@ lines="$(wc -l < "$dir/home/.debug-ssh-env" | tr -d ' ')"
 [ "$(tr -s ' ' < "$dir/out2")" = "session env: $lines lines in $dir/home/.debug-ssh-env" ] || { cat "$dir/out2" >&2; fail "the printed line differs"; }
 ok "the printed line names the line count and the file"
 
-echo "session_env_test: all cases pass"
+echo "write_session_env_test: all cases pass"

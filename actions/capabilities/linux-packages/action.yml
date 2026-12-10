@@ -1,4 +1,4 @@
-name: Linux Packages
+name: Linux packages
 description: >
   Installs Ubuntu packages a job needs (GTK for a Linux desktop build).
   Linux: apt, through tool/ci/apt_install.sh, which leaves a slow mirror for

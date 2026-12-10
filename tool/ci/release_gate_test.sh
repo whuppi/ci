@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/ci/release.sh
 # Proves the --gate mode of tool/ci/release.sh offline: each case is a push
 # to a throwaway repository, from one changelog to another, and the gate must
 # name the version that push releases, or none. Run by `make check`.
@@ -11,7 +12,6 @@ git -C "$dir" init -q
 git -C "$dir" config user.email test@example.invalid
 git -C "$dir" config user.name test
 
-failed=0
 hold='<!-- release: hold -->'
 
 # commit <changelog text>: writes CHANGELOG.pre.md, commits, prints the sha.
@@ -41,11 +41,11 @@ expect() {
   commit "$3" > /dev/null
   got=$(gate "$before")
   if [ "$got" = "$4" ]; then
-    echo "ok   $1"
+    echo "ok: $1"
   else
-    echo "FAIL $1: wanted $4, got $got"
+    echo "FAIL: $1: wanted $4, got $got" >&2
     sed 's/^/     /' "$dir/log"
-    failed=1
+    exit 1
   fi
 }
 
@@ -99,11 +99,11 @@ by_hand() {
   local got
   got=$(gate "")
   if [ "$got" = "$3" ]; then
-    echo "ok   $1"
+    echo "ok: $1"
   else
-    echo "FAIL $1: wanted $3, got $got"
+    echo "FAIL: $1: wanted $3, got $got" >&2
     sed 's/^/     /' "$dir/log"
-    failed=1
+    exit 1
   fi
 }
 
@@ -115,4 +115,4 @@ git -C "$dir" tag v2.0.0-dev.0
 by_hand "by hand, a tagged heading releases nothing" \
   "## 2.0.0-dev.0\n\n- Added more\n\n$old" none
 
-exit "$failed"
+echo "release_gate_test: all cases pass"

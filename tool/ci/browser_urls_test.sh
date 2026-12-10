@@ -57,3 +57,4 @@ got=0; out="$(firefox_url 126.0 MACOS_ARM64)" || got=$?
 got=0; out="$(geckodriver_url 0.34.0 MACOS)" || got=$?
 [ "$got" = 1 ] && [ -z "$out" ] || fail "geckodriver has no MACOS key: exit $got, printed '$out'"
 ok "an unknown platform or kind returns 1 and prints nothing"
+echo "browser_urls_test: all cases pass"

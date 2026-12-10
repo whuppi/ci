@@ -271,3 +271,4 @@ run 2 no-such-phase
 has "$dir/out" "usage: rust.sh"
 hasnt "$dir/order" "rustup"
 ok "an unknown phase prints the usage and exits 2"
+echo "rust_test: all cases pass"

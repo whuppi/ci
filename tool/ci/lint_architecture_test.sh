@@ -372,3 +372,4 @@ code=0
 out=$(bash "$lint" "$work/does-not-exist" 2>&1) || code=$?
 [ "$code" -eq 2 ] || fail "a root that is not a folder: expected exit 2, got $code"
 ok "a root that is not a folder exits 2"
+echo "lint_architecture_test: all cases pass"
