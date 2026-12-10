@@ -47,10 +47,4 @@ runs:
       env:
         INPUTS_MODE: ${{ inputs.mode }}
         INPUTS_TAG: ${{ inputs.tag }}
-      run: |
-        CI_ROOT="$GITHUB_ACTION_PATH/../.."
-        if [ -n "$INPUTS_TAG" ]; then
-          bash "$CI_ROOT/tool/ci/release.sh" "$INPUTS_MODE" "$INPUTS_TAG"
-        else
-          bash "$CI_ROOT/tool/ci/release.sh" "$INPUTS_MODE"
-        fi
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
