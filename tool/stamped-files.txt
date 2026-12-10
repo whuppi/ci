@@ -29,5 +29,6 @@ support/src/files.dart
 support/src/lock.dart
 support/src/markdown.dart
 support/src/calls.dart
+support/src/scan_cache.dart
 support/scan.dart
 support/data/native_symbols.yaml

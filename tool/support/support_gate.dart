@@ -3,7 +3,9 @@
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
 /// `cell ID`, `doc` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
-/// [--native FILE]`, each with the option `--model PATH`. Exits 0 when clean,
+/// [--native FILE]`, each with the option `--model PATH` and the flag
+/// `--no-cache`, which makes `lock` and `check` scan again instead of reading
+/// the cached scan. Exits 0 when clean,
 /// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
 /// whatever the problems are and 2 on a model or lock it cannot read. `lock`
 /// and `check` run `scan.dart`, which sits beside this file, on the model's
@@ -21,6 +23,7 @@ import 'src/lock.dart';
 import 'src/markdown.dart';
 import 'src/model.dart';
 import 'src/rows.dart';
+import 'src/scan_cache.dart';
 import 'src/space.dart';
 import 'src/types.dart';
 import 'src/verdict.dart';
@@ -29,7 +32,7 @@ const String _usage =
     'usage: support_gate.dart <check | write | rows | block NAME | suggest WORLD'
     ' | cell ID | doc | lock --flutter FILE --flutter-ref TEXT'
     ' [--bcd FILE] [--native FILE]>'
-    ' [--model PATH]';
+    ' [--model PATH] [--no-cache]';
 
 const int _maxPerKind = 20;
 
@@ -47,10 +50,13 @@ int _run(List<String> args) {
   String? flutterRef;
   String? bcdFile;
   String? nativeFile;
+  bool useCache = true;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
     final String arg = args[i];
-    if (arg == '--model' ||
+    if (arg == '--no-cache') {
+      useCache = false;
+    } else if (arg == '--model' ||
         arg == '--flutter' ||
         arg == '--flutter-ref' ||
         arg == '--bcd' ||
@@ -116,7 +122,7 @@ int _run(List<String> args) {
 
   switch (command) {
     case 'check':
-      return _check(model);
+      return _check(model, useCache);
     case 'write':
       return _write(model);
     case 'rows':
@@ -126,7 +132,7 @@ int _run(List<String> args) {
     case 'suggest':
       return _suggest(model, positional[1]);
     case 'lock':
-      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile);
+      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
     case 'doc':
       return _doc(model);
     default:
@@ -189,24 +195,42 @@ int _usageError(String message) {
 
 /// The lines the scanner prints for the model's seam folders, web first, or
 /// null after printing why it could not scan.
-List<String>? _scan(Seams seams) {
+///
+/// Unless [useCache] is false, a scan of the same scanner, package
+/// configuration and seam files is read from the cache, and a new scan is
+/// written to it; a failed scan writes nothing.
+List<String>? _scan(Seams seams, {required bool useCache}) {
   final List<String> folders = seams.all;
   if (folders.isEmpty) {
     return <String>[];
   }
+  final String scanner = Platform.script.resolve('scan.dart').toFilePath();
+  final String? key = useCache
+      ? scanKey(folders, '.dart_tool/package_config.json', scanner)
+      : null;
+  if (key != null) {
+    final List<String>? hit = readScan(key);
+    if (hit != null) {
+      return hit;
+    }
+  }
   final ProcessResult result = Process.runSync(
     Platform.resolvedExecutable,
-    <String>[Platform.script.resolve('scan.dart').toFilePath(), ...folders],
+    <String>[scanner, ...folders],
   );
   if (result.exitCode != 0) {
     stderr.write(result.stderr);
     stderr.writeln('support: the scanner failed (exit ${result.exitCode})');
     return null;
   }
-  return <String>[
+  final List<String> lines = <String>[
     for (final String line in '${result.stdout}'.split('\n'))
       if (line.isNotEmpty) line,
   ];
+  if (key != null) {
+    writeScan(key, lines);
+  }
+  return lines;
 }
 
 bool _sameLines(List<String> a, List<String> b) {
@@ -248,6 +272,7 @@ int _lock(
   String flutterRef,
   String? bcdFile,
   String? nativeFile,
+  bool useCache,
 ) {
   final File source = File(flutterFile);
   if (!source.existsSync()) {
@@ -264,7 +289,7 @@ int _lock(
   final Seams? seams = model.seams;
   if (seams != null) {
     final (int?, Lock?) withCalls =
-        _lockCalls(model, lock, seams, bcdFile, nativeFile);
+        _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
     if (withCalls.$1 != null) {
       return withCalls.$1!;
     }
@@ -283,11 +308,12 @@ int _lock(
   Seams seams,
   String? bcdFile,
   String? nativeFile,
+  bool useCache,
 ) {
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
     return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
   }
-  final List<String>? lines = _scan(seams);
+  final List<String>? lines = _scan(seams, useCache: useCache);
   if (lines == null) {
     return (2, null);
   }
@@ -387,7 +413,7 @@ String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
       analysis.problems,
     );
 
-int _check(Model model) {
+int _check(Model model, bool useCache) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
   if (loaded.$2.isNotEmpty) {
     _printProblems(loaded.$2);
@@ -398,7 +424,7 @@ int _check(Model model) {
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
   if (seams != null) {
-    final List<String>? scanned = _scan(seams);
+    final List<String>? scanned = _scan(seams, useCache: useCache);
     if (scanned == null) {
       return 2;
     }
