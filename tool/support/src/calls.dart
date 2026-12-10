@@ -426,13 +426,8 @@ String _clean(String folder) {
 /// `call-above-floor`, `stale-exception` and, for [files] the model's
 /// `source` folders hold, `call-outside-seam`.
 ///
-/// Nothing is judged for a model without `seams`.
+/// Only `floor-twice` is judged for a model without `seams`.
 List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
-  final Seams? seams = model.seams;
-  if (seams == null) {
-    return const <Problem>[];
-  }
-  final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
   final List<Problem> problems = <Problem>[];
   for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
     final RangeFacts? facts = lock?.ranges[entry.key];
@@ -441,6 +436,11 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
           'ranges.${entry.key}: the model gives a floor and the lock already has ${facts!.floor}'));
     }
   }
+  final Seams? seams = model.seams;
+  if (seams == null) {
+    return problems;
+  }
+  final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
   for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
     final (String, String)? track = trackOf(entry.value);
     final String? floor = effectiveFloor(model, lock, entry.key);

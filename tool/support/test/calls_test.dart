@@ -454,6 +454,16 @@ exceptions:
       expect(effectiveFloor(model, lockOf(model, const <LockCall>[]), 'chrome'), '80');
     });
 
+    test('floor-twice is judged for a model without seams too', () {
+      final Model model = parseModel('''
+ranges:
+  chrome: { stated: "80 and newer", arch: x, source: s, floor: "90" }
+${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
+      expect(model.seams, isNull);
+      final List<Problem> problems = checkCalls(model, lockOf(model, const <LockCall>[]), const <SourceFile>[]);
+      expect(problems.map((Problem p) => p.kind), <String>['floor-twice']);
+    });
+
     test('the lock\'s floor counts when the model gives none', () {
       final Model model = callModel(
           chrome: '{ stated: "80 and newer", arch: x, source: s, tracks: bcd/chrome }');

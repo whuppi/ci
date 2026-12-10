@@ -579,7 +579,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `check-not-run` | A check with a world, not local, has no row. | Add a row, or make the check `local`. | `src/rows.dart` |
 | `duplicate-row` | One cell and runner are listed twice. | Delete one entry. | `src/rows.dart` |
 | `duplicate-row-name` | Two rows would have one name. | Change a label so the names differ. | `src/rows.dart` |
-| `floor-twice` | The model gives a `floor` for a range whose phrase already has one. Judged for a model with `seams` only. | Delete the model's `floor`. | `src/calls.dart` |
+| `floor-twice` | The model gives a `floor` for a range whose phrase already has one. Judged for every model, with or without `seams`. | Delete the model's `floor`. | `src/calls.dart` |
 | `group-not-run` | A combination of an `all_combinations` group occurs in a cell and in no run cell. | Add a row for it. | `src/coverage.dart` |
 | `missing-block` | A file in `generated` does not exist or has no `support:begin` line. | Create the file and its marker lines. | `src/files.dart` |
 | `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_gate.dart` |
