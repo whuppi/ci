@@ -111,8 +111,7 @@ consumer checkout). Depth from an action file to the repo root:
 
 Each such `run:` block sets a `CI_ROOT` from that depth and sources
 `"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-(`make-target`, `setup` and `matrix-filter`'s YAML read no repo files; `run` and `matrix-filter` call one script of their own beside them — pure composition
-and pure logic respectively.)
+(`make-target`, `setup` and `matrix-filter`'s YAML read no repo files; `run` and `matrix-filter` call one script of their own beside them.)
 
 For running the shared release.sh, prefer the `release-tool` action over a
 workspace checkout, in every workflow — reusable AND consumer-authored. It runs
