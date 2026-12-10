@@ -229,7 +229,7 @@ runs:
   using: composite
   steps:
     - id: setup
-      uses: whuppi/ci/actions/setup@main
+      uses: whuppi/ci/actions/setup@v3.7.0
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
@@ -271,7 +271,7 @@ runs:
         prebuilt-key-files: ${{ inputs.prebuilt-key-files }}
         prebuilt-make: ${{ inputs.prebuilt-make }}
 
-    - uses: whuppi/ci/actions/run@main
+    - uses: whuppi/ci/actions/run@v3.7.0
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}

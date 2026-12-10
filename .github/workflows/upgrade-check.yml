@@ -201,7 +201,7 @@ jobs:
           fi
 
       # Resolve against the SDK pinned on current branch — what a fresh consumer builds on.
-      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - uses: whuppi/ci/actions/capabilities/fvm@v3.7.0
 
       - name: Refresh lockfiles to latest in-range
         run: |
@@ -304,7 +304,7 @@ jobs:
 
       - name: Raise the shared pins
         id: fleet
-        uses: whuppi/ci/actions/fleet-pins@main
+        uses: whuppi/ci/actions/fleet-pins@v3.7.0
 
       - name: Note whether the shared pins moved a file
         id: moved
@@ -326,7 +326,7 @@ jobs:
       # again when the shared pins moved.
       - name: Install the pinned SDK for the support lock
         if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support/lock.sh') != '' }}
-        uses: whuppi/ci/actions/capabilities/fvm@main
+        uses: whuppi/ci/actions/capabilities/fvm@v3.7.0
 
       - name: Make the support lock again
         if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support/lock.sh') != '' }}
@@ -406,7 +406,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main
+          ref: v3.7.0
           path: .whuppi-ci
           persist-credentials: false
 

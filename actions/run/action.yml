@@ -190,7 +190,7 @@ runs:
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
-    - uses: whuppi/ci/actions/capabilities/android-emulator@main
+    - uses: whuppi/ci/actions/capabilities/android-emulator@v3.7.0
       if: steps.row.outputs.emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
@@ -207,7 +207,7 @@ runs:
       env:
         LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
+    - uses: whuppi/ci/actions/capabilities/gradle-cache@v3.7.0
       if: always() && steps.row.outputs.gradle-cache == 'true'
       with:
         phase: save
@@ -221,7 +221,7 @@ runs:
     # needs no input of its own.
     - name: Save Rust target (ghcr)
       if: always() && inputs.rust-ghcr-target-key != ''
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/oci-cache@v3.7.0
       with:
         phase: save
         save: ${{ steps.row.outputs.rust-cache-save }}
