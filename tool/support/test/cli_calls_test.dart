@@ -117,6 +117,40 @@ void main() {
     expect(File('${dir.path}/support.lock.json').existsSync(), isFalse);
   });
 
+  test('a model with seams and no ranges keeps its lock: check is not stale-lock', () {
+    final Directory dir = Directory.systemTemp.createTempSync('support_seams_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    writePackageConfig(dir);
+    File('${dir.path}/lib/web/x.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('const int x = 1;\n');
+    File('${dir.path}/cards.md').writeAsStringSync('');
+    File('${dir.path}/road.md').writeAsStringSync('');
+    File('${dir.path}/support.yaml').writeAsStringSync('''
+lock: support.lock.json
+seams:
+  web: [lib/web]
+${smallModel(
+      extra: '''
+    verdicts:
+      - { at: { a: [a1, a2] }, proof: argued, why: fine }''',
+      rows: <String>[smallRow('a1', 'b1', 'c1')],
+    )}''');
+    final ProcessResult locked = gate(<String>[
+      'lock',
+      '--model',
+      'support.yaml',
+      '--flutter',
+      'cards.md',
+      '--flutter-ref',
+      'abc',
+    ], dir.path);
+    expect(locked.exitCode, 0, reason: '${locked.stderr}');
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  });
+
   test('--bcd and --native belong to lock', () {
     final Directory dir = scanCopy();
     expect(gate(<String>[...checkArgs, '--bcd', 'bcd.json'], dir.path).exitCode, 2);

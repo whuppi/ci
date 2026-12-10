@@ -92,7 +92,7 @@ Every output below came from the model above, or from the fixture of the tool's 
 
 ### check
 
-`check` reads the model, the lock (when the model has ranges), the scan of the seam folders (when the model has seams), the generated files, the document and the probe file. It writes nothing. It prints one summary line per world on standard output, then the problems, then `support: ok` (exit 0) or `support: FAIL (N problems)` (exit 1).
+`check` reads the model, the lock (when the model has ranges or seams), the scan of the seam folders (when the model has seams), the generated files, the document and the probe file. It writes nothing. It prints one summary line per world on standard output, then the problems, then `support: ok` (exit 0) or `support: FAIL (N problems)` (exit 1).
 
 ```text
 support: native: 12 combinations, 9 exist: run 5, argued 4
@@ -320,7 +320,7 @@ claims:
 | `web` | list of folders | no | The folders that may call the browser. |
 | `native` | list of folders | no | The folders that may call the system. |
 
-A folder is a text that is not blank and holds no control character: `seams.web[0]: must be a folder name`. The key `seams` has no default: without it the tool judges no outside call. A model with `seams` also needs at least one range, because `check` reads the lock only when the model has `ranges`; with `seams` and no `ranges`, `check` reports `stale-lock` even right after `lock`.
+A folder is a text that is not blank and holds no control character: `seams.web[0]: must be a folder name`. The key `seams` has no default: without it the tool judges no outside call. A model with `seams` has a lock even when it has no `ranges`: `lock` writes the scanned calls and `check` compares them.
 
 ```yaml
 seams:
@@ -582,7 +582,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `floor-twice` | The model gives a `floor` for a range whose phrase already has one. Judged for a model with `seams` only. | Delete the model's `floor`. | `src/calls.dart` |
 | `group-not-run` | A combination of an `all_combinations` group occurs in a cell and in no run cell. | Add a row for it. | `src/coverage.dart` |
 | `missing-block` | A file in `generated` does not exist or has no `support:begin` line. | Create the file and its marker lines. | `src/files.dart` |
-| `missing-lock` | The model has ranges and the lock file does not exist. | Run `lock`. | `support_gate.dart` |
+| `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_gate.dart` |
 | `no-base-cell` | A check's base cell does not exist, or the first runner has no value for a runner factor of the world. | Change the first runner, or the `never` entry. | `src/generate.dart` |
 | `no-data` | `lock`: the compat data has no entry for a call. | Check the key in the message against the compat data. | `src/calls.dart` |
 | `no-number` | A template needs a number that the range's phrase lacks, such as `{floor}` for `Latest 2`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_gate.dart` |

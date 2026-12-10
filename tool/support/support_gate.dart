@@ -9,7 +9,7 @@
 /// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
 /// whatever the problems are and 2 on a model or lock it cannot read. `lock`
 /// and `check` run `scan.dart`, which sits beside this file, on the model's
-/// seam folders.
+/// seam folders; its lines come out sorted.
 library;
 
 import 'dart:convert';
@@ -154,11 +154,12 @@ int _usageError(String message) {
   return 2;
 }
 
-/// The model's lock, or null with no problem when the model has no ranges;
-/// a missing lock is a `missing-lock` problem, and one that is not what the
-/// model's ranges and the lock's own cards yield is a `stale-lock` problem.
+/// The model's lock, or null with no problem when the model has neither
+/// ranges nor seams; a missing lock is a `missing-lock` problem, and one that
+/// is not what the model's ranges and the lock's own cards yield is a
+/// `stale-lock` problem.
 (Lock?, List<Problem>) _loadLock(Model model) {
-  if (model.ranges.isEmpty) {
+  if (model.ranges.isEmpty && model.seams == null) {
     return (null, const <Problem>[]);
   }
   final File file = File(model.lock);
@@ -227,7 +228,7 @@ String _scannerProgram(String scanner, {required bool useCache}) {
   return snapshot;
 }
 
-/// The lines the scanner prints for the model's seam folders, web first, or
+/// The lines the scanner prints for the model's seam folders, sorted, or
 /// null after printing why it could not scan.
 ///
 /// Unless [useCache] is false, a scan of the same scanner, package
