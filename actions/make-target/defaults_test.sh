@@ -4,12 +4,10 @@
 # 1. actions/run repeats the android-emulator capability's default API level,
 #    since an empty `with:` value does not fall back to an input's default.
 #    This fails when the two numbers differ.
-# 2. The defaults of tool/row_keys.txt equal the defaults the single inputs of
-#    actions/make-target, setup and run had before the row became their only
-#    input (the table below, read from the three action.yml files of the last
-#    release before that change), so a package's CI does not change silently.
-#    An empty row is resolved with the real keys file and compared with the
-#    table, key by key.
+# 2. The defaults of tool/row_keys.txt equal the table below, so a default
+#    cannot change without this test changing with it and a package's CI does
+#    not change silently. An empty row is resolved with the real keys file and
+#    compared with the table, key by key.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 theirs="$(awk '/^  api-level:/{f=1} f && /default:/{gsub(/[^0-9]/,""); print; exit}' "$ROOT/actions/capabilities/android-emulator/action.yml")"
@@ -18,9 +16,8 @@ ours="$(grep -o "steps.row.outputs.api-level || '[0-9]*'" "$ROOT/actions/run/act
 [ "$ours" = "$theirs" ] || { echo "FAIL: actions/run falls back to API '$ours', the capability's default is '$theirs'" >&2; exit 1; }
 echo "ok: actions/run and the emulator capability agree on API $theirs"
 
-# <key> <TAB> <the default the input had>; make is the former make-target and
-# args the former make-args input. A key listed with nothing after the tab had
-# an empty default.
+# <key> <TAB> <default>; make is the make target and args the make arguments.
+# A key listed with nothing after the tab has an empty default.
 pinned="$(cat <<'TABLE'
 make	
 args	

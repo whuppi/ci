@@ -263,9 +263,8 @@ phase_pin_mtimes() {
 
 # The cargo settings for CI, as a file of export lines that actions/run
 # sources before the make target (nothing here writes GITHUB_ENV, so
-# every line is a literal). They are written last, as the settings used to
-# reach the environment after every step above, so none of them enters
-# a cache key.
+# every line is a literal). They are written last, after every step above,
+# so none of them enters a cache key.
 # RUNNER_TEMP
 phase_cargo_env() {
   {

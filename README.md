@@ -1,18 +1,32 @@
 # whuppi/ci
 
-Shared CI for whuppi's Flutter/Dart package repos. Three things live here:
+Shared CI for whuppi's Flutter/Dart package repos. Four things live here:
 
-- **Reusable workflows** — a consumer's `.github/workflows/*.yml` are thin
+- **Reusable workflows**: a consumer's `.github/workflows/*.yml` are thin
   callers that own the triggers and concurrency; the jobs live here.
-- **Composite actions** — `make-target` provisions capabilities (Chrome, an
+- **Composite actions**: `make-target` sets up capabilities (Chrome, an
   emulator, an Xcode cache…) and runs a Makefile target, so the Makefile stays
   the single source of truth for what CI runs, the same locally and in CI.
-  Plus `release-tool` (run the shared release script, Dependabot-bumpable),
-  `matrix-filter` (full-test row gating), and `debug-ssh` (bore tunnel into
-  any runner).
-- **A pinned-tool supply chain** — `tool/versions.env` pins fvm, Chrome, bore,
+  The table below lists every folder under `actions/`.
+- **A pinned-tool supply chain**: `tool/versions.env` pins fvm, Chrome, bore,
   zizmor, and actionlint; every binary is sha256-verified through
   `tool/fetch_verified.sh` before it runs.
+- **A runner controller**: `mac-runner/` runs the organization's macOS jobs in
+  throwaway virtual machines on its own Mac (`mac-runner/README.md`).
+
+### The actions
+
+| Folder | What it does | Who calls it |
+|---|---|---|
+| `actions/make-target` | takes a row, runs `setup`, then `run` | a consumer |
+| `actions/setup` | sets up every capability the row names | a consumer that needs steps of its own between `setup` and `run`; `make-target` |
+| `actions/run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `make-target` |
+| `actions/matrix-filter` | decides whether a full-test row runs, and which classes a run includes | a consumer |
+| `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
+| `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
+| `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
+| `actions/fleet-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
+| `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
 
 ## Consuming
 
@@ -57,8 +71,8 @@ jobs:
     uses: whuppi/ci/.github/workflows/pr-checks.yml@v1.0.0
 ```
 
-A consumer's own CI workflow uses `make-target` directly, declaring capabilities
-as booleans:
+A consumer's own CI workflow hands `make-target` a row, a JSON object whose
+keys name the make target and the capabilities:
 
 ```yaml
   test-web:
@@ -68,9 +82,7 @@ as booleans:
         with: { persist-credentials: false }
       - uses: whuppi/ci/actions/make-target@v1.0.0
         with:
-          make-target: test-web
-          chrome: true
-          headless-display: true
+          row: '{"make":"test-web","chrome":true,"headless-display":true}'
 ```
 
 A matrix job hands its row over whole. Every key of the row that
@@ -107,17 +119,13 @@ own CI before merge. An old pin keeps working forever.
 
 Pinning `@v1.2.0` is fully self-consistent: whuppi/ci's own internal refs are
 stamped to the same tag at release, so nothing resolves to a stray version. How
-that stamping works is a maintainer detail — see
+that ref stamp works is a maintainer detail — see
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Pins ownership
 
-| Pin | Owned by | Bumped by |
-|---|---|---|
-| fvm, Chrome, Firefox, geckodriver, bore, oras, zizmor, actionlint (+ sha256) | this repo (`tool/versions.env`) | `self-upgrade.yml` — one bump reaches every consumer via the next release |
-| Ubuntu 20.04 cloud image of `capabilities/linux-vm` (+ sha256) | this repo (`tool/versions.env`) | by hand, a decision: 20.04 has left standard support and nothing newer is published. The radar checks each day that the file can still be downloaded |
-| Flutter SDK (`.fvmrc`), lockfiles | consumer repo | reusable `upgrade-check.yml` |
-| pub deps, action SHAs | consumer repo / this repo | Dependabot |
+Who owns and who bumps each pin is the table in
+[`docs/UPDATING.md`](docs/UPDATING.md).
 
 ## Repo model
 
@@ -128,15 +136,15 @@ deviation from the workspace standard in `whuppi/docs/universal/repo-setup.md`
 
 ## Local gates
 
-`make check` runs the shell portability gate (`tool/lint_shell.sh`) and the
-workflow/action YAML parse, then actionlint and zizmor when they're installed
-(CI enforces the full set regardless). `make pins-check` HEADs every pinned
+`make check` runs the shell lint, the workflow and action YAML parse, actionlint
+and zizmor (the last two when installed; CI enforces them regardless), the
+architecture lint and every offline test. `make pins-check` HEADs every pinned
 asset.
 
 ## Docs
 
 - `docs/ARCHITECTURE.md` — the where-each-thing-lives map (local vs CI-only vs
-  shared vs specific), how consumption, the stamping rule, the release model,
+  shared vs specific), how consumption, the file stamp and the ref stamp, the release model,
   and the first-push runbook fit together.
 - `docs/UPDATING.md` — maintenance recipes: who bumps what, adding a
   capability, editing the release script or hooks, cutting a release.

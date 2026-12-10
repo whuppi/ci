@@ -11,6 +11,7 @@ consumer onboarding.
 | Thing | Bumped by | You do |
 |---|---|---|
 | Tool/binary pins (`tool/versions.env`, the Dart SDK of the self-check included) | `self-upgrade.yml` daily PR | Review the hashes, merge, cut a release |
+| The Ubuntu 20.04 cloud image of `capabilities/linux-vm` (+ sha256, in `tool/versions.env`) | by hand, a decision: 20.04 has left standard support and nothing newer is published; the upgrade job only checks each day that the file can still be downloaded | Nothing, unless the file is gone |
 | Consumer **pub deps** (every package folder) | consumer's **Dependabot** (pub ecosystem only, one entry per folder) | Review + merge its grouped PRs |
 | **Every action `uses:` ref** — whuppi/ci + third-party, workflows AND composites | the `action-refs` job in the reusable `upgrade-check.yml` (opt-in) | Review + merge the one bump PR it opens |
 | Consumers' Flutter SDK + lockfiles | reusable `upgrade-check.yml`: the flutter-sdk job bumps every `.fvmrc` in the repo (each app folder carries its own), the lockfiles job refreshes every committed `pubspec.lock` outside `vendor/` | Nothing here |
@@ -35,22 +36,20 @@ secret (`CI_ACTIONS_TOKEN`, a Workflows-scope PAT) — the sweep writes
 A pin bump merged to `main` reaches nobody until a release is cut — merging
 and releasing are separate, deliberate steps.
 
-## Adding a capability action
+## Adding a capability
 
 1. New folder `actions/capabilities/<name>/`. The logic is a script there
    (`install.sh`, or a name that says what it does) with a test beside it
-   that runs offline on stand-ins; `action.yml` passes the inputs and calls
+   that runs offline on stubs and fakes; `action.yml` passes the inputs and calls
    the script. `capabilities/firefox` is the pattern. If it downloads a
    binary: pin the version and the sha256 of each platform in
    `tool/versions.env`, fetch through `tool/fetch_verified.sh`, and add a
    bump block and `asset_urls` entries to `tool/ci/upgrade.sh` so the daily
    radar owns it.
-2. Wire it into `actions/setup/action.yml`: a new input and an `if:`-gated
-   call using `@main` (never a version tag), both reading
-   `steps.row.outputs.<name>`. Add the same input to
-   `actions/make-target/action.yml`, which passes it on, and the key to
-   `tool/row_keys.txt`; `actions/row/resolve_test.sh` fails when the two
-   differ.
+2. Wire it into `actions/setup/action.yml`: an `if:`-gated call using `@main`
+   (never a version tag) that reads `steps.row.outputs.<key>`, and the key, with
+   its default, in `tool/row_keys.txt`. `actions/row/resolve_test.sh` fails when
+   the keys of the file and the outputs `setup` and `run` read differ.
 3. Add the test to the `test-tools` target of the Makefile, and a job to
    `self-check.yml` that runs the capability on a real runner. Decide whether
    the key works inside `linux-vm`; when it does not, add it to the list in

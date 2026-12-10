@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Proves compose.sh offline: the run script it writes is, byte for byte, the one
-# the "Compose run script" step wrote before the step moved into this script,
-# for no env file and for an env file whose path holds a space. It then runs
+# Proves compose.sh offline: the run script it writes is, byte for byte, the
+# expected text, for no env file and for an env file whose path holds a space. It then runs
 # the written script with stubs of fvm and make, and checks it is executable.
 # Run by `make test-tools`.
 set -euo pipefail

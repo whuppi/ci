@@ -103,10 +103,10 @@ runs:
     # so it is read in a step; an empty value would freeze the key across
     # image updates — the exact staleness the key exists to prevent.
     # ANDROID_HOME is the same kind of variable: `${{ env.ANDROID_HOME }}`
-    # is EMPTY inside a composite action, so the archive paths used to
-    # resolve to `/emulator`, `/platform-tools`, … — nothing existed there,
-    # nothing was ever saved, and every run installed the SDK again while
-    # logging "nothing to save". The root is read here, once, as a POSIX
+    # is EMPTY inside a composite action, so archive paths built from it
+    # would resolve to `/emulator`, `/platform-tools`, …, where nothing exists:
+    # nothing would be saved and every run would install the SDK again. The
+    # root is read here, once, as a POSIX
     # path (cygpath on Windows) and every path below is built from it.
     - name: Runner image version
       if: inputs.sdk-cache-backend == 'ghcr'
@@ -139,9 +139,9 @@ runs:
     # the ~5 min the cache exists to avoid, and re-saves under the same
     # key — so it never self-heals). On Linux and macOS the emulator is
     # not on the stock image; the snapshot step below would install it,
-    # but that runs AFTER the key is computed, so reading the version
-    # here used to yield "not-installed" forever and the key could never
-    # roll. Install the emulator + platform-tools first (idempotent, a few
+    # but that runs AFTER the key is computed, so a version read
+    # before the install is "not-installed" forever and the key never
+    # rolls. Install the emulator + platform-tools first (idempotent, a few
     # seconds when present), then read the version. Never fall back to a
     # constant here: a key without the version is a key that lies.
     - name: Emulator version
