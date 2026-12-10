@@ -138,6 +138,41 @@ void main() {
       expect(generated.blocks['fast'], '');
     });
 
+    group('a Latest N range with a floor in the model', () {
+      const String latest = '''
+ranges:
+  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+''';
+      const String factors = '''
+      a:
+        range: l
+        values:
+          a1: { label: "v{floor}", capabilities: { ver: "{floor}" } }''';
+
+      test('has the model floor in the template of a row', () {
+        final Model model = parseModel(
+            '$latest${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}');
+        final Derived derived = deriveRows(model, lockOf(model));
+        expect(derived.problems, isEmpty);
+        expect(derived.rows.single.name, 'pkg: T (here)');
+        expect(derived.rows.single.capabilities, <String, String>{'ver': '80'});
+      });
+
+      test('has the model floor in the fast block', () {
+        final Model model = parseModel('$latest${smallModel(factors: factors)}');
+        final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
+        expect(generated.problems, isEmpty);
+        expect(generated.blocks['fast'], contains('ver: 80'));
+      });
+
+      test('has the lock floor first, when the lock has one', () {
+        final Model model = parseModel(
+            '${latest.replaceFirst('Latest 2', '70 and newer')}${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}');
+        final Derived derived = deriveRows(model, lockOf(model));
+        expect(derived.rows.single.capabilities, <String, String>{'ver': '70'});
+      });
+    });
+
     test('a range chosen by another factor uses the range of the cell', () {
       final Model model = parseModel(ranged(
         factors: '''

@@ -1,6 +1,7 @@
 /// Derives the CI matrix rows from the model's row specs.
 library;
 
+import 'calls.dart';
 import 'lock.dart';
 import 'space.dart';
 import 'types.dart';
@@ -66,8 +67,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
     String? missing;
     String? fill(Factor factor, String text) {
       final String? rangeName = rangeNameFor(factor, cell.value);
-      final String? filled = fillTemplates(
-          text, rangeName == null ? null : lock?.ranges[rangeName]);
+      final String? filled = fillForRange(model, lock, rangeName, text);
       if (filled == null) {
         missing = '$who: ${factor.name} needs a number that its range '
             '${rangeName == null ? '' : '"$rangeName" '}lacks';

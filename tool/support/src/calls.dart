@@ -307,9 +307,28 @@ Resolved resolveCalls(
   return (tracks.substring(0, slash), tracks.substring(slash + 1));
 }
 
-/// The floor that counts for [range]: the lock's, else the model's.
+/// The floor that counts for [range]: the lock's, else the model's. Every
+/// reader of a range's floor takes it from here.
 String? effectiveFloor(Model model, Lock? lock, String range) =>
     lock?.ranges[range]?.floor ?? model.ranges[range]?.floor;
+
+/// [text] with its templates filled from the range [rangeName], or null when
+/// it needs a number the range lacks; a null [rangeName] has no numbers.
+String? fillForRange(Model model, Lock? lock, String? rangeName, String text) =>
+    fillTemplates(
+      text,
+      rangeName == null ? null : lock?.ranges[rangeName],
+      rangeName == null ? null : effectiveFloor(model, lock, rangeName),
+    );
+
+/// The words of [facts] for [range] as a table says them: the phrase, and
+/// `, and never below N` when the floor comes from the model alone.
+String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {
+  final String? floor = effectiveFloor(model, lock, range);
+  return facts.floor == null && floor != null
+      ? '${facts.phrase}, and never below $floor'
+      : facts.phrase;
+}
 
 /// Whether [call] is covered by an exception of the model.
 bool isExcepted(Model model, LockCall call) {

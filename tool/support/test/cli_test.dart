@@ -523,6 +523,39 @@ More text a person wrote.
       ]);
     });
 
+    test('a Latest N range with a model floor gives the floor to templates and to the range line', () {
+      final Directory dir = Directory.systemTemp.createTempSync('support_gate_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/support.yaml').writeAsStringSync('''
+ranges:
+  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+${smallModel(factors: '''
+      a:
+        range: l
+        values:
+          floor: { capabilities: { ver: "{floor}" } }
+          newest: {}''')}''');
+      File('${dir.path}/cards.md').writeAsStringSync('');
+      final ProcessResult locked = gate(<String>[
+        'lock',
+        '--model',
+        'support.yaml',
+        '--flutter',
+        'cards.md',
+        '--flutter-ref',
+        'abc',
+      ], cwd: dir.path);
+      expect(locked.exitCode, 0, reason: '${locked.stderr}');
+      final ProcessResult result =
+          gate(<String>[...fixtureArgs('cell'), 'w/t/floor'], cwd: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(lines(result.stdout), <String>[
+        'make t',
+        'capabilities: ver: 80',
+        'range: a=floor is 80 of "Latest 2"',
+      ]);
+    });
+
     test('an id that is no cell exits 1', () {
       final ProcessResult result =
           gate(<String>[...fixtureArgs('cell'), 'web/nonsense']);

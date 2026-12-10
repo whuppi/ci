@@ -101,6 +101,24 @@ void main() {
       expect(doc, isNot(contains('a <b>')));
     });
 
+    test('a column label with {floor} takes the model floor of a Latest N range', () {
+      final Model model = parseModel(docModel(
+        top: '''
+ranges:
+  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+''',
+        factors: '''
+      a: { arg: A, values: [a1, a2] }
+      b:
+        range: l
+        values:
+          b1: {}
+          b2: { label: "v{floor}" }''',
+      ));
+      final Lock lock = buildLock(model, const <String, Map<String, String>>{}, 'ref');
+      expect(docOf(model, lock), contains('| a | normal | v80 |'));
+    });
+
     test('a model with no problems prints None. and has no versions table', () {
       final Model model = parseModel(docModel(
         extra: '''

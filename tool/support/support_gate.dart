@@ -781,7 +781,7 @@ int _cell(Model model, String id) {
     final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
     for (final MapEntry<String, String> entry
         in factor.valueNamed(value).capabilities.entries) {
-      final String? filled = fillTemplates(entry.value, facts);
+      final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         _printProblems(<Problem>[
           Problem('no-number',
@@ -792,7 +792,7 @@ int _cell(Model model, String id) {
       capabilities[entry.key] = filled;
     }
     final String? number = switch (value) {
-      'floor' => facts?.floor,
+      'floor' => rangeName == null ? null : effectiveFloor(model, lock, rangeName),
       'newest' => facts?.newest,
       _ => null,
     };

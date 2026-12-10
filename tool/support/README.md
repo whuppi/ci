@@ -623,9 +623,10 @@ A number in a part is the first number in brackets, or else the first dotted num
 
 How a range gives a number:
 
-- A template `{floor}` or `{newest}` in a value label or capability becomes the lock's number. When the range has no such number, the row or cell raises `no-number`.
-- A value named `floor` or `newest`, in a factor with a range, prints a `range:` line in `cell` when the lock has that number. The tool gives a value of any other name no number.
-- The floor that `check` holds calls to is the lock's floor, or else the model's `ranges.<name>.floor`. The model's floor is also added to the README line as `, and never below N`.
+- A range has one floor: the lock's floor, or else the model's `ranges.<name>.floor`. Every reader takes it from there: the template `{floor}`, the `range:` line of `cell`, the README block, the document and the check of calls. `newest` is the lock's number only.
+- A template `{floor}` or `{newest}` in a value label or capability becomes that number. When the range has no such number, the row or cell raises `no-number`. So `Latest 2` with a model floor of `80` has a `{floor}` and no `{newest}`.
+- A value named `floor` or `newest`, in a factor with a range, prints a `range:` line in `cell` when the range has that number. The tool gives a value of any other name no number.
+- `check` holds the calls to the floor. When the floor comes from the model alone, the README line and the document add `, and never below N` to the phrase.
 
 `lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`, `latest`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
 

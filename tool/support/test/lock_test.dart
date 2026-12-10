@@ -143,13 +143,14 @@ void main() {
     const RangeFacts floorOnly = RangeFacts(phrase: 'p', arch: 'a', floor: '15.6');
 
     test('fillTemplates replaces both numbers', () {
-      expect(fillTemplates('API {floor} to {newest}', facts), 'API 24 to 37');
-      expect(fillTemplates('plain', null), 'plain');
+      expect(fillTemplates('API {floor} to {newest}', facts, '24'), 'API 24 to 37');
+      expect(fillTemplates('plain', null, null), 'plain');
     });
 
     test('a missing number gives null', () {
-      expect(fillTemplates('v{newest}', floorOnly), isNull);
-      expect(fillTemplates('v{floor}', null), isNull);
+      expect(fillTemplates('v{newest}', floorOnly, '15.6'), isNull);
+      expect(fillTemplates('v{floor}', null, null), isNull);
+      expect(fillTemplates('v{floor}', floorOnly, null), isNull);
     });
 
     test('rangeNameFor follows the factor\'s range', () {

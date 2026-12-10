@@ -390,12 +390,14 @@ String? rangeNameFor(Factor factor, String Function(String factor) valueOf) {
 
 final RegExp _template = RegExp(r'\{(floor|newest)\}');
 
-/// [text] with `{floor}` and `{newest}` replaced by the numbers of [facts],
-/// or null when a template needs a number [facts] lacks.
-String? fillTemplates(String text, RangeFacts? facts) {
+/// [text] with `{floor}` replaced by [floor] and `{newest}` by the newest
+/// number of [facts], or null when a template needs a number that is missing.
+///
+/// [floor] is the range's one floor, which `effectiveFloor` gives.
+String? fillTemplates(String text, RangeFacts? facts, String? floor) {
   bool missing = false;
   final String out = text.replaceAllMapped(_template, (Match m) {
-    final String? number = m.group(1) == 'floor' ? facts?.floor : facts?.newest;
+    final String? number = m.group(1) == 'floor' ? floor : facts?.newest;
     if (number == null) {
       missing = true;
       return '';

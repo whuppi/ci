@@ -130,13 +130,10 @@ void _versions(StringBuffer out, Model model, Lock lock) {
     if (facts == null) {
       continue;
     }
-    final String? stated = model.ranges[claim.range]?.floor;
     body.add(<String>[
       _cell(claim.target),
       _cell(facts.arch),
-      _cell(stated == null
-          ? facts.phrase
-          : '${facts.phrase}, and never below $stated'),
+      _cell(supportedPhrase(model, lock, claim.range, facts)),
       _cell(effectiveFloor(model, lock, claim.range) ?? ''),
       _cell(facts.newest ?? ''),
       _cell(mayRunFrom(model, lock, claim.range) ?? ''),
@@ -220,7 +217,7 @@ void _world(
     for (final Verdict verdict in report.verdicts) verdict.cell.id: verdict,
   };
   for (final String check in world.checkFactor.valueNames) {
-    _grid(out, world, lock, byId, check);
+    _grid(out, model, world, lock, byId, check);
   }
 
   _runRows(out, world, rows);
@@ -244,7 +241,7 @@ List<List<String>> _product(List<Factor> factors) {
 /// The header of the column for [value] of [factor]: its label, with a
 /// template filled from the factor's one named range, or the value's name
 /// when the label holds a template that no single range can fill.
-String _columnName(Factor factor, FactorValue value, Lock? lock) {
+String _columnName(Model model, Factor factor, FactorValue value, Lock? lock) {
   if (!_template.hasMatch(value.label)) {
     return value.label;
   }
@@ -252,13 +249,14 @@ String _columnName(Factor factor, FactorValue value, Lock? lock) {
   if (rangeName == null) {
     return value.name;
   }
-  return fillTemplates(value.label, lock?.ranges[rangeName]) ?? value.name;
+  return fillForRange(model, lock, rangeName, value.label) ?? value.name;
 }
 
 /// Writes the grid of [check]: a row per combination of the world's `view`
 /// factors, a column for the normal cell and one per changed value.
 void _grid(
   StringBuffer out,
+  Model model,
   World world,
   Lock? lock,
   Map<String, Verdict> byId,
@@ -277,7 +275,7 @@ void _grid(
     for (final Factor factor in world.factors)
       if (factor.from != FactorSource.check && !world.view.contains(factor.name))
         for (final FactorValue value in factor.values.skip(1))
-          (_columnName(factor, value, lock), factor.name, value.name),
+          (_columnName(model, factor, value, lock), factor.name, value.name),
   ];
 
   final List<List<String>> body = <List<String>>[];

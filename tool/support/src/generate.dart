@@ -91,9 +91,7 @@ Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
             'claim ${claim.target}: the lock has no range "${claim.range}"'));
         continue;
       }
-      final String? stated = model.ranges[claim.range]?.floor;
-      final String phrase =
-          stated == null ? facts.phrase : '${facts.phrase}, and never below $stated';
+      final String phrase = supportedPhrase(model, lock, claim.range, facts);
       readme.add('| ${_cell(claim.target)} | ${_cell(facts.arch)} | '
           '${_cell(phrase)} | ${_cell(mayRunFrom(model, lock, claim.range) ?? '')} |');
     }
@@ -170,10 +168,9 @@ Map<String, String>? _baseCapabilities(
       continue;
     }
     final String? rangeName = rangeNameFor(factor, valueOf);
-    final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
     for (final MapEntry<String, String> entry
         in factor.valueNamed(values[i]).capabilities.entries) {
-      final String? filled = fillTemplates(entry.value, facts);
+      final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         problems.add(Problem('no-number',
             '${check.name}: ${factor.name} needs a number that its range lacks'));
