@@ -87,7 +87,7 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
     my $base = $path;
     $base =~ s{.*/}{};
     next if $base =~ /^CHANGELOG.*\.md$/;
-    next if $base eq 'words_guard_test.sh';
+    next if $base =~ /^words_guard_test\.sh$/;
     next if $path =~ m{(^|/)(vendor|third_party|\.dart_tool)/};
     next if $path =~ m{(^|/)tool/words\.tsv$};
     my $kind;

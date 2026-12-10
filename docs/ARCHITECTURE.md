@@ -111,7 +111,7 @@ consumer checkout). Depth from an action file to the repo root:
 
 Each such `run:` block sets a `CI_ROOT` from that depth and sources
 `"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-(`make-target` and `matrix-filter` read no repo files — pure composition
+(`make-target`, `setup` and `matrix-filter`'s YAML read no repo files; `run` and `matrix-filter` call one script of their own beside them — pure composition
 and pure logic respectively.)
 
 For running the shared release.sh, prefer the `release-tool` action over a
@@ -126,6 +126,12 @@ defense-in-depth, release.sh's discover excludes `.whuppi-ci` from the stamped
 tree even though nothing should put it there anymore.
 
 ## make-target — the orchestration contract
+
+`make-target` is two actions and nothing else: `setup` (every capability that
+provisions) then `run` (the make target on its direct or emulator path, and
+the cache saves). A package whose toolchain this repository does not know
+calls `setup`, its own steps, then `run`, and needs no copy of anything.
+When `setup` fails, `run` is skipped whole, its cache save included.
 
 Capabilities are independent actions under `actions/capabilities/`, each
 provisioning one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
