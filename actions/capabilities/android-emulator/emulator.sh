@@ -93,6 +93,15 @@ alive() {
 }
 
 service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
+# The settings command answers. prepare switches animations off through it;
+# Android 7 has no service named settings (its command reads the provider),
+# so what is waited for is the command itself, which every level has.
+settings_answer() {
+  case "$(adb_ shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" in
+    0|1|null) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 # What the device says about itself when it did not settle: the last word of
 # the reason is never enough to tell a slow boot from a service that this
@@ -138,11 +147,15 @@ settle() {
   done
   log "boot_completed after $((SECONDS - start))s"
   start=$SECONDS
-  for svc in package activity input settings window; do
+  for svc in package activity input window; do
     until service_up "$svc"; do
       [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "service $svc not published in ${SETTLE_SECONDS}s"; return 1; }
       sleep 1
     done
+  done
+  until settings_answer; do
+    [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "the settings command did not answer in ${SETTLE_SECONDS}s"; return 1; }
+    sleep 1
   done
   until [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" = stopped ] \
     && adb_ shell pm path android 2>/dev/null | grep '^package:' >/dev/null; do

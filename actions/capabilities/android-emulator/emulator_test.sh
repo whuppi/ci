@@ -38,7 +38,9 @@ case "$*" in
       ok) printf '1\r\n' ;;
       cold-only) if tail -n 1 "$STATE/flags" | grep -F -- ' -no-snapshot ' >/dev/null; then printf '1\r\n'; fi ;;
     esac ;;
+  *"service check settings"*) echo "Service settings: not found" ;;
   *"service check"*) echo "Service $6: found" ;;
+  *"settings get global airplane_mode_on"*) [ -n "${NO_SETTINGS:-}" ] || printf '0\r\n' ;;
   *"getprop init.svc.bootanim"*) printf 'stopped\r\n' ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
   *"input keyevent"*) [ -z "${PREPARE_FAIL:-}" ] || exit 1 ;;
@@ -120,6 +122,13 @@ has "$dir/out" "::error::android-emulator: the emulator never settled; no snapsh
 has "$dir/out" "emulator boot log line"
 [ ! -e "$dir/home/.android/avd/test.avd/snapshots" ] || fail "snapshot: a partial snapshot was left"
 ok "snapshot: an emulator that never settles is an error, shows its log and leaves no snapshot"
+
+# Android 7 has no service named settings: every case above settled with the
+# stub saying so. A device whose settings command gives no answer does not.
+fresh
+run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1
+has "$dir/out" "emulator.sh: the settings command did not answer in 2s"
+ok "snapshot: a device with no settings service settles, and one whose settings command gives no answer does not"
 
 # --- run -----------------------------------------------------------------
 

@@ -481,6 +481,37 @@ jobs:
             grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
           done
 
+  # A browser inside the machine: the row asks for Firefox, the guest runs the
+  # capability's own install script, and the make target asks that Firefox
+  # for its version.
+  make-target-linux-vm-firefox:
+    name: make-target, a row in linux-vm with firefox (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"firefox (linux-vm)","runner":"ubuntu-24.04","make":"firefox-version","timeout":30,"class":"base","linux-vm":"ubuntu-20.04","firefox":true,"linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6"}'
+      - name: The pinned Firefox ran inside the machine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/firefox-version.txt
+          version="$(sed -n 's/^FIREFOX_VERSION="\(.*\)"$/\1/p' ci/tool/versions.env)"
+          grep -F "Mozilla Firefox $version" test-results/firefox-version.txt >/dev/null || { echo "::error::test-results/firefox-version.txt does not say Mozilla Firefox $version"; exit 1; }
+
   make-target-linux-vm:
     name: make-target, a row in linux-vm (ubuntu-24.04)
     runs-on: ubuntu-24.04
@@ -661,10 +692,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The lowest level with an image, a package's usual floor, and the
+          # two sides of the change of image (default below 30, test-device
+          # from 30).
+          - api: '21'
+            expect: '21'
           - api: '24'
             expect: '24'
-          - api: '37.0'
-            expect: '37'
+          - api: '29'
+            expect: '29'
+          - api: '30'
+            expect: '30'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -680,11 +718,13 @@ jobs:
             echo "sdk level $level";
             test "$level" = "${{ matrix.expect }}"
 
-  # An experiment, gone before the release: the emulator action most projects
-  # use boots the same two levels, and prints the phone it made, so a level
-  # that our capability does not boot can be compared with one that boots.
-  android-reference:
-    name: probe, the reference emulator action (API ${{ matrix.api }})
+  # An experiment, gone before the release: which newest level boots on a
+  # hosted runner. Level 37.0 came up neither with this repository's capability
+  # nor with the emulator action most projects use, both with the phone that
+  # avdmanager makes by default (96 MB of memory). So: 35 and 36 as they are,
+  # and 37.0 with more memory and its kernel's own log, on each kind of image.
+  android-newest-probe:
+    name: probe, the newest Android level (${{ matrix.api }}, ${{ matrix.target }}, ${{ matrix.ram }})
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     continue-on-error: true
@@ -694,10 +734,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - api: '24'
-            target: default
-          - api: '37.0'
-            target: aosp_atd
+          - { api: '35', target: aosp_atd, ram: 'default', options: '' }
+          - { api: '36', target: aosp_atd, ram: 'default', options: '' }
+          - { api: '37.0', target: aosp_atd, ram: '4096M', options: '-show-kernel' }
+          - { api: '37.0', target: default, ram: '4096M', options: '-show-kernel' }
+          - { api: '37.0', target: google_apis, ram: '4096M', options: '-show-kernel' }
     steps:
       - name: Open the kvm device
         shell: bash
@@ -706,17 +747,22 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          grep -c '^processor' /proc/cpuinfo
+          sed -n 1,3p /proc/meminfo
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: x86_64
-          emulator-boot-timeout: 180
+          cores: 4
+          ram-size: ${{ matrix.ram != 'default' && matrix.ram || '' }}
+          emulator-boot-timeout: 360
           disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.options }}
           script: |
             adb shell getprop ro.build.version.sdk
             adb shell getprop sys.boot_completed
-            grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$HOME/.android/avd/test.avd/config.ini" || find "$HOME" -name config.ini -path '*test.avd*' -exec grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition)' {} +
+            adb shell cat /proc/meminfo | sed -n 1,3p
 
   # The ios-simulator capability boots the image's own simulator.
   ios-simulator:

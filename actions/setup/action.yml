@@ -75,6 +75,7 @@ runs:
         ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
         ROW_API_LEVEL: ${{ steps.row.outputs.api-level }}
         ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
+        ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
         ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
         ROW_PREBUILT: ${{ steps.row.outputs.prebuilt }}
@@ -191,6 +192,9 @@ runs:
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
       if: steps.row.outputs.ios-simulator == 'true'
+      with:
+        model: ${{ steps.row.outputs.ios-simulator-model }}
+        runtime: ${{ steps.row.outputs.ios-simulator-runtime }}
 
     # The run's one env file: capabilities may not write GITHUB_ENV, so what
     # the make target must see goes here and actions/run sources it.

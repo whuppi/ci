@@ -40,7 +40,7 @@
 set -euo pipefail
 
 works=""
-for key in make args linux-vm linux-packages free-disk-space cache-save cache-backend chrome firefox headless-display fat-volume; do
+for key in make args linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model chrome firefox headless-display fat-volume; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
@@ -66,7 +66,7 @@ done
 #                     the save run on the host; the guest's files never reach
 #                     the save step
 bad=""
-for key in java safari hw-accel android-emulator api-level report-json ios-simulator rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
+for key in java safari hw-accel android-emulator api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
