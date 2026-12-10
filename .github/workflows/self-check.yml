@@ -432,11 +432,27 @@ jobs:
   # matrix of a consumer would write it. The host job runs the target on the
   # runner; the linux-vm job runs it inside the Ubuntu 20.04 machine.
   make-target-host:
-    name: make-target on a row (host)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    name: make-target on a row (${{ matrix.os }})
+    needs: pick-runners
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Linux row also asks for the capabilities that only provision:
+          # a JDK, a virtual display, the kvm device and the disk clean-up.
+          - os: ubuntu-24.04
+            row: '{"name":"probe (ubuntu)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk":true}'
+            also: 'java=present display=set kvm=writable'
+          - os: macos-15
+            row: '{"name":"probe (macos)","runner":"macos-15","make":"probe","args":"PROBE=row","timeout":30,"class":"base"}'
+            also: ''
+          - os: windows-2025-vs2026
+            row: '{"name":"probe (windows)","runner":"windows-2025-vs2026","make":"probe","args":"PROBE=row","timeout":30,"class":"base"}'
+            also: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -450,14 +466,17 @@ jobs:
           cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
       - uses: ./ci/actions/make-target
         with:
-          row: '{"name":"probe (host)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":20,"class":"base"}'
-      - name: The target ran on the host
+          row: ${{ matrix.row }}
+      - name: The target ran on the host, with what the row asked for
         shell: bash
+        env:
+          ALSO: ${{ matrix.also }}
         run: |
           set -euo pipefail
           cat test-results/probe.txt
-          grep -F 'PROBE=row' test-results/probe.txt >/dev/null || { echo "::error::the argument did not reach the target"; exit 1; }
-          grep -F 'Dart SDK version' test-results/probe.txt >/dev/null || { echo "::error::fvm dart gave no version"; exit 1; }
+          for want in 'PROBE=row' 'Dart SDK version' $ALSO; do
+            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          done
 
   make-target-linux-vm:
     name: make-target on a row (linux-vm)
@@ -660,6 +679,59 @@ jobs:
           echo "download exit: $status"
           xcrun simctl list runtimes
           df -h /
+
+  # The android-emulator capability at the oldest API level a package of ours
+  # states and at the newest one Google publishes an image for. Below 30 there
+  # is no test-device image, so the capability takes the default one; only a
+  # boot shows that it starts headless.
+  android-emulator:
+    name: android-emulator capability (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: '24'
+            expect: '24'
+          - api: '37.0'
+            expect: '37'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/hw-accel
+      - uses: ./actions/capabilities/android-emulator
+        with:
+          api-level: ${{ matrix.api }}
+          avd-cache: 'false'
+          reconcile: 'false'
+          script: >-
+            level="$("$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk | tr -d '\r')";
+            echo "sdk level $level";
+            test "$level" = "${{ matrix.expect }}"
+
+  # The ios-simulator capability boots the image's own simulator.
+  ios-simulator:
+    name: ios-simulator capability
+    needs: pick-runners
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/ios-simulator
+      - name: A simulator is booted
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices booted
+          xcrun simctl list devices booted | grep -F '(Booted)' >/dev/null
 
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
