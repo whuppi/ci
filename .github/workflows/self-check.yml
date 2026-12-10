@@ -16,6 +16,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which machine each macOS job of this run means: the hosted runner, or the
+  # organization's own Mac standing in for it. The action decides from the run
+  # itself: only a same-repository pull request without the hosted-runners
+  # label may use the own Mac; a manual run and a fork stay on hosted runners.
+  pick-runners:
+    name: Pick runners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runners: ${{ steps.resolve.outputs.runners }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        uses: ./actions/resolve-runners
+        with:
+          variables: ${{ toJSON(vars) }}
+          labels: macos-15
+
   conventional-commit:
     name: Conventional Commit
     runs-on: ubuntu-24.04
@@ -166,12 +188,13 @@ jobs:
   # read-only token and the job is skipped rather than red).
   oci-cache-roundtrip:
     name: oci-cache round-trip (${{ matrix.os }})
+    needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -282,11 +305,12 @@ jobs:
   # then answers the persistence prompt is proven by a consumer's web tests.
   firefox:
     name: firefox capability (${{ matrix.os }})
+    needs: pick-runners
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -318,7 +342,8 @@ jobs:
   # a real mount proves this; the capability's offline tests use stubs.
   fat-volume:
     name: fat-volume capability (${{ matrix.os }}, ${{ matrix.kind }})
-    runs-on: ${{ matrix.os }}
+    needs: pick-runners
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -403,7 +428,8 @@ jobs:
   # asks of it first.
   safari:
     name: safari capability
-    runs-on: macos-15
+    needs: pick-runners
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
     timeout-minutes: 10
     permissions:
       contents: read
