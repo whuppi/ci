@@ -58,7 +58,7 @@ lint-actions:
 	else \
 	  echo "no python3+yaml or yq — CI enforces the YAML parse"; \
 	fi
-	@command -v actionlint >/dev/null 2>&1 && { actionlint -color && echo "actionlint: OK"; } || echo "actionlint not installed — CI enforces it"
+	@if command -v actionlint >/dev/null 2>&1; then actionlint -color && echo "actionlint: OK"; else echo "actionlint not installed — CI enforces it"; fi
 	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
 	@bash tool/ci/lint_actions.sh
 

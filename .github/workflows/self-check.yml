@@ -720,55 +720,22 @@ jobs:
           ANDROID_EMULATOR_SETTLE_SECONDS: '60'
         run: bash actions/capabilities/android-emulator/boot_levels.sh
 
-  # The ios-simulator capability proven for every iOS runtime it accepts: one row
-  # for each line of actions/capabilities/ios-simulator/runtimes.txt that can run
-  # (a package whose sha256 is not pinned yet has no row), and `newest`, the
-  # newest runtime the image lists. Each row boots a device of the model on the
-  # runtime; a runtime the image already lists is used as it is, any other is
-  # fetched (Apple's package for iOS 15, Apple's own command for 16 and later).
-  # A row's runner is the image whose Xcode can run it. The models: iPhone 13
-  # for 15.5 (measured); where a page lists the simulators of the image
-  # (the readmes of macos-15 and macos-26) the oldest iPhone it gives for that
-  # iOS; for the rest the iPhone that shipped with that major iOS, which the
-  # first run of the row settles (the capability prints the runtime's device
-  # types when it has no such model).
-  ios-simulator:
-    name: ios-simulator (${{ matrix.runtime }})
-    needs: pick-runners
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
-    timeout-minutes: 30
+  # The ios-simulator capability at every runtime it accepts, on one Mac per
+  # runner image: hosted Macs are short, so a Mac per runtime waits in the
+  # queue longer than the work takes. The action once, at the newest runtime
+  # the machine lists; then boot_runtimes.sh goes through runtimes.txt in
+  # turn and removes what it downloaded. Every pull request: newest and 15.5.
+  # The weekly run, and a pull request with the label rows-pair-wise or
+  # rows-all: the whole table, and the second image for the three runtimes
+  # that need its Xcode.
+  ios-classes:
+    name: ios-simulator, the run's classes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runtime: 'newest', model: 'iPhone 16', runner: 'macos-15', class: base }
-          - { runtime: '15.5', model: 'iPhone 13', runner: 'macos-15', class: base }
-          - { runtime: '16.0', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
-          - { runtime: '16.1', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
-          - { runtime: '16.2', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
-          - { runtime: '16.4', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
-          - { runtime: '17.0', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
-          - { runtime: '17.0.1', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
-          - { runtime: '17.2', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
-          - { runtime: '17.4', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
-          - { runtime: '17.5', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.0', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.1', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.2', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.3.1', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.4', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.5', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '18.6', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.0', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.0.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.2', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.3.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
-          - { runtime: '26.4', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
-          - { runtime: '26.4.1', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
-          - { runtime: '26.5', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
+    outputs:
+      classes: ${{ steps.filter.outputs.classes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -776,44 +743,92 @@ jobs:
       - uses: ./actions/matrix-filter
         id: filter
         with:
-          name: ios-simulator (${{ matrix.runtime }})
-          class: ${{ matrix.class }}
+          row: '{"name":"ios-simulator","class":"base"}'
+
+  ios-simulator:
+    name: ios-simulator (macos-15)
+    needs: [pick-runners, ios-classes]
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: ${{ contains(needs.ios-classes.outputs.classes, 'pair-wise') && 330 || 45 }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./actions/capabilities/ios-simulator
         id: sim
-        if: steps.filter.outputs.match == 'true'
         with:
-          runtime: ${{ matrix.runtime }}
-          model: ${{ matrix.model }}
-      - name: The booted device is on the runtime asked for, with Safari of its version
-        if: steps.filter.outputs.match == 'true'
+          runtime: newest
+          model: iPhone 16
+      - name: The booted device is on the newest runtime the machine lists, with Safari of its version
         shell: bash
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           VERSION: ${{ steps.sim.outputs.version }}
-          RUNTIME: ${{ matrix.runtime }}
         run: |
           set -euo pipefail
-          xcrun simctl list devices booted
-          xcrun simctl list devices booted | grep -F "$UDID" | grep -F '(Booted)' >/dev/null
           runtimes="$(xcrun simctl list runtimes -j)"
           id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
           booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
-          echo "booted runtime $booted (capability said $VERSION)"
+          newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
+          echo "booted $booted, capability said $VERSION, newest listed $newest"
           test "$booted" = "$VERSION"
-          ask="$RUNTIME"
-          if [ "$RUNTIME" = newest ]; then
-            newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
-            echo "newest the machine lists: $newest"
-            test "$booted" = "$newest"
-            ask="$booted"
-          else
-            case "$booted" in "$RUNTIME" | "$RUNTIME".*) ;; *) echo "::error::the booted runtime $booted does not begin with $RUNTIME"; exit 1 ;; esac
-          fi
-          mm="$(cut -d. -f1,2 <<<"$ask")"
+          test "$booted" = "$newest"
           safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
           sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
           echo "Safari $sv"
-          case "$sv" in "$mm" | "$mm".*) ;; *) echo "::error::Safari $sv does not begin with $mm"; exit 1 ;; esac
+          want="$(cut -d. -f1,2 <<<"$booted")"
+          grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
+      - name: Every iOS runtime of this image and this run's classes, in turn
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-15
+          INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
+        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
+
+  ios-simulator-macos-26:
+    name: ios-simulator (macos-26)
+    needs: [ios-classes]
+    if: contains(needs.ios-classes.outputs.classes, 'pair-wise')
+    runs-on: macos-26
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/ios-simulator
+        id: sim
+        with:
+          runtime: newest
+          model: iPhone 17
+      - name: The booted device is on the newest runtime the machine lists, with Safari of its version
+        shell: bash
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          VERSION: ${{ steps.sim.outputs.version }}
+        run: |
+          set -euo pipefail
+          runtimes="$(xcrun simctl list runtimes -j)"
+          id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
+          newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
+          echo "booted $booted, capability said $VERSION, newest listed $newest"
+          test "$booted" = "$VERSION"
+          test "$booted" = "$newest"
+          safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
+          sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
+          echo "Safari $sv"
+          want="$(cut -d. -f1,2 <<<"$booted")"
+          grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
+      - name: Every iOS runtime of this image and this run's classes, in turn
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-26
+          INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
+        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
   # The sha256 of the three iOS 15 packages that are not pinned yet: each is
   # downloaded and hashed; the assistant copies the printed line into
