@@ -8,9 +8,16 @@ description: >
   output, so a skipped row completes green without provisioning anything.
 
 inputs:
+  row:
+    description: >
+      A matrix row as JSON. When given, its name, class and portability win
+      over the inputs name, class and row-portability.
+    required: false
+    default: ''
   name:
     description: "The matrix row's display name (what the filter matches against)"
-    required: true
+    required: false
+    default: ''
   filter:
     description: "Run filter: 'all' or a substring of the row name"
     required: false
@@ -45,6 +52,7 @@ runs:
     - id: decide
       shell: bash
       env:
+        ROW: ${{ inputs.row }}
         NAME: ${{ inputs.name }}
         FILTER: ${{ inputs.filter }}
         PORTABILITY: ${{ inputs.portability }}

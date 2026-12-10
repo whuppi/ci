@@ -69,4 +69,21 @@ check "a filter with a star is literal" false NAME="android" FILTER="and.*" ROW_
 check "a filter with a bracket does not fail" true NAME="a[1]" FILTER="[1]" ROW_CLASS=base
 check "a filter that starts with a dash is text" true NAME="a -v b" FILTER="-v" ROW_CLASS=base
 
+# A row as JSON wins over name, class and row-portability.
+check "row: its name is what the filter reads" true ROW='{"name":"Android API 30"}' FILTER=android
+check "row: its name wins over the input name" false ROW='{"name":"web"}' NAME=android FILTER=android
+check "row: no name anywhere is not an error" true ROW='{}' FILTER=all
+check "row: its class wins over the input class" false ROW='{"name":"x","class":"ahead"}' ROW_CLASS=base
+check "row: a class the run includes runs" true ROW='{"name":"x","class":"pair-wise"}' CLASSES="base pair-wise"
+check "row: an unknown class is an error" error ROW='{"name":"x","class":"nightly"}'
+check "row: a boolean portability true is a portability row" false ROW='{"name":"x","portability":true}' PORTABILITY=false
+check "row: a text portability true is a portability row" false ROW='{"name":"x","portability":"true"}' PORTABILITY=false
+check "row: portability false wins over the input" true ROW='{"name":"x","portability":false}' ROW_PORTABILITY=true PORTABILITY=false
+check "row: portability true with the toggle on runs" true ROW='{"name":"x","portability":true}' PORTABILITY=true
+check "row: a row without a class keeps the input class" false ROW='{"name":"x"}' ROW_CLASS=ahead
+check "row: other keys of the row are ignored" true ROW='{"name":"x","os":"linux"}'
+check "row: text that is not JSON is an error" error ROW='not json'
+check "row: an array is an error" error ROW='["x"]'
+said "row: the error says what is wrong" "the row is not a JSON object" ROW='[1]'
+
 exit "$fail"
