@@ -26,6 +26,7 @@ support/src/types.dart
 support/src/model.dart
 support/src/space.dart
 support/src/rows.dart
+support/src/row_keys.dart
 support/src/coverage.dart
 support/src/verdict.dart
 support/src/generate.dart
