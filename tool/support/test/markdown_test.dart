@@ -132,6 +132,34 @@ ranges:
       expect(doc, contains('### Rules for what does not run'));
     });
 
+    test('the versions table shows where each range comes from', () {
+      final Model model = parseModel(docModel(
+        top: '''
+ranges:
+  dart: { stated: "15, 26", arch: x, source: "https://example.org/dart (a)" }
+  droid: { flutter: Android }
+claims:
+  - { target: "Dart tool", range: dart }
+  - { target: Android, range: droid }
+''',
+      ));
+      final Lock lock = buildLock(
+        model,
+        const <String, Map<String, String>>{
+          'Android': <String, String>{'supported': '24 to 37', 'arch': 'Arm64'},
+        },
+        'abc123',
+      );
+      final String doc = docOf(model, lock);
+      expect(
+          doc,
+          contains('| Target | Architectures | Supported | Floor | Newest | '
+              'May also run from | Source |'));
+      expect(doc,
+          contains('| [Dart tool](https://example.org/dart%20%28a%29) |'));
+      expect(doc, contains("| Flutter's file at `abc123` |"));
+    });
+
     test('the fixtures list problems, versions, rules and exclusions', () {
       final String doc = fixtureDoc();
       expect(doc, contains('## Supported versions'));

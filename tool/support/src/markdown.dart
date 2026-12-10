@@ -137,6 +137,7 @@ void _versions(StringBuffer out, Model model, Lock lock) {
       _cell(effectiveFloor(model, lock, claim.range) ?? ''),
       _cell(facts.newest ?? ''),
       _cell(mayRunFrom(model, lock, claim.range) ?? ''),
+      _source(model.ranges[claim.range], claim.target, lock.flutterRef),
     ]);
   }
   _table(
@@ -148,8 +149,26 @@ void _versions(StringBuffer out, Model model, Lock lock) {
         'Floor',
         'Newest',
         'May also run from',
+        'Source',
       ],
       body);
+}
+
+/// The cell that says where a range's numbers come from: a link named
+/// [target] to the address of a stated range, or Flutter's file at [ref] for
+/// a range read from it.
+String _source(RangeSource? range, String target, String ref) {
+  final String? address = range?.source;
+  if (address == null) {
+    return "Flutter's file at ${_cell(ref, code: true)}";
+  }
+  final String link = address
+      .replaceAll(' ', '%20')
+      .replaceAll('(', '%28')
+      .replaceAll(')', '%29')
+      .replaceAll('|', '%7C');
+  final String text = _cell(target).replaceAll('[', r'\[').replaceAll(']', r'\]');
+  return '[$text]($link)';
 }
 
 /// Writes the table of the calls of one [kind] (`bcd` or `native`) with a

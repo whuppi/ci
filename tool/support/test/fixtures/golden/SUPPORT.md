@@ -12,14 +12,14 @@
 
 ## Supported versions
 
-| Target | Architectures | Supported | Floor | Newest | May also run from |
-|---|---|---|---|---|---|
-| Android | x64, Arm32, Arm64 | 24 to 37 | 24 | 37 |  |
-| iOS | Arm64 | 15 to 27 | 15 | 27 |  |
-| Chrome | JavaScript, WebAssembly | Latest 2, and never below 80 | 80 |  | 72 |
-| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 and newer | 15.6 |  | 15 |
-| macOS, in an app | x64, Arm64 | Monterey (12) to Golden Gate (27) | 12 | 27 |  |
-| macOS, as a Dart tool | x64, Arm64 | 15, 26, 27 | 15 | 27 |  |
+| Target | Architectures | Supported | Floor | Newest | May also run from | Source |
+|---|---|---|---|---|---|---|
+| Android | x64, Arm32, Arm64 | 24 to 37 | 24 | 37 |  | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| iOS | Arm64 | 15 to 27 | 15 | 27 |  | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| Chrome | JavaScript, WebAssembly | Latest 2, and never below 80 | 80 |  | 72 | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 and newer | 15.6 |  | 15 | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| macOS, in an app | x64, Arm64 | Monterey (12) to Golden Gate (27) | 12 | 27 |  | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| macOS, as a Dart tool | x64, Arm64 | 15, 26, 27 | 15 | 27 |  | [macOS, as a Dart tool](https://dart.dev/get-dart#system-requirements) |
 
 ## Browser calls
 
