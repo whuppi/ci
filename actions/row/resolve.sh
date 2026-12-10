@@ -4,14 +4,13 @@
 #   ROW    the row, a JSON object as text, or empty
 #   EXTRA  keys the caller declares its own, separated by spaces
 #   REQUIRE_MAKE  "true" when the caller needs a make target
-#   IN_<KEY>  for each read key, the single input's value (upper case, - as _);
-#             a missing one counts as empty
 # The keys file is tool/row_keys.txt: row fields first, then, after the line
-# that starts "# Read keys", the keys that are read. For each read key one
+# that starts "# Read keys", the keys that are read, each with an optional
+# default after a tab (its header says the format). For each read key one
 # output goes to $GITHUB_OUTPUT: the row's value when the row has the key,
-# else IN_<KEY>. A key of the row that is in neither part of the file nor in
-# EXTRA exits 1, and so does a missing make target when REQUIRE_MAKE is true. Nothing is written
-# when the exit is not 0.
+# else the key's default, else empty. A key of the row that is in neither part
+# of the file nor in EXTRA exits 1, and so does a missing make target when
+# REQUIRE_MAKE is true. Nothing is written when the exit is not 0.
 set -euo pipefail
 
 keys_file="${1:?usage: resolve.sh <keys file>}"
@@ -19,6 +18,7 @@ keys_file="${1:?usage: resolve.sh <keys file>}"
 
 fields=""
 reads=""
+read_lines=""
 part=fields
 seen_reads=false
 while IFS= read -r line || [ -n "$line" ]; do
@@ -28,7 +28,12 @@ while IFS= read -r line || [ -n "$line" ]; do
     "# Read keys"*) part=reads; seen_reads=true; continue ;;
     "#"* | "") continue ;;
   esac
-  if [ "$part" = reads ]; then reads="$reads $line"; else fields="$fields $line"; fi
+  if [ "$part" = reads ]; then
+    reads="$reads ${line%%$'\t'*}"
+    read_lines="$read_lines$line"$'\n'
+  else
+    fields="$fields ${line%%$'\t'*}"
+  fi
 done < "$keys_file"
 if [ "$seen_reads" != true ]; then
   echo "::error::row: $keys_file has no \"# Read keys\" heading" >&2
@@ -53,9 +58,8 @@ fi
 
 out=""
 make_value=""
-for key in $reads; do
-  var="IN_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
-  value="${!var:-}"
+while IFS=$'\t' read -r key value; do
+  [ -n "$key" ] || continue
   if [ "$(jq -r --arg k "$key" 'has($k)' <<< "$row")" = true ]; then
     kind="$(jq -r --arg k "$key" '.[$k] | type' <<< "$row")"
     case "$kind" in
@@ -80,7 +84,7 @@ for key in $reads; do
       ;;
     *) out="$out$key=$value"$'\n' ;;
   esac
-done
+done <<< "$read_lines"
 
 if [ "${REQUIRE_MAKE:-}" = true ] && [ -z "$make_value" ]; then
   echo "::error::row: no make target" >&2

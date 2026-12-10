@@ -59,21 +59,38 @@ expect() { # name, key, expected value
   fi
 }
 
-# An empty row gives every input back.
-run '' '' IN_MAKE=test IN_ARGS="A=1 B=2" IN_JAVA=true IN_CHROME=false IN_RUST_CACHE_KEY=native
+# An empty row gives every key's default.
+run '' ''
 [ "$code" = 0 ] && ok "an empty row: exit 0" || bad "an empty row: exit 0" "exit $code"
-expect "an empty row: make from the input" make test
-expect "an empty row: args from the input" args "A=1 B=2"
-expect "an empty row: a boolean input" java true
-expect "an empty row: a false input" chrome false
-expect "an empty row: a dashed key" rust-cache-key native
-expect "an empty row: a key with no input is empty" firefox ""
+expect "an empty row: a key with no default is empty" make ""
+expect "an empty row: a false default" java false
+expect "an empty row: a true default" cache-save true
+expect "an empty row: a text default" cache-backend gha
+expect "an empty row: a default with a slash and a dash" report-json test-results/int-android.json
+expect "an empty row: a dashed key with no default" rust-cache-key ""
 
-# A row key wins over the input; a key absent from the row falls to the input.
-run '{"make":"row-test","java":false}' '' IN_MAKE=test IN_JAVA=true IN_CHROME=true
-expect "a row key wins over the input" make row-test
-expect "a row boolean wins over the input" java false
-expect "a key absent from the row falls to the input" chrome true
+# A row key wins over the default; a key absent from the row gets the default.
+run '{"make":"row-test","java":true,"cache-backend":"ghcr"}' ''
+expect "a row key wins over the default" make row-test
+expect "a row boolean wins over the default" java true
+expect "a row text wins over the default" cache-backend ghcr
+expect "a key absent from the row gets its default" cache-save true
+run '{"cache-save":false}' ''
+expect "a row false wins over a true default" cache-save false
+
+# The defaults come from the file's second column, whatever its spacing.
+dkeys="$work/keys.txt"
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\nplain\nwith-default\tvalue one\nempty-default\t\n  padded\tp  \n' > "$dkeys"
+saved_keys="$keys"
+keys="$dkeys"
+run '' ''
+expect "a key with no tab is empty" plain ""
+expect "a default after a tab, spaces inside kept" with-default "value one"
+expect "a tab with no default is empty" empty-default ""
+expect "a line's outer spaces are trimmed" padded p
+run '{"plain":"x","name":"n"}' ''
+expect "a row key wins in a small file" plain x
+keys="$saved_keys"
 
 # Booleans and numbers become text.
 run '{"make":"t","emulator":true,"api-level":34,"free-disk":false,"rust-cache-key":1.5}' ''
@@ -128,7 +145,7 @@ done
 
 # A row that is not an object.
 for text in '[1]' '"text"' '5' 'null' 'not json'; do
-  run "$text" '' IN_MAKE=t
+  run "$text" ''
   [ "$code" = 1 ] && ok "not an object is refused: $text" || bad "not an object is refused: $text" "exit $code"
 done
 
@@ -136,10 +153,12 @@ done
 run '' '' REQUIRE_MAKE=true
 if [ "$code" = 1 ] && grep -qF 'row: no make target' "$work/err"; then ok "no make target is refused when required"
 else bad "no make target is refused when required" "exit $code: $(cat "$work/err")"; fi
-run '{"java":true}' '' REQUIRE_MAKE=true IN_MAKE=
-[ "$code" = 1 ] && ok "a row without make and an empty input is refused when required" || bad "a row without make and an empty input is refused when required" "exit $code"
-run '{"java":true}' '' REQUIRE_MAKE=true IN_MAKE=from-input
-[ "$code" = 0 ] && ok "a row without make takes the input's" || bad "a row without make takes the input's" "exit $code"
+run '{"java":true}' '' REQUIRE_MAKE=true
+[ "$code" = 1 ] && ok "a row without make is refused when required" || bad "a row without make is refused when required" "exit $code"
+run '{"make":""}' '' REQUIRE_MAKE=true
+[ "$code" = 1 ] && ok "a row with an empty make is refused when required" || bad "a row with an empty make is refused when required" "exit $code"
+run '{"make":"t"}' '' REQUIRE_MAKE=true
+[ "$code" = 0 ] && ok "a row with a make passes when required" || bad "a row with a make passes when required" "exit $code"
 run '' ''
 if [ "$code" = 0 ]; then expect "without REQUIRE_MAKE an empty make passes and is written empty" make ""
 else bad "without REQUIRE_MAKE an empty make passes" "exit $code: $(cat "$work/err")"; fi
@@ -147,12 +166,12 @@ run '{"java":true}' '' REQUIRE_MAKE=false
 [ "$code" = 0 ] && ok "REQUIRE_MAKE other than true does not require make" || bad "REQUIRE_MAKE other than true does not require make" "exit $code"
 
 # make and args map.
-run '{"make":"integration","args":"X=1"}' '' IN_MAKE=other IN_ARGS=Y=2
+run '{"make":"integration","args":"X=1"}' ''
 expect "make comes from the row's make" make integration
 expect "args comes from the row's args" args X=1
 
 # Every read key gets an output.
-run '' '' IN_MAKE=t
+run '' ''
 missing=""
 in_reads=false
 while IFS= read -r line || [ -n "$line" ]; do
@@ -161,19 +180,25 @@ while IFS= read -r line || [ -n "$line" ]; do
     "#"* | "") continue ;;
   esac
   if [ "$in_reads" = true ]; then
-    value "$line" > /dev/null || missing="$missing $line"
+    value "${line%%$'\t'*}" > /dev/null || missing="$missing ${line%%$'\t'*}"
   fi
 done < "$keys"
 if [ -z "$missing" ]; then ok "every read key gets an output"; else bad "every read key gets an output" "missing:$missing"; fi
 
-# The keys file and make-target's inputs agree.
-declared="$(awk '/^inputs:/{f=1;next} /^[a-z]/{f=0} f && /^  [a-z][a-z-]*:/{gsub(/[: ]/,""); print}' "$root/actions/make-target/action.yml" \
-  | grep -vxE 'row|row-extra-keys|make-target|make-args' | sort)"
-listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print}' "$keys" | grep -vxE 'make|args' | sort)"
-if [ -z "$declared" ]; then bad "the keys file matches make-target's inputs" "no inputs found in make-target/action.yml"
-elif [ "$declared" = "$listed" ]; then ok "the keys file matches make-target's inputs"
+# The keys file is the one list: every steps.row.outputs.<x> that setup and run
+# read is a key of its second part, and every key of that part is read by one
+# of the two (make-target passes only the row).
+listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print $1}' "$keys" | sort)"
+used="$(grep -ho 'steps\.row\.outputs\.[a-z-]*' "$root/actions/setup/action.yml" "$root/actions/run/action.yml" \
+  | sed 's/^steps\.row\.outputs\.//' | sort -u)"
+if [ -z "$used" ]; then bad "setup and run read keys of the file" "no steps.row.outputs found"
 else
-  bad "the keys file matches make-target's inputs" "differences (< make-target, > keys file): $(diff <(echo "$declared") <(echo "$listed") | tr '\n' ' ')"
+  unknown_used="$(comm -13 <(echo "$listed") <(echo "$used") | tr '\n' ' ')"
+  unused_keys="$(comm -23 <(echo "$listed") <(echo "$used") | tr '\n' ' ')"
+  if [ -z "$unknown_used" ]; then ok "every steps.row.outputs of setup and run is a read key"
+  else bad "every steps.row.outputs of setup and run is a read key" "not in the file: $unknown_used"; fi
+  if [ -z "$unused_keys" ]; then ok "every read key is used by setup or run"
+  else bad "every read key is used by setup or run" "unused: $unused_keys"; fi
 fi
 
 exit "$fail"

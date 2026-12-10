@@ -13,56 +13,16 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function). Each key
-      of the row that names an input below (see tool/row_keys.txt) wins over
-      that input, make for make-target and args for make-args; a key the file
-      does not list fails the step.
-    required: false
-    default: ''
+      A matrix row as JSON (the matrix through the toJSON function). The row
+      carries every switch: make is the make target and args the make
+      arguments, each NAME=value with letters, digits and ._/:+,@%- in the
+      value (anything else fails the step). tool/row_keys.txt lists the keys
+      and their defaults, and a key it does not list fails the step.
+    required: true
   row-extra-keys:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
     required: false
     default: ''
-  make-target:
-    description: "Makefile target to run (empty when the row has a make)"
-    required: false
-    default: ''
-  make-args:
-    description: >
-      Arguments for make, separated by spaces: each NAME=value, with letters,
-      digits and ._/:+,@%- in the value. Anything else fails the step.
-    required: false
-    default: ''
-  api-level:
-    description: "Android API level for the emulator (empty: the capability's own default)"
-    required: false
-    default: ''
-  headless-display:
-    description: "Run under a virtual display (xvfb-run); setup installs it"
-    required: false
-    default: 'false'
-  gradle-cache:
-    description: "Save the Gradle cache after the run"
-    required: false
-    default: 'false'
-  emulator:
-    description: "Boot Android emulator (wraps make-target)"
-    required: false
-    default: 'false'
-  report-json:
-    description: "Android machine JSON report path (forwarded to android-emulator)"
-    required: false
-    default: 'test-results/int-android.json'
-  cache-save:
-    description: >
-      Whether this run may WRITE the gradle / AVD caches. Callers pass 'false'
-      on pull_request runs and let the default branch be the warm source.
-    required: false
-    default: 'true'
-  cache-backend:
-    description: "Store for the big caches: 'gha' (actions/cache) or 'ghcr' (oci-cache)"
-    required: false
-    default: 'gha'
   launch-watchdog:
     description: "The launch-watchdog output of actions/setup: an iOS row runs its make target under it"
     required: false
@@ -75,10 +35,6 @@ inputs:
     description: "The linux-vm-dir output of actions/setup: when set, the make target runs inside that virtual machine (the row's linux-packages are installed there), and the machine is stopped at the end"
     required: false
     default: ''
-  rust-cache-save:
-    description: "Whether this run may write the Rust target archive on ghcr (the same value setup took)"
-    required: false
-    default: 'true'
   rust-ghcr-target-key:
     description: "The rust-ghcr-target-key output of actions/setup; when set, the Rust target archive is saved after the run"
     required: false
@@ -102,14 +58,14 @@ runs:
     # provisioned environment (live emulator on Android, host elsewhere)
     # on the line right before make.
     #
-    # The make-args input is checked by make_args.sh into one word per line
+    # The row's args are checked by make_args.sh into one word per line
     # in $RUNNER_TEMP/make-args.txt. The composed script reads that file into
     # an array and hands the words to make separately. The path is written
     # into the script text here ($RUNNER_TEMP is the runner's, never the
     # caller's), so the emulator's fresh shell needs no environment for it.
-    # The row, when the caller passes one, wins over each single input; the
-    # step reads the keys from tool/row_keys.txt. Every later step reads its
-    # switches from this step's outputs.
+    # The step reads the row's keys and their defaults from
+    # tool/row_keys.txt. Every later step reads its switches from this step's
+    # outputs.
     - id: row
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
@@ -117,16 +73,6 @@ runs:
         ROW: ${{ inputs.row }}
         EXTRA: ${{ inputs.row-extra-keys }}
         REQUIRE_MAKE: 'true'
-        IN_MAKE: ${{ inputs.make-target }}
-        IN_ARGS: ${{ inputs.make-args }}
-        IN_API_LEVEL: ${{ inputs.api-level }}
-        IN_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
-        IN_GRADLE_CACHE: ${{ inputs.gradle-cache }}
-        IN_EMULATOR: ${{ inputs.emulator }}
-        IN_REPORT_JSON: ${{ inputs.report-json }}
-        IN_CACHE_SAVE: ${{ inputs.cache-save }}
-        IN_CACHE_BACKEND: ${{ inputs.cache-backend }}
-        IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
 
     - name: Check make-args
       shell: bash
