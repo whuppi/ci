@@ -6,10 +6,20 @@
 #                                 quick-boot snapshot the cache archives
 #   emulator.sh run <command>     boot (from the snapshot when there is one),
 #                                 settle, unlock, animations off, run <command>
-#                                 through /tmp/emulator-run.sh, kill
+#                                 through teardown_watchdog.sh, kill
 #
 # Env: ANDROID_HOME, API (the AVD's API level), SNAP_FLAG for `run`
-# (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot).
+# (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot),
+# INPUTS_REPORT_JSON for `run` (read by the watchdog).
+#
+# Seams for the offline test (emulator_test.sh); each default is what a runner
+# uses, so nothing changes when they are unset:
+#   EMULATOR_TMP              folder of the pid file, the emulator's log and the
+#                             started marker (default /tmp)
+#   EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
+#   EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
+#   EMULATOR_WATCHDOG         the script that runs the command (default
+#                             teardown_watchdog.sh beside this file)
 #
 # Why settle, not sys.boot_completed: that property reads 1 when init has
 # started the framework, while system_server is still publishing services.
@@ -28,8 +38,11 @@ mkdir -p "$ANDROID_AVD_HOME"
 ADB="$SDK/platform-tools/adb"
 SERIAL=emulator-5554
 API="${API:?API is not set}"
-BOOT_SECONDS=600
-SETTLE_SECONDS=300
+BOOT_SECONDS="${EMULATOR_BOOT_SECONDS:-600}"
+SETTLE_SECONDS="${EMULATOR_SETTLE_SECONDS:-300}"
+TMP="${EMULATOR_TMP:-/tmp}"
+here="$(cd "$(dirname "$0")" && pwd)"
+WATCHDOG="${EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 
 adb_() { "$ADB" -s "$SERIAL" "$@"; }
 
@@ -53,15 +66,15 @@ launch() {
   # surfaces are torn down. SwiftShader is the software path made for this.
   "$SDK/emulator/emulator" -port 5554 -avd test "$@" -gpu swiftshader_indirect \
     -no-window -noaudio -no-boot-anim \
-    >/tmp/emulator-stdout.log 2>&1 &
-  echo $! >/tmp/emulator.pid
+    >"$TMP/emulator-stdout.log" 2>&1 &
+  echo $! >"$TMP/emulator.pid"
 }
 
 # Stops the emulator and waits for its process, so a snapshot save finishes.
 stop() {
   adb_ emu kill >/dev/null 2>&1 || true
   local pid waited=0
-  pid=$(cat /tmp/emulator.pid 2>/dev/null || true)
+  pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
   while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 60 ]; do
     sleep 1; waited=$((waited + 1))
   done
@@ -73,7 +86,7 @@ stop() {
 # The emulator process is still running; it exits at once on a bad AVD.
 alive() {
   local pid
-  pid=$(cat /tmp/emulator.pid 2>/dev/null || true)
+  pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
@@ -117,7 +130,7 @@ case "$cmd" in
     launch
     if ! settle; then
       echo "::error::the emulator never settled; no snapshot is saved"
-      tail -40 /tmp/emulator-stdout.log
+      tail -40 "$TMP/emulator-stdout.log"
       stop
       rm -rf "$ANDROID_AVD_HOME/test.avd/snapshots"
       exit 1
@@ -127,29 +140,30 @@ case "$cmd" in
     sleep 5
     stop
     [ -d "$ANDROID_AVD_HOME/test.avd/snapshots/default_boot" ] \
-      || { echo "::error::the emulator exited without saving default_boot"; tail -40 /tmp/emulator-stdout.log; exit 1; }
+      || { echo "::error::the emulator exited without saving default_boot"; tail -40 "$TMP/emulator-stdout.log"; exit 1; }
     log "snapshot default_boot saved"
     ;;
   run)
     [ $# -ge 2 ] || { echo "usage: emulator.sh run <command>"; exit 2; }
     ensure_avd || exit 1
+    rm -f "$TMP/emulator-script-started"
     if [ -n "${SNAP_FLAG:-}" ]; then launch "$SNAP_FLAG"; else launch; fi
     if ! settle; then
       # Nothing has run yet: a resumed snapshot that never settles is the
       # emulator's fault, so the same boot is never tried twice. A cold boot
       # ignores the snapshot.
       echo "::warning::the emulator did not settle; booting once more, cold"
-      tail -40 /tmp/emulator-stdout.log
+      tail -40 "$TMP/emulator-stdout.log"
       stop
       launch -no-snapshot
-      settle || { echo "::error::the emulator did not settle on a cold boot either"; tail -40 /tmp/emulator-stdout.log; stop; exit 1; }
+      settle || { echo "::error::the emulator did not settle on a cold boot either"; tail -40 "$TMP/emulator-stdout.log"; stop; exit 1; }
     fi
     prepare || { echo "::error::the emulator rejected input or settings after settling"; stop; exit 1; }
-    bash /tmp/emulator-run.sh "$2"
+    bash "$WATCHDOG" "$2"
     status=$?
     if ! alive; then
       echo "::error::the emulator process exited while the command ran; its last output:"
-      tail -80 /tmp/emulator-stdout.log
+      tail -80 "$TMP/emulator-stdout.log"
       dmesg 2>/dev/null | tail -20 || true
     fi
     stop

@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# The Android emulator on a Windows runner (Git bash): install the SDK, create
+# the AVD, boot, wait until the services exist, run the caller's command, kill.
+#
+#   windows.sh install   install the SDK packages the emulator needs
+#   windows.sh run       create the AVD when it is missing, boot, disable the
+#                        animations, run the command
+#   windows.sh kill      stop the emulator
+#
+# The reactivecircus action does not support Windows, so this replicates its
+# exact sequence: always install the SDK, conditionally create the AVD, boot,
+# disable animations, run the script, kill.
+# Source: ReactiveCircus/android-emulator-runner v2
+#   sdk-installer.ts → installAndroidSdk() — always runs
+#   emulator-manager.ts → createAvd() — skips if AVD exists
+#   emulator-manager.ts → launchEmulator() — boot + poll
+#
+# Env: ANDROID_HOME and, per phase:
+#   install  INPUTS_API_LEVEL
+#   run      INPUTS_API_LEVEL, INPUTS_COLD_BOOT ("true" ignores the snapshot),
+#            AVD_RESTORED ("true" when the AVD cache hit), INPUTS_SCRIPT
+#
+# Seams for the offline test (windows_test.sh); each default is what a runner
+# uses, so nothing changes when they are unset:
+#   EMULATOR_BOOT_SECONDS    time to boot_completed (default 600)
+#   EMULATOR_RETRY_PAUSE     seconds between stopping a hung emulator and the
+#                            cold boot that follows (default 5)
+#   EMULATOR_SERVICE_TRIES   seconds to wait for a system service (default 60)
+set -eo pipefail
+
+boot_seconds="${EMULATOR_BOOT_SECONDS:-600}"
+retry_pause="${EMULATOR_RETRY_PAUSE:-5}"
+service_tries="${EMULATOR_SERVICE_TRIES:-60}"
+
+# Step 1: Install SDK (always — matches action's installAndroidSdk)
+install() {
+  SDK="$(cygpath "$ANDROID_HOME")"
+  # Windows ships the launcher as bin/sdkmanager.bat; match the bin/
+  # path (a name glob also matches lib/sdkmanager-classpath.jar).
+  SDKMGR="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager.bat' -type f | sed -n 1p)"
+  [ -n "$SDKMGR" ] || { echo "::error::sdkmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+  yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+  "$SDKMGR" --install \
+    "build-tools;36.0.0" \
+    "platform-tools" \
+    "platforms;android-${INPUTS_API_LEVEL}" \
+    "emulator" \
+    "system-images;android-${INPUTS_API_LEVEL};aosp_atd;x86_64" > /dev/null
+}
+
+# Step 2: Create AVD + boot + disable animations + run + kill
+run() {
+  SDK="$(cygpath "$ANDROID_HOME")"
+
+  # Create AVD if it doesn't exist (matches action's createAvd
+  # with force-avd-creation: false — checks avd directory).
+  AVD_DIR="$HOME/.android/avd/test.avd"
+  if [ ! -d "$AVD_DIR" ]; then
+    AVDMGR="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager.bat' -type f | sed -n 1p)"
+    [ -n "$AVDMGR" ] || { echo "::error::avdmanager.bat not found under $SDK/cmdline-tools"; exit 1; }
+    echo no | "$AVDMGR" create avd --force -n test \
+      --package "system-images;android-${INPUTS_API_LEVEL};aosp_atd;x86_64"
+  fi
+
+  ADB="$SDK/platform-tools/adb -s emulator-5554"
+
+  # Boot emulator (matches action's launchEmulator). A restored
+  # snapshot resumes and is never re-saved (-no-snapshot-save); a
+  # miss cold-boots with snapshots ON so `emu kill` writes the
+  # quick-boot snapshot the save step archives — the Linux/macOS
+  # generate step does the same through the action. cold-boot: true
+  # ignores the snapshot entirely.
+  if [ "$INPUTS_COLD_BOOT" = "true" ]; then
+    SNAP_FLAG="-no-snapshot"
+  elif [ "$AVD_RESTORED" = "true" ]; then
+    SNAP_FLAG="-no-snapshot-save"
+  else
+    SNAP_FLAG=""
+  fi
+  echo "snapshot flag: ${SNAP_FLAG:-<save quick-boot snapshot on kill>}"
+
+  # Launch and poll for boot (matches action's adb wait loop).
+  boot() {
+    "$SDK/emulator/emulator" -port 5554 -avd test \
+      $1 -no-window -noaudio -no-boot-anim &
+    local elapsed=0
+    while [ $elapsed -lt "$boot_seconds" ]; do
+      if [ "$($ADB shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]; then
+        echo "Emulator booted in ${elapsed}s."
+        return 0
+      fi
+      sleep 2; elapsed=$((elapsed + 2))
+    done
+    return 1
+  }
+  # A boot can hang with no error (a resumed snapshot most often), and
+  # nothing has run yet, so the emulator is stopped and booted once
+  # more, cold, before the job fails.
+  if ! boot "$SNAP_FLAG"; then
+    echo "::warning::the emulator did not boot in ${boot_seconds}s; booting once more, cold"
+    $ADB emu kill >/dev/null 2>&1 || true
+    sleep "$retry_pause"
+    taskkill //F //IM qemu-system-x86_64.exe >/dev/null 2>&1 || true
+    taskkill //F //IM emulator.exe >/dev/null 2>&1 || true
+    boot -no-snapshot || { echo "::error::Emulator boot timeout, twice"; exit 1; }
+  fi
+
+  # sys.boot_completed flips when the kernel is up, but system
+  # services (input, settings) publish to ServiceManager a moment
+  # later. Sending input/settings commands before then fails with
+  # "Can't find service" and aborts the job (reactivecircus#432).
+  # Wait for each service to actually exist first.
+  wait_for_service() {
+    local svc="$1" tries=0
+    until $ADB shell service check "$svc" 2>/dev/null | grep "Service $svc:" >/dev/null; do
+      tries=$((tries + 1))
+      [ "$tries" -gt "$service_tries" ] && echo "::warning::service '$svc' never published" && return 0
+      sleep 1
+    done
+  }
+
+  # Disable animations (matches action's disableAnimations).
+  wait_for_service input
+  $ADB shell input keyevent 82
+  wait_for_service settings
+  $ADB shell settings put global window_animation_scale 0.0
+  $ADB shell settings put global transition_animation_scale 0.0
+  $ADB shell settings put global animator_duration_scale 0.0
+
+  # Run the user's script through bash -c so the string is parsed as a
+  # command (mirrors the Linux/macOS teardown_watchdog.sh path). An unquoted
+  # ${INPUTS_SCRIPT} would word-split but leave any quote chars literal,
+  # so a quoted make target would reach make with the quotes attached.
+  bash -c "$INPUTS_SCRIPT"
+}
+
+# Cleanup
+kill_emulator() {
+  SDK="$(cygpath "$ANDROID_HOME")"
+  "$SDK/platform-tools/adb" -s emulator-5554 emu kill || true
+}
+
+case "${1:-}" in
+  install) install ;;
+  run) run ;;
+  kill) kill_emulator ;;
+  *) echo "usage: windows.sh install | run | kill" >&2; exit 2 ;;
+esac
