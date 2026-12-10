@@ -1,4 +1,4 @@
-// A stand-in for package:web, small enough to read: the scanner keys on the
+// A stub of package:web, small enough to read: the scanner keys on the
 // library's URI, so the fixture needs no download.
 import 'dart:js_interop';
 

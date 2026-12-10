@@ -1,4 +1,4 @@
-// web_report_check.dart: the wall of a browser test row, shared verbatim.
+// web_report_check.dart: the check of a browser test row, shared verbatim.
 //
 // Canonical: whuppi/ci/tool/web_report_check.dart; the workspace stamper copies
 // it verbatim into each consumer's tool/. Edit the canonical + re-stamp, never

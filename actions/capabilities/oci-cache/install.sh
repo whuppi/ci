@@ -14,7 +14,7 @@
 # The action writes the PATH literal only for installed=true, as before. The
 # script never writes GITHUB_PATH.
 #
-# Seams for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (install_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   ORAS_FETCH      the download script (default tool/fetch_verified.sh)
 #   ORAS_UNPACK     the zip unpacker (default tool/ci/unpack_zip.sh)

@@ -50,7 +50,7 @@
 #   it starts in $GITHUB_WORKSPACE. No token is copied.
 #
 # HOLD: hold-minutes > 0 keeps the runner after the tunnel opens, so a job
-#   can provision, open SSH and wait (touch /tmp/stop to release it). The
+#   can set up, open SSH and wait (touch /tmp/stop to release it). The
 #   job's timeout-minutes must exceed the hold.
 #
 # SECURITY:

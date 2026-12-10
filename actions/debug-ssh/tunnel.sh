@@ -13,7 +13,7 @@
 # does not open only warns and the script exits 0), GITHUB_STEP_SUMMARY.
 # Result: <tmp>/ssh-info/connect.txt (the ssh command) and port.txt.
 #
-# Seams for the offline test (tunnel_test.sh); each default is what a runner
+# Overrides for the offline test (tunnel_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   DEBUG_SSH_TMP          folder of the bore download, its log and ssh-info (default /tmp)
 #   DEBUG_SSH_FETCH        the download script (default tool/fetch_verified.sh)

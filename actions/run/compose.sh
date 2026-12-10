@@ -3,7 +3,7 @@
 #
 # The run command is authored once, here. The direct path, the emulator path and
 # the virtual machine path all execute the file this writes, so the three can
-# never drift: doctor always runs against the fully provisioned environment
+# never drift: doctor always runs against the fully set-up environment
 # (a live emulator on Android, the host elsewhere) on the line right before make.
 #
 # The words for make are read by the written script from the file make_args.sh
@@ -14,7 +14,7 @@
 # Env: RUNNER_TEMP (the folder of make-args.txt), INPUTS_ENV_FILE (the env-file
 # output of actions/setup, may be empty; the written script sources it).
 #
-# Seam for the offline test (compose_test.sh); its default is what a runner uses,
+# Override for the offline test (compose_test.sh); its default is what a runner uses,
 # so nothing changes when it is unset:
 #   RUN_SCRIPT   the file to write (default /tmp/make-run.sh)
 set -eo pipefail

@@ -3,7 +3,7 @@
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the command that runs as
 # root, for hdiutil, for cygpath and for the Windows installer, and install.sh's
-# folders point inside the temporary folder through its own seams. Covers:
+# folders point inside the temporary folder through its own overrides. Covers:
 #   Linux    both archives unpacked, the policy in the installation's
 #            distribution folder, the result file
 #   macOS    attach, copy and detach in that order; detach also when the copy

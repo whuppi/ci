@@ -14,7 +14,7 @@ Future<ProcessResult> scan(List<String> folders, String cwd) =>
       workingDirectory: cwd,
     );
 
-/// A small package of its own in a temporary folder: the stand-in for
+/// A small package of its own in a temporary folder: the stub of
 /// `package:web` of the fixtures, and `lib/s.dart` holding [body] after the
 /// three imports a seam file has.
 Directory smallPackage(String body) {

@@ -97,7 +97,7 @@ Every call the code makes outside the package, and the first version that has it
 | 2 | `where=android\|iphone` | todo | needs the harness that collects results over HTTP | 36 |
 | 3 | `variant=private\|no-web-locks` | todo | variants are not built yet | 55 |
 | 4 | `compiler=wasm` | todo | the suite has never run under dart2wasm | 14 |
-| 5 | `version=floor` | todo | floor builds are not provisioned yet | 5 |
+| 5 | `version=floor` | todo | floor builds are not set up yet | 5 |
 
 ### Cannot exist
 

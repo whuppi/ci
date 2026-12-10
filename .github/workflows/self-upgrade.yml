@@ -1,4 +1,4 @@
-# Daily pin radar for whuppi/ci's own supply chain — the tool/binary pins in
+# Daily pin upgrade of whuppi/ci's own supply chain — the tool/binary pins in
 # tool/versions.env that Dependabot can't see (fvm, Chrome+driver, bore, zizmor,
 # actionlint), with recomputed sha256s. Opens ONE reviewed PR against main.
 # Merging it and cutting a whuppi/ci release is what carries the bump to every

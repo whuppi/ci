@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# resolve.sh <keys file>: turn a matrix row into the inputs of a run. In the
+# resolve.sh <keys file>: turn a row into the inputs of a run. In the
 # environment:
 #   ROW    the row, a JSON object as text, or empty
 #   EXTRA  keys the caller declares its own, separated by spaces

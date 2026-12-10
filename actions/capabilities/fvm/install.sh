@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fvm capability's logic, in three steps of action.yml, each one a mode:
+# The fvm capability's logic, in three steps of action.yml, each one a phase:
 #
 #   version  names the Flutter version of .fvmrc in the working folder (the
 #            SDK cache's key is that version, never a hash of the file: `fvm
@@ -18,10 +18,10 @@
 # pins from tool/versions.env and downloads through tool/fetch_verified.sh,
 # both found from this file's own location.
 #
-# Result: when INSTALL_RESULT names a file, the lines of the mode are appended
+# Result: when INSTALL_RESULT names a file, the lines of the phase are appended
 # to it (action.yml names GITHUB_OUTPUT).
 #
-# Seams for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (install_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FVM_ROOT       a prefix put before the two fixed folders (/c/fvm and
 #                  /opt/fvm); default empty
@@ -34,7 +34,7 @@
 # Usage: install.sh version | tool | sdk
 set -euo pipefail
 
-mode="${1:?usage: install.sh version | tool | sdk}"
+phase="${1:?usage: install.sh version | tool | sdk}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
@@ -185,7 +185,7 @@ install_sdk() {
   echo "::endgroup::"
 }
 
-case "$mode" in
+case "$phase" in
   version) sdk_version ;;
   tool)    install_tool ;;
   sdk)     install_sdk ;;

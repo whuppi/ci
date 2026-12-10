@@ -3,7 +3,7 @@
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the zip unpacker, for uname
 # and for oras, and install.sh's folders point inside the temporary folder
-# through its own seams. Covers:
+# through its own overrides. Covers:
 #   Linux    the x64 URL and hash, the archive unpacked into the install
 #            folder, the marker, the result file
 #   macOS    the arm64 URL and hash under Go's words (darwin, arm64)

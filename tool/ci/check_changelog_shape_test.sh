@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves the issue-credit rule of tool/check_changelog_shape.sh offline: each
 # case is a one-bullet changelog in a throwaway clone of whuppi/demo, and the
-# wall must pass or fail it as the case says. Run by `make check`.
+# check must pass or fail it as the case says. Run by `make check`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"

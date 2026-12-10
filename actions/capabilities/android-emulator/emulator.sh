@@ -12,7 +12,7 @@
 # (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot),
 # INPUTS_REPORT_JSON for `run` (read by the watchdog).
 #
-# Seams for the offline test (emulator_test.sh); each default is what a runner
+# Overrides for the offline test (emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   EMULATOR_TMP              folder of the pid file and the emulator's log
 #                             (default /tmp)

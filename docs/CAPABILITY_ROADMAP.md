@@ -7,7 +7,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 ## Reusable workflows
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
 | Issue/PR triage (label, assign, revoke ready-to-test, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs |
@@ -22,9 +22,9 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 ## Composite actions
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability provisioning | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk/rust/prebuilt/fat-volume on demand |
+| make-target orchestrator + capability set-up | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk/rust/prebuilt/fat-volume on demand |
 | Safari for a test run | DONE | `capabilities/safari`: macOS only; switches remote automation on (`safaridriver --enable`), which a test program that drives Safari through `safaridriver` needs, and prints the versions |
 | Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install.sh` holds the logic and has an offline test |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
@@ -37,7 +37,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Cache save gating + PR cache cleanup | DONE | `cache-save` on make-target (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed`. PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
 | Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |
 | An artifact built from vendored source | DONE | `capabilities/prebuilt`, behind `prebuilt: true`: restored from a cache keyed by the source's revisions and the files that shape it, built by make targets when the cache did not bring it; no restore-keys, on purpose |
-| A matrix row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `actions/row/resolve.sh` against `tool/row_keys.txt`; an unknown key fails the step |
+| A row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `actions/row/resolve.sh` against `tool/row_keys.txt`; an unknown key fails the step |
 | make-target proven on a pull request of this repository | DONE | Two `self-check.yml` jobs run a row through `make-target` with the pull request's own code, on the host and inside `linux-vm`: `tool/ci/local_refs.sh` turns the `@main` refs of a second checkout into local paths first |
 | Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
 | A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
@@ -45,17 +45,17 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 ## Supply chain + release model
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
 | Pinned, sha256-verified tool downloads | DONE | `versions.env` + `fetch_verified.sh`; single-writer `set_kv` |
-| Daily pin radar with repoint alarm | DONE | `self-upgrade.yml` |
+| Daily pin upgrade with repoint alarm | DONE | `self-upgrade.yml` |
 | A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
 | The makers' tables behind a support lock, fetched by pin | DONE | `tool/support/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
 | Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
-| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the lowest version from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
+| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
 | A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
@@ -65,7 +65,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 ## Planned
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
 | The other capabilities inside `linux-vm` | PLANNED | A row in the machine cannot yet use Java, a browser, a virtual display, an emulator, a FAT volume, Rust, a prebuilt artifact or the Gradle cache; `row_check.sh` refuses such a row and names the keys. Each needs its capability's logic as a script that can run in the guest (`capabilities/firefox` already is one); they move when a package has a row that needs one |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |

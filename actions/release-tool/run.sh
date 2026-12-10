@@ -3,7 +3,7 @@
 # caller's working directory. In the environment:
 #   INPUTS_MODE  the release.sh mode (such as --gate)
 #   INPUTS_TAG   the tag argument for the modes that take one; empty for none
-# Seam, for the test:
+# Override, for the test:
 #   CI_ROOT  the repository root that holds tool/ci/release.sh
 #            (default: two folders above this script's own, which is the
 #            root of the action cache copy)

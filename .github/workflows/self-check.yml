@@ -442,7 +442,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The Linux row also asks for the capabilities that only provision:
+          # The Linux row also asks for the capabilities that only set up:
           # a JDK, a virtual display, the kvm device and the disk clean-up.
           - os: ubuntu-24.04
             row: '{"name":"probe (ubuntu)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk":true}'

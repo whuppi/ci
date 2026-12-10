@@ -10,11 +10,11 @@
 # of the cache is built from it.
 #
 # Env: ImageVersion, ANDROID_HOME. Exits 1 with an error line when either is empty.
-# Result lines, appended to the file the seam names:
+# Result lines, appended to the file the override names:
 #   version=<the image's version>
 #   sdk=<the SDK root, as a POSIX path>
 #
-# Seam for the offline test (image_version_test.sh); its default is what a
+# Override for the offline test (image_version_test.sh); its default is what a
 # runner uses, so nothing changes when it is unset:
 #   RESULT   the file the result lines are appended to (default GITHUB_OUTPUT)
 set -eo pipefail

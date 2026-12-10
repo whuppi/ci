@@ -1,4 +1,4 @@
-# The keys a matrix row may carry, one per line, and the one list of them.
+# The keys a row may carry, one per line, and the one list of them.
 # Blank lines and lines that start with # are skipped. actions/row/resolve.sh
 # reads this file, and actions/row/resolve_test.sh checks the second part
 # against the steps.row.outputs of actions/setup and actions/run.

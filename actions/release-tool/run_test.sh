@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of run.sh: a stand-in release.sh in a temporary root records its
+# Tests of run.sh: a stub release.sh in a temporary root records its
 # arguments, its working directory and what it was told to exit with. Offline.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,7 +47,7 @@ run --gate '' 3 || code=$?
 [ "$code" = 3 ] || fail "release.sh's exit status is the script's" "exit $code"
 ok "release.sh's exit status is the script's"
 
-# With no seam the root is two folders above the script: a copy of the action
+# With no override the root is two folders above the script: a copy of the action
 # in a temporary tree finds that tree's release.sh.
 mkdir -p "$work/tree/actions/release-tool" "$work/tree/tool/ci"
 cp "$here/run.sh" "$work/tree/actions/release-tool/run.sh"

@@ -20,7 +20,7 @@
 #   run      INPUTS_API_LEVEL, INPUTS_COLD_BOOT ("true" ignores the snapshot),
 #            AVD_RESTORED ("true" when the AVD cache hit), INPUTS_SCRIPT
 #
-# Seams for the offline test (windows_test.sh); each default is what a runner
+# Overrides for the offline test (windows_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   EMULATOR_BOOT_SECONDS    time to boot_completed (default 600)
 #   EMULATOR_RETRY_PAUSE     seconds between stopping a hung emulator and the

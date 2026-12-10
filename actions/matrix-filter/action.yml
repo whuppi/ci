@@ -1,21 +1,21 @@
 name: Matrix Filter
 description: >
-  Decide whether a full-test matrix row runs. Two gates: a row whose class
+  Decide whether a full-test row runs. Two gates: a row whose class
   (base, portability, pair-wise or ahead) is not among the run's classes is
   skipped, portability being left out when the run's portability toggle is
   off, and a name filter (a target like "android" or a type like "pkg", read
   as plain text) skips rows whose name doesn't contain it. Consumers gate every later step on the `match`
-  output, so a skipped row completes green without provisioning anything.
+  output, so a skipped row completes green without setting up anything.
 
 inputs:
   row:
     description: >
-      A matrix row as JSON. When given, its name, class and portability win
+      A row as JSON. When given, its name, class and portability win
       over the inputs name, class and row-portability.
     required: false
     default: ''
   name:
-    description: "The matrix row's display name (what the filter matches against)"
+    description: "The row's display name (what the filter matches against)"
     required: false
     default: ''
   filter:

@@ -3,7 +3,7 @@
 # stub on PATH stands in for each command that would (truncate, mkfs.vfat,
 # mkfs.exfat, mount, hdiutil, diskpart, cygpath) and for the package install
 # and the command that runs as root; each logs its call to one order log.
-# make.sh's folders point inside a temporary folder through its own seams.
+# make.sh's folders point inside a temporary folder through its own overrides.
 # Covers:
 #   Linux    the package for each kind, the format command and its switches,
 #            the mount with the user's uid and gid, in that order

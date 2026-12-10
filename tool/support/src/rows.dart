@@ -1,4 +1,4 @@
-/// Derives the CI matrix rows from the model's row specs.
+/// Derives the CI rows from the model's row specs.
 library;
 
 import 'calls.dart';

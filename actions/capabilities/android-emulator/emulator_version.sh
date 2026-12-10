@@ -12,13 +12,13 @@
 # constant here: a key without the version is a key that lies.
 #
 # Env: ANDROID_HOME, API (the Android API level).
-# Result lines, appended to the file the seam names:
+# Result lines, appended to the file the override names:
 #   version=<the emulator's version, such as 36.1.9>
 #   image=<the system image's revision, a number>
 # Exits 1 with an error line when no sdkmanager is found or a version or revision
 # cannot be read.
 #
-# Seam for the offline test (emulator_version_test.sh); its default is what a
+# Override for the offline test (emulator_version_test.sh); its default is what a
 # runner uses, so nothing changes when it is unset:
 #   RESULT   the file the result lines are appended to (default GITHUB_OUTPUT)
 set -euo pipefail

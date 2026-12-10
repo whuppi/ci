@@ -22,7 +22,7 @@ cp "$here/upgrade.sh" "$here/radar_lib.sh" "$dir/repo/tool/ci/"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# curl stand-in: logs its arguments; answers the HTTP code in $CODE_FOR_IMAGE for
+# curl stub: logs its arguments; answers the HTTP code in $CODE_FOR_IMAGE for
 # the image's address and 200 for every other; a download writes a small body.
 cat > "$dir/bin/curl" <<'STUB'
 #!/usr/bin/env bash

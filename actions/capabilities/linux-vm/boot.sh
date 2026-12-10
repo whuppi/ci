@@ -32,7 +32,7 @@
 #   LINUX_VM_PORT         the host port forwarded to the guest's ssh (default 2222)
 #   LINUX_VM_RESULT       when set, a file that gets two lines at the end,
 #                         dir=<state folder> and port=<port>
-# Seams for the offline test (boot_test.sh); each default is what a runner uses:
+# Overrides for the offline test (boot_test.sh); each default is what a runner uses:
 #   LINUX_VM_KVM          the kvm device (default /dev/kvm)
 #   LINUX_VM_FETCH        the download script (default tool/fetch_verified.sh)
 #   LINUX_VM_APT          the package script (default tool/ci/apt_install.sh)

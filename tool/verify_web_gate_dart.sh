@@ -38,7 +38,7 @@
 #   DART        Dart command — REQUIRED, no fallback. The caller (the Makefile
 #               target) passes it; a missing one fails loud, never guesses.
 #   WEB_ENTRY   Entrypoint to compile, relative to the package root.
-#               Default: example/main.dart — the fleet's showcase convention.
+#               Default: example/main.dart — the consumers' showcase convention.
 # Run from the package root.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail

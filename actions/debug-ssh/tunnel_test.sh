@@ -2,7 +2,7 @@
 # Proves tunnel.sh offline, for each system. Nothing is downloaded, installed or
 # opened: stubs stand in for curl, sudo, powershell, the download script, the
 # apt and unzip scripts and bore itself, and tunnel.sh's folders point inside a
-# temporary folder through its own seams. Covers:
+# temporary folder through its own overrides. Covers:
 #   Linux    apt, the keys, the sshd settings and sshd through sudo, the pinned
 #            bore, the printed command and the ssh-info files
 #   macOS    remote login and sshd through sudo, the macOS bore

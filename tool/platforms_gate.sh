@@ -12,7 +12,7 @@
 # every expected platform — catching a regression like an unconditional
 # dart:io/ffi import in a shared file silently dropping web, before it ships.
 #
-# PANA_VERSION tracks pub.dev's LATEST via each repo's upgrade radar, so the
+# PANA_VERSION tracks pub.dev's LATEST via each repo's upgrade job, so the
 # gate runs the same pana pub.dev runs — otherwise it drifts from the verdict
 # it exists to predict. pana needs a recent STABLE sdk: a pre-release dart
 # can't satisfy pana's floor, so `activate` fails loudly rather than silently

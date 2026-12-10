@@ -13,7 +13,7 @@
 # (the action copies it to GITHUB_OUTPUT):
 #   key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
 #
-# Seams for the offline test (prebuilt_test.sh): none beyond the environment
+# Overrides for the offline test (prebuilt_test.sh): none beyond the environment
 # each phase reads, and the `git` and `make` programs found on PATH, which the
 # test replaces with a stub for make.
 #

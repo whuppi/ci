@@ -25,7 +25,7 @@
 #   5. versions.env single-writer — only set_kv may write the sourced pin file.
 #   6. no inline lint suppressions — a finding is fixed at its cause, never
 #        silenced next to the line. The check rejects the inline markers of
-#        every linter in the fleet (shellcheck's per-line disable, zizmor's
+#        every linter a consumer runs (shellcheck's per-line disable, zizmor's
 #        per-line ignore, actionlint's disable comment, the Dart analyzer's
 #        ignore and ignore-for-file comments, Python's noqa and type-ignore
 #        comments) in every tracked file except Markdown, which names them

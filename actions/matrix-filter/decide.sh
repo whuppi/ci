@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# decide.sh: whether a matrix row runs. Inputs come in the environment:
+# decide.sh: whether a row runs. Inputs come in the environment:
 #   NAME             the row's display name
 #   FILTER           'all', empty, or text the name must contain
 #   PORTABILITY      the run's portability toggle
 #   ROW_PORTABILITY  whether a hand-written row is a portability row
 #   ROW_CLASS        the row's class: base, portability, pair-wise or ahead
 #   CLASSES          the classes this run includes, separated by spaces
-#   ROW              optional: the matrix row as a JSON object; its name,
+#   ROW              optional: the row as a JSON object; its name,
 #                    class and portability win over NAME, ROW_CLASS and
 #                    ROW_PORTABILITY
 # Writes match=true or match=false to $GITHUB_OUTPUT. An unknown class, or a

@@ -5,7 +5,7 @@
 # Env: HOLD (minutes, a whole number), GITHUB_REPOSITORY and GITHUB_RUN_ID (named
 # in the line it prints, for tool/debug-ssh/connect.sh).
 #
-# Seams for the offline test (hold_test.sh); each default is what a runner
+# Overrides for the offline test (hold_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   DEBUG_SSH_STOP_FILE   the file whose existence ends the hold (default /tmp/stop)
 #   DEBUG_SSH_HOLD_POLL   seconds between two looks (default 10)

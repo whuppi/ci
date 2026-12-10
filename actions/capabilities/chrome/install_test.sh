@@ -3,7 +3,7 @@
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the command that runs as
 # root, for apt-get and dpkg, and install.sh's absolute paths move inside the
-# temporary folder through its CHROME_ROOT seam. Covers:
+# temporary folder through its CHROME_ROOT override. Covers:
 #   Linux    both archives unpacked, the links at the system Chrome's paths,
 #            the image's Chrome removed, the result file
 #   macOS    the app, ChromeDriver and the launcher; an install that is

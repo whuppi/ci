@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fleet's shared pins: finds the newest value of each pin group a package's
+# The shared pins: finds the newest value of each pin group a package's
 # versions file holds, and in `apply` writes it. The groups, each moved only
 # when its key is already in the file:
 #
@@ -46,7 +46,7 @@
 #   floors  asks that each floor build can still be downloaded
 #   the file defaults to tool/versions.env under the current folder
 #
-# Seam by environment, today's value as the default:
+# Override by environment, today's value as the default:
 #   FLEET_PINS_CURL   the program that fetches an address (default curl); it is
 #                     called as curl is: options, then the address, and it
 #                     writes the answer to stdout or to the file after -o; in
@@ -87,7 +87,7 @@ refuse() { echo "::error::fleet_pins: $1" >&2; refused=1; }
 # Asks, for every floor asset the file holds a hash for, that its address
 # still answers. Reads and writes nothing else, and ends the script.
 if [ "$mode" = floors ]; then
-  # asset NAME PLATFORM ADDRESS: one HEAD request through the seam; the status
+  # asset NAME PLATFORM ADDRESS: one HEAD request through the override; the status
   # code is read from curl's own output.
   asset() {
     local name="$1" platform="$2" url="$3" code
@@ -127,7 +127,7 @@ ensure_jq
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# Hardened GET like the radar's _fetch, through the seam; the longer limit is
+# Hardened GET like _fetch of the upgrade library, through the override; the longer limit is
 # for the tarball.
 pins_get() { "${FLEET_PINS_CURL:-curl}" -fsSL --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 120 "$@"; }
 

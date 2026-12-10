@@ -1,9 +1,9 @@
 name: Setup
 description: >
-  Provisions capabilities: the first half of make-target. Each capability is
+  Sets up capabilities: the first half of make-target. Each capability is
   an independent action under actions/capabilities/; this file is a flat list
   of conditional capability calls, zero logic of its own. A package that must
-  run steps of its own between provisioning and the run calls this action,
+  run steps of its own between set-up and the run calls this action,
   its own steps, then actions/run.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
@@ -14,7 +14,7 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function). The row
+      A row as JSON (the matrix through the toJSON function). The row
       carries every switch; tool/row_keys.txt lists the keys and their
       defaults, and a key it does not list fails the step. Pass the
       rust-ghcr-target-* outputs, env-file, launch-watchdog and linux-vm-dir

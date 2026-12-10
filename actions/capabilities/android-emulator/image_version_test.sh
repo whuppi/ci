@@ -52,6 +52,6 @@ ok "an empty ANDROID_HOME fails, and nothing is written"
 env -i PATH="$dir/nobin" GITHUB_OUTPUT="$dir/gh-output" ImageVersion=7 ANDROID_HOME=/sdk bash "$here/image_version.sh"
 [ "$(cat "$dir/gh-output")" = "version=7
 sdk=/sdk" ] || fail "GITHUB_OUTPUT did not get the result lines"
-ok "without the seam the lines go to GITHUB_OUTPUT"
+ok "without the override the lines go to GITHUB_OUTPUT"
 
 echo "image_version_test: all cases pass"

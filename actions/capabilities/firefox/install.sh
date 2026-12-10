@@ -34,7 +34,7 @@
 #   driver-dir=<folder that holds geckodriver>
 # The script never writes GITHUB_ENV or GITHUB_PATH.
 #
-# Seams for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (install_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FIREFOX_OPT_DIR       Linux: folder of firefox-pinned and geckodriver-pinned;
 #                         macOS: folder of geckodriver-pinned (default /opt)

@@ -9,7 +9,7 @@
 # credential is refused by name, and that one is an error.
 #
 # The offline test (save_test.sh) puts stub `oras`, `zstd` and `cygpath`
-# programs first on PATH, and sets HOME; there is no other seam.
+# programs first on PATH, and sets HOME; there is no other override.
 #
 # Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file> PATHS=<one per line>
 #        KEY=<key> NAME=<family> RUNNER_TEMP=<folder> save.sh

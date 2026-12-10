@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Proves install.sh offline, for each mode and system. Nothing is downloaded
+# Proves install.sh offline, for each phase and system. Nothing is downloaded
 # and nothing is installed outside a temporary folder: a stub stands in for the
 # download script (it serves archives the test builds), for the command that
 # runs as root, for uname and for fvm itself, and install.sh's two fixed
-# folders move inside the temporary folder through its FVM_ROOT seam. Covers:
+# folders move inside the temporary folder through its FVM_ROOT override. Covers:
 #   version  the Flutter version of .fvmrc, pinned against the expression the
 #            action ran inside its YAML, the error for a file that names none,
 #            and the result line appended to a file that already has lines
@@ -71,19 +71,19 @@ chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/uname"
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> <mode> <uname -s> <uname -m> [VAR=value...]: runs
+# run <expected exit> <phase> <uname -s> <uname -m> [VAR=value...]: runs
 # install.sh in a work folder of its own; output in $dir/out, the order log in
 # $dir/order, the answers fvm was given in $dir/order.stdin. The system's
 # folders are under $s (set by the caller).
 run() {
-  local want="$1" mode="$2" us="$3" um="$4" got=0
+  local want="$1" phase="$2" us="$3" um="$4" got=0
   shift 4
   : > "$dir/order"; : > "$dir/order.stdin"; : > "$dir/out"
   (cd "$dir/work" && env UNAME_S="$us" UNAME_M="$um" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
     FVM_FETCH="$dir/fetch.sh" FVM_ROOT="$s" FVM_AS_ROOT= HOME="$s/home" \
     RUNNER_TEMP="$s/runner-temp" RUNNER_TOOL_CACHE="$s/toolcache" PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/install.sh" "$mode" > "$dir/out" 2>&1) || got=$?
-  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$mode $us $um: exit $got, expected $want"; fi
+    bash "$here/install.sh" "$phase" > "$dir/out" 2>&1) || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$phase $us $um: exit $got, expected $want"; fi
 }
 
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
@@ -210,4 +210,4 @@ hasnt "$dir/order" "fvm dart --version"
 ok "sdk: a failing fvm install or pub get exits 1, and stops what follows"
 
 run 2 bogus Linux x86_64
-ok "a mode that does not exist exits 2"
+ok "a phase that does not exist exits 2"

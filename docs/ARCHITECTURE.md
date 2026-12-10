@@ -21,7 +21,7 @@ both where it sits and how it's shared:
 
  SPECIFIC        owned tool/*.sh + Makefile       owned .github/workflows +
  (the repo        the build, tests, fixtures      tool/ci/*.sh (release_hooks,
-  is the truth)                                    the upgrade radar, reconcilers)
+  is the truth)                                    the upgrade job, reconcilers)
 ```
 
 - **CI-only + shared → reference `@v`.** GitHub delivers it; nothing is copied,
@@ -35,12 +35,12 @@ both where it sits and how it's shared:
 The naming boundary is load-bearing:
 - **`tool/*.sh`** — a human runs it via a `make` target; CI runs the same target.
 - **`tool/ci/*.sh`** — CI-only; never run by hand (release_hooks, the upgrade
-  radar, the emulator reconciler). May `source` a `tool/*.sh`, but is not a gate.
+  job, the emulator reconciler). May `source` a `tool/*.sh`, but is not a gate.
 
 The folder is the line: never wire a `tool/ci/*.sh` into a `make` gate, and never
 drop a CI-only helper into `tool/` root.
 
-Discipline for the stamp quadrant — file-copy stamping, the only drift-prone one
+Discipline for the stamp quadrant — the file stamp, the only drift-prone one
 (the workspace stampers copy the files of `tool/stamped-files.txt`, the git
 hooks and commit-types into each repo; a file stamp, distinct from the ref stamp
 of *The versioned-release model*):
@@ -94,7 +94,7 @@ belongs caller-side.
 
 **Composite actions**. A consumer's own workflows (its fast-gate `ci.yml`, its
 cross-target `full-test.yml`) call `whuppi/ci/actions/make-target@vX.Y.Z`, which
-provisions capabilities and runs a Makefile target. The Makefile is the single
+sets up capabilities and runs a Makefile target. The Makefile is the single
 source of truth for what CI runs, so the same command runs locally and in CI.
 
 ## Script access — two paths, never crossed
@@ -126,12 +126,12 @@ tree even though nothing should put it there anymore.
 ## make-target — the orchestration contract
 
 `make-target` is two actions and nothing else: `setup` (every capability that
-provisions) then `run` (the make target on its direct or emulator path, and
+sets up) then `run` (the make target on its direct or emulator path, and
 the cache saves). A package whose toolchain this repository does not know
 calls `setup`, its own steps, then `run`, and needs no copy of anything.
 When `setup` fails, `run` is skipped whole, its cache save included.
 
-A workflow hands over a matrix row whole: `row: ${{ toJSON(matrix) }}`. The
+A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The
 first step of `setup` and of `run` is `actions/row/resolve.sh`, which gives
 every later step its value: the row's key when the row has it, else the input
 of the same name. `tool/row_keys.txt` lists the keys; a key it does not list
@@ -146,7 +146,7 @@ it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a
 step of the caller between the two does not see these values.
 
 A capability's logic is a script beside its `action.yml` (`install.sh`,
-`boot.sh`, `make.sh`), with a test that runs offline on stand-ins; the YAML
+`boot.sh`, `make.sh`), with a test that runs offline on stubs and fakes; the YAML
 passes inputs and writes the fixed lines that only YAML may write. Such a
 script runs on a developer's machine and inside `capabilities/linux-vm`'s
 guest, where no action runs.
@@ -165,12 +165,12 @@ local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row
 through that copy of `make-target`.
 
 Capabilities are independent actions under `actions/capabilities/`, each
-provisioning one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
+setting up one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
 flat list of `if:`-gated capability calls with zero logic of its own. The run
 command is authored ONCE into `/tmp/make-run.sh` — `flutter doctor -v` then
 `make <target>` — and both the direct path and the emulator path execute that
 same file, so the two can never drift. Doctor always runs against the fully
-provisioned environment (live emulator on Android, host elsewhere) on the line
+set-up environment (live emulator on Android, host elsewhere) on the line
 before make.
 
 The Android emulator carries a teardown watchdog: on CPU-starved CI emulators
@@ -196,9 +196,9 @@ is never started again, so a real failure is never retried. The race is
 in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an
 older Flutter.
 
-A full-test matrix row gates itself with the `matrix-filter` action (portability
+A full-test row gates itself with the `matrix-filter` action (portability
 toggle + name filter → a `match` output every later step checks), so a skipped
-row completes green without provisioning anything.
+row completes green without setting up anything.
 
 ## The versioned-release model + the ref stamp
 

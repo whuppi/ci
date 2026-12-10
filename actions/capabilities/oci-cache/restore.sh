@@ -11,7 +11,7 @@
 # and the same word goes to the state file STATE, which the save phase reads.
 #
 # The offline test (restore_test.sh) puts stub `oras`, `tar` and `cygpath`
-# programs first on PATH; there is no other seam.
+# programs first on PATH; there is no other override.
 #
 # Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file>
 #        RUNNER_TEMP=<folder> [RESTORE_RESULT=<file>] restore.sh

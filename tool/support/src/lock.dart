@@ -23,7 +23,7 @@ class RangeFacts {
   /// The architectures, links replaced by their text.
   final String arch;
 
-  /// The oldest supported version, when the phrase names one.
+  /// The floor, when the phrase names one.
   final String? floor;
 
   /// The newest supported version, when the phrase names one.

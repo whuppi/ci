@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves launch_watchdog.sh offline: a stub of xcrun stands on PATH and a fake
+# Proves launch_watchdog.sh offline: a stub of xcrun stands on PATH and a stub
 # command behaves as its mode says (a pass, a failure, a launch that stops at
 # the VM-service line once or for ever, a slow launch, silence away from that
 # line). Covers a command that ends by itself with any exit code and is never

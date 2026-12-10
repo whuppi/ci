@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 #
-# Upgrade radar — the ONE place that watches every pinned tool/binary version
+# The upgrade job — the ONE place that watches every pinned tool/binary version
 # whuppi/ci owns and can bump automatically. self-upgrade.yml runs `apply`
 # daily and opens a single reviewed PR with whatever drifted; a whuppi/ci
 # release then carries the bump to every consumer.

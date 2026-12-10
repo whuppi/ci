@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The gradle-cache capability's logic, in three steps of action.yml, each one a
-# mode:
+# phase:
 #
 #   remember  writes the restore's exact-hit result (HIT, the restore step's
 #             cache-hit output) to RUNNER_TEMP/gradle-cache.hit; false when
@@ -18,7 +18,7 @@
 # tree meanwhile fails with "file changed as we read it". So the stop
 # waits until none is left (60 s), then kills the PIDs it found.
 #
-# Seams for the offline test (gradle_cache_test.sh); each default is what a
+# Overrides for the offline test (gradle_cache_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   GRADLE_ANDROID_DIR     the folder of gradlew (default example/android)
 #   GRADLE_WAIT_SECONDS    how long the stop waits for the daemons (default 60)
@@ -29,7 +29,7 @@
 # Usage: gradle_cache.sh remember | read | stop
 set -eo pipefail
 
-mode="${1:?usage: gradle_cache.sh remember | read | stop}"
+phase="${1:?usage: gradle_cache.sh remember | read | stop}"
 
 android_dir="${GRADLE_ANDROID_DIR:-example/android}"
 wait_seconds="${GRADLE_WAIT_SECONDS:-60}"
@@ -78,7 +78,7 @@ stop_daemons() {
   fi
 }
 
-case "$mode" in
+case "$phase" in
   remember) remember_hit ;;
   read)     read_hit ;;
   stop)     stop_daemons ;;

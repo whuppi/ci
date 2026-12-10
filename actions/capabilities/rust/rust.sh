@@ -25,7 +25,7 @@
 #   target-key   key, fallback, paths
 #   cargo-env    file
 #
-# Seams for the offline test (rust_test.sh): none beyond the environment each
+# Overrides for the offline test (rust_test.sh): none beyond the environment each
 # phase reads, and the `git`, `rustup`, `rustc`, `cargo` and `jq` programs found
 # on PATH, which the test replaces with stubs.
 #
@@ -85,7 +85,7 @@ phase_revisions() {
 phase_toolchain() {
   # RUST_VERSION is the single pin in tool/versions.env: install
   # exactly it (a rolling `stable` would make CI non-reproducible and
-  # never test the engine's declared minimum version).
+  # never test the engine's declared floor).
   source tool/versions.env
   rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
   rustup default "$RUST_VERSION"

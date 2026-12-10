@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves tool/ci/fleet_pins.sh offline. A stub stands in for curl through the
-# script's own seam (FLEET_PINS_CURL): it serves canned answers by address, logs
+# script's own override (FLEET_PINS_CURL): it serves canned answers by address, logs
 # every address it is asked and fails for an address it holds no answer for.
 # Nothing touches the network. Covers:
 #   apply     each group moves (pana; mdn-bcd with the tarball's own sha256;
@@ -34,7 +34,7 @@ mkdir -p "$dir/bin" "$dir/serve"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# curl stand-in: the last argument is the address; the answer is the file named
+# curl stub: the last argument is the address; the answer is the file named
 # for it under $SERVE, to stdout or to the file after -o.
 cat > "$dir/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -263,7 +263,7 @@ grep -F 'Bearer' "$dir/asked" | grep -F 'api.github.com' > /dev/null || fail "th
 ok "GH_TOKEN is sent to api.github.com only"
 
 # --- the floor builds ------------------------------------------------------------------------
-# A second stand-in answers a HEAD request: it logs the arguments and prints the
+# A second stub answers a HEAD request: it logs the arguments and prints the
 # status code the test set for the address (000 and a failing exit for none).
 
 cat > "$dir/bin/curl-head" <<'STUB'

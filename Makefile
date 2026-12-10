@@ -8,7 +8,7 @@ export DART
 
 check: lint-shell lint-actions test-tools
 
-# The fixture tests of tool/ci scripts that run offline.
+# The offline tests of tool/ci scripts that run offline.
 test-tools:
 	bash tool/ci/absorbed_failures_test.sh
 	bash tool/ci/apt_install_test.sh

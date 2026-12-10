@@ -29,7 +29,7 @@
 # (create vdisk: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/gg252579(v=ws.11),
 # assign mount: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
 #
-# Seams for the offline test (make_test.sh); each default is what a runner
+# Overrides for the offline test (make_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FAT_VOLUME_STATE      the state folder (default $RUNNER_TEMP/fat-volume)
 #   FAT_VOLUME_AS_ROOT    the command that runs a write as root on Linux; set

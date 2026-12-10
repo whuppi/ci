@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves gradle_cache.sh offline. Nothing is stopped or killed: stubs on PATH
 # stand in for uname, pgrep, powershell.exe, kill, taskkill and sleep, and a
-# stub gradlew sits in a folder the GRADLE_ANDROID_DIR seam names. Covers:
+# stub gradlew sits in a folder the GRADLE_ANDROID_DIR override names. Covers:
 #   remember  the hit file holds the restore's cache-hit text, false when empty
 #   read      exact=<hit> appended to the result file, false when no file
 #   stop      gradlew --stop first; a daemon that exits in time ends the wait
@@ -56,15 +56,15 @@ chmod +x "$dir/android/gradlew" "$dir/bin/"*
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> <mode> [VAR=value...]: output in $dir/out, the order log
+# run <expected exit> <phase> [VAR=value...]: output in $dir/out, the order log
 # in $dir/order.
 run() {
-  local want="$1" mode="$2" got=0
+  local want="$1" phase="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/order.polls"; : > "$dir/out"
   env ORDER_LOG="$dir/order" RUNNER_TEMP="$dir/runner-temp" GRADLE_ANDROID_DIR="$dir/android" \
-    PATH="$dir/bin:$PATH" "$@" bash "$here/gradle_cache.sh" "$mode" > "$dir/out" 2>&1 || got=$?
-  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$mode: exit $got, expected $want"; fi
+    PATH="$dir/bin:$PATH" "$@" bash "$here/gradle_cache.sh" "$phase" > "$dir/out" 2>&1 || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; fi
 }
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
@@ -140,4 +140,4 @@ has "$dir/out" "no Gradle or Kotlin daemon left"
 ok "stop: a failing or a missing gradlew does not stop the script"
 
 run 2 bogus
-ok "a mode that does not exist exits 2"
+ok "a phase that does not exist exits 2"

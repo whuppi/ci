@@ -19,7 +19,7 @@
 # digits, spaces and _.,:()[]/+-, and printed in code spans. Links are built from
 # numeric ids. Nothing from the API reaches a shell expansion.
 #
-# The gh command is $GH (default gh), so the fixture test runs offline.
+# The gh command is $GH (default gh), so the offline test runs.
 # DRY_RUN=1 prints the body and changes nothing.
 set -euo pipefail
 

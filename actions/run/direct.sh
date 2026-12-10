@@ -12,7 +12,7 @@
 # (the launch-watchdog output of actions/setup; empty for no watchdog),
 # INPUTS_MAKE_TARGET (the target).
 #
-# Seam for the offline test (direct_test.sh); its default is what a runner uses,
+# Override for the offline test (direct_test.sh); its default is what a runner uses,
 # so nothing changes when it is unset:
 #   RUN_SCRIPT   the script compose.sh wrote (default /tmp/make-run.sh)
 set -eo pipefail

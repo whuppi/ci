@@ -32,7 +32,7 @@
 #   driver-dir=<folder that holds chromedriver>
 # The script never writes GITHUB_ENV or GITHUB_PATH.
 #
-# Seams for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (install_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   CHROME_ROOT       a prefix put before every absolute path the script
 #                     writes (/opt, /usr, /Applications, /tmp, /c); default

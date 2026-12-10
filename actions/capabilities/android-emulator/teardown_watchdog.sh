@@ -19,7 +19,7 @@
 # With INPUTS_RECONCILE=false, for a command that is not a test run, no report
 # is needed or read and the exit status is the command's own.
 #
-# Seams for the offline test (teardown_watchdog_test.sh); each default is what a
+# Overrides for the offline test (teardown_watchdog_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   EMULATOR_TMP             folder of the command's log (default /tmp)
 #   EMULATOR_WATCHDOG_TICK   seconds between two looks for a stuck teardown

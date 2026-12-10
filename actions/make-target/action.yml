@@ -1,6 +1,6 @@
 name: Make Target
 description: >
-  Orchestrator. Provisions capabilities then runs a make target: actions/setup
+  Orchestrator. Sets up capabilities then runs a make target: actions/setup
   followed by actions/run. A package that must run steps of its own between
   the two calls them itself instead of this action.
 
@@ -12,7 +12,7 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function), handed
+      A row as JSON (the matrix through the toJSON function), handed
       to actions/setup and actions/run once. The row carries every switch
       (the make target as make, the make arguments as args); tool/row_keys.txt
       lists the keys and their defaults, and a key it does not list fails the

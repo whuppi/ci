@@ -216,7 +216,7 @@ Four kinds of text have a fixed shape:
 
 | Kind | Rule |
 |---|---|
-| name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, path-set names, check names, world names, factor names, value names, capability keys and `arg` are names. |
+| name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, path-set names, check names, world names, factor names, value names, row keys and `arg` are names. |
 | dotted number | Digits and dots, such as `15` or `15.6`. |
 | safe text | No `"`, no `\`, no `#`, no control character, and no `{` or `}` except the templates `{floor}` and `{newest}`. The tool writes this text into generated files. |
 | template | `{floor}` or `{newest}` in a safe text. Only a value label or a value capability of a factor with a `range` can hold one; elsewhere the message is `a template needs a range on the factor`. |
@@ -288,7 +288,7 @@ doc_link: { repository: "https://github.com/whuppi/example" }
 |---|---|
 | Type | text, a path |
 | Default | none |
-| Meaning | A file of the capability keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every capability key on a check or on a value must be in it. |
+| Meaning | A file of the row keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every row key on a check or on a value must be in it. |
 | Wrong value | An empty text: `row_keys: is empty`. A missing file stops the tool with exit 2: `row_keys: <path> does not exist`. A key not in the file raises `unknown-capability`. |
 
 ### ranges
@@ -302,7 +302,7 @@ A map from a range name to where its numbers come from. A range holds the suppor
 | `arch` | safe text | with `stated` | The architectures that go with the phrase. No templates. |
 | `source` | text | with `stated` | The address the phrase comes from. The tool checks that the key is there and never reads it. |
 | `tracks` | text | no | `bcd/<browser id>` or `native/<system id>`: the id whose compat data the range's calls are checked against. Another shape: `"x" is not bcd/<browser id> or native/<system id>`. |
-| `floor` | dotted number | no | The oldest version the model promises. A number such as `80` is read as text. Another shape: `"x" is not a dotted number`. |
+| `floor` | dotted number | no | The floor: the version the model promises as its start. A number such as `80` is read as text. Another shape: `"x" is not a dotted number`. |
 
 Without `flutter`, the keys `stated`, `arch` and `source` are all required, and `tracks` and `floor` are allowed. A key outside the form in use is `is not a known key`.
 
@@ -432,7 +432,7 @@ Any other check has these keys:
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
 | `paths` | list of path-set names | no | The path sets that make the check run. A name that does not exist: `there is no path set "x"`. |
-| `capabilities` | map from capability key to safe text | no | What a row of the check needs from its runner, such as `emulator: true`. No templates. |
+| `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `emulator: true`. No templates. |
 | `in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
 
 ```yaml
@@ -467,7 +467,7 @@ A world that no check names is refused: `worlds.w: no check names this world`.
 | `values` | list of names, or map from name to value info | required unless `from: check` | The choices. The first is the base choice. With `from: check` the key is refused: `a from: check factor takes its values from the checks`. Errors: `needs at least one value`, `has a duplicate value`. |
 | `range` | range name, or a map with `by` and `of` | no | The range `{floor}` and `{newest}` resolve in. Refused with `from: check`. |
 
-A value info is a map with the optional keys `label` (safe text, the text for the value in row names, default the value's name) and `capabilities` (a map from capability key to safe text). Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
+A value info is a map with the optional keys `label` (safe text, the text for the value in row names, default the value's name) and `capabilities` (a map from row key to safe text). Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
 
 ```yaml
 worlds:
@@ -591,7 +591,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
 | `call-above-floor` | A scanned call has its first version after the floor of a range that tracks it, or has none (`never`). | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
 | `call-outside-seam` | A file under `source` and outside every seam folder imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web`. | Move the call into a seam folder. | `src/calls.dart` |
-| `capability-conflict` | Two values of a cell, or the check and a value, give one capability key two texts. | Rename a key or change a value. | `src/rows.dart` |
+| `capability-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |
 | `check-not-run` | A check with a world, not local, has no row. | Add a row, or make the check `local`. | `src/rows.dart` |
 | `duplicate-row` | One cell and runner are listed twice. | Delete one entry. | `src/rows.dart` |
 | `duplicate-row-name` | Two rows would have one name. | Change a label so the names differ. | `src/rows.dart` |
@@ -615,7 +615,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
 | `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
 | `unknown-block` | A marker names a block the tool does not generate. | Use `matrix`, `fast`, `paths`, `make-check` or `readme`. | `src/files.dart` |
-| `unknown-capability` | A capability key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
+| `unknown-capability` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
 | `unknown-card` | `lock`: a range's `flutter` card is not in Flutter's file. | Fix the name. | `src/lock.dart` |
 | `unknown-runner` | A row names a runner not in `runners`. | Fix the key. | `src/rows.dart` |
 | `unknown-symbol` | `lock`: a native symbol is not in the symbol table. | Add the symbol to the table with its page and quote. | `src/calls.dart` |

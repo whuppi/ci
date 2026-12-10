@@ -45,7 +45,7 @@ and releasing are separate, deliberate steps.
    binary: pin the version and the sha256 of each platform in
    `tool/versions.env`, fetch through `tool/fetch_verified.sh`, and add a
    bump block and `asset_urls` entries to `tool/ci/upgrade.sh` so the daily
-   radar owns it.
+   upgrade job owns it.
 2. Wire it into `actions/setup/action.yml`: an `if:`-gated call using `@main`
    (never a version tag) that reads `steps.row.outputs.<key>`, and the key, with
    its default, in `tool/row_keys.txt`. `actions/row/resolve_test.sh` fails when

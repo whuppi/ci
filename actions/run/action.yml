@@ -1,6 +1,6 @@
 name: Run
 description: >
-  Runs a make target: the second half of make-target. It checks make-args,
+  Runs a make target: the second half of make-target. It checks the make arguments,
   composes the run script, runs it directly or inside the Android emulator,
   and saves the Gradle cache. Call it after actions/setup (and after any
   steps of your own that the run needs).
@@ -13,7 +13,7 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function). The row
+      A row as JSON (the matrix through the toJSON function). The row
       carries every switch: make is the make target and args the make
       arguments, each NAME=value with letters, digits and ._/:+,@%- in the
       value (anything else fails the step). tool/row_keys.txt lists the keys
@@ -55,7 +55,7 @@ runs:
     # `flutter doctor -v` immediately before `make <target>`. Both the
     # direct path and the emulator path execute this same file, so the
     # two can never drift — doctor always runs against the fully-
-    # provisioned environment (live emulator on Android, host elsewhere)
+    # set-up environment (live emulator on Android, host elsewhere)
     # on the line right before make.
     #
     # The row's args are checked by make_args.sh into one word per line
@@ -74,7 +74,7 @@ runs:
         EXTRA: ${{ inputs.row-extra-keys }}
         REQUIRE_MAKE: 'true'
 
-    - name: Check make-args
+    - name: Check the make arguments
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
       env:

@@ -306,7 +306,7 @@ class RangeSource {
   /// `native/<system id>`.
   final String? tracks;
 
-  /// The oldest version the model promises for the range, as a dotted number.
+  /// The floor the model promises for the range, as a dotted number.
   final String? floor;
 
   /// The name of the card in Flutter's supported-platforms file.
@@ -533,7 +533,7 @@ enum RowClass {
   ahead,
 }
 
-/// One CI matrix row, derived from a [RowSpec].
+/// One CI row, derived from a [RowSpec].
 class RunRow {
   /// Creates a row.
   const RunRow(

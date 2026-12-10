@@ -2,7 +2,7 @@
 # Tests: boot.sh stop.sh
 # Proves boot.sh and stop.sh offline. Nothing is downloaded, installed or
 # started: stubs on PATH stand in for qemu-system-x86_64, qemu-img,
-# cloud-localds, ssh-keygen and ssh, and boot.sh's own seams stand in for the
+# cloud-localds, ssh-keygen and ssh, and boot.sh's own overrides stand in for the
 # download script, the package script, the kvm device and the ssh wait. Covers:
 #   boot    the qemu call (kvm, overlay, seed, the forward on 127.0.0.1 only),
 #           the order of the steps, the guest's kernel and C library printed,
@@ -195,7 +195,7 @@ ok "ssh that never answers gives up and prints the console log's tail"
 mkdir -p "$dir/stop"
 ( sleep 60 >/dev/null 2>&1 & echo $! > "$dir/stop/qemu.pid" )
 pid="$(cat "$dir/stop/qemu.pid")"
-kill -0 "$pid" 2>/dev/null || fail "the stand-in machine did not start"
+kill -0 "$pid" 2>/dev/null || fail "the stub machine did not start"
 LINUX_VM_DIR="$dir/stop" bash "$here/stop.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "stop.sh failed"; }
 if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; fail "stop.sh left the machine running"; fi
 [ ! -e "$dir/stop/qemu.pid" ] || fail "stop.sh left the pid file"
