@@ -4,6 +4,11 @@
 #   lockfiles    — every committed pubspec.lock outside vendor/ refreshed to
 #                  latest in-range (flutter pub for a Flutter package, dart pub
 #                  otherwise).
+#   pins         — the pinned versions in tool/versions.env (opt-in): the shared
+#                  pins (pana, the MDN browser-compat data, the Flutter
+#                  supported-platforms page) → newest, then the package's own
+#                  tool/ci/upgrade.sh, then the support lock when the package
+#                  has one.
 #   action-refs  — ONE owner for EVERY `uses:` action ref (opt-in): whuppi/ci
 #                  refs across .github (workflows AND composites) → latest
 #                  release, kept uniform so the pin never splits; and every
@@ -39,6 +44,12 @@ on:
       sweepActions:
         # Opt in to the action-refs job. Off by default so a consumer that
         # hasn't set up CI_ACTIONS_TOKEN keeps its old Dependabot-only shape.
+        type: boolean
+        required: false
+        default: false
+      pins:
+        # Opt in to the pins job: the shared pins the package's tool/versions.env
+        # holds, then the package's own tool/ci/upgrade.sh.
         type: boolean
         required: false
         default: false
@@ -251,6 +262,117 @@ jobs:
               --title "chore: refresh lockfiles" --label upgrade-locks --draft --body "$PR_BODY"
           else
             gh pr edit "$EXISTING_PR" --title "chore: refresh lockfiles" --body "$PR_BODY"
+          fi
+
+  # ── Pinned versions (tool/versions.env) ──────────────────────────
+  # Opt-in (pins: true). The shared pins first, then the package's own radar,
+  # then the support lock the moved pins can change, all in one reviewed PR.
+  pins:
+    name: Pinned versions
+    if: ${{ inputs.pins }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: write       # pushes the chore/pins branch
+      issues: write         # gh label create fallback (labels.yml is canonical)
+      pull-requests: write  # opens / edits the pins PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+
+      - name: Prepare pins branch
+        id: branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # persist-credentials:false leaves the remote unauthenticated — wire
+          # gh's token into git so the branch push below works.
+          gh auth setup-git
+          gh label create upgrade-pins --description "Auto: pinned version bump (review the change)" --color "1d76db" 2>/dev/null || true
+          EXISTING_PR=$(gh pr list --label upgrade-pins --state open --json number --jq '.[0].number // empty')
+          echo "existing_pr=$EXISTING_PR" >> "$GITHUB_OUTPUT"
+          if [ -n "$EXISTING_PR" ]; then
+            git fetch origin chore/pins 2>/dev/null || true
+            git checkout -B chore/pins origin/chore/pins 2>/dev/null || git checkout -b chore/pins
+          else
+            git checkout -b chore/pins
+          fi
+
+      - name: Raise the shared pins
+        id: fleet
+        uses: whuppi/ci/actions/fleet-pins@main
+
+      - name: Note whether the shared pins moved a file
+        id: moved
+        run: |
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the package's own radar
+        if: ${{ hashFiles('tool/ci/upgrade.sh') != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MOVES_FILE: ${{ steps.fleet.outputs.moves-file }}
+        run: bash tool/ci/upgrade.sh apply | tee -a "$MOVES_FILE"
+
+      # The support lock records the pins it was made from, so it is made
+      # again when the shared pins moved.
+      - name: Install the pinned SDK for the support lock
+        if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support/lock.sh') != '' }}
+        uses: whuppi/ci/actions/capabilities/fvm@main
+
+      - name: Make the support lock again
+        if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support/lock.sh') != '' }}
+        run: |
+          ( cd tool/support && fvm dart pub get )
+          bash tool/support/lock.sh
+          fvm dart tool/support/support_gate.dart write
+
+      - name: Commit + open or update the pins PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
+          BASE: ${{ inputs.branch }}
+          MOVES_FILE: ${{ steps.fleet.outputs.moves-file }}
+        run: |
+          git add -u
+          git commit -m "chore: bump pinned versions" || {
+            echo "Pins already fresh — nothing to bump."
+            exit 0
+          }
+          if [ -n "$EXISTING_PR" ]; then
+            git push origin chore/pins
+          else
+            # Any remote copy is debris from a closed PR. Plain --force, not
+            # --force-with-lease: only the bot pushes this branch, and lease
+            # fails when there's no remote-tracking ref (fresh or post-merge).
+            git push --force origin chore/pins
+          fi
+
+          # The body lists the moves the scripts printed, nothing else.
+          body="$RUNNER_TEMP/pins-body.md"
+          {
+            echo "Pinned versions raised to the newest values upstream:"
+            echo
+            grep -F -e ' -> ' "$MOVES_FILE" | sed 's/^/- /' || true
+            echo
+            echo "Merge once green."
+            echo
+            echo "_Auto-generated by upgrade-check.yml_"
+          } > "$body"
+
+          if [ -z "$EXISTING_PR" ]; then
+            gh pr create --base "$BASE" --head chore/pins \
+              --title "chore: bump pinned versions" --label upgrade-pins --draft --body-file "$body"
+          else
+            gh pr edit "$EXISTING_PR" --title "chore: bump pinned versions" --body-file "$body"
           fi
 
   # ── Action refs — ONE owner for every `uses:` ref (the #6704 fix) ──
