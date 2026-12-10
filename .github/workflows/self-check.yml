@@ -742,110 +742,131 @@ jobs:
             echo "sdk level $level";
             test "$level" = "${{ matrix.expect }}"
 
-  # The ios-simulator capability boots the image's own simulator.
+  # The ios-simulator capability proven for every iOS runtime it accepts: one row
+  # for each line of actions/capabilities/ios-simulator/runtimes.txt that can run
+  # (a package whose sha256 is not pinned yet has no row), and `newest`, the
+  # newest runtime the image lists. Each row boots a device of the model on the
+  # runtime; a runtime the image already lists is used as it is, any other is
+  # fetched (Apple's package for iOS 15, Apple's own command for 16 and later).
+  # A row's runner is the image whose Xcode can run it. The models: iPhone 13
+  # for 15.5 (measured); where a page lists the simulators of the image
+  # (the readmes of macos-15 and macos-26) the oldest iPhone it gives for that
+  # iOS; for the rest the iPhone that shipped with that major iOS, which the
+  # first run of the row settles (the capability prints the runtime's device
+  # types when it has no such model).
   ios-simulator:
-    name: ios-simulator
+    name: ios-simulator (${{ matrix.runtime }})
     needs: pick-runners
-    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: 20
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: 'newest', model: 'iPhone 16', runner: 'macos-15', class: base }
+          - { runtime: '15.5', model: 'iPhone 13', runner: 'macos-15', class: base }
+          - { runtime: '16.0', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
+          - { runtime: '16.1', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
+          - { runtime: '16.2', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
+          - { runtime: '16.4', model: 'iPhone 14', runner: 'macos-15', class: pair-wise }
+          - { runtime: '17.0', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
+          - { runtime: '17.0.1', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
+          - { runtime: '17.2', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
+          - { runtime: '17.4', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
+          - { runtime: '17.5', model: 'iPhone 15', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.0', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.1', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.2', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.3.1', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.4', model: 'iPhone 16', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.5', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '18.6', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.0', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.0.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.2', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.3.1', model: 'iPhone SE (3rd generation)', runner: 'macos-15', class: pair-wise }
+          - { runtime: '26.4', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
+          - { runtime: '26.4.1', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
+          - { runtime: '26.5', model: 'iPhone 17', runner: 'macos-26', class: pair-wise }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./actions/capabilities/ios-simulator
-      - name: A simulator is booted
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcrun simctl list devices booted
-          xcrun simctl list devices booted | grep -F '(Booted)' >/dev/null
-
-  # An experiment, gone before the release. Apple's command refused iOS 16.4
-  # and 17.5 under Xcode 16.4 in 23 seconds (exit 70, after "Unable to connect
-  # to simulator."), with no word on why. One Mac, no full download: each way
-  # of asking gets 90 seconds, which is enough to see a refusal or the first
-  # percent of a download, and is then ended. 18.2 is GitHub's own example and
-  # the control.
-  ios-download-probe:
-    name: probe, the ways to ask for an iOS runtime (macos-15)
-    runs-on: macos-15
-    timeout-minutes: 20
-    continue-on-error: true
-    permissions:
-      contents: read
-    steps:
-      - name: Ask each way, 90 seconds each
-        shell: bash
-        run: |
-          set -uo pipefail
-          try() {
-            echo "::group::$*"
-            "$@" > "$RUNNER_TEMP/try.log" 2>&1 &
-            pid=$!
-            end=$((SECONDS + 90))
-            while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do sleep 1; done
-            if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null; echo "RESULT still running after 90s (a download had started or it waits): $*"; else wait "$pid"; echo "RESULT exit $? : $*"; fi
-            tr '\r' '\n' < "$RUNNER_TEMP/try.log" | sed -n '1,12p'
-            echo "..."
-            tr '\r' '\n' < "$RUNNER_TEMP/try.log" | tail -n 3
-            echo "::endgroup::"
-          }
-          xcodebuild -version
-          xcrun simctl list runtimes
-          try xcodebuild -downloadPlatform iOS -buildVersion 18.2
-          try xcodebuild -downloadPlatform iOS -buildVersion 17.5
-          try xcodebuild -downloadPlatform iOS -buildVersion 21F79
-          try xcodebuild -downloadPlatform iOS -buildVersion 16.4
-          try xcodebuild -downloadPlatform iOS -buildVersion 20E247
-          try xcodebuild -downloadPlatform iOS -exportPath "$RUNNER_TEMP/export" -buildVersion 17.5
-          newest=""
-          for app in /Applications/Xcode_26*.app; do newest="$app"; done
-          export DEVELOPER_DIR="$newest/Contents/Developer"
-          echo "== under $newest"
-          xcodebuild -version
-          xcrun simctl list runtimes
-          try xcodebuild -downloadPlatform iOS -buildVersion 17.5
-          try xcodebuild -downloadPlatform iOS -buildVersion 16.4
-          unset DEVELOPER_DIR
-          echo "== back under the default: a runtime of the 26 line"
-          udid="$(xcrun simctl create probe-26 'iPhone 16' com.apple.CoreSimulator.SimRuntime.iOS-26-2)" || echo "create failed: $?"
-          if [ -n "${udid:-}" ]; then xcrun simctl bootstatus "$udid" -b; xcrun simctl list devices booted; fi
-          grep -h "RESULT" /dev/null || true
-
-  # The oldest iOS simulator Apple still serves, on a hosted Mac: Apple's own
-  # package, pinned and hash-verified, installed and booted, with Safari 15.5
-  # inside. Flutter's table gives Safari 15.6 as its floor and Apple published
-  # no 15.6 simulator, so this is the nearest runtime, one step below it.
-  ios-simulator-15-5:
-    name: ios-simulator, the 15.5 runtime (macos-15)
-    needs: pick-runners
-    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./actions/matrix-filter
+        id: filter
         with:
-          persist-credentials: false
+          name: ios-simulator (${{ matrix.runtime }})
+          class: ${{ matrix.class }}
       - uses: ./actions/capabilities/ios-simulator
         id: sim
+        if: steps.filter.outputs.match == 'true'
         with:
-          runtime: '15.5'
-          model: 'iPhone 13'
-      - name: The booted device is iOS 15.5 with Safari 15.5
+          runtime: ${{ matrix.runtime }}
+          model: ${{ matrix.model }}
+      - name: The booted device is on the runtime asked for, with Safari of its version
+        if: steps.filter.outputs.match == 'true'
         shell: bash
         env:
           UDID: ${{ steps.sim.outputs.udid }}
+          VERSION: ${{ steps.sim.outputs.version }}
+          RUNTIME: ${{ matrix.runtime }}
         run: |
           set -euo pipefail
           xcrun simctl list devices booted
           xcrun simctl list devices booted | grep -F "$UDID" | grep -F '(Booted)' >/dev/null
+          runtimes="$(xcrun simctl list runtimes -j)"
+          id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
+          echo "booted runtime $booted (capability said $VERSION)"
+          test "$booted" = "$VERSION"
+          ask="$RUNTIME"
+          if [ "$RUNTIME" = newest ]; then
+            newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
+            echo "newest the machine lists: $newest"
+            test "$booted" = "$newest"
+            ask="$booted"
+          else
+            case "$booted" in "$RUNTIME" | "$RUNTIME".*) ;; *) echo "::error::the booted runtime $booted does not begin with $RUNTIME"; exit 1 ;; esac
+          fi
+          mm="$(cut -d. -f1,2 <<<"$ask")"
           safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
-          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
-          echo "Safari $version"
-          grep -E '^15\.5' <<<"$version" >/dev/null
+          sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
+          echo "Safari $sv"
+          case "$sv" in "$mm" | "$mm".*) ;; *) echo "::error::Safari $sv does not begin with $mm"; exit 1 ;; esac
+
+  # The sha256 of the three iOS 15 packages that are not pinned yet: each is
+  # downloaded and hashed; the assistant copies the printed line into
+  # tool/versions.env as IOS_RUNTIME_<version with _>_SHA256, adds the pin and
+  # the row to the ios-simulator job, and removes this job. Needs no Mac: the
+  # file is hashed as it is.
+  ios-package-hash:
+    name: ios-package-hash (${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: '15.0', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_0-15.0.1.1633542405.dmg' }
+          - { version: '15.2', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_2-15.2.1.1643410298.dmg' }
+          - { version: '15.4', url: 'https://devimages-cdn.apple.com/downloads/xcode/simulators/com.apple.pkg.iPhoneSimulatorSDK15_4-15.4.1.1650505652.dmg' }
+    steps:
+      - name: Download and hash the package
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+          URL: ${{ matrix.url }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/runtime.dmg"
+          curl -fsSL --retry 3 --max-time 1200 -o "$file" "$URL"
+          ls -l "$file"
+          echo "IOS_RUNTIME_${VERSION//./_}_SHA256=\"$(shasum -a 256 < "$file" | cut -d' ' -f1)\""
 
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
