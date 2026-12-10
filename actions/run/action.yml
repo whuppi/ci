@@ -105,13 +105,13 @@ runs:
     - name: ${{ steps.row.outputs.make }} (in the virtual machine)
       if: inputs.linux-vm-dir != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_run.sh" "$INPUTS_MAKE_TARGET"
+      run: LINUX_VM_DIR="$INPUTS_LINUX_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/run_row_in_vm.sh" "$ROW_MAKE"
       env:
-        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
-        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
-        LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
+        ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
         ARGS_FILE: ${{ runner.temp }}/make-args.txt
-        ENV_FILE: ${{ inputs.env-file }}
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
@@ -128,9 +128,9 @@ runs:
     - name: Stop the virtual machine
       if: always() && inputs.linux-vm-dir != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/stop.sh"
+      run: LINUX_VM_DIR="$INPUTS_LINUX_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/stop_vm.sh"
       env:
-        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
+        INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
       if: always() && steps.row.outputs.gradle-cache == 'true'

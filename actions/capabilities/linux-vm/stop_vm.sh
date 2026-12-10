@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Ends the virtual machine boot.sh started, by its pid file. No error when the
+# Ends the virtual machine boot_vm.sh started, by its pid file. No error when the
 # machine is already gone or was never started.
 #
 # Input by environment: LINUX_VM_DIR, the state folder (default
 # $RUNNER_TEMP/linux-vm, else $TMPDIR/linux-vm, else /tmp/linux-vm).
 #
-# Usage: stop.sh
+# Usage: stop_vm.sh
 set -euo pipefail
 
 dir="${LINUX_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linux-vm}"

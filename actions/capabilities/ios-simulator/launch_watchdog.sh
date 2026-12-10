@@ -112,5 +112,5 @@ while [ "$attempt" -le "$total" ]; do
   attempt=$((attempt + 1))
 done
 
-echo "::error::iOS launch lost the VM service line in every one of $total starts"
+echo "::error::ios-simulator: iOS launch lost the VM service line in every one of $total starts" >&2
 exit 1

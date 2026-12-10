@@ -52,10 +52,10 @@ test-tools:
 	bash actions/capabilities/oci-cache/save_cache_test.sh
 	bash actions/capabilities/rust/rust_test.sh
 	bash actions/capabilities/prebuilt/prebuilt_test.sh
-	bash actions/capabilities/linux-vm/boot_test.sh
-	bash actions/capabilities/linux-vm/vm_run_test.sh
-	bash actions/capabilities/linux-vm/row_check_test.sh
-	bash actions/capabilities/linux-vm/row_run_test.sh
+	bash actions/capabilities/linux-vm/boot_vm_test.sh
+	bash actions/capabilities/linux-vm/run_in_vm_test.sh
+	bash actions/capabilities/linux-vm/check_row_for_vm_test.sh
+	bash actions/capabilities/linux-vm/run_row_in_vm_test.sh
 	bash tool/ci/local_refs_test.sh
 	bash tool/ci/lint_architecture_test.sh
 	bash actions/release-tool/run_test.sh

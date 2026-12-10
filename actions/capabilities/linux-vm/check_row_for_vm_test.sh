@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves row_check.sh offline: each refused key alone, several at once, empty
+# Proves check_row_for_vm.sh offline: each refused key alone, several at once, empty
 # and false values passing, a runner that is not Linux X64, and a clean row.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -17,7 +17,7 @@ keys="java chrome firefox safari headless-display hw-accel android-emulator ios-
 run() {
   local want="$1" got=0
   shift
-  env -i PATH="$PATH" RUNNER_OS=Linux RUNNER_ARCH=X64 "$@" bash "$here/row_check.sh" > "$dir/out" 2>&1 || got=$?
+  env -i PATH="$PATH" RUNNER_OS=Linux RUNNER_ARCH=X64 "$@" bash "$here/check_row_for_vm.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
 
@@ -25,21 +25,21 @@ has() { grep -F -- "$1" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "out
 
 run 0
 ok "a clean row passes"
-run 0 JAVA=false CHROME= RUST=false
+run 0 ROW_JAVA=false ROW_CHROME= ROW_RUST=false
 ok "empty and false values pass"
 
 for key in $keys; do
-  var="$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
+  var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   run 1 "$var=true"
   has "linux-vm: these keys do not work inside the machine yet: $key"
 done
 ok "each of the fourteen keys alone is refused and named"
 
-run 1 FAT_VOLUME=exfat
+run 1 ROW_FAT_VOLUME=exfat
 has "fat-volume"
 ok "a value other than true, such as exfat, counts as set"
 
-run 1 JAVA=true RUST=true XCODE_CACHE=true
+run 1 ROW_JAVA=true ROW_RUST=true ROW_XCODE_CACHE=true
 has "linux-vm: these keys do not work inside the machine yet: java rust xcode-cache"
 ok "several keys at once are named in one message"
 

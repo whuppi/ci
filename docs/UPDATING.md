@@ -53,7 +53,7 @@ and releasing are separate, deliberate steps.
 3. Add the test to the `test-tools` target of the Makefile, and a job to
    `self-check.yml` that runs the capability on a real runner. Decide whether
    the key works inside `linux-vm`; when it does not, add it to the list in
-   `actions/capabilities/linux-vm/row_check.sh`.
+   `actions/capabilities/linux-vm/check_row_for_vm.sh`.
 4. `make check`, then a MINOR release. Consumers opt in by a key in a row —
    additive, nothing breaks.
 

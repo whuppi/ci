@@ -91,7 +91,7 @@ sleepers_gone || fail "hang-then-pass: the first start's sleep is still alive"
 # 4. Every start hangs: exit 1 after the last one.
 IOS_LAUNCH_RESTARTS=1 run 1 hang-always
 [ "$(starts)" = 2 ] || fail "hang-always: two starts expected"
-has "::error::.*2 starts" || fail "hang-always: the error line is missing"
+has "::error::ios-simulator: .*2 starts" || fail "hang-always: the error line is missing"
 sleepers_gone || fail "hang-always: a sleep is still alive"
 
 # 5. A slow launch under the bound is left alone.

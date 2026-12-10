@@ -70,15 +70,15 @@ build() {
     printf '#!/usr/bin/env bash\necho x\n' > "$dir/actions/capabilities/$cap/x.sh"
     printf '#!/usr/bin/env bash\necho ok\n' > "$dir/actions/capabilities/$cap/x_test.sh"
   done
-  printf '#!/usr/bin/env bash\nfor key in java; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$dir/actions/capabilities/linux-vm/row_check.sh"
-  printf '#!/usr/bin/env bash\necho ok\n' > "$dir/actions/capabilities/linux-vm/row_check_test.sh"
+  printf '#!/usr/bin/env bash\nfor key in java; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm.sh"
+  printf '#!/usr/bin/env bash\necho ok\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm_test.sh"
   mkdir -p "$dir/tool/ci" "$dir/.github/workflows"
   printf '# Keys.\n\n# Row fields: no capability reads them.\nname\n\n# Read keys: each is an input.\njava\nmake\n' > "$dir/tool/row_keys.txt"
   {
     printf 'test-tools:\n'
     printf '\tbash actions/capabilities/cap/x_test.sh\n'
     printf '\tbash actions/capabilities/linux-vm/x_test.sh\n'
-    printf '\tbash actions/capabilities/linux-vm/row_check_test.sh\n'
+    printf '\tbash actions/capabilities/linux-vm/check_row_for_vm_test.sh\n'
     printf '\tbash actions/capabilities/other/x_test.sh\n'
     printf '\t@if true; then bash tool/ci/lint_architecture_test.sh; fi\n'
     printf '\nother:\n\ttrue\n'
@@ -210,7 +210,7 @@ printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\nextra\n' > "
 fails "rule 4: a read key in no list fails, at its line" "$d" "tool/row_keys.txt:9: key extra is in none of the lists"
 
 fresh
-printf '#!/usr/bin/env bash\nfor key in java make; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$d/actions/capabilities/linux-vm/row_check.sh"
+printf '#!/usr/bin/env bash\nfor key in java make; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$d/actions/capabilities/linux-vm/check_row_for_vm.sh"
 fails "rule 4: a key in two lists fails" "$d" "key make is in 2 lists"
 
 fresh
@@ -218,12 +218,12 @@ printf '# Keys.\n\n# Row fields.\nname\nrunner\n\n# Read keys.\njava\nmake\n' > 
 passes "rule 4: a row field of the first part needs no list" "$d"
 
 fresh
-printf '#!/usr/bin/env bash\nfor key in java; do\n  :\ndone\n' > "$d/actions/capabilities/linux-vm/row_check.sh"
+printf '#!/usr/bin/env bash\nfor key in java; do\n  :\ndone\n' > "$d/actions/capabilities/linux-vm/check_row_for_vm.sh"
 fails "rule 4: a script with one list leaves the other keys undecided" "$d" "key make is in none of the lists"
 
 fresh
-rm "$d/actions/capabilities/linux-vm/row_check.sh"
-fails "rule 4: a missing row_check.sh fails" "$d" "actions/capabilities/linux-vm/row_check.sh:1: missing"
+rm "$d/actions/capabilities/linux-vm/check_row_for_vm.sh"
+fails "rule 4: a missing check_row_for_vm.sh fails" "$d" "actions/capabilities/linux-vm/check_row_for_vm.sh:1: missing"
 
 # --- rule 5: every capability is proven or excused -----------------------
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Proves vm_run.sh offline. No machine is started: an ssh stub stands in for
+# Proves run_in_vm.sh offline. No machine is started: an ssh stub stands in for
 # the guest and runs the command line it is given in a local shell (so a word
 # that was split or lost its quotes shows in the output), and an rsync stub
 # logs its arguments. The state folder holds only an ssh_config file, which
-# vm_run.sh asks for and the stubs ignore. Covers:
+# run_in_vm.sh asks for and the stubs ignore. Covers:
 #   words   a word with a space and a semicolon reaches the command as one word
 #   exit    the command's exit code comes back
 #   order   folders made, synced in, the command run, results copied out
@@ -50,7 +50,7 @@ chmod +x "$dir"/bin/*
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> [VAR=value...] -- <vm_run arguments>: runs vm_run.sh from
+# run <expected exit> [VAR=value...] -- <vm_run arguments>: runs run_in_vm.sh from
 # $dir/work. Output in $dir/out, the calls in $dir/calls.
 run() {
   local want="$1" got=0
@@ -60,7 +60,7 @@ run() {
   shift
   : > "$dir/calls"; : > "$dir/out"
   ( cd "$dir/work" && env CALLS="$dir/calls" PATH="$dir/bin:$PATH" LINUX_VM_DIR="$dir/state" \
-      ${envs[@]+"${envs[@]}"} bash "$here/vm_run.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
+      ${envs[@]+"${envs[@]}"} bash "$here/run_in_vm.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
 
@@ -145,5 +145,5 @@ run 2 -- true
 ok "a command without -- is a usage error"
 rm "$dir/state/ssh_config"
 run 1 -- -- true
-has "$dir/out" "run boot.sh first"
+has "$dir/out" "run boot_vm.sh first"
 ok "no machine in the state folder is refused"

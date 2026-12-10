@@ -153,8 +153,8 @@ guest, where no action runs.
 
 A row with `linux-vm` runs on a third path beside the direct one and the
 emulator one: `setup` refuses the keys that cannot work in the machine
-(`linux-vm/row_check.sh`), boots it after `fvm`, and `run` hands the same
-run script to `linux-vm/row_run.sh`, which copies the SDK and the package
+(`linux-vm/check_row_for_vm.sh`), boots it after `fvm`, and `run` hands the same
+run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package
 into the guest at the paths they have on the runner and runs the script
 there. The machine is stopped when the run ends, also after a failure.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves row_run.sh offline. No machine is started: LINUX_VM_RUN names a stub
+# Proves run_row_in_vm.sh offline. No machine is started: LINUX_VM_RUN names a stub
 # that logs each call's words, one call per line, joined with a space, and
 # exits with the code STUB_EXIT names on the call that syncs. Covers:
 #   order     packages first, then one call that syncs and runs
@@ -30,7 +30,7 @@ echo "$*" >> "$CALLS"
 case "$*" in *--sync-all*) exit "${STUB_EXIT:-0}" ;; esac
 STUB
 
-# run <expected exit> [VAR=value...] -- <row_run arguments>: runs row_run.sh
+# run <expected exit> [VAR=value...] -- <row_run arguments>: runs run_row_in_vm.sh
 # from $dir/work. The calls are in $dir/calls, the output in $dir/out.
 run() {
   local want="$1" got=0
@@ -40,9 +40,9 @@ run() {
   shift
   : > "$dir/calls"; : > "$dir/out"
   ( cd "$dir/work" && env -i PATH="$PATH" HOME="$dir/nohome" CALLS="$dir/calls" LINUX_VM_RUN="$dir/stub.sh" \
-      LINUX_VM_DIR="$dir/state" ARGS_FILE="$dir/args.txt" RUN_SCRIPT="$dir/run.sh" ENV_FILE="$dir/env.sh" \
+      LINUX_VM_DIR="$dir/state" ARGS_FILE="$dir/args.txt" RUN_SCRIPT="$dir/run.sh" INPUTS_ENV_FILE="$dir/env.sh" \
       FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" \
-      ${envs[@]+"${envs[@]}"} bash "$here/row_run.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
+      ${envs[@]+"${envs[@]}"} bash "$here/run_row_in_vm.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
 
@@ -54,7 +54,7 @@ w="$(cd "$dir/work" && pwd -P)"
 
 # --- order and the packages ----------------------------------------------
 
-run 0 LINUX_PACKAGES="libfoo-dev  libbar1.2 g++" -- probe
+run 0 ROW_LINUX_PACKAGES="libfoo-dev  libbar1.2 g++" -- probe
 [ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "not three calls"; }
 a="$(line_of "$dir/calls" "-- sudo apt-get update")"
 b="$(line_of "$dir/calls" "apt-get install")"
@@ -66,14 +66,14 @@ ok "the base packages and the row's words reach apt-get install"
 [ "$(grep -c -F -e '--sync' "$dir/calls" | tr -d ' ')" = 1 ] || fail "the sync is not in one call"
 ok "the sync happens once"
 
-run 0 LINUX_PACKAGES= -- probe
+run 0 ROW_LINUX_PACKAGES= -- probe
 has "$dir/calls" "ca-certificates"
 hasnt "$dir/calls" "libfoo"
 [ "$(sed -n 2p "$dir/calls")" = "-- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make git unzip xz-utils curl ca-certificates" ] || fail "empty packages: wrong install line"
 ok "no row packages: the base packages only"
 
 for bad in 'Foo' 'foo;ls' '-foo' 'a$(b)' '*' 'foo_bar'; do
-  run 1 LINUX_PACKAGES="libok $bad" -- probe
+  run 1 ROW_LINUX_PACKAGES="libok $bad" -- probe
   has "$dir/out" "is not a package name"
   [ ! -s "$dir/calls" ] || { cat "$dir/calls" >&2; fail "a call ran before refusing: $bad"; }
 done
@@ -87,7 +87,7 @@ want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pu
 case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs" ;; esac
 ok "the folder, fvm, the SDK cache and the pub cache go with --sync-all; the script, args and env file with --sync"
 
-run 0 PUB_CACHE="$dir/nopub" ENV_FILE= -- probe
+run 0 PUB_CACHE="$dir/nopub" INPUTS_ENV_FILE= -- probe
 last="$(sed -n 3p "$dir/calls")"
 want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync $dir/run.sh --sync $dir/args.txt -- env"
 case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs without the optional paths" ;; esac

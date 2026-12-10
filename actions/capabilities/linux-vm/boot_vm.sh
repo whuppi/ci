@@ -19,41 +19,42 @@
 #
 # Everything lives in the state folder: image.img, overlay.qcow2, seed.img,
 # id_ed25519, known_hosts (written by the first ssh to the guest, which the
-# forward to 127.0.0.1 makes safe), ssh_config, qemu.pid, console.log. vm_run.sh
-# and stop.sh read the same folder.
+# forward to 127.0.0.1 makes safe), ssh_config, qemu.pid, console.log. run_in_vm.sh
+# and stop_vm.sh read the same folder.
 #
 # Input by environment:
-#   LINUX_VM_IMAGE        the image's name; ubuntu-20.04 is the only known one
+#   INPUTS_IMAGE          the image's name; ubuntu-20.04 is the only known one
 #                         (default ubuntu-20.04)
 #   LINUX_VM_DIR          the state folder (default $RUNNER_TEMP/linux-vm, else
 #                         $TMPDIR/linux-vm, else /tmp/linux-vm)
-#   LINUX_VM_CPUS         virtual CPUs (default 2)
-#   LINUX_VM_MEMORY_MB    memory in MB (default 4096)
+#   INPUTS_CPUS           virtual CPUs (default 2)
+#   INPUTS_MEMORY_MB      memory in MB (default 4096)
 #   LINUX_VM_PORT         the host port forwarded to the guest's ssh (default 2222)
-#   LINUX_VM_RESULT       when set, a file that gets two lines at the end,
+#   RESULT_FILE           when set, a file that gets two lines at the end,
 #                         dir=<state folder> and port=<port>
-# Overrides for the offline test (boot_test.sh); each default is what a runner uses:
+# Overrides for the offline test (boot_vm_test.sh); each default is what a runner uses:
 #   LINUX_VM_KVM          the kvm device (default /dev/kvm)
 #   LINUX_VM_FETCH        the download script (default tool/fetch_verified.sh)
-#   LINUX_VM_APT          the package script (default tool/ci/apt_install.sh)
+#   LINUX_VM_APT_INSTALL          the package script (default tool/ci/apt_install.sh)
 #   LINUX_VM_SSH_WAIT     seconds to wait for ssh (default 300)
 #   LINUX_VM_SSH_INTERVAL seconds between two tries (default 5)
 #
-# Usage: boot.sh
+# Usage: boot_vm.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../../.."
+source "$here/../../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 
-image_name="${LINUX_VM_IMAGE:-ubuntu-20.04}"
+image_name="${INPUTS_IMAGE:-ubuntu-20.04}"
 dir="${LINUX_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linux-vm}"
-cpus="${LINUX_VM_CPUS:-2}"
-memory="${LINUX_VM_MEMORY_MB:-4096}"
+cpus="${INPUTS_CPUS:-2}"
+memory="${INPUTS_MEMORY_MB:-4096}"
 port="${LINUX_VM_PORT:-2222}"
 kvm="${LINUX_VM_KVM:-/dev/kvm}"
 fetch="${LINUX_VM_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
-apt="${LINUX_VM_APT:-$CI_ROOT/tool/ci/apt_install.sh}"
+apt="${LINUX_VM_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 ssh_wait="${LINUX_VM_SSH_WAIT:-300}"
 ssh_interval="${LINUX_VM_SSH_INTERVAL:-5}"
 
@@ -62,13 +63,13 @@ case "$image_name" in
     image_url="$LINUX_VM_UBUNTU_2004_URL"
     image_sha="$LINUX_VM_UBUNTU_2004_SHA256" ;;
   *)
-    echo "::error::unknown image '$image_name'; the known names: ubuntu-20.04" >&2
+    echo "::error::linux-vm: unknown image '$image_name'; the known names: ubuntu-20.04" >&2
     exit 1 ;;
 esac
 
-for pair in "LINUX_VM_CPUS=$cpus" "LINUX_VM_MEMORY_MB=$memory" "LINUX_VM_PORT=$port"; do
+for pair in "INPUTS_CPUS=$cpus" "INPUTS_MEMORY_MB=$memory" "LINUX_VM_PORT=$port"; do
   case "${pair#*=}" in
-    ''|*[!0-9]*) echo "::error::${pair%%=*} must be a whole number, got '${pair#*=}'" >&2; exit 1 ;;
+    ''|*[!0-9]*) echo "::error::linux-vm: ${pair%%=*} must be a whole number, got '${pair#*=}'" >&2; exit 1 ;;
   esac
 done
 
@@ -82,7 +83,7 @@ if [ -e "$kvm" ] && [ ! -w "$kvm" ]; then
   sudo udevadm settle
 fi
 if [ ! -w "$kvm" ]; then
-  echo "::error::$kvm is missing or not writable (a closed device was tried with the udev rule first): this runner gives no KVM, so the virtual machine would run at a crawl" >&2
+  echo "::error::linux-vm: $kvm is missing or not writable (a closed device was tried with the udev rule first): this runner gives no KVM, so the virtual machine would run at a crawl" >&2
   exit 1
 fi
 
@@ -137,11 +138,11 @@ qemu-system-x86_64 \
   -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22" \
   -device virtio-net-pci,netdev=net0
 
-# The first connection records the guest's host key; vm_run.sh then insists on it.
+# The first connection records the guest's host key; run_in_vm.sh then insists on it.
 deadline=$((SECONDS + ssh_wait))
 until ssh -F "$dir/ssh_config" -o StrictHostKeyChecking=accept-new linux-vm true >/dev/null 2>&1; do
   if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "::error::ssh did not answer within $ssh_wait seconds; the end of the console log:" >&2
+    echo "::error::linux-vm: ssh did not answer within $ssh_wait seconds; the end of the console log:" >&2
     tail -n 50 "$dir/console.log" >&2 || true
     exit 1
   fi
@@ -151,9 +152,5 @@ done
 echo "linux-vm: up"
 ssh -F "$dir/ssh_config" linux-vm 'uname -r; ldd --version | sed -n 1p'
 
-if [ -n "${LINUX_VM_RESULT:-}" ]; then
-  {
-    echo "dir=$dir"
-    echo "port=$port"
-  } > "$LINUX_VM_RESULT"
-fi
+write_result dir "$dir"
+write_result port "$port"

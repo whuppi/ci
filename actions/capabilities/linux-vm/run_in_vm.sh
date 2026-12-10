@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a command in the virtual machine boot.sh started.
+# Runs a command in the virtual machine boot_vm.sh started.
 #
 # Each --sync path is copied into the guest at the same absolute path with
 # rsync over ssh; the guest folder is made and owned by `runner` first, and
@@ -14,20 +14,20 @@
 # command failed. The exit code is the command's. A copy back that fails turns
 # a passing command into exit 1 and never hides a failing one.
 #
-# The guest's host key must be the one boot.sh recorded in the state folder's
+# The guest's host key must be the one boot_vm.sh recorded in the state folder's
 # known_hosts; the connection settings are the state folder's ssh_config.
 #
 # Input by environment: LINUX_VM_DIR, the state folder (default
 # $RUNNER_TEMP/linux-vm, else $TMPDIR/linux-vm, else /tmp/linux-vm).
 #
-# Usage: vm_run.sh [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]
+# Usage: run_in_vm.sh [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]
 set -euo pipefail
 
 usage() { echo "usage: $0 [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]" >&2; exit 2; }
 
 dir="${LINUX_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linux-vm}"
 cfg="$dir/ssh_config"
-[ -f "$cfg" ] || { echo "::error::no virtual machine in $dir; run boot.sh first" >&2; exit 1; }
+[ -f "$cfg" ] || { echo "::error::linux-vm: no virtual machine in $dir; run boot_vm.sh first" >&2; exit 1; }
 
 syncs=()
 modes=()
@@ -67,7 +67,7 @@ for path in ${syncs[@]+"${syncs[@]}"}; do
     prepare "$(dirname "$path")"
     copy "$path" "linux-vm:$path"
   else
-    echo "::error::--sync $path: no such file or folder" >&2
+    echo "::error::linux-vm: --sync $path: no such file or folder" >&2
     exit 1
   fi
 done
@@ -89,7 +89,7 @@ if guest "test -d $(printf '%q' "$work/test-results")"; then
   copy "linux-vm:$work/test-results/" "$work/test-results/" || copy_status=$?
 fi
 if [ "$copy_status" -ne 0 ]; then
-  echo "::error::could not copy test-results/ back from the virtual machine" >&2
+  echo "::error::linux-vm: could not copy test-results/ back from the virtual machine" >&2
   [ "$status" -ne 0 ] || status=1
 fi
 exit "$status"

@@ -416,14 +416,14 @@ jobs:
           LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
         run: |
           set -euo pipefail
-          bash actions/capabilities/linux-vm/vm_run.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
+          bash actions/capabilities/linux-vm/run_in_vm.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
           grep -F 'VERSION_ID="20.04"' "$RUNNER_TEMP/vm-out.txt" >/dev/null || { echo "::error::the machine is not Ubuntu 20.04"; exit 1; }
       - name: Stop the machine
         if: always()
         shell: bash
         env:
           LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
-        run: bash actions/capabilities/linux-vm/stop.sh
+        run: bash actions/capabilities/linux-vm/stop_vm.sh
 
   # make-target end to end with this pull request's own code. The refs inside
   # actions/ say @main, which a pull request cannot test, so a second checkout

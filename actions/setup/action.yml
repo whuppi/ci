@@ -62,24 +62,24 @@ runs:
     - name: Check the row against the virtual machine
       if: steps.row.outputs.linux-vm != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_check.sh"
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/check_row_for_vm.sh"
       env:
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
-        JAVA: ${{ steps.row.outputs.java }}
-        CHROME: ${{ steps.row.outputs.chrome }}
-        FIREFOX: ${{ steps.row.outputs.firefox }}
-        SAFARI: ${{ steps.row.outputs.safari }}
-        HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
-        HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
-        ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
-        IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
-        FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
-        RUST: ${{ steps.row.outputs.rust }}
-        PREBUILT: ${{ steps.row.outputs.prebuilt }}
-        GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
-        XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
-        PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
+        ROW_JAVA: ${{ steps.row.outputs.java }}
+        ROW_CHROME: ${{ steps.row.outputs.chrome }}
+        ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
+        ROW_SAFARI: ${{ steps.row.outputs.safari }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
+        ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
+        ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
+        ROW_RUST: ${{ steps.row.outputs.rust }}
+        ROW_PREBUILT: ${{ steps.row.outputs.prebuilt }}
+        ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
+        ROW_XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
+        ROW_PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
 
     # ── Always ──
     - uses: whuppi/ci/actions/capabilities/fvm@main
@@ -140,7 +140,7 @@ runs:
       if: steps.row.outputs.headless-display == 'true'
 
     # A row inside the virtual machine gets its packages in the guest
-    # (linux-vm/row_run.sh), so the host installs none.
+    # (linux-vm/run_row_in_vm.sh), so the host installs none.
     - uses: whuppi/ci/actions/capabilities/linux-packages@main
       if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == ''
       with:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests: boot.sh stop.sh
-# Proves boot.sh and stop.sh offline. Nothing is downloaded, installed or
+# Tests: boot_vm.sh stop_vm.sh
+# Proves boot_vm.sh and stop_vm.sh offline. Nothing is downloaded, installed or
 # started: stubs on PATH stand in for qemu-system-x86_64, qemu-img,
-# cloud-localds, ssh-keygen and ssh, and boot.sh's own overrides stand in for the
+# cloud-localds, ssh-keygen and ssh, and boot_vm.sh's own overrides stand in for the
 # download script, the package script, the kvm device and the ssh wait. Covers:
 #   boot    the qemu call (kvm, overlay, seed, the forward on 127.0.0.1 only),
 #           the order of the steps, the guest's kernel and C library printed,
@@ -85,15 +85,15 @@ chmod +x "$dir"/bin/* "$dir/fetch.sh" "$dir/apt.sh"
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> [VAR=value...]: runs boot.sh with a fresh state folder.
+# run <expected exit> [VAR=value...]: runs boot_vm.sh with a fresh state folder.
 # Output in $dir/out, the calls in $dir/calls, the state folder is $dir/state.
 run() {
   local want="$1" got=0
   shift
   rm -rf "$dir/state" "$dir/result"; : > "$dir/calls"; : > "$dir/out"
   env CALLS="$dir/calls" PATH="$dir/bin:$PATH" LINUX_VM_DIR="$dir/state" LINUX_VM_KVM="$dir/kvm" \
-    LINUX_VM_FETCH="$dir/fetch.sh" LINUX_VM_APT="$dir/apt.sh" LINUX_VM_SSH_WAIT=5 LINUX_VM_SSH_INTERVAL=0 \
-    LINUX_VM_RESULT="$dir/result" "$@" bash "$here/boot.sh" > "$dir/out" 2>&1 || got=$?
+    LINUX_VM_FETCH="$dir/fetch.sh" LINUX_VM_APT_INSTALL="$dir/apt.sh" LINUX_VM_SSH_WAIT=5 LINUX_VM_SSH_INTERVAL=0 \
+    RESULT_FILE="$dir/result" "$@" bash "$here/boot_vm.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
 
@@ -151,7 +151,7 @@ ok "the seed makes user runner with the run's public key, passwordless sudo and 
 
 # --- the inputs ----------------------------------------------------------
 
-run 0 LINUX_VM_CPUS=3 LINUX_VM_MEMORY_MB=1024 LINUX_VM_PORT=3333
+run 0 INPUTS_CPUS=3 INPUTS_MEMORY_MB=1024 LINUX_VM_PORT=3333
 has "$dir/calls" "-smp 3"
 has "$dir/calls" "-m 1024"
 has "$dir/calls" "hostfwd=tcp:127.0.0.1:3333-:22"
@@ -161,7 +161,7 @@ ok "CPUs, memory and port come from the inputs"
 
 # --- refusals ------------------------------------------------------------
 
-run 1 LINUX_VM_IMAGE=ubuntu-18.04
+run 1 INPUTS_IMAGE=ubuntu-18.04
 has "$dir/out" "unknown image 'ubuntu-18.04'"
 has "$dir/out" "ubuntu-20.04"
 [ ! -s "$dir/calls" ] || fail "an unknown image ran something"
@@ -196,11 +196,11 @@ mkdir -p "$dir/stop"
 ( sleep 60 >/dev/null 2>&1 & echo $! > "$dir/stop/qemu.pid" )
 pid="$(cat "$dir/stop/qemu.pid")"
 kill -0 "$pid" 2>/dev/null || fail "the stub machine did not start"
-LINUX_VM_DIR="$dir/stop" bash "$here/stop.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "stop.sh failed"; }
-if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; fail "stop.sh left the machine running"; fi
-[ ! -e "$dir/stop/qemu.pid" ] || fail "stop.sh left the pid file"
+LINUX_VM_DIR="$dir/stop" bash "$here/stop_vm.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "stop_vm.sh failed"; }
+if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; fail "stop_vm.sh left the machine running"; fi
+[ ! -e "$dir/stop/qemu.pid" ] || fail "stop_vm.sh left the pid file"
 ok "stop ends the machine by its pid file"
-LINUX_VM_DIR="$dir/stop" bash "$here/stop.sh" > "$dir/out" 2>&1 || fail "stop.sh failed with no pid file"
+LINUX_VM_DIR="$dir/stop" bash "$here/stop_vm.sh" > "$dir/out" 2>&1 || fail "stop_vm.sh failed with no pid file"
 echo 999999 > "$dir/stop/qemu.pid"
-LINUX_VM_DIR="$dir/stop" bash "$here/stop.sh" > "$dir/out" 2>&1 || fail "stop.sh failed with a gone machine"
+LINUX_VM_DIR="$dir/stop" bash "$here/stop_vm.sh" > "$dir/out" 2>&1 || fail "stop_vm.sh failed with a gone machine"
 ok "stop is no error when the machine is gone or was never started"

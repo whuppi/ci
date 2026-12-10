@@ -15,7 +15,7 @@
 #        test-tools target of the Makefile, and each one named there exists.
 #   4. every row key is decided for the machine — each key of the second part
 #        of tool/row_keys.txt (the read keys) is in exactly one of the lists
-#        that actions/capabilities/linux-vm/row_check.sh holds, each written as
+#        that actions/capabilities/linux-vm/check_row_for_vm.sh holds, each written as
 #        a `for key in <keys>; do` line.
 #   5. every capability is proven or excused — each folder under
 #        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
@@ -172,9 +172,9 @@ fi
 end_section "every test is run, and every test named exists"
 
 # ── 4. every row key is decided for the machine ───────────────────────
-begin "every read key of tool/row_keys.txt is decided in row_check.sh"
+begin "every read key of tool/row_keys.txt is decided in check_row_for_vm.sh"
 keys_file=tool/row_keys.txt
-check_file=actions/capabilities/linux-vm/row_check.sh
+check_file=actions/capabilities/linux-vm/check_row_for_vm.sh
 if [ ! -f "$keys_file" ]; then
   finding "$keys_file" 1 "missing"
 elif [ ! -f "$check_file" ]; then
