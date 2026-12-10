@@ -558,6 +558,34 @@ jobs:
           [ "$HIT" != true ]
           [ "$(cat out/artifact.txt)" = built ]
 
+  # matrix-filter on a real event: the row is read, and with no classes given
+  # the run's classes are decided from this event. What the runner hands over
+  # as a pull request's labels is only known here.
+  matrix-filter:
+    name: matrix-filter decides a run's classes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/matrix-filter
+        id: mf
+        with:
+          row: '{"name":"probe","class":"base"}'
+      - name: A base row runs, and the classes begin with base and portability
+        shell: bash
+        env:
+          MATCH: ${{ steps.mf.outputs.match }}
+          CLASSES: ${{ steps.mf.outputs.classes }}
+        run: |
+          set -euo pipefail
+          echo "classes: $CLASSES"
+          [ "$MATCH" = true ]
+          grep '^base portability' <<<"$CLASSES" >/dev/null
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.

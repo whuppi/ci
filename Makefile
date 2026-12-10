@@ -22,6 +22,7 @@ test-tools:
 	bash actions/make-target/defaults_test.sh
 	bash actions/run/make_args_test.sh
 	bash actions/matrix-filter/decide_test.sh
+	bash actions/matrix-filter/classes_test.sh
 	bash actions/resolve-runners/resolve_test.sh
 	bash actions/row/resolve_test.sh
 	bash actions/setup/env_file_test.sh
