@@ -9,6 +9,8 @@ set -euo pipefail
 # Watched here (clean upstream, real churn — all in tool/versions.env):
 #   fvm tool      FVM_VERSION + 4 sha256         leoafarias/fvm
 #   Chrome        CHROME_VERSION + 6 sha256      chrome-for-testing (Stable)
+#   Firefox       FIREFOX_VERSION + 3 sha256     product-details.mozilla.org + archive.mozilla.org
+#   geckodriver   GECKODRIVER_VERSION + 3 sha256 mozilla/geckodriver
 #   bore          BORE_VERSION + 3 sha256        ekzhang/bore
 #   zizmor gate   ZIZMOR_VERSION                 PyPI (ZIZMOR_HOLD_BELOW caps it)
 #   actionlint    ACTIONLINT_VERSION             rhysd/actionlint
@@ -44,6 +46,7 @@ esac
 ensure_jq
 
 DART_ARCHIVE="https://storage.googleapis.com/dart-archive/channels/stable/release"
+FIREFOX_ARCHIVE="https://archive.mozilla.org/pub/firefox/releases"
 
 drift=0
 blocked=0   # a bump whose asset fetch failed sets this; the run then exits
@@ -133,6 +136,14 @@ asset_urls() {
   printf 'chromedriver\tlinux-x64\t%s\t%s\n'   "$cu/linux64/chromedriver-linux64.zip"     "$CHROMEDRIVER_SHA256_LINUX_X64"
   printf 'chromedriver\tmacos-arm64\t%s\t%s\n' "$cu/mac-arm64/chromedriver-mac-arm64.zip" "$CHROMEDRIVER_SHA256_MACOS_ARM64"
   printf 'chromedriver\twindows-x64\t%s\t%s\n' "$cu/win64/chromedriver-win64.zip"         "$CHROMEDRIVER_SHA256_WINDOWS_X64"
+  local fx="$FIREFOX_ARCHIVE/$FIREFOX_VERSION"
+  printf 'firefox\tlinux-x64\t%s\t%s\n'   "$fx/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz" "$FIREFOX_SHA256_LINUX_X64"
+  printf 'firefox\tmacos\t%s\t%s\n'       "$fx/mac/en-US/Firefox%20$FIREFOX_VERSION.dmg"           "$FIREFOX_SHA256_MACOS"
+  printf 'firefox\twindows-x64\t%s\t%s\n' "$fx/win64/en-US/Firefox%20Setup%20$FIREFOX_VERSION.exe" "$FIREFOX_SHA256_WINDOWS_X64"
+  local gu="https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION"
+  printf 'geckodriver\tlinux-x64\t%s\t%s\n'   "$gu/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz"       "$GECKODRIVER_SHA256_LINUX_X64"
+  printf 'geckodriver\tmacos-arm64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-macos-aarch64.tar.gz" "$GECKODRIVER_SHA256_MACOS_ARM64"
+  printf 'geckodriver\twindows-x64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-win64.zip"             "$GECKODRIVER_SHA256_WINDOWS_X64"
 }
 
 # HTTP status of a URL, following GitHub's asset redirect, or 000 if unreachable.
@@ -335,6 +346,67 @@ if [ -n "$chrome_latest" ] && [ "$chrome_latest" != "$CHROME_VERSION" ]; then
     fi
   else
     drift=1; echo "chrome: $CHROME_VERSION -> $chrome_latest (apply fetches + verifies 6 sha256)"
+  fi
+fi
+
+# ── Firefox (version + 3 verified sha256, all in versions.env) ──────
+# Mozilla publishes every file's digest in the release's SHA256SUMS. A bump
+# takes a digest only when the file's own hash agrees with it.
+sums_digest() {  # sums-text name -> the digest of that exact file name, or empty
+  printf '%s\n' "$1" | awk -v n="$2" '{ d = $1; $1 = ""; sub(/^ +/, ""); if ($0 == n && !s) { print d; s = 1 } }'
+}
+ff_latest="$(_fetch https://product-details.mozilla.org/1.0/firefox_versions.json 2>/dev/null | jq -r '.LATEST_FIREFOX_VERSION // empty' 2>/dev/null || true)"
+if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="$FIREFOX_ARCHIVE/$ff_latest"
+    sums="$(_fetch "$u/SHA256SUMS" 2>/dev/null || true)"
+    pl="$(sums_digest "$sums" "linux-x86_64/en-US/firefox-$ff_latest.tar.xz")"
+    pm="$(sums_digest "$sums" "mac/en-US/Firefox $ff_latest.dmg")"
+    pw="$(sums_digest "$sums" "win64/en-US/Firefox Setup $ff_latest.exe")"
+    fl="$(sha256_of "$u/linux-x86_64/en-US/firefox-$ff_latest.tar.xz")"
+    fm="$(sha256_of "$u/mac/en-US/Firefox%20$ff_latest.dmg")"
+    fw="$(sha256_of "$u/win64/en-US/Firefox%20Setup%20$ff_latest.exe")"
+    if [ -n "$fl" ] && [ "$fl" = "$pl" ] && [ -n "$fm" ] && [ "$fm" = "$pm" ] && [ -n "$fw" ] && [ "$fw" = "$pw" ]; then
+      drift=1; echo "firefox: $FIREFOX_VERSION -> $ff_latest (+ 3 sha256)"
+      set_kv FIREFOX_VERSION "$ff_latest" "$VERSIONS"
+      set_kv FIREFOX_SHA256_LINUX_X64 "$fl" "$VERSIONS"
+      set_kv FIREFOX_SHA256_MACOS "$fm" "$VERSIONS"
+      set_kv FIREFOX_SHA256_WINDOWS_X64 "$fw" "$VERSIONS"
+    else
+      echo "::error::firefox: $ff_latest available but a download failed or disagrees with Mozilla's SHA256SUMS; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "firefox: $FIREFOX_VERSION -> $ff_latest (apply fetches + verifies 3 sha256)"
+  fi
+fi
+
+# ── geckodriver (version + 3 verified sha256, all in versions.env) ───
+# Each bump self-hashes the three assets and takes them only when GitHub's
+# own digest for the asset agrees.
+gd_latest="$(gh_latest_tag mozilla/geckodriver | sed 's/^v//')"
+if [ -n "$gd_latest" ] && [ "$gd_latest" != "$GECKODRIVER_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="https://github.com/mozilla/geckodriver/releases/download/v$gd_latest"
+    gd_digest() {  # asset name -> GitHub's sha256 digest of it, or empty
+      gh api "repos/mozilla/geckodriver/releases/tags/v$gd_latest" \
+        --jq ".assets[] | select(.name == \"$1\") | .digest" 2>/dev/null | sed 's/^sha256://' || true
+    }
+    gl="$(sha256_of "$u/geckodriver-v$gd_latest-linux64.tar.gz")"
+    gm="$(sha256_of "$u/geckodriver-v$gd_latest-macos-aarch64.tar.gz")"
+    gw="$(sha256_of "$u/geckodriver-v$gd_latest-win64.zip")"
+    if [ -n "$gl" ] && [ "$gl" = "$(gd_digest "geckodriver-v$gd_latest-linux64.tar.gz")" ] \
+       && [ -n "$gm" ] && [ "$gm" = "$(gd_digest "geckodriver-v$gd_latest-macos-aarch64.tar.gz")" ] \
+       && [ -n "$gw" ] && [ "$gw" = "$(gd_digest "geckodriver-v$gd_latest-win64.zip")" ]; then
+      drift=1; echo "geckodriver: $GECKODRIVER_VERSION -> $gd_latest (+ 3 sha256)"
+      set_kv GECKODRIVER_VERSION "$gd_latest" "$VERSIONS"
+      set_kv GECKODRIVER_SHA256_LINUX_X64 "$gl" "$VERSIONS"
+      set_kv GECKODRIVER_SHA256_MACOS_ARM64 "$gm" "$VERSIONS"
+      set_kv GECKODRIVER_SHA256_WINDOWS_X64 "$gw" "$VERSIONS"
+    else
+      echo "::error::geckodriver: $gd_latest available but a download failed or disagrees with GitHub's digest; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "geckodriver: $GECKODRIVER_VERSION -> $gd_latest (apply fetches + verifies 3 sha256)"
   fi
 fi
 

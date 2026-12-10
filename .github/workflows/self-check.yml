@@ -278,7 +278,7 @@ jobs:
           echo "silent mirror left, package installed"
 
   # The firefox capability on every OS it names: the policy file lands where
-  # that OS's Firefox reads it and the image's Firefox starts. That Firefox
+  # that OS's Firefox reads it and the pinned Firefox and geckodriver start. That Firefox
   # then answers the persistence prompt is proven by a consumer's web tests.
   firefox:
     name: firefox capability (${{ matrix.os }})
@@ -295,6 +295,23 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./actions/capabilities/firefox
+      - name: The pinned Firefox and geckodriver are the ones that run
+        shell: bash
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          firefox_version=$("$FIREFOX_EXECUTABLE" --version | cat)
+          echo "$firefox_version"
+          case "$firefox_version" in
+            *"$FIREFOX_VERSION"*) ;;
+            *) echo "::error::Firefox is not the pinned $FIREFOX_VERSION"; exit 1 ;;
+          esac
+          gecko_version=$(geckodriver --version | cat)
+          echo "$gecko_version"
+          case "$gecko_version" in
+            *"geckodriver $GECKODRIVER_VERSION"*) ;;
+            *) echo "::error::geckodriver is not the pinned $GECKODRIVER_VERSION"; exit 1 ;;
+          esac
 
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
