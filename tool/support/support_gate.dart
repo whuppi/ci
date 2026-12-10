@@ -23,6 +23,7 @@ import 'src/lock.dart';
 import 'src/markdown.dart';
 import 'src/model.dart';
 import 'src/probe.dart';
+import 'src/row_keys.dart';
 import 'src/rows.dart';
 import 'src/scan_cache.dart';
 import 'src/space.dart';
@@ -113,6 +114,10 @@ int _run(List<String> args) {
   final Model model;
   try {
     model = parseModel(File(modelPath).readAsStringSync());
+    final String? rowKeys = model.rowKeys;
+    if (rowKeys != null) {
+      readRowKeys(rowKeys);
+    }
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return 2;
@@ -421,7 +426,9 @@ _Analysis _analyse(Model model, Lock? lock) {
     for (final World world in model.worlds)
       judge(world, derived.rows, roadmapText),
   ];
+  final String? rowKeysPath = model.rowKeys;
   return _Analysis(derived, generated, reports, <Problem>[
+    if (rowKeysPath != null) ...checkRowKeys(model, readRowKeys(rowKeysPath)),
     ...derived.problems,
     ...generated.problems,
     ...checkCalls(

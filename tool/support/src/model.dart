@@ -18,6 +18,7 @@ Model parseModel(String yamlText) {
     'lock',
     'doc',
     'probe',
+    'row_keys',
     'ranges',
     'claims',
     'seams',
@@ -83,6 +84,14 @@ Model parseModel(String yamlText) {
     }
     if (!top.containsKey('seams')) {
       throw const FormatException('probe: needs seams');
+    }
+  }
+
+  String? rowKeys;
+  if (top.containsKey('row_keys')) {
+    rowKeys = _string(top['row_keys'], 'row_keys');
+    if (rowKeys.trim().isEmpty) {
+      throw const FormatException('row_keys: is empty');
     }
   }
 
@@ -166,6 +175,7 @@ Model parseModel(String yamlText) {
     lock: lock,
     doc: doc,
     probe: probe,
+    rowKeys: rowKeys,
     ranges: ranges,
     claims: claims,
     seams: top.containsKey('seams') ? _seams(top['seams']) : null,

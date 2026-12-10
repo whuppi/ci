@@ -226,6 +226,20 @@ More text a person wrote.
       expect(result.stdout, golden('rows'));
     });
 
+    test('row_keys: a missing file exits 2, an unknown key is a problem', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync('row_keys: keys.txt\n${model.readAsStringSync()}');
+      final ProcessResult missing = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(missing.exitCode, 2);
+      expect(missing.stderr, contains('support: row_keys: keys.txt does not exist'));
+      File('${dir.path}/keys.txt').writeAsStringSync('# none of the fixture keys\nother\n');
+      final ProcessResult unknown = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(unknown.exitCode, 1);
+      expect(unknown.stderr, contains('ERROR unknown-capability: '));
+      expect(unknown.stderr, contains('"chrome" is not a key the row actions know'));
+    });
+
     test('a row without a timeout prints and writes its check\'s', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');

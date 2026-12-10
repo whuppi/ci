@@ -1,0 +1,57 @@
+/// Checks the capability keys of a model against the keys the row actions know.
+library;
+
+import 'dart:io';
+
+import 'types.dart';
+
+/// The keys listed in the text [text]: one per line, `#` comment lines and
+/// blank lines skipped.
+Set<String> parseRowKeys(String text) {
+  final Set<String> keys = <String>{};
+  for (final String line in text.split('\n')) {
+    final String key = line.trim();
+    if (key.isNotEmpty && !key.startsWith('#')) {
+      keys.add(key);
+    }
+  }
+  return keys;
+}
+
+/// The keys in the file at [path], relative to the current directory.
+///
+/// Throws a [FormatException] at `row_keys` when the file does not exist.
+Set<String> readRowKeys(String path) {
+  final File file = File(path);
+  if (!file.existsSync()) {
+    throw FormatException('row_keys: $path does not exist');
+  }
+  return parseRowKeys(file.readAsStringSync());
+}
+
+/// One `unknown-capability` problem for each capability key of [model], on a
+/// check or on a factor value, that is not in [known].
+List<Problem> checkRowKeys(Model model, Set<String> known) {
+  final List<Problem> problems = <Problem>[];
+  void inspect(String at, Map<String, String> capabilities) {
+    for (final String key in capabilities.keys) {
+      if (!known.contains(key)) {
+        problems.add(Problem('unknown-capability',
+            '$at.$key: "$key" is not a key the row actions know'));
+      }
+    }
+  }
+
+  for (final Check check in model.checks.values) {
+    inspect('checks.${check.name}.capabilities', check.capabilities);
+  }
+  for (final World world in model.worlds) {
+    for (final Factor factor in world.factors) {
+      for (final FactorValue value in factor.values) {
+        inspect('worlds.${world.name}.factors.${factor.name}.values.${value.name}.capabilities',
+            value.capabilities);
+      }
+    }
+  }
+  return problems;
+}

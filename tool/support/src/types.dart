@@ -409,6 +409,7 @@ class Model {
     this.lock = defaultLockPath,
     this.doc,
     this.probe,
+    this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
     this.seams,
@@ -459,6 +460,10 @@ class Model {
 
   /// The path of the generated probe file, when the model names one.
   final String? probe;
+
+  /// The path of the file that lists the capability keys the row actions
+  /// know, one per line, when the model names one.
+  final String? rowKeys;
 
   /// Range name to where its numbers come from, in file order.
   final Map<String, RangeSource> ranges;
