@@ -12,7 +12,7 @@
 # inside a quoted string is not handled: it starts the comment part early, so
 # the text after it is checked as if it were a comment.
 # Never checked: CHANGELOG*.md, anything under vendor/, third_party/ or
-# .dart_tool/, tool/words.tsv itself, and a line that carries `words-ok:`
+# .dart_tool/, tool/words.tsv and the guard's own test, and a line that carries `words-ok:`
 # followed by a reason.
 #
 # A table row is: pattern, say, except, separated by tabs. The pattern is a
@@ -87,6 +87,7 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
     my $base = $path;
     $base =~ s{.*/}{};
     next if $base =~ /^CHANGELOG.*\.md$/;
+    next if $base eq 'words_guard_test.sh';
     next if $path =~ m{(^|/)(vendor|third_party|\.dart_tool)/};
     next if $path =~ m{(^|/)tool/words\.tsv$};
     my $kind;
