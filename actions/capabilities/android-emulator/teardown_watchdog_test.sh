@@ -84,8 +84,8 @@ has "$dir/out" "raw command exit was 0 (ignored — reconciling from the JSON re
 has "$dir/tmp/emulator-cmd.log" hello
 has "$dir/log.console" hello
 [ "$(cat "$dir/log")" = "reconcile $dir/ws/test-results/int-android.json $dir/tmp/emulator-cmd.log" ] || { cat "$dir/log" >&2; fail "the reconciler's arguments differ"; }
-[ -f "$dir/tmp/emulator-script-started" ] || fail "the started marker was not written"
-ok "a passing command: its output in the log, the report path and the log handed to the reconciler, the marker written"
+[ ! -e "$dir/tmp/emulator-script-started" ] || fail "a started marker was written"
+ok "a passing command: its output in the log, the report path and the log handed to the reconciler, no marker file"
 
 run 0 'echo failing; exit 7'
 has "$dir/out" "raw command exit was 7 (ignored — reconciling from the JSON report)"
@@ -100,9 +100,11 @@ has "$dir/tmp/emulator-cmd.log" "c d"
 ok "the command string is parsed by bash -c, quotes included"
 
 got=0
-env -u INPUTS_REPORT_JSON EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog.sh" 'touch "$0.ran"' > "$dir/out" 2>&1 || got=$?
+mkdir -p "$dir/tmp2"
+env -u INPUTS_REPORT_JSON EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog.sh" "touch '$dir/ran'; sleep 1" > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "no report path: the script did not fail"
-[ ! -e "$dir/tmp2/emulator-script-started" ] || fail "no report path: the command was started"
+sleep 2
+[ ! -e "$dir/ran" ] || fail "no report path: the command was started"
 has "$dir/out" "INPUTS_REPORT_JSON is not set"
 ok "a missing report path stops the script before the command starts"
 

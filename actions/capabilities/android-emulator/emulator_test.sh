@@ -124,7 +124,6 @@ ok "snapshot: an emulator that never settles is an error, shows its log and leav
 # --- run -----------------------------------------------------------------
 
 fresh
-touch "$dir/tmp/emulator-script-started"
 run 3 run 'make test-x' -- SNAP_FLAG=-no-snapshot-save CMD_EXIT=3
 grep -E '^(avdmanager|emulator|adb .*(input keyevent|settings put|emu kill)|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
 cat > "$dir/want" <<'WANT'
@@ -138,8 +137,7 @@ watchdog make test-x [report=test-results/x.json]
 emu kill
 WANT
 cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: the order of the steps differs"; }
-[ ! -e "$dir/tmp/emulator-script-started" ] || fail "run: the old started marker was not removed before the boot"
-ok "run: create the AVD, launch with the flag, unlock, animations off, the command through the watchdog, kill; its status 3 is the script's; the marker is cleared"
+ok "run: create the AVD, launch with the flag, unlock, animations off, the command through the watchdog, kill; its status 3 is the script's"
 
 # An AVD that exists is kept, and no flag means no snapshot flag.
 mkdir -p "$dir/home/.android/avd/test.avd"; touch "$dir/home/.android/avd/test.ini"

@@ -14,8 +14,8 @@
 #
 # Seams for the offline test (emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   EMULATOR_TMP              folder of the pid file, the emulator's log and the
-#                             started marker (default /tmp)
+#   EMULATOR_TMP              folder of the pid file and the emulator's log
+#                             (default /tmp)
 #   EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
 #   EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
 #   EMULATOR_WATCHDOG         the script that runs the command (default
@@ -148,7 +148,6 @@ case "$cmd" in
   run)
     [ $# -ge 2 ] || { echo "usage: emulator.sh run <command>"; exit 2; }
     ensure_avd || exit 1
-    rm -f "$TMP/emulator-script-started"
     if [ -n "${SNAP_FLAG:-}" ]; then launch "$SNAP_FLAG"; else launch; fi
     if ! settle; then
       # Nothing has run yet: a resumed snapshot that never settles is the

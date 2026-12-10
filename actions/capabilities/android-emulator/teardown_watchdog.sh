@@ -21,8 +21,7 @@
 #
 # Seams for the offline test (teardown_watchdog_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
-#   EMULATOR_TMP             folder of the command's log and the started marker
-#                            (default /tmp)
+#   EMULATOR_TMP             folder of the command's log (default /tmp)
 #   EMULATOR_WATCHDOG_TICK   seconds between two looks for a stuck teardown
 #                            (default 30)
 #   EMULATOR_RECONCILE       the reconciler (default tool/ci/reconcile_test_json.sh
@@ -38,9 +37,6 @@ TICK="${EMULATOR_WATCHDOG_TICK:-30}"
 RECONCILE="${EMULATOR_RECONCILE:-$here/../../../tool/ci/reconcile_test_json.sh}"
 RECONCILE_ON="${INPUTS_RECONCILE:-true}"
 if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"; fi
-
-# A failure before this file exists is the emulator's, never the command's.
-touch "$TMP/emulator-script-started"
 
 OUT="$TMP/emulator-cmd.log"
 : > "$OUT"
