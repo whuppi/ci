@@ -297,7 +297,7 @@ jobs:
       - uses: ./actions/capabilities/firefox
 
   # The safari capability on the one system that has Safari: automation is
-  # switched on and the driver gives a session, which is what a test runner
+  # switched on and the driver gives a session, which is what a test program
   # asks of it first.
   safari:
     name: safari capability
