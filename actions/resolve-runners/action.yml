@@ -11,7 +11,8 @@ description: >
   machine's labels; every other label resolves to itself, so a repository
   without the variables, or a machine that is off, behaves as if this step
   were not there. Only a pull request's run may use an own machine, and one
-  that carries the `hosted-runners` label does not. The output is one JSON object keyed by hosted label; a job
+  that carries the `hosted-runners` label does not, nor one whose head branch
+  lives in another repository than the workflow's (a fork). The output is one JSON object keyed by hosted label; a job
   looks its own label up in it (mac-runner/README.md shows the line).
 
 inputs:
@@ -27,10 +28,13 @@ inputs:
     description: >
       Whether an own machine may be used at all. Empty (the default) decides
       from the run itself: yes for a pull request that does not carry the
-      label named by `hosted-label`, no for every other run (a push, a
-      schedule, a manual run), so those still show what only a hosted image
-      shows and still write the caches a hosted runner reads. 'true' or
-      'false' overrides that.
+      label named by `hosted-label` and whose head branch lives in the
+      repository the workflow runs in, no for every other run (a pull request
+      from a fork, a push, a schedule, a manual run), so those still show what
+      only a hosted image shows and still write the caches a hosted runner
+      reads. 'true' or 'false' overrides that, and 'true' is not checked
+      against a fork: a workflow must never set it from anything a pull
+      request controls.
     required: false
     default: ''
   hosted-label:
@@ -62,5 +66,7 @@ runs:
         OWN: ${{ inputs.own }}
         HOSTED_LABEL: ${{ inputs.hosted-label }}
         EVENT: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
       run: bash "$GITHUB_ACTION_PATH/resolve.sh"

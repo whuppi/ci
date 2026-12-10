@@ -16,6 +16,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which machine each macOS job of this run means: the hosted runner, or the
+  # organization's own Mac standing in for it. The action decides from the run
+  # itself: only a same-repository pull request without the hosted-runners
+  # label may use the own Mac; a manual run and a fork stay on hosted runners.
+  pick-runners:
+    name: Pick runners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runners: ${{ steps.resolve.outputs.runners }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: resolve
+        uses: ./actions/resolve-runners
+        with:
+          variables: ${{ toJSON(vars) }}
+          labels: macos-15
+
   conventional-commit:
     name: Conventional Commit
     runs-on: ubuntu-24.04
@@ -82,6 +104,13 @@ jobs:
         env:
           DART: ${{ runner.temp }}/dart-sdk/bin/dart
         run: make test-tools
+      - name: Chrome (pinned, verified)
+        uses: ./actions/capabilities/chrome
+      - name: support probe in a real browser
+        shell: bash
+        env:
+          DART: ${{ runner.temp }}/dart-sdk/bin/dart
+        run: make test-support-browser
 
   action-yaml-parse:
     name: Action YAML parse
@@ -159,12 +188,13 @@ jobs:
   # read-only token and the job is skipped rather than red).
   oci-cache-roundtrip:
     name: oci-cache round-trip (${{ matrix.os }})
+    needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -271,15 +301,16 @@ jobs:
           echo "silent mirror left, package installed"
 
   # The firefox capability on every OS it names: the policy file lands where
-  # that OS's Firefox reads it and the image's Firefox starts. That Firefox
+  # that OS's Firefox reads it and the pinned Firefox and geckodriver start. That Firefox
   # then answers the persistence prompt is proven by a consumer's web tests.
   firefox:
     name: firefox capability (${{ matrix.os }})
+    needs: pick-runners
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -288,13 +319,182 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./actions/capabilities/firefox
+      - name: The pinned Firefox and geckodriver are the ones that run
+        shell: bash
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          firefox_version=$("$FIREFOX_EXECUTABLE" --version | cat)
+          echo "$firefox_version"
+          case "$firefox_version" in
+            *"$FIREFOX_VERSION"*) ;;
+            *) echo "::error::Firefox is not the pinned $FIREFOX_VERSION"; exit 1 ;;
+          esac
+          gecko_version=$(geckodriver --version | cat)
+          echo "$gecko_version"
+          case "$gecko_version" in
+            *"geckodriver $GECKODRIVER_VERSION"*) ;;
+            *) echo "::error::geckodriver is not the pinned $GECKODRIVER_VERSION"; exit 1 ;;
+          esac
+
+  # The fat-volume capability: a FAT and an exFAT volume are made, mounted and
+  # written on each system, and the system itself names the file system. Only
+  # a real mount proves this; the capability's offline tests use stubs.
+  fat-volume:
+    name: fat-volume capability (${{ matrix.os }}, ${{ matrix.kind }})
+    needs: pick-runners
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
+        kind: [fat, exfat]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/fat-volume
+        id: vol
+        with:
+          kind: ${{ matrix.kind }}
+      - name: The volume takes a file and is the file system asked for
+        shell: bash
+        env:
+          VOLUME: ${{ steps.vol.outputs.path }}
+          KIND: ${{ matrix.kind }}
+          OS_NAME: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          echo "hello" > "$VOLUME/self-check.txt"
+          [ "$(cat "$VOLUME/self-check.txt")" = hello ]
+          case "$OS_NAME" in
+            Linux)
+              fstype="$(findmnt -n -o FSTYPE --target "$VOLUME")"
+              df -T "$VOLUME" ;;
+            macOS)
+              info="$(diskutil info "$VOLUME")"
+              echo "$info"
+              fstype="$(printf '%s\n' "$info" | awk -F: '/File System Personality/ {gsub(/^[ \t]+/, "", $2); print $2}')" ;;
+            Windows)
+              # PowerShell names the volume that holds a path, which works for
+              # a volume mounted on a folder. The folder's mount is printed
+              # first, so a wrong answer can be read from the log.
+              win="$(cygpath -w "$VOLUME")"
+              MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' mountvol "$win" /L || true
+              fstype="$(WIN="$win" powershell -NoProfile -NonInteractive -Command "(Get-Volume -FilePath \$env:WIN).FileSystemType" | tr -d '\r')" ;;
+          esac
+          echo "file system: $fstype"
+          if [ "$KIND" = fat ]; then want='vfat|MS-DOS FAT32|FAT32'; else want='exfat|ExFAT'; fi
+          if ! grep -Eix "$want" <<<"$fstype" >/dev/null; then
+            echo "::error::expected $KIND, the system reports $fstype"
+            exit 1
+          fi
+
+  # The linux-vm capability: the pinned Ubuntu 20.04 image boots under KVM on a
+  # standard Linux runner and runs a command, with its own kernel and C library.
+  # Only a real boot proves this; the capability's offline tests use stubs.
+  linux-vm:
+    name: linux-vm capability (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/linux-vm
+        id: vm
+        with:
+          image: ubuntu-20.04
+      - name: The machine is Ubuntu 20.04 and runs a command
+        shell: bash
+        env:
+          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: |
+          set -euo pipefail
+          bash actions/capabilities/linux-vm/vm_run.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
+          grep -F 'VERSION_ID="20.04"' "$RUNNER_TEMP/vm-out.txt" >/dev/null || { echo "::error::the machine is not Ubuntu 20.04"; exit 1; }
+      - name: Stop the machine
+        if: always()
+        shell: bash
+        env:
+          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: bash actions/capabilities/linux-vm/stop.sh
+
+  # make-target end to end with this pull request's own code. The refs inside
+  # actions/ say @main, which a pull request cannot test, so a second checkout
+  # of this repository gets its refs rewritten to local paths and the fixture
+  # package is copied to the workspace root. The row is written here as the
+  # matrix of a consumer would write it. The host job runs the target on the
+  # runner; the linux-vm job runs it inside the Ubuntu 20.04 machine.
+  make-target-host:
+    name: make-target on a row (host)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"probe (host)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":20,"class":"base"}'
+      - name: The target ran on the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/probe.txt
+          grep -F 'PROBE=row' test-results/probe.txt >/dev/null || { echo "::error::the argument did not reach the target"; exit 1; }
+          grep -F 'Dart SDK version' test-results/probe.txt >/dev/null || { echo "::error::fvm dart gave no version"; exit 1; }
+
+  make-target-linux-vm:
+    name: make-target on a row (linux-vm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"probe (linux-vm)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
+      - name: The target ran inside the machine and its results came back
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/probe.txt
+          for want in '5.4.' '2.31' 'PROBE=row' 'Dart SDK version'; do
+            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          done
 
   # The safari capability on the one system that has Safari: automation is
-  # switched on and the driver gives a session, which is what a test runner
+  # switched on and the driver gives a session, which is what a test program
   # asks of it first.
   safari:
     name: safari capability
-    runs-on: macos-15
+    needs: pick-runners
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
     timeout-minutes: 10
     permissions:
       contents: read

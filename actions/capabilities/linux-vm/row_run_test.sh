@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Proves row_run.sh offline. No machine is started: LINUX_VM_RUN names a stub
+# that logs each call's words, one call per line, joined with a space, and
+# exits with the code STUB_EXIT names on the call that syncs. Covers:
+#   order     packages first, then one call that syncs and runs
+#   packages  the row's words reach apt-get; a word that is not a package name
+#             is refused before any call
+#   syncs     each path goes with the right flag; an absent pub cache and an
+#             empty env file are left out; the sync happens once
+#   command   the environment and the script of the command
+#   exit      the command's exit code comes back; no target is refused
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/work" "$dir/fvm" "$dir/cache" "$dir/pub"
+: > "$dir/run.sh"
+: > "$dir/args.txt"
+: > "$dir/env.sh"
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+
+cat > "$dir/stub.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$*" in *--sync-all*) exit "${STUB_EXIT:-0}" ;; esac
+STUB
+
+# run <expected exit> [VAR=value...] -- <row_run arguments>: runs row_run.sh
+# from $dir/work. The calls are in $dir/calls, the output in $dir/out.
+run() {
+  local want="$1" got=0
+  shift
+  local envs=()
+  while [ "$1" != "--" ]; do envs+=("$1"); shift; done
+  shift
+  : > "$dir/calls"; : > "$dir/out"
+  ( cd "$dir/work" && env -i PATH="$PATH" HOME="$dir/nohome" CALLS="$dir/calls" LINUX_VM_RUN="$dir/stub.sh" \
+      LINUX_VM_DIR="$dir/state" ARGS_FILE="$dir/args.txt" RUN_SCRIPT="$dir/run.sh" ENV_FILE="$dir/env.sh" \
+      FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" \
+      ${envs[@]+"${envs[@]}"} bash "$here/row_run.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
+}
+
+has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
+hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+line_of() { grep -n -F -- "$2" "$1" | sed -n 1p | cut -d: -f1; }
+
+w="$(cd "$dir/work" && pwd -P)"
+
+# --- order and the packages ----------------------------------------------
+
+run 0 LINUX_PACKAGES="libfoo-dev  libbar1.2 g++" -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "not three calls"; }
+a="$(line_of "$dir/calls" "-- sudo apt-get update")"
+b="$(line_of "$dir/calls" "apt-get install")"
+c="$(line_of "$dir/calls" "--sync-all")"
+[ "$a" = 1 ] && [ "$b" = 2 ] && [ "$c" = 3 ] || { cat "$dir/calls" >&2; fail "wrong order: $a $b $c"; }
+ok "update, install, then the one call that syncs and runs: in that order"
+has "$dir/calls" "-- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make git unzip xz-utils curl ca-certificates libfoo-dev libbar1.2 g++"
+ok "the base packages and the row's words reach apt-get install"
+[ "$(grep -c -F -e '--sync' "$dir/calls" | tr -d ' ')" = 1 ] || fail "the sync is not in one call"
+ok "the sync happens once"
+
+run 0 LINUX_PACKAGES= -- probe
+has "$dir/calls" "ca-certificates"
+hasnt "$dir/calls" "libfoo"
+[ "$(sed -n 2p "$dir/calls")" = "-- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make git unzip xz-utils curl ca-certificates" ] || fail "empty packages: wrong install line"
+ok "no row packages: the base packages only"
+
+for bad in 'Foo' 'foo;ls' '-foo' 'a$(b)' '*' 'foo_bar'; do
+  run 1 LINUX_PACKAGES="libok $bad" -- probe
+  has "$dir/out" "is not a package name"
+  [ ! -s "$dir/calls" ] || { cat "$dir/calls" >&2; fail "a call ran before refusing: $bad"; }
+done
+ok "a word that is not a package name is refused before any call"
+
+# --- the syncs -----------------------------------------------------------
+
+run 0 -- probe
+last="$(sed -n 3p "$dir/calls")"
+want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pub --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
+case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs" ;; esac
+ok "the folder, fvm, the SDK cache and the pub cache go with --sync-all; the script, args and env file with --sync"
+
+run 0 PUB_CACHE="$dir/nopub" ENV_FILE= -- probe
+last="$(sed -n 3p "$dir/calls")"
+want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync $dir/run.sh --sync $dir/args.txt -- env"
+case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs without the optional paths" ;; esac
+ok "an absent pub cache and an empty env file are left out"
+
+# --- the command ---------------------------------------------------------
+
+run 0 -- probe
+last="$(sed -n 3p "$dir/calls")"
+want="-- env PATH=$dir/fvm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin FVM_CACHE_PATH=$dir/cache PUB_CACHE=$dir/pub CI=true GITHUB_ACTIONS=true bash $dir/run.sh probe"
+case "$last" in *"$want") ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong command" ;; esac
+ok "the command sets PATH, the two caches, CI and GITHUB_ACTIONS, and runs the script with the target"
+
+run 0 FVM_DIR= RUN_SCRIPT= PUB_CACHE= -- probe
+last="$(sed -n 3p "$dir/calls")"
+case "$last" in *"PATH=/opt/fvm:"*"bash /tmp/make-run.sh probe") ;; *) echo "$last" >&2; fail "wrong defaults" ;; esac
+case "$last" in *"PUB_CACHE=$dir/nohome/.pub-cache "*) ;; *) echo "$last" >&2; fail "wrong pub cache default" ;; esac
+ok "defaults: /opt/fvm, /tmp/make-run.sh and \$HOME/.pub-cache"
+
+# --- the exit code -------------------------------------------------------
+
+run 7 STUB_EXIT=7 -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || fail "the packages were not installed before the failing command"
+ok "the command's exit code comes back"
+run 1 -- 
+[ ! -s "$dir/calls" ] || fail "a call ran without a make target"
+ok "no make target is refused before any call"

@@ -1,0 +1,7 @@
+- { name: "Shell lint", make: lint-shell, paths: "", timeout: 10 }
+- { name: "Analyze", make: analyze, paths: "code", timeout: 15 }
+- { name: "Guards", make: test-guards, paths: "", timeout: 10 }
+- { name: "Unit", make: test-unit, paths: "code", timeout: 20 }
+- { name: "Web", make: test-web, paths: "code", chrome: true, timeout: 30 }
+- { name: "CLI example", make: test-example, paths: "code", timeout: 15 }
+- { name: "Android", make: test-example-android, paths: "code", emulator: true, api-level: 24, timeout: 40 }

@@ -1,0 +1,21 @@
+native symbol close
+native symbol fsync
+web argument IDBTransactionOptions.durability IDBDatabase.transaction
+web construct IDBTransactionOptions
+web member IDBCursor.continue_
+web member IDBDatabase.transaction
+web member IDBFactory.databases
+web member IDBFactory.open
+web member IDBRequest.result
+web member LockManager.request
+web name locks
+web name navigator
+web setter IDBRequest.onsuccess
+web static URL.createObjectURL
+web type IDBCursor
+web type IDBDatabase
+web type IDBFactory
+web type IDBOpenDBRequest
+web type IDBTransactionOptions
+web type LockManager
+web type URL

@@ -1,0 +1,16 @@
+pkg: Web (ubuntu-x64) | base | ubuntu-24.04 | test-web | - | chrome: true | 30 | web/test-web/chrome/linux/newest/normal/js
+pkg: Web (macos-arm64) [P] | portability | macos-15 | test-web | - | chrome: true | 30 | web/test-web/chrome/macos/newest/normal/js
+pkg: Web (win-x64) [P] | portability | windows-2025-vs2026 | test-web | - | chrome: true | 40 | web/test-web/chrome/windows/newest/normal/js
+pkg: Web Firefox (ubuntu-x64) | base | ubuntu-24.04 | test-web | BROWSER=firefox | firefox: true | 30 | web/test-web/firefox/linux/newest/normal/js
+pkg: Web Safari (macos-arm64) | base | macos-15 | test-web | BROWSER=safari | safari: true | 30 | web/test-web/safari/macos/newest/normal/js
+pkg: Web floor (ubuntu-x64) | base | ubuntu-24.04 | test-web | BROWSER_VERSION=floor | chrome: true | 30 | web/test-web/chrome/linux/floor/normal/js
+pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairs] | pair-wise | ubuntu-24.04 | test-web | BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm | firefox: true | 45 | web/test-web/firefox/linux/floor/private/wasm
+pkg: Unit (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | - | 20 | native/test-unit/linux/x64/default/pinned
+pkg: Unit (macos-arm64) [P] | portability | macos-15 | test-unit | - | - | 20 | native/test-unit/macos/arm64/default/pinned
+pkg: Unit (win-x64) [P] | portability | windows-2025-vs2026 | test-unit | - | - | 35 | native/test-unit/windows/x64/default/pinned
+pkg: Unit FAT (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | fat-volume: fat | 20 | native/test-unit/linux/x64/fat/pinned
+int: CLI example (ubuntu-x64) | base | ubuntu-24.04 | test-example | - | - | 15 | native/test-example/linux/x64/default/pinned
+pkg: Stress (ubuntu-x64) | base | ubuntu-24.04 | test-stress | - | - | 60 | native/test-stress/linux/x64/default/pinned
+pkg: Unit (ubuntu-26) [ahead] | ahead | ubuntu-26.04 | test-unit | - | - | 20 | native/test-unit/linux/x64/default/pinned
+int: Android (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 24 | 40 | app/test-example-android/linux/floor
+int: Android API 37 (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 37 | 40 | app/test-example-android/linux/newest

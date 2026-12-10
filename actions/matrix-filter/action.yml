@@ -1,9 +1,10 @@
 name: Matrix Filter
 description: >
-  Decide whether a full-test matrix row runs. Two gates: portability rows
-  (row-portability true) are skipped when the run's portability toggle is off,
-  and a name filter (a target like "android" or a type like "pkg") skips rows
-  whose name doesn't match. Consumers gate every later step on the `match`
+  Decide whether a full-test matrix row runs. Two gates: a row whose class
+  (base, portability, pair-wise or ahead) is not among the run's classes is
+  skipped, portability being left out when the run's portability toggle is
+  off, and a name filter (a target like "android" or a type like "pkg", read
+  as plain text) skips rows whose name doesn't contain it. Consumers gate every later step on the `match`
   output, so a skipped row completes green without provisioning anything.
 
 inputs:
@@ -22,6 +23,16 @@ inputs:
     description: "Whether this row is a portability row"
     required: false
     default: 'false'
+  class:
+    description: >
+      The row's class: base, portability, pair-wise or ahead. Empty for a row
+      written by hand: it is portability when row-portability is true, else base.
+    required: false
+    default: ''
+  classes:
+    description: "The classes this run includes, separated by spaces. portability is dropped when the run's portability toggle is off."
+    required: false
+    default: 'base portability'
 
 outputs:
   match:
@@ -38,18 +49,6 @@ runs:
         FILTER: ${{ inputs.filter }}
         PORTABILITY: ${{ inputs.portability }}
         ROW_PORTABILITY: ${{ inputs.row-portability }}
-      run: |
-        # Skip portability rows when portability is off
-        if [[ "$ROW_PORTABILITY" == "true" && "$PORTABILITY" != "true" ]]; then
-          echo "Skipped: portability off"
-          echo "match=false" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        if [[ "$FILTER" == "all" || -z "$FILTER" ]]; then
-          echo "match=true" >> "$GITHUB_OUTPUT"
-        elif grep -qi "$FILTER" <<< "$NAME"; then
-          echo "match=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "Skipped by filter: $FILTER ∉ $NAME"
-          echo "match=false" >> "$GITHUB_OUTPUT"
-        fi
+        ROW_CLASS: ${{ inputs.class }}
+        CLASSES: ${{ inputs.classes }}
+      run: bash "$GITHUB_ACTION_PATH/decide.sh"

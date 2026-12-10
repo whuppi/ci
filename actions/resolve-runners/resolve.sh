@@ -2,8 +2,9 @@
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to GITHUB_OUTPUT. Inputs come by environment: VARIABLES (JSON object),
 # LABELS (space-separated hosted labels), MAX_AGE (seconds), OWN (true, false
-# or empty), EVENT, PR_LABELS and HOSTED_LABEL (used when OWN is empty), and
-# NOW for tests.
+# or empty), EVENT, PR_LABELS, HOSTED_LABEL, REPO (the repository the workflow
+# runs in) and HEAD_REPO (the repository the pull request's head branch lives
+# in), all used when OWN is empty, and NOW for tests.
 set -euo pipefail
 
 now="${NOW:-$(date +%s)}"
@@ -33,7 +34,14 @@ if [ -z "$own_allowed" ]; then
   own_allowed=false
   if [ "${EVENT:-}" = pull_request ] \
      && ! jq -e --arg l "${HOSTED_LABEL:-hosted-runners}" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
-    own_allowed=true
+    # A pull request from another repository runs that repository's code, so
+    # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is
+    # another repository too.
+    if [ -n "${REPO:-}" ] && [ "${HEAD_REPO:-}" = "$REPO" ]; then
+      own_allowed=true
+    else
+      echo "resolve-runners: the pull request comes from another repository (${HEAD_REPO:-unknown}); hosted runners only" >&2
+    fi
   fi
 fi
 if [ "$own_allowed" != true ]; then beats='[]'; fi

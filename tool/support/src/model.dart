@@ -1,0 +1,990 @@
+/// Reads a support model from its YAML text.
+library;
+
+import 'package:yaml/yaml.dart';
+
+import 'types.dart';
+
+/// Parses [yamlText] into a [Model].
+///
+/// Throws a [FormatException] whose message starts with the path of the
+/// offending key, such as `worlds.web.factors.browser.from: ...`.
+Model parseModel(String yamlText) {
+  final Object? root = _load(yamlText);
+  final Map<String, Object?> top = _map(root, '');
+  _only(top, '', const <String>{
+    'roadmap',
+    'generated',
+    'lock',
+    'doc',
+    'probe',
+    'row_keys',
+    'ranges',
+    'claims',
+    'seams',
+    'source',
+    'names',
+    'exceptions',
+    'runners',
+    'paths',
+    'checks',
+    'worlds',
+    'rows',
+  });
+
+  final Map<String, RangeSource> ranges = <String, RangeSource>{};
+  if (top.containsKey('ranges')) {
+    final Map<String, Object?> rangesIn = _map(top['ranges'], 'ranges');
+    for (final MapEntry<String, Object?> entry in rangesIn.entries) {
+      final String at = 'ranges.${entry.key}';
+      _name(entry.key, at);
+      ranges[entry.key] = _rangeSource(entry.value, at);
+    }
+  }
+  final Set<String> rangeNames = ranges.keys.toSet();
+
+  final List<Claim> claims = <Claim>[];
+  if (top.containsKey('claims')) {
+    final List<Object?> items = _list(top['claims'], 'claims');
+    for (int i = 0; i < items.length; i++) {
+      final String at = 'claims[$i]';
+      final Map<String, Object?> item = _map(items[i], at);
+      _only(item, at, const <String>{'target', 'range'});
+      final String range = _string(_need(item, at, 'range'), '$at.range');
+      _known(range, rangeNames, '$at.range');
+      claims.add(Claim(
+        _safe(_string(_need(item, at, 'target'), '$at.target'), '$at.target',
+            templates: false),
+        range,
+      ));
+    }
+  }
+
+  String lock = defaultLockPath;
+  if (top.containsKey('lock')) {
+    lock = _string(top['lock'], 'lock');
+    if (lock.trim().isEmpty) {
+      throw const FormatException('lock: is empty');
+    }
+  }
+
+  String? doc;
+  if (top.containsKey('doc')) {
+    doc = _string(top['doc'], 'doc');
+    if (doc.trim().isEmpty) {
+      throw const FormatException('doc: is empty');
+    }
+  }
+
+  String? probe;
+  if (top.containsKey('probe')) {
+    probe = _string(top['probe'], 'probe');
+    if (probe.trim().isEmpty) {
+      throw const FormatException('probe: is empty');
+    }
+    if (!top.containsKey('seams')) {
+      throw const FormatException('probe: needs seams');
+    }
+  }
+
+  String? rowKeys;
+  if (top.containsKey('row_keys')) {
+    rowKeys = _string(top['row_keys'], 'row_keys');
+    if (rowKeys.trim().isEmpty) {
+      throw const FormatException('row_keys: is empty');
+    }
+  }
+
+  final Map<String, Runner> runners = <String, Runner>{};
+  final Map<String, Object?> runnersIn =
+      _map(_need(top, '', 'runners'), 'runners');
+  for (final MapEntry<String, Object?> entry in runnersIn.entries) {
+    _name(entry.key, 'runners.${entry.key}');
+    runners[entry.key] = _runner(entry.value, 'runners.${entry.key}', rangeNames);
+  }
+
+  final Map<String, List<String>> paths = <String, List<String>>{};
+  if (top.containsKey('paths')) {
+    final Map<String, Object?> pathsIn = _map(top['paths'], 'paths');
+    for (final MapEntry<String, Object?> entry in pathsIn.entries) {
+      final String at = 'paths.${entry.key}';
+      _name(entry.key, at);
+      final List<String> globs = _texts(entry.value, at);
+      for (int i = 0; i < globs.length; i++) {
+        if (globs[i].contains("'") || _hasControl(globs[i])) {
+          throw FormatException(
+              "$at[$i]: a glob may not hold a ' or a control character");
+        }
+      }
+      paths[entry.key] = globs;
+    }
+  }
+
+  final Map<String, Object?> worldsIn = _map(_need(top, '', 'worlds'), 'worlds');
+  final Map<String, Object?> checksIn = _map(_need(top, '', 'checks'), 'checks');
+  final Map<String, Check> checks = <String, Check>{
+    for (final MapEntry<String, Object?> entry in checksIn.entries)
+      entry.key: _check(
+        entry.key,
+        entry.value,
+        'checks.${entry.key}',
+        worldsIn.keys.toSet(),
+        paths.keys.toSet(),
+      ),
+  };
+
+  final List<World> worlds = <World>[
+    for (final MapEntry<String, Object?> entry in worldsIn.entries)
+      _world(entry.key, entry.value, checks, rangeNames, doc != null),
+  ];
+
+  final List<RowSpec> rows = <RowSpec>[];
+  if (top.containsKey('rows')) {
+    final List<Object?> items = _list(top['rows'], 'rows');
+    for (int i = 0; i < items.length; i++) {
+      final String at = 'rows[$i]';
+      final Map<String, Object?> item = _map(items[i], at);
+      _only(item, at, const <String>{'cell', 'runner', 'timeout'});
+      rows.add(RowSpec(
+        _string(_need(item, at, 'cell'), '$at.cell'),
+        _string(_need(item, at, 'runner'), '$at.runner'),
+        item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
+      ));
+    }
+  }
+
+  String? roadmap;
+  if (top.containsKey('roadmap')) {
+    roadmap = _string(top['roadmap'], 'roadmap');
+  }
+  final List<String> generated = top.containsKey('generated')
+      ? _texts(top['generated'], 'generated')
+      : <String>[];
+  final Set<String> variants = <String>{
+    for (final World world in worlds)
+      for (final Factor factor in world.factors) ...factor.valueNames,
+  };
+  return Model(
+    runners,
+    paths,
+    checks,
+    worlds,
+    rows,
+    roadmap,
+    generated,
+    lock: lock,
+    doc: doc,
+    probe: probe,
+    rowKeys: rowKeys,
+    ranges: ranges,
+    claims: claims,
+    seams: top.containsKey('seams') ? _seams(top['seams']) : null,
+    source: top.containsKey('source')
+        ? _folders(top['source'], 'source')
+        : const <String>['lib'],
+    names: top.containsKey('names') ? _namesMap(top['names']) : const <String, String>{},
+    exceptions: top.containsKey('exceptions')
+        ? _exceptions(top['exceptions'], variants)
+        : const <CallException>[],
+  );
+}
+
+Seams _seams(Object? node) {
+  final Map<String, Object?> map = _map(node, 'seams');
+  _only(map, 'seams', const <String>{'web', 'native'});
+  return Seams(
+    web: map.containsKey('web')
+        ? _folders(map['web'], 'seams.web')
+        : const <String>[],
+    native: map.containsKey('native')
+        ? _folders(map['native'], 'seams.native')
+        : const <String>[],
+  );
+}
+
+List<String> _folders(Object? node, String path) {
+  final List<String> folders = _texts(node, path);
+  for (int i = 0; i < folders.length; i++) {
+    if (folders[i].trim().isEmpty || _hasControl(folders[i])) {
+      throw FormatException('$path[$i]: must be a folder name');
+    }
+  }
+  return folders;
+}
+
+final RegExp _interfacePattern = RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)?$');
+final RegExp _callPattern = RegExp(r'^[A-Za-z0-9_]+(\.(\*|[A-Za-z0-9_$]+))?$');
+
+Map<String, String> _namesMap(Object? node) {
+  final Map<String, String> names = _textMap(node, 'names');
+  for (final MapEntry<String, String> entry in names.entries) {
+    final String at = 'names.${entry.key}';
+    if (entry.key.trim().isEmpty) {
+      throw const FormatException('names: has an empty name');
+    }
+    if (entry.value != 'builtin' && !_interfacePattern.hasMatch(entry.value)) {
+      throw FormatException(
+          '$at: "${entry.value}" is not builtin, <Interface> or <Interface>.<member>');
+    }
+  }
+  return names;
+}
+
+List<CallException> _exceptions(Object? node, Set<String> variants) {
+  final List<Object?> items = _list(node, 'exceptions');
+  final List<CallException> out = <CallException>[];
+  for (int i = 0; i < items.length; i++) {
+    final String at = 'exceptions[$i]';
+    final Map<String, Object?> item = _map(items[i], at);
+    _only(item, at, const <String>{'call', 'how', 'why', 'variant'});
+    final Object? raw = _need(item, at, 'call');
+    final List<String> calls = raw is YamlList
+        ? _texts(raw, '$at.call')
+        : <String>[_string(raw, '$at.call')];
+    if (calls.isEmpty) {
+      throw FormatException('$at.call: needs at least one pattern');
+    }
+    for (int j = 0; j < calls.length; j++) {
+      if (!_callPattern.hasMatch(calls[j])) {
+        throw FormatException(
+            '$at.call: "${calls[j]}" is not <Interface>, <Interface>.<member> or <Interface>.*');
+      }
+    }
+    final String howName = _string(_need(item, at, 'how'), '$at.how');
+    final ExceptionHow how;
+    switch (howName) {
+      case 'detected':
+        how = ExceptionHow.detected;
+      case 'ignored':
+        how = ExceptionHow.ignored;
+      default:
+        throw FormatException('$at.how: must be "detected" or "ignored", got "$howName"');
+    }
+    String? variant;
+    if (how == ExceptionHow.detected) {
+      variant = _text(_need(item, at, 'variant'), '$at.variant');
+      if (!variants.contains(variant)) {
+        throw FormatException('$at.variant: "$variant" is not a value of any factor');
+      }
+    } else if (item.containsKey('variant')) {
+      throw FormatException('$at.variant: an ignored call has none');
+    }
+    out.add(CallException(calls, how, _why(item, at), variant));
+  }
+  return out;
+}
+
+RangeSource _rangeSource(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  final String? tracks = map.containsKey('tracks')
+      ? _tracks(_string(map['tracks'], '$path.tracks'), '$path.tracks')
+      : null;
+  final String? floor = map.containsKey('floor')
+      ? _floor(_text(map['floor'], '$path.floor'), '$path.floor')
+      : null;
+  if (map.containsKey('flutter')) {
+    _only(map, path, const <String>{'flutter', 'tracks', 'floor'});
+    return RangeSource(
+      flutter: _string(map['flutter'], '$path.flutter'),
+      tracks: tracks,
+      floor: floor,
+    );
+  }
+  _only(map, path,
+      const <String>{'stated', 'arch', 'source', 'tracks', 'floor'});
+  return RangeSource(
+    stated: _safe(_string(_need(map, path, 'stated'), '$path.stated'),
+        '$path.stated',
+        templates: false),
+    arch: _safe(_string(_need(map, path, 'arch'), '$path.arch'), '$path.arch',
+        templates: false),
+    source: _string(_need(map, path, 'source'), '$path.source'),
+    tracks: tracks,
+    floor: floor,
+  );
+}
+
+final RegExp _tracksPattern = RegExp(r'^(bcd|native)/[A-Za-z0-9][A-Za-z0-9_-]*$');
+
+/// Throws unless [text] is `bcd/<browser id>` or `native/<system id>`.
+String _tracks(String text, String path) {
+  if (!_tracksPattern.hasMatch(text)) {
+    throw FormatException(
+        '$path: "$text" is not bcd/<browser id> or native/<system id>');
+  }
+  return text;
+}
+
+/// Throws unless [text] is a dotted number.
+String _floor(String text, String path) {
+  if (!_versionPattern.hasMatch(text)) {
+    throw FormatException('$path: "$text" is not a dotted number');
+  }
+  return text;
+}
+
+final RegExp _namePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+final RegExp _templatePattern = RegExp(r'\{(floor|newest)\}');
+final RegExp _versionPattern = RegExp(r'^\d+(\.\d+)*$');
+
+/// Throws unless [name] is a name that is safe to write into a generated
+/// file.
+String _name(String name, String path) {
+  if (!_namePattern.hasMatch(name)) {
+    throw FormatException(
+        '$path: "$name" is not a name (letters, digits, . _ -, starting with a letter or digit)');
+  }
+  return name;
+}
+
+bool _hasControl(String text) =>
+    text.codeUnits.any((int c) => c < 0x20 || c == 0x7f);
+
+/// Throws unless [text] is safe to write into a generated file: no `"`, `\`,
+/// `#` or control character, and no brace outside the templates `{floor}` and
+/// `{newest}`, which only a text with [templates] may hold.
+String _safe(String text, String path, {required bool templates}) {
+  if (text.contains('"') || text.contains(r'\') || text.contains('#')) {
+    throw FormatException('$path: may not hold a ", a \\ or a #');
+  }
+  if (_hasControl(text)) {
+    throw FormatException('$path: may not hold a control character');
+  }
+  final String rest = text.replaceAll(_templatePattern, '');
+  if (rest != text && !templates) {
+    throw FormatException('$path: a template needs a range on the factor');
+  }
+  if (rest.contains('{') || rest.contains('}')) {
+    throw FormatException('$path: may not hold a { or a } outside {floor} and {newest}');
+  }
+  return text;
+}
+
+String _known(String range, Set<String> rangeNames, String path) {
+  if (!rangeNames.contains(range)) {
+    throw FormatException('$path: there is no range "$range"');
+  }
+  return range;
+}
+
+Object? _load(String yamlText) {
+  try {
+    return loadYaml(yamlText);
+  } on YamlException catch (error) {
+    throw FormatException('yaml: ${error.message}');
+  }
+}
+
+Runner _runner(Object? node, String path, Set<String> rangeNames) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'label', 'at', 'versions'});
+  final Map<String, String> versions = <String, String>{};
+  if (map.containsKey('versions')) {
+    final Map<String, String> given = _textMap(map['versions'], '$path.versions');
+    for (final MapEntry<String, String> entry in given.entries) {
+      final String at = '$path.versions.${entry.key}';
+      _known(entry.key, rangeNames, at);
+      if (!_versionPattern.hasMatch(entry.value)) {
+        throw FormatException('$at: "${entry.value}" is not a dotted number');
+      }
+      versions[entry.key] = entry.value;
+    }
+  }
+  return Runner(
+    _safe(_string(_need(map, path, 'label'), '$path.label'), '$path.label',
+        templates: false),
+    _textMap(_need(map, path, 'at'), '$path.at'),
+    versions,
+  );
+}
+
+Check _check(
+  String name,
+  Object? node,
+  String path,
+  Set<String> worldNames,
+  Set<String> pathNames,
+) {
+  _name(name, path);
+  final Map<String, Object?> map = _map(node, path);
+  if (map.containsKey('local')) {
+    for (final String key in map.keys) {
+      if (key != 'local') {
+        throw FormatException('${_join(path, key)}: a local check has no other key');
+      }
+    }
+    final String why = _string(map['local'], '$path.local');
+    if (why.trim().isEmpty) {
+      throw FormatException('$path.local: is empty');
+    }
+    return Check(
+      name: name,
+      local: why,
+      kind: '',
+      label: '',
+      timeout: 0,
+      world: null,
+      at: const <String, String>{},
+      paths: const <String>[],
+      capabilities: const <String, String>{},
+      inCheck: null,
+    );
+  }
+  _only(map, path, const <String>{
+    'kind',
+    'label',
+    'timeout',
+    'world',
+    'at',
+    'paths',
+    'capabilities',
+    'in_check',
+  });
+  String? world;
+  if (map.containsKey('world')) {
+    world = _string(map['world'], '$path.world');
+    if (!worldNames.contains(world)) {
+      throw FormatException('$path.world: there is no world "$world"');
+    }
+  }
+  final Map<String, String> at = map.containsKey('at')
+      ? _textMap(map['at'], '$path.at')
+      : <String, String>{};
+  if (at.isNotEmpty && world == null) {
+    throw FormatException('$path.at: the check has no world');
+  }
+  final List<String> paths = map.containsKey('paths')
+      ? _texts(map['paths'], '$path.paths')
+      : <String>[];
+  for (int i = 0; i < paths.length; i++) {
+    if (!pathNames.contains(paths[i])) {
+      throw FormatException('$path.paths[$i]: there is no path set "${paths[i]}"');
+    }
+  }
+  return Check(
+    name: name,
+    local: null,
+    kind: _safe(_string(_need(map, path, 'kind'), '$path.kind'), '$path.kind',
+        templates: false),
+    label: _safe(_string(_need(map, path, 'label'), '$path.label'),
+        '$path.label',
+        templates: false),
+    timeout: _int(_need(map, path, 'timeout'), '$path.timeout'),
+    world: world,
+    at: at,
+    paths: paths,
+    capabilities: map.containsKey('capabilities')
+        ? _capabilities(map['capabilities'], '$path.capabilities', false)
+        : <String, String>{},
+    inCheck:
+        map.containsKey('in_check') ? _string(map['in_check'], '$path.in_check') : null,
+  );
+}
+
+World _world(
+  String name,
+  Object? node,
+  Map<String, Check> checks,
+  Set<String> rangeNames,
+  bool hasDoc,
+) {
+  final String path = 'worlds.$name';
+  _name(name, path);
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{
+    'view',
+    'factors',
+    'never',
+    'independent',
+    'all_combinations',
+    'verdicts',
+  });
+
+  final List<Check> own = <Check>[
+    for (final Check check in checks.values)
+      if (check.world == name) check,
+  ];
+  if (own.isEmpty) {
+    throw FormatException('$path: no check names this world');
+  }
+
+  final Map<String, Object?> factorsIn =
+      _map(_need(map, path, 'factors'), '$path.factors');
+  if (factorsIn.isEmpty) {
+    throw FormatException('$path.factors: needs at least one factor');
+  }
+  final List<Factor> factors = <Factor>[
+    for (final MapEntry<String, Object?> entry in factorsIn.entries)
+      _factor(entry.key, entry.value, '$path.factors.${entry.key}', own, rangeNames),
+  ];
+  for (final Factor factor in factors) {
+    _checkRange(factor, factors, '$path.factors.${factor.name}.range');
+  }
+  final int checkFactors =
+      factors.where((Factor f) => f.from == FactorSource.check).length;
+  if (checkFactors != 1) {
+    throw FormatException(
+        '$path.factors: needs exactly one factor with from: check, has $checkFactors');
+  }
+  final Set<String> names = <String>{for (final Factor f in factors) f.name};
+  final Map<String, Set<String>> valuesOf = <String, Set<String>>{
+    for (final Factor f in factors) f.name: f.valueNames.toSet(),
+  };
+
+  final List<Never> never = <Never>[];
+  if (map.containsKey('never')) {
+    final List<Object?> items = _list(map['never'], '$path.never');
+    for (int i = 0; i < items.length; i++) {
+      final String at = '$path.never[$i]';
+      final Map<String, Object?> item = _map(items[i], at);
+      _only(item, at, const <String>{'at', 'why'});
+      never.add(Never(
+        _region(_need(item, at, 'at'), '$at.at', valuesOf),
+        _why(item, at),
+      ));
+    }
+  }
+  final String checkFactor =
+      factors.firstWhere((Factor f) => f.from == FactorSource.check).name;
+  for (final Check check in own) {
+    never.addAll(_narrowing(check, checkFactor, valuesOf));
+  }
+
+  final List<Independent> independent = <Independent>[];
+  if (map.containsKey('independent')) {
+    final List<Object?> items = _list(map['independent'], '$path.independent');
+    for (int i = 0; i < items.length; i++) {
+      final String at = '$path.independent[$i]';
+      final Map<String, Object?> item = _map(items[i], at);
+      _only(item, at, const <String>{'factors', 'why'});
+      final List<Object?> pair = _list(_need(item, at, 'factors'), '$at.factors');
+      final Set<String> picked = <String>{
+        for (int j = 0; j < pair.length; j++)
+          _factorName(pair[j], '$at.factors[$j]', names),
+      };
+      if (pair.length != 2 || picked.length != 2) {
+        throw FormatException('$at.factors: needs exactly two distinct factors');
+      }
+      independent.add(Independent(picked, _why(item, at)));
+    }
+  }
+
+  final List<Set<String>> allCombinations = <Set<String>>[];
+  if (map.containsKey('all_combinations')) {
+    final List<Object?> items =
+        _list(map['all_combinations'], '$path.all_combinations');
+    for (int i = 0; i < items.length; i++) {
+      final String at = '$path.all_combinations[$i]';
+      final List<Object?> group = _list(items[i], at);
+      if (group.isEmpty) {
+        throw FormatException('$at: needs at least one factor');
+      }
+      allCombinations.add(<String>{
+        for (int j = 0; j < group.length; j++)
+          _factorName(group[j], '$at[$j]', names),
+      });
+    }
+  }
+
+  final List<Rule> rules = <Rule>[];
+  if (map.containsKey('verdicts')) {
+    final List<Object?> items = _list(map['verdicts'], '$path.verdicts');
+    for (int i = 0; i < items.length; i++) {
+      rules.add(_rule(items[i], '$path.verdicts[$i]', valuesOf));
+    }
+  }
+
+  final List<String> view = _view(map, path, factors, hasDoc);
+
+  return World(name, factors, never, independent, allCombinations, rules, view);
+}
+
+/// The factors that label the rows of the world's grids: the listed `view`,
+/// else the factors that come from the runner, in factor order.
+List<String> _view(
+  Map<String, Object?> map,
+  String path,
+  List<Factor> factors,
+  bool hasDoc,
+) {
+  final String at = '$path.view';
+  if (!map.containsKey('view')) {
+    final List<String> runner = <String>[
+      for (final Factor f in factors)
+        if (f.from == FactorSource.runner) f.name,
+    ];
+    if (runner.isEmpty && hasDoc) {
+      throw FormatException(
+          '$at: is missing, and the world has no factor that comes from the runner');
+    }
+    return runner;
+  }
+  final List<Object?> items = _list(map['view'], at);
+  if (items.isEmpty) {
+    throw FormatException('$at: needs at least one factor');
+  }
+  final List<String> view = <String>[];
+  for (int i = 0; i < items.length; i++) {
+    final String name = _text(items[i], '$at[$i]');
+    final List<Factor> found = <Factor>[
+      for (final Factor f in factors)
+        if (f.name == name) f,
+    ];
+    if (found.isEmpty) {
+      throw FormatException('$at[$i]: the world has no factor "$name"');
+    }
+    if (found.first.from == FactorSource.check) {
+      throw FormatException('$at[$i]: "$name" is the factor that comes from the check');
+    }
+    if (view.contains(name)) {
+      throw FormatException('$at[$i]: "$name" is listed twice');
+    }
+    view.add(name);
+  }
+  return view;
+}
+
+/// The never rules that remove the cells of [check] outside its `at`: one per
+/// factor, since a cell lacks the `at` when any one factor differs.
+List<Never> _narrowing(
+  Check check,
+  String checkFactor,
+  Map<String, Set<String>> valuesOf,
+) {
+  final String path = 'checks.${check.name}.at';
+  final String why = '${check.name} runs only at '
+      '${check.at.entries.map((MapEntry<String, String> e) => '${e.key}=${e.value}').join(', ')}';
+  final List<Never> out = <Never>[];
+  for (final MapEntry<String, String> entry in check.at.entries) {
+    final Set<String>? allowed = valuesOf[entry.key];
+    if (allowed == null) {
+      throw FormatException('$path.${entry.key}: the world has no such factor');
+    }
+    if (!allowed.contains(entry.value)) {
+      throw FormatException(
+          '$path.${entry.key}: "${entry.value}" is not a value of the factor');
+    }
+    final Set<String> others = allowed.difference(<String>{entry.value});
+    if (others.isNotEmpty) {
+      out.add(Never(
+        Region(<String, Set<String>>{
+          checkFactor: <String>{check.name},
+          entry.key: others,
+        }),
+        why,
+        derived: true,
+      ));
+    }
+  }
+  return out;
+}
+
+Factor _factor(
+  String name,
+  Object? node,
+  String path,
+  List<Check> own,
+  Set<String> rangeNames,
+) {
+  _name(name, path);
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'values', 'from', 'arg', 'range'});
+  FactorRange? range;
+  if (map.containsKey('range')) {
+    range = _factorRange(map['range'], '$path.range', rangeNames);
+  }
+  if (map.containsKey('from') && map.containsKey('arg')) {
+    throw FormatException('$path.arg: a factor has either from or arg');
+  }
+  FactorSource source = FactorSource.free;
+  if (map.containsKey('from')) {
+    final String from = _string(map['from'], '$path.from');
+    if (from == 'check') {
+      source = FactorSource.check;
+    } else if (from == 'runner') {
+      source = FactorSource.runner;
+    } else {
+      throw FormatException('$path.from: must be "check" or "runner", got "$from"');
+    }
+  }
+  String? arg;
+  if (map.containsKey('arg')) {
+    arg = _string(map['arg'], '$path.arg');
+    if (arg.trim().isEmpty) {
+      throw FormatException('$path.arg: is empty');
+    }
+    _name(arg, '$path.arg');
+  }
+
+  if (source == FactorSource.check) {
+    if (map.containsKey('values')) {
+      throw FormatException('$path.values: a from: check factor takes its values from the checks');
+    }
+    if (map.containsKey('range')) {
+      throw FormatException('$path.range: a from: check factor has no range');
+    }
+    return Factor(
+      name,
+      <FactorValue>[
+        for (final Check c in own)
+          FactorValue(c.name, c.name, const <String, String>{}),
+      ],
+      source,
+      null,
+      range: range,
+    );
+  }
+
+  final Object? raw = _need(map, path, 'values');
+  final List<FactorValue> values = <FactorValue>[];
+  if (raw is YamlMap) {
+    final Map<String, Object?> items = _map(raw, '$path.values');
+    for (final MapEntry<String, Object?> entry in items.entries) {
+      final String at = '$path.values.${entry.key}';
+      final Map<String, Object?> info = _map(entry.value, at);
+      _only(info, at, const <String>{'label', 'capabilities'});
+      _name(entry.key, at);
+      values.add(FactorValue(
+        entry.key,
+        info.containsKey('label')
+            ? _safe(_string(info['label'], '$at.label'), '$at.label',
+                templates: range != null)
+            : entry.key,
+        info.containsKey('capabilities')
+            ? _capabilities(info['capabilities'], '$at.capabilities', range != null)
+            : const <String, String>{},
+      ));
+    }
+  } else {
+    final List<String> names = _texts(raw, '$path.values');
+    for (int i = 0; i < names.length; i++) {
+      final String value = _name(names[i], '$path.values[$i]');
+      values.add(FactorValue(value, value, const <String, String>{}));
+    }
+  }
+  if (values.isEmpty) {
+    throw FormatException('$path.values: needs at least one value');
+  }
+  if (values.map((FactorValue v) => v.name).toSet().length != values.length) {
+    throw FormatException('$path.values: has a duplicate value');
+  }
+  return Factor(name, values, source, arg, range: range);
+}
+
+FactorRange _factorRange(Object? node, String path, Set<String> rangeNames) {
+  if (node is String) {
+    return FactorRange.named(_known(node, rangeNames, path));
+  }
+  if (node is! YamlMap) {
+    throw FormatException('$path: must be a range name or a map with by and of');
+  }
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'by', 'of'});
+  final String by = _string(_need(map, path, 'by'), '$path.by');
+  final Map<String, Object?> ofIn = _map(_need(map, path, 'of'), '$path.of');
+  final Map<String, String> of = <String, String>{};
+  for (final MapEntry<String, Object?> entry in ofIn.entries) {
+    of[entry.key] = _known(
+        _string(entry.value, '$path.of.${entry.key}'), rangeNames, '$path.of.${entry.key}');
+  }
+  return FactorRange.chosen(by, of);
+}
+
+/// Throws unless the `by` of [factor]'s range is another factor of the world
+/// and its `of` names exactly that factor's values.
+void _checkRange(Factor factor, List<Factor> factors, String path) {
+  final String? by = factor.range?.by;
+  if (by == null) {
+    return;
+  }
+  final List<Factor> found = <Factor>[
+    for (final Factor f in factors)
+      if (f.name == by && f != factor) f,
+  ];
+  if (found.isEmpty) {
+    throw FormatException('$path.by: the world has no other factor "$by"');
+  }
+  final Set<String> values = found.first.valueNames.toSet();
+  final Set<String> named = factor.range!.of.keys.toSet();
+  if (values.length != named.length || !values.containsAll(named)) {
+    throw FormatException('$path.of: must name exactly the values of "$by"');
+  }
+}
+
+Rule _rule(Object? node, String path, Map<String, Set<String>> valuesOf) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'at', 'proof', 'why', 'by', 'roadmap'});
+  final Region at = _region(_need(map, path, 'at'), '$path.at', valuesOf);
+
+  final String proofName = _string(_need(map, path, 'proof'), '$path.proof');
+  Proof? proof;
+  for (final Proof candidate in Proof.values) {
+    if (candidate.name == proofName) {
+      proof = candidate;
+    }
+  }
+  if (proof == null) {
+    throw FormatException('$path.proof: "$proofName" is not a proof');
+  }
+  if (proof == Proof.run || proof == Proof.covered) {
+    throw FormatException('$path.proof: "$proofName" is computed, not written');
+  }
+  final String why = _why(map, path);
+
+  final Map<String, String> by = <String, String>{};
+  if (map.containsKey('by')) {
+    final Region region = _region(map['by'], '$path.by', valuesOf);
+    for (final MapEntry<String, Set<String>> entry in region.at.entries) {
+      if (entry.value.length != 1) {
+        throw FormatException('$path.by.${entry.key}: needs exactly one value');
+      }
+      by[entry.key] = entry.value.first;
+    }
+  }
+
+  String? roadmap;
+  if (map.containsKey('roadmap')) {
+    roadmap = _string(map['roadmap'], '$path.roadmap');
+    if (roadmap.isEmpty) {
+      throw FormatException('$path.roadmap: is empty');
+    }
+  }
+  if (proof == Proof.todo && roadmap == null) {
+    throw FormatException('$path.roadmap: a todo verdict needs one');
+  }
+  if (proof != Proof.todo && roadmap != null) {
+    throw FormatException('$path.roadmap: only a todo rule has a roadmap line');
+  }
+  return Rule(at, proof, why, by, roadmap);
+}
+
+Region _region(Object? node, String path, Map<String, Set<String>> valuesOf) {
+  final Map<String, Object?> map = _map(node, path);
+  final Map<String, Set<String>> at = <String, Set<String>>{};
+  for (final MapEntry<String, Object?> entry in map.entries) {
+    final String here = '$path.${entry.key}';
+    final Set<String>? allowed = valuesOf[entry.key];
+    if (allowed == null) {
+      throw FormatException('$here: the world has no such factor');
+    }
+    final Object? value = entry.value;
+    final List<String> picked = <String>[];
+    if (value is YamlList) {
+      for (int i = 0; i < value.length; i++) {
+        picked.add(_text(value[i], '$here[$i]'));
+      }
+    } else {
+      picked.add(_text(value, here));
+    }
+    for (final String item in picked) {
+      if (!allowed.contains(item)) {
+        throw FormatException('$here: "$item" is not a value of the factor');
+      }
+    }
+    at[entry.key] = picked.toSet();
+  }
+  return Region(at);
+}
+
+String _factorName(Object? node, String path, Set<String> names) {
+  final String name = _text(node, path);
+  if (!names.contains(name)) {
+    throw FormatException('$path: the world has no factor "$name"');
+  }
+  return name;
+}
+
+String _why(Map<String, Object?> map, String path) {
+  final String why = _string(_need(map, path, 'why'), '$path.why');
+  if (why.trim().isEmpty) {
+    throw FormatException('$path.why: is empty');
+  }
+  return why;
+}
+
+Object? _need(Map<String, Object?> map, String path, String key) {
+  if (!map.containsKey(key)) {
+    throw FormatException('${_join(path, key)}: is missing');
+  }
+  return map[key];
+}
+
+void _only(Map<String, Object?> map, String path, Set<String> allowed) {
+  for (final String key in map.keys) {
+    if (!allowed.contains(key)) {
+      throw FormatException('${_join(path, key)}: is not a known key');
+    }
+  }
+}
+
+String _join(String path, String key) => path.isEmpty ? key : '$path.$key';
+
+Map<String, Object?> _map(Object? node, String path) {
+  if (node is! YamlMap) {
+    throw FormatException('${path.isEmpty ? 'document' : path}: must be a map');
+  }
+  final Map<String, Object?> out = <String, Object?>{};
+  for (final MapEntry<Object?, Object?> entry in node.entries) {
+    final Object? key = entry.key;
+    if (key is! String) {
+      throw FormatException('$path: has a key that is not text');
+    }
+    out[key] = entry.value;
+  }
+  return out;
+}
+
+List<Object?> _list(Object? node, String path) {
+  if (node is! YamlList) {
+    throw FormatException('$path: must be a list');
+  }
+  return node.toList();
+}
+
+String _string(Object? node, String path) {
+  if (node is! String) {
+    throw FormatException('$path: must be text');
+  }
+  return node;
+}
+
+int _int(Object? node, String path) {
+  if (node is! int) {
+    throw FormatException('$path: must be a whole number');
+  }
+  return node;
+}
+
+/// A scalar read as its text, so `3.11` and `true` can be factor values.
+String _text(Object? node, String path) {
+  if (node is String || node is num || node is bool) {
+    return node.toString();
+  }
+  throw FormatException('$path: must be a single value');
+}
+
+List<String> _texts(Object? node, String path) {
+  final List<Object?> items = _list(node, path);
+  return <String>[
+    for (int i = 0; i < items.length; i++) _text(items[i], '$path[$i]'),
+  ];
+}
+
+/// Capability keys and texts; the texts may hold templates when [templates].
+Map<String, String> _capabilities(Object? node, String path, bool templates) {
+  final Map<String, String> map = _textMap(node, path);
+  for (final MapEntry<String, String> entry in map.entries) {
+    final String at = '$path.${entry.key}';
+    _name(entry.key, at);
+    _safe(entry.value, at, templates: templates);
+  }
+  return map;
+}
+
+Map<String, String> _textMap(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  return <String, String>{
+    for (final MapEntry<String, Object?> entry in map.entries)
+      entry.key: _text(entry.value, '$path.${entry.key}'),
+  };
+}

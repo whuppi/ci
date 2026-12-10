@@ -35,17 +35,45 @@ got=$(OWN=false NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$(beat '{"seen
       GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
 if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok   own false: a fresh heartbeat is not used"; else echo "FAIL own false: got $got"; fail=1; fi
 fresh=$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')
-decide() { # name, expected, EVENT, PR_LABELS
+decide() { # name, expected, EVENT, PR_LABELS, REPO (default o/r), HEAD_REPO (default o/r), OWN (default empty)
   local got
-  got=$(OWN="" EVENT="$3" PR_LABELS="$4" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+  got=$(OWN="${7-}" EVENT="$3" PR_LABELS="$4" REPO="${5-o/r}" HEAD_REPO="${6-o/r}" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
         GITHUB_OUTPUT=/dev/stdout bash "$here/resolve.sh" 2>/dev/null | sed -n 's/^runners=//p')
   if [ "$got" = "$2" ]; then echo "ok   $1"; else echo "FAIL $1: got $got"; fail=1; fi
 }
+ownjson='{"macos-15":["self-hosted","macOS","vm"]}'
+hostedjson='{"macos-15":"macos-15"}'
 decide "a pull request may use the own machine" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '["ready-to-test"]'
 decide "a pull request with no labels may too" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '[]'
 decide "a pull request with the hosted label stays hosted" '{"macos-15":"macos-15"}' pull_request '["ready-to-test","hosted-runners"]'
 decide "a push stays hosted" '{"macos-15":"macos-15"}' push null
 decide "a schedule stays hosted" '{"macos-15":"macos-15"}' schedule null
 decide "a manual run stays hosted" '{"macos-15":"macos-15"}' workflow_dispatch null
+decide "a pull request from a fork stays hosted" "$hostedjson" pull_request '[]' o/r someone/r
+decide "a pull request with no head repository (a deleted fork) stays hosted" "$hostedjson" pull_request '[]' o/r ""
+decide "a pull request with no repository of the workflow stays hosted" "$hostedjson" pull_request '[]' "" ""
+decide "a pull request with an empty repository and a head repository stays hosted" "$hostedjson" pull_request '[]' "" o/r
+decide "a fork with own true may still use the own machine" "$ownjson" pull_request '[]' o/r someone/r true
+decide "a fork that carries the hosted label stays hosted" "$hostedjson" pull_request '["hosted-runners"]' o/r someone/r
+decide "a push with a head repository set is unchanged" "$hostedjson" push null o/r o/r
+decide "a repository name that only starts the same is another repository" "$hostedjson" pull_request '[]' o/r o/r2
+msg=$(OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO=someone/r HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+      GITHUB_OUTPUT=/dev/null bash "$here/resolve.sh" 2>&1 >/dev/null || true)
+case "$msg" in
+  *"resolve-runners: the pull request comes from another repository (someone/r); hosted runners only"*) echo "ok   a fork is refused with its message" ;;
+  *) echo "FAIL a fork is refused with its message: got $msg"; fail=1 ;;
+esac
+msg=$(OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO="" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+      GITHUB_OUTPUT=/dev/null bash "$here/resolve.sh" 2>&1 >/dev/null || true)
+case "$msg" in
+  *"another repository (unknown); hosted runners only"*) echo "ok   an empty head repository is named unknown" ;;
+  *) echo "FAIL an empty head repository is named unknown: got $msg"; fail=1 ;;
+esac
+msg=$(OWN="" EVENT=push PR_LABELS=null REPO=o/r HEAD_REPO="" HOSTED_LABEL=hosted-runners NOW=1000 MAX_AGE=180 LABELS="macos-15" VARIABLES="$fresh" \
+      GITHUB_OUTPUT=/dev/null bash "$here/resolve.sh" 2>&1 >/dev/null || true)
+case "$msg" in
+  *"another repository"*) echo "FAIL a push does not print the fork message: got $msg"; fail=1 ;;
+  *) echo "ok   a push does not print the fork message" ;;
+esac
 if VARIABLES='[1]' LABELS=x MAX_AGE=1 GITHUB_OUTPUT=/dev/null bash "$here/resolve.sh" 2>/dev/null; then echo "FAIL variables that are no object are refused"; fail=1; else echo "ok   variables that are no object are refused"; fi
 exit "$fail"

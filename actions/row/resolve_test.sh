@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# Tests of resolve.sh: run it with a fixed row and inputs, read the output file
+# back the way the runner does, and compare. Offline.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+keys="$root/tool/row_keys.txt"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1${2:+: $2}"; fail=1; }
+
+# run <row> <extra> VAR=value...: runs resolve.sh into $work/out and $work/err;
+# sets code to its exit status.
+code=0
+run() {
+  local row="$1" extra="$2"
+  shift 2
+  : > "$work/out"
+  code=0
+  env -i PATH="$PATH" ROW="$row" EXTRA="$extra" GITHUB_OUTPUT="$work/out" "$@" \
+    bash "$here/resolve.sh" "$keys" > /dev/null 2> "$work/err" || code=$?
+}
+
+# value <key>: the value written for the key, read as the runner reads the
+# file: name=value on one line, or name<<DELIM, the value's lines, DELIM.
+# Prints the value and returns 0, or returns 1 when the key was not written.
+value() {
+  local want="$1" line name delim="" buf="" found=1 first=1
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ -n "$delim" ]; then
+      if [ "$line" = "$delim" ]; then
+        delim=""
+        if [ "$name" = "$want" ]; then printf '%s' "$buf"; found=0; fi
+      elif [ "$first" = 1 ]; then buf="$line"; first=0
+      else buf="$buf"$'\n'"$line"
+      fi
+      continue
+    fi
+    case "$line" in
+      *"<<"*)
+        name="${line%%<<*}"; delim="${line#*<<}"; buf=""; first=1 ;;
+      *=*)
+        name="${line%%=*}"
+        if [ "$name" = "$want" ]; then printf '%s' "${line#*=}"; found=0; fi ;;
+    esac
+  done < "$work/out"
+  return $found
+}
+
+expect() { # name, key, expected value
+  local got
+  if got="$(value "$2"; printf x)"; then
+    got="${got%x}"
+    if [ "$got" = "$3" ]; then ok "$1"; else bad "$1" "$2 is \"$got\", expected \"$3\""; fi
+  else
+    bad "$1" "$2 was not written"
+  fi
+}
+
+# An empty row gives every input back.
+run '' '' IN_MAKE=test IN_ARGS="A=1 B=2" IN_JAVA=true IN_CHROME=false IN_RUST_CACHE_KEY=native
+[ "$code" = 0 ] && ok "an empty row: exit 0" || bad "an empty row: exit 0" "exit $code"
+expect "an empty row: make from the input" make test
+expect "an empty row: args from the input" args "A=1 B=2"
+expect "an empty row: a boolean input" java true
+expect "an empty row: a false input" chrome false
+expect "an empty row: a dashed key" rust-cache-key native
+expect "an empty row: a key with no input is empty" firefox ""
+
+# A row key wins over the input; a key absent from the row falls to the input.
+run '{"make":"row-test","java":false}' '' IN_MAKE=test IN_JAVA=true IN_CHROME=true
+expect "a row key wins over the input" make row-test
+expect "a row boolean wins over the input" java false
+expect "a key absent from the row falls to the input" chrome true
+
+# Booleans and numbers become text.
+run '{"make":"t","emulator":true,"api-level":34,"free-disk":false,"rust-cache-key":1.5}' ''
+expect "a true boolean as text" emulator true
+expect "a false boolean as text" free-disk false
+expect "a number as text" api-level 34
+expect "a fraction as text" rust-cache-key 1.5
+
+# A value with a newline round-trips.
+nl=$'line one\nline two\n\nline four'
+row="$(jq -n --arg v "$nl" '{make: "t", "linux-packages": $v}')"
+run "$row" ''
+expect "a multi-line value" linux-packages "$nl"
+trail=$'a\nb\n'
+row="$(jq -n --arg v "$trail" '{make: "t", "prebuilt-paths": $v}')"
+run "$row" ''
+expect "a value that ends in a newline" prebuilt-paths "$trail"
+expect "the next key after a multi-line value" make t
+# A value that holds the delimiter's look still round-trips.
+tricky=$'x\nROW_1\nEOF\ny'
+row="$(jq -n --arg v "$tricky" '{make: "t", "rust-vendor-paths": $v}')"
+run "$row" ''
+expect "a value with delimiter-like lines" rust-vendor-paths "$tricky"
+
+# Unknown keys.
+run '{"make":"t","chrom":true}' ''
+if [ "$code" = 1 ] && grep -qF 'row: "chrom" is not a known key' "$work/err" && grep -qF 'known keys:' "$work/err"; then
+  ok "an unknown key is refused and the known keys are listed"
+else bad "an unknown key is refused" "exit $code: $(cat "$work/err")"; fi
+if [ ! -s "$work/out" ]; then ok "an unknown key writes nothing"; else bad "an unknown key writes nothing"; fi
+run '{"make":"t","mine":"x"}' 'mine other'
+if [ "$code" = 0 ] && ! value mine > /dev/null; then ok "a key in EXTRA is accepted and not written"
+else bad "a key in EXTRA is accepted and not written" "exit $code"; fi
+run '{"make":"t","mine":"x"}' 'other'
+[ "$code" = 1 ] && ok "a key outside EXTRA is refused" || bad "a key outside EXTRA is refused" "exit $code"
+run '{"make":"t","name":"Android","runner":"ubuntu-24.04","timeout":30,"class":"base","portability":false}' ''
+if [ "$code" = 0 ] && ! value name > /dev/null; then ok "row fields are accepted and not written"
+else bad "row fields are accepted and not written" "exit $code: $(cat "$work/err")"; fi
+
+# Values that are not text.
+for pair in 'object:{"a":1}' 'array:[1]' 'null:null'; do
+  kind="${pair%%:*}"
+  run "{\"make\":\"t\",\"java\":${pair#*:}}" ''
+  if [ "$code" = 1 ] && grep -qF '"java"' "$work/err"; then ok "a $kind value is refused and the key named"
+  else bad "a $kind value is refused" "exit $code: $(cat "$work/err")"; fi
+done
+
+# A row that is not an object.
+for text in '[1]' '"text"' '5' 'null' 'not json'; do
+  run "$text" '' IN_MAKE=t
+  [ "$code" = 1 ] && ok "not an object is refused: $text" || bad "not an object is refused: $text" "exit $code"
+done
+
+# No make target.
+run '' '' REQUIRE_MAKE=true
+if [ "$code" = 1 ] && grep -qF 'row: no make target' "$work/err"; then ok "no make target is refused when required"
+else bad "no make target is refused when required" "exit $code: $(cat "$work/err")"; fi
+run '{"java":true}' '' REQUIRE_MAKE=true IN_MAKE=
+[ "$code" = 1 ] && ok "a row without make and an empty input is refused when required" || bad "a row without make and an empty input is refused when required" "exit $code"
+run '{"java":true}' '' REQUIRE_MAKE=true IN_MAKE=from-input
+[ "$code" = 0 ] && ok "a row without make takes the input's" || bad "a row without make takes the input's" "exit $code"
+run '' ''
+if [ "$code" = 0 ]; then expect "without REQUIRE_MAKE an empty make passes and is written empty" make ""
+else bad "without REQUIRE_MAKE an empty make passes" "exit $code: $(cat "$work/err")"; fi
+run '{"java":true}' '' REQUIRE_MAKE=false
+[ "$code" = 0 ] && ok "REQUIRE_MAKE other than true does not require make" || bad "REQUIRE_MAKE other than true does not require make" "exit $code"
+
+# make and args map.
+run '{"make":"integration","args":"X=1"}' '' IN_MAKE=other IN_ARGS=Y=2
+expect "make comes from the row's make" make integration
+expect "args comes from the row's args" args X=1
+
+# Every read key gets an output.
+run '' '' IN_MAKE=t
+missing=""
+in_reads=false
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    "# Read keys"*) in_reads=true; continue ;;
+    "#"* | "") continue ;;
+  esac
+  if [ "$in_reads" = true ]; then
+    value "$line" > /dev/null || missing="$missing $line"
+  fi
+done < "$keys"
+if [ -z "$missing" ]; then ok "every read key gets an output"; else bad "every read key gets an output" "missing:$missing"; fi
+
+# The keys file and make-target's inputs agree.
+declared="$(awk '/^inputs:/{f=1;next} /^[a-z]/{f=0} f && /^  [a-z][a-z-]*:/{gsub(/[: ]/,""); print}' "$root/actions/make-target/action.yml" \
+  | grep -vxE 'row|row-extra-keys|make-target|make-args' | sort)"
+listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print}' "$keys" | grep -vxE 'make|args' | sort)"
+if [ -z "$declared" ]; then bad "the keys file matches make-target's inputs" "no inputs found in make-target/action.yml"
+elif [ "$declared" = "$listed" ]; then ok "the keys file matches make-target's inputs"
+else
+  bad "the keys file matches make-target's inputs" "differences (< make-target, > keys file): $(diff <(echo "$declared") <(echo "$listed") | tr '\n' ' ')"
+fi
+
+exit "$fail"

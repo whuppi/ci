@@ -150,8 +150,10 @@ Only a pull request's run uses an own machine. A push, a schedule and a
 manual run always resolve to hosted runners: they are the runs that write the
 caches hosted runners read and that show what only a hosted image shows. A
 pull request that carries the label `hosted-runners` stays on hosted runners
-too, for debugging them or for comparing the two. The action's `own` input
-overrides both.
+too, for debugging them or for comparing the two. A pull request from a fork
+stays on hosted runners as well, since it runs the fork's code; the action
+compares the head repository with the workflow's own. The action's `own`
+input overrides all of these.
 
 A machine stands in only for the hosted labels it was started with
 (`--stands-in-for`, default `macos-15`). An Apple Silicon Mac cannot run an

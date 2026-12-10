@@ -1,0 +1,16 @@
+name: Full Test
+on: { workflow_dispatch: {} }
+jobs:
+  matrix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix
+          - { name: "an old row", runner: ubuntu-24.04, make: test-unit, timeout: 20, class: base }
+          # support:end matrix
+    steps:
+      - run: make ${{ matrix.make }} ${{ matrix.args }}

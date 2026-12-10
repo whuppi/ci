@@ -1,0 +1,142 @@
+# Fixture: a cellar-like model in the final shape. The golden files beside it are what the tool must print.
+roadmap: docs/CAPABILITY_ROADMAP.md
+generated: [full-test.yml, ci.yml, Makefile, README.md]
+lock: support.lock.json
+doc: docs/SUPPORT.md
+probe: test/support_probe.g.dart
+
+runners:
+  ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }
+  macos-15:            { label: macos-arm64, at: { where: macos,   system: macos,   cpu: arm64, host: macos },   versions: { dart-macos: "15" } }
+  windows-2025-vs2026: { label: win-x64,     at: { where: windows, system: windows, cpu: x64,   host: windows } }
+  ubuntu-26.04:        { label: ubuntu-26,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "26.04" } }
+
+ranges:          # each named range and where its numbers come from
+  android:    { flutter: Android, tracks: native/android }
+  ios:        { flutter: iOS, tracks: native/ios }
+  ubuntu:     { flutter: "Ubuntu (Linux)" }
+  chrome:     { flutter: Chrome, tracks: bcd/chrome, floor: "80" }
+  firefox:    { flutter: Firefox, tracks: bcd/firefox, floor: "90" }
+  safari:     { flutter: Safari, tracks: bcd/safari }
+  macos:      { flutter: macOS }
+  dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
+
+seams:           # the only folders that may call outside the package
+  web:    [lib/src/web]
+  native: [lib/src/os]
+
+names:           # a browser name read as text has no type: say once what it is
+  navigator: Navigator
+  locks: Navigator.locks
+
+exceptions:      # a call newer than a floor, and why that is fine
+  - call: ["LockManager.*", Navigator.locks]
+    how: detected
+    variant: no-web-locks
+    why: "without Web Locks a commit rests on its transaction alone"
+
+claims:          # the README's table, one line per target
+  - { target: Android, range: android }
+  - { target: iOS, range: ios }
+  - { target: Chrome, range: chrome }
+  - { target: Safari, range: safari }
+  - { target: "macOS, in an app", range: macos }
+  - { target: "macOS, as a Dart tool", range: dart-macos }
+
+paths:
+  code: [lib/**, test/**, example/**, pubspec.yaml, Makefile]
+
+checks:
+  lint-shell:   { kind: static, label: Shell lint, timeout: 10 }
+  analyze:      { kind: static, label: Analyze, paths: [code], timeout: 15 }
+  test-guards:  { kind: guard, label: Guards, timeout: 10 }
+  test-unit:    { kind: pkg, label: Unit, world: native, paths: [code], timeout: 20 }
+  test-web:     { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
+  test-example: { kind: int, label: CLI example, world: native, paths: [code], timeout: 15 }
+  test-stress:  { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-example-android: { kind: int, label: Android, world: app, paths: [code], timeout: 40, capabilities: { emulator: true } }
+  test-example-device: { local: "needs a phone the developer plugs in" }
+
+worlds:
+  web:
+    view: [browser, where]
+    factors:
+      check:    { from: check }
+      browser:
+        arg: BROWSER
+        values:
+          chrome:  { label: Chrome,  capabilities: { chrome: true } }
+          firefox: { label: Firefox, capabilities: { firefox: true } }
+          safari:  { label: Safari,  capabilities: { safari: true } }
+      where:    { from: runner, values: [linux, macos, windows, android, iphone] }
+      version:
+        arg: BROWSER_VERSION
+        range: { by: browser, of: { chrome: chrome, firefox: firefox, safari: safari } }
+        values: [newest, floor]
+      variant:
+        arg: VARIANT
+        values:
+          normal: {}
+          private: { label: private window }
+          no-web-locks: { label: no Web Locks }
+      compiler: { arg: COMPILER, values: [js, wasm] }
+    never:
+      - { at: { browser: safari, where: [linux, windows, android] }, why: "Safari exists on Apple's systems only" }
+    verdicts:
+      - { at: { where: iphone, browser: [chrome, firefox] }, proof: argued, by: { browser: safari, where: macos }, why: "every iPhone browser is WebKit" }
+      - { at: { where: [android, iphone] }, proof: todo, why: "needs the harness that collects results over HTTP", roadmap: "Phone browsers" }
+      - { at: { variant: [private, no-web-locks] }, proof: todo, why: "variants are not built yet", roadmap: "Browser variants" }
+      - { at: { compiler: wasm }, proof: todo, why: "the suite has never run under dart2wasm", roadmap: "The suite under dart2wasm" }
+      - { at: { version: floor }, proof: todo, why: "floor builds are not provisioned yet", roadmap: "Browser floors" }
+  app:
+    view: [host]
+    factors:
+      check:   { from: check }
+      host:    { from: runner, values: [linux, macos, windows] }
+      api:
+        range: android
+        values:
+          floor:  { label: "API {floor}",  capabilities: { api-level: "{floor}" } }
+          newest: { label: "API {newest}", capabilities: { api-level: "{newest}" } }
+    verdicts:
+      - { at: { host: [macos, windows] }, proof: argued, why: "the emulator is the same image on every host" }
+  native:
+    view: [system, cpu]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows, android, ios] }
+      cpu:    { from: runner, values: [x64, arm64, arm32] }
+      fs:
+        values:
+          default: {}
+          fat:   { label: FAT,   capabilities: { fat-volume: fat } }
+          exfat: { label: exFAT, capabilities: { fat-volume: exfat } }
+      sdk:    { arg: DART_SDK, values: [pinned, floor] }
+    never:
+      - { at: { cpu: arm32, system: [linux, macos, windows, ios] }, why: "32-bit ARM is claimed on Android only" }
+      - { at: { system: ios, cpu: [x64, arm32] }, why: "an iPhone is arm64" }
+      - { at: { system: ios, fs: [fat, exfat] }, why: "an app's folders on iOS are never on such a volume" }
+    all_combinations:
+      - [check, system]
+    independent:
+      - { factors: [cpu, fs], why: "no filesystem code reads the CPU" }
+    verdicts:
+      - { at: { system: [android, ios] }, proof: upstream, why: "run by the Flutter package's own rows" }
+
+rows:
+  - { cell: web/test-web/chrome/linux/newest/normal/js,     runner: ubuntu-24.04,        timeout: 30 }
+  - { cell: web/test-web/chrome/macos/newest/normal/js,     runner: macos-15,            timeout: 30 }
+  - { cell: web/test-web/chrome/windows/newest/normal/js,   runner: windows-2025-vs2026, timeout: 40 }
+  - { cell: web/test-web/firefox/linux/newest/normal/js,    runner: ubuntu-24.04,        timeout: 30 }
+  - { cell: web/test-web/safari/macos/newest/normal/js,     runner: macos-15,            timeout: 30 }
+  - { cell: web/test-web/chrome/linux/floor/normal/js,      runner: ubuntu-24.04,        timeout: 30 }
+  - { cell: web/test-web/firefox/linux/floor/private/wasm,  runner: ubuntu-24.04,        timeout: 45 }
+  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-24.04,        timeout: 20 }
+  - { cell: native/test-unit/macos/arm64/default/pinned,    runner: macos-15,            timeout: 20 }
+  - { cell: native/test-unit/windows/x64/default/pinned,    runner: windows-2025-vs2026, timeout: 35 }
+  - { cell: native/test-unit/linux/x64/fat/pinned,          runner: ubuntu-24.04,        timeout: 20 }
+  - { cell: native/test-example/linux/x64/default/pinned,   runner: ubuntu-24.04,        timeout: 15 }
+  - { cell: native/test-stress/linux/x64/default/pinned,    runner: ubuntu-24.04,        timeout: 60 }
+  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout: 20 }
+  - { cell: app/test-example-android/linux/floor,           runner: ubuntu-24.04,        timeout: 40 }
+  - { cell: app/test-example-android/linux/newest,          runner: ubuntu-24.04,        timeout: 40 }

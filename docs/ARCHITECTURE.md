@@ -111,8 +111,7 @@ consumer checkout). Depth from an action file to the repo root:
 
 Each such `run:` block sets a `CI_ROOT` from that depth and sources
 `"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-(`make-target` and `matrix-filter` read no repo files — pure composition
-and pure logic respectively.)
+`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `actions/row/resolve.sh`. `make-target`'s YAML reads no repo file.
 
 For running the shared release.sh, prefer the `release-tool` action over a
 workspace checkout, in every workflow — reusable AND consumer-authored. It runs
@@ -126,6 +125,46 @@ defense-in-depth, release.sh's discover excludes `.whuppi-ci` from the stamped
 tree even though nothing should put it there anymore.
 
 ## make-target — the orchestration contract
+
+`make-target` is two actions and nothing else: `setup` (every capability that
+provisions) then `run` (the make target on its direct or emulator path, and
+the cache saves). A package whose toolchain this repository does not know
+calls `setup`, its own steps, then `run`, and needs no copy of anything.
+When `setup` fails, `run` is skipped whole, its cache save included.
+
+A workflow hands over a matrix row whole: `row: ${{ toJSON(matrix) }}`. The
+first step of `setup` and of `run` is `actions/row/resolve.sh`, which gives
+every later step its value: the row's key when the row has it, else the input
+of the same name. `tool/row_keys.txt` lists the keys; a key it does not list
+fails the step, unless the caller names it in `row-extra-keys`. A test holds
+that list equal to `make-target`'s inputs. A new capability is therefore one
+key in that file and no edit in any consumer's workflow.
+
+What `setup` learns and the make target needs travels in one file,
+`$RUNNER_TEMP/run-env.sh`: `setup` writes it (the Rust capability's cargo
+settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources
+it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a
+step of the caller between the two does not see these values.
+
+A capability's logic is a script beside its `action.yml` (`install.sh`,
+`boot.sh`, `make.sh`), with a test that runs offline on stand-ins; the YAML
+passes inputs and writes the fixed lines that only YAML may write. Such a
+script runs on a developer's machine and inside `capabilities/linux-vm`'s
+guest, where no action runs. Capabilities written before this rule move to
+it when they are next changed.
+
+A row with `linux-vm` runs on a third path beside the direct one and the
+emulator one: `setup` refuses the keys that cannot work in the machine
+(`linux-vm/row_check.sh`), boots it after `fvm`, and `run` hands the same
+run script to `linux-vm/row_run.sh`, which copies the SDK and the package
+into the guest at the paths they have on the runner and runs the script
+there. The machine is stopped when the run ends, also after a failure.
+
+Inside `actions/`, every ref to this repository says `@main`, so a pull
+request here would test `main`'s copy of a nested action. `self-check.yml`
+therefore checks the repository out a second time, turns those refs into
+local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row
+through that copy of `make-target`.
 
 Capabilities are independent actions under `actions/capabilities/`, each
 provisioning one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a

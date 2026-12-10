@@ -1,0 +1,621 @@
+/// The types the support gate passes between its stages.
+library;
+
+/// A machine a CI row runs on.
+class Runner {
+  /// Creates a runner.
+  const Runner(this.label, this.at, [this.versions = const <String, String>{}]);
+
+  /// The short name used in row names.
+  final String label;
+
+  /// Factor name to the value this runner has for it.
+  final Map<String, String> at;
+
+  /// Range name to the dotted version number this runner has in it.
+  final Map<String, String> versions;
+}
+
+/// A `make` target the gate knows about.
+class Check {
+  /// Creates a check.
+  const Check({
+    required this.name,
+    required this.local,
+    required this.kind,
+    required this.label,
+    required this.timeout,
+    required this.world,
+    required this.at,
+    required this.paths,
+    required this.capabilities,
+    required this.inCheck,
+  });
+
+  /// The `make` target.
+  final String name;
+
+  /// Why the check cannot run in CI, or null when it can.
+  final String? local;
+
+  /// The kind that starts a row's name; empty for a local check.
+  final String kind;
+
+  /// The title in row names; empty for a local check.
+  final String label;
+
+  /// The CI timeout in minutes; 0 for a local check.
+  final int timeout;
+
+  /// The world whose cells the check's rows sit on, when it has one.
+  final String? world;
+
+  /// Factor name to the one value the check runs at; empty when it runs
+  /// everywhere in its world.
+  final Map<String, String> at;
+
+  /// Names from the model's `paths` that make the check run.
+  final List<String> paths;
+
+  /// Capability keys the check needs, as text.
+  final Map<String, String> capabilities;
+
+  /// Why `make check` leaves the check out, or null when it is in.
+  final String? inCheck;
+
+  /// Whether the check runs on a developer's own machine only.
+  bool get isLocal => local != null;
+}
+
+/// One value of a factor, with its label and the capabilities it needs.
+class FactorValue {
+  /// Creates a value.
+  const FactorValue(this.name, this.label, this.capabilities);
+
+  /// The value's name.
+  final String name;
+
+  /// The text for it in row names.
+  final String label;
+
+  /// Capability keys a row on this value needs, as text.
+  final Map<String, String> capabilities;
+}
+
+/// Where a factor's values come from.
+enum FactorSource {
+  /// The value is a property of the row's runner.
+  runner,
+
+  /// The values are the names of the checks that belong to the world.
+  check,
+
+  /// The value is a choice of the row, possibly passed as a make argument.
+  free,
+}
+
+/// The range a factor's `floor` and `newest` resolve in: one named range, or
+/// one range per value of another factor of the world.
+class FactorRange {
+  /// Creates a range that is the same for every cell.
+  const FactorRange.named(String this.name)
+      : by = null,
+        of = const <String, String>{};
+
+  /// Creates a range chosen by the value the cell has for the factor [by].
+  const FactorRange.chosen(String this.by, this.of) : name = null;
+
+  /// The range name, when the range is the same for every cell.
+  final String? name;
+
+  /// The factor whose value picks the range, when one does.
+  final String? by;
+
+  /// Value of [by] to the range name.
+  final Map<String, String> of;
+}
+
+/// One axis of a world; its first value is the base choice.
+class Factor {
+  /// Creates a factor.
+  const Factor(this.name, this.values, this.from, this.arg, {this.range});
+
+  /// The factor's name.
+  final String name;
+
+  /// The values, the first being the base choice.
+  final List<FactorValue> values;
+
+  /// Where a row's value for this factor comes from.
+  final FactorSource from;
+
+  /// The make argument the value is passed in, when it is one.
+  final String? arg;
+
+  /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
+  final FactorRange? range;
+
+  /// The names of the values, in order.
+  List<String> get valueNames =>
+      <String>[for (final FactorValue v in values) v.name];
+
+  /// The value named [name].
+  FactorValue valueNamed(String name) =>
+      values.firstWhere((FactorValue v) => v.name == name);
+}
+
+/// A set of cells: every factor named in [at] has one of the listed values.
+class Region {
+  /// Creates a region.
+  const Region(this.at);
+
+  /// Factor name to the values that belong to the region.
+  final Map<String, Set<String>> at;
+
+  /// Whether [cell] lies in this region.
+  bool holds(Cell cell) {
+    for (final MapEntry<String, Set<String>> entry in at.entries) {
+      if (!entry.value.contains(cell.value(entry.key))) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+/// A region that cannot exist, with the reason.
+class Never {
+  /// Creates a never rule.
+  const Never(this.at, this.why, {this.derived = false});
+
+  /// The cells that cannot exist.
+  final Region at;
+
+  /// The reason they cannot.
+  final String why;
+
+  /// Whether the model derived the rule from a check's `at` instead of the
+  /// file stating it.
+  final bool derived;
+}
+
+/// How a cell is shown to be supported.
+enum Proof {
+  /// A CI row sits on the cell.
+  run,
+
+  /// Every counted value pair of the cell is run elsewhere.
+  covered,
+
+  /// A written argument stands in for a run.
+  argued,
+
+  /// The part that decides is tested upstream.
+  upstream,
+
+  /// Not proven yet; a roadmap item says so.
+  todo,
+
+  /// The cell cannot exist.
+  impossible,
+}
+
+/// A hand-written verdict for a region.
+class Rule {
+  /// Creates a rule.
+  const Rule(this.at, this.proof, this.why, this.by, this.roadmap);
+
+  /// The cells the rule judges.
+  final Region at;
+
+  /// The verdict it gives.
+  final Proof proof;
+
+  /// The reason.
+  final String why;
+
+  /// Factor values replaced to find the cell this verdict rests on; empty
+  /// when absent.
+  final Map<String, String> by;
+
+  /// The roadmap text that names the missing work, for a `todo` rule.
+  final String? roadmap;
+}
+
+/// Two factors that do not interact, so their pairs need no run.
+class Independent {
+  /// Creates an independence claim.
+  const Independent(this.factors, this.why);
+
+  /// Exactly two factor names.
+  final Set<String> factors;
+
+  /// The reason.
+  final String why;
+}
+
+/// One space of combinations: its factors, exclusions and verdicts.
+class World {
+  /// Creates a world.
+  const World(
+    this.name,
+    this.factors,
+    this.never,
+    this.independent,
+    this.allCombinations,
+    this.rules,
+    this.view,
+  );
+
+  /// The world's name.
+  final String name;
+
+  /// The factors, in file order.
+  final List<Factor> factors;
+
+  /// What cannot exist, the narrowing of the checks' `at` included.
+  final List<Never> never;
+
+  /// Factor pairs that need no joint run.
+  final List<Independent> independent;
+
+  /// Sets of factors whose every occurring combination must be run.
+  final List<Set<String>> allCombinations;
+
+  /// The hand-written verdicts, in priority order.
+  final List<Rule> rules;
+
+  /// The names of the factors whose value combinations are the rows of the
+  /// world's grids in the generated document; empty when the model has no
+  /// document and the world names none.
+  final List<String> view;
+
+  /// The factor whose values are the world's checks.
+  Factor get checkFactor =>
+      factors.firstWhere((Factor f) => f.from == FactorSource.check);
+}
+
+/// A row the model asks for: a cell, the runner it runs on and its timeout.
+class RowSpec {
+  /// Creates a row spec.
+  const RowSpec(this.cell, this.runner, [this.timeout]);
+
+  /// The id of the cell the row sits on.
+  final String cell;
+
+  /// The key of the runner in the model's `runners`.
+  final String runner;
+
+  /// The timeout in minutes, or null to take the check's.
+  final int? timeout;
+}
+
+/// Where the numbers of a named range come from.
+class RangeSource {
+  /// Creates a range source; either [flutter] or the three stated parts.
+  const RangeSource({
+    this.flutter,
+    this.stated,
+    this.arch,
+    this.source,
+    this.tracks,
+    this.floor,
+  });
+
+  /// The data the range's calls are checked against, as `bcd/<browser id>` or
+  /// `native/<system id>`.
+  final String? tracks;
+
+  /// The oldest version the model promises for the range, as a dotted number.
+  final String? floor;
+
+  /// The name of the card in Flutter's supported-platforms file.
+  final String? flutter;
+
+  /// The phrase a hand entry states.
+  final String? stated;
+
+  /// The architectures a hand entry states.
+  final String? arch;
+
+  /// The address a hand entry's phrase comes from.
+  final String? source;
+}
+
+/// One line of the README's support table.
+class Claim {
+  /// Creates a claim.
+  const Claim(this.target, this.range);
+
+  /// What the line is about, such as `Android`.
+  final String target;
+
+  /// The name of the range that states its versions.
+  final String range;
+}
+
+/// The folders that may call outside the package.
+class Seams {
+  /// Creates the seams.
+  const Seams({this.web = const <String>[], this.native = const <String>[]});
+
+  /// The folders that may call the browser.
+  final List<String> web;
+
+  /// The folders that may call the system.
+  final List<String> native;
+
+  /// Every seam folder.
+  List<String> get all => <String>[...web, ...native];
+}
+
+/// How a call newer than a floor is covered.
+enum ExceptionHow {
+  /// The code detects the missing feature and takes another path.
+  detected,
+
+  /// The call is left out of the minimum.
+  ignored,
+}
+
+/// A statement that some calls may be newer than a floor, and why.
+class CallException {
+  /// Creates an exception.
+  const CallException(this.calls, this.how, this.why, this.variant);
+
+  /// The patterns `<Interface>`, `<Interface>.<member>` and `<Interface>.*`.
+  final List<String> calls;
+
+  /// How the code copes.
+  final ExceptionHow how;
+
+  /// The reason.
+  final String why;
+
+  /// The value of some world's factor that runs without the feature, for a
+  /// detected call.
+  final String? variant;
+
+  /// Whether [key], a data key without its `api.` start, is covered.
+  bool covers(String key) {
+    for (final String pattern in calls) {
+      if (pattern.endsWith('.*')) {
+        final String owner = pattern.substring(0, pattern.length - 2);
+        if (key == owner || key.startsWith('$owner.')) {
+          return true;
+        }
+      } else if (key == pattern) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// The lock path a model without a `lock` key uses.
+const String defaultLockPath = 'tool/support.lock.json';
+
+/// A whole support model.
+class Model {
+  /// Creates a model.
+  const Model(
+    this.runners,
+    this.paths,
+    this.checks,
+    this.worlds,
+    this.rows,
+    this.roadmap,
+    this.generated, {
+    this.lock = defaultLockPath,
+    this.doc,
+    this.probe,
+    this.rowKeys,
+    this.ranges = const <String, RangeSource>{},
+    this.claims = const <Claim>[],
+    this.seams,
+    this.source = const <String>['lib'],
+    this.names = const <String, String>{},
+    this.exceptions = const <CallException>[],
+  });
+
+  /// The folders that may call outside the package, when the model says.
+  final Seams? seams;
+
+  /// The folders searched for imports of the outside world.
+  final List<String> source;
+
+  /// A name read as text to `builtin`, `<Interface>` or
+  /// `<Interface>.<member>`.
+  final Map<String, String> names;
+
+  /// The calls allowed to be newer than a floor.
+  final List<CallException> exceptions;
+
+  /// Runner key to the runner, in file order.
+  final Map<String, Runner> runners;
+
+  /// Path-set name to its globs, in file order.
+  final Map<String, List<String>> paths;
+
+  /// Check name to the check, in file order.
+  final Map<String, Check> checks;
+
+  /// The worlds, in file order.
+  final List<World> worlds;
+
+  /// The rows, in file order.
+  final List<RowSpec> rows;
+
+  /// The path of the roadmap file, when the model names one.
+  final String? roadmap;
+
+  /// The files that carry generated blocks.
+  final List<String> generated;
+
+  /// The path of the lock file that holds the ranges' numbers.
+  final String lock;
+
+  /// The path of the generated document, when the model names one.
+  final String? doc;
+
+  /// The path of the generated probe file, when the model names one.
+  final String? probe;
+
+  /// The path of the file that lists the capability keys the row actions
+  /// know, one per line, when the model names one.
+  final String? rowKeys;
+
+  /// Range name to where its numbers come from, in file order.
+  final Map<String, RangeSource> ranges;
+
+  /// The lines of the README's support table, in order.
+  final List<Claim> claims;
+}
+
+/// One combination of factor values in a world.
+class Cell {
+  /// Creates a cell; [values] follow the world's factor order.
+  const Cell(this.world, this.values);
+
+  /// The world the cell belongs to.
+  final World world;
+
+  /// One value per factor, in factor order.
+  final List<String> values;
+
+  /// `<world name>/<values joined by '/'>`.
+  String get id => '${world.name}/${values.join('/')}';
+
+  /// The cell's value for the factor [factor].
+  String value(String factor) {
+    for (int i = 0; i < world.factors.length; i++) {
+      if (world.factors[i].name == factor) {
+        return values[i];
+      }
+    }
+    throw ArgumentError.value(factor, 'factor', 'not in world ${world.name}');
+  }
+
+  @override
+  bool operator ==(Object other) => other is Cell && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// How a row relates to the base of its check.
+enum RowClass {
+  /// At most one value away from the base choice.
+  base,
+
+  /// The same choices as an earlier row, on another runner.
+  portability,
+
+  /// More than one value away from the base choice.
+  pairWise,
+
+  /// Runs on a runner whose version is newer than the newest supported one.
+  ahead,
+}
+
+/// One CI matrix row, derived from a [RowSpec].
+class RunRow {
+  /// Creates a row.
+  const RunRow(
+    this.name,
+    this.rowClass,
+    this.runner,
+    this.check,
+    this.args,
+    this.capabilities,
+    this.timeout,
+    this.cell,
+  );
+
+  /// The row's name.
+  final String name;
+
+  /// The row's class.
+  final RowClass rowClass;
+
+  /// The runner key.
+  final String runner;
+
+  /// The make target.
+  final String check;
+
+  /// The `NAME=value` pairs, in factor order.
+  final List<String> args;
+
+  /// The capability keys the row needs, as text.
+  final Map<String, String> capabilities;
+
+  /// The timeout in minutes.
+  final int timeout;
+
+  /// The id of the cell the row sits on.
+  final String cell;
+}
+
+/// A finding that fails the gate.
+class Problem {
+  /// Creates a problem.
+  const Problem(this.kind, this.message);
+
+  /// The kind, such as `no-verdict`.
+  final String kind;
+
+  /// What is wrong.
+  final String message;
+}
+
+/// The result of putting rows on cells.
+class Placement {
+  /// Creates a placement.
+  const Placement(this.rowsByCellId, this.problems);
+
+  /// Cell id to the names of the rows on it, in file order.
+  final Map<String, List<String>> rowsByCellId;
+
+  /// What went wrong while placing.
+  final List<Problem> problems;
+}
+
+/// The verdict of one cell; a null [proof] means no verdict.
+class Verdict {
+  /// Creates a verdict.
+  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by);
+
+  /// The cell judged.
+  final Cell cell;
+
+  /// The proof, or null when nothing judges the cell.
+  final Proof? proof;
+
+  /// The index of the matching rule, when a rule judged it.
+  final int? rule;
+
+  /// The names of the rows on the cell.
+  final List<String> rows;
+
+  /// The id of the cell a rule's `by` points at.
+  final String? by;
+}
+
+/// Everything the gate found about one world.
+class WorldReport {
+  /// Creates a report.
+  const WorldReport(this.world, this.combinations, this.verdicts, this.problems);
+
+  /// The world reported.
+  final World world;
+
+  /// The size of the full product.
+  final int combinations;
+
+  /// One verdict per existing cell, in order.
+  final List<Verdict> verdicts;
+
+  /// Every problem found.
+  final List<Problem> problems;
+}

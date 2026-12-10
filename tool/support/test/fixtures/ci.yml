@@ -1,0 +1,22 @@
+name: CI
+on: { pull_request: {} }
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            # support:begin paths
+            # support:end paths
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          # support:begin fast
+          # support:end fast
+    steps:
+      - run: make ${{ matrix.make }}

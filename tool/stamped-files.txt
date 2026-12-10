@@ -1,4 +1,4 @@
-# The tool/*.sh gates stamped verbatim from whuppi/ci into each consumer's tool/.
+# The tool/ files stamped verbatim from whuppi/ci into each consumer's tool/.
 # Single source of truth for "what is stamped": the workspace stamper writes
 # exactly this list, and pr-checks fails a consumer PR whose stamped copy drifted
 # from the whuppi/ci version it pins. Blank lines and # comments are ignored.
@@ -8,9 +8,36 @@
 analyze_core.sh
 lint_shell.sh
 platforms_gate.sh
+pins.sh
+fetch_verified.sh
+row_keys.txt
 verify_web_gate.sh
 upgrade_pana.sh
 verify_web_gate_dart.sh
 check_changelog_shape.sh
 web_report_check.dart
 web_driver.sh
+words_guard.sh
+words.tsv
+support/pubspec.yaml
+support/pubspec.lock
+support/analysis_options.yaml
+support/support_gate.dart
+support/src/types.dart
+support/src/model.dart
+support/src/space.dart
+support/src/rows.dart
+support/src/row_keys.dart
+support/src/coverage.dart
+support/src/verdict.dart
+support/src/generate.dart
+support/src/files.dart
+support/src/lock.dart
+support/src/markdown.dart
+support/src/calls.dart
+support/src/probe.dart
+support/src/scan_cache.dart
+support/scan.dart
+support/lock.sh
+support/data/native_symbols.yaml
+support/README.md

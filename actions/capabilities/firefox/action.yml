@@ -1,46 +1,64 @@
 name: Firefox
 description: >
-  Firefox for a test run: the runner image's own Firefox, with the one prompt
-  a test cannot answer switched to "allow". Linux, macOS and Windows.
+  Pinned, hash-verified Firefox and geckodriver for a test run, with the one
+  prompt a test cannot answer switched to "allow". Linux, macOS and Windows.
+
+  Firefox and geckodriver install through tool/fetch_verified.sh into folders
+  of their own, never over the runner image's Firefox: Linux /opt, macOS
+  /Applications/Firefox Pinned.app, Windows RUNNER_TEMP. Version and
+  per-platform sha256 live in this repo's tool/versions.env (read by
+  install.sh, which does all of the work); upgrade.sh re-bumps them. The
+  action exports FIREFOX_EXECUTABLE and puts geckodriver's folder first on
+  the path.
 
   `navigator.storage.persist()` shows the user a prompt in Firefox and its
   promise stays open until the user answers, so a test of it never ends on a
   machine with no user. Firefox's own tests answer the prompt through two
   preferences (`dom.storageManager.prompt.testing` and `.allow`); this action
-  sets them through a policy file, which Firefox reads on every start and for
-  every profile, the fresh one of a test runner included.
-
-  It also prints the geckodriver that a `flutter drive` row uses.
+  sets them through a policy file in the pinned Firefox's own `distribution`
+  folder. Firefox reads it on every start and for every profile, the fresh
+  one of a test runner included.
 
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Firefox
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    # The two writes below stay here, per system, because only a literal may
+    # reach GITHUB_ENV or GITHUB_PATH: install.sh never writes either.
+    - name: Firefox environment (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
       run: |
-        case "$RUNNER_OS" in
-          Linux)   dir=/etc/firefox/policies; as_root=sudo ;;
-          macOS)   dir=/Applications/Firefox.app/Contents/Resources/distribution; as_root=sudo ;;
-          Windows) dir="$PROGRAMFILES/Mozilla Firefox/distribution"; as_root="" ;;
-          *)       echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
-        esac
-        policy='{"policies":{"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
-        $as_root mkdir -p "$dir"
-        echo "$policy" | $as_root tee "$dir/policies.json" >/dev/null
-        echo "Firefox policy: $dir/policies.json"
-        case "$RUNNER_OS" in
-          Linux)   firefox --version ;;
-          macOS)   /Applications/Firefox.app/Contents/MacOS/firefox --version ;;
-          Windows) "$PROGRAMFILES/Mozilla Firefox/firefox.exe" --version | cat ;;
-        esac
-        gecko=$(command -v geckodriver || true)
-        if [ -z "$gecko" ] && [ -n "${GECKOWEBDRIVER:-}" ]; then
-          for candidate in "$GECKOWEBDRIVER/geckodriver" "$GECKOWEBDRIVER/geckodriver.exe"; do
-            if [ -f "$candidate" ]; then gecko="$candidate"; break; fi
-          done
-        fi
-        if [ -n "$gecko" ]; then
-          gecko_version=$("$gecko" --version)
-          echo "geckodriver: $gecko: ${gecko_version%%$'\n'*}"
-        else
-          echo "::warning::no geckodriver on this runner"
-        fi
+        set -euo pipefail
+        # Literals, never a variable: nothing computed reaches GITHUB_ENV or GITHUB_PATH.
+        echo "/opt/geckodriver-pinned" >> "$GITHUB_PATH"
+        echo "FIREFOX_EXECUTABLE=/opt/firefox-pinned/firefox/firefox" >> "$GITHUB_ENV"
+
+    - name: Firefox environment (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Literals, never a variable: nothing computed reaches GITHUB_ENV or GITHUB_PATH.
+        echo "/opt/geckodriver-pinned" >> "$GITHUB_PATH"
+        echo "FIREFOX_EXECUTABLE=/Applications/Firefox Pinned.app/Contents/MacOS/firefox" >> "$GITHUB_ENV"
+
+    - name: Firefox environment (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        install_dir="$RUNNER_TEMP/firefox-pinned"
+        # A literal on GITHUB_PATH: no runner-derived value reaches it, so a
+        # stray newline can't inject a shadow directory.
+        echo "C:\geckodriver-pinned" >> "$GITHUB_PATH"
+        # Heredoc with a random delimiter: a newline in the runner-provided
+        # path can't break out to inject extra env entries.
+        {
+          echo "FIREFOX_EXECUTABLE<<__FFX_ENV__"
+          echo "$install_dir/firefox.exe"
+          echo "__FFX_ENV__"
+        } >> "$GITHUB_ENV"

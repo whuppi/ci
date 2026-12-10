@@ -1,0 +1,275 @@
+{
+  "flutter": {
+    "ref": "080d98a0314d1ea7de80d9d9f577a4b6feb08f2e",
+    "cards": {
+      "Android": {
+        "arch": "x64, Arm32, Arm64",
+        "supported": "24 to 37"
+      },
+      "iOS": {
+        "arch": "Arm64",
+        "supported": "15 to 27"
+      },
+      "Windows": {
+        "arch": "x64, Arm64",
+        "supported": "10, 11"
+      },
+      "macOS": {
+        "arch": "x64, Arm64",
+        "supported": "Monterey (12) to Golden Gate (27)"
+      },
+      "Debian (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "10 to 13"
+      },
+      "Ubuntu (Linux)": {
+        "arch": "x64, Arm64",
+        "supported": "20.04 LTS to 24.04 LTS"
+      },
+      "Chrome": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://chromereleases.googleblog.com/search/label/Stable%20updates)"
+      },
+      "Firefox": {
+        "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+        "supported": "[Latest 2](https://www.mozilla.org/en-US/firefox/releases/)"
+      },
+      "Safari": {
+        "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
+        "supported": "15.6 and newer"
+      },
+      "Edge": {
+        "arch": "JavaScript, WebAssembly",
+        "supported": "[Latest 2](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel)"
+      }
+    }
+  },
+  "ranges": {
+    "android": {
+      "phrase": "24 to 37",
+      "arch": "x64, Arm32, Arm64",
+      "floor": "24",
+      "newest": "37"
+    },
+    "ios": {
+      "phrase": "15 to 27",
+      "arch": "Arm64",
+      "floor": "15",
+      "newest": "27"
+    },
+    "ubuntu": {
+      "phrase": "20.04 LTS to 24.04 LTS",
+      "arch": "x64, Arm64",
+      "floor": "20.04",
+      "newest": "24.04"
+    },
+    "chrome": {
+      "phrase": "Latest 2",
+      "arch": "JavaScript, WebAssembly",
+      "latest": 2
+    },
+    "firefox": {
+      "phrase": "Latest 2",
+      "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+      "latest": 2
+    },
+    "safari": {
+      "phrase": "15.6 and newer",
+      "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
+      "floor": "15.6"
+    },
+    "macos": {
+      "phrase": "Monterey (12) to Golden Gate (27)",
+      "arch": "x64, Arm64",
+      "floor": "12",
+      "newest": "27"
+    },
+    "dart-macos": {
+      "phrase": "15, 26, 27",
+      "arch": "x64, Arm64",
+      "floor": "15",
+      "newest": "27"
+    }
+  },
+  "sources": {
+    "bcd": "8.1.12"
+  },
+  "calls": [
+    {
+      "call": "native symbol close",
+      "since": {
+        "android": "1",
+        "ios": "2.0"
+      }
+    },
+    {
+      "call": "native symbol fsync",
+      "since": {
+        "android": "1",
+        "ios": "2.0"
+      }
+    },
+    {
+      "call": "web argument IDBTransactionOptions.durability IDBDatabase.transaction",
+      "key": "api.IDBDatabase.transaction",
+      "note": "no data of its own; takes the version of IDBDatabase.transaction",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web construct IDBTransactionOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web member IDBCursor.continue_",
+      "key": "api.IDBCursor.continue",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member IDBDatabase.transaction",
+      "key": "api.IDBDatabase.transaction",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member IDBFactory.databases",
+      "key": "api.IDBFactory.databases",
+      "since": {
+        "chrome": "72",
+        "firefox": "126",
+        "safari": "14"
+      }
+    },
+    {
+      "call": "web member IDBFactory.open",
+      "key": "api.IDBFactory.open",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "15"
+      }
+    },
+    {
+      "call": "web member IDBRequest.result",
+      "key": "api.IDBRequest.result",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web member LockManager.request",
+      "key": "api.LockManager.request",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web name locks",
+      "key": "api.Navigator.locks",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web name navigator",
+      "key": "api.Navigator",
+      "since": {
+        "chrome": "1",
+        "firefox": "1",
+        "safari": "1"
+      }
+    },
+    {
+      "call": "web setter IDBRequest.onsuccess",
+      "key": "api.IDBRequest.success_event",
+      "since": {
+        "chrome": "23",
+        "firefox": "10",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web static URL.createObjectURL",
+      "key": "api.URL.createObjectURL_static",
+      "since": {
+        "chrome": "19",
+        "firefox": "19",
+        "safari": "6"
+      }
+    },
+    {
+      "call": "web type IDBCursor",
+      "key": "api.IDBCursor",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBDatabase",
+      "key": "api.IDBDatabase",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBFactory",
+      "key": "api.IDBFactory",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBOpenDBRequest",
+      "key": "api.IDBOpenDBRequest",
+      "since": {
+        "chrome": "24",
+        "firefox": "16",
+        "safari": "8"
+      }
+    },
+    {
+      "call": "web type IDBTransactionOptions",
+      "note": "an options object, no data of its own"
+    },
+    {
+      "call": "web type LockManager",
+      "key": "api.LockManager",
+      "since": {
+        "chrome": "69",
+        "firefox": "96",
+        "safari": "15.4"
+      }
+    },
+    {
+      "call": "web type URL",
+      "key": "api.URL",
+      "since": {
+        "chrome": "32",
+        "firefox": "19",
+        "safari": "7"
+      }
+    }
+  ]
+}
