@@ -72,6 +72,14 @@ inputs:
     description: "Machine JSON test report the reconciler reads (workspace-relative)"
     required: false
     default: 'test-results/int-android.json'
+  reconcile:
+    description: >
+      'true' = the result is reconciled from the test report (report-json) and
+      the console. 'false' = off, for a command that is not a test run: no
+      report is read and the command's own exit code is the result. Linux and
+      macOS only; Windows always takes the command's exit code.
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -211,6 +219,7 @@ runs:
         SNAP_FLAG: ${{ (inputs.cold-boot == 'true' || runner.os == 'Linux') && '-no-snapshot' || '-no-snapshot-save' }}
         INPUTS_SCRIPT: ${{ inputs.script }}
         INPUTS_REPORT_JSON: ${{ inputs.report-json }}
+        INPUTS_RECONCILE: ${{ inputs.reconcile }}
       run: bash "$GITHUB_ACTION_PATH/emulator.sh" run "$INPUTS_SCRIPT"
 
     # ── Windows: mirrors reactivecircus action 1:1 ──

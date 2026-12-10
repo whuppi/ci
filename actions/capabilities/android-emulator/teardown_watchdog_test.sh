@@ -106,6 +106,33 @@ env -u INPUTS_REPORT_JSON EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog
 has "$dir/out" "INPUTS_REPORT_JSON is not set"
 ok "a missing report path stops the script before the command starts"
 
+# --- a command that is not a test run (reconcile off) ----------------------
+
+run 0 'echo not-a-test; exit 0' INPUTS_RECONCILE=false
+has "$dir/out" "command exit was 0 (reconcile is off: it is the result)"
+has "$dir/tmp/emulator-cmd.log" not-a-test
+[ ! -s "$dir/log" ] || fail "reconcile off: the reconciler was called"
+ok "reconcile off, a passing command: exit 0 and the reconciler is not called"
+
+run 7 'exit 7' INPUTS_RECONCILE=false RECONCILE_EXIT=0
+[ ! -s "$dir/log" ] || fail "reconcile off: the reconciler was called after a failing command"
+ok "reconcile off, a failing command: its own exit code is the result"
+
+got=0
+mkdir -p "$dir/tmp3"
+env -u INPUTS_REPORT_JSON INPUTS_RECONCILE=false EMULATOR_TMP="$dir/tmp3" EMULATOR_WATCHDOG_TICK=1 PATH="$dir/bin:$PATH" \
+  bash "$here/teardown_watchdog.sh" 'true' > "$dir/out" 2>&1 || got=$?
+[ "$got" = 0 ] || { cat "$dir/out" >&2; fail "reconcile off, no report path: exit $got"; }
+ok "reconcile off needs no report path"
+
+run 3 'exit 0' INPUTS_RECONCILE=true RECONCILE_EXIT=3
+ok "reconcile true is the default behaviour"
+
+# The action's input defaults to true and reaches the script.
+[ "$(sed -n "/^  reconcile:/,/^runs:/p" "$here/action.yml" | sed -n "s/^    default: '\(.*\)'$/\1/p")" = true ] || fail "action.yml: the reconcile input does not default to true"
+grep -F 'INPUTS_RECONCILE: ${{ inputs.reconcile }}' "$here/action.yml" >/dev/null || fail "action.yml: the reconcile input does not reach the boot step"
+ok "the reconcile input defaults to true and reaches the boot step"
+
 # --- adb teardown --------------------------------------------------------
 
 sleeper adb

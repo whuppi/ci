@@ -13,8 +13,11 @@
 #   dds side: https://github.com/flutter/flutter/issues/187984
 #
 # Called by emulator.sh. Env: INPUTS_REPORT_JSON (the consumer's report path,
-# workspace-relative), GITHUB_WORKSPACE (default: the current folder).
+# workspace-relative), GITHUB_WORKSPACE (default: the current folder),
+# INPUTS_RECONCILE (default true).
 # Exits with the reconciler's status; the command's own exit code is ignored.
+# With INPUTS_RECONCILE=false, for a command that is not a test run, no report
+# is needed or read and the exit status is the command's own.
 #
 # Seams for the offline test (teardown_watchdog_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
@@ -33,7 +36,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 TMP="${EMULATOR_TMP:-/tmp}"
 TICK="${EMULATOR_WATCHDOG_TICK:-30}"
 RECONCILE="${EMULATOR_RECONCILE:-$here/../../../tool/ci/reconcile_test_json.sh}"
-REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"
+RECONCILE_ON="${INPUTS_RECONCILE:-true}"
+if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"; fi
 
 # A failure before this file exists is the emulator's, never the command's.
 touch "$TMP/emulator-script-started"
@@ -167,6 +171,10 @@ wait $TAIL_PID 2>/dev/null || true
 # surface that needs this — the SwiftShader emulator (macOS-Intel) is
 # where the teardown hangs; everything else trusts its plain exit code.
 echo ""
+if [ "$RECONCILE_ON" != true ]; then
+  echo "command exit was $EXIT (reconcile is off: it is the result)"
+  exit "$EXIT"
+fi
 echo "raw command exit was $EXIT (ignored — reconciling from the JSON report)"
 WS="${GITHUB_WORKSPACE:-.}"
 bash "$RECONCILE" "$WS/$REPORT_JSON" "$OUT"
