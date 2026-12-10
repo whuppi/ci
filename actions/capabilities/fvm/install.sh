@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# The fvm capability's logic, in three steps of action.yml, each one a mode:
+#
+#   version  names the Flutter version of .fvmrc in the working folder (the
+#            SDK cache's key is that version, never a hash of the file: `fvm
+#            install` rewrites .fvmrc). Result line: version=<version>
+#   tool     downloads the pinned, hash-verified FVM tool, unpacks it into
+#            RUNNER_TOOL_CACHE/fvm and copies the whole tool into a fixed
+#            folder: /c/fvm on Windows, /opt/fvm elsewhere. On Windows it also
+#            creates RUNNER_TEMP/pub-cache.
+#   sdk      puts that folder on this step's PATH, points FVM_CACHE_PATH at
+#            ~/.fvm_cache (and PUB_CACHE at RUNNER_TEMP/pub-cache on Windows),
+#            then runs `fvm install` and `fvm flutter pub get`, so every make
+#            target runs against a fully resolved package.
+#
+# Between `tool` and `sdk` action.yml writes the fixed literals to GITHUB_PATH
+# and GITHUB_ENV, per system: the script never writes either. It reads the
+# pins from tool/versions.env and downloads through tool/fetch_verified.sh,
+# both found from this file's own location.
+#
+# Result: when INSTALL_RESULT names a file, the lines of the mode are appended
+# to it (action.yml names GITHUB_OUTPUT).
+#
+# Seams for the offline test (install_test.sh); each default is what a runner
+# uses, so nothing changes when they are unset:
+#   FVM_ROOT       a prefix put before the two fixed folders (/c/fvm and
+#                  /opt/fvm); default empty
+#   FVM_AS_ROOT    the command that runs a write as root on Linux and macOS;
+#                  set and empty runs it as the caller (default sudo)
+#   FVM_FETCH      the download script (default tool/fetch_verified.sh)
+#
+# The platform comes from uname, which a test replaces by a stub on PATH.
+#
+# Usage: install.sh version | tool | sdk
+set -euo pipefail
+
+mode="${1:?usage: install.sh version | tool | sdk}"
+
+here="$(cd "$(dirname "$0")" && pwd)"
+
+# This action's files live in the whuppi/ci checkout, not the consumer
+# workspace. The repo root is three levels up from this folder.
+CI_ROOT="$here/../../.."
+
+root="${FVM_ROOT:-}"
+as_root="${FVM_AS_ROOT-sudo}"
+fetch="${FVM_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
+
+sdk_version() {
+  local v
+  v=$(jq -r '.flutter // empty' .fvmrc)
+  [ -n "$v" ] || { echo "::error::.fvmrc names no flutter version"; exit 1; }
+  if [ -n "${INSTALL_RESULT:-}" ]; then
+    echo "version=$v" >> "$INSTALL_RESULT"
+  fi
+}
+
+# ── Detect OS + arch ───────────────────────────────────────────────────
+detect() {
+  case "$(uname -s)" in
+    Linux*)  OS=linux ;;
+    Darwin*) OS=macos ;;
+    MINGW*|MSYS*|CYGWIN*) OS=windows ;;
+    *)       echo "::error::Unsupported OS: $(uname -s)"; exit 1 ;;
+  esac
+
+  case "$(uname -m)" in
+    x86_64)  ARCH=x64 ;;
+    arm64|aarch64) ARCH=arm64 ;;
+    *)       echo "::error::Unsupported arch: $(uname -m)"; exit 1 ;;
+  esac
+}
+
+# The folder that holds the whole tool on every run, a fixed literal.
+dest_dir() {
+  case "$OS" in
+    windows) DEST="$root/c/fvm" ;;
+    *)       DEST="$root/opt/fvm" ;;
+  esac
+}
+
+install_tool() {
+  # Pinned version + per-platform sha256, single source of truth.
+  source "$CI_ROOT/tool/versions.env"
+
+  detect
+  echo "Platform: $OS-$ARCH — fvm $FVM_VERSION"
+
+  # ── Download + verify + extract ────────────────────────────────────
+  # sha256 is pinned per platform; fetch_verified refuses on mismatch
+  # or a missing pin, so a repointed tag can't swap the tool out.
+  INSTALL_DIR="$RUNNER_TOOL_CACHE/fvm"
+  mkdir -p "$INSTALL_DIR"
+
+  # Uppercase via tr, not bash case-modification expansion: macOS ships
+  # bash 3.2, which lacks it and errors "bad substitution".
+  os_up=$(printf '%s' "$OS" | tr '[:lower:]' '[:upper:]')
+  arch_up=$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')
+  HASH_VAR="FVM_SHA256_${os_up}_${arch_up}"
+  EXPECTED="${!HASH_VAR:-}"
+  base="https://github.com/leoafarias/fvm/releases/download/$FVM_VERSION"
+
+  if [[ "$OS" == "windows" ]]; then
+    bash "$fetch" \
+      "$base/fvm-$FVM_VERSION-$OS-$ARCH.zip" "$EXPECTED" "$RUNNER_TEMP/fvm.zip"
+    bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/fvm.zip" "$INSTALL_DIR"
+    rm -f "$RUNNER_TEMP/fvm.zip"
+  else
+    bash "$fetch" \
+      "$base/fvm-$FVM_VERSION-$OS-$ARCH.tar.gz" "$EXPECTED" "$RUNNER_TEMP/fvm.tar.gz"
+    tar xzf "$RUNNER_TEMP/fvm.tar.gz" -C "$INSTALL_DIR"
+    rm -f "$RUNNER_TEMP/fvm.tar.gz"
+  fi
+
+  # The archive extracts an fvm/ subdir: the launcher plus its bundled
+  # src/ runtime.
+  FVM_BIN="$INSTALL_DIR/fvm"
+  ls -la "$FVM_BIN"/ | sed -n '1,5p'
+
+  # Copy the WHOLE tool into a fixed literal dir that action.yml puts on PATH —
+  # never the runner-derived toolcache dir, which the env-file audit
+  # flags as a newline-injection surface. The launcher execs its bundled
+  # src/ runtime, so copying the launcher alone would leave a dead script.
+  # On Windows, fvm 4.x ships a native fvm.exe (plus its src/ runtime), not a
+  # .bat: Git Bash's execvp auto-appends .exe, so a bare `fvm` on PATH
+  # resolves straight to fvm.exe, exactly like the launcher elsewhere.
+  dest_dir
+  case "$OS" in
+    windows)
+      mkdir -p "$DEST"
+      cp -R "$FVM_BIN/." "$DEST/"
+      ;;
+    *)
+      $as_root mkdir -p "$DEST"
+      $as_root cp -R "$FVM_BIN/." "$DEST/"
+      ;;
+  esac
+
+  # On GitHub's Windows runners the checkout is on D: but pub's default
+  # cache is on C:. Kotlin's incremental compiler runs File.relativeTo
+  # across the two drive roots and throws "this and base files have
+  # different roots" for any plugin carrying Kotlin sources (file_picker,
+  # etc.) — flutter/flutter#105395, #88234, #136160. action.yml pins the cache
+  # to the workspace drive so plugin sources and build output share one root;
+  # the folder is made here.
+  if [[ "$OS" == "windows" ]]; then
+    mkdir -p "$RUNNER_TEMP/pub-cache"
+  fi
+}
+
+install_sdk() {
+  detect
+  dest_dir
+
+  # GITHUB_PATH reaches only later steps, so set PATH here too.
+  export PATH="$DEST:$PATH"
+
+  # Point fvm at its SDK cache, as action.yml does for every later step.
+  FVM_CACHE="$HOME/.fvm_cache"
+  export FVM_CACHE_PATH="$FVM_CACHE"
+
+  if [[ "$OS" == "windows" ]]; then
+    export PUB_CACHE="$RUNNER_TEMP/pub-cache"
+  fi
+
+  # ── Verify + install via bare `fvm` (uniform across every OS) ──
+  fvm --version
+  printf 'yes\nyes\n' | fvm install
+  fvm flutter config --no-analytics 2>/dev/null || true
+
+  echo "::group::SDK versions"
+  fvm dart --version
+  fvm flutter --version
+  echo "::endgroup::"
+
+  # Resolve the project's deps so every make target runs against a fully
+  # resolved package. Without this a cold `dart analyze` (no .dart_tool,
+  # empty pub cache) can't resolve dependency types, so `strict-inference`
+  # flags every generic call as "can't infer" — a spurious flood that
+  # vanishes once deps are present. `flutter pub get` is universal: it
+  # works for pure-Dart packages too, and does not run native-asset build
+  # hooks (those fire on run/build/test, not resolve).
+  echo "::group::flutter pub get"
+  fvm flutter pub get
+  echo "::endgroup::"
+}
+
+case "$mode" in
+  version) sdk_version ;;
+  tool)    install_tool ;;
+  sdk)     install_sdk ;;
+  *)       echo "usage: install.sh version | tool | sdk" >&2; exit 2 ;;
+esac
