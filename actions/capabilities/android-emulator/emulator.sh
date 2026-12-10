@@ -94,6 +94,18 @@ alive() {
 
 service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
 
+# What the device says about itself when it did not settle: the last word of
+# the reason is never enough to tell a slow boot from a service that this
+# API level does not have.
+why_not_settled() {
+  echo "::group::the device, when it did not settle"
+  adb_ devices -l 2>&1 || true
+  adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
+  adb_ shell service list 2>/dev/null | sed -n 1,200p || true
+  adb_ logcat -d -t 80 2>/dev/null || true
+  echo "::endgroup::"
+}
+
 # Booted and settled within the time limits, or returns 1 with the reason.
 settle() {
   local start=$SECONDS svc
@@ -157,7 +169,7 @@ case "$cmd" in
       tail -40 "$TMP/emulator-stdout.log"
       stop
       launch -no-snapshot
-      settle || { echo "::error::the emulator did not settle on a cold boot either"; tail -40 "$TMP/emulator-stdout.log"; stop; exit 1; }
+      settle || { echo "::error::the emulator did not settle on a cold boot either"; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
     prepare || { echo "::error::the emulator rejected input or settings after settling"; stop; exit 1; }
     bash "$WATCHDOG" "$2"

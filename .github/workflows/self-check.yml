@@ -748,10 +748,13 @@ jobs:
           echo "device: $udid"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
-          xcrun simctl spawn "$udid" sw_vers
-          safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)"
-          echo "Safari: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
-          xcrun simctl openurl "$udid" https://example.com
+          xcrun simctl list devices booted
+          status=0
+          safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" || status=$?
+          echo "Safari's container: $safari (exit $status)"
+          if [ -n "$safari" ]; then /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist" || true; fi
+          xcrun simctl openurl "$udid" https://example.com || echo "openurl exit $?"
+          xcrun simctl listapps "$udid" | grep -A3 -F 'com.apple.mobilesafari' || true
           xcrun simctl shutdown "$udid"
 
   # The safari capability on the one system that has Safari: automation is
