@@ -41,9 +41,9 @@ SERIAL=emulator-5554
 API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
 BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
 SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
-# The phone's memory. It is part of the AVD cache keys in action.yml (ram4096):
+# The phone's memory. It is part of the AVD cache keys in action.yml (ram2048):
 # change both together, or a cached snapshot of the old phone is resumed.
-RAM="${ANDROID_EMULATOR_RAM:-4096M}"
+RAM=2048M
 ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -86,9 +86,11 @@ ensure_avd() {
   [ -n "$avdmgr" ] || { echo "::error::android-emulator: avdmanager not found under $SDK/cmdline-tools" >&2; return 1; }
   log "creating AVD test from $pkg"
   echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package "$pkg" >/dev/null
-  # avdmanager gives a phone with no device profile 96 MB of memory. Levels up
-  # to 36 boot with that; 37.0 stays offline, and boots in 22 seconds with
-  # 4096 MB on every kind of image (measured on a hosted ubuntu-24.04 runner).
+  # avdmanager gives a phone with no device profile 96 MB of memory. Measured
+  # on a hosted ubuntu-24.04 runner: with 96 MB level 37.0 stays offline; with
+  # 4096 MB levels 24 and 25 answer adb's device list and nothing else; with
+  # 1536, 2048 and 3072 MB levels 24, 25 and 37.0 all boot in under half a
+  # minute. 2048 is the middle of what works.
   mkdir -p "$ANDROID_AVD_HOME/test.avd"
   printf 'hw.ramSize=%s\n' "$RAM" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
 }
