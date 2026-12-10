@@ -59,30 +59,27 @@ Directory scanCopy() {
   return dir;
 }
 
-/// The kernel snapshot of the scanner that every test shares, compiled at most
-/// once per run, the first time it is asked for.
+/// The kernel snapshot of the scanner that the tool and every test share,
+/// compiled when it is missing.
 ///
-/// It lives under `.dart_tool/support_test/`, named by the scanner's key, and
-/// is made by compiling to a temporary name and renaming, so test files that
-/// ask at the same moment each end with a whole file.
+/// It is the file the tool itself keeps beside `scan.dart`, made by the same
+/// function, which compiles to a temporary name and renames, so test files
+/// that ask at the same moment each end with a whole file.
 String scannerSnapshot() {
   final String scanner = File('scan.dart').absolute.path;
-  final String key = snapshotKey(scanner, 'pubspec.lock', Platform.version);
-  final File snapshot =
-      File('${Directory('.dart_tool/support_test').absolute.path}/scan-$key.dill');
-  if (!snapshot.existsSync()) {
-    snapshot.parent.createSync(recursive: true);
-    final File temporary = File('${snapshot.path}.$pid.tmp');
-    final ProcessResult result = Process.runSync(
-      Platform.resolvedExecutable,
-      <String>['compile', 'kernel', scanner, '-o', temporary.path],
-    );
-    if (result.exitCode != 0) {
-      fail('the scanner did not compile: ${result.stdout}${result.stderr}');
+  final String key = snapshotKey(
+    scanner,
+    File('pubspec.lock').absolute.path,
+    Platform.version,
+  );
+  final String snapshot = snapshotPath(toolFolder(scanner), key);
+  if (!File(snapshot).existsSync()) {
+    final String? failure = compileSnapshot(scanner, key);
+    if (failure != null) {
+      fail('the scanner did not compile: $failure');
     }
-    temporary.renameSync(snapshot.path);
   }
-  return snapshot.path;
+  return snapshot;
 }
 
 /// The fixture model.

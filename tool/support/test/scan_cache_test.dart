@@ -146,83 +146,126 @@ void main() {
       expect(missing, matches(RegExp(r'^[0-9a-f]{64}$')));
       File('${dir.path}/pubspec.lock').writeAsStringSync('');
       expect(key(), missing);
-      expect(snapshotPath(missing), isNot(snapshotPath(key(version: 'x'))));
-      expect(snapshotPath(missing), endsWith('scan-$missing.dill'));
+      expect(snapshotPath(dir.path, missing),
+          isNot(snapshotPath(dir.path, key(version: 'x'))));
+      expect(snapshotPath(dir.path, missing),
+          '${dir.path}/.dart_tool/support/scan-$missing.dill');
     });
   });
 
   group('snapshot', () {
-    List<File> dills(Directory dir) {
-      final Directory folder = Directory('${dir.path}/.dart_tool/support');
-      if (!folder.existsSync()) {
+    List<File> dills(String folder) {
+      final Directory dir = Directory('$folder/.dart_tool/support');
+      if (!dir.existsSync()) {
         return <File>[];
       }
       return <File>[
-        for (final FileSystemEntity entity in folder.listSync())
+        for (final FileSystemEntity entity in dir.listSync())
           if (entity is File && entity.path.endsWith('.dill')) entity,
       ];
     }
 
-    test('check keeps exactly one, and a second check without the scan reuses it', () {
+    /// A copy of the tool package in a temporary folder, with its own
+    /// snapshot folder, so a test that breaks or deletes snapshots never
+    /// touches the one the other test files share. [scanner] replaces
+    /// `scan.dart` when given.
+    Directory toolCopy({String? scanner}) {
+      final Directory tool = Directory.systemTemp.createTempSync('support_tool_');
+      addTearDown(() => tool.deleteSync(recursive: true));
+      final String here = Directory('.').absolute.path;
+      for (final String name in <String>[
+        'support_gate.dart',
+        'scan.dart',
+        'pubspec.yaml',
+        'pubspec.lock',
+      ]) {
+        File('$here/$name').copySync('${tool.path}/$name');
+      }
+      copyTree(Directory('$here/src'), Directory('${tool.path}/src'));
+      Directory('${tool.path}/.dart_tool').createSync();
+      File('$here/.dart_tool/package_config.json')
+          .copySync('${tool.path}/.dart_tool/package_config.json');
+      if (scanner != null) {
+        File('${tool.path}/scan.dart').writeAsStringSync(scanner);
+      }
+      return tool;
+    }
+
+    ProcessResult gateFrom(Directory tool, List<String> args, String cwd) =>
+        Process.runSync(
+          Platform.resolvedExecutable,
+          <String>['${tool.path}/support_gate.dart', ...args],
+          workingDirectory: cwd,
+        );
+
+    test('two copies share the one snapshot beside the tool', () {
+      final Directory toolHere = Directory('.').absolute;
+      final Directory first = scanCopy();
+      expect(gate(checkArgs, first.path).exitCode, anyOf(0, 1));
+      final List<File> made = dills(toolHere.path);
+      expect(made, hasLength(1));
+      final DateTime stamp = made.single.lastModifiedSync();
+
+      final Directory second = scanCopy();
+      expect(gate(checkArgs, second.path).exitCode, anyOf(0, 1));
+      final List<File> after = dills(toolHere.path);
+      expect(after, hasLength(1));
+      expect(after.single.path, made.single.path);
+      expect(after.single.lastModifiedSync(), stamp);
+      for (final Directory copy in <Directory>[first, second]) {
+        expect(dills(copy.path), isEmpty);
+        expect(cached(copy), hasLength(1));
+      }
+    });
+
+    test('a check without the cached scan reuses the snapshot', () {
       final Directory dir = scanCopy();
       expect(gate(checkArgs, dir.path).exitCode, anyOf(0, 1));
-      final List<File> first = dills(dir);
-      expect(first, hasLength(1));
-      final DateTime made = first.single.lastModifiedSync();
-
+      final File snapshot = dills(Directory('.').absolute.path).single;
+      final DateTime made = snapshot.lastModifiedSync();
       for (final File file in cached(dir)) {
         file.deleteSync();
       }
       expect(gate(checkArgs, dir.path).exitCode, anyOf(0, 1));
-      final List<File> second = dills(dir);
-      expect(second, hasLength(1));
-      expect(second.single.path, first.single.path);
-      expect(second.single.lastModifiedSync(), made);
+      expect(snapshot.lastModifiedSync(), made);
       expect(cached(dir), hasLength(1));
     });
 
-    test('a stale snapshot is deleted when another one is made', () {
+    test('a stale snapshot is deleted when another one is made, and a scan is kept', () {
+      final Directory tool = toolCopy();
       final Directory dir = scanCopy();
-      File('${dir.path}/.dart_tool/support/scan-0000.dill')
+      File('${tool.path}/.dart_tool/support/scan-0000.dill')
         ..createSync(recursive: true)
         ..writeAsStringSync('old');
       File('${dir.path}/.dart_tool/support/scan-0000.txt')
-          .writeAsStringSync('web type URL\n');
-      gate(checkArgs, dir.path);
-      final List<File> files = dills(dir);
+        ..createSync(recursive: true)
+        ..writeAsStringSync('web type URL\n');
+      gateFrom(tool, checkArgs, dir.path);
+      final List<File> files = dills(tool.path);
       expect(files, hasLength(1));
       expect(files.single.path, isNot(endsWith('scan-0000.dill')));
+      expect(File('${dir.path}/.dart_tool/support/scan-0000.txt').existsSync(), isFalse);
+      expect(cached(dir), hasLength(1));
     });
 
     test('--no-cache writes no snapshot', () {
+      final Directory tool = toolCopy();
       final Directory dir = scanCopy();
       final ProcessResult result =
-          gate(<String>[...checkArgs, '--no-cache'], dir.path);
+          gateFrom(tool, <String>[...checkArgs, '--no-cache'], dir.path);
       expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
-      expect(dills(dir), isEmpty);
+      expect(dills(tool.path), isEmpty);
+      expect(dills(dir.path), isEmpty);
     });
 
     test('a scanner that does not compile is run from source, and says so', () {
-      final Directory tool = Directory.systemTemp.createTempSync('support_broken_');
-      addTearDown(() => tool.deleteSync(recursive: true));
-      final Directory here = Directory('.').absolute;
-      for (final String name in <String>['support_gate.dart', 'pubspec.yaml', 'pubspec.lock']) {
-        File('${here.path}/$name').copySync('${tool.path}/$name');
-      }
-      copyTree(Directory('${here.path}/src'), Directory('${tool.path}/src'));
-      Directory('${tool.path}/.dart_tool').createSync();
-      File('${here.path}/.dart_tool/package_config.json')
-          .copySync('${tool.path}/.dart_tool/package_config.json');
-      File('${tool.path}/scan.dart').writeAsStringSync('void main() { missing(; }\n');
+      final Directory tool = toolCopy(scanner: 'void main() { missing(; }\n');
       final Directory dir = scanCopy();
-      final ProcessResult result = Process.runSync(
-        Platform.resolvedExecutable,
-        <String>['${tool.path}/support_gate.dart', ...checkArgs],
-        workingDirectory: dir.path,
-      );
+      final ProcessResult result = gateFrom(tool, checkArgs, dir.path);
       expect('${result.stderr}', contains('the scanner did not compile; it runs from source'));
       expect('${result.stderr}', contains('the scanner failed'));
-      expect(dills(dir), isEmpty);
+      expect(dills(tool.path), isEmpty);
+      expect(dills(dir.path), isEmpty);
     });
   });
 

@@ -108,19 +108,25 @@ String snapshotKey(String scannerPath, String lockPath, String dartVersion) {
   return keeper.value.toString();
 }
 
-/// The kernel snapshot named by [key], under the current directory.
-String snapshotPath(String key) =>
-    '$_cacheFolder/$_filePrefix$key$_snapshotSuffix';
+/// The folder of the tool package that holds the scanner at [scannerPath].
+///
+/// A snapshot belongs to the tool, not to the folder the tool is run from, so
+/// every run shares it.
+String toolFolder(String scannerPath) => File(scannerPath).parent.path;
+
+/// The kernel snapshot named by [key] under the tool package [toolFolder].
+String snapshotPath(String toolFolder, String key) =>
+    '$toolFolder/$_cacheFolder/$_filePrefix$key$_snapshotSuffix';
 
 /// Compiles the Dart program at [scannerPath] to the snapshot named by [key]
-/// and deletes every other snapshot in the folder.
+/// in the scanner's own tool folder, and deletes every other snapshot there.
 ///
 /// The compiler writes a temporary file that is renamed to the snapshot's name,
 /// so two processes that compile at once both end with a whole file. Returns
 /// null on success, or the compiler's output when it failed.
 String? compileSnapshot(String scannerPath, String key) {
-  final String target = snapshotPath(key);
-  Directory(_cacheFolder).createSync(recursive: true);
+  final String target = snapshotPath(toolFolder(scannerPath), key);
+  final Directory folder = File(target).parent..createSync(recursive: true);
   final String temporary = '$target.$pid.tmp';
   final ProcessResult result = Process.runSync(
     Platform.resolvedExecutable,
@@ -135,8 +141,8 @@ String? compileSnapshot(String scannerPath, String key) {
   }
   File(temporary).renameSync(target);
   final String keep = '$_filePrefix$key$_snapshotSuffix';
-  for (final FileSystemEntity entity in Directory(_cacheFolder).listSync()) {
-    final String name = _relative(entity.path).split('/').last;
+  for (final FileSystemEntity entity in folder.listSync()) {
+    final String name = entity.uri.pathSegments.last;
     if (entity is File &&
         name.startsWith(_filePrefix) &&
         name.endsWith(_snapshotSuffix) &&

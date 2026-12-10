@@ -209,7 +209,7 @@ String _scannerProgram(String scanner, {required bool useCache}) {
     Platform.script.resolve('pubspec.lock').toFilePath(),
     Platform.version,
   );
-  final String snapshot = snapshotPath(key);
+  final String snapshot = snapshotPath(toolFolder(scanner), key);
   if (File(snapshot).existsSync()) {
     return snapshot;
   }
