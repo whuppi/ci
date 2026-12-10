@@ -1,0 +1,7 @@
+# The probe's browser test starts Chrome. Chrome for Testing on a CI runner
+# has no sandbox helper, so it needs --no-sandbox there; on a developer's
+# machine the flag changes nothing the test reads.
+override_platforms:
+  chrome:
+    settings:
+      arguments: --no-sandbox --disable-gpu

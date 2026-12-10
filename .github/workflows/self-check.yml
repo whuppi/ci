@@ -379,9 +379,14 @@ jobs:
               echo "$info"
               fstype="$(printf '%s\n' "$info" | awk -F: '/File System Personality/ {gsub(/^[ \t]+/, "", $2); print $2}')" ;;
             Windows)
+              # fsutil takes a volume's root, so the mount folder ends in a
+              # backslash. Its output is printed before it is judged: fsutil
+              # writes its errors to standard output.
               win="$(cygpath -w "$VOLUME")"
-              info="$(fsutil fsinfo volumeinfo "$win")"
+              status=0
+              info="$(fsutil fsinfo volumeinfo "$win\\")" || status=$?
               echo "$info"
+              if [ "$status" -ne 0 ]; then echo "::error::fsutil exited $status for $win"; exit 1; fi
               fstype="$(printf '%s\n' "$info" | awk -F: '/File System Name/ {gsub(/[ \t\r]/, "", $2); print $2}')" ;;
           esac
           echo "file system: $fstype"
