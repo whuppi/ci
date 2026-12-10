@@ -116,7 +116,11 @@ install_windows() {
   # https://firefox-source-docs.mozilla.org/browser/installer/windows/installer/FullConfig.html :
   # /S installs without a window, /InstallDirectoryPath is the whole
   # install location, /MaintenanceService=false skips the update service.
-  "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
+  # Git bash rewrites an argument that starts with a slash into a Windows
+  # path, so /S would reach the installer as a folder name and it would
+  # install nothing. The two variables switch that rewriting off for this
+  # one command.
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
   rm "$RUNNER_TEMP/firefox-setup.exe"
   if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::the Firefox installer left no firefox.exe in $install_dir"; exit 1; fi
   bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION/geckodriver-v$GECKODRIVER_VERSION-win64.zip" "$GECKODRIVER_SHA256_WINDOWS_X64" "$RUNNER_TEMP/geckodriver.zip"

@@ -107,7 +107,11 @@ make_windows() {
     echo "format fs=$fs quick label=WHUPPIVOL"
     echo "assign mount=\"$win_mnt\""
   } > "$state/diskpart.txt"
-  diskpart /s "$(cygpath -w "$state/diskpart.txt")"
+  # Git bash rewrites an argument that starts with a slash into a Windows
+  # path, so /s would reach diskpart as a folder name ("unable to process the
+  # parameters"). The two variables switch that rewriting off for this one
+  # command.
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' diskpart /s "$(cygpath -w "$state/diskpart.txt")"
   mnt="$(cygpath -u "$win_mnt")"
 }
 

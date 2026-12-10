@@ -7,7 +7,8 @@
 # kernel and C library run in a virtual machine. GitHub's standard Linux
 # runners expose KVM (changelog of 2024-04-02), which makes it fast enough.
 #
-# What it does, in order: refuses when /dev/kvm is missing or not writable
+# What it does, in order: opens /dev/kvm to the job's user with a udev rule
+# when it is there and closed, and refuses when it is missing or stays closed
 # (before anything is downloaded); installs qemu through tool/ci/apt_install.sh;
 # downloads the pinned image through tool/fetch_verified.sh (address and sha256
 # in tool/versions.env); makes a copy-on-write overlay of it grown to 20 GB;
@@ -71,8 +72,17 @@ for pair in "LINUX_VM_CPUS=$cpus" "LINUX_VM_MEMORY_MB=$memory" "LINUX_VM_PORT=$p
   esac
 done
 
+# A hosted runner has the device, owned by root and closed to the job's user.
+# This rule opens it, the same one capabilities/hw-accel writes for the
+# Android emulator.
+if [ -e "$kvm" ] && [ ! -w "$kvm" ]; then
+  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger --name-match=kvm
+  sudo udevadm settle
+fi
 if [ ! -w "$kvm" ]; then
-  echo "::error::$kvm is missing or not writable: this runner gives no KVM, so the virtual machine would run at a crawl" >&2
+  echo "::error::$kvm is missing or not writable (a closed device was tried with the udev rule first): this runner gives no KVM, so the virtual machine would run at a crawl" >&2
   exit 1
 fi
 
