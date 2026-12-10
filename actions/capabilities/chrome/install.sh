@@ -5,7 +5,8 @@
 # writes its fixed literals to GITHUB_ENV and GITHUB_PATH. Run it on a Linux,
 # macOS or Windows (Git bash) runner, chosen by RUNNER_OS. It reads the pins
 # from tool/versions.env and downloads through tool/fetch_verified.sh, both
-# found from this file's own location.
+# found from this file's own location; the download addresses come from
+# tool/ci/browser_urls.sh, which the shared pins job asks too.
 #
 #   Linux    /opt/chrome-for-testing, links at the system Chrome's paths, the
 #            runner image's Chrome removed
@@ -47,6 +48,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 CI_ROOT="$here/../../.."
 source "$CI_ROOT/tool/versions.env"
 source "$CI_ROOT/tool/pins.sh"
+source "$CI_ROOT/tool/ci/browser_urls.sh"
 
 root="${CHROME_ROOT:-}"
 as_root="${CHROME_AS_ROOT-sudo}"
@@ -82,15 +84,13 @@ if [ -n "$floor" ]; then
 fi
 chrome_sha="${!chrome_var:-}"
 driver_sha="${!driver_var:-}"
-base="https://storage.googleapis.com/chrome-for-testing-public/$version"
 
 install_linux() {
-  local base="$base/linux64"
   echo "Chrome for Testing: $version (pinned, verified)"
   $as_root mkdir -p "$install_dir"
-  bash "$fetch" "$base/chrome-linux64.zip" "$chrome_sha" "$root/tmp/chrome.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$root/tmp/chrome.zip"
   $as_root bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$root/tmp/chrome.zip" "$install_dir" && rm "$root/tmp/chrome.zip"
-  bash "$fetch" "$base/chromedriver-linux64.zip" "$driver_sha" "$root/tmp/chromedriver.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$root/tmp/chromedriver.zip"
   $as_root bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$root/tmp/chromedriver.zip" "$install_dir" && rm "$root/tmp/chromedriver.zip"
   $as_root chmod +x "$install_dir/chrome-linux64/chrome" "$install_dir/chromedriver-linux64/chromedriver"
   $as_root apt-get remove -y google-chrome-stable 2>/dev/null || true
@@ -104,7 +104,6 @@ install_linux() {
 
 # Runs in a subshell, so its lock is released when the install ends.
 install_macos() {
-  local base="$base/mac-arm64"
   local app="$root/Applications/Google Chrome for Testing.app"
   local bin="$app/Contents/MacOS/Google Chrome for Testing"
   local launcher="$root/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -130,11 +129,11 @@ install_macos() {
   else
     local work
     work=$(mktemp -d)
-    bash "$fetch" "$base/chrome-mac-arm64.zip" "$chrome_sha" "$work/chrome.zip"
+    bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$work/chrome.zip"
     bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chrome.zip" "$work/chrome"
     $as_root rm -rf "$app"
     $as_root mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
-    bash "$fetch" "$base/chromedriver-mac-arm64.zip" "$driver_sha" "$work/chromedriver.zip"
+    bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$work/chromedriver.zip"
     bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chromedriver.zip" "$work/driver"
     $as_root mkdir -p "$root/usr/local/bin"
     $as_root mv "$work/driver/chromedriver-mac-arm64/chromedriver" "$root/usr/local/bin/chromedriver"
@@ -154,12 +153,11 @@ install_macos() {
 }
 
 install_windows() {
-  local base="$base/win64"
   echo "Chrome for Testing: $version (pinned, verified)"
   mkdir -p "$install_dir"
-  bash "$fetch" "$base/chrome-win64.zip" "$chrome_sha" "$RUNNER_TEMP/chrome.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$RUNNER_TEMP/chrome.zip"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chrome.zip" "$install_dir" && rm "$RUNNER_TEMP/chrome.zip"
-  bash "$fetch" "$base/chromedriver-win64.zip" "$driver_sha" "$RUNNER_TEMP/chromedriver.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$RUNNER_TEMP/chromedriver.zip"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chromedriver.zip" "$install_dir" && rm "$RUNNER_TEMP/chromedriver.zip"
   # dart test and ChromeDriver look for Chrome at hardcoded paths.
   # Copy entire Chrome for Testing directory (not just exe — Chrome

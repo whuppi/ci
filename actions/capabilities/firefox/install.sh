@@ -5,7 +5,8 @@
 # writes its two fixed literals to GITHUB_ENV and GITHUB_PATH. Run it on a
 # Linux, macOS or Windows (Git bash) runner, chosen by RUNNER_OS. It reads the
 # pins from tool/versions.env and downloads through tool/fetch_verified.sh,
-# both found from this file's own location. Firefox and geckodriver go to
+# both found from this file's own location; the download addresses come from
+# tool/ci/browser_urls.sh, which the shared pins job asks too. Firefox and geckodriver go to
 # folders of their own, never over the runner image's Firefox.
 #
 # The policy file sets the two preferences that answer
@@ -53,6 +54,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 CI_ROOT="$here/../../.."
 source "$CI_ROOT/tool/versions.env"
 source "$CI_ROOT/tool/pins.sh"
+source "$CI_ROOT/tool/ci/browser_urls.sh"
 
 opt_dir="${FIREFOX_OPT_DIR:-/opt}"
 mac_app="${FIREFOX_MAC_APP:-/Applications/Firefox Pinned.app}"
@@ -104,11 +106,11 @@ gd_sha="${!gd_var:-}"
 install_linux() {
   echo "Firefox: $ff_version (pinned, verified)"
   work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
-  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/linux-x86_64/en-US/firefox-$ff_version.tar.xz" "$ff_sha" "$work/firefox.tar.xz"
+  bash "$fetch" "$(firefox_url "$ff_version" "$ff_key")" "$ff_sha" "$work/firefox.tar.xz"
   $as_root rm -rf "$opt_dir/firefox-pinned"
   $as_root mkdir -p "$opt_dir/firefox-pinned"
   $as_root tar -xJf "$work/firefox.tar.xz" -C "$opt_dir/firefox-pinned"
-  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-linux64.tar.gz" "$gd_sha" "$work/geckodriver.tar.gz"
+  bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$work/geckodriver.tar.gz"
   $as_root rm -rf "$opt_dir/geckodriver-pinned"
   $as_root mkdir -p "$opt_dir/geckodriver-pinned"
   $as_root tar -xzf "$work/geckodriver.tar.gz" -C "$opt_dir/geckodriver-pinned"
@@ -148,7 +150,7 @@ install_macos() {
     echo "already installed"
   else
     work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
-    bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/mac/en-US/Firefox%20$ff_version.dmg" "$ff_sha" "$work/firefox.dmg"
+    bash "$fetch" "$(firefox_url "$ff_version" "$ff_key")" "$ff_sha" "$work/firefox.dmg"
     mnt="$work/mnt"
     mkdir -p "$mnt"
     hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mnt" "$work/firefox.dmg" >/dev/null
@@ -156,7 +158,7 @@ install_macos() {
     $as_root cp -R "$mnt/Firefox.app" "$app"
     hdiutil detach "$mnt" >/dev/null
     mnt=""
-    bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-macos-aarch64.tar.gz" "$gd_sha" "$work/geckodriver.tar.gz"
+    bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$work/geckodriver.tar.gz"
     $as_root rm -rf "$driver_dir"
     $as_root mkdir -p "$driver_dir"
     $as_root tar -xzf "$work/geckodriver.tar.gz" -C "$driver_dir"
@@ -167,7 +169,7 @@ install_macos() {
 
 install_windows() {
   echo "Firefox: $ff_version (pinned, verified)"
-  bash "$fetch" "https://archive.mozilla.org/pub/firefox/releases/$ff_version/win64/en-US/Firefox%20Setup%20$ff_version.exe" "$ff_sha" "$RUNNER_TEMP/firefox-setup.exe"
+  bash "$fetch" "$(firefox_url "$ff_version" "$ff_key")" "$ff_sha" "$RUNNER_TEMP/firefox-setup.exe"
   # The full installer's silent switches are documented at
   # https://firefox-source-docs.mozilla.org/browser/installer/windows/installer/FullConfig.html :
   # /S installs without a window, /InstallDirectoryPath is the whole
@@ -179,7 +181,7 @@ install_windows() {
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$RUNNER_TEMP/firefox-setup.exe" /S "/InstallDirectoryPath=$(cygpath -w "$install_dir")" /MaintenanceService=false
   rm "$RUNNER_TEMP/firefox-setup.exe"
   if [ ! -f "$install_dir/firefox.exe" ]; then echo "::error::the Firefox installer left no firefox.exe in $install_dir"; exit 1; fi
-  bash "$fetch" "https://github.com/mozilla/geckodriver/releases/download/v$gd_version/geckodriver-v$gd_version-win64.zip" "$gd_sha" "$RUNNER_TEMP/geckodriver.zip"
+  bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$RUNNER_TEMP/geckodriver.zip"
   mkdir -p "$win_driver_dir"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/geckodriver.zip" "$win_driver_dir" && rm "$RUNNER_TEMP/geckodriver.zip"
 }

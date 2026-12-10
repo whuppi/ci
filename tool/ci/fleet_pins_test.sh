@@ -15,6 +15,10 @@
 #             the file and exits 1, and its other groups still run
 #   silent    an upstream that fails leaves the file, warns and exits 0
 #   token     GH_TOKEN goes to api.github.com only
+#   floors    one HEAD request per floor asset whose hash key is present, a line
+#             each, exit 1 for a gone asset (404, 410), a warning only for any
+#             other answer; nothing downloaded or written; check and apply never
+#             touch a *_FLOOR_* key
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -257,6 +261,136 @@ has "$dir/asked" "Bearer tok123"
 [ "$(grep -c 'Bearer' "$dir/asked")" = 1 ] || fail "the token went to more than one address"
 grep -F 'Bearer' "$dir/asked" | grep -F 'api.github.com' > /dev/null || fail "the token went to an address that is not api.github.com"
 ok "GH_TOKEN is sent to api.github.com only"
+
+# --- the floor builds ------------------------------------------------------------------------
+# A second stand-in answers a HEAD request: it logs the arguments and prints the
+# status code the test set for the address (000 and a failing exit for none).
+
+cat > "$dir/bin/curl-head" <<'STUB'
+#!/usr/bin/env bash
+for a in "$@"; do url="$a"; done
+printf '%s\n' "$*" >> "$ASKED"
+f="$HEADS/$(printf '%s' "$url" | tr -c 'A-Za-z0-9' _)"
+if [ -f "$f" ]; then cat "$f"; else printf '000'; exit 7; fi
+STUB
+chmod +x "$dir/bin/curl-head"
+
+HEADS="$dir/heads"
+head_code() {  # address code
+  mkdir -p "$HEADS"
+  printf '%s' "$2" > "$HEADS/$(printf '%s' "$1" | tr -c 'A-Za-z0-9' _)"
+}
+run_floors() {  # args after the mode; sets $status, $dir/out, $dir/err
+  status=0
+  ( cd "$dir" && env ASKED="$dir/asked" HEADS="$HEADS" FLEET_PINS_CURL="$dir/bin/curl-head" PATH="$PATH" bash "$script" floors "$@" > "$dir/out" 2> "$dir/err" ) || status=$?
+}
+
+cft="https://storage.googleapis.com/chrome-for-testing-public/115.0.5790.170"
+ffs="https://archive.mozilla.org/pub/firefox/releases/126.0"
+gds="https://github.com/mozilla/geckodriver/releases/download/v0.34.0"
+floor_urls="
+$cft/linux64/chrome-linux64.zip
+$cft/mac-arm64/chrome-mac-arm64.zip
+$cft/win64/chrome-win64.zip
+$cft/linux64/chromedriver-linux64.zip
+$cft/mac-arm64/chromedriver-mac-arm64.zip
+$cft/win64/chromedriver-win64.zip
+$ffs/linux-x86_64/en-US/firefox-126.0.tar.xz
+$ffs/mac/en-US/Firefox%20126.0.dmg
+$ffs/win64/en-US/Firefox%20Setup%20126.0.exe
+$gds/geckodriver-v0.34.0-linux64.tar.gz
+$gds/geckodriver-v0.34.0-macos-aarch64.tar.gz
+$gds/geckodriver-v0.34.0-win64.zip"
+
+floor_file() {  # the file every floor case starts from, with every hash key
+  {
+    echo '# pins'
+    echo 'PANA_VERSION="0.23.1"'
+    echo 'CHROME_FLOOR_VERSION="115.0.5790.170"'
+    for p in LINUX_X64 MACOS_ARM64 WINDOWS_X64; do
+      echo "CHROME_FLOOR_SHA256_$p=\"$old_sha\""
+      echo "CHROMEDRIVER_FLOOR_SHA256_$p=\"$old_sha\""
+      echo "GECKODRIVER_FLOOR_SHA256_$p=\"$old_sha\""
+    done
+    echo 'FIREFOX_FLOOR_VERSION="126.0"'
+    echo 'GECKODRIVER_FLOOR_VERSION="0.34.0"'
+    for p in LINUX_X64 MACOS WINDOWS_X64; do echo "FIREFOX_FLOOR_SHA256_$p=\"$old_sha\""; done
+  } > "$dir/pins.env"
+  cp "$dir/pins.env" "$dir/before"
+  : > "$dir/asked"
+}
+floors_up() {  # every floor address answers 200
+  rm -rf "$HEADS"
+  for u in $floor_urls; do head_code "$u" 200; done
+}
+
+floor_file; floors_up
+run_floors "$dir/pins.env"
+[ "$status" = 0 ] || { cat "$dir/err" >&2; fail "floors: exit $status"; }
+[ "$(wc -l < "$dir/out" | tr -d ' ')" = 12 ] || { cat "$dir/out" >&2; fail "floors: expected one line per asset (12)"; }
+has "$dir/out" "chrome LINUX_X64 ok (200)"
+has "$dir/out" "chromedriver WINDOWS_X64 ok (200)"
+has "$dir/out" "firefox MACOS ok (200)"
+has "$dir/out" "geckodriver MACOS_ARM64 ok (200)"
+unchanged "floors"
+[ "$(wc -l < "$dir/asked" | tr -d ' ')" = 12 ] || fail "floors: expected twelve requests"
+[ "$(grep -c -- '-sSIL' "$dir/asked")" = 12 ] || fail "floors: a request was not a HEAD request"
+[ "$(grep -c -- '-o /dev/null' "$dir/asked")" = 12 ] || fail "floors: a request wrote a file"
+hasnt "$dir/asked" pub.dev
+hasnt "$dir/asked" registry.npmjs.org
+ok "floors sends one HEAD request per asset at the capability's address, prints a line each, and downloads and writes nothing"
+
+floor_file; floors_up
+head_code "$ffs/mac/en-US/Firefox%20126.0.dmg" 404
+head_code "$cft/win64/chromedriver-win64.zip" 410
+run_floors "$dir/pins.env"
+[ "$status" = 1 ] || fail "a gone asset: exit $status, expected 1"
+has "$dir/out" "firefox MACOS gone upstream (404)"
+has "$dir/out" "chromedriver WINDOWS_X64 gone upstream (410)"
+has "$dir/out" "chrome LINUX_X64 ok (200)"
+has "$dir/err" "firefox MACOS gone upstream (404)"
+unchanged "a gone asset"
+ok "an asset that is gone (404 or 410) exits 1 and the others are still listed"
+
+floor_file; floors_up
+head_code "$cft/linux64/chrome-linux64.zip" 503
+rm -f "$HEADS/$(printf '%s' "$ffs/win64/en-US/Firefox%20Setup%20126.0.exe" | tr -c 'A-Za-z0-9' _)"
+run_floors "$dir/pins.env"
+[ "$status" = 0 ] || { cat "$dir/err" >&2; fail "an unchecked asset: exit $status, expected 0"; }
+has "$dir/out" "chrome LINUX_X64 not checked (503)"
+has "$dir/out" "firefox WINDOWS_X64 not checked (000)"
+has "$dir/err" "not known to be gone"
+ok "a server error or no answer is not a gone asset: a warning, exit 0"
+
+floor_file
+printf 'CHROME_FLOOR_VERSION="115.0.5790.170"\nCHROME_FLOOR_SHA256_LINUX_X64="%s"\nFIREFOX_FLOOR_SHA256_LINUX_X64="%s"\nOTHER="x"\n' "$old_sha" "$old_sha" > "$dir/pins.env"
+cp "$dir/pins.env" "$dir/before"
+floors_up
+run_floors "$dir/pins.env"
+[ "$status" = 0 ] || fail "partial floors: exit $status"
+[ "$(wc -l < "$dir/asked" | tr -d ' ')" = 1 ] || { cat "$dir/asked" >&2; fail "partial floors: expected one request"; }
+has "$dir/asked" "$cft/linux64/chrome-linux64.zip"
+unchanged "partial floors"
+ok "an asset with no hash key, and a floor with no version key, is never asked"
+
+printf 'PANA_VERSION="0.23.1"\n' > "$dir/pins.env"
+: > "$dir/asked"
+run_floors "$dir/pins.env"
+[ "$status" = 0 ] && [ ! -s "$dir/out" ] && [ ! -s "$dir/asked" ] || fail "no floors: asked something or printed a line"
+ok "a file with no floor keys asks nothing and exits 0"
+
+for mode in check apply; do
+  reset_serve; floor_file
+  status=0
+  ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" FLEET_PINS_CURL="$dir/bin/curl" bash "$script" "$mode" "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
+  [ "$status" = 0 ] || { cat "$dir/err" >&2; fail "$mode with floor keys: exit $status"; }
+  [ "$(grep -c 'FLOOR' "$dir/pins.env")" = 15 ] || fail "$mode: a floor key was removed or added"
+  [ "$(grep 'FLOOR' "$dir/pins.env")" = "$(grep 'FLOOR' "$dir/before")" ] || fail "$mode: a floor key changed"
+  hasnt "$dir/asked" storage.googleapis.com
+  hasnt "$dir/asked" archive.mozilla.org
+done
+has "$dir/pins.env" 'PANA_VERSION="0.23.19"'
+ok "check and apply never touch or ask about a floor key, and apply still moves the other pins"
 
 # --- usage --------------------------------------------------------------------------------
 

@@ -22,15 +22,36 @@
 # refuses and a tarball that does not match its integrity are refused: the group
 # is left as it was, the other groups still run, and the exit status is 1.
 #
-# Usage: tool/ci/fleet_pins.sh <check|apply> [versions file]
-#   check  prints the moves, writes nothing
-#   apply  prints the moves and writes them
+# The floor builds a package supports are never moved: `check` and `apply`
+# leave every *_FLOOR_* key alone. `floors` only asks that each one can still
+# be downloaded:
+#
+#   floors             CHROME_FLOOR_VERSION    chrome and chromedriver, for each
+#                      FIREFOX_FLOOR_VERSION   platform whose hash key the file
+#                      GECKODRIVER_FLOOR_VERSION holds (CHROME_FLOOR_SHA256_<P>,
+#                                              CHROMEDRIVER_FLOOR_SHA256_<P>,
+#                                              FIREFOX_FLOOR_SHA256_<P>,
+#                                              GECKODRIVER_FLOOR_SHA256_<P>)
+#
+# It sends one HEAD request per asset to the address the capability downloads
+# (tool/ci/browser_urls.sh), downloads nothing and writes nothing, and prints
+# `<name> <platform> ok (<code>)` or `<name> <platform> gone upstream (<code>)`.
+# A 404 or 410 is gone and the exit status is 1; any other answer that is not a
+# success (a timeout, a server error) prints a warning, since the build is not
+# known to be gone, and the exit status stays 0.
+#
+# Usage: tool/ci/fleet_pins.sh <check|apply|floors> [versions file]
+#   check   prints the moves, writes nothing
+#   apply   prints the moves and writes them
+#   floors  asks that each floor build can still be downloaded
 #   the file defaults to tool/versions.env under the current folder
 #
 # Seam by environment, today's value as the default:
 #   FLEET_PINS_CURL   the program that fetches an address (default curl); it is
 #                     called as curl is: options, then the address, and it
-#                     writes the answer to stdout or to the file after -o
+#                     writes the answer to stdout or to the file after -o; in
+#                     `floors` it is called with -w '%{http_code}' and prints
+#                     the status code of the address
 #   GH_TOKEN          when set, sent as a bearer token to api.github.com only,
 #                     to lift the rate limit of the commits request
 set -euo pipefail
@@ -40,23 +61,18 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../lib.sh"
 # shellcheck source=/dev/null
 source "$here/radar_lib.sh"
+# shellcheck source=/dev/null
+source "$here/browser_urls.sh"
 
 mode="${1:-}"
 case "$mode" in
-  check|apply) ;;
-  *) echo "usage: tool/ci/fleet_pins.sh <check|apply> [versions file]" >&2; exit 2 ;;
+  check|apply|floors) ;;
+  *) echo "usage: tool/ci/fleet_pins.sh <check|apply|floors> [versions file]" >&2; exit 2 ;;
 esac
 file="${2:-tool/versions.env}"
 [ -f "$file" ] || { echo "fleet_pins: no such file: $file" >&2; exit 2; }
-ensure_jq
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 refused=0
-
-# Hardened GET like the radar's _fetch, through the seam; the longer limit is
-# for the tarball.
-pins_get() { "${FLEET_PINS_CURL:-curl}" -fsSL --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 120 "$@"; }
 
 has_key() { grep -q "^$1=" "$file"; }
 
@@ -66,6 +82,54 @@ get_kv() {  # KEY -> the quoted value the file holds
 
 warn() { echo "::warning::fleet_pins: $1" >&2; }
 refuse() { echo "::error::fleet_pins: $1" >&2; refused=1; }
+
+# ── floor builds ─────────────────────────────────────────────────────
+# Asks, for every floor asset the file holds a hash for, that its address
+# still answers. Reads and writes nothing else, and ends the script.
+if [ "$mode" = floors ]; then
+  # asset NAME PLATFORM ADDRESS: one HEAD request through the seam; the status
+  # code is read from curl's own output.
+  asset() {
+    local name="$1" platform="$2" url="$3" code
+    code="$("${FLEET_PINS_CURL:-curl}" -sSIL -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 60 "$url" 2>/dev/null || true)"
+    case "$code" in
+      2??) echo "$name $platform ok ($code)" ;;
+      404|410) echo "$name $platform gone upstream ($code)"; refuse "$name $platform gone upstream ($code): $url" ;;
+      *) echo "$name $platform not checked (${code:-no answer})"; warn "$name $platform: $url answered ${code:-nothing}, not known to be gone" ;;
+    esac
+  }
+  # One asset per platform whose hash key the file holds, at the address the
+  # capability downloads.
+  chrome_floor="$(get_kv CHROME_FLOOR_VERSION)"
+  firefox_floor="$(get_kv FIREFOX_FLOOR_VERSION)"
+  gecko_floor="$(get_kv GECKODRIVER_FLOOR_VERSION)"
+  for platform in LINUX_X64 MACOS_ARM64 WINDOWS_X64; do
+    if [ -n "$chrome_floor" ] && has_key "CHROME_FLOOR_SHA256_$platform"; then
+      asset chrome "$platform" "$(chrome_url "$chrome_floor" "$platform" chrome)"
+    fi
+    if [ -n "$chrome_floor" ] && has_key "CHROMEDRIVER_FLOOR_SHA256_$platform"; then
+      asset chromedriver "$platform" "$(chrome_url "$chrome_floor" "$platform" driver)"
+    fi
+    if [ -n "$gecko_floor" ] && has_key "GECKODRIVER_FLOOR_SHA256_$platform"; then
+      asset geckodriver "$platform" "$(geckodriver_url "$gecko_floor" "$platform")"
+    fi
+  done
+  for platform in LINUX_X64 MACOS WINDOWS_X64; do
+    if [ -n "$firefox_floor" ] && has_key "FIREFOX_FLOOR_SHA256_$platform"; then
+      asset firefox "$platform" "$(firefox_url "$firefox_floor" "$platform")"
+    fi
+  done
+  exit "$refused"
+fi
+
+ensure_jq
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Hardened GET like the radar's _fetch, through the seam; the longer limit is
+# for the tarball.
+pins_get() { "${FLEET_PINS_CURL:-curl}" -fsSL --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 --max-time 120 "$@"; }
 
 # name old new KEY value [KEY value]...: writes the pairs to a copy, and only
 # when every one passes set_kv does apply move the copy over the file. A key
