@@ -73,6 +73,25 @@ as booleans:
           headless-display: true
 ```
 
+A matrix job hands its row over whole. Every key of the row that
+`tool/row_keys.txt` lists reaches its capability, and a key that file does not
+list fails the step:
+
+```yaml
+    strategy:
+      matrix:
+        include:
+          - { name: "Web Chrome",  runner: ubuntu-24.04, make: test-web, args: "BROWSER=chrome",  chrome: true }
+          - { name: "Web Firefox", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox", firefox: true }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: whuppi/ci/actions/make-target@v3.7.0
+        with:
+          row: ${{ toJSON(matrix) }}
+```
+
 ## The version contract
 
 Releases are cut from `CHANGELOG.md` as immutable version tags (`v1.0.0`,
@@ -95,7 +114,8 @@ that stamping works is a maintainer detail — see
 
 | Pin | Owned by | Bumped by |
 |---|---|---|
-| fvm, Chrome, bore, oras, zizmor, actionlint (+ sha256) | this repo (`tool/versions.env`) | `self-upgrade.yml` — one bump reaches every consumer via the next release |
+| fvm, Chrome, Firefox, geckodriver, bore, oras, zizmor, actionlint (+ sha256) | this repo (`tool/versions.env`) | `self-upgrade.yml` — one bump reaches every consumer via the next release |
+| Ubuntu 20.04 cloud image of `capabilities/linux-vm` (+ sha256) | this repo (`tool/versions.env`) | by hand: a dated folder of `cloud-images.ubuntu.com` |
 | Flutter SDK (`.fvmrc`), lockfiles | consumer repo | reusable `upgrade-check.yml` |
 | pub deps, action SHAs | consumer repo / this repo | Dependabot |
 

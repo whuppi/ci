@@ -4,6 +4,23 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 3.7.0
+
+- `tool/support/` is a stamped tool. A package writes one model, `tool/support.yaml`: the systems, versions and browsers it supports, the checks it has, and the rows that run them. `dart tool/support/support_gate.dart check` computes every cell of that model, gives each one a verdict, and fails on a cell with no verdict, on a rule that matches no cell, and on a generated block that differs from the model. The same tool writes `docs/SUPPORT.md`, the support block of the README and the matrix blocks of the workflows. `tool/support/README.md` describes every key and command
+- The support tool reads the folders a model names as seams, finds every call the package makes outside Dart (a browser API, a system symbol), and computes the lowest version that has all of them: browsers from MDN's compatibility data, systems from `tool/support/data/native_symbols.yaml`, a table in which every value carries the vendor's page and the words that prove it
+- `make-target`, `setup` and `run` take `row`, a matrix row as JSON: `row: ${{ toJSON(matrix) }}`. A key of the row wins over the input of the same name. A key that `tool/row_keys.txt` does not list fails the step, so a mistyped capability stops the row; before, the row ran without the capability. Keys a workflow keeps for its own use go in `row-extra-keys`. The single inputs work as before → a consumer may replace its `chrome: ${{ matrix.chrome || 'false' }}` lines with the one `row` line
+- `make-target` is two actions, `setup` (every capability) then `run` (the make target and the cache saves). A package that needs steps of its own between them calls the two itself. When `setup` fails, `run` does not start
+- `make-target` takes `make-args` (`NAME=value` words passed to make, checked before they reach a shell) and `api-level` (the Android emulator's API level), so a row is a make target plus variables, the command a developer types
+- `matrix-filter` takes the row's `class` (base, portability, pair-wise or ahead) and the run's `classes`, and skips a row whose class the run does not include. A row without a class behaves as before
+- `capabilities/firefox` installs a pinned Firefox (162.0) and a pinned geckodriver (0.37.1) on Linux, macOS and Windows, each download checked against its sha256 in `tool/versions.env`. Before, it used the runner image's Firefox, whose version moved with the image. The daily pin radar bumps both. The install is `install.sh` beside the action, with a test that runs offline
+- `capabilities/rust`, behind `rust: true`: the Rust toolchain of the caller's `RUST_VERSION`, one cargo target directory, and its caches, for a package that builds a native engine from vendored crates (`rust-vendor-paths` names them). Off by default
+- `capabilities/prebuilt`, behind `prebuilt: true`: an artifact built from vendored source is restored from a cache keyed by that source's revisions, and built by the make targets of `prebuilt-make` when the cache did not bring it
+- `capabilities/fat-volume`, behind `fat-volume: fat` or `fat-volume: exfat`: a FAT32 or exFAT volume on Linux, macOS or Windows, writable by the job's user. The make target finds its folder in `FAT_VOLUME`
+- `capabilities/linux-vm` boots a pinned Ubuntu 20.04 cloud image under KVM on a Linux runner, and `vm_run.sh` runs a command inside it, so a test can meet that release's own kernel and C library. It is an action to call directly; `make-target` has no switch for it yet
+- `tool/pins.sh` is a stamped file: `load_pins tool/versions.env` reads a pin as a default, and a variable that is already set wins. `platforms_gate.sh` reads its pins through it → `make platforms PANA_VERSION=<x>` now runs that version for one run
+- `resolve-runners` gives a pull request from another repository GitHub's runners only; an organization's own machine never runs it
+- `tool/words_guard.sh` and `tool/words.tsv` are stamped files: the guard fails a doc or a comment that uses a word the table retired, and prints the word to write
+
 ## 3.6.1
 
 - Windows steps no longer need `unzip`. GitHub's Windows image of 2026-12-07 no longer carries it in Git bash, so `capabilities/fvm` died at `unzip: command not found` on a machine of that image

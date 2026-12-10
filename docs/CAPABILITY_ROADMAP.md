@@ -23,9 +23,9 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | Capability | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability provisioning | DONE | fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk on demand |
+| make-target orchestrator + capability provisioning | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk/rust/prebuilt/fat-volume on demand |
 | Safari for a test run | DONE | `capabilities/safari`: macOS only; switches remote automation on (`safaridriver --enable`), which a test program that drives Safari through `safaridriver` needs, and prints the versions |
-| Firefox for a test run | DONE | `capabilities/firefox`: the image's own Firefox, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. No pinned build yet: the version is the runner image's |
+| Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install.sh` holds the logic and has an offline test |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
 | iOS launch that loses Flutter's VM-service line | DONE | `ios-simulator/launch_watchdog.sh`, named by the `ios-simulator` capability's output and applied by `make-target`: a launch that sits at "Waiting for VM Service port" for 120 seconds is ended and started again, twice at most; a run that ends by itself is never retried |
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |
@@ -34,7 +34,12 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | SSH debugging tunnel | DONE | `debug-ssh` (bore, key-only) |
 | GHCR-backed cache (`oci-cache`) + retention | DONE | pinned `oras`; `backend: ghcr` on gradle-cache / fvm / android-emulator; `oci-cache-prune.yml`. Free + uncapped for public repos — the way past the 10 GB Actions-cache quota without paying |
 | Cache save gating + PR cache cleanup | DONE | `cache-save` on make-target (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed`. PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
-| Rust / WASM build capabilities in shared make-target | PLANNED | Deferred — pdf's fork keeps rust/wasm-build/wasm-cache local until a 2nd Rust package makes Rust a shared concern; folds into make-target then (deleting the fork), gated on a green macos-intel matrix (a delegating-wrapper attempt regressed that runner). See ARCHITECTURE's decided boundary calls. |
+| Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |
+| An artifact built from vendored source | DONE | `capabilities/prebuilt`, behind `prebuilt: true`: restored from a cache keyed by the source's revisions and the files that shape it, built by make targets when the cache did not bring it; no restore-keys, on purpose |
+| A matrix row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `actions/row/resolve.sh` against `tool/row_keys.txt`; an unknown key fails the step |
+| Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
+| A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
+| An old Linux under KVM | DONE | `capabilities/linux-vm`: a pinned Ubuntu 20.04 cloud image booted on a Linux runner, `vm_run.sh` to run a command in it, `stop.sh` to end it. Called directly; see Planned for the row switch |
 
 ## Supply chain + release model
 
@@ -46,6 +51,9 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
 | Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
+| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the lowest version from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
+| A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
+| One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
 | Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |
@@ -54,5 +62,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 | Capability | Status | Notes |
 |---|---|---|
+| A row that runs inside `linux-vm` | PLANNED | The capability boots the machine and runs one command. A row needs Flutter and a browser installed in the guest by the same scripts the runner uses, the package folder copied in, and a `linux-vm` key in `tool/row_keys.txt`. Waits for the first boots on GitHub, which decide the guest's setup time |
+| The Ubuntu 20.04 image on the pin radar | PLANNED | `LINUX_VM_UBUNTU_2004_URL` names a dated folder of `cloud-images.ubuntu.com` and is moved by hand; `tool/ci/upgrade.sh` has no block for it |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
 | AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |

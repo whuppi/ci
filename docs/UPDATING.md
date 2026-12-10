@@ -37,15 +37,24 @@ and releasing are separate, deliberate steps.
 
 ## Adding a capability action
 
-1. New `actions/capabilities/<name>/action.yml`. If it downloads a binary:
-   pin the version + per-platform sha256 in `tool/versions.env`, fetch through
-   `"$CI_ROOT/tool/fetch_verified.sh"` (`CI_ROOT="$GITHUB_ACTION_PATH/../../.."`),
-   and add a bump block + `asset_urls` entries to `tool/ci/upgrade.sh` so the
-   daily radar owns it.
-2. Wire it into `actions/make-target/action.yml`: a new boolean input + an
-   `if:`-gated call using `@main` (never a version tag).
-3. `make check`, then a MINOR release. Consumers opt in by passing the new
-   input — additive, nothing breaks.
+1. New folder `actions/capabilities/<name>/`. The logic is a script there
+   (`install.sh`, or a name that says what it does) with a test beside it
+   that runs offline on stand-ins; `action.yml` passes the inputs and calls
+   the script. `capabilities/firefox` is the pattern. If it downloads a
+   binary: pin the version and the sha256 of each platform in
+   `tool/versions.env`, fetch through `tool/fetch_verified.sh`, and add a
+   bump block and `asset_urls` entries to `tool/ci/upgrade.sh` so the daily
+   radar owns it.
+2. Wire it into `actions/setup/action.yml`: a new input and an `if:`-gated
+   call using `@main` (never a version tag), both reading
+   `steps.row.outputs.<name>`. Add the same input to
+   `actions/make-target/action.yml`, which passes it on, and the key to
+   `tool/row_keys.txt`; `actions/row/resolve_test.sh` fails when the two
+   differ.
+3. Add the test to the `test-tools` target of the Makefile, and a job to
+   `self-check.yml` that runs the capability on a real runner.
+4. `make check`, then a MINOR release. Consumers opt in by a key in a row —
+   additive, nothing breaks.
 
 ## Changing make-target's or a reusable workflow's interface
 
