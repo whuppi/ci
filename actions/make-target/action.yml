@@ -105,6 +105,69 @@ inputs:
     description: "Boot iOS simulator"
     required: false
     default: 'false'
+  rust:
+    description: >
+      Install the Rust toolchain pinned by RUST_VERSION in tool/versions.env
+      and cache cargo's target directory. Needs rust-vendor-paths.
+    required: false
+    default: 'false'
+  rust-vendor-paths:
+    description: >
+      The vendored crate directories, one per line (git submodules built with
+      cargo). The first is the engine whose build resolves the others.
+    required: false
+    default: ''
+  rust-vendor-root:
+    description: "The directory that holds every vendored crate"
+    required: false
+    default: 'vendor'
+  rust-engine-glob:
+    description: "Name pattern of the engine's own artifacts, such as *_engine; empty turns the unhashed-artifacts archive off"
+    required: false
+    default: ''
+  rust-target-dir-file:
+    description: "Path under $HOME of a file that receives the engine's absolute target/ path for a build hook; empty writes none"
+    required: false
+    default: ''
+  rust-targets:
+    description: "Extra Rust targets (comma-separated)"
+    required: false
+    default: ''
+  rust-cache:
+    description: >
+      Restore/save the cargo target dir. 'false' = a deliberately cold build:
+      release compiles and a scheduled cold run, the runs that prove a fresh
+      clone still builds from source. Leave on everywhere else.
+    required: false
+    default: 'true'
+  rust-cache-key:
+    description: >
+      Which cargo cache this job shares: name the BUILD, not the job (native,
+      wasm, android, check, test ...). Rows that build the same thing share a
+      key or the quota fills with identical archives; rows that build
+      different triples or features do not. Empty = the make target (safe,
+      but one archive per target).
+    required: false
+    default: ''
+  rust-engine-key:
+    description: "Family for the engine-artifacts archive when it must differ from rust-cache-key (see the rust capability's engine-key)"
+    required: false
+    default: ''
+  rust-ghcr-target:
+    description: >
+      Keep this family's whole Rust target trees on ghcr.io instead of
+      rust-cache (see the rust capability's ghcr-target); the save runs at
+      the end of actions/run.
+    required: false
+    default: 'false'
+  rust-cache-save:
+    description: >
+      Whether this run may write the cargo cache (rust-cache save-if). Pass
+      'false' on pull_request runs: GitHub hides a PR ref's caches from every
+      other PR, so PR writes only burn quota. The default branch is the warm
+      source.
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -128,6 +191,19 @@ runs:
         cache-save: ${{ inputs.cache-save }}
         cache-backend: ${{ inputs.cache-backend }}
         simulator: ${{ inputs.simulator }}
+        rust: ${{ inputs.rust }}
+        rust-vendor-paths: ${{ inputs.rust-vendor-paths }}
+        rust-vendor-root: ${{ inputs.rust-vendor-root }}
+        rust-engine-glob: ${{ inputs.rust-engine-glob }}
+        rust-target-dir-file: ${{ inputs.rust-target-dir-file }}
+        rust-targets: ${{ inputs.rust-targets }}
+        rust-cache: ${{ inputs.rust-cache }}
+        # The family names the build; the make target is the fallback so an
+        # unlabelled job never shares an archive with another.
+        rust-cache-key: ${{ inputs.rust-cache-key != '' && inputs.rust-cache-key || inputs.make-target }}
+        rust-engine-key: ${{ inputs.rust-engine-key }}
+        rust-ghcr-target: ${{ inputs.rust-ghcr-target }}
+        rust-cache-save: ${{ inputs.rust-cache-save }}
 
     - uses: whuppi/ci/actions/run@main
       with:
@@ -141,3 +217,8 @@ runs:
         cache-save: ${{ inputs.cache-save }}
         cache-backend: ${{ inputs.cache-backend }}
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
+        rust-env-file: ${{ steps.setup.outputs.rust-env-file }}
+        rust-cache-save: ${{ inputs.rust-cache-save }}
+        rust-ghcr-target-key: ${{ steps.setup.outputs.rust-ghcr-target-key }}
+        rust-ghcr-target-fallback: ${{ steps.setup.outputs.rust-ghcr-target-fallback }}
+        rust-ghcr-target-paths: ${{ steps.setup.outputs.rust-ghcr-target-paths }}

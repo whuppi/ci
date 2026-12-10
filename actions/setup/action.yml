@@ -57,7 +57,7 @@ inputs:
     required: false
     default: ''
   xcode-key-extra:
-    description: "Optional extra Xcode cache-key segment (forwarded to xcode-cache)"
+    description: "Optional extra Xcode cache-key segment (forwarded to xcode-cache); when empty and rust ran, the engine's revision"
     required: false
     default: ''
   pods-cache:
@@ -86,11 +86,86 @@ inputs:
     description: "Boot iOS simulator"
     required: false
     default: 'false'
+  rust:
+    description: >
+      Install the Rust toolchain pinned by RUST_VERSION in tool/versions.env
+      and cache cargo's target directory. Needs rust-vendor-paths. Pass the
+      rust-* outputs to actions/run (its rust-env-file, and for
+      rust-ghcr-target the key, fallback, paths and rust-cache-save).
+    required: false
+    default: 'false'
+  rust-vendor-paths:
+    description: >
+      The vendored crate directories, one per line (git submodules built with
+      cargo). The first is the engine whose build resolves the others.
+    required: false
+    default: ''
+  rust-vendor-root:
+    description: "The directory that holds every vendored crate"
+    required: false
+    default: 'vendor'
+  rust-engine-glob:
+    description: "Name pattern of the engine's own artifacts, such as *_engine; empty turns the unhashed-artifacts archive off"
+    required: false
+    default: ''
+  rust-target-dir-file:
+    description: "Path under $HOME of a file that receives the engine's absolute target/ path for a build hook; empty writes none"
+    required: false
+    default: ''
+  rust-targets:
+    description: "Extra Rust targets (comma-separated)"
+    required: false
+    default: ''
+  rust-cache:
+    description: >
+      Restore/save the cargo target dir. 'false' = a deliberately cold build:
+      release compiles and a scheduled cold run, the runs that prove a fresh
+      clone still builds from source.
+    required: false
+    default: 'true'
+  rust-cache-key:
+    description: >
+      Which cargo cache this job shares: name the BUILD, not the job (native,
+      wasm, android, check, test ...). Rows that build the same thing share a
+      key; rows that build different triples or features do not. Required
+      when rust-cache is on and rust-engine-key is empty (actions/make-target
+      fills it with its make target).
+    required: false
+    default: ''
+  rust-engine-key:
+    description: "Family for the engine-artifacts archive when it must differ from rust-cache-key (see the rust capability's engine-key)"
+    required: false
+    default: ''
+  rust-ghcr-target:
+    description: >
+      Keep this family's whole Rust target trees on ghcr.io instead of
+      rust-cache (see the rust capability's ghcr-target); the save runs in
+      actions/run.
+    required: false
+    default: 'false'
+  rust-cache-save:
+    description: >
+      Whether this run may write the cargo cache (rust-cache save-if). Pass
+      'false' on pull_request runs; the default branch is the warm source.
+    required: false
+    default: 'true'
 
 outputs:
   launch-watchdog:
     description: "Path of the iOS launch watchdog script when the simulator was booted, else empty; pass it to actions/run"
     value: ${{ steps.ios-simulator.outputs.launch-watchdog }}
+  rust-env-file:
+    description: "Path of the file of cargo settings when rust ran, else empty; pass it to actions/run as rust-env-file"
+    value: ${{ steps.rust.outputs.env-file }}
+  rust-ghcr-target-key:
+    description: "The oci-cache key of the Rust target archive when rust-ghcr-target ran, else empty; pass it to actions/run"
+    value: ${{ steps.rust.outputs.ghcr-target-key }}
+  rust-ghcr-target-fallback:
+    description: "The floating fallback tag of the Rust target archive; pass it to actions/run"
+    value: ${{ steps.rust.outputs.ghcr-target-fallback }}
+  rust-ghcr-target-paths:
+    description: "The paths of the Rust target archive; pass them to actions/run"
+    value: ${{ steps.rust.outputs.ghcr-target-paths }}
 
 runs:
   using: composite
@@ -104,6 +179,23 @@ runs:
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main
       if: inputs.free-disk == 'true'
+
+    # After the disk reclaim, which this action runs before everything else
+    # that installs. The xcode-cache below keys on the engine's revision.
+    - id: rust
+      uses: whuppi/ci/actions/capabilities/rust@main
+      if: inputs.rust == 'true'
+      with:
+        vendor-paths: ${{ inputs.rust-vendor-paths }}
+        vendor-root: ${{ inputs.rust-vendor-root }}
+        engine-glob: ${{ inputs.rust-engine-glob }}
+        target-dir-file: ${{ inputs.rust-target-dir-file }}
+        targets: ${{ inputs.rust-targets }}
+        cache: ${{ inputs.rust-cache }}
+        cache-key: ${{ inputs.rust-cache-key }}
+        engine-key: ${{ inputs.rust-engine-key }}
+        ghcr-target: ${{ inputs.rust-ghcr-target }}
+        save-if: ${{ inputs.rust-cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/java@main
       if: inputs.java == 'true'
@@ -139,7 +231,7 @@ runs:
       if: inputs.xcode-cache == 'true'
       with:
         target: ${{ inputs.xcode-cache-target }}
-        key-extra: ${{ inputs.xcode-key-extra }}
+        key-extra: ${{ inputs.xcode-key-extra != '' && inputs.xcode-key-extra || steps.rust.outputs.engine-rev }}
         save: ${{ inputs.cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/pods-cache@main
