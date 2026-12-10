@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves restore.sh offline. A stub oras serves archives the test builds, a stub
+# Proves restore_cache.sh offline. A stub oras serves archives the test builds, a stub
 # tar can pose as GNU tar, and a stub cygpath poses as Git bash on Windows;
 # nothing reaches a registry. Covers:
 #   an exact hit (gzip archive, zstd archive), a fallback hit, a miss with and
@@ -70,7 +70,7 @@ mv "$dir/bin/cygpath" "$dir/cygpath.stub"
 
 # --- running the script --------------------------------------------------
 
-# run <SERVE_MAP> [VAR=value...]: runs restore.sh with REF=ref-exact and
+# run <SERVE_MAP> [VAR=value...]: runs restore_cache.sh with REF=ref-exact and
 # FALLBACK_REF=ref-fallback (empty with NO_FALLBACK=1); the exit status must be 0.
 # Output in $dir/out, order log in $dir/order, result in $dir/result, state in
 # $dir/state.
@@ -80,8 +80,8 @@ run() {
   if [ "${NO_FALLBACK:-}" = 1 ]; then fb=""; fi
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result" "$dir/state"
   env ORDER_LOG="$dir/order" SERVE="$dir/serve" SERVE_MAP="$map" REF=ref-exact FALLBACK_REF="$fb" \
-    STATE="$dir/state" RUNNER_TEMP="$dir/rt" RESTORE_RESULT="$dir/result" PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/restore.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "restore exited non-zero for: $map"; }
+    STATE="$dir/state" RUNNER_TEMP="$dir/rt" RESULT_FILE="$dir/result" PATH="$dir/bin:$PATH" "$@" \
+    bash "$here/restore_cache.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "restore exited non-zero for: $map"; }
 }
 
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
@@ -172,7 +172,7 @@ has "$dir/order" "oras pull ref-exact -o $dir/cyg/oci-cache-restore"
 back "cygpath"
 ok "with cygpath on PATH the work folder is the converted RUNNER_TEMP"
 
-run "ref-exact=cache.tgz" RESTORE_RESULT=
-[ ! -e "$dir/result" ] || fail "a result file with RESTORE_RESULT empty"
-[ "$(cat "$dir/state")" = true ] || fail "no state file with RESTORE_RESULT empty"
+run "ref-exact=cache.tgz" RESULT_FILE=
+[ ! -e "$dir/result" ] || fail "a result file with RESULT_FILE empty"
+[ "$(cat "$dir/state")" = true ] || fail "no state file with RESULT_FILE empty"
 ok "with no result file named, the state file is still written"

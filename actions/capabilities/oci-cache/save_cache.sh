@@ -8,11 +8,11 @@
 # `packages: write` on the caller lands there. A path that can hold a
 # credential is refused by name, and that one is an error.
 #
-# The offline test (save_test.sh) puts stub `oras`, `zstd` and `cygpath`
+# The offline test (save_cache_test.sh) puts stub `oras`, `zstd` and `cygpath`
 # programs first on PATH, and sets HOME; there is no other override.
 #
-# Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file> PATHS=<one per line>
-#        KEY=<key> NAME=<family> RUNNER_TEMP=<folder> save.sh
+# Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file> INPUTS_PATH=<one per line>
+#        INPUTS_KEY=<key> INPUTS_NAME=<family> RUNNER_TEMP=<folder> save_cache.sh
 set -euo pipefail
 
 # An exact hit means this key already exists with these bytes.
@@ -26,15 +26,15 @@ while IFS= read -r p; do
   p="${p/#\~/$HOME}"
   case "$p" in
     *.ssh*|*credentials*|*.netrc*|*.gnupg*|*.docker/config.json*)
-      echo "::error::oci-cache: refusing to archive a credential-bearing path: $p"; exit 1 ;;
+      echo "::error::oci-cache: refusing to archive a credential-bearing path: $p" >&2; exit 1 ;;
   esac
   if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")"; fi
   # Globs are expanded here, not by tar.
   for m in $p; do
     [ -e "$m" ] && printf '%s\n' "$m" >> "$manifest"
   done
-done <<< "$PATHS"
-if [ ! -s "$manifest" ]; then echo "::warning::oci-cache: nothing to save for $NAME (no listed path exists)"; exit 0; fi
+done <<< "$INPUTS_PATH"
+if [ ! -s "$manifest" ]; then echo "::warning::oci-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi
 # Windows: store symlink TARGETS (-h). Git-bash tar cannot create
 # symlinks on extract (the Flutter SDK has a few), and an archive
 # is only ever restored on the OS that saved it (the key names it).
@@ -52,8 +52,8 @@ size=$(du -h "$archive" | cut -f1)
 if ( cd "$work" && oras push "$REF" \
       --artifact-type application/vnd.whuppi.ci-cache.v1 \
       --annotation "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      --annotation "io.whuppi.ci-cache.key=$KEY" \
-      --annotation "io.whuppi.ci-cache.family=$NAME" \
+      --annotation "io.whuppi.ci-cache.key=$INPUTS_KEY" \
+      --annotation "io.whuppi.ci-cache.family=$INPUTS_NAME" \
       "$(basename "$archive"):$media" >/dev/null ); then
   echo "saved $size to $REF"
   if [ -n "$FALLBACK_REF" ]; then

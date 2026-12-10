@@ -40,16 +40,16 @@ test-tools:
 		bash actions/setup/env_file_test.sh
 	bash tool/support/lock_test.sh
 	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
-	bash actions/capabilities/fat-volume/make_test.sh
+	bash actions/capabilities/fat-volume/make_volume_test.sh
 	bash actions/capabilities/firefox/install_firefox_test.sh
 	bash actions/capabilities/chrome/install_chrome_test.sh
-	bash actions/capabilities/fvm/install_test.sh
+	bash actions/capabilities/fvm/fvm_test.sh
 	bash actions/capabilities/gradle-cache/gradle_cache_test.sh
-	bash actions/capabilities/oci-cache/install_test.sh
-	bash actions/capabilities/oci-cache/login_test.sh
-	bash actions/capabilities/oci-cache/resolve_test.sh
-	bash actions/capabilities/oci-cache/restore_test.sh
-	bash actions/capabilities/oci-cache/save_test.sh
+	bash actions/capabilities/oci-cache/install_oras_test.sh
+	bash actions/capabilities/oci-cache/login_registry_test.sh
+	bash actions/capabilities/oci-cache/resolve_cache_ref_test.sh
+	bash actions/capabilities/oci-cache/restore_cache_test.sh
+	bash actions/capabilities/oci-cache/save_cache_test.sh
 	bash actions/capabilities/rust/rust_test.sh
 	bash actions/capabilities/prebuilt/prebuilt_test.sh
 	bash actions/capabilities/linux-vm/boot_test.sh

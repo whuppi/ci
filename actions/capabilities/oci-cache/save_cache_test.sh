@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves save.sh offline. A stub oras records what it is asked to push and tag
+# Proves save_cache.sh offline. A stub oras records what it is asked to push and tag
 # and keeps the archive it was given; the PATH holds only the programs the
 # script needs, so the test decides whether zstd exists. Nothing reaches a
 # registry. Covers:
@@ -47,7 +47,7 @@ STUB
 printf '#!/usr/bin/env bash\n[ "$1" = -u ] && shift\nprintf "%%s\\n" "$1"\n' > "$dir/cygpath.stub"
 chmod +x "$dir/oras.stub" "$dir/tar.stub" "$dir/cygpath.stub"
 
-# farm <folder> <zstd|nozstd> <cyg|nocyg>: a folder of the programs save.sh calls.
+# farm <folder> <zstd|nozstd> <cyg|nocyg>: a folder of the programs save_cache.sh calls.
 farm() {
   mkdir -p "$1"
   local t
@@ -71,8 +71,8 @@ echo "keep" > "$dir/data/keep.txt"
 
 # --- running the script --------------------------------------------------
 
-# run <bin folder> <expected exit> <PATHS text> [VAR=value...]: runs save.sh with
-# KEY=k1 NAME=fam REF=ref-exact FALLBACK_REF=ref:fb-tag (empty with NO_FALLBACK=1)
+# run <bin folder> <expected exit> <INPUTS_PATH text> [VAR=value...]: runs save_cache.sh with
+# INPUTS_KEY=k1 INPUTS_NAME=fam REF=ref-exact FALLBACK_REF=ref:fb-tag (empty with NO_FALLBACK=1)
 # and no state file. Output in $dir/out, the order log in $dir/order, the pushed
 # archive in $dir/pushed.
 run() {
@@ -81,9 +81,9 @@ run() {
   if [ "${NO_FALLBACK:-}" = 1 ]; then fb=""; fi
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/pushed"
   env -i HOME="$dir/home" PATH="$binp" ORDER_LOG="$dir/order" PUSHED="$dir/pushed" \
-    REF=ref-exact FALLBACK_REF="$fb" STATE="$dir/state" PATHS="$paths" KEY=k1 NAME=fam \
+    REF=ref-exact FALLBACK_REF="$fb" STATE="$dir/state" INPUTS_PATH="$paths" INPUTS_KEY=k1 INPUTS_NAME=fam \
     RUNNER_TEMP="$dir/rt" "$@" \
-    "$bash_bin" "$here/save.sh" > "$dir/out" 2>&1 || got=$?
+    "$bash_bin" "$here/save_cache.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
 

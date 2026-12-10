@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Proves make.sh offline, for each system. Nothing is formatted or mounted: a
+# Proves make_volume.sh offline, for each system. Nothing is formatted or mounted: a
 # stub on PATH stands in for each command that would (truncate, mkfs.vfat,
 # mkfs.exfat, mount, hdiutil, diskpart, cygpath) and for the package install
 # and the command that runs as root; each logs its call to one order log.
-# make.sh's folders point inside a temporary folder through its own overrides.
+# make_volume.sh's folders point inside a temporary folder through its own overrides.
 # Covers:
 #   Linux    the package for each kind, the format command and its switches,
 #            the mount with the user's uid and gid, in that order
@@ -61,17 +61,17 @@ chmod +x "$dir/apt.sh" "$dir/asroot.sh"
 
 # --- running the script ----------------------------------------------------
 
-# run <expected exit> <system> [VAR=value...]: runs make.sh in a state folder
+# run <expected exit> <system> [VAR=value...]: runs make_volume.sh in a state folder
 # of its own ($s, set by the caller); output in $dir/out, the order log in
 # $dir/order, the result file in $dir/result.
 run() {
   local want="$1" os="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/out"; : > "$dir/result"
-  env RUNNER_OS="$os" FAT_VOLUME_KIND=fat FAT_VOLUME_RESULT="$dir/result" ORDER_LOG="$dir/order" \
-    FAT_VOLUME_STATE="$s/state" FAT_VOLUME_AS_ROOT="$dir/asroot.sh" FAT_VOLUME_APT="$dir/apt.sh" \
+  env RUNNER_OS="$os" INPUTS_KIND=fat RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" \
+    FAT_VOLUME_STATE="$s/state" FAT_VOLUME_AS_ROOT="$dir/asroot.sh" FAT_VOLUME_APT_INSTALL="$dir/apt.sh" \
     PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/make.sh" > "$dir/out" 2>&1 || got=$?
+    bash "$here/make_volume.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 
@@ -107,14 +107,14 @@ result_ok "$s/state/mnt"
 ok "Linux fat: the result file and stdout hold the mounted folder, and a file was written and read back"
 
 s="$dir/linux-exfat"; mkdir -p "$s"
-run 0 Linux FAT_VOLUME_KIND=exfat FAT_VOLUME_SIZE_MB=64
+run 0 Linux INPUTS_KIND=exfat INPUTS_SIZE_MB=64
 has "$dir/order" "apt exfatprogs"
 has "$dir/order" "truncate -s 64M $s/state/volume.img"
 has "$dir/order" "mkfs.exfat $s/state/volume.img"
 hasnt "$dir/order" "mkfs.vfat"
 before "$dir/order" "mkfs.exfat" "mount"
 result_ok "$s/state/mnt"
-ok "Linux exfat: exfatprogs, the size from FAT_VOLUME_SIZE_MB, mkfs.exfat, then the mount"
+ok "Linux exfat: exfatprogs, the size from INPUTS_SIZE_MB, mkfs.exfat, then the mount"
 
 s="$dir/linux-badformat"; mkdir -p "$s"
 run 1 Linux FAIL_CMD=mkfs.vfat
@@ -141,7 +141,7 @@ result_ok "$s/state/mnt"
 ok "macOS fat: hdiutil create with MS-DOS FAT32, then attach on a mount point in the state folder"
 
 s="$dir/mac-exfat"; mkdir -p "$s"
-run 0 macOS FAT_VOLUME_KIND=exfat FAT_VOLUME_SIZE_MB=128
+run 0 macOS INPUTS_KIND=exfat INPUTS_SIZE_MB=128
 has "$dir/order" "hdiutil create -size 128m -fs ExFAT -volname WHUPPIVOL $s/state/volume.dmg"
 before "$dir/order" "hdiutil create" "hdiutil attach"
 result_ok "$s/state/mnt"
@@ -170,7 +170,7 @@ result_ok "$s/state/mnt"
 ok "Windows fat: one diskpart run of create vdisk, attach, partition, format fat32, assign mount"
 
 s="$dir/win-exfat"; mkdir -p "$s"
-run 0 Windows FAT_VOLUME_KIND=exfat FAT_VOLUME_SIZE_MB=100
+run 0 Windows INPUTS_KIND=exfat INPUTS_SIZE_MB=100
 script="$s/state/diskpart.txt"
 has "$script" "maximum=100 type=expandable"
 has "$script" "format fs=exfat quick"
@@ -185,17 +185,17 @@ ok "Windows: a failed diskpart stops the script with no result"
 # --- every system ------------------------------------------------------------
 
 s="$dir/other"; mkdir -p "$s"
-run 1 Linux FAT_VOLUME_KIND=ntfs
+run 1 Linux INPUTS_KIND=ntfs
 has "$dir/out" "::error::fat-volume: kind must be fat or exfat, not \"ntfs\""
-run 1 Linux FAT_VOLUME_KIND=
+run 1 Linux INPUTS_KIND=
 has "$dir/out" "kind must be fat or exfat"
 [ ! -s "$dir/order" ] || fail "a refused kind ran a command"
 ok "a kind other than fat or exfat exits 1 before any command"
 run 1 Plan9
-has "$dir/out" "::error::Unsupported OS: Plan9"
+has "$dir/out" "::error::fat-volume: Unsupported OS: Plan9"
 [ ! -s "$dir/order" ] || fail "an unsupported system ran a command"
 ok "an unsupported RUNNER_OS exits 1 before any command"
-run 1 Linux FAT_VOLUME_SIZE_MB=12x
+run 1 Linux INPUTS_SIZE_MB=12x
 has "$dir/out" "size-mb must be a whole number of MB"
 [ ! -s "$dir/order" ] || fail "a bad size ran a command"
 ok "a size that is not a whole number exits 1 before any command"

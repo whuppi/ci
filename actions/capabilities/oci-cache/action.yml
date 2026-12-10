@@ -26,8 +26,8 @@ description: >
   credential (~/.ssh, ~/.cargo/credentials.toml, ~/.netrc); the save step
   refuses those paths by name.
 
-  The logic of every step is a script beside this file (install.sh, login.sh,
-  resolve.sh, restore.sh, save.sh), each with an offline test (*_test.sh).
+  The logic of every step is a script beside this file (install_oras.sh, login_registry.sh,
+  resolve_cache_ref.sh, restore_cache.sh, save_cache.sh), each with an offline test (*_test.sh).
 
 inputs:
   phase:
@@ -97,9 +97,7 @@ runs:
         # the release-download URL fails (an authenticated rate limit).
         GH_TOKEN: ${{ github.token }}
       run: |
-        export INSTALL_RESULT="$RUNNER_TEMP/oci-cache-install.out"
-        bash "$GITHUB_ACTION_PATH/install.sh"
-        cat "$INSTALL_RESULT" >> "$GITHUB_OUTPUT"
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/install_oras.sh"
 
     # The PATH writes are fixed literals per system (zizmor flags non-static
     # writes; see fvm), made only when this run installed oras.
@@ -116,10 +114,10 @@ runs:
     - name: Login
       shell: bash
       env:
-        REGISTRY: ${{ inputs.registry }}
+        INPUTS_REGISTRY: ${{ inputs.registry }}
         ACTOR: ${{ github.actor }}
         TOKEN: ${{ github.token }}
-      run: bash "$GITHUB_ACTION_PATH/login.sh"
+      run: bash "$GITHUB_ACTION_PATH/login_registry.sh"
 
     # Shared by both phases: ref + tag rules + state file. One script, so the
     # two never drift.
@@ -127,16 +125,14 @@ runs:
       id: ref
       shell: bash
       env:
-        REGISTRY: ${{ inputs.registry }}
-        PACKAGE: ${{ inputs.package }}
+        INPUTS_REGISTRY: ${{ inputs.registry }}
+        INPUTS_PACKAGE: ${{ inputs.package }}
         REPO: ${{ github.repository }}
-        NAME: ${{ inputs.name }}
-        KEY: ${{ inputs.key }}
-        FALLBACK: ${{ inputs.fallback }}
+        INPUTS_NAME: ${{ inputs.name }}
+        INPUTS_KEY: ${{ inputs.key }}
+        INPUTS_FALLBACK: ${{ inputs.fallback }}
       run: |
-        export RESOLVE_RESULT="$RUNNER_TEMP/oci-cache-resolve.out"
-        bash "$GITHUB_ACTION_PATH/resolve.sh"
-        cat "$RESOLVE_RESULT" >> "$GITHUB_OUTPUT"
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_cache_ref.sh"
 
     - name: Restore
       id: restore
@@ -147,9 +143,7 @@ runs:
         FALLBACK_REF: ${{ steps.ref.outputs.fallback_ref }}
         STATE: ${{ steps.ref.outputs.state }}
       run: |
-        export RESTORE_RESULT="$RUNNER_TEMP/oci-cache-restore.out"
-        bash "$GITHUB_ACTION_PATH/restore.sh"
-        cat "$RESTORE_RESULT" >> "$GITHUB_OUTPUT"
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/restore_cache.sh"
 
     - name: Save
       if: inputs.phase == 'save' && inputs.save == 'true'
@@ -158,7 +152,7 @@ runs:
         REF: ${{ steps.ref.outputs.ref }}
         FALLBACK_REF: ${{ steps.ref.outputs.fallback_ref }}
         STATE: ${{ steps.ref.outputs.state }}
-        PATHS: ${{ inputs.path }}
-        KEY: ${{ inputs.key }}
-        NAME: ${{ inputs.name }}
-      run: bash "$GITHUB_ACTION_PATH/save.sh"
+        INPUTS_PATH: ${{ inputs.path }}
+        INPUTS_KEY: ${{ inputs.key }}
+        INPUTS_NAME: ${{ inputs.name }}
+      run: bash "$GITHUB_ACTION_PATH/save_cache.sh"

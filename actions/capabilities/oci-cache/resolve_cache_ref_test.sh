@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves resolve.sh offline. Every expected value below is written out in full:
+# Proves resolve_cache_ref.sh offline. Every expected value below is written out in full:
 # a tag is the cache's identity on the registry, and a character that moves
 # makes every existing archive unreachable, so the test pins each one against
 # the value the capability produced before its logic became a script. Covers:
@@ -19,12 +19,13 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# run <package> <name> <key> <fallback>: runs resolve.sh; result in $dir/result,
+# run <package> <name> <key> <fallback>: runs resolve_cache_ref.sh; result in $dir/result,
 # printed lines in $dir/out.
 run() {
-  env REGISTRY=ghcr.io PACKAGE="$1" REPO="Whuppi/CI" NAME="$2" KEY="$3" FALLBACK="$4" \
-    RUNNER_TEMP=/tmp/rt RESOLVE_RESULT="$dir/result" \
-    bash "$here/resolve.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "exit status for $2/$3"; }
+  rm -f "$dir/result"
+  env INPUTS_REGISTRY=ghcr.io INPUTS_PACKAGE="$1" REPO="Whuppi/CI" INPUTS_NAME="$2" INPUTS_KEY="$3" INPUTS_FALLBACK="$4" \
+    RUNNER_TEMP=/tmp/rt RESULT_FILE="$dir/result" \
+    bash "$here/resolve_cache_ref.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "exit status for $2/$3"; }
 }
 
 # same <file> <expected text>: the file holds exactly the text.
@@ -46,8 +47,8 @@ run "" "fvm sdk" "-weird/key:1" ""
 same "$dir/result" "ref=ghcr.io/whuppi/ci/cache:v2-fvm-sdk--weird-key-1
 fallback_ref=
 state=/tmp/rt/oci-cache/fvm_sdk.hit"
-same "$dir/out" "::warning::oci-cache: NAME contains characters outside [A-Za-z0-9_.-]; they become '-'
-::warning::oci-cache: KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
+same "$dir/out" "::warning::oci-cache: INPUTS_NAME contains characters outside [A-Za-z0-9_.-]; they become '-'
+::warning::oci-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
 ref: ghcr.io/whuppi/ci/cache:v2-fvm-sdk--weird-key-1"
 ok "characters outside the tag set become '-', each input that held one is named, no fallback leaves the line empty, the state name keeps only letters and digits"
 
@@ -55,8 +56,8 @@ run "Other/Pkg/Path" avd "API 34/x86_64.1" "fb key"
 same "$dir/result" "ref=ghcr.io/other/pkg/path:v2-avd-API-34-x86_64.1
 fallback_ref=ghcr.io/other/pkg/path:v2-avd-fb-key
 state=/tmp/rt/oci-cache/avd.hit"
-same "$dir/out" "::warning::oci-cache: KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
-::warning::oci-cache: FALLBACK contains characters outside [A-Za-z0-9_.-]; they become '-'
+same "$dir/out" "::warning::oci-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
+::warning::oci-cache: INPUTS_FALLBACK contains characters outside [A-Za-z0-9_.-]; they become '-'
 ref: ghcr.io/other/pkg/path:v2-avd-API-34-x86_64.1"
 ok "an explicit package path is lowercased and used as given"
 
@@ -79,5 +80,5 @@ fallback_ref=
 state=/tmp/rt/oci-cache/_x.hit"
 ok "the format prefix keeps a leading dot or dash of the family or key from starting the tag"
 
-env REGISTRY=ghcr.io PACKAGE="" REPO="Whuppi/CI" NAME=n KEY=k FALLBACK="" RUNNER_TEMP=/tmp/rt bash "$here/resolve.sh" > "$dir/out" 2>&1 || fail "run without a result file"
-ok "without RESOLVE_RESULT the script still prints and exits 0"
+env INPUTS_REGISTRY=ghcr.io INPUTS_PACKAGE="" REPO="Whuppi/CI" INPUTS_NAME=n INPUTS_KEY=k INPUTS_FALLBACK="" RUNNER_TEMP=/tmp/rt bash "$here/resolve_cache_ref.sh" > "$dir/out" 2>&1 || fail "run without a result file"
+ok "without RESULT_FILE the script still prints and exits 0"

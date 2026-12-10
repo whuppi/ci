@@ -4,7 +4,7 @@ description: >
   fvm install to get the SDK from .fvmrc. Works on Linux, macOS, AND Windows.
   Downloads the pre-built binary directly — no dart pub global activate
   (avoids PATH issues on Windows Git Bash). Version + per-platform sha256
-  live in this repo's tool/versions.env, read by install.sh, which does all
+  live in this repo's tool/versions.env, read by fvm.sh, which does all
   of the work.
 
 inputs:
@@ -45,7 +45,7 @@ runs:
     - name: SDK version
       id: sdk
       shell: bash
-      run: INSTALL_RESULT="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/install.sh" version
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" version
 
     - name: Cache Flutter SDK (FVM)
       if: inputs.sdk-cache-backend == 'gha'
@@ -68,14 +68,14 @@ runs:
       env:
         # fetch_verified.sh's API fallback for a failed release download.
         GH_TOKEN: ${{ github.token }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh" tool
+      run: bash "$GITHUB_ACTION_PATH/fvm.sh" tool
 
     # The writes below stay here, per system, because only a literal or a
-    # heredoc may reach GITHUB_ENV or GITHUB_PATH: install.sh never writes
+    # heredoc may reach GITHUB_ENV or GITHUB_PATH: fvm.sh never writes
     # either. They are fixed string literals via echo, never a variable or
     # printf: zizmor's github-env audit flags any non-static write to
     # GITHUB_PATH as a code-execution surface. GITHUB_PATH reaches only later
-    # steps; install.sh sets the same values for its own `sdk` run.
+    # steps; fvm.sh sets the same values for its own `sdk` run.
     - name: FVM path (Linux and macOS)
       if: runner.os != 'Windows'
       shell: bash
@@ -92,7 +92,7 @@ runs:
         # step as bash, whose echo leaves backslashes alone (C:\fvm, not
         # C: + form-feed). Keep echo, not printf.
         echo "C:\fvm" >> "$GITHUB_PATH"
-        # Pin pub's cache to the workspace drive (see install.sh). Heredoc
+        # Pin pub's cache to the workspace drive (see fvm.sh). Heredoc
         # form (not KEY=VALUE) so a path newline can't inject extra entries;
         # the delimiter is a static literal, safe because RUNNER_TEMP is
         # runner-controlled.
@@ -119,7 +119,7 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh" sdk
+      run: bash "$GITHUB_ACTION_PATH/fvm.sh" sdk
 
     # Saved here, after `fvm install`, from the same composite — an SDK is
     # exact-keyed on .fvmrc, so no fallback tag.

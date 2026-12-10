@@ -9,9 +9,9 @@
 # Run it on a Linux, macOS or Windows (Git bash) runner, chosen by RUNNER_OS.
 #
 # In the environment:
-#   FAT_VOLUME_KIND       fat or exfat; another value exits 1
-#   FAT_VOLUME_SIZE_MB    size of the image in MB, digits only (default 256)
-#   FAT_VOLUME_RESULT     a file that gets the line path=<mounted folder> added
+#   INPUTS_KIND       fat or exfat; another value exits 1
+#   INPUTS_SIZE_MB    size of the image in MB, digits only (default 256)
+#   RESULT_FILE           a file that gets the line path=<mounted folder> added
 #                         at its end (the action passes GITHUB_OUTPUT)
 #   RUNNER_OS             Linux, macOS or Windows
 #   RUNNER_TEMP           the state folder is $RUNNER_TEMP/fat-volume
@@ -29,39 +29,40 @@
 # (create vdisk: https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/gg252579(v=ws.11),
 # assign mount: https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
 #
-# Overrides for the offline test (make_test.sh); each default is what a runner
+# Overrides for the offline test (make_volume_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FAT_VOLUME_STATE      the state folder (default $RUNNER_TEMP/fat-volume)
 #   FAT_VOLUME_AS_ROOT    the command that runs a write as root on Linux; set
 #                         and empty runs it as the caller (default sudo)
-#   FAT_VOLUME_APT        the package install script (default
+#   FAT_VOLUME_APT_INSTALL        the package install script (default
 #                         tool/ci/apt_install.sh)
 #
-# Usage: FAT_VOLUME_KIND=<fat|exfat> RUNNER_OS=<Linux|macOS|Windows> make.sh
+# Usage: INPUTS_KIND=<fat|exfat> RUNNER_OS=<Linux|macOS|Windows> make_volume.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../../.."
+source "$here/../../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
 
-kind="${FAT_VOLUME_KIND:-}"
-size_mb="${FAT_VOLUME_SIZE_MB:-256}"
+kind="${INPUTS_KIND:-}"
+size_mb="${INPUTS_SIZE_MB:-256}"
 state="${FAT_VOLUME_STATE:-${RUNNER_TEMP:-}/fat-volume}"
-as_root="${FAT_VOLUME_AS_ROOT-sudo}"
-apt_install="${FAT_VOLUME_APT:-$CI_ROOT/tool/ci/apt_install.sh}"
+as_root="$(as_root FAT_VOLUME)"
+apt_install="${FAT_VOLUME_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 
 case "$kind" in
   fat | exfat) ;;
-  *) echo "::error::fat-volume: kind must be fat or exfat, not \"$kind\""; exit 1 ;;
+  *) echo "::error::fat-volume: kind must be fat or exfat, not \"$kind\"" >&2; exit 1 ;;
 esac
 case "$size_mb" in
-  "" | *[!0-9]*) echo "::error::fat-volume: size-mb must be a whole number of MB, not \"$size_mb\""; exit 1 ;;
+  "" | *[!0-9]*) echo "::error::fat-volume: size-mb must be a whole number of MB, not \"$size_mb\"" >&2; exit 1 ;;
 esac
 case "${RUNNER_OS:-}" in
   Linux | macOS | Windows) ;;
-  *) echo "::error::Unsupported OS: ${RUNNER_OS:-}"; exit 1 ;;
+  *) echo "::error::fat-volume: Unsupported OS: ${RUNNER_OS:-}" >&2; exit 1 ;;
 esac
 if [ "$state" = "/fat-volume" ]; then
-  echo "::error::fat-volume: RUNNER_TEMP is not set and no FAT_VOLUME_STATE is given"
+  echo "::error::fat-volume: RUNNER_TEMP is not set and no FAT_VOLUME_STATE is given" >&2
   exit 1
 fi
 
@@ -123,14 +124,12 @@ esac
 
 # The volume must take a write and give it back.
 check_file="$mnt/whuppi-fat-volume-check"
-echo "fat-volume check" > "$check_file" || { echo "::error::fat-volume: cannot write to $mnt"; exit 1; }
+echo "fat-volume check" > "$check_file" || { echo "::error::fat-volume: cannot write to $mnt" >&2; exit 1; }
 if [ "$(cat "$check_file")" != "fat-volume check" ]; then
-  echo "::error::fat-volume: a file written to $mnt did not read back"
+  echo "::error::fat-volume: a file written to $mnt did not read back" >&2
   exit 1
 fi
 rm -f "$check_file"
 
 echo "path=$mnt"
-if [ -n "${FAT_VOLUME_RESULT:-}" ]; then
-  echo "path=$mnt" >> "$FAT_VOLUME_RESULT"
-fi
+write_result path "$mnt"

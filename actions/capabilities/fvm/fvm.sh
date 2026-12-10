@@ -18,10 +18,10 @@
 # pins from tool/versions.env and downloads through tool/fetch_verified.sh,
 # both found from this file's own location.
 #
-# Result: when INSTALL_RESULT names a file, the lines of the phase are appended
+# Result: when RESULT_FILE names a file, the lines of the phase are appended
 # to it (action.yml names GITHUB_OUTPUT).
 #
-# Overrides for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (fvm_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
 #   FVM_ROOT       a prefix put before the two fixed folders (/c/fvm and
 #                  /opt/fvm); default empty
@@ -31,28 +31,27 @@
 #
 # The platform comes from uname, which a test replaces by a stub on PATH.
 #
-# Usage: install.sh version | tool | sdk
+# Usage: fvm.sh version | tool | sdk
 set -euo pipefail
 
-phase="${1:?usage: install.sh version | tool | sdk}"
+phase="${1:?usage: fvm.sh version | tool | sdk}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 
 # This action's files live in the whuppi/ci checkout, not the consumer
-# workspace. The repo root is three levels up from this folder.
-CI_ROOT="$here/../../.."
+# workspace.
+CI_ROOT="$(ci_root)"
 
 root="${FVM_ROOT:-}"
-as_root="${FVM_AS_ROOT-sudo}"
+as_root="$(as_root FVM)"
 fetch="${FVM_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 
 sdk_version() {
   local v
   v=$(jq -r '.flutter // empty' .fvmrc)
-  [ -n "$v" ] || { echo "::error::.fvmrc names no flutter version"; exit 1; }
-  if [ -n "${INSTALL_RESULT:-}" ]; then
-    echo "version=$v" >> "$INSTALL_RESULT"
-  fi
+  [ -n "$v" ] || { echo "::error::fvm: .fvmrc names no flutter version" >&2; exit 1; }
+  write_result version "$v"
 }
 
 # ── Detect OS + arch ───────────────────────────────────────────────────
@@ -61,13 +60,13 @@ detect() {
     Linux*)  OS=linux ;;
     Darwin*) OS=macos ;;
     MINGW*|MSYS*|CYGWIN*) OS=windows ;;
-    *)       echo "::error::Unsupported OS: $(uname -s)"; exit 1 ;;
+    *)       echo "::error::fvm: Unsupported OS: $(uname -s)" >&2; exit 1 ;;
   esac
 
   case "$(uname -m)" in
     x86_64)  ARCH=x64 ;;
     arm64|aarch64) ARCH=arm64 ;;
-    *)       echo "::error::Unsupported arch: $(uname -m)"; exit 1 ;;
+    *)       echo "::error::fvm: Unsupported arch: $(uname -m)" >&2; exit 1 ;;
   esac
 }
 
@@ -189,5 +188,5 @@ case "$phase" in
   version) sdk_version ;;
   tool)    install_tool ;;
   sdk)     install_sdk ;;
-  *)       echo "usage: install.sh version | tool | sdk" >&2; exit 2 ;;
+  *)       echo "usage: fvm.sh version | tool | sdk" >&2; exit 2 ;;
 esac

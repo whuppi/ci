@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Proves install.sh offline, for each system. Nothing is downloaded and nothing
+# Proves install_oras.sh offline, for each system. Nothing is downloaded and nothing
 # is installed outside a temporary folder: a stub stands in for the download
 # script (it serves archives the test builds), for the zip unpacker, for uname
-# and for oras, and install.sh's folders point inside the temporary folder
+# and for oras, and install_oras.sh's folders point inside the temporary folder
 # through its own overrides. Covers:
 #   Linux    the x64 URL and hash, the archive unpacked into the install
 #            folder, the marker, the result file
@@ -68,7 +68,7 @@ chmod +x "$dir/fetch.sh" "$dir/unpack.sh" "$dir/asroot.sh" "$dir/bin/uname"
 
 # --- running the script --------------------------------------------------
 
-# run <expected exit> <uname -s> <uname -m> [VAR=value...]: runs install.sh in a
+# run <expected exit> <uname -s> <uname -m> [VAR=value...]: runs install_oras.sh in a
 # folder of its own ($s, set by the caller); output in $dir/out, the order log
 # in $dir/order, the result file in $dir/result. The oras stub is always on
 # PATH, so only the marker file decides whether a run skips the install.
@@ -76,11 +76,11 @@ run() {
   local want="$1" us="$2" um="$3" got=0 p="$dir/bin:$PATH"
   shift 3
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
-  env UNAME_S="$us" UNAME_M="$um" INSTALL_RESULT="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
-    ORAS_FETCH="$dir/fetch.sh" ORAS_UNPACK="$dir/unpack.sh" ORAS_AS_ROOT= \
-    ORAS_OPT_DIR="$s/opt-oras" ORAS_WIN_DIR="$s/win-oras" ORAS_MARKER="$s/marker" \
+  env UNAME_S="$us" UNAME_M="$um" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+    OCI_CACHE_FETCH="$dir/fetch.sh" OCI_CACHE_UNPACK_ZIP="$dir/unpack.sh" OCI_CACHE_AS_ROOT= \
+    OCI_CACHE_OPT_DIR="$s/opt-oras" OCI_CACHE_WIN_DIR="$s/win-oras" OCI_CACHE_MARKER="$s/marker" \
     RUNNER_TEMP="$s/runner-temp" PATH="$p" "$@" \
-    bash "$here/install.sh" > "$dir/out" 2>&1 || got=$?
+    bash "$here/install_oras.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$us/$um: exit $got, expected $want"; fi
 }
 
@@ -140,9 +140,9 @@ ok "oras and the marker in place: nothing is downloaded, and the result says not
 
 s="$dir/other"; mkdir -p "$s/runner-temp"
 run 1 Plan9 x86_64
-has "$dir/out" "::error::Unsupported OS: Plan9"
+has "$dir/out" "::error::oci-cache: Unsupported OS: Plan9"
 run 1 Linux riscv64
-has "$dir/out" "::error::Unsupported arch: riscv64"
+has "$dir/out" "::error::oci-cache: Unsupported arch: riscv64"
 [ ! -s "$dir/order" ] || fail "an unsupported system fetched something"
 ok "an unsupported system or architecture exits 1 before anything is fetched"
 
@@ -159,7 +159,7 @@ run 1 Linux x86_64 FETCH_FAIL=oras_
 ok "a failed download stops the script before anything is installed or marked"
 
 s="$dir/as-root"; mkdir -p "$s/runner-temp"
-run 0 Linux x86_64 ORAS_AS_ROOT="$dir/asroot.sh"
+run 0 Linux x86_64 OCI_CACHE_AS_ROOT="$dir/asroot.sh"
 has "$dir/order" "root mkdir -p $s/opt-oras"
 has "$dir/order" "root tar xzf $s/runner-temp/oras.tar.gz -C $s/opt-oras oras"
 ok "Linux: the writes go through the root command"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves login.sh offline: a stub oras records what it was called with and what
+# Proves login_registry.sh offline: a stub oras records what it was called with and what
 # it read on stdin. Covers: the registry and user reach oras as arguments, the
 # token reaches it only on stdin, the token is in no argument and in no printed
 # line, and a failed login stops the script.
@@ -25,8 +25,8 @@ chmod +x "$dir/bin/oras"
 
 token="s3cret-token-value"
 got=0
-env DIR="$dir" TOKEN="$token" REGISTRY=ghcr.io ACTOR=octocat PATH="$dir/bin:$PATH" \
-  bash "$here/login.sh" > "$dir/out" 2>&1 || got=$?
+env DIR="$dir" TOKEN="$token" INPUTS_REGISTRY=ghcr.io ACTOR=octocat PATH="$dir/bin:$PATH" \
+  bash "$here/login_registry.sh" > "$dir/out" 2>&1 || got=$?
 [ "$got" = 0 ] || { cat "$dir/out" >&2; fail "login exited $got"; }
 [ "$(cat "$dir/args")" = "login ghcr.io --username octocat --password-stdin" ] || { cat "$dir/args" >&2; fail "oras arguments"; }
 ok "oras gets the registry, the user and --password-stdin"
@@ -37,8 +37,8 @@ if grep -F "$token" "$dir/args" "$dir/out" >/dev/null; then fail "the token is i
 ok "the token is in no argument and in no printed line; oras's own output is hidden"
 
 got=0
-env DIR="$dir" TOKEN="$token" REGISTRY=ghcr.io ACTOR=octocat ORAS_FAIL=1 PATH="$dir/bin:$PATH" \
-  bash "$here/login.sh" > "$dir/out" 2>&1 || got=$?
+env DIR="$dir" TOKEN="$token" INPUTS_REGISTRY=ghcr.io ACTOR=octocat ORAS_FAIL=1 PATH="$dir/bin:$PATH" \
+  bash "$here/login_registry.sh" > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "a failed login did not stop the script"
 if grep -F "logged in" "$dir/out" >/dev/null; then fail "a failed login printed that it logged in"; fi
 ok "a failed login stops the script before it says it logged in"

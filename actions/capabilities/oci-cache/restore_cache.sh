@@ -6,16 +6,19 @@
 # extracted is a miss, never a red job: the build that follows does not depend
 # on it.
 #
-# Result: when RESTORE_RESULT names a file, it gets one line at the end,
+# Result: when RESULT_FILE names a file, it gets one line at the end,
 #   hit=<true on an exact-key hit, false on a fallback hit or a miss>
 # and the same word goes to the state file STATE, which the save phase reads.
 #
-# The offline test (restore_test.sh) puts stub `oras`, `tar` and `cygpath`
+# The offline test (restore_cache_test.sh) puts stub `oras`, `tar` and `cygpath`
 # programs first on PATH; there is no other override.
 #
 # Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file>
-#        RUNNER_TEMP=<folder> [RESTORE_RESULT=<file>] restore.sh
+#        RUNNER_TEMP=<folder> [RESULT_FILE=<file>] restore_cache.sh
 set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 
 # Windows: the work dir goes through cygpath so tar never sees a
 # "D:/…" path (GNU tar reads that as host:path).
@@ -61,5 +64,5 @@ else
   echo "no cache for $REF${FALLBACK_REF:+ or $FALLBACK_REF}"
 fi
 rm -rf "$work"
-if [ -n "${RESTORE_RESULT:-}" ]; then echo "hit=$hit" > "$RESTORE_RESULT"; fi
+write_result hit "$hit"
 mkdir -p "$(dirname "$STATE")"; printf '%s' "$hit" > "$STATE"

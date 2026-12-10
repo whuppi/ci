@@ -9,38 +9,39 @@
 # tool/fetch_verified.sh, both found from this file's own location. A marker
 # file says the pinned one is already there: then nothing is downloaded.
 #
-# Result: when INSTALL_RESULT names a file, it gets one line at the end,
+# Result: when RESULT_FILE names a file, it gets one line at the end,
 #   installed=<true when oras was installed now, false when it was already there>
 # The action writes the PATH literal only for installed=true, as before. The
 # script never writes GITHUB_PATH.
 #
-# Overrides for the offline test (install_test.sh); each default is what a runner
+# Overrides for the offline test (install_oras_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   ORAS_FETCH      the download script (default tool/fetch_verified.sh)
-#   ORAS_UNPACK     the zip unpacker (default tool/ci/unpack_zip.sh)
-#   ORAS_AS_ROOT    the command that runs a write as root on Linux and macOS;
+#   OCI_CACHE_FETCH      the download script (default tool/fetch_verified.sh)
+#   OCI_CACHE_UNPACK_ZIP     the zip unpacker (default tool/ci/unpack_zip.sh)
+#   OCI_CACHE_AS_ROOT    the command that runs a write as root on Linux and macOS;
 #                   set and empty runs it as the caller (default sudo)
-#   ORAS_OPT_DIR    Linux and macOS install folder (default /opt/oras)
-#   ORAS_WIN_DIR    Windows install folder (default /c/oras)
-#   ORAS_MARKER     the file that says the pinned oras is installed (default
+#   OCI_CACHE_OPT_DIR    Linux and macOS install folder (default /opt/oras)
+#   OCI_CACHE_WIN_DIR    Windows install folder (default /c/oras)
+#   OCI_CACHE_MARKER     the file that says the pinned oras is installed (default
 #                   /tmp/.oras-pinned)
 # The test also puts stub `uname`, `oras` and `sudo` programs first on PATH.
-#
-# Usage: RUNNER_TEMP=<folder> [INSTALL_RESULT=<file>] install.sh
 # The system and the architecture come from uname.
+#
+# Usage: RUNNER_TEMP=<folder> [RESULT_FILE=<file>] install_oras.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-CI_ROOT="$here/../../.."
-fetch="${ORAS_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
-unpack="${ORAS_UNPACK:-$CI_ROOT/tool/ci/unpack_zip.sh}"
-as_root="${ORAS_AS_ROOT-sudo}"
-opt_dir="${ORAS_OPT_DIR:-/opt/oras}"
-win_dir="${ORAS_WIN_DIR:-/c/oras}"
-marker="${ORAS_MARKER:-/tmp/.oras-pinned}"
+source "$here/../../../tool/ci/capability_lib.sh"
+CI_ROOT="$(ci_root)"
+fetch="${OCI_CACHE_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
+unpack="${OCI_CACHE_UNPACK_ZIP:-$CI_ROOT/tool/ci/unpack_zip.sh}"
+as_root="$(as_root OCI_CACHE)"
+opt_dir="${OCI_CACHE_OPT_DIR:-/opt/oras}"
+win_dir="${OCI_CACHE_WIN_DIR:-/c/oras}"
+marker="${OCI_CACHE_MARKER:-/tmp/.oras-pinned}"
 
 result() { # result <true|false>
-  if [ -n "${INSTALL_RESULT:-}" ]; then echo "installed=$1" > "$INSTALL_RESULT"; fi
+  write_result installed "$1"
 }
 
 if command -v oras >/dev/null 2>&1 && [ -f "$marker" ]; then result false; exit 0; fi
@@ -49,12 +50,12 @@ case "$(uname -s)" in
   Linux*)  OS=linux ;;
   Darwin*) OS=macos ;;
   MINGW*|MSYS*|CYGWIN*) OS=windows ;;
-  *) echo "::error::Unsupported OS: $(uname -s)"; exit 1 ;;
+  *) echo "::error::oci-cache: Unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   x86_64) ARCH=x64 ;;
   arm64|aarch64) ARCH=arm64 ;;
-  *) echo "::error::Unsupported arch: $(uname -m)"; exit 1 ;;
+  *) echo "::error::oci-cache: Unsupported arch: $(uname -m)" >&2; exit 1 ;;
 esac
 os_up=$(printf '%s' "$OS" | tr '[:lower:]' '[:upper:]')
 arch_up=$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')
