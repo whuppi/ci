@@ -139,7 +139,7 @@ Model parseModel(String yamlText) {
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
-        _int(_need(item, at, 'timeout'), '$at.timeout'),
+        item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
       ));
     }
   }

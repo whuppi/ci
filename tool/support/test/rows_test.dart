@@ -58,6 +58,15 @@ void main() {
       expect(derived.problems.map((Problem p) => p.kind), isEmpty);
     });
 
+    test('a row without a timeout takes its check\'s; one with a timeout wins', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        '{ cell: w/t/here/k1/f1, runner: r1 }',
+        '{ cell: w/t/here/k2/f1, runner: r1, timeout: 9 }',
+      ]));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.map((RunRow r) => r.timeout), <int>[5, 9]);
+    });
+
     test('a row one value from the base is base, with its title and args', () {
       final Derived derived = derive(rowsModel(rows: <String>[
         spec('w/t/here/k2/f1', 'r1'),

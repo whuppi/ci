@@ -433,6 +433,12 @@ void main() {
         'rows[0].cell',
       );
     });
+    test('a row without a timeout keeps none in the model', () {
+      final Model model =
+          parseModel(smallModel(rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }']));
+      expect(model.rows.single.timeout, isNull);
+    });
+
     test('a row with a timeout that is not a number', () {
       expectPath(
         smallModel(rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1, timeout: x }']),

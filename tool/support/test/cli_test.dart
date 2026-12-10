@@ -226,6 +226,22 @@ More text a person wrote.
       expect(result.stdout, golden('rows'));
     });
 
+    test('a row without a timeout prints and writes its check\'s', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model
+          .readAsStringSync()
+          .replaceFirst('paths: [code], timeout: 30 }', 'paths: [code], timeout: 45 }')
+          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ubuntu-24.04 }'));
+      final ProcessResult rows = gate(fixtureArgs('rows'), cwd: dir.path);
+      expect(rows.exitCode, 0, reason: '${rows.stderr}');
+      expect(lines(rows.stdout).first,
+          'pkg: Web (ubuntu-x64) | base | ubuntu-24.04 | test-web | - | chrome: true | 45 | web/test-web/chrome/linux/newest/normal/js');
+      final ProcessResult block = gate(<String>[...fixtureArgs('block'), 'matrix'], cwd: dir.path);
+      expect(block.exitCode, 0, reason: '${block.stderr}');
+      expect(lines(block.stdout).first, contains('timeout: 45'));
+    });
+
     for (final String name in <String>[
       'matrix',
       'fast',

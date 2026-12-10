@@ -278,7 +278,7 @@ class World {
 /// A row the model asks for: a cell, the runner it runs on and its timeout.
 class RowSpec {
   /// Creates a row spec.
-  const RowSpec(this.cell, this.runner, this.timeout);
+  const RowSpec(this.cell, this.runner, [this.timeout]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -286,8 +286,8 @@ class RowSpec {
   /// The key of the runner in the model's `runners`.
   final String runner;
 
-  /// The timeout in minutes.
-  final int timeout;
+  /// The timeout in minutes, or null to take the check's.
+  final int? timeout;
 }
 
 /// Where the numbers of a named range come from.

@@ -153,7 +153,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
         if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
     ];
     rows.add(RunRow(name, rowClass, spec.runner, check.name, args, capabilities,
-        spec.timeout, spec.cell));
+        spec.timeout ?? check.timeout, spec.cell));
   }
 
   final Set<String> run = <String>{for (final RunRow row in rows) row.check};
