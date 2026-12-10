@@ -41,6 +41,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | make-target proven on a pull request of this repository | DONE | Two `self-check.yml` jobs run a row through `make-target` with the pull request's own code, on the host and inside `linux-vm`: `tool/ci/local_refs.sh` turns the `@main` refs of a second checkout into local paths first |
 | Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
 | A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
+| The oldest iOS simulator Apple still serves | DONE | `capabilities/ios-simulator` with `runtime: '15.5'`: Apple's public simulator package (5.4 GB), pinned and sha256-verified, installed by `install_runtime.sh` (expand, install location, flatten, install: the steps the `xcodes` tool takes), a device made on it and booted; Safari 15.5 inside. `xcodebuild -downloadPlatform` refuses this runtime, and the 16.x runtimes need an Apple sign-in |
 | A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `run_row_in_vm.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `run_in_vm.sh` runs any one command in it |
 
 ## Supply chain + release model
@@ -61,7 +62,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
 | Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |
-| The iOS 15.6 simulator runtime, for Safari's floor | WONT_DO | Flutter's table gives Safari 15.6 as its floor. Apple's support page says the hosted Xcodes run iOS 15 simulators, and its Xcode 16.1 release notes say the download command takes "iOS 16.0+". Asked on a hosted `macos-15` runner with Xcode 26.3, `xcodebuild -downloadPlatform iOS -buildVersion 15.6` answered "iOS 15.6 is not available for download." and exited 70. So that floor is argued in a package's support model, never run; a row can run the runtimes the image ships |
+| The iOS 15.6 simulator runtime, for Safari's floor | WONT_DO | Apple published no 15.6 simulator: its index of simulator downloads lists 15.0, 15.2, 15.4 and 15.5. The nearest runtime, 15.5, runs: see the row for the pinned iOS runtime |
 
 ## Planned
 
