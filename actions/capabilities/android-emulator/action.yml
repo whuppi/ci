@@ -5,7 +5,7 @@ description: >
   aosp_atd (Automated Test Device) — stripped-down CI image, no
   Google Play, minimal UI, fast boot. x86_64 on all runners. Google
   publishes it from API 30; below that the default AOSP image is used
-  (image_tag.sh holds the table, with the address each line was read from).
+  (levels.txt holds the table, with the address each line was read from).
   Linux: KVM. macOS Intel: HAXM/HVF. Windows: WHPX.
   macOS ARM (M1): cannot run emulators (no nested virtualization).
 
@@ -86,7 +86,7 @@ runs:
   steps:
     # ── System image tag ──
     # aosp_atd wherever Google publishes it (API 30 and up), the default image
-    # below that; image_tag.sh holds the table and fails a level with no image.
+    # below that; image_tag.sh reads levels.txt and fails a level with no image.
     - name: System image tag
       id: tag
       shell: bash

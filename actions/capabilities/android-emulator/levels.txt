@@ -1,0 +1,45 @@
+# The Android API levels the android-emulator capability accepts, one per line,
+# and the one list of them. image_tag.sh reads it and refuses a level that is not
+# here with these levels; boot_levels.sh boots the lines of the classes a run
+# names, one after the other on one machine. A new level reaches both only by a
+# change of this file.
+# Blank lines and lines that start with # are skipped.
+#
+# Format: <level><TAB><tag><TAB><class>
+#   level  as the system image's package path writes it (36, 37.0).
+#   tag    the x86_64 system image `system-images;android-<level>;<tag>;x86_64`:
+#          aosp_atd (Automated Test Device, the stripped-down CI image) wherever
+#          Google publishes one, so every level that has had it keeps its cache
+#          keys; default (AOSP, no Google apps) below that. google_apis has no
+#          level that the two lack, so it is never chosen.
+#   class  the row class of actions/matrix-filter that boots the level: base for
+#          21 (the lowest), 24, 29 (the last without ATD), 30 (the lowest ATD)
+#          and 37.0 (the newest); pair-wise for every other.
+#
+# Source: Google's own repository index, the x86_64 `remotePackage` paths of each
+# file.
+#   aosp_atd   https://dl.google.com/android/repository/sys-img/aosp_atd/sys-img2-3.xml
+#              (listed by https://dl.google.com/android/repository/addons_list-5.xml)
+#              levels 30 and up; none below 30
+#   default    https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml
+#              levels 21 and up, every one; 37.0 is the newest of both files
+#   google_apis https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml
+#              levels 21 to 26 and 28 and up: checked, adds nothing to the two above
+# Update the table from those files when Google publishes a level.
+21	default	base
+22	default	pair-wise
+23	default	pair-wise
+24	default	base
+25	default	pair-wise
+26	default	pair-wise
+27	default	pair-wise
+28	default	pair-wise
+29	default	base
+30	aosp_atd	base
+31	aosp_atd	pair-wise
+32	aosp_atd	pair-wise
+33	aosp_atd	pair-wise
+34	aosp_atd	pair-wise
+35	aosp_atd	pair-wise
+36	aosp_atd	pair-wise
+37.0	aosp_atd	base

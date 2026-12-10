@@ -63,13 +63,22 @@ avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.em
 grep -Fx 'RAM=2048M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram2048)"
 ok "the AVD keys carry no tag and name the phone's memory"
 
-# The android-emulator job of self-check.yml has one row for every level of
-# the table, no more and no fewer.
-workflow="$here/../../../.github/workflows/self-check.yml"
-listed="$(sed -n "s/^          - { api: '\\([0-9.]*\\)', expect: .*$/\\1/p" "$workflow" | tr '\n' ' ' | sed 's/ $//')"
-table="$(sed -n 's/^default_levels="\(.*\)"$/\1/p' "$here/image_tag.sh")"
-[ -n "$listed" ] || fail "self-check.yml: the rows of the android-emulator job were not found"
-[ "$listed" = "$table" ] || fail "self-check.yml boots [$listed], image_tag.sh accepts [$table]"
-ok "self-check.yml has a row for exactly the levels the table accepts"
+# Every line of levels.txt is a level, a tag image_tag.sh may print and a class
+# the row filter knows, in three tab-separated fields, with no level twice.
+seen=" "
+count=0
+while IFS=$'\t' read -r l t c extra; do
+  case "$l" in '' | '#'*) continue ;; esac
+  [ -z "$extra" ] || fail "levels.txt: more than three fields for $l"
+  case "$l" in [0-9][0-9] | [0-9][0-9].[0-9]) ;; *) fail "levels.txt: not a level: $l" ;; esac
+  case "$t" in aosp_atd | default) ;; *) fail "levels.txt: unknown tag for $l: $t" ;; esac
+  case "$c" in base | pair-wise) ;; *) fail "levels.txt: unknown class for $l: $c" ;; esac
+  case "$seen" in *" $l "*) fail "levels.txt: $l is listed twice" ;; esac
+  seen="$seen$l "
+  want "$l" "$t"
+  count=$((count + 1))
+done < "$here/levels.txt"
+[ "$count" = 17 ] || fail "levels.txt has $count levels, expected 17"
+ok "every line of levels.txt has a known tag and class, and image_tag.sh gives its tag"
 
 echo "image_tag_test: all cases pass"
