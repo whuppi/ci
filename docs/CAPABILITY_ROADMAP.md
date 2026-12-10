@@ -61,6 +61,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
 | Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |
+| The iOS 15.6 simulator runtime, for Safari's floor | WONT_DO | Flutter's table gives Safari 15.6 as its floor. Apple's support page says the hosted Xcodes run iOS 15 simulators, and its Xcode 16.1 release notes say the download command takes "iOS 16.0+". Asked on a hosted `macos-15` runner with Xcode 26.3, `xcodebuild -downloadPlatform iOS -buildVersion 15.6` answered "iOS 15.6 is not available for download." and exited 70. So that floor is argued in a package's support model, never run; a row can run the runtimes the image ships |
 
 ## Planned
 

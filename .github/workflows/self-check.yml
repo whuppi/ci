@@ -639,47 +639,6 @@ jobs:
           "$FIREFOX_EXECUTABLE" --version
           "$FIREFOX_EXECUTABLE" --version | grep -F 'Mozilla Firefox 126.0' >/dev/null
 
-  # Which iOS simulator runtimes a hosted Mac can install: Apple's support
-  # page says its Xcode runs iOS 15 simulators, and its release notes say the
-  # download command takes 16.0 and later. This job asks the machine. It is an
-  # experiment and leaves before the release.
-  ios-runtime-probe:
-    name: probe, the iOS 15.6 runtime (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    continue-on-error: true
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15]
-    steps:
-      - name: What the machine has
-        shell: bash
-        run: |
-          set -uo pipefail
-          sw_vers
-          for app in /Applications/Xcode*.app; do echo "$app"; done
-          xcode-select -p
-          xcodebuild -version
-          xcrun simctl list runtimes
-          df -h /
-      - name: Ask for iOS 15.6
-        shell: bash
-        run: |
-          set -uo pipefail
-          newest=""
-          for app in /Applications/Xcode_26*.app; do newest="$app"; done
-          echo "using $newest"
-          sudo xcode-select -s "$newest"
-          xcodebuild -version
-          status=0
-          xcodebuild -downloadPlatform iOS -buildVersion 15.6 || status=$?
-          echo "download exit: $status"
-          xcrun simctl list runtimes
-          df -h /
-
   # The android-emulator capability at the oldest API level a package of ours
   # states and at the newest one Google publishes an image for. Below 30 there
   # is no test-device image, so the capability takes the default one; only a
