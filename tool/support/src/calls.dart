@@ -45,7 +45,12 @@ String? bcdVersion(Object? bcd) {
 /// Reads the table of native symbols: symbol to the first version of each
 /// system that has it.
 ///
-/// Throws a [FormatException] when the table is not that shape.
+/// Every entry has `since` (system id to a dotted number written as text) and
+/// `source`: for each system of `since`, and no other, a map with a `page` and
+/// a `quote`, both non-empty text, and an optional `note`.
+///
+/// Throws a [FormatException] whose message starts with `symbols.<name>` when
+/// the table is not that shape.
 Map<String, Map<String, String>> parseSymbols(String yamlText) {
   final Object? root;
   try {
@@ -63,14 +68,58 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
   for (final MapEntry<dynamic, dynamic> entry in root.entries) {
     final String at = 'symbols.${entry.key}';
     final Object? value = entry.value;
-    if (value is! YamlMap || value['since'] is! YamlMap) {
+    if (value is! YamlMap) {
+      throw FormatException('$at: must be a map');
+    }
+    for (final dynamic key in value.keys) {
+      if (key != 'since' && key != 'source') {
+        throw FormatException('$at: unknown key $key');
+      }
+    }
+    if (value['since'] is! YamlMap) {
       throw FormatException('$at.since: must be a map');
     }
     final YamlMap since = value['since'] as YamlMap;
-    out['${entry.key}'] = <String, String>{
-      for (final MapEntry<dynamic, dynamic> s in since.entries)
-        '${s.key}': '${s.value}',
-    };
+    final Map<String, String> versions = <String, String>{};
+    for (final MapEntry<dynamic, dynamic> s in since.entries) {
+      final Object? version = s.value;
+      if (version is! String || !_number.hasMatch(version)) {
+        throw FormatException(
+            '$at.since.${s.key}: must be a dotted number written as text');
+      }
+      versions['${s.key}'] = version;
+    }
+    final Object? source = value['source'];
+    if (source is! YamlMap) {
+      throw FormatException('$at.source: must be a map with a page and a quote for each system of since');
+    }
+    for (final dynamic id in source.keys) {
+      if (!versions.containsKey('$id')) {
+        throw FormatException('$at.source.$id: has no matching entry in since');
+      }
+    }
+    for (final String id in versions.keys) {
+      final Object? proof = source[id];
+      final String where = '$at.source.$id';
+      if (proof is! YamlMap) {
+        throw FormatException('$where: must be a map with a page and a quote');
+      }
+      for (final dynamic key in proof.keys) {
+        if (key != 'page' && key != 'quote' && key != 'note') {
+          throw FormatException('$where: unknown key $key');
+        }
+      }
+      for (final String part in const <String>['page', 'quote']) {
+        final Object? text = proof[part];
+        if (text is! String || text.trim().isEmpty) {
+          throw FormatException('$where.$part: must be non-empty text');
+        }
+      }
+      if (proof.containsKey('note') && proof['note'] is! String) {
+        throw FormatException('$where.note: must be text');
+      }
+    }
+    out['${entry.key}'] = versions;
   }
   return out;
 }
