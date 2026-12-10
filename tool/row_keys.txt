@@ -26,6 +26,7 @@ headless-display
 linux-packages
 hw-accel
 fat-volume
+linux-vm
 gradle-cache
 xcode-cache
 xcode-cache-target

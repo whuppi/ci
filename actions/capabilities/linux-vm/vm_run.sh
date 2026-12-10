@@ -3,7 +3,9 @@
 #
 # Each --sync path is copied into the guest at the same absolute path with
 # rsync over ssh; the guest folder is made and owned by `runner` first, and
-# .git and .dart_tool folders inside the path are left out. The command then
+# .git and .dart_tool folders inside the path are left out. --sync-all is the
+# same with nothing left out (a Flutter SDK is a git checkout whose tool reads
+# its own .git). The command then
 # runs in the guest with the working folder equal to the host's current folder
 # (made in the guest when it is not there). Each word of the command reaches
 # the guest quoted as one word, never as a string a shell splits again, so a
@@ -18,19 +20,21 @@
 # Input by environment: LINUX_VM_DIR, the state folder (default
 # $RUNNER_TEMP/linux-vm, else $TMPDIR/linux-vm, else /tmp/linux-vm).
 #
-# Usage: vm_run.sh [--sync <path>]... -- <command> [<word>...]
+# Usage: vm_run.sh [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]
 set -euo pipefail
 
-usage() { echo "usage: $0 [--sync <path>]... -- <command> [<word>...]" >&2; exit 2; }
+usage() { echo "usage: $0 [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]" >&2; exit 2; }
 
 dir="${LINUX_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linux-vm}"
 cfg="$dir/ssh_config"
 [ -f "$cfg" ] || { echo "::error::no virtual machine in $dir; run boot.sh first" >&2; exit 1; }
 
 syncs=()
+modes=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --sync) [ $# -ge 2 ] || usage; syncs+=("$2"); shift 2 ;;
+    --sync) [ $# -ge 2 ] || usage; syncs+=("$2"); modes+=(lean); shift 2 ;;
+    --sync-all) [ $# -ge 2 ] || usage; syncs+=("$2"); modes+=(all); shift 2 ;;
     --) shift; break ;;
     *) usage ;;
   esac
@@ -48,10 +52,17 @@ prepare() {
 }
 
 # ${syncs[@]+...}: an empty array is an unbound variable to bash 3.2 under set -u.
+i=0
 for path in ${syncs[@]+"${syncs[@]}"}; do
+  mode="${modes[$i]}"
+  i=$((i + 1))
   if [ -d "$path" ]; then
     prepare "$path"
-    copy --exclude=.git --exclude=.dart_tool "$path/" "linux-vm:$path/"
+    if [ "$mode" = all ]; then
+      copy "$path/" "linux-vm:$path/"
+    else
+      copy --exclude=.git --exclude=.dart_tool "$path/" "linux-vm:$path/"
+    fi
   elif [ -f "$path" ]; then
     prepare "$(dirname "$path")"
     copy "$path" "linux-vm:$path"

@@ -171,6 +171,14 @@ inputs:
       the environment variable FAT_VOLUME, through the env-file output.
     required: false
     default: ''
+  linux-vm:
+    description: >
+      Empty: off. An image name, such as ubuntu-20.04: a virtual machine of
+      that image is booted after fvm, and actions/run runs the make target
+      inside it. Keys that cannot work in the machine yet fail the step before
+      any capability runs.
+    required: false
+    default: ''
   prebuilt:
     description: >
       Restore an artifact built from vendored source from a cache keyed by
@@ -219,6 +227,9 @@ outputs:
   rust-ghcr-target-paths:
     description: "The paths of the Rust target archive; pass them to actions/run"
     value: ${{ steps.rust.outputs.ghcr-target-paths }}
+  linux-vm-dir:
+    description: "The state folder of the virtual machine when linux-vm ran, else empty; pass it to actions/run"
+    value: ${{ steps.linux-vm.outputs.dir }}
 
 runs:
   using: composite
@@ -261,6 +272,7 @@ runs:
         IN_RUST_GHCR_TARGET: ${{ inputs.rust-ghcr-target }}
         IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
         IN_FAT_VOLUME: ${{ inputs.fat-volume }}
+        IN_LINUX_VM: ${{ inputs.linux-vm }}
         IN_PREBUILT: ${{ inputs.prebuilt }}
         IN_PREBUILT_NAME: ${{ inputs.prebuilt-name }}
         IN_PREBUILT_PATHS: ${{ inputs.prebuilt-paths }}
@@ -269,11 +281,43 @@ runs:
         IN_PREBUILT_KEY_FILES: ${{ inputs.prebuilt-key-files }}
         IN_PREBUILT_MAKE: ${{ inputs.prebuilt-make }}
 
+    # A row that asks for the machine is checked before any capability runs:
+    # a key that cannot work inside it fails here, not after the downloads.
+    - name: Check the row against the virtual machine
+      if: steps.row.outputs.linux-vm != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_check.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
+        JAVA: ${{ steps.row.outputs.java }}
+        CHROME: ${{ steps.row.outputs.chrome }}
+        FIREFOX: ${{ steps.row.outputs.firefox }}
+        SAFARI: ${{ steps.row.outputs.safari }}
+        HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
+        EMULATOR: ${{ steps.row.outputs.emulator }}
+        SIMULATOR: ${{ steps.row.outputs.simulator }}
+        FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
+        RUST: ${{ steps.row.outputs.rust }}
+        PREBUILT: ${{ steps.row.outputs.prebuilt }}
+        GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
+        XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
+        PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
+
     # ── Always ──
     - uses: whuppi/ci/actions/capabilities/fvm@main
       with:
         sdk-cache-backend: ${{ steps.row.outputs.cache-backend }}
         cache-save: ${{ steps.row.outputs.cache-save }}
+
+    # After fvm: the machine gets the SDK fvm installed, so it boots only once
+    # the SDK is on the host.
+    - id: linux-vm
+      uses: whuppi/ci/actions/capabilities/linux-vm@main
+      if: steps.row.outputs.linux-vm != ''
+      with:
+        image: ${{ steps.row.outputs.linux-vm }}
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main

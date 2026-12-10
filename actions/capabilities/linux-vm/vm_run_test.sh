@@ -106,6 +106,18 @@ has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config linux-vm:$w/test-r
 ok "the guest's test-results/ is copied back into the current folder"
 rm -rf "$dir/work/test-results"
 
+run 0 -- --sync-all "$dir/src/pkg" --sync "$dir/src/pkg" -- true
+has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config $dir/src/pkg/ linux-vm:$dir/src/pkg/"
+has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config --exclude=.git --exclude=.dart_tool $dir/src/pkg/ linux-vm:$dir/src/pkg/"
+ok "--sync-all leaves nothing out and a --sync after it still leaves .git and .dart_tool out"
+run 0 -- --sync-all "$dir/src/one.txt" -- true
+has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config $dir/src/one.txt linux-vm:$dir/src/one.txt"
+ok "--sync-all of a file goes to the same path"
+run 1 -- --sync-all "$dir/src/missing" -- true
+has "$dir/out" "no such file or folder"
+run 2 -- --sync-all
+ok "--sync-all without a path, or with a missing one, is refused"
+
 run 3 GUEST_RESULTS=1 -- -- sh -c 'exit 3'
 has "$dir/calls" "linux-vm:$w/test-results/"
 ok "test-results/ is copied out also when the command failed, and its exit code is kept"

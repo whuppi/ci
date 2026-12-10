@@ -71,6 +71,10 @@ inputs:
     description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and FAT_VOLUME"
     required: false
     default: ''
+  linux-vm-dir:
+    description: "The linux-vm-dir output of actions/setup: when set, the make target runs inside that virtual machine (the row's linux-packages are installed there), and the machine is stopped at the end"
+    required: false
+    default: ''
   rust-cache-save:
     description: "Whether this run may write the Rust target archive on ghcr (the same value setup took)"
     required: false
@@ -154,9 +158,10 @@ runs:
 
     # Direct path — normal and headless merged; the display prefix and, on an
     # iOS row, the launch watchdog are the only variables, applied to doctor +
-    # make alike.
+    # make alike. Not run when the row has a virtual machine: the machine path
+    # below runs the same script.
     - name: ${{ steps.row.outputs.make }}
-      if: steps.row.outputs.emulator != 'true'
+      if: steps.row.outputs.emulator != 'true' && inputs.linux-vm-dir == ''
       shell: bash
       run: |
         cmd=()
@@ -169,6 +174,20 @@ runs:
         INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
         IOS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
 
+    # Virtual machine path — the SAME script, run inside the machine setup
+    # booted; row_run.sh copies the SDK and the folder in and test-results/ back.
+    # The SDK cache folder is FVM_CACHE_PATH, which the fvm capability exports.
+    - name: ${{ steps.row.outputs.make }} (in the virtual machine)
+      if: inputs.linux-vm-dir != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_run.sh" "$INPUTS_MAKE_TARGET"
+      env:
+        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
+        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
+        LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ARGS_FILE: ${{ runner.temp }}/make-args.txt
+        ENV_FILE: ${{ inputs.env-file }}
+
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
@@ -180,6 +199,13 @@ runs:
         avd-cache-save: ${{ steps.row.outputs.cache-save }}
         avd-cache-backend: ${{ steps.row.outputs.cache-backend }}
         sdk-cache-backend: ${{ steps.row.outputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
+
+    - name: Stop the virtual machine
+      if: always() && inputs.linux-vm-dir != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/stop.sh"
+      env:
+        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
       if: always() && steps.row.outputs.gradle-cache == 'true'
