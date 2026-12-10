@@ -11,9 +11,22 @@ description: >
   version tag into a ref below.
 
 inputs:
+  row:
+    description: >
+      A matrix row as JSON (the matrix through the toJSON function). Each key
+      of the row that names an input below (see tool/row_keys.txt) wins over
+      that input, make for make-target and args for make-args; a key the file
+      does not list fails the step.
+    required: false
+    default: ''
+  row-extra-keys:
+    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    required: false
+    default: ''
   make-target:
-    description: "Makefile target to run"
-    required: true
+    description: "Makefile target to run (empty when the row has a make)"
+    required: false
+    default: ''
   make-args:
     description: >
       Arguments for make, separated by spaces: each NAME=value, with letters,
@@ -90,11 +103,32 @@ runs:
     # an array and hands the words to make separately. The path is written
     # into the script text here ($RUNNER_TEMP is the runner's, never the
     # caller's), so the emulator's fresh shell needs no environment for it.
+    # The row, when the caller passes one, wins over each single input; the
+    # step reads the keys from tool/row_keys.txt. Every later step reads its
+    # switches from this step's outputs.
+    - id: row
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
+      env:
+        ROW: ${{ inputs.row }}
+        EXTRA: ${{ inputs.row-extra-keys }}
+        REQUIRE_MAKE: 'true'
+        IN_MAKE: ${{ inputs.make-target }}
+        IN_ARGS: ${{ inputs.make-args }}
+        IN_API_LEVEL: ${{ inputs.api-level }}
+        IN_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
+        IN_GRADLE_CACHE: ${{ inputs.gradle-cache }}
+        IN_EMULATOR: ${{ inputs.emulator }}
+        IN_REPORT_JSON: ${{ inputs.report-json }}
+        IN_CACHE_SAVE: ${{ inputs.cache-save }}
+        IN_CACHE_BACKEND: ${{ inputs.cache-backend }}
+        IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
+
     - name: Check make-args
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
       env:
-        INPUTS_MAKE_ARGS: ${{ inputs.make-args }}
+        INPUTS_MAKE_ARGS: ${{ steps.row.outputs.args }}
 
     - name: Compose run script
       shell: bash
@@ -121,8 +155,8 @@ runs:
     # Direct path — normal and headless merged; the display prefix and, on an
     # iOS row, the launch watchdog are the only variables, applied to doctor +
     # make alike.
-    - name: ${{ inputs.make-target }}
-      if: inputs.emulator != 'true'
+    - name: ${{ steps.row.outputs.make }}
+      if: steps.row.outputs.emulator != 'true'
       shell: bash
       run: |
         cmd=()
@@ -131,28 +165,28 @@ runs:
         cmd+=(/tmp/make-run.sh "${INPUTS_MAKE_TARGET}")
         "${cmd[@]}"
       env:
-        INPUTS_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
-        INPUTS_MAKE_TARGET: ${{ inputs.make-target }}
+        INPUTS_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
         IOS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
-      if: inputs.emulator == 'true'
+      if: steps.row.outputs.emulator == 'true'
       with:
-        script: /tmp/make-run.sh "${{ inputs.make-target }}"
-        api-level: ${{ inputs.api-level || '30' }}
-        report-json: ${{ inputs.report-json }}
-        avd-cache-save: ${{ inputs.cache-save }}
-        avd-cache-backend: ${{ inputs.cache-backend }}
-        sdk-cache-backend: ${{ inputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
+        script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
+        api-level: ${{ steps.row.outputs.api-level || '30' }}
+        report-json: ${{ steps.row.outputs.report-json }}
+        avd-cache-save: ${{ steps.row.outputs.cache-save }}
+        avd-cache-backend: ${{ steps.row.outputs.cache-backend }}
+        sdk-cache-backend: ${{ steps.row.outputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: always() && inputs.gradle-cache == 'true'
+      if: always() && steps.row.outputs.gradle-cache == 'true'
       with:
         phase: save
-        save: ${{ inputs.cache-save }}
-        backend: ${{ inputs.cache-backend }}
+        save: ${{ steps.row.outputs.cache-save }}
+        backend: ${{ steps.row.outputs.cache-backend }}
 
     # The save half of the rust capability's ghcr-target mode: the whole
     # target trees after the build. Gated like every other save (PR runs
@@ -164,7 +198,7 @@ runs:
       uses: whuppi/ci/actions/capabilities/oci-cache@main
       with:
         phase: save
-        save: ${{ inputs.rust-cache-save }}
+        save: ${{ steps.row.outputs.rust-cache-save }}
         name: rust-target-v3  # the restore's namespace in capabilities/rust; rename together
         key: ${{ inputs.rust-ghcr-target-key }}
         fallback: ${{ inputs.rust-ghcr-target-fallback }}

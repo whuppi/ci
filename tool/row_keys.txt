@@ -1,0 +1,55 @@
+# The keys a matrix row may carry, one per line. Blank lines and lines that
+# start with # are skipped. actions/row/resolve.sh reads this file, and
+# actions/row/resolve_test.sh checks the second part against the inputs of
+# actions/make-target.
+
+# Row fields: the workflow reads them, no capability does.
+name
+runner
+timeout
+class
+portability
+
+# Read keys: each becomes an output of actions/row/resolve.sh. make is the
+# make target (make-target's input make-target) and args the make arguments
+# (make-target's input make-args); every other key is an input of
+# actions/make-target under its own name.
+make
+args
+api-level
+free-disk
+java
+chrome
+firefox
+safari
+headless-display
+linux-packages
+hw-accel
+gradle-cache
+xcode-cache
+xcode-cache-target
+xcode-key-extra
+pods-cache
+emulator
+report-json
+cache-save
+cache-backend
+simulator
+rust
+rust-vendor-paths
+rust-vendor-root
+rust-engine-glob
+rust-target-dir-file
+rust-targets
+rust-cache
+rust-cache-key
+rust-engine-key
+rust-ghcr-target
+rust-cache-save
+prebuilt
+prebuilt-name
+prebuilt-paths
+prebuilt-ready-files
+prebuilt-key-paths
+prebuilt-key-files
+prebuilt-make

@@ -10,9 +10,23 @@ description: >
   version tag into a ref below.
 
 inputs:
+  row:
+    description: >
+      A matrix row as JSON (the matrix through the toJSON function), handed
+      to actions/setup and actions/run once. Each key of the row that names
+      an input of this action wins over that input, make for make-target and
+      args for make-args; tool/row_keys.txt lists the keys, and a key it does
+      not list fails the step.
+    required: false
+    default: ''
+  row-extra-keys:
+    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    required: false
+    default: ''
   make-target:
-    description: "Makefile target to run"
-    required: true
+    description: "Makefile target to run (empty when the row has a make)"
+    required: false
+    default: ''
   make-args:
     description: >
       Arguments for make, separated by spaces: each NAME=value, with letters,
@@ -206,6 +220,9 @@ runs:
     - id: setup
       uses: whuppi/ci/actions/setup@main
       with:
+        row: ${{ inputs.row }}
+        row-extra-keys: ${{ inputs.row-extra-keys }}
+        make-target: ${{ inputs.make-target }}
         free-disk: ${{ inputs.free-disk }}
         java: ${{ inputs.java }}
         chrome: ${{ inputs.chrome }}
@@ -229,9 +246,7 @@ runs:
         rust-target-dir-file: ${{ inputs.rust-target-dir-file }}
         rust-targets: ${{ inputs.rust-targets }}
         rust-cache: ${{ inputs.rust-cache }}
-        # The family names the build; the make target is the fallback so an
-        # unlabelled job never shares an archive with another.
-        rust-cache-key: ${{ inputs.rust-cache-key != '' && inputs.rust-cache-key || inputs.make-target }}
+        rust-cache-key: ${{ inputs.rust-cache-key }}
         rust-engine-key: ${{ inputs.rust-engine-key }}
         rust-ghcr-target: ${{ inputs.rust-ghcr-target }}
         rust-cache-save: ${{ inputs.rust-cache-save }}
@@ -245,6 +260,8 @@ runs:
 
     - uses: whuppi/ci/actions/run@main
       with:
+        row: ${{ inputs.row }}
+        row-extra-keys: ${{ inputs.row-extra-keys }}
         make-target: ${{ inputs.make-target }}
         make-args: ${{ inputs.make-args }}
         api-level: ${{ inputs.api-level }}

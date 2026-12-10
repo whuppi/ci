@@ -12,6 +12,21 @@ description: >
   version tag into a ref below.
 
 inputs:
+  row:
+    description: >
+      A matrix row as JSON (the matrix through the toJSON function). Each key of the row
+      that names an input below (see tool/row_keys.txt) wins over that input;
+      a key the file does not list fails the step.
+    required: false
+    default: ''
+  row-extra-keys:
+    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    required: false
+    default: ''
+  make-target:
+    description: "The make target, used only to name the Rust cache family when rust-cache-key is empty"
+    required: false
+    default: ''
   free-disk:
     description: "Reclaim disk for build-heavy jobs (Linux)"
     required: false
@@ -127,9 +142,9 @@ inputs:
     description: >
       Which cargo cache this job shares: name the BUILD, not the job (native,
       wasm, android, check, test ...). Rows that build the same thing share a
-      key; rows that build different triples or features do not. Required
-      when rust-cache is on and rust-engine-key is empty (actions/make-target
-      fills it with its make target).
+      key; rows that build different triples or features do not. When empty,
+      the make target names the family (make-target, or the row's make): one
+      archive per target.
     required: false
     default: ''
   rust-engine-key:
@@ -201,86 +216,133 @@ outputs:
 runs:
   using: composite
   steps:
+    # The row, when the caller passes one, wins over each single input; the
+    # step reads the keys from tool/row_keys.txt. Every later step reads its
+    # switches from this step's outputs.
+    - id: row
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
+      env:
+        ROW: ${{ inputs.row }}
+        EXTRA: ${{ inputs.row-extra-keys }}
+        IN_MAKE: ${{ inputs.make-target }}
+        IN_FREE_DISK: ${{ inputs.free-disk }}
+        IN_JAVA: ${{ inputs.java }}
+        IN_CHROME: ${{ inputs.chrome }}
+        IN_FIREFOX: ${{ inputs.firefox }}
+        IN_SAFARI: ${{ inputs.safari }}
+        IN_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
+        IN_LINUX_PACKAGES: ${{ inputs.linux-packages }}
+        IN_HW_ACCEL: ${{ inputs.hw-accel }}
+        IN_GRADLE_CACHE: ${{ inputs.gradle-cache }}
+        IN_XCODE_CACHE: ${{ inputs.xcode-cache }}
+        IN_XCODE_CACHE_TARGET: ${{ inputs.xcode-cache-target }}
+        IN_XCODE_KEY_EXTRA: ${{ inputs.xcode-key-extra }}
+        IN_PODS_CACHE: ${{ inputs.pods-cache }}
+        IN_CACHE_SAVE: ${{ inputs.cache-save }}
+        IN_CACHE_BACKEND: ${{ inputs.cache-backend }}
+        IN_SIMULATOR: ${{ inputs.simulator }}
+        IN_RUST: ${{ inputs.rust }}
+        IN_RUST_VENDOR_PATHS: ${{ inputs.rust-vendor-paths }}
+        IN_RUST_VENDOR_ROOT: ${{ inputs.rust-vendor-root }}
+        IN_RUST_ENGINE_GLOB: ${{ inputs.rust-engine-glob }}
+        IN_RUST_TARGET_DIR_FILE: ${{ inputs.rust-target-dir-file }}
+        IN_RUST_TARGETS: ${{ inputs.rust-targets }}
+        IN_RUST_CACHE: ${{ inputs.rust-cache }}
+        IN_RUST_CACHE_KEY: ${{ inputs.rust-cache-key }}
+        IN_RUST_ENGINE_KEY: ${{ inputs.rust-engine-key }}
+        IN_RUST_GHCR_TARGET: ${{ inputs.rust-ghcr-target }}
+        IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
+        IN_PREBUILT: ${{ inputs.prebuilt }}
+        IN_PREBUILT_NAME: ${{ inputs.prebuilt-name }}
+        IN_PREBUILT_PATHS: ${{ inputs.prebuilt-paths }}
+        IN_PREBUILT_READY_FILES: ${{ inputs.prebuilt-ready-files }}
+        IN_PREBUILT_KEY_PATHS: ${{ inputs.prebuilt-key-paths }}
+        IN_PREBUILT_KEY_FILES: ${{ inputs.prebuilt-key-files }}
+        IN_PREBUILT_MAKE: ${{ inputs.prebuilt-make }}
+
     # ── Always ──
     - uses: whuppi/ci/actions/capabilities/fvm@main
       with:
-        sdk-cache-backend: ${{ inputs.cache-backend }}
-        cache-save: ${{ inputs.cache-save }}
+        sdk-cache-backend: ${{ steps.row.outputs.cache-backend }}
+        cache-save: ${{ steps.row.outputs.cache-save }}
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main
-      if: inputs.free-disk == 'true'
+      if: steps.row.outputs.free-disk == 'true'
 
     # After the disk reclaim, which this action runs before everything else
     # that installs. The xcode-cache below keys on the engine's revision.
     - id: rust
       uses: whuppi/ci/actions/capabilities/rust@main
-      if: inputs.rust == 'true'
+      if: steps.row.outputs.rust == 'true'
       with:
-        vendor-paths: ${{ inputs.rust-vendor-paths }}
-        vendor-root: ${{ inputs.rust-vendor-root }}
-        engine-glob: ${{ inputs.rust-engine-glob }}
-        target-dir-file: ${{ inputs.rust-target-dir-file }}
-        targets: ${{ inputs.rust-targets }}
-        cache: ${{ inputs.rust-cache }}
-        cache-key: ${{ inputs.rust-cache-key }}
-        engine-key: ${{ inputs.rust-engine-key }}
-        ghcr-target: ${{ inputs.rust-ghcr-target }}
-        save-if: ${{ inputs.rust-cache-save }}
+        vendor-paths: ${{ steps.row.outputs.rust-vendor-paths }}
+        vendor-root: ${{ steps.row.outputs.rust-vendor-root }}
+        engine-glob: ${{ steps.row.outputs.rust-engine-glob }}
+        target-dir-file: ${{ steps.row.outputs.rust-target-dir-file }}
+        targets: ${{ steps.row.outputs.rust-targets }}
+        cache: ${{ steps.row.outputs.rust-cache }}
+        # The family names the build; the make target is the fallback so an
+        # unlabelled job never shares an archive with another.
+        cache-key: ${{ steps.row.outputs.rust-cache-key != '' && steps.row.outputs.rust-cache-key || steps.row.outputs.make }}
+        engine-key: ${{ steps.row.outputs.rust-engine-key }}
+        ghcr-target: ${{ steps.row.outputs.rust-ghcr-target }}
+        save-if: ${{ steps.row.outputs.rust-cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/java@main
-      if: inputs.java == 'true'
+      if: steps.row.outputs.java == 'true'
 
     - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: inputs.chrome == 'true'
+      if: steps.row.outputs.chrome == 'true'
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: inputs.firefox == 'true'
+      if: steps.row.outputs.firefox == 'true'
 
     - uses: whuppi/ci/actions/capabilities/safari@main
-      if: inputs.safari == 'true'
+      if: steps.row.outputs.safari == 'true'
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
-      if: inputs.headless-display == 'true'
+      if: steps.row.outputs.headless-display == 'true'
 
     - uses: whuppi/ci/actions/capabilities/linux-packages@main
-      if: inputs.linux-packages != ''
+      if: steps.row.outputs.linux-packages != ''
       with:
-        packages: ${{ inputs.linux-packages }}
+        packages: ${{ steps.row.outputs.linux-packages }}
 
     - uses: whuppi/ci/actions/capabilities/hw-accel@main
-      if: inputs.hw-accel == 'true'
+      if: steps.row.outputs.hw-accel == 'true'
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: inputs.gradle-cache == 'true'
+      if: steps.row.outputs.gradle-cache == 'true'
       with:
         phase: restore
-        save: ${{ inputs.cache-save }}
-        backend: ${{ inputs.cache-backend }}
+        save: ${{ steps.row.outputs.cache-save }}
+        backend: ${{ steps.row.outputs.cache-backend }}
 
     - uses: whuppi/ci/actions/capabilities/xcode-cache@main
-      if: inputs.xcode-cache == 'true'
+      if: steps.row.outputs.xcode-cache == 'true'
       with:
-        target: ${{ inputs.xcode-cache-target }}
-        key-extra: ${{ inputs.xcode-key-extra != '' && inputs.xcode-key-extra || steps.rust.outputs.engine-rev }}
-        save: ${{ inputs.cache-save }}
+        target: ${{ steps.row.outputs.xcode-cache-target }}
+        key-extra: ${{ steps.row.outputs.xcode-key-extra != '' && steps.row.outputs.xcode-key-extra || steps.rust.outputs.engine-rev }}
+        save: ${{ steps.row.outputs.cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/pods-cache@main
-      if: inputs.pods-cache == 'true'
+      if: steps.row.outputs.pods-cache == 'true'
       with:
-        save: ${{ inputs.cache-save }}
+        save: ${{ steps.row.outputs.cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/prebuilt@main
-      if: inputs.prebuilt == 'true'
+      if: steps.row.outputs.prebuilt == 'true'
       with:
-        name: ${{ inputs.prebuilt-name }}
-        paths: ${{ inputs.prebuilt-paths }}
-        ready-files: ${{ inputs.prebuilt-ready-files }}
-        key-paths: ${{ inputs.prebuilt-key-paths }}
-        key-files: ${{ inputs.prebuilt-key-files }}
-        make: ${{ inputs.prebuilt-make }}
-        save: ${{ inputs.cache-save }}
+        name: ${{ steps.row.outputs.prebuilt-name }}
+        paths: ${{ steps.row.outputs.prebuilt-paths }}
+        ready-files: ${{ steps.row.outputs.prebuilt-ready-files }}
+        key-paths: ${{ steps.row.outputs.prebuilt-key-paths }}
+        key-files: ${{ steps.row.outputs.prebuilt-key-files }}
+        make: ${{ steps.row.outputs.prebuilt-make }}
+        save: ${{ steps.row.outputs.cache-save }}
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: inputs.simulator == 'true'
+      if: steps.row.outputs.simulator == 'true'
