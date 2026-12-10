@@ -1,7 +1,7 @@
 # Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
 SHELL := /usr/bin/env bash
 
-.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions lint-architecture pins-check release
 
 DART ?= dart
 export DART
@@ -57,6 +57,7 @@ test-tools:
 	bash actions/capabilities/linux-vm/row_check_test.sh
 	bash actions/capabilities/linux-vm/row_run_test.sh
 	bash tool/ci/local_refs_test.sh
+	bash tool/ci/lint_architecture_test.sh
 	bash tool/ci/unattended_failures_test.sh
 	bash tool/ci/unpack_zip_test.sh
 	bash tool/ci/web_driver_test.sh
@@ -64,6 +65,11 @@ test-tools:
 	bash tool/words_guard.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+
+# The architecture of the actions: logic in scripts with tests, every row key
+# and every capability decided. tool/ci/lint_architecture.sh says each rule.
+lint-architecture:
+	bash tool/ci/lint_architecture.sh
 
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.

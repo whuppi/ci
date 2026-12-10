@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: boot.sh stop.sh
 # Proves boot.sh and stop.sh offline. Nothing is downloaded, installed or
 # started: stubs on PATH stand in for qemu-system-x86_64, qemu-img,
 # cloud-localds, ssh-keygen and ssh, and boot.sh's own seams stand in for the
