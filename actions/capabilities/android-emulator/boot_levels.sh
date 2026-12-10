@@ -83,11 +83,16 @@ clean_up() {
   if [ -n "$pid" ]; then kill_tree "$pid"; fi
   rm -f "$TMP/emulator.pid"
   if [ -x "$SDK/platform-tools/adb" ]; then "$SDK/platform-tools/adb" kill-server >/dev/null 2>&1 || true; fi
-  rm -rf "$AVD_HOME/test.avd" "$AVD_HOME/test.ini"
-  rm -rf "$SDK/system-images/android-$level/$tag"
+  rm -rf "${AVD_HOME:?}/test.avd" "${AVD_HOME:?}/test.ini"
+  rm -rf "${SDK:?}/system-images/android-${level:?}/${tag:?}"
   rmdir "$SDK/system-images/android-$level" 2>/dev/null || true
   df -h / 2>&1 || true
 }
+
+# A phone left by an earlier step of the job (the action itself, at its
+# default level) would be taken for the first level's: emulator.sh keeps an
+# AVD named test when it finds one.
+rm -rf "${AVD_HOME:?}/test.avd" "${AVD_HOME:?}/test.ini"
 
 rows=""
 failed=0

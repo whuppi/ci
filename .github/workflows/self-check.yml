@@ -680,46 +680,18 @@ jobs:
           "$FIREFOX_EXECUTABLE" --version
           "$FIREFOX_EXECUTABLE" --version | grep -F 'Mozilla Firefox 126.0' >/dev/null
 
-  # The android-emulator capability at every level it accepts, each a row with
-  # a class, and gated by this repository's own matrix-filter as a consumer's
-  # rows are. Base rows run on every pull request: the lowest level with an
+  # The android-emulator capability at every level it accepts, on one machine:
+  # the action once at its default level, then boot_levels.sh goes through
+  # levels.txt in turn. Base levels on every pull request: the lowest with an
   # image, a package's usual floor, the two sides of the change of image
-  # (default below 30, test-device from 30) and the newest. The levels between
-  # are pair-wise rows: the weekly run boots them, and so does a pull request
-  # that carries the label rows-pair-wise or rows-all. A test holds this list
-  # equal to image_tag.sh's table.
+  # (default below 30, test-device from 30) and the newest. The weekly run,
+  # and a pull request with the label rows-pair-wise or rows-all, boot all.
   android-emulator:
-    name: android-emulator (API ${{ matrix.api }})
+    name: android-emulator
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 45
     permissions:
       contents: read
-    # A boot takes under a minute here; these limits are for a boot check, not
-    # for a package's test run, which keeps the capability's own.
-    env:
-      ANDROID_EMULATOR_BOOT_SECONDS: '150'
-      ANDROID_EMULATOR_SETTLE_SECONDS: '60'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { api: '21', expect: '21', class: base }
-          - { api: '22', expect: '22', class: pair-wise }
-          - { api: '23', expect: '23', class: pair-wise }
-          - { api: '24', expect: '24', class: base }
-          - { api: '25', expect: '25', class: pair-wise }
-          - { api: '26', expect: '26', class: pair-wise }
-          - { api: '27', expect: '27', class: pair-wise }
-          - { api: '28', expect: '28', class: pair-wise }
-          - { api: '29', expect: '29', class: base }
-          - { api: '30', expect: '30', class: base }
-          - { api: '31', expect: '31', class: pair-wise }
-          - { api: '32', expect: '32', class: pair-wise }
-          - { api: '33', expect: '33', class: pair-wise }
-          - { api: '34', expect: '34', class: pair-wise }
-          - { api: '35', expect: '35', class: pair-wise }
-          - { api: '36', expect: '36', class: pair-wise }
-          - { api: '37.0', expect: '37', class: base }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -727,20 +699,26 @@ jobs:
       - uses: ./actions/matrix-filter
         id: filter
         with:
-          name: android-emulator (API ${{ matrix.api }})
-          class: ${{ matrix.class }}
+          name: android-emulator
+          class: base
       - uses: ./actions/capabilities/hw-accel
-        if: steps.filter.outputs.match == 'true'
       - uses: ./actions/capabilities/android-emulator
-        if: steps.filter.outputs.match == 'true'
         with:
-          api-level: ${{ matrix.api }}
           avd-cache: 'false'
           reconcile: 'false'
           script: >-
             level="$("$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk | tr -d '\r')";
             echo "sdk level $level";
-            test "$level" = "${{ matrix.expect }}"
+            test "$level" = "30"
+      # A boot takes under a minute here; these limits are for a boot check,
+      # not for a package's test run, which keeps the capability's own.
+      - name: Every level of this run's classes, in turn
+        shell: bash
+        env:
+          INPUTS_CLASSES: ${{ steps.filter.outputs.classes }}
+          ANDROID_EMULATOR_BOOT_SECONDS: '150'
+          ANDROID_EMULATOR_SETTLE_SECONDS: '60'
+        run: bash actions/capabilities/android-emulator/boot_levels.sh
 
   # The ios-simulator capability proven for every iOS runtime it accepts: one row
   # for each line of actions/capabilities/ios-simulator/runtimes.txt that can run
