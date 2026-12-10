@@ -313,6 +313,38 @@ jobs:
             *) echo "::error::geckodriver is not the pinned $GECKODRIVER_VERSION"; exit 1 ;;
           esac
 
+  # The linux-vm capability: the pinned Ubuntu 20.04 image boots under KVM on a
+  # standard Linux runner and runs a command, with its own kernel and C library.
+  # Only a real boot proves this; the capability's offline tests use stubs.
+  linux-vm:
+    name: linux-vm capability (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/linux-vm
+        id: vm
+        with:
+          image: ubuntu-20.04
+      - name: The machine is Ubuntu 20.04 and runs a command
+        shell: bash
+        env:
+          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: |
+          set -euo pipefail
+          bash actions/capabilities/linux-vm/vm_run.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
+          grep -F 'VERSION_ID="20.04"' "$RUNNER_TEMP/vm-out.txt" >/dev/null || { echo "::error::the machine is not Ubuntu 20.04"; exit 1; }
+      - name: Stop the machine
+        if: always()
+        shell: bash
+        env:
+          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: bash actions/capabilities/linux-vm/stop.sh
+
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.
