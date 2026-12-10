@@ -100,12 +100,15 @@ asset_urls() {
 
 # Pinned assets too large to download each day, same line format. Only
 # check_availability reads this list (a HEAD request); verify_pinned does not.
-# The Ubuntu image is about 600 MB, so the daily job never downloads it. Every
-# boot of capabilities/linux-vm verifies its sha256 through fetch_verified.sh.
-# Nothing here is bumped: Ubuntu 20.04 is out of standard support, and a move
-# to another image is a decision made by hand.
+# The Ubuntu image is about 600 MB and the iOS 15.5 simulator runtime 5.4 GB,
+# so the daily job never downloads them. Every boot of capabilities/linux-vm
+# and every install of capabilities/ios-simulator verifies its sha256 through
+# fetch_verified.sh. Nothing here is bumped: Ubuntu 20.04 is out of standard
+# support and Apple publishes no newer iOS 15 simulator, so a move to another
+# image or runtime is a decision made by hand.
 large_asset_urls() {
   printf 'ubuntu-image\tlinux-vm\t%s\t%s\n' "$LINUX_VM_UBUNTU_2004_URL" "$LINUX_VM_UBUNTU_2004_SHA256"
+  printf 'ios-runtime\tios-simulator\t%s\t%s\n' "$IOS_RUNTIME_15_5_URL" "$IOS_RUNTIME_15_5_SHA256"
 }
 
 # HTTP status of a URL, following GitHub's asset redirect, or 000 if unreachable.
