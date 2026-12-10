@@ -97,12 +97,34 @@ service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: fou
 # What the device says about itself when it did not settle: the last word of
 # the reason is never enough to tell a slow boot from a service that this
 # API level does not have.
+# Runs a command and ends it after <seconds>: a device that is offline makes
+# some adb commands wait for it without end, and a diagnostic must never be
+# what a job waits on.
+bounded() {
+  local secs="$1" pid killer rc
+  shift
+  "$@" &
+  pid=$!
+  ( sleep "$secs"; kill "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  killer=$!
+  rc=0
+  wait "$pid" 2>/dev/null || rc=$?
+  kill "$killer" 2>/dev/null || true
+  wait "$killer" 2>/dev/null || true
+  return "$rc"
+}
+
 why_not_settled() {
   echo "::group::the device, when it did not settle"
-  adb_ devices -l 2>&1 || true
-  adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
-  adb_ shell service list 2>/dev/null | sed -n 1,200p || true
-  adb_ logcat -d -t 80 2>/dev/null || true
+  grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$ANDROID_AVD_HOME/test.avd/config.ini" 2>/dev/null || true
+  bounded 10 adb_ devices -l 2>&1 || true
+  if [ "$(bounded 10 adb_ get-state 2>/dev/null | tr -d '\r')" = device ]; then
+    bounded 10 adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
+    bounded 10 adb_ shell service list 2>/dev/null | sed -n 1,200p || true
+    bounded 10 adb_ logcat -d -t 80 2>/dev/null || true
+  else
+    echo "the device does not answer adb, so it is not asked anything more"
+  fi
   echo "::endgroup::"
 }
 

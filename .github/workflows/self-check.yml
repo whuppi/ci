@@ -649,9 +649,14 @@ jobs:
   android-emulator:
     name: android-emulator (API ${{ matrix.api }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
     permissions:
       contents: read
+    # A boot takes under a minute here; these limits are for a boot check, not
+    # for a package's test run, which keeps the capability's own.
+    env:
+      ANDROID_EMULATOR_BOOT_SECONDS: '150'
+      ANDROID_EMULATOR_SETTLE_SECONDS: '60'
     strategy:
       fail-fast: false
       matrix:
@@ -674,6 +679,44 @@ jobs:
             level="$("$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk | tr -d '\r')";
             echo "sdk level $level";
             test "$level" = "${{ matrix.expect }}"
+
+  # An experiment, gone before the release: the emulator action most projects
+  # use boots the same two levels, and prints the phone it made, so a level
+  # that our capability does not boot can be compared with one that boots.
+  android-reference:
+    name: probe, the reference emulator action (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    continue-on-error: true
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: '24'
+            target: default
+          - api: '37.0'
+            target: aosp_atd
+    steps:
+      - name: Open the kvm device
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          emulator-boot-timeout: 180
+          disable-animations: false
+          script: |
+            adb shell getprop ro.build.version.sdk
+            adb shell getprop sys.boot_completed
+            grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$HOME/.android/avd/test.avd/config.ini" || find "$HOME" -name config.ini -path '*test.avd*' -exec grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition)' {} +
 
   # The ios-simulator capability boots the image's own simulator.
   ios-simulator:
