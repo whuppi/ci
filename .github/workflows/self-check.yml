@@ -10,10 +10,13 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
-  # Weekly: the same checks with every row class, so every Android level the
-  # emulator capability accepts has booted this week.
+  # Weekly: the same checks on the runner images of the week. Monthly: also
+  # every Android level and every iOS runtime the phone capabilities accept
+  # (the job phone-tables decides it). A level or a runtime never changes; the
+  # runner images and the makers' download channels do, slowly.
   schedule:
     - cron: '17 4 * * 1'
+    - cron: '17 3 1 * *'
   workflow_dispatch:
 
 permissions: {}
@@ -684,10 +687,11 @@ jobs:
   # the action once at its default level, then boot_levels.sh goes through
   # levels.txt in turn. Base levels on every pull request: the lowest with an
   # image, a package's usual floor, the two sides of the change of image
-  # (default below 30, test-device from 30) and the newest. The weekly run,
+  # (default below 30, test-device from 30) and the newest. The monthly run,
   # and a pull request with the label rows-pair-wise or rows-all, boot all.
   android-emulator:
     name: android-emulator
+    needs: [phone-tables]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -696,11 +700,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./actions/matrix-filter
-        id: filter
-        with:
-          name: android-emulator
-          class: base
       - uses: ./actions/capabilities/hw-accel
       - uses: ./actions/capabilities/android-emulator
         with:
@@ -715,41 +714,51 @@ jobs:
       - name: Every level of this run's classes, in turn
         shell: bash
         env:
-          INPUTS_CLASSES: ${{ steps.filter.outputs.classes }}
+          INPUTS_CLASSES: ${{ needs.phone-tables.outputs.classes }}
           ANDROID_EMULATOR_BOOT_SECONDS: '150'
           ANDROID_EMULATOR_SETTLE_SECONDS: '60'
         run: bash actions/capabilities/android-emulator/boot_levels.sh
 
-  # The ios-simulator capability at every runtime it accepts, on one Mac per
-  # runner image: hosted Macs are short, so a Mac per runtime waits in the
-  # queue longer than the work takes. The action once, at the newest runtime
-  # the machine lists; then boot_runtimes.sh goes through runtimes.txt in
-  # turn and removes what it downloaded. Every pull request: newest and 15.5.
-  # The weekly run, and a pull request with the label rows-pair-wise or
-  # rows-all: the whole table, and the second image for the three runtimes
-  # that need its Xcode.
-  ios-classes:
-    name: ios-simulator, the run's classes
+  # The ios-simulator capability at every runtime it accepts. The action once, at
+  # the newest runtime the machine lists, with the base runtime booted after it.
+  # Then, on a run with the pair-wise class, one fresh Mac per part of
+  # runtimes.txt: `xcrun simctl runtime delete` does not give back the disk of
+  # an iOS 18 or later runtime, so a Mac that goes through every runtime runs
+  # out of disk, and a part is what one Mac boots before that.
+  # Every pull request: newest and 15.5. The monthly run, and a pull request
+  # with the label rows-pair-wise or rows-all: every part.
+  phone-tables:
+    name: phone tables, the run's classes and the iOS parts
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
       classes: ${{ steps.filter.outputs.classes }}
+      parts: ${{ steps.parts.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The weekly run boots the base rows only; the monthly run and a labelled
+      # pull request get their classes from the action's own rule.
       - uses: ./actions/matrix-filter
         id: filter
         with:
-          row: '{"name":"ios-simulator","class":"base"}'
+          row: '{"name":"phone-tables","class":"base"}'
+          classes: ${{ github.event.schedule == '17 4 * * 1' && 'base portability' || '' }}
+      - name: The parts of the table for macos-15
+        id: parts
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-15
+        run: RESULT_FILE="$GITHUB_OUTPUT" bash actions/capabilities/ios-simulator/list_parts.sh
 
   ios-simulator:
     name: ios-simulator (macos-15)
-    needs: [pick-runners, ios-classes]
+    needs: [pick-runners, phone-tables]
     runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: ${{ contains(needs.ios-classes.outputs.classes, 'pair-wise') && 330 || 45 }}
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -780,56 +789,35 @@ jobs:
           echo "Safari $sv"
           want="$(cut -d. -f1,2 <<<"$booted")"
           grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
-      - name: Every iOS runtime of this image and this run's classes, in turn
+      - name: The base iOS runtime of macos-15
         shell: bash
         env:
           INPUTS_IMAGE: macos-15
-          # A probe of six versions; this line leaves before the merge.
-          IOS_SIMULATOR_ONLY: '15.0 18.0 18.1 26.4 26.4.1 26.5'
-          INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
+          INPUTS_CLASSES: base
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
-  ios-simulator-macos-26:
-    name: ios-simulator (macos-26)
-    needs: [ios-classes]
-    if: contains(needs.ios-classes.outputs.classes, 'pair-wise')
-    runs-on: macos-26
-    timeout-minutes: 120
+  ios-simulator-parts:
+    name: ios-simulator (part ${{ matrix.part }})
+    needs: [pick-runners, phone-tables]
+    if: contains(needs.phone-tables.outputs.classes, 'pair-wise')
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.phone-tables.outputs.parts) }}
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: 150
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./actions/capabilities/ios-simulator
-        id: sim
-        with:
-          runtime: newest
-          model: iPhone 17
-      - name: The booted device is on the newest runtime the machine lists, with Safari of its version
+      - name: Every pair-wise iOS runtime of this part, in turn
         shell: bash
         env:
-          UDID: ${{ steps.sim.outputs.udid }}
-          VERSION: ${{ steps.sim.outputs.version }}
-        run: |
-          set -euo pipefail
-          runtimes="$(xcrun simctl list runtimes -j)"
-          id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
-          booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
-          newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
-          echo "booted $booted, capability said $VERSION, newest listed $newest"
-          test "$booted" = "$VERSION"
-          test "$booted" = "$newest"
-          safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
-          sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
-          echo "Safari $sv"
-          want="$(cut -d. -f1,2 <<<"$booted")"
-          grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
-      - name: Every iOS runtime of this image and this run's classes, in turn
-        shell: bash
-        env:
-          INPUTS_IMAGE: macos-26
-          INPUTS_CLASSES: ${{ needs.ios-classes.outputs.classes }}
+          INPUTS_IMAGE: macos-15
+          INPUTS_CLASSES: pair-wise
+          INPUTS_PART: ${{ matrix.part }}
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
   # The safari capability on the one system that has Safari: automation is
