@@ -16,6 +16,11 @@
 # (CHROME_FLOOR_PINS) for both programs. It fails when the floor's pin does not
 # begin with the major asked for and a dot.
 #
+# A floor from Google's Chromium snapshots (the pin file also has
+# CHROME_FLOOR_POSITION, for a Chrome older than Chrome for Testing's 115) says
+# "Chromium <version>" in place of the Chrome for Testing name; the check then
+# asks for that, and ChromeDriver says "ChromeDriver <version>" as before.
+#
 # Env: CHROME_EXECUTABLE, the Chrome to ask (the capability exports it on macOS
 #      and Windows; on Linux it links the system's paths, so the default there
 #      is google-chrome on the PATH).
@@ -66,6 +71,7 @@ chromedriver="${CHROME_DRIVER:-chromedriver}"
 # The build to expect: the pinned one, or the floor's.
 want="$CHROME_VERSION"
 kind=pinned
+name="Google Chrome for Testing"
 floor="${CHROME_FLOOR:-}"
 if [ -n "$floor" ]; then
   pins="${CHROME_FLOOR_PINS:-$PWD/tool/versions.env}"
@@ -76,6 +82,8 @@ if [ -n "$floor" ]; then
     *) die "the row asks for floor $floor, $pins pins CHROME_FLOOR_VERSION=$want" ;;
   esac
   kind=floor
+  # A floor from the Chromium snapshots says "Chromium <version>".
+  if [ -n "${CHROME_FLOOR_POSITION:-}" ]; then name=Chromium; fi
 fi
 
 if [ "$system" = windows ]; then
@@ -87,8 +95,8 @@ else
 fi
 echo "$chrome_version"
 case "$chrome_version" in
-  *"Google Chrome for Testing $want"*) ;;
-  *) die "Chrome is not the $kind Chrome for Testing $want: $chrome_version" ;;
+  *"$name $want"*) ;;
+  *) die "Chrome is not the $kind ${name#Google } $want: $chrome_version" ;;
 esac
 
 driver_version="$("$chromedriver" --version | cat)" || die "'$chromedriver --version' failed"

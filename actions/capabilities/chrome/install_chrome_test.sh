@@ -12,6 +12,8 @@
 #            file
 #   floor    the floor build's address and hashes, each refusal before any
 #            download, and an empty floor installing the pinned build
+#   snapshot a floor with CHROME_FLOOR_POSITION: the two Chromium snapshot
+#            addresses, the launcher below 112, Linux only, digits only
 #   all      a RUNNER_OS that is not supported exits 1, and a failed download
 #            stops the script before anything is installed
 # Run by `make test-tools`.
@@ -265,6 +267,77 @@ has "$dir/order" "fetch $site/$CHROME_VERSION/linux64/chrome-linux64.zip $CHROME
 rm "$pin"
 run 0 Linux INPUTS_FLOOR=
 ok "floor: an empty floor installs the pinned build, and reads no file of the caller"
+
+# --- a floor from the Chromium snapshots ---------------------------------
+
+mkdir -p "$dir/build/snap/chrome-linux" "$dir/build/snap/chromedriver_linux64"
+printf '#!/usr/bin/env bash\necho "Chromium 92.0.4515.0 "\n' > "$dir/build/snap/chrome-linux/chrome"
+printf '#!/usr/bin/env bash\necho "ChromeDriver 92.0.4515.0 (abc-refs/heads/master@{#885264})"\n' > "$dir/build/snap/chromedriver_linux64/chromedriver"
+chmod +x "$dir/build/snap/chrome-linux/chrome" "$dir/build/snap/chromedriver_linux64/chromedriver"
+(cd "$dir/build/snap" && zip -qr "$dir/serve/chrome-linux.zip" chrome-linux && zip -qr "$dir/serve/chromedriver_linux64.zip" chromedriver_linux64)
+snap="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/885264"
+hashes='CHROME_FLOOR_SHA256_LINUX_X64="1111111111111111111111111111111111111111111111111111111111111111"
+CHROMEDRIVER_FLOOR_SHA256_LINUX_X64="2222222222222222222222222222222222222222222222222222222222222222"
+CHROME_FLOOR_SHA256_MACOS_ARM64="3333333333333333333333333333333333333333333333333333333333333333"
+CHROMEDRIVER_FLOOR_SHA256_MACOS_ARM64="4444444444444444444444444444444444444444444444444444444444444444"
+CHROME_FLOOR_SHA256_WINDOWS_X64="5555555555555555555555555555555555555555555555555555555555555555"
+CHROMEDRIVER_FLOOR_SHA256_WINDOWS_X64="6666666666666666666666666666666666666666666666666666666666666666"'
+snap_pins="$dir/snap.env"
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\n%s\n' "$hashes" > "$snap_pins"
+
+fresh snap-linux
+run 0 Linux INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
+has "$dir/order" "fetch $snap/chrome-linux.zip 1111111111111111111111111111111111111111111111111111111111111111"
+has "$dir/order" "fetch $snap/chromedriver_linux64.zip 2222222222222222222222222222222222222222222222222222222222222222"
+[ -x "$s/opt/chrome-for-testing/chrome-linux/chrome" ] && [ -x "$s/opt/chrome-for-testing/chromedriver_linux64/chromedriver" ] || fail "snapshot: the two builds are not installed and executable"
+ok "snapshot: Linux fetches the two snapshot addresses with the two floor hashes and installs both"
+launcher="$s/opt/chrome-for-testing/chrome-floor-launcher"
+[ -n "$(find "$launcher" -perm 755 2>/dev/null)" ] || fail "snapshot: no launcher of mode 755"
+want="$dir/launcher.want"
+cat > "$want" <<LAUNCHER
+#!/bin/sh
+# A Chrome older than 112 has only the old headless mode, which exits when
+# the page has loaded unless a debugging port is open. A test program that
+# starts Chrome headless would lose it at once, so the port is opened here.
+exec "$s/opt/chrome-for-testing/chrome-linux/chrome" --remote-debugging-port=0 "\$@"
+LAUNCHER
+cmp "$want" "$launcher" || fail "snapshot: the launcher text differs from the five lines"
+for link in usr/bin/google-chrome-stable usr/bin/google-chrome opt/google/chrome/chrome; do
+  [ "$(readlink "$s/$link")" = "$launcher" ] || fail "snapshot: $link does not start the launcher"
+done
+[ "$(readlink "$s/usr/local/bin/chromedriver")" = "$s/opt/chrome-for-testing/chromedriver_linux64/chromedriver" ] || fail "snapshot: chromedriver link"
+has "$dir/result" "executable=$launcher"
+has "$dir/result" "driver-dir=$s/usr/local/bin"
+has "$dir/out" "Chromium snapshot 885264: 92.0.4515.0 (pinned, verified)"
+ok "snapshot: below 112 the three Chrome links start the launcher, whose text is exactly the five lines"
+
+printf 'CHROME_FLOOR_VERSION="112.0.5615.0"\nCHROME_FLOOR_POSITION="885264"\n%s\n' "$hashes" > "$snap_pins"
+fresh snap-112
+run 0 Linux INPUTS_FLOOR=112 INPUTS_PINS_FILE="$snap_pins"
+[ ! -e "$s/opt/chrome-for-testing/chrome-floor-launcher" ] || fail "snapshot: a launcher for major 112"
+for link in usr/bin/google-chrome-stable usr/bin/google-chrome opt/google/chrome/chrome; do
+  [ "$(readlink "$s/$link")" = "$s/opt/chrome-for-testing/chrome-linux/chrome" ] || fail "snapshot: $link is not the binary for major 112"
+done
+has "$dir/result" "executable=$s/opt/chrome-for-testing/chrome-linux/chrome"
+ok "snapshot: from 112 the links point at the binary and no launcher is written"
+
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\n%s\n' "$hashes" > "$snap_pins"
+for os in macOS Windows; do
+  fresh "snap-$os"
+  run 1 "$os" INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
+  has "$dir/out" "::error::chrome: a floor from the Chromium snapshots (CHROME_FLOOR_POSITION) installs on Linux only; this runner is $os"
+  [ ! -s "$dir/order" ] || fail "snapshot: $os fetched before refusing"
+done
+ok "snapshot: a position on macOS and on Windows stops before any download"
+
+for bad in 88x264 -1 "88 2" 8.5; do
+  printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="%s"\n%s\n' "$bad" "$hashes" > "$snap_pins"
+  fresh snap-bad
+  run 1 Linux INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
+  has "$dir/out" "CHROME_FLOOR_POSITION=$bad, which is not a whole number"
+  [ ! -s "$dir/order" ] && [ ! -e "$s/opt" ] || fail "snapshot: something was fetched or installed for the position '$bad'"
+done
+ok "snapshot: a position that is not digits is refused before any download"
 
 # --- every system --------------------------------------------------------
 

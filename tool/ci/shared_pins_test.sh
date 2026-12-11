@@ -342,6 +342,27 @@ hasnt "$dir/asked" pub.dev
 hasnt "$dir/asked" registry.npmjs.org
 ok "floors sends one HEAD request per asset at the capability's address, prints a line each, and downloads and writes nothing"
 
+# A Chrome floor from the Chromium snapshots is asked at the snapshot address.
+{
+  echo 'CHROME_FLOOR_VERSION="92.0.4515.0"'
+  echo 'CHROME_FLOOR_POSITION="885264"'
+  echo "CHROME_FLOOR_SHA256_LINUX_X64=\"$old_sha\""
+  echo "CHROMEDRIVER_FLOOR_SHA256_LINUX_X64=\"$old_sha\""
+} > "$dir/pins.env"
+cp "$dir/pins.env" "$dir/before"
+: > "$dir/asked"
+rm -rf "$HEADS"
+snap="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/885264"
+head_code "$snap/chrome-linux.zip" 200
+head_code "$snap/chromedriver_linux64.zip" 200
+run_floors "$dir/pins.env"
+[ "$status" = 0 ] || { cat "$dir/err" >&2; fail "snapshot floor: exit $status"; }
+has "$dir/asked" "$snap/chrome-linux.zip"
+has "$dir/asked" "$snap/chromedriver_linux64.zip"
+hasnt "$dir/asked" chrome-for-testing-public
+unchanged "snapshot floor"
+ok "floors asks a snapshot floor at the snapshot address"
+
 floor_file; floors_up
 head_code "$ffs/mac/en-US/Firefox%20126.0.dmg" 404
 head_code "$cft/win64/chromedriver-win64.zip" 410

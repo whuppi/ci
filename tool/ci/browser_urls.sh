@@ -7,12 +7,27 @@
 # Source it, never run it. Each function prints one address, or returns 1 for
 # a platform it does not know. <platform> is the suffix of the pinned hash
 # keys:
-#   chrome_url <version> <platform> <chrome|driver>   LINUX_X64, MACOS_ARM64, WINDOWS_X64
+#   chrome_url <version> <platform> <chrome|driver> [<position>]
+#                                                     LINUX_X64, MACOS_ARM64, WINDOWS_X64
+#                       With a position (the commit position of a Chromium
+#                       snapshot build, for a Chrome older than Chrome for
+#                       Testing's 115) the address is the snapshot storage's,
+#                       for LINUX_X64 only; any other platform returns 1.
 #   firefox_url <version> <platform>                  LINUX_X64, MACOS, WINDOWS_X64
 #   geckodriver_url <version> <platform>              LINUX_X64, MACOS_ARM64, WINDOWS_X64
 
 chrome_url() {
-  local version="$1" platform="$2" what="$3" dir
+  local version="$1" platform="$2" what="$3" position="${4:-}" dir
+  if [ -n "$position" ]; then
+    [ "$platform" = LINUX_X64 ] || return 1
+    local snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$position"
+    case "$what" in
+      chrome) echo "$snapshots/chrome-linux.zip" ;;
+      driver) echo "$snapshots/chromedriver_linux64.zip" ;;
+      *) return 1 ;;
+    esac
+    return 0
+  fi
   case "$platform" in
     LINUX_X64)   dir=linux64 ;;
     MACOS_ARM64) dir=mac-arm64 ;;

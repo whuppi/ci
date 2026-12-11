@@ -26,6 +26,17 @@ is "chromedriver mac" "$cft/mac-arm64/chromedriver-mac-arm64.zip" "$(chrome_url 
 is "chromedriver windows" "$cft/win64/chromedriver-win64.zip" "$(chrome_url 115.0.5790.170 WINDOWS_X64 driver)"
 ok "Chrome and ChromeDriver: the address of each platform"
 
+snap="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/885264"
+is "snapshot chrome" "$snap/chrome-linux.zip" "$(chrome_url 92.0.4515.0 LINUX_X64 chrome 885264)"
+is "snapshot chromedriver" "$snap/chromedriver_linux64.zip" "$(chrome_url 92.0.4515.0 LINUX_X64 driver 885264)"
+for platform in MACOS_ARM64 WINDOWS_X64; do
+  got=0; out="$(chrome_url 92.0.4515.0 "$platform" chrome 885264)" || got=$?
+  [ "$got" = 1 ] && [ -z "$out" ] || fail "a snapshot position on $platform: exit $got, printed '$out'"
+done
+got=0; out="$(chrome_url 92.0.4515.0 LINUX_X64 nothing 885264)" || got=$?
+[ "$got" = 1 ] && [ -z "$out" ] || fail "a snapshot position with an unknown kind: exit $got, printed '$out'"
+ok "Chromium snapshots: the two Linux addresses, and no other platform"
+
 ff="https://archive.mozilla.org/pub/firefox/releases/126.0"
 is "firefox linux 126.0" "$ff/linux-x86_64/en-US/firefox-126.0.tar.bz2" "$(firefox_url 126.0 LINUX_X64)"
 rel="https://archive.mozilla.org/pub/firefox/releases"

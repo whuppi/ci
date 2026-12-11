@@ -9,6 +9,10 @@
 # already downloaded are kept. The install itself runs with no download, so
 # dpkg never waits on a mirror.
 #
+# A source that is not Ubuntu's can fail by itself (a vendor's repository that
+# answers 403): the index step then fails as a whole, and the install goes on,
+# since only the download can say whether a package needed that source.
+#
 # Run by the capabilities that install an Ubuntu package (linux-packages,
 # headless-display, debug-ssh); tool/ci/apt_install_test.sh proves it offline.
 #
@@ -44,7 +48,18 @@ drop_first_mirror() {
 }
 
 for attempt in 1 2 3; do
-  if sudo timeout -k 10 "$update_limit" apt-get "${lock[@]}" update &&
+  # apt-get update fails as a whole when one source fails, and a hosted runner
+  # carries sources of other vendors that the packages asked for do not come
+  # from. So a failed index is not the end of the attempt: the download decides,
+  # and it fails by itself when a source it needs has no index. An index that
+  # ran past its limit is the slow mirror, and ends the attempt as before.
+  index=0
+  sudo timeout -k 10 "$update_limit" apt-get "${lock[@]}" update || index=$?
+  if [ "$index" != 0 ] && [ "$index" != 124 ] && [ "$index" != 137 ]; then
+    echo "apt: the index of a source failed (exit $index); going on, the packages may not come from it"
+    index=0
+  fi
+  if [ "$index" = 0 ] &&
      sudo timeout -k 10 "$download_limit" apt-get "${lock[@]}" install -y --download-only "$@"; then
     sudo apt-get "${lock[@]}" install -y --no-download "$@"
     exit 0
