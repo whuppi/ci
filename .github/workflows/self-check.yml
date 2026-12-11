@@ -62,15 +62,7 @@ jobs:
         shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          types=$(paste -sd'|' tool/commit-types.txt)
-          if ! grep -qE "^(${types})(\(.+\))?!?: .+" <<< "$TITLE"; then
-            echo "::error::PR title must follow Conventional Commits format."
-            printf '  Types: %s\n' "$(paste -sd' ' tool/commit-types.txt)"
-            echo "  Your title: $TITLE"
-            exit 1
-          fi
-          echo "✓ PR title is valid: $TITLE"
+        run: make check-title
 
   workflow-lint:
     name: "static: Workflow lint"
@@ -431,6 +423,11 @@ jobs:
         with:
           persist-credentials: false
           path: ci
+      # The rust capability calls other actions of this repository by @main;
+      # this makes them the pull request's own.
+      - name: Use this checkout's own actions
+        shell: bash
+        run: bash ci/tool/ci/local_refs.sh ci ci
       # The capability reads a revision from git and a pin from tool/versions.env
       # in the workspace root, so the root becomes the fixture package. The lock
       # file is made here because this repository ignores lock files.
@@ -549,6 +546,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The android-emulator capability calls other actions of this repository
+      # by @main; this makes them the pull request's own.
+      - name: Use this checkout's own actions
+        shell: bash
+        run: bash tool/ci/local_refs.sh . .
       - uses: ./actions/capabilities/hw-accel
       - uses: ./actions/capabilities/android-emulator
         with:

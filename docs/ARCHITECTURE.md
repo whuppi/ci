@@ -238,6 +238,31 @@ and the ref stamp makes it exact at release. Every third-party action still
 requires a SHA. Consumers carry the same one-line config so their own
 `@vX.Y.Z` pins pass the same gate.
 
+## How this repository proves itself
+
+It uses what it gives a package. `tool/support.yaml` is its own support file:
+each capability's check, the systems the check runs on, and the rows that run
+it. `tool/support` writes three lists of `self-check.yml` from it (the path
+sets, the quick list and the rows) and `docs/SUPPORT.md`; `make support` fails
+when one of them was edited by hand.
+
+A check is a script beside its capability and a make target, so a developer
+runs `make check-firefox` on a machine that has Firefox. On a runner a row runs
+through this repository's own `make-target`, in a small package beside the
+checkout (`tool/ci/self_package.sh`): `make-target` sets the machine up from the
+row's keys, then runs the check, the way a package's row runs a test.
+
+| When | What runs |
+|---|---|
+| every push of a pull request | the static checks, and each check whose paths the push touched, once, on Linux |
+| a pull request with the label `ready-to-test`, the weekly run, a manual run | every row, on every system |
+| the first of each month, or a pull request with `rows-pair-wise` | also every Android level and every iOS runtime |
+
+A capability whose check needs a step's output stays a job written by hand,
+with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh`
+holds the workflows `self-*.yml` to that, and rule 15 holds every job name to
+the form `<kind>: <what>`.
+
 ## The repo guard
 
 Privileged reusable workflows (triage, retry, labels) guard on

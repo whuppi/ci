@@ -1,0 +1,66 @@
+name: Upgrade pull request
+description: >
+  Keeps one pull request per kind of automatic upgrade. Called twice by an
+  upgrade job, with the job's own change between: `phase: prepare` finds the
+  open pull request of the kind (by its label) and checks its branch out, or a
+  new one; `phase: open` commits what changed and opens a draft, or updates the
+  one that is open. With nothing changed it does nothing and ends well. The
+  caller checks the repository out with a token that may push, and sets
+  GH_TOKEN for gh.
+
+inputs:
+  phase:
+    description: "prepare (before the change) or open (after it)"
+    required: true
+  branch:
+    description: "The branch of this kind of upgrade, such as chore/pins"
+    required: true
+  label:
+    description: "The label that marks this kind; two kinds never share one"
+    required: true
+  label-text:
+    description: "prepare: the label's description, used when the repository lacks the label"
+    required: false
+    default: 'An automatic upgrade'
+  existing:
+    description: "open: the existing-pr output of the prepare phase"
+    required: false
+    default: ''
+  base:
+    description: "open: the branch a new pull request targets"
+    required: false
+    default: ''
+  title:
+    description: "open: the pull request's title, also the commit's message"
+    required: false
+    default: ''
+  paths:
+    description: "open: the pathspecs to add, one to a line; empty adds every tracked file that changed"
+    required: false
+    default: ''
+  body-file:
+    description: "open: the file that holds the pull request's body"
+    required: false
+    default: ''
+
+outputs:
+  existing-pr:
+    description: "prepare: the number of the open pull request of this kind, or empty"
+    value: ${{ steps.run.outputs.existing-pr }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        INPUTS_PHASE: ${{ inputs.phase }}
+        INPUTS_BRANCH: ${{ inputs.branch }}
+        INPUTS_LABEL: ${{ inputs.label }}
+        INPUTS_LABEL_TEXT: ${{ inputs.label-text }}
+        INPUTS_EXISTING: ${{ inputs.existing }}
+        INPUTS_BASE: ${{ inputs.base }}
+        INPUTS_TITLE: ${{ inputs.title }}
+        INPUTS_PATHS: ${{ inputs.paths }}
+        INPUTS_BODY_FILE: ${{ inputs.body-file }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/upgrade_pr.sh" "$INPUTS_PHASE"

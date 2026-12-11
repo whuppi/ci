@@ -14,6 +14,9 @@ Breaking: one capability has a new name. The steps are the first line.
 - A row that asks for `headless-display` on a machine with no `xvfb-run` (macOS, Windows) fails with what to change. Before, it died with `xvfb-run: command not found`
 - `tool/lint_shell.sh` (stamped) reads the files git lists, tracked or new. Before, a new script was linted only after it was added, so a local run passed where CI failed
 - `capabilities/chrome` has a check that asks for Chrome for Testing by name, so the runner image's own Chrome does not pass for the pinned one
+- `actions/upgrade-pr`: one pull request per kind of automatic upgrade, in two phases around the job's own change. `phase: prepare` finds the open pull request of the kind by its label and checks its branch out, or a new one; `phase: open` commits what changed and opens a draft, or updates the one that is open, and does nothing when nothing changed. This repository's daily upgrade uses it
+- The rule against logic in YAML (`tool/ci/lint_actions.sh`, rule 1) also reads this repository's own workflows, `self-*.yml`; a rule holds every job name of `self-check.yml` to one form, `<kind>: <what>`, the form the support tool gives a generated row
+- A Self Check run that fails on its first attempt is run again once, by the `retry.yml` a package uses, so a job that GitHub drops because no hosted Mac was free does not need a person
 
 
 Breaking: a consumer changes its workflows when it upgrades. The steps are the first four lines.

@@ -4,7 +4,8 @@
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
 #
-#   1. no logic in YAML   — a run: block of an action.yml has at most 8 lines
+#   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
+#        of this repository's own (.github/workflows/self-*.yml), has at most 8 lines
 #        that are not blank or comments, no line that begins with if, for,
 #        while, until, case or function, no function definition, and no
 #        GitHub expression in its text (values pass through env:). Logic
@@ -114,11 +115,15 @@ while IFS= read -r f; do
 done < <(git ls-files --cached --others --exclude-standard)
 
 # ── 1. no logic in YAML ───────────────────────────────────────────────
-begin "no logic in YAML (run: blocks of actions/**/action.yml)"
+begin "no logic in YAML (run: blocks of actions/**/action.yml and of this repository's own workflows)"
 for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in actions/*/action.yml) ;; *) continue ;; esac
+  case "$f" in
+    actions/*/action.yml) steps='(.runs.steps // [])[]' ;;
+    .github/workflows/self-*.yml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
+    *) continue ;;
+  esac
   # One row per run: block, "<line of the run key> <the block, base64>".
-  if ! rows=$(yq '(.runs.steps // [])[] | select(has("run")) | ((.run | line) | tostring) + " " + (.run | @base64)' "$f" 2>&1); then
+  if ! rows=$(yq "$steps"' | select(has("run")) | ((.run | line) | tostring) + " " + (.run | @base64)' "$f" 2>&1); then
     finding "$f" 1 "does not parse: $rows"
     continue
   fi
@@ -128,13 +133,13 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     block=$(printf '%s' "${row#* }" | base64 --decode)
     count=$(printf '%s\n' "$block" | awk 'NF > 0 && $1 !~ /^#/ { n++ } END { print n + 0 }')
     if [ "$count" -gt 8 ]; then
-      finding "$f" "$line" "run: block has $count lines of commands, at most 8 are allowed; move the logic into a script beside the action"
+      finding "$f" "$line" "run: block has $count lines of commands, at most 8 are allowed; move the logic into a script"
     fi
     if grep -E '^[[:space:]]*(if|for|while|until|case|function)[[:space:]]' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block has control flow (if, for, while, until, case or function); move it into a script beside the action"
+      finding "$f" "$line" "run: block has control flow (if, for, while, until, case or function); move it into a script"
     fi
     if grep -E '\(\)[[:space:]]*\{' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block defines a function; move it into a script beside the action"
+      finding "$f" "$line" "run: block defines a function; move it into a script"
     fi
     if grep -F '${{' >/dev/null <<<"$block"; then
       finding "$f" "$line" "run: block has a GitHub expression in its text; pass the value through env:"

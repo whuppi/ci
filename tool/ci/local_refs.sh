@@ -2,7 +2,8 @@
 # Rewrites the internal refs of a checkout of this repository to local paths,
 # so a pull request's own code runs where a ref says @main: in every action.yml
 # under <checkout dir>/actions, each `uses: whuppi/ci/<path>@main` becomes
-# `uses: ./<prefix>/<path>`. A ref with another owner or another tag is left
+# `uses: ./<prefix>/<path>`, or `uses: ./<path>` when the prefix is `.` (the
+# checkout is the workspace root). A ref with another owner or another tag is left
 # alone. Each file is written through a temporary file beside it and moved over
 # the original.
 #
@@ -16,6 +17,9 @@ set -euo pipefail
 root="$1"
 prefix="$2"
 [ -d "$root/actions" ] || { echo "local_refs: no actions folder in $root" >&2; exit 2; }
+# The prefix `.` is the checkout at the workspace root: `./<path>`, not `././<path>`.
+target="./$prefix"
+if [ "$prefix" = . ]; then target="."; fi
 
 re='^([[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+)whuppi/ci/([^@[:space:]]+)@main([[:space:]]*(#.*)?)$'
 
@@ -25,7 +29,7 @@ while IFS= read -r file; do
   changed=0
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" =~ $re ]]; then
-      line="${BASH_REMATCH[1]}./$prefix/${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
+      line="${BASH_REMATCH[1]}$target/${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
       changed=$((changed + 1))
     fi
     printf '%s\n' "$line" >> "$tmp"

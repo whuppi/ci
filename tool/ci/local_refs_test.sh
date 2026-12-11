@@ -82,6 +82,14 @@ for left in "$dir/co/actions/a"/action.yml.*; do
 done
 ok "a second run changes nothing and exits 1"
 
+# A checkout that is the workspace root: the prefix `.` gives ./<path>.
+mkdir -p "$dir/rootco/actions/r"
+printf 'runs:\n  steps:\n    - uses: whuppi/ci/actions/capabilities/x@main\n' > "$dir/rootco/actions/r/action.yml"
+run "$dir/rootco" .
+[ "$got" = 0 ] || { cat "$dir/out" >&2; fail "the prefix . exited $got"; }
+grep -Fx "    - uses: ./actions/capabilities/x" "$dir/rootco/actions/r/action.yml" > /dev/null || fail "the prefix . gave: $(cat "$dir/rootco/actions/r/action.yml")"
+ok "the prefix . gives a path from the workspace root"
+
 run "$dir/co" ci extra
 [ "$got" = 2 ] || fail "extra argument: exit $got"
 run "$dir/nowhere" ci

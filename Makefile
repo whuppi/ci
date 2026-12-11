@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-row check-unpack-zip check-internal-refs check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: support support-write check-row check-unpack-zip check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -32,6 +32,8 @@ check-unpack-zip:
 	@bash tool/ci/check_unpack_zip.sh
 check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
+check-title:
+	@bash tool/ci/check_title.sh
 
 # The support file of this repository against what was generated from it:
 # the lists of self-check.yml and docs/SUPPORT.md. `make support-write` rewrites them.

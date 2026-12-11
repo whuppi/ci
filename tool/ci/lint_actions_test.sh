@@ -260,12 +260,12 @@ printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "rule 5: a job of a longer name proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
-printf '          - { name: "capability: Other (ubuntu)", runner: ubuntu-24.04, make: check-other, other: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
+printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Other (ubuntu)", runner: ubuntu-24.04, make: check-other, other: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 passes "rule 5: a generated row with the capability's key proves it" "$d"
 
 fresh
-printf '          - { name: "capability: Another (ubuntu)", runner: ubuntu-24.04, make: check-other, another: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
+printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Another (ubuntu)", runner: ubuntu-24.04, make: check-other, another: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "rule 5: a generated row with a longer key proves nothing" "$d" "actions/capabilities/other:1: no job"
 
