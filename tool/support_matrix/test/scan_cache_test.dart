@@ -173,20 +173,21 @@ void main() {
       final Directory tool = Directory.systemTemp.createTempSync('support_tool_');
       addTearDown(() => tool.deleteSync(recursive: true));
       final String here = Directory('.').absolute.path;
+      Directory('${tool.path}/bin').createSync();
       for (final String name in <String>[
-        'support_matrix.dart',
-        'scan.dart',
+        'bin/support_matrix.dart',
+        'bin/scan.dart',
         'pubspec.yaml',
         'pubspec.lock',
       ]) {
         File('$here/$name').copySync('${tool.path}/$name');
       }
-      copyTree(Directory('$here/src'), Directory('${tool.path}/src'));
+      copyTree(Directory('$here/lib'), Directory('${tool.path}/lib'));
       Directory('${tool.path}/.dart_tool').createSync();
       File('$here/.dart_tool/package_config.json')
           .copySync('${tool.path}/.dart_tool/package_config.json');
       if (scanner != null) {
-        File('${tool.path}/scan.dart').writeAsStringSync(scanner);
+        File('${tool.path}/bin/scan.dart').writeAsStringSync(scanner);
       }
       return tool;
     }
@@ -194,7 +195,7 @@ void main() {
     ProcessResult gateFrom(Directory tool, List<String> args, String cwd) =>
         Process.runSync(
           Platform.resolvedExecutable,
-          <String>['${tool.path}/support_matrix.dart', ...args],
+          <String>['${tool.path}/bin/support_matrix.dart', ...args],
           workingDirectory: cwd,
         );
 

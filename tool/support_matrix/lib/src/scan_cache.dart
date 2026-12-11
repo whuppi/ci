@@ -112,7 +112,8 @@ String snapshotKey(String scannerPath, String lockPath, String dartVersion) {
 ///
 /// A snapshot belongs to the tool, not to the folder the tool is run from, so
 /// every run shares it.
-String toolFolder(String scannerPath) => File(scannerPath).parent.path;
+String toolFolder(String scannerPath) =>
+    File(scannerPath).parent.parent.path;
 
 /// The kernel snapshot named by [key] under the tool package [toolFolder].
 String snapshotPath(String toolFolder, String key) =>

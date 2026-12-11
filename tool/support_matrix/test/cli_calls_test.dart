@@ -156,10 +156,10 @@ ${smallModel(
     expect(gate(<String>[...checkArgs, '--bcd', 'bcd.json'], dir.path).exitCode, 2);
   });
 
-  test('support_matrix.dart and src/ never import the analyzer', () {
+  test('support_matrix.dart and lib/src/ never import the analyzer', () {
     final List<File> files = <File>[
       File('bin/support_matrix.dart'),
-      for (final FileSystemEntity e in Directory('src').listSync())
+      for (final FileSystemEntity e in Directory('lib/src').listSync())
         if (e is File && e.path.endsWith('.dart')) e,
     ];
     expect(files, isNotEmpty);

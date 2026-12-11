@@ -231,7 +231,7 @@ String _scannerProgram(String scanner, {required bool useCache}) {
   }
   final String key = snapshotKey(
     scanner,
-    Platform.script.resolve('pubspec.lock').toFilePath(),
+    Platform.script.resolve('../pubspec.lock').toFilePath(),
     Platform.version,
   );
   final String snapshot = snapshotPath(toolFolder(scanner), key);
