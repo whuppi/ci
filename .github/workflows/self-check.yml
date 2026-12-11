@@ -313,42 +313,39 @@ jobs:
           dpkg -s sl >/dev/null
           echo "silent mirror left, package installed"
 
-  # The firefox capability on every OS it names: the policy file lands where
-  # that OS's Firefox reads it and the pinned Firefox and geckodriver start. That Firefox
-  # then answers the persistence prompt is proven by a consumer's web tests.
-  firefox:
-    name: firefox (${{ matrix.os }})
+  # The rows of tool/support.yaml: each capability's own check on each system it
+  # serves, run the way a package runs a row, through this pull request's own
+  # make-target. The list between the markers is generated (`make support`).
+  rows:
+    name: ${{ matrix.name }}
     needs: pick-runners
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
-    timeout-minutes: 10
+        include:
+          # support:begin matrix
+          - { name: "capability: Firefox (ubuntu)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 15, class: base }
+          - { name: "capability: Firefox (macos) [P]", runner: macos-15, make: check-firefox, firefox: true, timeout: 15, class: portability }
+          - { name: "capability: Firefox (windows) [P]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 15, class: portability }
+          # support:end matrix
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./actions/capabilities/firefox
-      - name: The pinned Firefox and geckodriver are the ones that run
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: |
           set -euo pipefail
-          source tool/versions.env
-          firefox_version=$("$FIREFOX_EXECUTABLE" --version | cat)
-          echo "$firefox_version"
-          case "$firefox_version" in
-            *"$FIREFOX_VERSION"*) ;;
-            *) echo "::error::Firefox is not the pinned $FIREFOX_VERSION"; exit 1 ;;
-          esac
-          gecko_version=$(geckodriver --version | cat)
-          echo "$gecko_version"
-          case "$gecko_version" in
-            *"geckodriver $GECKODRIVER_VERSION"*) ;;
-            *) echo "::error::geckodriver is not the pinned $GECKODRIVER_VERSION"; exit 1 ;;
-          esac
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: ${{ toJSON(matrix) }}
 
   # The fat-volume capability: a FAT and an exFAT volume are made, mounted and
   # written on each system, and the system itself names the file system. Only

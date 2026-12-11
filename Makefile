@@ -18,6 +18,12 @@ test-tools:
 	bash tool/words_guard.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
 
+# A capability's own check, on a machine that has the capability (a runner after
+# the capability set it up, or a developer's own): `make check-firefox` runs
+# actions/capabilities/firefox/check_firefox.sh.
+check-%:
+	@bash actions/capabilities/$*/check_$(subst -,_,$*).sh
+
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.
 test-support-browser:

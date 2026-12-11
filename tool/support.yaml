@@ -1,0 +1,30 @@
+# What the shared CI proves of itself: each capability's check, on each system
+# it serves. tool/support reads it; the rows of self-check.yml and
+# docs/SUPPORT.md are generated from it.
+row_keys: tool/row_keys.txt
+doc: docs/SUPPORT.md
+roadmap: docs/CAPABILITY_ROADMAP.md
+generated: [.github/workflows/self-check.yml]
+
+runners:
+  ubuntu-24.04:        { label: ubuntu,  at: { system: linux } }
+  macos-15:            { label: macos,   at: { system: macos } }
+  windows-2025-vs2026: { label: windows, at: { system: windows } }
+
+paths:
+  firefox: [actions/capabilities/firefox/**]
+
+checks:
+  check-firefox: { kind: capability, label: Firefox, world: capabilities, paths: [firefox], capabilities: { firefox: true }, timeout: 15 }
+
+worlds:
+  capabilities:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+
+rows:
+  - { cell: capabilities/check-firefox/linux,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-firefox/macos,   runner: macos-15 }
+  - { cell: capabilities/check-firefox/windows, runner: windows-2025-vs2026 }

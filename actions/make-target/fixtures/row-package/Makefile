@@ -19,3 +19,8 @@ report:
 	if [ -n "$${DISPLAY:-}" ]; then echo "display=set" >> test-results/report.txt; fi
 	if [ -w /dev/kvm ]; then echo "kvm=writable" >> test-results/report.txt; fi
 	status=0; fvm dart --version >> test-results/report.txt 2>&1 || status=$$?; echo "REPORT=$(REPORT)" >> test-results/report.txt; cat test-results/report.txt; exit $$status
+
+# A check of this repository itself: the row's make target is one of the
+# repository's own, run in its checkout (the folder ci beside this file).
+check-%:
+	$(MAKE) -C ci $@
