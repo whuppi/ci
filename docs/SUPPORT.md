@@ -8,15 +8,49 @@ None.
 
 ## World: capabilities
 
-3 combinations, 3 exist: run 3.
+36 combinations, 12 exist: run 11, todo 1.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
-| system | normal |
+| system / where | normal |
 |---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
+| linux / host | 🟩 run |
+| linux / ubuntu-20.04 | 🟩 run |
+| macos / host | 🟩 run |
+| windows / host | 🟩 run |
+
+### `make check-chrome`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+| linux / ubuntu-20.04 | 🟧 todo |
+| macos / host | 🟩 run |
+| windows / host | 🟩 run |
+
+### `make check-safari`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| macos / host | 🟩 run |
+
+### `make check-linux-packages`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+
+### `make check-hw-accel`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+
+### `make check-unpack-zip`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| windows / host | 🟩 run |
 
 ### Rows that run
 
@@ -25,15 +59,121 @@ None.
 | capability: Firefox (ubuntu) | `make check-firefox` |
 | capability: Firefox (macos) [P] | `make check-firefox` |
 | capability: Firefox (windows) [P] | `make check-firefox` |
+| capability: Firefox in linux-vm (ubuntu) | `make check-firefox WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 |
+| capability: Chrome (ubuntu) | `make check-chrome` |
+| capability: Chrome (macos) [P] | `make check-chrome` |
+| capability: Chrome (windows) [P] | `make check-chrome` |
+| capability: Safari (macos) | `make check-safari` |
+| capability: Linux packages (ubuntu) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev |
+| capability: Hardware acceleration (ubuntu) | `make check-hw-accel` |
+| capability: Unpack zip (windows) | `make check-unpack-zip` |
+
+### Rules for what does not run
+
+| Rule | Where | Proof | Why | Cells |
+|---|---|---|---|---|
+| 1 | `check=check-chrome, where=ubuntu-20.04` | todo | the machine can install Chrome; no row has run it there yet | 1 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 3 cells of capabilities</summary>
+<summary>All 12 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `capabilities/check-firefox/linux` | 🟩 run | capability: Firefox (ubuntu) |
-| `capabilities/check-firefox/macos` | 🟩 run | capability: Firefox (macos) [P] |
-| `capabilities/check-firefox/windows` | 🟩 run | capability: Firefox (windows) [P] |
+| `capabilities/check-firefox/linux/host` | 🟩 run | capability: Firefox (ubuntu) |
+| `capabilities/check-firefox/linux/ubuntu-20.04` | 🟩 run | capability: Firefox in linux-vm (ubuntu) |
+| `capabilities/check-firefox/macos/host` | 🟩 run | capability: Firefox (macos) [P] |
+| `capabilities/check-firefox/windows/host` | 🟩 run | capability: Firefox (windows) [P] |
+| `capabilities/check-chrome/linux/host` | 🟩 run | capability: Chrome (ubuntu) |
+| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟧 todo | rule 1 |
+| `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos) [P] |
+| `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows) [P] |
+| `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos) |
+| `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu) |
+| `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu) |
+| `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows) |
+
+</details>
+
+## World: volumes
+
+6 combinations, 6 exist: run 6.
+
+### `make check-fat-volume`: each target, normal and with one thing changed
+
+| system | normal | exFAT |
+|---|---|---|
+| linux | 🟩 run | 🟩 run |
+| macos | 🟩 run | 🟩 run |
+| windows | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: FAT volume (ubuntu) | `make check-fat-volume` with fat-volume: fat |
+| capability: FAT volume exFAT (ubuntu) | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
+| capability: FAT volume (macos) [P] | `make check-fat-volume` with fat-volume: fat |
+| capability: FAT volume exFAT (macos) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
+| capability: FAT volume (windows) [P] | `make check-fat-volume` with fat-volume: fat |
+| capability: FAT volume exFAT (windows) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
+
+<details>
+<summary>All 6 cells of volumes</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `volumes/check-fat-volume/linux/fat` | 🟩 run | capability: FAT volume (ubuntu) |
+| `volumes/check-fat-volume/linux/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu) |
+| `volumes/check-fat-volume/macos/fat` | 🟩 run | capability: FAT volume (macos) [P] |
+| `volumes/check-fat-volume/macos/exfat` | 🟩 run | capability: FAT volume exFAT (macos) [P] |
+| `volumes/check-fat-volume/windows/fat` | 🟩 run | capability: FAT volume (windows) [P] |
+| `volumes/check-fat-volume/windows/exfat` | 🟩 run | capability: FAT volume exFAT (windows) [P] |
+
+</details>
+
+## World: row
+
+6 combinations, 4 exist: run 4.
+
+### `make check-row`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+| linux / ubuntu-20.04 | 🟩 run |
+| macos / host | 🟩 run |
+| windows / host | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| make-target: Row (ubuntu) | `make check-row` |
+| make-target: Row (macos) [P] | `make check-row` |
+| make-target: Row (windows) [P] | `make check-row` |
+| make-target: Row in linux-vm (ubuntu) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
+
+<details>
+<summary>All 4 cells of row</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `row/check-row/linux/host` | 🟩 run | make-target: Row (ubuntu) |
+| `row/check-row/linux/ubuntu-20.04` | 🟩 run | make-target: Row in linux-vm (ubuntu) |
+| `row/check-row/macos/host` | 🟩 run | make-target: Row (macos) [P] |
+| `row/check-row/windows/host` | 🟩 run | make-target: Row (windows) [P] |
 
 </details>
 

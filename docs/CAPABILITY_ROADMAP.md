@@ -71,5 +71,6 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | What | Status | Notes |
 |---|---|---|
 | The other capabilities inside `linux-vm` | PLANNED | A row in the machine may ask for Chrome, Firefox, a virtual display and a FAT volume. It cannot yet use Java, an emulator, an exFAT volume, Rust, a prebuilt artifact or the Gradle cache; `check_row_for_vm.sh` refuses such a row with the reason for each key. They move when a package has a row that needs one |
+| Chrome inside `linux-vm` | PLANNED | The machine can install Chrome for a row (`chrome: true` beside `linux-vm`), and no row of this repository has run it there; `tool/support.yaml` holds the cell as a todo until one does |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
 | AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |

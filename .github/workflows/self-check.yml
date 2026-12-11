@@ -159,25 +159,7 @@ jobs:
           persist-credentials: false
       - name: No version-tagged internal refs on main
         shell: bash
-        run: |
-          # Only real `uses:` keys, never a commented illustration (doc examples
-          # in an action header legitimately show a consumer the @vX.Y.Z pin).
-          bad=$(grep -rnE 'uses:[[:space:]]*whuppi/ci[^@[:space:]]*@' .github/workflows/ actions/ \
-            | grep -v '@main' \
-            | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
-          if [ -n "$bad" ]; then
-            printf '%s\n' "$bad"
-            echo "::error::internal whuppi/ci refs on main must be @main (the release stamps tags)"
-            exit 1
-          fi
-          ref_bad=$(grep -rn -A3 'repository: whuppi/ci' .github/workflows/ \
-            | grep -E '[[:space:]]ref:' | grep -v 'ref: main' || true)
-          if [ -n "$ref_bad" ]; then
-            printf '%s\n' "$ref_bad"
-            echo "::error::checkout of whuppi/ci on main must use ref: main"
-            exit 1
-          fi
-          echo "✓ all internal whuppi/ci refs are @main"
+        run: make check-internal-refs
 
   pin-availability:
     name: Pin availability
@@ -194,8 +176,7 @@ jobs:
           persist-credentials: false
       - name: Pinned assets still reachable
         shell: bash
-        run: bash tool/ci/upgrade.sh check-availability
-
+        run: make pins-check
   # The one capability whose correctness cannot be linted: a real save +
   # restore against GHCR on every OS. Same-repo PRs only (a fork PR has a
   # read-only token and the job is skipped rather than red).
@@ -218,13 +199,7 @@ jobs:
           persist-credentials: false
       - name: Make something to cache
         shell: bash
-        run: |
-          mkdir -p "$HOME/.selfcheck-cache/nested"
-          head -c 3000000 /dev/urandom > "$HOME/.selfcheck-cache/nested/blob.bin"
-          echo "hello" > "$HOME/.selfcheck-cache/marker.txt"
-          # sha256sum on Linux/Git-bash, shasum on macOS — fed on stdin.
-          sum256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
-          sum256 < "$HOME/.selfcheck-cache/nested/blob.bin" | cut -d' ' -f1 > "$RUNNER_TEMP/expected.sha"
+        run: bash actions/capabilities/oci-cache/make_cache_fixture.sh "$HOME/.selfcheck-cache" "$RUNNER_TEMP/expected.sha"
       - name: Save
         uses: ./actions/capabilities/oci-cache
         with:
@@ -247,15 +222,8 @@ jobs:
       - name: Verify exact
         shell: bash
         env:
-          HIT: ${{ steps.exact.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          [ "$HIT" = true ] || { echo "::error::exact restore reported a miss"; exit 1; }
-          [ "$(cat "$HOME/.selfcheck-cache/marker.txt")" = hello ]
-          sum256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
-          [ "$(sum256 < "$HOME/.selfcheck-cache/nested/blob.bin" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/expected.sha")" ]
-          echo "exact round-trip OK"
-          rm -rf "$HOME/.selfcheck-cache"
+          OCI_CACHE_HIT: ${{ steps.exact.outputs.cache-hit }}
+        run: OCI_CACHE_DIR="$HOME/.selfcheck-cache" OCI_CACHE_SHA_FILE="$RUNNER_TEMP/expected.sha" bash actions/capabilities/oci-cache/check_oci_cache.sh exact
       - name: Restore (fallback)
         id: fb
         uses: ./actions/capabilities/oci-cache
@@ -268,16 +236,10 @@ jobs:
       - name: Verify fallback
         shell: bash
         env:
-          HIT: ${{ steps.fb.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          [ "$HIT" = false ] || { echo "::error::fallback restore must not report an exact hit"; exit 1; }
-          [ "$(cat "$HOME/.selfcheck-cache/marker.txt")" = hello ]
-          echo "fallback round-trip OK"
-
-  # apt_install.sh against a real runner's apt and mirror list, which the
-  # offline test stubs: the capability installs what it is given, and a first
-  # mirror that accepts a connection and never answers is left at the limit.
+          OCI_CACHE_HIT: ${{ steps.fb.outputs.cache-hit }}
+        run: OCI_CACHE_DIR="$HOME/.selfcheck-cache" bash actions/capabilities/oci-cache/check_oci_cache.sh fallback
+  # A mirror that answers nothing must not stop an install: the half of the
+  # linux-packages capability that rewrites a system file, so not a row.
   apt-install:
     name: apt install leaves a silent mirror
     runs-on: ubuntu-24.04
@@ -288,31 +250,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install through the capability
-        uses: ./actions/capabilities/linux-packages
-        with:
-          packages: ninja-build libgtk-3-dev
-      - name: Verify the packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v ninja
-          pkg-config --exists gtk+-3.0
       - name: A silent first mirror is left
         shell: bash
-        run: |
-          set -euo pipefail
-          mirrors=/etc/apt/apt-mirrors.txt
-          echo "the runner's list:"; cat "$mirrors"
-          python3 -c 'import socket, time; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", 8099)); s.listen(64); time.sleep(600)' &
-          rest="$(cat "$mirrors")"
-          printf 'http://127.0.0.1:8099/ubuntu/\tpriority:0\n%s\n' "$rest" | sudo tee "$mirrors" >/dev/null
-          APT_UPDATE_LIMIT=5 bash tool/ci/apt_install.sh sl | tee "$RUNNER_TEMP/apt.log"
-          grep "apt: leaving mirror http://127.0.0.1:8099/ubuntu/" "$RUNNER_TEMP/apt.log" >/dev/null || { echo "::error::the silent mirror was not left"; exit 1; }
-          if grep 127.0.0.1 "$mirrors" >/dev/null; then echo "::error::the silent mirror is still in the list"; exit 1; fi
-          dpkg -s sl >/dev/null
-          echo "silent mirror left, package installed"
-
+        run: bash actions/capabilities/linux-packages/leave_silent_mirror.sh
   # Which path sets of tool/support.yaml this pull request touched. The list
   # between the markers is generated (`make support`).
   changes:
@@ -336,6 +276,48 @@ jobs:
               - 'Makefile'
               - '.github/**'
               - 'tool/**'
+            chrome:
+              - 'actions/capabilities/chrome/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            safari:
+              - 'actions/capabilities/safari/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            linux-packages:
+              - 'actions/capabilities/linux-packages/**'
+              - 'tool/ci/apt_install.sh'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            hw-accel:
+              - 'actions/capabilities/hw-accel/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            fat-volume:
+              - 'actions/capabilities/fat-volume/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            linux-vm:
+              - 'actions/capabilities/linux-vm/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            make-target:
+              - 'actions/make-target/**'
+              - 'actions/setup/**'
+              - 'actions/run/**'
+              - 'actions/capabilities/fvm/**'
+              - 'actions/capabilities/java/**'
+              - 'actions/capabilities/headless-display/**'
+              - 'actions/capabilities/free-disk-space/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
             # support:end paths
 
   # Every push of a pull request: each check whose paths it touched, once, on
@@ -351,22 +333,33 @@ jobs:
       matrix:
         include:
           # support:begin fast
-          - { name: "Firefox", make: check-firefox, paths: "firefox", firefox: true, timeout: 15 }
+          - { name: "Firefox", make: check-firefox, paths: "firefox linux-vm", firefox: true, timeout: 30 }
+          - { name: "Chrome", make: check-chrome, paths: "chrome", chrome: true, timeout: 15 }
+          - { name: "Linux packages", make: check-linux-packages, paths: "linux-packages", linux-packages: ninja-build libgtk-3-dev, timeout: 10 }
+          - { name: "Hardware acceleration", make: check-hw-accel, paths: "hw-accel", hw-accel: true, timeout: 10 }
+          - { name: "FAT volume", make: check-fat-volume, paths: "fat-volume", fat-volume: fat, timeout: 15 }
+          - { name: "Row", make: check-row, paths: "make-target linux-vm", java: true, headless-display: true, hw-accel: true, free-disk-space: true, timeout: 30 }
           # support:end fast
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
         with:
           persist-credentials: false
           path: ci
+      - name: Did the pull request touch this check's paths
+        id: touched
+        shell: bash
+        env:
+          PATHS_TOUCHED_SETS: ${{ needs.changes.outputs.sets }}
+          PATHS_TOUCHED_WANTED: ${{ matrix.paths }}
+        run: RESULT_FILE="$GITHUB_OUTPUT" bash ci/tool/ci/paths_touched.sh
       - name: Use this checkout's own actions, from a package beside it
-        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
+        if: steps.touched.outputs.touched == 'true'
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
       - uses: ./ci/actions/make-target
-        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
+        if: steps.touched.outputs.touched == 'true'
         with:
           row: ${{ toJSON(matrix) }}
           row-extra-keys: paths
@@ -383,9 +376,27 @@ jobs:
       matrix:
         include:
           # support:begin matrix
-          - { name: "capability: Firefox (ubuntu)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 15, class: base }
-          - { name: "capability: Firefox (macos) [P]", runner: macos-15, make: check-firefox, firefox: true, timeout: 15, class: portability }
-          - { name: "capability: Firefox (windows) [P]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 15, class: portability }
+          - { name: "capability: Firefox (ubuntu)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 30, class: base }
+          - { name: "capability: Firefox (macos) [P]", runner: macos-15, make: check-firefox, firefox: true, timeout: 30, class: portability }
+          - { name: "capability: Firefox (windows) [P]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 30, class: portability }
+          - { name: "capability: Firefox in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6, timeout: 30, class: base }
+          - { name: "capability: Chrome (ubuntu)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout: 15, class: base }
+          - { name: "capability: Chrome (macos) [P]", runner: macos-15, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "capability: Chrome (windows) [P]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "capability: Safari (macos)", runner: macos-15, make: check-safari, safari: true, timeout: 10, class: base }
+          - { name: "capability: Linux packages (ubuntu)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: ninja-build libgtk-3-dev, timeout: 10, class: base }
+          - { name: "capability: Hardware acceleration (ubuntu)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout: 10, class: base }
+          - { name: "capability: Unpack zip (windows)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout: 10, class: base }
+          - { name: "capability: FAT volume (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: fat, timeout: 15, class: base }
+          - { name: "capability: FAT volume exFAT (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: base }
+          - { name: "capability: FAT volume (macos) [P]", runner: macos-15, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (macos) [P]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
+          - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
+          - { name: "make-target: Row (ubuntu)", runner: ubuntu-24.04, make: check-row, java: true, headless-display: true, hw-accel: true, free-disk-space: true, timeout: 30, class: base }
+          - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, headless-display: true, hw-accel: true, free-disk-space: true, timeout: 30, class: portability }
+          - { name: "make-target: Row (windows) [P]", runner: windows-2025-vs2026, make: check-row, java: true, headless-display: true, hw-accel: true, free-disk-space: true, timeout: 30, class: portability }
+          - { name: "make-target: Row in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", linux-vm: ubuntu-20.04, timeout: 30, class: base }
           # support:end matrix
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -402,207 +413,6 @@ jobs:
       - uses: ./ci/actions/make-target
         with:
           row: ${{ toJSON(matrix) }}
-
-  # The fat-volume capability: a FAT and an exFAT volume are made, mounted and
-  # written on each system, and the system itself names the file system. Only
-  # a real mount proves this; the capability's offline tests use stubs.
-  fat-volume:
-    name: fat-volume (${{ matrix.os }}, ${{ matrix.kind }})
-    needs: pick-runners
-    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-        kind: [fat, exfat]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./actions/capabilities/fat-volume
-        id: vol
-        with:
-          kind: ${{ matrix.kind }}
-      - name: The volume takes a file and is the file system asked for
-        shell: bash
-        env:
-          VOLUME: ${{ steps.vol.outputs.path }}
-          KIND: ${{ matrix.kind }}
-          OS_NAME: ${{ runner.os }}
-        run: |
-          set -euo pipefail
-          echo "hello" > "$VOLUME/self-check.txt"
-          [ "$(cat "$VOLUME/self-check.txt")" = hello ]
-          case "$OS_NAME" in
-            Linux)
-              fstype="$(findmnt -n -o FSTYPE --target "$VOLUME")"
-              df -T "$VOLUME" ;;
-            macOS)
-              info="$(diskutil info "$VOLUME")"
-              echo "$info"
-              fstype="$(printf '%s\n' "$info" | awk -F: '/File System Personality/ {gsub(/^[ \t]+/, "", $2); print $2}')" ;;
-            Windows)
-              # PowerShell names the volume that holds a path, which works for
-              # a volume mounted on a folder. The folder's mount is printed
-              # first, so a wrong answer can be read from the log.
-              win="$(cygpath -w "$VOLUME")"
-              MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' mountvol "$win" /L || true
-              fstype="$(WIN="$win" powershell -NoProfile -NonInteractive -Command "(Get-Volume -FilePath \$env:WIN).FileSystemType" | tr -d '\r')" ;;
-          esac
-          echo "file system: $fstype"
-          if [ "$KIND" = fat ]; then want='vfat|MS-DOS FAT32|FAT32'; else want='exfat|ExFAT'; fi
-          if ! grep -Eix "$want" <<<"$fstype" >/dev/null; then
-            echo "::error::expected $KIND, the system reports $fstype"
-            exit 1
-          fi
-
-  # The linux-vm capability: the pinned Ubuntu 20.04 image boots under KVM on a
-  # standard Linux runner and runs a command, with its own kernel and C library.
-  # Only a real boot proves this; the capability's offline tests use stubs.
-  linux-vm:
-    name: linux-vm (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./actions/capabilities/linux-vm
-        id: vm
-        with:
-          image: ubuntu-20.04
-      - name: The machine is Ubuntu 20.04 and runs a command
-        shell: bash
-        env:
-          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
-        run: |
-          set -euo pipefail
-          bash actions/capabilities/linux-vm/run_in_vm.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
-          grep -F 'VERSION_ID="20.04"' "$RUNNER_TEMP/vm-out.txt" >/dev/null || { echo "::error::the machine is not Ubuntu 20.04"; exit 1; }
-      - name: Stop the machine
-        if: always()
-        shell: bash
-        env:
-          LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
-        run: bash actions/capabilities/linux-vm/stop_vm.sh
-
-  # make-target end to end with this pull request's own code. The refs inside
-  # actions/ say @main, which a pull request cannot test, so a second checkout
-  # of this repository gets its refs rewritten to local paths and the fixture
-  # package is copied to the workspace root. The row is written here as the
-  # matrix of a consumer would write it. The host job runs the target on the
-  # runner; the linux-vm job runs it inside the Ubuntu 20.04 machine.
-  make-target:
-    name: make-target, a row (${{ matrix.os }})
-    needs: pick-runners
-    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # The Linux row also asks for the capabilities that only set up:
-          # a JDK, a virtual display, the kvm device and the disk clean-up.
-          - os: ubuntu-24.04
-            row: '{"name":"report (ubuntu)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk-space":true}'
-            also: 'java=present display=set kvm=writable'
-          - os: macos-15
-            row: '{"name":"report (macos)","runner":"macos-15","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
-            also: ''
-          - os: windows-2025-vs2026
-            row: '{"name":"report (windows)","runner":"windows-2025-vs2026","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
-            also: ''
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: ci
-          persist-credentials: false
-      - name: Use this checkout's own actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
-      - uses: ./ci/actions/make-target
-        with:
-          row: ${{ matrix.row }}
-      - name: The target ran on the host, with what the row asked for
-        shell: bash
-        env:
-          ALSO: ${{ matrix.also }}
-        run: |
-          set -euo pipefail
-          cat test-results/report.txt
-          for want in 'REPORT=row' 'Dart SDK version' $ALSO; do
-            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
-          done
-
-  # A browser inside the machine: the row asks for Firefox, the guest runs the
-  # capability's own install script, and the make target asks that Firefox
-  # for its version.
-  make-target-linux-vm-firefox:
-    name: make-target, a row in linux-vm with firefox (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: ci
-          persist-credentials: false
-      - name: Use this checkout's own actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
-      - uses: ./ci/actions/make-target
-        with:
-          row: '{"name":"firefox (linux-vm)","runner":"ubuntu-24.04","make":"firefox-version","timeout":30,"class":"base","linux-vm":"ubuntu-20.04","firefox":true,"linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6"}'
-      - name: The pinned Firefox ran inside the machine
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat test-results/firefox-version.txt
-          version="$(sed -n 's/^FIREFOX_VERSION="\(.*\)"$/\1/p' ci/tool/versions.env)"
-          grep -F "Mozilla Firefox $version" test-results/firefox-version.txt >/dev/null || { echo "::error::test-results/firefox-version.txt does not say Mozilla Firefox $version"; exit 1; }
-
-  make-target-linux-vm:
-    name: make-target, a row in linux-vm (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: ci
-          persist-credentials: false
-      - name: Use this checkout's own actions
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
-      - uses: ./ci/actions/make-target
-        with:
-          row: '{"name":"report (linux-vm)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
-      - name: The target ran inside the machine and its results came back
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat test-results/report.txt
-          for want in '5.4.' '2.31' 'REPORT=row' 'Dart SDK version'; do
-            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
-          done
 
   # The rust and prebuilt capabilities on a fixture package: the pinned
   # toolchain, the engine's revision, the cargo settings file, one target
@@ -642,18 +452,12 @@ jobs:
       - name: The toolchain, the revision, the settings and the target folder
         shell: bash
         env:
-          ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
-          ENV_FILE: ${{ steps.rust.outputs.env-file }}
-        run: |
-          set -euo pipefail
-          source tool/versions.env
-          [ "$(rustc --version | cut -d' ' -f2)" = "$RUST_VERSION" ]
-          [ "$ENGINE_REV" = "$(git rev-parse HEAD:vendor/engine)" ]
-          grep -x 'export CARGO_INCREMENTAL=0' "$ENV_FILE" >/dev/null
-          [ "$(cat "$HOME/.selfcheck/target-dir")" = "$GITHUB_WORKSPACE/vendor/engine/target" ]
-          # The build runs with the settings file read first, as actions/run does.
-          bash -c '. "$1"; cargo build --manifest-path vendor/engine/Cargo.toml' _ "$ENV_FILE"
-          find vendor/engine/target -name '*fixture_engine*' | grep -F fixture_engine >/dev/null
+          RUST_VENDOR_PATH: vendor/engine
+          RUST_ENGINE_GLOB: fixture_engine
+          RUST_ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
+          RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
+          RUST_TARGET_DIR_FILE: .selfcheck/target-dir
+        run: bash ci/actions/capabilities/rust/check_rust.sh
       - name: Prebuilt
         id: prebuilt
         uses: ./ci/actions/capabilities/prebuilt
@@ -668,12 +472,10 @@ jobs:
       - name: The artifact was built, not restored
         shell: bash
         env:
-          HIT: ${{ steps.prebuilt.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          [ "$HIT" != true ]
-          [ "$(cat out/artifact.txt)" = built ]
-
+          PREBUILT_CACHE_HIT: ${{ steps.prebuilt.outputs.cache-hit }}
+          PREBUILT_FILE: out/artifact.txt
+          PREBUILT_CONTENT: built
+        run: bash ci/actions/capabilities/prebuilt/check_prebuilt.sh
   # matrix-filter on a real event: the row is read, and with no classes given
   # the run's classes are decided from this event. What the runner hands over
   # as a pull request's labels is only known here.
@@ -694,14 +496,9 @@ jobs:
       - name: A base row runs, and the classes begin with base and portability
         shell: bash
         env:
-          MATCH: ${{ steps.mf.outputs.match }}
-          CLASSES: ${{ steps.mf.outputs.classes }}
-        run: |
-          set -euo pipefail
-          echo "classes: $CLASSES"
-          [ "$MATCH" = true ]
-          grep '^base portability' <<<"$CLASSES" >/dev/null
-
+          MATRIX_FILTER_MATCH: ${{ steps.mf.outputs.match }}
+          MATRIX_FILTER_CLASSES: ${{ steps.mf.outputs.classes }}
+        run: bash actions/matrix-filter/check_classes.sh
   # A package's floor build: Firefox 126.0, whose Linux archive is a tar.bz2
   # (Mozilla moved to tar.xz at 135), installed from a pin file that stands in
   # for a package's own. The hash is the line of
@@ -731,11 +528,7 @@ jobs:
           pins-file: ${{ runner.temp }}/floor-pins/pins.env
       - name: The floor build is what runs
         shell: bash
-        run: |
-          set -euo pipefail
-          "$FIREFOX_EXECUTABLE" --version
-          "$FIREFOX_EXECUTABLE" --version | grep -F 'Mozilla Firefox 126.0' >/dev/null
-
+        run: FIREFOX_FLOOR=126 FIREFOX_FLOOR_PINS="$RUNNER_TEMP/floor-pins/pins.env" make check-firefox
   # The android-emulator capability at every level it accepts, on one machine:
   # the action once at its default level, then boot_levels.sh goes through
   # levels.txt in turn. Base levels on every pull request: the lowest with an
@@ -758,12 +551,7 @@ jobs:
         with:
           avd-cache: 'false'
           reconcile: 'false'
-          script: >-
-            level="$("$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk | tr -d '\r')";
-            echo "sdk level $level";
-            test "$level" = "30"
-      # A boot takes under a minute here; these limits are for a boot check,
-      # not for a package's test run, which keeps the capability's own.
+          script: make check-android-emulator
       - name: Every level of this run's classes, in turn
         shell: bash
         env:
@@ -826,22 +614,9 @@ jobs:
       - name: The booted device is on the newest runtime the machine lists, with Safari of its version
         shell: bash
         env:
-          UDID: ${{ steps.sim.outputs.udid }}
-          VERSION: ${{ steps.sim.outputs.version }}
-        run: |
-          set -euo pipefail
-          runtimes="$(xcrun simctl list runtimes -j)"
-          id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
-          booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
-          newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
-          echo "booted $booted, capability said $VERSION, newest listed $newest"
-          test "$booted" = "$VERSION"
-          test "$booted" = "$newest"
-          safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
-          sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
-          echo "Safari $sv"
-          want="$(cut -d. -f1,2 <<<"$booted")"
-          grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
+          IOS_SIMULATOR_UDID: ${{ steps.sim.outputs.udid }}
+          IOS_SIMULATOR_VERSION: ${{ steps.sim.outputs.version }}
+        run: make check-ios-simulator
       - name: The base iOS runtime of macos-15
         shell: bash
         env:
@@ -873,66 +648,3 @@ jobs:
           INPUTS_PART: ${{ matrix.part }}
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
-  # The safari capability on the one system that has Safari: automation is
-  # switched on and the driver gives a session, which is what a test program
-  # asks of it first.
-  safari:
-    name: safari
-    needs: pick-runners
-    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./actions/capabilities/safari
-      - name: The driver gives a session
-        shell: bash
-        run: |
-          set -euo pipefail
-          safaridriver --port 4567 &
-          driver=$!
-          answer=""
-          for _ in 1 2 3 4 5 6 7 8 9 10; do
-            answer="$(/usr/bin/curl -fsS -m 60 -X POST -H 'Content-Type: application/json' -d '{"capabilities":{"alwaysMatch":{"browserName":"Safari"}}}' http://127.0.0.1:4567/session || true)"
-            [ -n "$answer" ] && break
-            sleep 1
-          done
-          kill "$driver" || true
-          echo "$answer"
-          case "$answer" in *'"sessionId"'*) echo "session OK" ;; *) echo "::error::safaridriver gave no session"; exit 1 ;; esac
-
-  # tool/ci/unpack_zip.sh on Windows with `unzip` taken away: Windows' own
-  # tar.exe unpacks a whole zip and a single member. The image of 2026-12-07
-  # has no `unzip` in Git bash, but a machine of the older image still has
-  # one, so only forcing the fallback proves the path every machine will take.
-  unpack-zip:
-    name: unpack a zip without unzip (windows)
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Unpack with tar.exe
-        shell: bash
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/unpack-zip"
-          mkdir -p "$work"
-          cd "$work"
-          printf 'first\n' > one.txt
-          printf 'second\n' > two.txt
-          powershell -NoProfile -Command "Compress-Archive -Path one.txt,two.txt -DestinationPath a.zip"
-          script="$GITHUB_WORKSPACE/tool/ci/unpack_zip.sh"
-          UNPACK_ZIP_FORCE=tar bash "$script" a.zip out
-          [ "$(cat out/one.txt)" = first ] || { echo "::error::out/one.txt is wrong"; exit 1; }
-          [ "$(cat out/two.txt)" = second ] || { echo "::error::out/two.txt is wrong"; exit 1; }
-          UNPACK_ZIP_FORCE=tar bash "$script" a.zip one-only one.txt
-          [ "$(cat one-only/one.txt)" = first ] || { echo "::error::one-only/one.txt is wrong"; exit 1; }
-          [ ! -e one-only/two.txt ] || { echo "::error::one-only/two.txt was unpacked"; exit 1; }
-          echo "tar.exe unpacked the whole zip and one member"

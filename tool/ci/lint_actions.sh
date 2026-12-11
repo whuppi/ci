@@ -23,7 +23,8 @@
 #   5. every capability is proven or excused — each folder under
 #        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
 #        (as ./actions/capabilities/<name> or ./ci/actions/capabilities/<name>,
-#        or as a row key inside a row: value), or has a line
+#        or as a row key inside a row: value or in a generated row, a line
+#        `- { name: ..., <name>: ..., }` of a matrix), or has a line
 #        `<name><TAB><reason>` in tool/ci/unproven_capabilities.txt. A line for
 #        a capability that a job proves, and a line with no reason, are findings.
 #
@@ -229,7 +230,8 @@ done
 proven_list=""
 for cap in ${caps[@]+"${caps[@]}"}; do
   if grep -E "(^|[^[:alnum:]_.-])\./(ci/)?actions/capabilities/$cap([^[:alnum:]_-]|$)" >/dev/null <<<"$used" ||
-    grep -E "row:.*\"$cap\"[[:space:]]*:" >/dev/null <<<"$used"; then
+    grep -E "row:.*\"$cap\"[[:space:]]*:" >/dev/null <<<"$used" ||
+    grep -E "^[[:space:]]*- \{ name: .*[ ,]$cap: " >/dev/null <<<"$used"; then
     proven_list="$proven_list $cap"
   fi
 done

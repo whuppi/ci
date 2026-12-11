@@ -1,6 +1,6 @@
 # What the shared CI proves of itself: each capability's check, on each system
-# it serves. tool/support reads it; the rows of self-check.yml and
-# docs/SUPPORT.md are generated from it.
+# it serves. tool/support reads it; the path sets, the quick list and the rows
+# of self-check.yml and docs/SUPPORT.md are generated from it (`make support`).
 row_keys: tool/row_keys.txt
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
@@ -12,19 +12,82 @@ runners:
   windows-2025-vs2026: { label: windows, at: { system: windows } }
 
 paths:
-  firefox: [actions/capabilities/firefox/**]
+  firefox:        [actions/capabilities/firefox/**]
+  chrome:         [actions/capabilities/chrome/**]
+  safari:         [actions/capabilities/safari/**]
+  linux-packages: [actions/capabilities/linux-packages/**, tool/ci/apt_install.sh]
+  hw-accel:       [actions/capabilities/hw-accel/**]
+  fat-volume:     [actions/capabilities/fat-volume/**]
+  linux-vm:       [actions/capabilities/linux-vm/**]
+  make-target:    [actions/make-target/**, actions/setup/**, actions/run/**, actions/capabilities/fvm/**, actions/capabilities/java/**, actions/capabilities/headless-display/**, actions/capabilities/free-disk-space/**]
 
 checks:
-  check-firefox: { kind: capability, label: Firefox, world: capabilities, paths: [firefox], capabilities: { firefox: true }, timeout: 15 }
+  check-firefox:        { kind: capability, label: Firefox, world: capabilities, paths: [firefox, linux-vm], capabilities: { firefox: true }, timeout: 30 }
+  check-chrome:         { kind: capability, label: Chrome, world: capabilities, paths: [chrome], capabilities: { chrome: true }, timeout: 15 }
+  check-safari:         { kind: capability, label: Safari, world: capabilities, at: { system: macos, where: host }, paths: [safari], capabilities: { safari: true }, timeout: 10, in_check: "Safari exists on macOS only" }
+  check-linux-packages: { kind: capability, label: Linux packages, world: capabilities, at: { system: linux, where: host }, paths: [linux-packages], capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout: 10 }
+  check-hw-accel:       { kind: capability, label: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, paths: [hw-accel], capabilities: { hw-accel: true }, timeout: 10 }
+  check-unpack-zip:     { kind: capability, label: Unpack zip, world: capabilities, at: { system: windows, where: host }, paths: [make-target], timeout: 10, in_check: "it proves the tar.exe of Windows" }
+  check-fat-volume:     { kind: capability, label: FAT volume, world: volumes, paths: [fat-volume], timeout: 15 }
+  check-row:            { kind: make-target, label: Row, world: row, paths: [make-target, linux-vm], timeout: 30 }
 
 worlds:
   capabilities:
+    view: [system, where]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      where:
+        arg: WHERE
+        values:
+          host: {}
+          ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 } }
+    never:
+      - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
+    verdicts:
+      - { at: { check: check-chrome, where: ubuntu-20.04 }, proof: todo, roadmap: "Chrome inside `linux-vm`", why: "the machine can install Chrome; no row has run it there yet" }
+  volumes:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [linux, macos, windows] }
+      kind:
+        arg: FAT_KIND
+        values:
+          fat:   { label: FAT,   capabilities: { fat-volume: fat } }
+          exfat: { label: exFAT, capabilities: { fat-volume: exfat } }
+  row:
+    view: [system, where]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      where:
+        arg: WHERE
+        values:
+          host: { capabilities: { java: true, headless-display: true, hw-accel: true, free-disk-space: true } }
+          ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04 } }
+    never:
+      - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
 
 rows:
-  - { cell: capabilities/check-firefox/linux,   runner: ubuntu-24.04 }
-  - { cell: capabilities/check-firefox/macos,   runner: macos-15 }
-  - { cell: capabilities/check-firefox/windows, runner: windows-2025-vs2026 }
+  - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }
+  - { cell: capabilities/check-firefox/macos/host,          runner: macos-15 }
+  - { cell: capabilities/check-firefox/windows/host,        runner: windows-2025-vs2026 }
+  - { cell: capabilities/check-firefox/linux/ubuntu-20.04,  runner: ubuntu-24.04 }
+  - { cell: capabilities/check-chrome/linux/host,           runner: ubuntu-24.04 }
+  - { cell: capabilities/check-chrome/macos/host,           runner: macos-15 }
+  - { cell: capabilities/check-chrome/windows/host,         runner: windows-2025-vs2026 }
+  - { cell: capabilities/check-safari/macos/host,           runner: macos-15 }
+  - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
+  - { cell: capabilities/check-unpack-zip/windows/host,     runner: windows-2025-vs2026 }
+  - { cell: volumes/check-fat-volume/linux/fat,             runner: ubuntu-24.04 }
+  - { cell: volumes/check-fat-volume/linux/exfat,           runner: ubuntu-24.04 }
+  - { cell: volumes/check-fat-volume/macos/fat,             runner: macos-15 }
+  - { cell: volumes/check-fat-volume/macos/exfat,           runner: macos-15 }
+  - { cell: volumes/check-fat-volume/windows/fat,           runner: windows-2025-vs2026 }
+  - { cell: volumes/check-fat-volume/windows/exfat,         runner: windows-2025-vs2026 }
+  - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
+  - { cell: row/check-row/macos/host,                       runner: macos-15 }
+  - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
+  - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }
