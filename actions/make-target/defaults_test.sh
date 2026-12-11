@@ -24,6 +24,7 @@ make
 args	
 api-level	
 free-disk-space	false
+fvm-floor	false
 java	false
 chrome	false
 firefox	false

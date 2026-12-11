@@ -300,6 +300,12 @@ jobs:
               - 'Makefile'
               - '.github/**'
               - 'tool/**'
+            sdk-floor:
+              - 'actions/capabilities/fvm/**'
+              - 'actions/make-target/fixtures/row-package/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
             fat-volume:
               - 'actions/capabilities/fat-volume/**'
               - 'Makefile'
@@ -340,6 +346,7 @@ jobs:
           - { name: "Chrome", make: check-chrome, paths: "chrome", chrome: true, timeout: 15 }
           - { name: "Linux packages", make: check-linux-packages, paths: "linux-packages", linux-packages: ninja-build libgtk-3-dev, timeout: 10 }
           - { name: "Hardware acceleration", make: check-hw-accel, paths: "hw-accel", hw-accel: true, timeout: 10 }
+          - { name: "SDK floor", make: check-sdk-floor, paths: "sdk-floor", fvm-floor: true, timeout: 20 }
           - { name: "FAT volume", make: check-fat-volume, paths: "fat-volume", fat-volume: fat, timeout: 15 }
           - { name: "Row", make: check-row, paths: "make-target linux-vm", headless-display: true, free-disk-space: true, java: true, timeout: 30 }
           # support:end fast
@@ -390,6 +397,9 @@ jobs:
           - { name: "capability: Safari (macos)", runner: macos-15, make: check-safari, safari: true, timeout: 10, class: base }
           - { name: "capability: Linux packages (ubuntu)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: ninja-build libgtk-3-dev, timeout: 10, class: base }
           - { name: "capability: Hardware acceleration (ubuntu)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout: 10, class: base }
+          - { name: "capability: SDK floor (ubuntu)", runner: ubuntu-24.04, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: base }
+          - { name: "capability: SDK floor (macos) [P]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
+          - { name: "capability: SDK floor (windows) [P]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: Unpack zip (windows)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout: 10, class: base }
           - { name: "capability: FAT volume (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: fat, timeout: 15, class: base }
           - { name: "capability: FAT volume exFAT (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: base }
@@ -397,9 +407,12 @@ jobs:
           - { name: "capability: FAT volume exFAT (macos) [P]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
           - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
           - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
+          - { name: "capability: Chrome floor (ubuntu)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: 92, timeout: 15, class: base }
+          - { name: "capability: Firefox floor (ubuntu)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: 126, timeout: 15, class: base }
           - { name: "capability: Phone browser (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
           - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13, timeout: 60, class: base }
           - { name: "make-target: Row (ubuntu)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
+          - { name: "make-target: Row (ubuntu-arm) [P]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (windows) [P]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: ubuntu-20.04, timeout: 30, class: base }
@@ -510,36 +523,6 @@ jobs:
           MATRIX_FILTER_MATCH: ${{ steps.mf.outputs.match }}
           MATRIX_FILTER_CLASSES: ${{ steps.mf.outputs.classes }}
         run: bash actions/matrix-filter/check_classes.sh
-  # A package's floor build: Firefox 126.0, whose Linux archive is a tar.bz2
-  # (Mozilla moved to tar.xz at 135), installed from a pin file that stands in
-  # for a package's own. The hash is the line of
-  # https://archive.mozilla.org/pub/firefox/releases/126.0/SHA256SUMS.
-  firefox-floor:
-    name: "capability: Firefox, a floor build (ubuntu)"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: A package's floor pins
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/floor-pins"
-          printf '%s\n' \
-            'FIREFOX_FLOOR_VERSION="126.0"' \
-            'FIREFOX_FLOOR_SHA256_LINUX_X64="f029b9dd18e1955fa1391cfaac2fdbe338343ddff59eeb1f4b2f509cc01b4584"' \
-            > "$RUNNER_TEMP/floor-pins/pins.env"
-      - uses: ./actions/capabilities/firefox
-        with:
-          floor: '126'
-          pins-file: ${{ runner.temp }}/floor-pins/pins.env
-      - name: The floor build is what runs
-        shell: bash
-        run: FIREFOX_FLOOR=126 FIREFOX_FLOOR_PINS="$RUNNER_TEMP/floor-pins/pins.env" make check-firefox
   # The android-emulator capability at every level it accepts, on one machine:
   # the action once at its default level, then boot_levels.sh goes through
   # levels.txt in turn. Base levels on every pull request: the lowest with an

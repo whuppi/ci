@@ -13,6 +13,7 @@
 #   PHONE        the platform of the fixture's dart_test.yaml (default
 #                iphone-safari)
 #   PHONE_DART   the Dart command, one or more words (default fvm dart)
+#   PHONE_LIMIT  the seconds the whole run may take (default 600)
 #
 # Usage: check_phone_browser.sh
 set -euo pipefail
@@ -36,8 +37,16 @@ cd "$here/fixtures/phone-browser"
 
 status=0
 # The test program finds the program of the platform by its name on PATH.
-out="$(PATH="$here/..:$PATH" "${dart[@]}" test -p "$phone" --reporter expanded 2>&1)" || status=$?
-printf '%s\n' "$out"
+# Its output is shown as it comes, and the whole run has a limit: a page that
+# never reaches the test program would otherwise hold the job to its end
+# with nothing printed.
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+limit="${PHONE_LIMIT:-600}"
+PATH="$here/..:$PATH" perl -e 'alarm shift; exec @ARGV' "$limit" \
+  "${dart[@]}" test -p "$phone" --reporter expanded > >(tee "$log") 2>&1 || status=$?
+out="$(cat "$log")"
+if [ "$status" = 142 ]; then die "the suite did not end on $phone within ${limit}s"; fi
 [ "$status" = 0 ] || die "the suite failed on $phone (exit $status)"
 case "$out" in
   *"All tests passed"*) ;;

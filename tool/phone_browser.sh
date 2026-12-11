@@ -39,7 +39,8 @@
 #   iphone-safari   Safari of the booted iOS simulator (xcrun simctl openurl)
 #
 # Env:
-#   PHONE_DEVICE   the simulator to open the page in (default booted)
+#   PHONE_DEVICE       the simulator to open the page in (default booted)
+#   PHONE_OPEN_LIMIT   the seconds the open command may take (default 60)
 #
 # Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
 # is what a machine uses:
@@ -72,7 +73,11 @@ done
 
 case "$phone" in
   iphone-safari)
-    "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+    # A simulator that is not ready can keep the open command for ever, and
+    # the test program cannot end a script whose child still runs: the
+    # command gets a limit, and its failure is this script's.
+    perl -e 'alarm shift; exec @ARGV' "${PHONE_OPEN_LIMIT:-60}" \
+      "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
     ;;
   *)
     echo "phone_browser: no phone named $phone; the phones are: iphone-safari" >&2

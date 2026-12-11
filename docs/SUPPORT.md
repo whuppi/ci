@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-36 combinations, 12 exist: run 11, todo 1.
+42 combinations, 15 exist: run 14, todo 1.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -46,6 +46,14 @@ None.
 |---|---|
 | linux / host | 🟩 run |
 
+### `make check-sdk-floor`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+| macos / host | 🟩 run |
+| windows / host | 🟩 run |
+
 ### `make check-unpack-zip`: each target, normal and with one thing changed
 
 | system / where | normal |
@@ -66,6 +74,9 @@ None.
 | capability: Safari (macos) | `make check-safari` |
 | capability: Linux packages (ubuntu) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev |
 | capability: Hardware acceleration (ubuntu) | `make check-hw-accel` |
+| capability: SDK floor (ubuntu) | `make check-sdk-floor` |
+| capability: SDK floor (macos) [P] | `make check-sdk-floor` |
+| capability: SDK floor (windows) [P] | `make check-sdk-floor` |
 | capability: Unpack zip (windows) | `make check-unpack-zip` |
 
 ### Rules for what does not run
@@ -81,7 +92,7 @@ None.
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 12 cells of capabilities</summary>
+<summary>All 15 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -96,7 +107,57 @@ None.
 | `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu) |
 | `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu) |
+| `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu) |
+| `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos) [P] |
+| `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows) [P] |
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows) |
+
+</details>
+
+## World: floors
+
+6 combinations, 6 exist: run 2, argued 4.
+
+### `make check-chrome-floor`: each target, normal and with one thing changed
+
+| system | normal |
+|---|---|
+| linux | 🟩 run |
+| macos | 🟨 argued |
+| windows | 🟨 argued |
+
+### `make check-firefox-floor`: each target, normal and with one thing changed
+
+| system | normal |
+|---|---|
+| linux | 🟩 run |
+| macos | 🟨 argued |
+| windows | 🟨 argued |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: Chrome floor (ubuntu) | `make check-chrome-floor` with chrome: 92 |
+| capability: Firefox floor (ubuntu) | `make check-firefox-floor` with firefox: 126 |
+
+### Rules for what does not run
+
+| Rule | Where | Proof | Why | Cells |
+|---|---|---|---|---|
+| 1 | `system=macos\|windows` | argued | a floor row runs on its cheapest host; the Chromium snapshots are installed on Linux only, and the newest builds run on all three systems | 4 |
+
+<details>
+<summary>All 6 cells of floors</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu) |
+| `floors/check-chrome-floor/macos` | 🟨 argued | rule 1 |
+| `floors/check-chrome-floor/windows` | 🟨 argued | rule 1 |
+| `floors/check-firefox-floor/linux` | 🟩 run | capability: Firefox floor (ubuntu) |
+| `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
+| `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
 
 </details>
 
@@ -188,6 +249,7 @@ None.
 | Row | Run it locally |
 |---|---|
 | make-target: Row (ubuntu) | `make check-row` |
+| make-target: Row (ubuntu-arm) [P] | `make check-row` |
 | make-target: Row (macos) [P] | `make check-row` |
 | make-target: Row (windows) [P] | `make check-row` |
 | make-target: Row in linux-vm (ubuntu) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
@@ -203,7 +265,7 @@ None.
 
 | Cell | Verdict | From |
 |---|---|---|
-| `row/check-row/linux/host` | 🟩 run | make-target: Row (ubuntu) |
+| `row/check-row/linux/host` | 🟩 run | make-target: Row (ubuntu); make-target: Row (ubuntu-arm) [P] |
 | `row/check-row/linux/ubuntu-20.04` | 🟩 run | make-target: Row in linux-vm (ubuntu) |
 | `row/check-row/macos/host` | 🟩 run | make-target: Row (macos) [P] |
 | `row/check-row/windows/host` | 🟩 run | make-target: Row (windows) [P] |

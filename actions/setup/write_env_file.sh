@@ -9,8 +9,11 @@
 #                   sources it is written when it is set
 #   FAT_VOLUME      the fat-volume capability's mounted folder, or empty: an
 #                   export FAT_VOLUME=<path> line is written when it is set
+#   FVM_FLOOR_DART, FVM_FLOOR_FLUTTER   the programs of the fvm capability's
+#                   floor SDK, or empty: an export line for each is written
+#                   when it is set
 #   RESULT_FILE     the file that receives file=<path>
-# The file is always written, empty when neither is set.
+# The file is always written, empty when none is set.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -23,5 +26,11 @@ if [ -n "${RUST_ENV_FILE:-}" ]; then
 fi
 if [ -n "${FAT_VOLUME:-}" ]; then
   printf 'export FAT_VOLUME=%q\n' "$FAT_VOLUME" >> "$file"
+fi
+if [ -n "${FVM_FLOOR_DART:-}" ]; then
+  printf 'export FVM_FLOOR_DART=%q\n' "$FVM_FLOOR_DART" >> "$file"
+fi
+if [ -n "${FVM_FLOOR_FLUTTER:-}" ]; then
+  printf 'export FVM_FLOOR_FLUTTER=%q\n' "$FVM_FLOOR_FLUTTER" >> "$file"
 fi
 write_result file "$file"

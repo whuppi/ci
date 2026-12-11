@@ -3,4 +3,4 @@
 # checkout (the folder ci beside this file). The report of check-row is written
 # here, so a row inside linux-vm carries it back with test-results.
 check-%:
-	$(MAKE) -C ci $@ MAKE_TARGET_REPORT=$(CURDIR)/test-results/report.txt
+	$(MAKE) -C ci $@ MAKE_TARGET_REPORT=$(CURDIR)/test-results/report.txt SDK_FLOOR_PINS=$(CURDIR)/tool/versions.env CHROME_FLOOR_PINS=$(CURDIR)/tool/versions.env FIREFOX_FLOOR_PINS=$(CURDIR)/tool/versions.env

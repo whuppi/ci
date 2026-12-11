@@ -18,6 +18,7 @@ verify_web_gate_dart.sh
 check_changelog_shape.sh
 web_report_check.dart
 phone_browser.sh
+sdk_floor.sh
 web_driver.sh
 words_guard.sh
 words.tsv

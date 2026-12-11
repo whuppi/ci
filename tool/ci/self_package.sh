@@ -17,5 +17,7 @@ fixture="$checkout/actions/make-target/fixtures/row-package"
 [ -d "$fixture" ] || { echo "::error::self-package: no fixture package in $checkout" >&2; exit 1; }
 
 bash "$checkout/tool/ci/local_refs.sh" "$checkout" "$checkout"
+mkdir -p tool
 cp "$fixture/.fvmrc" "$fixture/pubspec.yaml" "$fixture/Makefile" .
+cp "$fixture/tool/versions.env" tool/
 echo "self-package: the package of $fixture is in $(pwd)"

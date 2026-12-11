@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-row check-unpack-zip check-phone-browser check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: support support-write check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -28,10 +28,19 @@ check-%:
 # Checks whose script is not a capability's.
 check-row:
 	@bash actions/make-target/check_row.sh
+check-sdk-floor:
+	@bash actions/capabilities/fvm/check_sdk_floor.sh
 check-unpack-zip:
 	@bash tool/ci/check_unpack_zip.sh
 check-phone-browser:
 	@bash tool/ci/check_phone_browser.sh
+# A floor build: the major is read from the pin file the row's package gives
+# (CHROME_FLOOR_PINS, FIREFOX_FLOOR_PINS), so the check asks for the build the
+# capability installed from that file.
+check-chrome-floor:
+	@CHROME_FLOOR="$$(sed -n 's/^CHROME_FLOOR_VERSION="\([0-9]*\)\..*/\1/p' "$(CHROME_FLOOR_PINS)")" CHROME_FLOOR_PINS="$(CHROME_FLOOR_PINS)" bash actions/capabilities/chrome/check_chrome.sh
+check-firefox-floor:
+	@FIREFOX_FLOOR="$$(sed -n 's/^FIREFOX_FLOOR_VERSION="\([0-9]*\)\..*/\1/p' "$(FIREFOX_FLOOR_PINS)")" FIREFOX_FLOOR_PINS="$(FIREFOX_FLOOR_PINS)" bash actions/capabilities/firefox/check_firefox.sh
 check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
 check-title:
