@@ -39,10 +39,10 @@ void main() {
       );
     });
 
-    test('the real table has 18 symbols', () {
+    test('the real table has 23 symbols', () {
       expect(
           parseSymbols(File('data/native_symbols.yaml').readAsStringSync()),
-          hasLength(18));
+          hasLength(23));
     });
 
     test("the fixture's table has 2 symbols", () {
