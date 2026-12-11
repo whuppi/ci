@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Proves prebuilt.sh offline. A throwaway git repository with two crate folders
+# stands in for a package's checkout, and a stub stands in for make.
+#
+# The cache key is the identity of the artifact's cache: a character that moves
+# makes every existing archive unreachable, and a missing input in it lets a
+# stale artifact pass the build gate. So each key below is written out in full,
+# against the value the capability produced before its logic became a script.
+#
+# Covers: key (one and two key paths, none, an empty file hash, the refusals of
+# a name, a make word and a key path, and of a key path git cannot resolve) and
+# build (every ready file present skips the build, one missing runs every make
+# word in order, an empty ready list skips, a make that fails fails the step)
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+bash_bin=$(command -v bash)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+
+# The tree ids git gives the two crate folders below: fixed by their content.
+engine_rev=761f1be0c18d8eac9e8af36a845845466c8d20a0
+tool_rev=82fdbeed940be7d7eb63aefcbdbeb0d6ff319ff6
+
+mkdir -p "$dir/bin" "$dir/pkg"
+(
+  cd "$dir/pkg"
+  git init -q .
+  mkdir -p vendor/engine/src vendor/tool/src
+  printf '[package]\nname = "engine"\nversion = "0.1.0"\n' > vendor/engine/Cargo.toml
+  printf '# lock\n' > vendor/engine/Cargo.lock
+  printf 'pub fn engine() {}\n' > vendor/engine/src/lib.rs
+  printf '[package]\nname = "tool"\nversion = "0.1.0"\n' > vendor/tool/Cargo.toml
+  printf 'pub fn tool() {}\n' > vendor/tool/src/lib.rs
+  git add -A
+  GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t git commit -q -m fixture
+)
+[ "$(git -C "$dir/pkg" rev-parse HEAD:vendor/engine)" = "$engine_rev" ] || fail "the fixture's engine folder has another tree id"
+[ "$(git -C "$dir/pkg" rev-parse HEAD:vendor/tool)" = "$tool_rev" ] || fail "the fixture's tool folder has another tree id"
+
+# make <words...>: logs each word on its own line; MAKE_FAIL makes it fail.
+cat > "$dir/bin/make" <<'STUB'
+#!/usr/bin/env bash
+echo "make" >> "$ORDER_LOG"
+for a in "$@"; do echo "  word: $a" >> "$ORDER_LOG"; done
+[ -z "${MAKE_FAIL:-}" ] || exit 3
+STUB
+chmod +x "$dir/bin/make"
+
+# run <expected exit> <phase> [VAR=value...]: runs prebuilt.sh <phase> in the
+# checkout; output in $dir/out, the order log in $dir/order, the result in
+# $dir/result.
+run() {
+  local want="$1" phase="$2" got=0
+  shift 2
+  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
+  (
+    cd "$dir/pkg"
+    env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" RUNNER_OS=Linux RUNNER_ARCH=X64 \
+      PATH="$dir/bin:$PATH" "$@" \
+      "$bash_bin" "$here/prebuilt.sh" "$phase"
+  ) > "$dir/out" 2>&1 || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; fi
+}
+
+same() {
+  if [ "$(cat "$1")" != "$2" ]; then
+    echo "--- expected" >&2; printf '%s\n' "$2" >&2; echo "--- got" >&2; cat "$1" >&2
+    fail "$1 differs"
+  fi
+}
+has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
+
+# --- key -----------------------------------------------------------------
+
+two="vendor/engine
+vendor/tool"
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="$two" INPUTS_MAKE="build-a build-b" FILES_HASH=abc123
+same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123"
+ok "key: the name, the system, each key path's revision in order, then the file hash"
+
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=abc123
+same "$dir/result" "key=native-Linux-X64-abc123"
+run 0 key INPUTS_NAME=prebuilt INPUTS_KEY_PATHS="vendor/tool" INPUTS_MAKE="build-a" FILES_HASH=
+same "$dir/result" "key=prebuilt-Linux-X64-$tool_rev-"
+ok "key: no key paths adds no revision; an empty file hash leaves the key ending in a dash"
+
+for bad in "" "has space" "a/b" 'a$b'; do
+  run 1 key INPUTS_NAME="$bad" INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=h
+  has "$dir/out" "::error::prebuilt: name '$bad' must be letters, digits and ._- only"
+done
+ok "key: an empty name, a space, a slash and a dollar sign in the name are refused"
+
+for bad in -j4 "a;b" 'x$y'; do
+  run 1 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a $bad" FILES_HASH=h
+  has "$dir/out" "::error::prebuilt: make word '$bad' must be a target name, with letters, digits and ._/- only"
+done
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="sub/dir-target.1 _x" FILES_HASH=h
+ok "key: a make word that starts with a dash or holds a shell character is refused; a path-like target is allowed"
+
+for bad in /abs vendor/../x "vendor/we ird" 'vendor/a$b'; do
+  run 1 key INPUTS_NAME=native INPUTS_KEY_PATHS="$bad" INPUTS_MAKE="build-a" FILES_HASH=h
+  has "$dir/out" "::error::prebuilt: key path '$bad' must be relative, with letters, digits and ._/- only"
+done
+run 1 key INPUTS_NAME=native INPUTS_KEY_PATHS="vendor/missing" INPUTS_MAKE="build-a" FILES_HASH=h
+has "$dir/out" "::error::prebuilt: git has no revision for key path 'vendor/missing'"
+[ ! -s "$dir/result" ] || fail "a key was written although the key path failed"
+ok "key: an absolute path, a climbing path, odd characters and a path git cannot resolve are refused, and no key is written"
+
+# --- build ---------------------------------------------------------------
+
+mkdir -p "$dir/work/out"
+: > "$dir/work/out/a.bin"; : > "$dir/work/out/b.bin"
+buildrun() { # buildrun <expected exit> <ready files> <make words> [VAR=value...]
+  local want="$1" ready="$2" words="$3" got=0
+  shift 3
+  : > "$dir/order"; : > "$dir/out"
+  (
+    cd "$dir/work"
+    env ORDER_LOG="$dir/order" PATH="$dir/bin:$PATH" INPUTS_READY_FILES="$ready" INPUTS_MAKE="$words" "$@" \
+      "$bash_bin" "$here/prebuilt.sh" build
+  ) > "$dir/out" 2>&1 || got=$?
+  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "build: exit $got, expected $want"; fi
+}
+
+buildrun 0 "out/a.bin
+out/b.bin" "build-a build-b"
+same "$dir/out" "prebuilt artifact present: skipping the build"
+[ ! -s "$dir/order" ] || fail "make ran although every ready file exists"
+ok "build: every ready file present skips the build"
+
+buildrun 0 "out/a.bin
+out/missing.bin
+out/b.bin" "build-a  build-b/c"
+same "$dir/order" "make
+  word: build-a
+  word: build-b/c"
+[ -z "$(cat "$dir/out")" ] || { cat "$dir/out" >&2; fail "unexpected output of a build"; }
+ok "build: one ready file missing runs make once with every word, in order"
+
+buildrun 0 "" "build-a"
+same "$dir/out" "prebuilt artifact present: skipping the build"
+buildrun 0 "out/a.bin
+
+out/b.bin" "build-a"
+same "$dir/out" "prebuilt artifact present: skipping the build"
+ok "build: an empty ready list, or blank lines in it, skip the build"
+
+buildrun 3 "out/missing.bin" "build-a" MAKE_FAIL=1
+ok "build: a make that fails fails the step with its status"
+
+# --- usage ---------------------------------------------------------------
+
+run 2 no-such-phase
+has "$dir/out" "usage: prebuilt.sh"
+ok "an unknown phase prints the usage and exits 2"
+echo "prebuilt_test: all cases pass"

@@ -1,16 +1,23 @@
-name: Matrix Filter
+name: Matrix filter
 description: >
-  Decide whether a full-test matrix row runs. Two gates: a row whose class
+  Decide whether a full-test row runs. Two gates: a row whose class
   (base, portability, pair-wise or ahead) is not among the run's classes is
   skipped, portability being left out when the run's portability toggle is
   off, and a name filter (a target like "android" or a type like "pkg", read
   as plain text) skips rows whose name doesn't contain it. Consumers gate every later step on the `match`
-  output, so a skipped row completes green without provisioning anything.
+  output, so a skipped row completes green without setting up anything.
 
 inputs:
+  row:
+    description: >
+      A row as JSON. When given, its name, class and portability win
+      over the inputs name, class and row-portability.
+    required: false
+    default: ''
   name:
-    description: "The matrix row's display name (what the filter matches against)"
-    required: true
+    description: "The row's display name (what the filter matches against)"
+    required: false
+    default: ''
   filter:
     description: "Run filter: 'all' or a substring of the row name"
     required: false
@@ -30,25 +37,50 @@ inputs:
     required: false
     default: ''
   classes:
-    description: "The classes this run includes, separated by spaces. portability is dropped when the run's portability toggle is off."
+    description: >
+      The classes this run includes, separated by spaces. Empty: decided from
+      the event, the pull request's target branch and its labels (a schedule
+      or a pull request to prod-branch runs all four, anything else runs base
+      and portability, and the labels rows-pair-wise, rows-ahead and rows-all
+      add pair-wise and ahead on a pull request). portability is dropped when
+      the run's portability toggle is off.
     required: false
-    default: 'base portability'
+    default: ''
+  prod-branch:
+    description: "The production branch: a pull request to it runs every class"
+    required: false
+    default: 'prod'
 
 outputs:
   match:
     description: "'true' when the row should run"
     value: ${{ steps.decide.outputs.match }}
+  classes:
+    description: "The classes this run includes, separated by spaces"
+    value: ${{ steps.classes.outputs.classes }}
 
 runs:
   using: composite
   steps:
+    - id: classes
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE_REF: ${{ github.base_ref }}
+        LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
+        INPUTS_CLASSES: ${{ inputs.classes }}
+      run: |
+        out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
+        echo "classes=$out" >> "$GITHUB_OUTPUT"
     - id: decide
       shell: bash
       env:
-        NAME: ${{ inputs.name }}
-        FILTER: ${{ inputs.filter }}
-        PORTABILITY: ${{ inputs.portability }}
-        ROW_PORTABILITY: ${{ inputs.row-portability }}
-        ROW_CLASS: ${{ inputs.class }}
-        CLASSES: ${{ inputs.classes }}
-      run: bash "$GITHUB_ACTION_PATH/decide.sh"
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_NAME: ${{ inputs.name }}
+        INPUTS_FILTER: ${{ inputs.filter }}
+        INPUTS_PORTABILITY: ${{ inputs.portability }}
+        INPUTS_ROW_PORTABILITY: ${{ inputs.row-portability }}
+        INPUTS_CLASS: ${{ inputs.class }}
+        CLASSES: ${{ steps.classes.outputs.classes }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/decide.sh"

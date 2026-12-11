@@ -1,7 +1,11 @@
-# The keys a matrix row may carry, one per line. Blank lines and lines that
-# start with # are skipped. actions/row/resolve.sh reads this file, and
-# actions/row/resolve_test.sh checks the second part against the inputs of
-# actions/make-target.
+# The keys a row may carry, one per line, and the one list of them.
+# Blank lines and lines that start with # are skipped. tool/ci/resolve_row.sh
+# reads this file, and tool/ci/resolve_row_test.sh checks the second part
+# against the steps.row.outputs of actions/setup and actions/run.
+#
+# Format: <key>, or <key><TAB><default> for a read key. A row that lacks the
+# key gets the default; no column means an empty default. A default holds no
+# tab, no newline and no space at either end.
 
 # Row fields: the workflow reads them, no capability does.
 name
@@ -10,46 +14,47 @@ timeout
 class
 portability
 
-# Read keys: each becomes an output of actions/row/resolve.sh. make is the
-# make target (make-target's input make-target) and args the make arguments
-# (make-target's input make-args); every other key is an input of
-# actions/make-target under its own name.
+# Read keys: each becomes an output of tool/ci/resolve_row.sh. make is the
+# make target and args the make arguments; every other key is read under its
+# own name.
 make
 args
 api-level
-free-disk
-java
-chrome
-firefox
-safari
-headless-display
+free-disk-space	false
+java	false
+chrome	false
+firefox	false
+safari	false
+headless-display	false
 linux-packages
-hw-accel
+hw-accel	false
 fat-volume
 linux-vm
-gradle-cache
-xcode-cache
+gradle-cache	false
+xcode-cache	false
 xcode-cache-target
 xcode-key-extra
-pods-cache
-emulator
-report-json
-cache-save
-cache-backend
-simulator
-rust
+pods-cache	false
+android-emulator	false
+report-json	test-results/int-android.json
+cache-save	true
+cache-backend	gha
+ios-simulator	false
+ios-simulator-model	iPhone 16
+ios-simulator-runtime
+rust	false
 rust-vendor-paths
-rust-vendor-root
+rust-vendor-root	vendor
 rust-engine-glob
 rust-target-dir-file
 rust-targets
-rust-cache
+rust-cache	true
 rust-cache-key
 rust-engine-key
-rust-ghcr-target
-rust-cache-save
-prebuilt
-prebuilt-name
+rust-ghcr-target	false
+rust-cache-save	true
+prebuilt	false
+prebuilt-name	prebuilt
 prebuilt-paths
 prebuilt-ready-files
 prebuilt-key-paths

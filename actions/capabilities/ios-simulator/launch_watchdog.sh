@@ -23,10 +23,12 @@
 # offline. The line it watches is a trace line, so the target must run Flutter
 # with -v on CI.
 #
+# Settings, read from the environment:
+#   IOS_LAUNCH_BOUND     seconds the launch line may stay the last line (default 120)
+#   IOS_LAUNCH_RESTARTS  how many times the command is started again (default 2)
+#   IOS_LAUNCH_POLL      seconds between looks at the output (default 5; the test sets 1)
+#
 # Usage: launch_watchdog.sh <command> [args...]
-# IOS_LAUNCH_BOUND     seconds the launch line may stay the last line (default 120)
-# IOS_LAUNCH_RESTARTS  how many times the command is started again (default 2)
-# IOS_LAUNCH_POLL      seconds between looks at the output (default 5; the test sets 1)
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <command> [args...]" >&2; exit 2; }
@@ -112,5 +114,5 @@ while [ "$attempt" -le "$total" ]; do
   attempt=$((attempt + 1))
 done
 
-echo "::error::iOS launch lost the VM service line in every one of $total starts"
+echo "::error::ios-simulator: iOS launch lost the VM service line in every one of $total starts" >&2
 exit 1

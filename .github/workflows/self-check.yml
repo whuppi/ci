@@ -5,8 +5,18 @@
 name: Self Check
 
 on:
+  # labeled: a label that adds row classes (rows-pair-wise, rows-ahead,
+  # rows-all) starts the run that includes them.
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+  # Weekly: the same checks on the runner images of the week. Monthly: also
+  # every Android level and every iOS runtime the phone capabilities accept
+  # (the job phone-tables decides it). A level or a runtime never changes; the
+  # runner images and the makers' download channels do, slowly.
+  schedule:
+    - cron: '17 4 * * 1'
+    - cron: '17 3 1 * *'
   workflow_dispatch:
 
 permissions: {}
@@ -89,6 +99,9 @@ jobs:
       - name: shell lint (portability)
         shell: bash
         run: bash tool/lint_shell.sh
+      - name: this repository's rules for an action
+        shell: bash
+        run: bash tool/ci/lint_actions.sh
       - name: Dart SDK (pinned, verified)
         shell: bash
         run: |
@@ -186,8 +199,8 @@ jobs:
   # The one capability whose correctness cannot be linted: a real save +
   # restore against GHCR on every OS. Same-repo PRs only (a fork PR has a
   # read-only token and the job is skipped rather than red).
-  oci-cache-roundtrip:
-    name: oci-cache round-trip (${{ matrix.os }})
+  oci-cache:
+    name: oci-cache, a round trip (${{ matrix.os }})
     needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
     strategy:
@@ -304,7 +317,7 @@ jobs:
   # that OS's Firefox reads it and the pinned Firefox and geckodriver start. That Firefox
   # then answers the persistence prompt is proven by a consumer's web tests.
   firefox:
-    name: firefox capability (${{ matrix.os }})
+    name: firefox (${{ matrix.os }})
     needs: pick-runners
     strategy:
       fail-fast: false
@@ -341,7 +354,7 @@ jobs:
   # written on each system, and the system itself names the file system. Only
   # a real mount proves this; the capability's offline tests use stubs.
   fat-volume:
-    name: fat-volume capability (${{ matrix.os }}, ${{ matrix.kind }})
+    name: fat-volume (${{ matrix.os }}, ${{ matrix.kind }})
     needs: pick-runners
     runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 15
@@ -397,7 +410,7 @@ jobs:
   # standard Linux runner and runs a command, with its own kernel and C library.
   # Only a real boot proves this; the capability's offline tests use stubs.
   linux-vm:
-    name: linux-vm capability (ubuntu-24.04)
+    name: linux-vm (ubuntu-24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -416,14 +429,14 @@ jobs:
           LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
         run: |
           set -euo pipefail
-          bash actions/capabilities/linux-vm/vm_run.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
+          bash actions/capabilities/linux-vm/run_in_vm.sh -- sh -c 'uname -r; ldd --version | sed -n 1p; grep VERSION_ID /etc/os-release' | tee "$RUNNER_TEMP/vm-out.txt"
           grep -F 'VERSION_ID="20.04"' "$RUNNER_TEMP/vm-out.txt" >/dev/null || { echo "::error::the machine is not Ubuntu 20.04"; exit 1; }
       - name: Stop the machine
         if: always()
         shell: bash
         env:
           LINUX_VM_DIR: ${{ steps.vm.outputs.dir }}
-        run: bash actions/capabilities/linux-vm/stop.sh
+        run: bash actions/capabilities/linux-vm/stop_vm.sh
 
   # make-target end to end with this pull request's own code. The refs inside
   # actions/ say @main, which a pull request cannot test, so a second checkout
@@ -431,12 +444,28 @@ jobs:
   # package is copied to the workspace root. The row is written here as the
   # matrix of a consumer would write it. The host job runs the target on the
   # runner; the linux-vm job runs it inside the Ubuntu 20.04 machine.
-  make-target-host:
-    name: make-target on a row (host)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  make-target:
+    name: make-target, a row (${{ matrix.os }})
+    needs: pick-runners
+    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The Linux row also asks for the capabilities that only set up:
+          # a JDK, a virtual display, the kvm device and the disk clean-up.
+          - os: ubuntu-24.04
+            row: '{"name":"report (ubuntu)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","java":true,"headless-display":true,"hw-accel":true,"free-disk-space":true}'
+            also: 'java=present display=set kvm=writable'
+          - os: macos-15
+            row: '{"name":"report (macos)","runner":"macos-15","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
+            also: ''
+          - os: windows-2025-vs2026
+            row: '{"name":"report (windows)","runner":"windows-2025-vs2026","make":"report","args":"REPORT=row","timeout":30,"class":"base"}'
+            also: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -447,20 +476,26 @@ jobs:
         run: |
           set -euo pipefail
           bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
       - uses: ./ci/actions/make-target
         with:
-          row: '{"name":"probe (host)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":20,"class":"base"}'
-      - name: The target ran on the host
+          row: ${{ matrix.row }}
+      - name: The target ran on the host, with what the row asked for
         shell: bash
+        env:
+          ALSO: ${{ matrix.also }}
         run: |
           set -euo pipefail
-          cat test-results/probe.txt
-          grep -F 'PROBE=row' test-results/probe.txt >/dev/null || { echo "::error::the argument did not reach the target"; exit 1; }
-          grep -F 'Dart SDK version' test-results/probe.txt >/dev/null || { echo "::error::fvm dart gave no version"; exit 1; }
+          cat test-results/report.txt
+          for want in 'REPORT=row' 'Dart SDK version' $ALSO; do
+            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
+          done
 
-  make-target-linux-vm:
-    name: make-target on a row (linux-vm)
+  # A browser inside the machine: the row asks for Firefox, the guest runs the
+  # capability's own install script, and the make target asks that Firefox
+  # for its version.
+  make-target-linux-vm-firefox:
+    name: make-target, a row in linux-vm with firefox (ubuntu-24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -475,24 +510,321 @@ jobs:
         run: |
           set -euo pipefail
           bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/tool/ci/fixtures/row-package/.fvmrc ci/tool/ci/fixtures/row-package/pubspec.yaml ci/tool/ci/fixtures/row-package/Makefile .
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
       - uses: ./ci/actions/make-target
         with:
-          row: '{"name":"probe (linux-vm)","runner":"ubuntu-24.04","make":"probe","args":"PROBE=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
+          row: '{"name":"firefox (linux-vm)","runner":"ubuntu-24.04","make":"firefox-version","timeout":30,"class":"base","linux-vm":"ubuntu-20.04","firefox":true,"linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6"}'
+      - name: The pinned Firefox ran inside the machine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat test-results/firefox-version.txt
+          version="$(sed -n 's/^FIREFOX_VERSION="\(.*\)"$/\1/p' ci/tool/versions.env)"
+          grep -F "Mozilla Firefox $version" test-results/firefox-version.txt >/dev/null || { echo "::error::test-results/firefox-version.txt does not say Mozilla Firefox $version"; exit 1; }
+
+  make-target-linux-vm:
+    name: make-target, a row in linux-vm (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ci
+          persist-credentials: false
+      - name: Use this checkout's own actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ci/tool/ci/local_refs.sh ci ci
+          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
+      - uses: ./ci/actions/make-target
+        with:
+          row: '{"name":"report (linux-vm)","runner":"ubuntu-24.04","make":"report","args":"REPORT=row","timeout":30,"class":"base","linux-vm":"ubuntu-20.04"}'
       - name: The target ran inside the machine and its results came back
         shell: bash
         run: |
           set -euo pipefail
-          cat test-results/probe.txt
-          for want in '5.4.' '2.31' 'PROBE=row' 'Dart SDK version'; do
-            grep -F "$want" test-results/probe.txt >/dev/null || { echo "::error::test-results/probe.txt lacks $want"; exit 1; }
+          cat test-results/report.txt
+          for want in '5.4.' '2.31' 'REPORT=row' 'Dart SDK version'; do
+            grep -F "$want" test-results/report.txt >/dev/null || { echo "::error::test-results/report.txt lacks $want"; exit 1; }
           done
+
+  # The rust and prebuilt capabilities on a fixture package: the pinned
+  # toolchain, the engine's revision, the cargo settings file, one target
+  # folder, and an artifact built because no cache brought it.
+  rust-prebuilt:
+    name: rust and prebuilt (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      # The capability reads a revision from git and a pin from tool/versions.env
+      # in the workspace root, so the root becomes the fixture package. The lock
+      # file is made here because this repository ignores lock files.
+      - name: Make the fixture a package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -R ci/actions/capabilities/rust/fixtures/rust-package/. .
+          cargo generate-lockfile --manifest-path vendor/engine/Cargo.toml
+          git init -q .
+          git add -f Makefile tool vendor
+          git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
+      - name: Rust
+        id: rust
+        uses: ./ci/actions/capabilities/rust
+        with:
+          vendor-paths: vendor/engine
+          engine-glob: fixture_engine
+          target-dir-file: .selfcheck/target-dir
+          cache-key: selfcheck
+          save-if: 'false'
+      - name: The toolchain, the revision, the settings and the target folder
+        shell: bash
+        env:
+          ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
+          ENV_FILE: ${{ steps.rust.outputs.env-file }}
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          [ "$(rustc --version | cut -d' ' -f2)" = "$RUST_VERSION" ]
+          [ "$ENGINE_REV" = "$(git rev-parse HEAD:vendor/engine)" ]
+          grep -x 'export CARGO_INCREMENTAL=0' "$ENV_FILE" >/dev/null
+          [ "$(cat "$HOME/.selfcheck/target-dir")" = "$GITHUB_WORKSPACE/vendor/engine/target" ]
+          # The build runs with the settings file read first, as actions/run does.
+          bash -c '. "$1"; cargo build --manifest-path vendor/engine/Cargo.toml' _ "$ENV_FILE"
+          find vendor/engine/target -name '*fixture_engine*' | grep -F fixture_engine >/dev/null
+      - name: Prebuilt
+        id: prebuilt
+        uses: ./ci/actions/capabilities/prebuilt
+        with:
+          name: selfcheck-prebuilt
+          paths: out/artifact.txt
+          ready-files: out/artifact.txt
+          key-paths: vendor/engine
+          key-files: tool/versions.env
+          make: artifact
+          save: 'false'
+      - name: The artifact was built, not restored
+        shell: bash
+        env:
+          HIT: ${{ steps.prebuilt.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          [ "$HIT" != true ]
+          [ "$(cat out/artifact.txt)" = built ]
+
+  # matrix-filter on a real event: the row is read, and with no classes given
+  # the run's classes are decided from this event. What the runner hands over
+  # as a pull request's labels is only known here.
+  matrix-filter:
+    name: matrix-filter, a run's classes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/matrix-filter
+        id: mf
+        with:
+          row: '{"name":"report","class":"base"}'
+      - name: A base row runs, and the classes begin with base and portability
+        shell: bash
+        env:
+          MATCH: ${{ steps.mf.outputs.match }}
+          CLASSES: ${{ steps.mf.outputs.classes }}
+        run: |
+          set -euo pipefail
+          echo "classes: $CLASSES"
+          [ "$MATCH" = true ]
+          grep '^base portability' <<<"$CLASSES" >/dev/null
+
+  # A package's floor build: Firefox 126.0, whose Linux archive is a tar.bz2
+  # (Mozilla moved to tar.xz at 135), installed from a pin file that stands in
+  # for a package's own. The hash is the line of
+  # https://archive.mozilla.org/pub/firefox/releases/126.0/SHA256SUMS.
+  firefox-floor:
+    name: firefox, a floor build (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A package's floor pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/floor-pins"
+          printf '%s\n' \
+            'FIREFOX_FLOOR_VERSION="126.0"' \
+            'FIREFOX_FLOOR_SHA256_LINUX_X64="f029b9dd18e1955fa1391cfaac2fdbe338343ddff59eeb1f4b2f509cc01b4584"' \
+            > "$RUNNER_TEMP/floor-pins/pins.env"
+      - uses: ./actions/capabilities/firefox
+        with:
+          floor: '126'
+          pins-file: ${{ runner.temp }}/floor-pins/pins.env
+      - name: The floor build is what runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$FIREFOX_EXECUTABLE" --version
+          "$FIREFOX_EXECUTABLE" --version | grep -F 'Mozilla Firefox 126.0' >/dev/null
+
+  # The android-emulator capability at every level it accepts, on one machine:
+  # the action once at its default level, then boot_levels.sh goes through
+  # levels.txt in turn. Base levels on every pull request: the lowest with an
+  # image, a package's usual floor, the two sides of the change of image
+  # (default below 30, test-device from 30) and the newest. The monthly run,
+  # and a pull request with the label rows-pair-wise or rows-all, boot all.
+  android-emulator:
+    name: android-emulator
+    needs: [phone-tables]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/hw-accel
+      - uses: ./actions/capabilities/android-emulator
+        with:
+          avd-cache: 'false'
+          reconcile: 'false'
+          script: >-
+            level="$("$ANDROID_HOME/platform-tools/adb" shell getprop ro.build.version.sdk | tr -d '\r')";
+            echo "sdk level $level";
+            test "$level" = "30"
+      # A boot takes under a minute here; these limits are for a boot check,
+      # not for a package's test run, which keeps the capability's own.
+      - name: Every level of this run's classes, in turn
+        shell: bash
+        env:
+          INPUTS_CLASSES: ${{ needs.phone-tables.outputs.classes }}
+          ANDROID_EMULATOR_BOOT_SECONDS: '150'
+          ANDROID_EMULATOR_SETTLE_SECONDS: '60'
+        run: bash actions/capabilities/android-emulator/boot_levels.sh
+
+  # The ios-simulator capability at every runtime it accepts. The action once, at
+  # the newest runtime the machine lists, with the base runtime booted after it.
+  # Then, on a run with the pair-wise class, one fresh Mac per part of
+  # runtimes.txt: `xcrun simctl runtime delete` does not give back the disk of
+  # an iOS 18 or later runtime, so a Mac that goes through every runtime runs
+  # out of disk, and a part is what one Mac boots before that.
+  # Every pull request: newest and 15.5. The monthly run, and a pull request
+  # with the label rows-pair-wise or rows-all: every part.
+  phone-tables:
+    name: phone tables, the run's classes and the iOS parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      classes: ${{ steps.filter.outputs.classes }}
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The weekly run boots the base rows only; the monthly run and a labelled
+      # pull request get their classes from the action's own rule.
+      - uses: ./actions/matrix-filter
+        id: filter
+        with:
+          row: '{"name":"phone-tables","class":"base"}'
+          classes: ${{ github.event.schedule == '17 4 * * 1' && 'base portability' || '' }}
+      - name: The parts of the table for macos-15
+        id: parts
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-15
+        run: RESULT_FILE="$GITHUB_OUTPUT" bash actions/capabilities/ios-simulator/list_parts.sh
+
+  ios-simulator:
+    name: ios-simulator (macos-15)
+    needs: [pick-runners, phone-tables]
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/ios-simulator
+        id: sim
+        with:
+          runtime: newest
+          model: iPhone 16
+      - name: The booted device is on the newest runtime the machine lists, with Safari of its version
+        shell: bash
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          VERSION: ${{ steps.sim.outputs.version }}
+        run: |
+          set -euo pipefail
+          runtimes="$(xcrun simctl list runtimes -j)"
+          id="$(xcrun simctl list devices booted -j | jq -r --arg u "$UDID" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<<"$runtimes")"
+          newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<<"$runtimes")"
+          echo "booted $booted, capability said $VERSION, newest listed $newest"
+          test "$booted" = "$VERSION"
+          test "$booted" = "$newest"
+          safari="$(xcrun simctl get_app_container "$UDID" com.apple.mobilesafari)"
+          sv="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
+          echo "Safari $sv"
+          want="$(cut -d. -f1,2 <<<"$booted")"
+          grep -E "^${want//./\\.}(\\.|$)" <<<"$sv" >/dev/null || { echo "::error::Safari $sv does not match $booted"; exit 1; }
+      - name: The base iOS runtime of macos-15
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-15
+          INPUTS_CLASSES: base
+        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
+
+  ios-simulator-parts:
+    name: ios-simulator (part ${{ matrix.part }})
+    needs: [pick-runners, phone-tables]
+    if: contains(needs.phone-tables.outputs.classes, 'pair-wise')
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.phone-tables.outputs.parts) }}
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every pair-wise iOS runtime of this part, in turn
+        shell: bash
+        env:
+          INPUTS_IMAGE: macos-15
+          INPUTS_CLASSES: pair-wise
+          INPUTS_PART: ${{ matrix.part }}
+        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
   # The safari capability on the one system that has Safari: automation is
   # switched on and the driver gives a session, which is what a test program
   # asks of it first.
   safari:
-    name: safari capability
+    name: safari
     needs: pick-runners
     runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
     timeout-minutes: 10

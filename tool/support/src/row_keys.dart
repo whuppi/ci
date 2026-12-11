@@ -10,10 +10,12 @@ import 'types.dart';
 Set<String> parseRowKeys(String text) {
   final Set<String> keys = <String>{};
   for (final String line in text.split('\n')) {
-    final String key = line.trim();
-    if (key.isNotEmpty && !key.startsWith('#')) {
-      keys.add(key);
+    if (line.trim().isEmpty || line.trim().startsWith('#')) {
+      continue;
     }
+    // A line is the key, then after a tab the key's default, which is not
+    // this tool's to read.
+    keys.add(line.split('\t').first.trim());
   }
   return keys;
 }

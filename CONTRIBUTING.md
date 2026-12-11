@@ -27,11 +27,11 @@ zizmor) regardless.
 make check
 ```
 
-Runs the shell portability gate (`tool/lint_shell.sh` — shellcheck, bash-3.2
-scan, BSD-coreutils scan, workflow-shell check, versions.env single-writer,
-no inline suppressions, pipes read to the end) plus
-the workflow/action YAML parse, actionlint, and zizmor. Must pass. Don't
-suppress findings — fix the underlying issue.
+Runs the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan,
+BSD-coreutils scan, workflow-shell check, versions.env single-writer, no inline
+suppressions, pipes read to the end), the workflow and action YAML parse,
+actionlint, zizmor, the action rules and every offline test. Must pass.
+Don't suppress findings; fix the underlying issue.
 
 ---
 
@@ -86,5 +86,6 @@ consumer adopts the release through its own tested Dependabot PR.
 ## Releases
 
 Handled by the maintainer: a PR adding a new top heading to `CHANGELOG.md`;
-`self-release.yml` stamps, tags, and publishes the release. Never hand-tag.
-Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+`self-release.yml` stamps, tags, and publishes the release. The recipe, and the
+rule never to hand-tag, are in [`docs/UPDATING.md`](docs/UPDATING.md); the
+model is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

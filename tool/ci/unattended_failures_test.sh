@@ -78,9 +78,8 @@ base_red() {
 }
 count() { printf '%s\n' "$1" | grep -c "$2" || true; }
 
-fails=0
 # check NAME COMMAND...: runs the command; its status is the verdict.
-check() { local name="$1"; shift; if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fails=$((fails + 1)); fi; }
+check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 lacks() { ! has "$1" "$2"; }
 equals() { [ "$1" = "$2" ]; }
@@ -163,5 +162,4 @@ check "12 a bad repo exits 2" bad "o/r;x" dev "Full Test"
 check "12 a bad branch exits 2" bad o/r 'de v;' "Full Test"
 check "12 no workflow name exits 2" bad o/r dev
 
-[ "$fails" = 0 ] || { echo "unattended_failures_test: $fails failed" >&2; exit 1; }
-echo "unattended_failures_test: all passed"
+echo "unattended_failures_test: all cases pass"

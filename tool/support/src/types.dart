@@ -306,7 +306,7 @@ class RangeSource {
   /// `native/<system id>`.
   final String? tracks;
 
-  /// The oldest version the model promises for the range, as a dotted number.
+  /// The floor the model promises for the range, as a dotted number.
   final String? floor;
 
   /// The name of the card in Flutter's supported-platforms file.
@@ -332,6 +332,17 @@ class Claim {
 
   /// The name of the range that states its versions.
   final String range;
+}
+
+/// The link the README's support block ends with, to the document of the
+/// release the README is published at.
+class DocLink {
+  /// Creates a link whose repository is [repository], or the pubspec's.
+  const DocLink(this.repository);
+
+  /// The `https://github.com/<owner>/<repo>` address, or null to read the
+  /// pubspec's `repository:`.
+  final String? repository;
 }
 
 /// The folders that may call outside the package.
@@ -408,6 +419,7 @@ class Model {
     this.generated, {
     this.lock = defaultLockPath,
     this.doc,
+    this.docLink,
     this.probe,
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
@@ -457,6 +469,9 @@ class Model {
 
   /// The path of the generated document, when the model names one.
   final String? doc;
+
+  /// The link the README's support block ends with, when the model asks.
+  final DocLink? docLink;
 
   /// The path of the generated probe file, when the model names one.
   final String? probe;
@@ -518,7 +533,7 @@ enum RowClass {
   ahead,
 }
 
-/// One CI matrix row, derived from a [RowSpec].
+/// One CI row, derived from a [RowSpec].
 class RunRow {
   /// Creates a row.
   const RunRow(

@@ -52,9 +52,8 @@ esac
 EOF
 chmod +x "$dir/gh"
 
-fails=0
 # check NAME COMMAND...: runs the command; its status is the verdict.
-check() { local name="$1"; shift; if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fails=$((fails + 1)); fi; }
+check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 lacks() { ! has "$1" "$2"; }
 refused() { ! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Full Test" 2>/dev/null; }
@@ -80,5 +79,4 @@ log=$(cat "$dir/log")
 check "no comment for an empty window" lacks "$log" "issue comment"
 check "bad input is refused" refused
 
-[ "$fails" = 0 ] || { echo "absorbed_failures_test: $fails failed" >&2; exit 1; }
-echo "absorbed_failures_test: all passed"
+echo "absorbed_failures_test: all cases pass"

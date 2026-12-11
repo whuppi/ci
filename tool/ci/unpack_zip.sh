@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Unpacks a zip archive on any CI runner, with or without `unzip`.
 #
-# GitHub's Windows image of 2026-12-07 moved Git for Windows to a build whose
-# bash has no `unzip`, so a step that called it died with "unzip: command not
-# found". Windows itself ships tar.exe (bsdtar) in System32, and that tar reads
-# zip archives. The `tar` that Git bash finds first on PATH is GNU tar, which
-# does not, so this script calls System32's tar.exe by its full path. Where
+# Git bash on a Windows runner may have no `unzip`. Windows itself ships
+# tar.exe (bsdtar) in System32, and that tar reads zip archives. The `tar` that
+# Git bash finds first on PATH is GNU tar, which does not, so this script calls
+# System32's tar.exe by its full path. Where
 # `unzip` exists it is used, so Linux and macOS steps are unchanged.
 #
 # Run by every capability that unpacks a download (chrome, fvm, oci-cache,
 # debug-ssh); tool/ci/unpack_zip_test.sh proves it offline, and the
 # unpack-zip job of self-check.yml proves the Windows path.
 #
-# Usage: tool/ci/unpack_zip.sh <zip> <dest-dir> [member]
 # Prints nothing on success and exits with the extractor's exit code.
 # UNPACK_ZIP_FORCE=tar skips `unzip` even when it exists, so a test can take
 # the Windows path on any machine.
+#
+# Usage: tool/ci/unpack_zip.sh <zip> <dest-dir> [member]
 set -euo pipefail
 
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then

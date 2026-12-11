@@ -1,4 +1,4 @@
-name: Gradle Cache
+name: Gradle cache
 description: >
   Cache Gradle downloads for Android builds.
   Two-phase: restore runs as a pre-step, save runs as a post-step
@@ -61,62 +61,25 @@ runs:
       shell: bash
       env:
         HIT: ${{ steps.restore.outputs.cache-hit }}
-      run: printf '%s' "${HIT:-false}" > "$RUNNER_TEMP/gradle-cache.hit"
+      run: bash "$GITHUB_ACTION_PATH/gradle_cache.sh" remember
 
     - name: Read the restore result
       if: inputs.phase == 'save'
       id: hit
       shell: bash
-      run: |
-        hit=false; [ -f "$RUNNER_TEMP/gradle-cache.hit" ] && hit="$(cat "$RUNNER_TEMP/gradle-cache.hit")"
-        echo "exact=$hit" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/gradle_cache.sh" read
 
     # Skip the save after an exact hit: GitHub never overwrites an existing
     # key, so the save would tar ~1 GB (two minutes on Windows) only to be
     # refused with "Unable to reserve cache". A restore-keys prefix hit is
     # NOT exact and still saves — that is how the cache follows a Gradle
     # file change.
-    #
-    # `gradlew --stop` only asks the daemons to exit. A daemon, or another
-    # Gradle JVM such as the Kotlin compile daemon, keeps pruning
-    # caches/<version>/transforms for a moment, and a tar that reads the
-    # tree meanwhile fails with "file changed as we read it". So the stop
-    # waits until none is left (60 s), then kills the PIDs it found.
+    # The stop itself, and why it waits, are in gradle_cache.sh.
     - name: Stop Gradle daemons
       if: inputs.phase == 'save' && inputs.save == 'true' && steps.hit.outputs.exact != 'true'
       continue-on-error: true
       shell: bash
-      run: |
-        (cd example/android && ./gradlew --stop 2>/dev/null) || true
-        # PIDs of every Gradle daemon and Kotlin compile daemon still alive.
-        # Windows has no pgrep: the command lines come from WMI, and the
-        # query's own process is left out (its command line holds the pattern).
-        gradle_pids() {
-          case "$(uname -s)" in
-            MINGW*|MSYS*|CYGWIN*)
-              powershell.exe -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'GradleDaemon|KotlinCompileDaemon' -and \$_.ProcessId -ne \$PID } | ForEach-Object { \$_.ProcessId }" | tr -d '\r' | tr '\n' ' ' ;;
-            *) pgrep -f 'GradleDaemon|KotlinCompileDaemon' | tr '\n' ' ' ;;
-          esac
-        }
-        pids=""
-        for _ in $(seq 1 60); do
-          pids=$(gradle_pids || true)
-          [ -n "${pids// /}" ] || break
-          echo "waiting for Gradle processes to exit: $pids"
-          sleep 1
-        done
-        if [ -n "${pids// /}" ]; then
-          echo "still running after 60 s, killing: $pids"
-          for pid in $pids; do
-            case "$(uname -s)" in
-              MINGW*|MSYS*|CYGWIN*) taskkill //F //PID "$pid" >/dev/null 2>&1 || true ;;
-              *) kill -9 "$pid" 2>/dev/null || true ;;
-            esac
-          done
-          sleep 2
-        else
-          echo "no Gradle or Kotlin daemon left"
-        fi
+      run: bash "$GITHUB_ACTION_PATH/gradle_cache.sh" stop
 
     # A cache save is an optimisation: a failed one never fails the job, but
     # it is named in a warning so a broken cache is never silent. oci-cache

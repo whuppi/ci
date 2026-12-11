@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Changelog shape wall, the part of the standard (the comment block at the
+# Changelog shape check, the part of the standard (the comment block at the
 # top of CHANGELOG.md) a reviewer would otherwise have to count by hand:
 #   - a bullet is one change in one sentence: at most 60 words (80 for a
 #     **Breaking** bullet, whose migration is inline), no trailing period,

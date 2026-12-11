@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Writes the run script: `flutter doctor -v` immediately before `make <target>`.
+#
+# The run command is authored once, here. The direct path, the emulator path and
+# the virtual machine path all execute the file this writes, so the three can
+# never drift: doctor always runs against the fully set-up environment
+# (a live emulator on Android, the host elsewhere) on the line right before make.
+#
+# The words for make are read by the written script from the file check_make_args.sh
+# made, one word per line, and handed to make separately. That file's path is
+# written into the script text ($RUNNER_TEMP is the runner's, never the caller's),
+# so the emulator's fresh shell needs no environment for it.
+#
+# Env: RUNNER_TEMP (the folder of make-args.txt), INPUTS_ENV_FILE (the env-file
+# output of actions/setup, may be empty; the written script sources it).
+#
+# Override for the offline test (compose_test.sh); its default is what a runner uses,
+# so nothing changes when it is unset:
+#   RUN_SCRIPT   the file to write (default /tmp/make-run.sh)
+set -eo pipefail
+
+out="${RUN_SCRIPT:-/tmp/make-run.sh}"
+
+printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > "$out"
+# What setup's capabilities made (the cargo settings, FAT_VOLUME):
+# export lines, read here because a capability may not write GITHUB_ENV.
+if [ -n "$INPUTS_ENV_FILE" ]; then
+  printf '. %q\n' "$INPUTS_ENV_FILE" >> "$out"
+fi
+cat >> "$out" << 'EOF'
+set -uo pipefail
+args=()
+while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
+echo "::group::flutter doctor -v"
+fvm flutter doctor -v || true
+echo "::endgroup::"
+make "$1" "${args[@]+"${args[@]}"}"
+EOF
+chmod +x "$out"

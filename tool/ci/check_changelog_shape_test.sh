@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+# Tests: tool/check_changelog_shape.sh
 # Proves the issue-credit rule of tool/check_changelog_shape.sh offline: each
 # case is a one-bullet changelog in a throwaway clone of whuppi/demo, and the
-# wall must pass or fail it as the case says. Run by `make check`.
+# check must pass or fail it as the case says. Run by `make check`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -12,18 +13,17 @@ cp "$here/tool/check_changelog_shape.sh" "$dir/tool/"
 git -C "$dir" init -q
 git -C "$dir" remote add origin https://github.com/whuppi/demo.git
 
-failed=0
 # expect <pass|fail> <name> <bullet>
 expect() {
   printf '# Changelog\n\n## 1.0.0\n\n- %s\n' "$3" > "$dir/CHANGELOG.md"
   local got=pass
   bash "$dir/tool/check_changelog_shape.sh" > "$dir/out" 2>&1 || got=fail
   if [ "$got" = "$1" ]; then
-    echo "ok   $2"
+    echo "ok: $2"
   else
-    echo "FAIL $2: wanted $1, got $got"
+    echo "FAIL: $2: wanted $1, got $got" >&2
     sed 's/^/     /' "$dir/out"
-    failed=1
+    exit 1
   fi
 }
 
@@ -51,4 +51,4 @@ expect fail "a reporter without a link" \
 expect fail "a reporter linked to another profile" \
   "Fixed a crash ([#12]($i/12) reported by [@octo](https://github.com/someone))"
 
-exit "$failed"
+echo "check_changelog_shape_test: all cases pass"

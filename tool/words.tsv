@@ -1,4 +1,4 @@
-# The fleet's words: one word per thing. tool/words_guard.sh reads this file.
+# The words of every consumer: one word per thing. tool/words_guard.sh reads this file.
 # Columns, separated by one tab: pattern, say, except.
 #   pattern  a regular expression, matched case-insensitively
 #   say      what to write instead
@@ -12,3 +12,9 @@
 \b(web|io|browser) lanes?\b	mode (a path of our code) or row	-
 \bbest[- ]effort\b	unsupported (not tested, no promise, may run)	-
 \b(js|javascript|rendering) engines?\b	browser (or browser engine for Blink, Gecko, WebKit: write browser engine)	-
+\bstand-ins?\b	stub (a program on PATH), fake (a data tree) or fixture (a package a test reads)	-
+\bmatrix rows?\b	row	-
+\b(oldest|lowest|minimum) (supported )?(version|build|release)\b	floor	-
+\bmake-target (input|key)\b	the row key make, or the make target	-
+\bfleets?\b	consumers, or the package repositories	-
+# Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (AGENTS.md says it, from the workspace stamper data).

@@ -5,7 +5,7 @@ description: >
   filesystem with no hard links and no permissions; a test points at this
   folder to run on one. Linux, macOS and Windows.
 
-  The logic is make.sh beside this file: an image file, formatted and mounted
+  The logic is make_volume.sh beside this file: an image file, formatted and mounted
   on a folder under RUNNER_TEMP, then one file written and read back. Linux
   mounts through a loop device, macOS through hdiutil, Windows through a
   diskpart script. actions/setup runs this capability for a row's fat-volume
@@ -30,8 +30,8 @@ runs:
   steps:
     - id: make
       shell: bash
-      # The result file is the step's output file: make.sh writes path=<folder>.
-      run: FAT_VOLUME_RESULT="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/make.sh"
+      # The result file is the step's output file: make_volume.sh writes path=<folder>.
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/make_volume.sh"
       env:
-        FAT_VOLUME_KIND: ${{ inputs.kind }}
-        FAT_VOLUME_SIZE_MB: ${{ inputs.size-mb }}
+        INPUTS_KIND: ${{ inputs.kind }}
+        INPUTS_SIZE_MB: ${{ inputs.size-mb }}

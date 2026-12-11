@@ -4,7 +4,8 @@ description: >
   fvm install to get the SDK from .fvmrc. Works on Linux, macOS, AND Windows.
   Downloads the pre-built binary directly — no dart pub global activate
   (avoids PATH issues on Windows Git Bash). Version + per-platform sha256
-  live in this repo's tool/versions.env, read via GITHUB_ACTION_PATH.
+  live in this repo's tool/versions.env, read by fvm.sh, which does all
+  of the work.
 
 inputs:
   sdk-cache-backend:
@@ -44,11 +45,7 @@ runs:
     - name: SDK version
       id: sdk
       shell: bash
-      run: |
-        set -euo pipefail
-        v=$(jq -r '.flutter // empty' .fvmrc)
-        [ -n "$v" ] || { echo "::error::.fvmrc names no flutter version"; exit 1; }
-        echo "version=$v" >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" version
 
     - name: Cache Flutter SDK (FVM)
       if: inputs.sdk-cache-backend == 'gha'
@@ -66,152 +63,63 @@ runs:
         key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}
         path: ~/.fvm_cache
 
-    - name: Install FVM + project SDK
+    - name: Install FVM
       shell: bash
       env:
         # fetch_verified.sh's API fallback for a failed release download.
         GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/fvm.sh" tool
+
+    # The writes below stay here, per system, because only a literal or a
+    # heredoc may reach GITHUB_ENV or GITHUB_PATH: fvm.sh never writes
+    # either. They are fixed string literals via echo, never a variable or
+    # printf: zizmor's github-env audit flags any non-static write to
+    # GITHUB_PATH as a code-execution surface. GITHUB_PATH reaches only later
+    # steps; fvm.sh sets the same values for its own `sdk` run.
+    - name: FVM path (Linux and macOS)
+      if: runner.os != 'Windows'
+      shell: bash
       run: |
         set -euo pipefail
+        echo "/opt/fvm" >> "$GITHUB_PATH"
 
-        # This action's files live in the whuppi/ci checkout, not the consumer
-        # workspace. GITHUB_ACTION_PATH points at actions/capabilities/fvm/;
-        # the repo root is three levels up.
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
+    - name: FVM path and pub cache (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The \f reads like an escape but is literal here: GitHub runs this
+        # step as bash, whose echo leaves backslashes alone (C:\fvm, not
+        # C: + form-feed). Keep echo, not printf.
+        echo "C:\fvm" >> "$GITHUB_PATH"
+        # Pin pub's cache to the workspace drive (see fvm.sh). Heredoc
+        # form (not KEY=VALUE) so a path newline can't inject extra entries;
+        # the delimiter is a static literal, safe because RUNNER_TEMP is
+        # runner-controlled.
+        {
+          echo "PUB_CACHE<<__PUB_ENV__"
+          echo "$RUNNER_TEMP/pub-cache"
+          echo "__PUB_ENV__"
+        } >> "$GITHUB_ENV"
 
-        # Pinned version + per-platform sha256, single source of truth.
-        source "$CI_ROOT/tool/versions.env"
-
-        # ── Detect OS + arch ───────────────────────────────────────────
-        case "$(uname -s)" in
-          Linux*)  OS=linux ;;
-          Darwin*) OS=macos ;;
-          MINGW*|MSYS*|CYGWIN*) OS=windows ;;
-          *)       echo "::error::Unsupported OS: $(uname -s)"; exit 1 ;;
-        esac
-
-        case "$(uname -m)" in
-          x86_64)  ARCH=x64 ;;
-          arm64|aarch64) ARCH=arm64 ;;
-          *)       echo "::error::Unsupported arch: $(uname -m)"; exit 1 ;;
-        esac
-
-        echo "Platform: $OS-$ARCH — fvm $FVM_VERSION"
-
-        # ── Download + verify + extract ────────────────────────────────
-        # sha256 is pinned per platform; fetch_verified refuses on mismatch
-        # or a missing pin, so a repointed tag can't swap the tool out.
-        INSTALL_DIR="$RUNNER_TOOL_CACHE/fvm"
-        mkdir -p "$INSTALL_DIR"
-
-        # Uppercase via tr, not bash case-modification expansion: macOS ships
-        # bash 3.2, which lacks it and errors "bad substitution".
-        os_up=$(printf '%s' "$OS" | tr '[:lower:]' '[:upper:]')
-        arch_up=$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')
-        HASH_VAR="FVM_SHA256_${os_up}_${arch_up}"
-        EXPECTED="${!HASH_VAR:-}"
-        base="https://github.com/leoafarias/fvm/releases/download/$FVM_VERSION"
-
-        if [[ "$OS" == "windows" ]]; then
-          bash "$CI_ROOT/tool/fetch_verified.sh" \
-            "$base/fvm-$FVM_VERSION-$OS-$ARCH.zip" "$EXPECTED" "$RUNNER_TEMP/fvm.zip"
-          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/fvm.zip" "$INSTALL_DIR"
-          rm -f "$RUNNER_TEMP/fvm.zip"
-        else
-          bash "$CI_ROOT/tool/fetch_verified.sh" \
-            "$base/fvm-$FVM_VERSION-$OS-$ARCH.tar.gz" "$EXPECTED" "$RUNNER_TEMP/fvm.tar.gz"
-          tar xzf "$RUNNER_TEMP/fvm.tar.gz" -C "$INSTALL_DIR"
-          rm -f "$RUNNER_TEMP/fvm.tar.gz"
-        fi
-
-        # The archive extracts an fvm/ subdir: the launcher plus its bundled
-        # src/ runtime.
-        FVM_BIN="$INSTALL_DIR/fvm"
-        ls -la "$FVM_BIN"/ | sed -n '1,5p'
-
-        # Copy the WHOLE tool into a fixed literal dir and put THAT on PATH —
-        # never the runner-derived toolcache dir, which the env-file audit
-        # flags as a newline-injection surface. The launcher execs its bundled
-        # src/ runtime, so copying the launcher alone would leave a dead script.
-        case "$OS" in
-          windows)
-            DEST=/c/fvm
-            mkdir -p "$DEST"
-            cp -R "$FVM_BIN/." "$DEST/"
-            # fvm 4.x ships a native fvm.exe (plus its src/ runtime), not a .bat.
-            # Git Bash's execvp auto-appends .exe, so a bare `fvm` on PATH
-            # resolves straight to fvm.exe, exactly like the launcher elsewhere.
-            # A POSIX shim file named `fvm` would only shadow the real .exe.
-            # The \f reads like an escape but is literal here: GitHub runs this
-            # step as bash, whose echo leaves backslashes alone (C:\fvm, not
-            # C: + form-feed). Keep echo, not printf — see the zizmor note below.
-            echo "C:\fvm" >> "$GITHUB_PATH"
-            ;;
-          *)
-            DEST=/opt/fvm
-            sudo mkdir -p "$DEST"
-            sudo cp -R "$FVM_BIN/." "$DEST/"
-            echo "/opt/fvm" >> "$GITHUB_PATH"
-            ;;
-        esac
-        # The GITHUB_PATH lines above are fixed string literals via echo, never
-        # $DEST or printf: zizmor's github-env audit flags any non-static write
-        # to GITHUB_PATH as a code-execution surface. $DEST is fine for the
-        # local ops and this step's PATH — only the env-file write must stay a
-        # literal echo. GITHUB_PATH reaches only later steps, so set PATH here too.
-        export PATH="$DEST:$PATH"
-
-        # Point fvm at its SDK cache for every later step. Heredoc form (not
-        # KEY=VALUE) so a newline in $HOME can't inject extra entries; the
-        # delimiter is a static literal, safe because $HOME is runner-controlled.
-        FVM_CACHE="$HOME/.fvm_cache"
-        export FVM_CACHE_PATH="$FVM_CACHE"
+    # Point fvm at its SDK cache for every later step. Heredoc form (not
+    # KEY=VALUE) so a newline in $HOME can't inject extra entries; the
+    # delimiter is a static literal, safe because $HOME is runner-controlled.
+    - name: FVM cache path
+      shell: bash
+      run: |
+        set -euo pipefail
         {
           echo "FVM_CACHE_PATH<<__FVM_ENV__"
-          echo "$FVM_CACHE"
+          echo "$HOME/.fvm_cache"
           echo "__FVM_ENV__"
         } >> "$GITHUB_ENV"
 
-        # On GitHub's Windows runners the checkout is on D: but pub's default
-        # cache is on C:. Kotlin's incremental compiler runs File.relativeTo
-        # across the two drive roots and throws "this and base files have
-        # different roots" for any plugin carrying Kotlin sources (file_picker,
-        # etc.) — flutter/flutter#105395, #88234, #136160. Pin the cache to the
-        # workspace drive so plugin sources and build output share one root.
-        # Heredoc form (not KEY=VALUE) so a path newline can't inject extra
-        # entries; the delimiter is a static literal, safe because RUNNER_TEMP
-        # is runner-controlled.
-        if [[ "$OS" == "windows" ]]; then
-          WIN_PUB_CACHE="$RUNNER_TEMP/pub-cache"
-          mkdir -p "$WIN_PUB_CACHE"
-          export PUB_CACHE="$WIN_PUB_CACHE"
-          {
-            echo "PUB_CACHE<<__PUB_ENV__"
-            echo "$WIN_PUB_CACHE"
-            echo "__PUB_ENV__"
-          } >> "$GITHUB_ENV"
-        fi
-
-        # ── Verify + install via bare `fvm` (uniform across every OS) ──
-        fvm --version
-        printf 'yes\nyes\n' | fvm install
-        fvm flutter config --no-analytics 2>/dev/null || true
-
-        echo "::group::SDK versions"
-        fvm dart --version
-        fvm flutter --version
-        echo "::endgroup::"
-
-        # Resolve the project's deps so every make target runs against a fully
-        # resolved package. Without this a cold `dart analyze` (no .dart_tool,
-        # empty pub cache) can't resolve dependency types, so `strict-inference`
-        # flags every generic call as "can't infer" — a spurious flood that
-        # vanishes once deps are present. `flutter pub get` is universal: it
-        # works for pure-Dart packages too, and does not run native-asset build
-        # hooks (those fire on run/build/test, not resolve).
-        echo "::group::flutter pub get"
-        fvm flutter pub get
-        echo "::endgroup::"
+    - name: Install the project SDK
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/fvm.sh" sdk
 
     # Saved here, after `fvm install`, from the same composite — an SDK is
     # exact-keyed on .fvmrc, so no fallback tag.

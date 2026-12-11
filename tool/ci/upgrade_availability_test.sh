@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/ci/upgrade.sh
 # Proves, offline, how tool/ci/upgrade.sh treats the Ubuntu image of
 # capabilities/linux-vm, which is too large to download each day: a copy of the
 # script runs with a stub curl that logs every call and answers 200 for a HEAD.
@@ -15,14 +16,15 @@ source "$root/tool/versions.env"
 
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/repo/tool/ci" "$dir/bin"
-cp "$root/tool/versions.env" "$root/tool/lib.sh" "$dir/repo/tool/"
-cp "$here/upgrade.sh" "$here/radar_lib.sh" "$dir/repo/tool/ci/"
+mkdir -p "$dir/repo/tool/ci" "$dir/repo/actions/capabilities/ios-simulator" "$dir/bin"
+cp "$root/tool/versions.env" "$dir/repo/tool/"
+cp "$root/actions/capabilities/ios-simulator/runtimes.txt" "$dir/repo/actions/capabilities/ios-simulator/"
+cp "$here/upgrade.sh" "$here/upgrade_lib.sh" "$here/lib.sh" "$dir/repo/tool/ci/"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# curl stand-in: logs its arguments; answers the HTTP code in $CODE_FOR_IMAGE for
+# curl stub: logs its arguments; answers the HTTP code in $CODE_FOR_IMAGE for
 # the image's address and 200 for every other; a download writes a small body.
 cat > "$dir/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -63,7 +65,17 @@ CODE_FOR_IMAGE=404 run check-availability
 grep -F "ubuntu-image linux-vm gone upstream (404)" "$dir/err" > /dev/null || fail "no error naming the image: $(cat "$dir/err")"
 ok "a 404 for the image fails check-availability and names it"
 
+run check-availability
+packages="$(awk -F'\t' '$0 !~ /^#/ && $2 == "package" { print $1 }' "$root/actions/capabilities/ios-simulator/runtimes.txt")"
+[ -n "$packages" ] || fail "runtimes.txt has no package line, the test proves nothing"
+for v in $packages; do
+  url_var="IOS_RUNTIME_${v//./_}_URL"
+  [ "$(grep -c -F -- "${!url_var}" "$dir/calls")" = 1 ] || fail "the address of the iOS $v package was not asked for once: $(cat "$dir/calls")"
+done
+ok "check-availability sends one HEAD for the address of every package line of runtimes.txt"
+
 run verify-pinned
 [ -z "$(image_calls)" ] || fail "verify-pinned asked for the image: $(image_calls)"
 [ -s "$dir/calls" ] || fail "verify-pinned asked for nothing, the test proves nothing"
 ok "verify-pinned never asks for the image"
+echo "upgrade_availability_test: all cases pass"

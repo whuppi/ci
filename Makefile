@@ -8,38 +8,14 @@ export DART
 
 check: lint-shell lint-actions test-tools
 
-# The fixture tests of tool/ci scripts that run offline.
+# Every offline test of this repository: each *_test.sh that git lists (tracked
+# or new), in path order, one at a time; the first failure stops the run. Then
+# the Python test, the words guard on this repository, and the Dart suite of
+# tool/support when a Dart SDK is there. A new test is picked up by its name.
 test-tools:
-	bash tool/ci/absorbed_failures_test.sh
-	bash tool/ci/apt_install_test.sh
+	@set -e; for t in $$(git ls-files -co --exclude-standard '*_test.sh' | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
-	bash tool/ci/check_changelog_shape_test.sh
-	bash tool/ci/pins_test.sh
-	bash tool/ci/radar_lib_test.sh
-	bash tool/ci/fleet_pins_test.sh
-	bash tool/ci/upgrade_availability_test.sh
-	bash tool/ci/release_gate_test.sh
-	bash actions/make-target/defaults_test.sh
-	bash actions/run/make_args_test.sh
-	bash actions/matrix-filter/decide_test.sh
-	bash actions/resolve-runners/resolve_test.sh
-	bash actions/row/resolve_test.sh
-	bash actions/setup/env_file_test.sh
-	bash tool/support/lock_test.sh
-	bash actions/capabilities/ios-simulator/launch_watchdog_test.sh
-	bash actions/capabilities/fat-volume/make_test.sh
-	bash actions/capabilities/firefox/install_test.sh
-	bash actions/capabilities/linux-vm/boot_test.sh
-	bash actions/capabilities/linux-vm/vm_run_test.sh
-	bash actions/capabilities/linux-vm/row_check_test.sh
-	bash actions/capabilities/linux-vm/row_run_test.sh
-	bash tool/ci/local_refs_test.sh
-	bash tool/ci/unattended_failures_test.sh
-	bash tool/ci/unpack_zip_test.sh
-	bash tool/ci/web_driver_test.sh
-	bash tool/ci/words_guard_test.sh
 	bash tool/words_guard.sh
-	@if command -v $${DART%% *} >/dev/null 2>&1; then bash tool/ci/web_report_check_test.sh; else echo "note: no Dart SDK ($$DART); CI runs tool/ci/web_report_check_test.sh"; fi
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
 
 # The support probe asks a real Chrome about every outside call of a model's
@@ -70,7 +46,8 @@ hooks:
 lint-shell:
 	bash tool/lint_shell.sh
 
-# Workflow + composite-action YAML parse, then actionlint + zizmor if present.
+# Workflow + composite-action YAML parse, then actionlint + zizmor if present,
+# then this repository's own rules for an action (tool/ci/lint_actions.sh).
 # Each external tool degrades to a note when missing — CI enforces the full set.
 lint-actions:
 	@files=$$(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml'); \
@@ -81,8 +58,9 @@ lint-actions:
 	else \
 	  echo "no python3+yaml or yq — CI enforces the YAML parse"; \
 	fi
-	@command -v actionlint >/dev/null 2>&1 && { actionlint -color && echo "actionlint: OK"; } || echo "actionlint not installed — CI enforces it"
+	@if command -v actionlint >/dev/null 2>&1; then actionlint -color && echo "actionlint: OK"; else echo "actionlint not installed — CI enforces it"; fi
 	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
+	@bash tool/ci/lint_actions.sh
 
 # HEAD every pinned asset — flags a pruned pin before it breaks a build.
 pins-check:

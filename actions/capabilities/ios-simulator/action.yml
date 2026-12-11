@@ -1,26 +1,68 @@
-name: iOS Simulator
+name: iOS simulator
 description: >
   Boot iOS simulator.
-  macOS: boots via simulator-action. Linux/Windows: not supported (requires Xcode).
+  macOS: boots via simulator-action, or, with `runtime`, a device on the iOS
+  runtime asked for, which the action finds or installs first. Linux/Windows:
+  not supported (requires Xcode).
   A launch that loses Flutter's VM-service line is ended and started again.
 
 inputs:
   model:
-    description: "Simulator device model"
+    description: "Simulator device model; with `runtime`, a model that iOS version has, such as 'iPhone 13' for 15.5"
     required: false
     default: 'iPhone 16'
+  runtime:
+    description: >
+      The iOS runtime to boot. Empty (the default) boots the runner image's own
+      simulator. 'newest' is the newest runtime the machine lists as available.
+      Otherwise a version of runtimes.txt, the table beside this action (every
+      released iOS from 15.2 that a hosted Mac can run); any other value is
+      refused with the table's versions. A version the machine lists (18.6, or
+      26.0 for a listed 26.0.1) is used as it is. The table says how another is
+      fetched: an iOS 15 as Apple's public package, pinned and hash-verified in
+      this repo's tool/versions.env (5.4 GB, about five minutes), any later one
+      with Apple's own `xcodebuild -downloadPlatform iOS -buildVersion` (6 to 9 GB,
+      no sign-in on a hosted Mac; not hash-pinned). The table also names the
+      hosted image whose Xcode can run each version. install_runtime.sh does the
+      work and creates the device ci-<version> of `model` on the runtime; the
+      device is then the only booted simulator, which is the one Flutter picks.
+    required: false
+    default: ''
 
 outputs:
   launch-watchdog:
     description: "Path of launch_watchdog.sh; a caller runs its test command under it"
     value: ${{ steps.watchdog.outputs.path }}
+  udid:
+    description: "Id of the device on the runtime; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.udid }}
+  version:
+    description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.version }}
 
 runs:
   using: composite
   steps:
     - uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
+      if: inputs.runtime == ''
       with:
         model: ${{ inputs.model }}
+
+    - id: runtime
+      if: inputs.runtime != ''
+      shell: bash
+      env:
+        INPUTS_RUNTIME: ${{ inputs.runtime }}
+        INPUTS_MODEL: ${{ inputs.model }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/install_runtime.sh"
+
+    # bootstatus -b boots the device when it is not booted and waits until it
+    # is ready; unlike simctl boot, it also accepts a device that already runs.
+    - if: inputs.runtime != ''
+      shell: bash
+      env:
+        UDID: ${{ steps.runtime.outputs.udid }}
+      run: xcrun simctl bootstatus "$UDID" -b
 
     # Flutter's tool can miss the app's VM-service line on a simulator and then
     # waits for ever; make-target runs its target under this watchdog, whose

@@ -1,4 +1,4 @@
-# Daily pin radar for whuppi/ci's own supply chain — the tool/binary pins in
+# Daily pin upgrade of whuppi/ci's own supply chain — the tool/binary pins in
 # tool/versions.env that Dependabot can't see (fvm, Chrome+driver, bore, zizmor,
 # actionlint), with recomputed sha256s. Opens ONE reviewed PR against main.
 # Merging it and cutting a whuppi/ci release is what carries the bump to every
@@ -21,6 +21,25 @@ defaults:
     shell: bash
 
 jobs:
+  # A released iOS that Apple's index has and the ios-simulator capability's
+  # table lacks. Nothing is written: a red run here is the notice, and the new
+  # version enters through a pull request that adds its line and its row. Its
+  # own job, so this finding never holds back the pins pull request.
+  ios-runtimes:
+    name: iOS runtimes Apple serves
+    if: github.repository_owner == 'whuppi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Compare Apple's index with the capability's table
+        run: bash tool/ci/upgrade.sh check-ios-runtimes
+
   pins:
     name: Pinned versions
     if: github.repository_owner == 'whuppi'

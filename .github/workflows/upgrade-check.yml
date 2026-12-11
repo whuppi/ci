@@ -1,4 +1,4 @@
-# Reusable consumer upgrade radar — things a consuming repo owns that its
+# Reusable consumer upgrade — things a consuming repo owns that its
 # updater doesn't cover here, each in its own reviewed PR:
 #   flutter-sdk  — the Flutter SDK pin (every .fvmrc in the repo) → latest stable.
 #   lockfiles    — every committed pubspec.lock outside vendor/ refreshed to
@@ -265,7 +265,7 @@ jobs:
           fi
 
   # ── Pinned versions (tool/versions.env) ──────────────────────────
-  # Opt-in (pins: true). The shared pins first, then the package's own radar,
+  # Opt-in (pins: true). The shared pins first, then the package's own upgrade,
   # then the support lock the moved pins can change, all in one reviewed PR.
   pins:
     name: Pinned versions
@@ -303,8 +303,8 @@ jobs:
           fi
 
       - name: Raise the shared pins
-        id: fleet
-        uses: whuppi/ci/actions/fleet-pins@main
+        id: shared
+        uses: whuppi/ci/actions/shared-pins@main
 
       - name: Note whether the shared pins moved a file
         id: moved
@@ -315,11 +315,11 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run the package's own radar
+      - name: Run the package's own upgrade
         if: ${{ hashFiles('tool/ci/upgrade.sh') != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MOVES_FILE: ${{ steps.fleet.outputs.moves-file }}
+          MOVES_FILE: ${{ steps.shared.outputs.moves-file }}
         run: bash tool/ci/upgrade.sh apply | tee -a "$MOVES_FILE"
 
       # The support lock records the pins it was made from, so it is made
@@ -343,7 +343,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
           BASE: ${{ inputs.branch }}
-          MOVES_FILE: ${{ steps.fleet.outputs.moves-file }}
+          MOVES_FILE: ${{ steps.shared.outputs.moves-file }}
         run: |
           git add -u
           git commit -m "chore: bump pinned versions" || {

@@ -74,3 +74,4 @@ CALLS="$dir/calls" SYSTEMROOT="$dir/win" UNPACK_ZIP_FORCE=tar PATH="$dir/bin:$PA
 want="-xf $dir/a.zip -C $dir/fake one.txt"
 [ "$(cat "$dir/calls")" = "$want" ] || fail "fake Windows: got '$(cat "$dir/calls")', want '$want'"
 echo "ok: a fake Windows gets tar.exe -xf <zip> -C <dest> <member>"
+echo "unpack_zip_test: all cases pass"

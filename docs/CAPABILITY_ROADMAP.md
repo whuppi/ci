@@ -7,7 +7,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 
 ## Reusable workflows
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
 | Issue/PR triage (label, assign, revoke ready-to-test, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs |
@@ -16,17 +16,17 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | One auto-retry of failed runs | DONE | `retry.yml` |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry |
 | Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
-| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/fleet-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
+| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary shipper authors its own workflow around the same `release-tool` steps (pdf_manipulator is the reference) |
 
 ## Composite actions
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
-| make-target orchestrator + capability provisioning | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/emulator/simulator/free-disk/rust/prebuilt/fat-volume on demand |
+| make-target orchestrator + capability set-up | DONE | `setup` then `run`; fvm always; java/chrome/firefox/safari/displays/linux-packages/hw-accel/caches/android-emulator/ios-simulator/free-disk-space/rust/prebuilt/fat-volume on demand |
 | Safari for a test run | DONE | `capabilities/safari`: macOS only; switches remote automation on (`safaridriver --enable`), which a test program that drives Safari through `safaridriver` needs, and prints the versions |
-| Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install.sh` holds the logic and has an offline test |
+| Firefox for a test run | DONE | `capabilities/firefox`: a pinned Firefox and geckodriver, sha256-verified, on Linux, macOS and Windows, with `navigator.storage.persist()`'s prompt answered through a policy file, so a test of it ends. `install_firefox.sh` holds the logic and has an offline test |
 | apt installs that leave a slow mirror | DONE | `tool/ci/apt_install.sh`, behind `linux-packages`, `headless-display` and `debug-ssh`: a time limit on the index and on the download, then the next mirror of the runner's list |
 | iOS launch that loses Flutter's VM-service line | DONE | `ios-simulator/launch_watchdog.sh`, named by the `ios-simulator` capability's output and applied by `make-target`: a launch that sits at "Waiting for VM Service port" for 120 seconds is ended and started again, twice at most; a run that ends by itself is never retried |
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |
@@ -37,35 +37,39 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Cache save gating + PR cache cleanup | DONE | `cache-save` on make-target (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed`. PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
 | Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |
 | An artifact built from vendored source | DONE | `capabilities/prebuilt`, behind `prebuilt: true`: restored from a cache keyed by the source's revisions and the files that shape it, built by make targets when the cache did not bring it; no restore-keys, on purpose |
-| A matrix row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `actions/row/resolve.sh` against `tool/row_keys.txt`; an unknown key fails the step |
+| A row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `tool/ci/resolve_row.sh` against `tool/row_keys.txt`; an unknown key fails the step |
 | make-target proven on a pull request of this repository | DONE | Two `self-check.yml` jobs run a row through `make-target` with the pull request's own code, on the host and inside `linux-vm`: `tool/ci/local_refs.sh` turns the `@main` refs of a second checkout into local paths first |
 | Row classes | DONE | `matrix-filter` takes `class` and `classes`: base, portability, pair-wise, ahead |
 | A FAT32 or exFAT volume for a test | DONE | `capabilities/fat-volume`, behind `fat-volume: fat` or `exfat`, on Linux, macOS and Windows; the run reads the folder from `FAT_VOLUME` |
-| A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `row_run.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `vm_run.sh` runs any one command in it |
+| Every iOS simulator runtime a hosted Mac can run | DONE | `capabilities/ios-simulator` with `runtime:` empty, `newest`, or a version of `runtimes.txt` (15.2 to 26.5). iOS 15 is Apple's public simulator package, pinned and sha256-verified, installed by `install_runtime.sh` (expand, install location, flatten, install: the steps the `xcodes` tool takes); 16.0 and later come by `xcodebuild -downloadPlatform`, which needs no Apple sign-in on a hosted Mac. Self-check boots newest and 15.5 on every pull request and the whole table on the first of each month, one fresh Mac per part of the table: `xcrun simctl runtime delete` does not give back the disk of an iOS 18 or later runtime (its asset sits in a folder System Integrity Protection guards), so one Mac holds about three of them. The daily upgrade job compares the table with Apple's index in both directions |
+| Every Android level the emulator has an image for | DONE | `capabilities/android-emulator` boots API levels 21 to 37.0; `levels.txt` is the list, with each level's image kind. Self-check boots five levels on every pull request and all of them on the first of each month, on one Linux runner in turn (`boot_levels.sh`) |
+| A row inside an old Linux, under KVM | DONE | `capabilities/linux-vm`, behind `linux-vm: ubuntu-20.04`: a pinned Ubuntu 20.04 cloud image (kernel 5.4, glibc 2.31) booted on a Linux runner; `run_row_in_vm.sh` copies the runner's Flutter SDK and the package in, installs `linux-packages` in the guest, runs the same run script, and brings `test-results/` back. `run_in_vm.sh` runs any one command in it |
 
 ## Supply chain + release model
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
 | Pinned, sha256-verified tool downloads | DONE | `versions.env` + `fetch_verified.sh`; single-writer `set_kv` |
-| Daily pin radar with repoint alarm | DONE | `self-upgrade.yml` |
+| Daily pin upgrade with repoint alarm | DONE | `self-upgrade.yml` |
 | A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
 | The makers' tables behind a support lock, fetched by pin | DONE | `tool/support/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
 | Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
-| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the lowest version from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
+| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
 | A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
 | Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |
+| The iOS 15.6 simulator runtime, for Safari's floor | WONT_DO | Apple published no 15.6 simulator: its index of simulator downloads lists 15.0, 15.2, 15.4 and 15.5. The nearest runtime, 15.5, runs: see the row for the iOS runtimes |
+| The iOS 15.0 simulator runtime | WONT_DO | Apple's package installs and macOS 15 refuses it: "The iOS 15.0 simulator runtime is not supported on hosts after macOS 14.99.0." `macos-15` is the oldest hosted image. 15.2, 15.4 and 15.5 run |
 
 ## Planned
 
-| Capability | Status | Notes |
+| What | Status | Notes |
 |---|---|---|
-| The other capabilities inside `linux-vm` | PLANNED | A row in the machine cannot yet use Java, a browser, a virtual display, an emulator, a FAT volume, Rust, a prebuilt artifact or the Gradle cache; `row_check.sh` refuses such a row and names the keys. Each needs its capability's logic as a script that can run in the guest (`capabilities/firefox` already is one); they move when a package has a row that needs one |
+| The other capabilities inside `linux-vm` | PLANNED | A row in the machine may ask for Chrome, Firefox, a virtual display and a FAT volume. It cannot yet use Java, an emulator, an exFAT volume, Rust, a prebuilt artifact or the Gradle cache; `check_row_for_vm.sh` refuses such a row with the reason for each key. They move when a package has a row that needs one |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
 | AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |

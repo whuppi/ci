@@ -1,6 +1,8 @@
 /// Writes the text blocks the workflows and the Makefile carry.
 library;
 
+import 'package:yaml/yaml.dart';
+
 import 'calls.dart';
 import 'lock.dart';
 import 'space.dart';
@@ -27,8 +29,14 @@ const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**']
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
-/// numbers of the model's ranges.
-Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
+/// numbers of the model's ranges. [pubspec] is the text of `pubspec.yaml`,
+/// which a model with `doc_link` needs; see [docLinkLine].
+Generated generateBlocks(
+  Model model,
+  List<RunRow> rows, [
+  Lock? lock,
+  String? pubspec,
+]) {
   final List<Problem> problems = <Problem>[];
   final List<Check> inCheck = <Check>[
     for (final Check check in model.checks.values)
@@ -95,6 +103,9 @@ Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
       readme.add('| ${_cell(claim.target)} | ${_cell(facts.arch)} | '
           '${_cell(phrase)} | ${_cell(mayRunFrom(model, lock, claim.range) ?? '')} |');
     }
+    if (model.docLink != null) {
+      readme.addAll(<String>['', docLinkLine(model, pubspec)]);
+    }
   }
 
   return Generated(<String, String>{
@@ -105,6 +116,60 @@ Generated generateBlocks(Model model, List<RunRow> rows, [Lock? lock]) {
     if (readme.isNotEmpty) 'readme': _lines(readme),
   }, problems);
 }
+
+/// The last line of the `readme` block for a model with `doc_link`: a link to
+/// the model's document at the tag `v<version>` of the pubspec's `version:`,
+/// the tag `release.sh` makes from the changelog's version.
+///
+/// [pubspec] is the text of `pubspec.yaml`, or null when there is none. The
+/// repository is the model's own, else the pubspec's `repository:`. Throws a
+/// [FormatException] at `doc_link` when the repository or the version is
+/// missing, and at `doc_link.repository` (or `doc_link` for the pubspec's)
+/// when the repository, after its trailing `/` and `.git` are removed, is not
+/// `https://github.com/<owner>/<repo>`.
+String docLinkLine(Model model, String? pubspec) {
+  Object? root;
+  if (pubspec != null) {
+    try {
+      root = loadYaml(pubspec);
+    } on YamlException catch (error) {
+      throw FormatException('doc_link: pubspec.yaml: ${error.message}');
+    }
+  }
+  final Object? version = root is YamlMap ? root['version'] : null;
+  if (version is! String || version.trim().isEmpty) {
+    throw const FormatException('doc_link: pubspec.yaml has no version:');
+  }
+  final String? given = model.docLink?.repository;
+  Object? repository = given;
+  if (repository == null && root is YamlMap) {
+    repository = root['repository'];
+  }
+  if (repository is! String || repository.trim().isEmpty) {
+    throw const FormatException(
+        'doc_link: no repository: set doc_link.repository or the pubspec\'s repository:');
+  }
+  String address = repository.trim();
+  if (address.endsWith('/')) {
+    address = address.substring(0, address.length - 1);
+  }
+  if (address.endsWith('.git')) {
+    address = address.substring(0, address.length - 4);
+  }
+  if (!_githubAddress.hasMatch(address)) {
+    final String at =
+        given != null ? 'doc_link.repository' : 'doc_link: pubspec.yaml repository';
+    throw FormatException(
+        '$at: "$repository" is not of the form https://github.com/<owner>/<repo>');
+  }
+  final String path = model.doc!;
+  return 'Every cell, its proof and its command: '
+      '[$path]($address/blob/v$version/$path)';
+}
+
+/// A GitHub repository address: https, the host, and two path parts.
+final RegExp _githubAddress =
+    RegExp(r'^https://github\.com/[^/?#\s]+/[^/?#\s]+$');
 
 String _cell(String text) => text.replaceAll('|', r'\|');
 

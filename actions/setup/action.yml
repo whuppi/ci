@@ -1,9 +1,9 @@
 name: Setup
 description: >
-  Provisions capabilities: the first half of make-target. Each capability is
+  Sets up capabilities: the first half of make-target. Each capability is
   an independent action under actions/capabilities/; this file is a flat list
   of conditional capability calls, zero logic of its own. A package that must
-  run steps of its own between provisioning and the run calls this action,
+  run steps of its own between set-up and the run calls this action,
   its own steps, then actions/run.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
@@ -14,200 +14,14 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function). Each key of the row
-      that names an input below (see tool/row_keys.txt) wins over that input;
-      a key the file does not list fails the step.
-    required: false
-    default: ''
+      A row as JSON (the matrix through the toJSON function). The row
+      carries every switch; tool/row_keys.txt lists the keys and their
+      defaults, and a key it does not list fails the step. Pass the
+      rust-ghcr-target-* outputs, env-file, launch-watchdog and linux-vm-dir
+      of this action to actions/run.
+    required: true
   row-extra-keys:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
-    required: false
-    default: ''
-  make-target:
-    description: "The make target, used only to name the Rust cache family when rust-cache-key is empty"
-    required: false
-    default: ''
-  free-disk:
-    description: "Reclaim disk for build-heavy jobs (Linux)"
-    required: false
-    default: 'false'
-  java:
-    description: "Install JDK"
-    required: false
-    default: 'false'
-  chrome:
-    description: "Install Chrome + ChromeDriver"
-    required: false
-    default: 'false'
-  firefox:
-    description: "Firefox for a test run (the image's own, the persistence prompt answered)"
-    required: false
-    default: 'false'
-  safari:
-    description: "Safari for a test run (macOS: remote automation switched on)"
-    required: false
-    default: 'false'
-  headless-display:
-    description: "Virtual display for headless GUI"
-    required: false
-    default: 'false'
-  linux-packages:
-    description: "Ubuntu packages to install, separated by spaces (Linux)"
-    required: false
-    default: ''
-  hw-accel:
-    description: "Hardware acceleration for emulators"
-    required: false
-    default: 'false'
-  gradle-cache:
-    description: "Cache Gradle"
-    required: false
-    default: 'false'
-  xcode-cache:
-    description: "Cache Xcode derived data"
-    required: false
-    default: 'false'
-  xcode-cache-target:
-    description: "ios or macos — Xcode cache key"
-    required: false
-    default: ''
-  xcode-key-extra:
-    description: "Optional extra Xcode cache-key segment (forwarded to xcode-cache); when empty and rust ran, the engine's revision"
-    required: false
-    default: ''
-  pods-cache:
-    description: "Cache CocoaPods"
-    required: false
-    default: 'false'
-  cache-save:
-    description: >
-      Whether this run may WRITE the gradle / xcode / pods caches (restores
-      are unconditional). GitHub scopes caches to the ref that wrote them and
-      lets a PR read only its base and the default branch, so archives written
-      from a PR ref are invisible to every other PR and only spend quota.
-      Callers pass 'false' on pull_request runs and let the default branch be
-      the warm source everyone reads.
-    required: false
-    default: 'true'
-  cache-backend:
-    description: >
-      Store for the big caches — Gradle home, Flutter SDK: 'gha'
-      (actions/cache) or 'ghcr' (oci-cache on the GitHub Container Registry).
-      Public repos pick 'ghcr' to keep the 10 GB gha quota for the archives
-      that need actions/cache's semantics.
-    required: false
-    default: 'gha'
-  simulator:
-    description: "Boot iOS simulator"
-    required: false
-    default: 'false'
-  rust:
-    description: >
-      Install the Rust toolchain pinned by RUST_VERSION in tool/versions.env
-      and cache cargo's target directory. Needs rust-vendor-paths. Pass the
-      rust-* outputs to actions/run (its env-file, and for
-      rust-ghcr-target the key, fallback, paths and rust-cache-save).
-    required: false
-    default: 'false'
-  rust-vendor-paths:
-    description: >
-      The vendored crate directories, one per line (git submodules built with
-      cargo). The first is the engine whose build resolves the others.
-    required: false
-    default: ''
-  rust-vendor-root:
-    description: "The directory that holds every vendored crate"
-    required: false
-    default: 'vendor'
-  rust-engine-glob:
-    description: "Name pattern of the engine's own artifacts, such as *_engine; empty turns the unhashed-artifacts archive off"
-    required: false
-    default: ''
-  rust-target-dir-file:
-    description: "Path under $HOME of a file that receives the engine's absolute target/ path for a build hook; empty writes none"
-    required: false
-    default: ''
-  rust-targets:
-    description: "Extra Rust targets (comma-separated)"
-    required: false
-    default: ''
-  rust-cache:
-    description: >
-      Restore/save the cargo target dir. 'false' = a deliberately cold build:
-      release compiles and a scheduled cold run, the runs that prove a fresh
-      clone still builds from source.
-    required: false
-    default: 'true'
-  rust-cache-key:
-    description: >
-      Which cargo cache this job shares: name the BUILD, not the job (native,
-      wasm, android, check, test ...). Rows that build the same thing share a
-      key; rows that build different triples or features do not. When empty,
-      the make target names the family (make-target, or the row's make): one
-      archive per target.
-    required: false
-    default: ''
-  rust-engine-key:
-    description: "Family for the engine-artifacts archive when it must differ from rust-cache-key (see the rust capability's engine-key)"
-    required: false
-    default: ''
-  rust-ghcr-target:
-    description: >
-      Keep this family's whole Rust target trees on ghcr.io instead of
-      rust-cache (see the rust capability's ghcr-target); the save runs in
-      actions/run.
-    required: false
-    default: 'false'
-  rust-cache-save:
-    description: >
-      Whether this run may write the cargo cache (rust-cache save-if). Pass
-      'false' on pull_request runs; the default branch is the warm source.
-    required: false
-    default: 'true'
-  fat-volume:
-    description: >
-      Empty: off. fat or exfat: make a volume of that file system and mount
-      it writable by the runner's user; its folder reaches the make target as
-      the environment variable FAT_VOLUME, through the env-file output.
-    required: false
-    default: ''
-  linux-vm:
-    description: >
-      Empty: off. An image name, such as ubuntu-20.04: a virtual machine of
-      that image is booted after fvm, and actions/run runs the make target
-      inside it. Keys that cannot work in the machine yet fail the step before
-      any capability runs.
-    required: false
-    default: ''
-  prebuilt:
-    description: >
-      Restore an artifact built from vendored source from a cache keyed by
-      that source's revisions, and build it with make when the cache did not
-      bring it. Needs prebuilt-paths, prebuilt-ready-files and prebuilt-make.
-    required: false
-    default: 'false'
-  prebuilt-name:
-    description: "Key prefix: the artifact's family"
-    required: false
-    default: 'prebuilt'
-  prebuilt-paths:
-    description: "The files the cache holds, one glob per line"
-    required: false
-    default: ''
-  prebuilt-ready-files:
-    description: "Files that must all exist for the build to be skipped, one per line"
-    required: false
-    default: ''
-  prebuilt-key-paths:
-    description: "Vendored source directories (git submodules), one per line, whose revisions key the cache"
-    required: false
-    default: ''
-  prebuilt-key-files:
-    description: "Glob patterns of files whose contents key the cache, one per line"
-    required: false
-    default: ''
-  prebuilt-make:
-    description: "Make targets that build the artifact, separated by spaces"
     required: false
     default: ''
 
@@ -234,76 +48,40 @@ outputs:
 runs:
   using: composite
   steps:
-    # The row, when the caller passes one, wins over each single input; the
-    # step reads the keys from tool/row_keys.txt. Every later step reads its
-    # switches from this step's outputs.
+    # The step reads the row's keys and their defaults from tool/row_keys.txt.
+    # Every later step reads its switches from this step's outputs.
     - id: row
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/resolve_row.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
       env:
-        ROW: ${{ inputs.row }}
-        EXTRA: ${{ inputs.row-extra-keys }}
-        IN_MAKE: ${{ inputs.make-target }}
-        IN_FREE_DISK: ${{ inputs.free-disk }}
-        IN_JAVA: ${{ inputs.java }}
-        IN_CHROME: ${{ inputs.chrome }}
-        IN_FIREFOX: ${{ inputs.firefox }}
-        IN_SAFARI: ${{ inputs.safari }}
-        IN_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
-        IN_LINUX_PACKAGES: ${{ inputs.linux-packages }}
-        IN_HW_ACCEL: ${{ inputs.hw-accel }}
-        IN_GRADLE_CACHE: ${{ inputs.gradle-cache }}
-        IN_XCODE_CACHE: ${{ inputs.xcode-cache }}
-        IN_XCODE_CACHE_TARGET: ${{ inputs.xcode-cache-target }}
-        IN_XCODE_KEY_EXTRA: ${{ inputs.xcode-key-extra }}
-        IN_PODS_CACHE: ${{ inputs.pods-cache }}
-        IN_CACHE_SAVE: ${{ inputs.cache-save }}
-        IN_CACHE_BACKEND: ${{ inputs.cache-backend }}
-        IN_SIMULATOR: ${{ inputs.simulator }}
-        IN_RUST: ${{ inputs.rust }}
-        IN_RUST_VENDOR_PATHS: ${{ inputs.rust-vendor-paths }}
-        IN_RUST_VENDOR_ROOT: ${{ inputs.rust-vendor-root }}
-        IN_RUST_ENGINE_GLOB: ${{ inputs.rust-engine-glob }}
-        IN_RUST_TARGET_DIR_FILE: ${{ inputs.rust-target-dir-file }}
-        IN_RUST_TARGETS: ${{ inputs.rust-targets }}
-        IN_RUST_CACHE: ${{ inputs.rust-cache }}
-        IN_RUST_CACHE_KEY: ${{ inputs.rust-cache-key }}
-        IN_RUST_ENGINE_KEY: ${{ inputs.rust-engine-key }}
-        IN_RUST_GHCR_TARGET: ${{ inputs.rust-ghcr-target }}
-        IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
-        IN_FAT_VOLUME: ${{ inputs.fat-volume }}
-        IN_LINUX_VM: ${{ inputs.linux-vm }}
-        IN_PREBUILT: ${{ inputs.prebuilt }}
-        IN_PREBUILT_NAME: ${{ inputs.prebuilt-name }}
-        IN_PREBUILT_PATHS: ${{ inputs.prebuilt-paths }}
-        IN_PREBUILT_READY_FILES: ${{ inputs.prebuilt-ready-files }}
-        IN_PREBUILT_KEY_PATHS: ${{ inputs.prebuilt-key-paths }}
-        IN_PREBUILT_KEY_FILES: ${{ inputs.prebuilt-key-files }}
-        IN_PREBUILT_MAKE: ${{ inputs.prebuilt-make }}
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
 
     # A row that asks for the machine is checked before any capability runs:
     # a key that cannot work inside it fails here, not after the downloads.
     - name: Check the row against the virtual machine
       if: steps.row.outputs.linux-vm != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_check.sh"
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/check_row_for_vm.sh"
       env:
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
-        JAVA: ${{ steps.row.outputs.java }}
-        CHROME: ${{ steps.row.outputs.chrome }}
-        FIREFOX: ${{ steps.row.outputs.firefox }}
-        SAFARI: ${{ steps.row.outputs.safari }}
-        HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
-        HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
-        EMULATOR: ${{ steps.row.outputs.emulator }}
-        SIMULATOR: ${{ steps.row.outputs.simulator }}
-        FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
-        RUST: ${{ steps.row.outputs.rust }}
-        PREBUILT: ${{ steps.row.outputs.prebuilt }}
-        GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
-        XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
-        PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
+        ROW_JAVA: ${{ steps.row.outputs.java }}
+        ROW_CHROME: ${{ steps.row.outputs.chrome }}
+        ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
+        ROW_SAFARI: ${{ steps.row.outputs.safari }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
+        ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_API_LEVEL: ${{ steps.row.outputs.api-level }}
+        ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
+        ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
+        ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
+        ROW_RUST: ${{ steps.row.outputs.rust }}
+        ROW_PREBUILT: ${{ steps.row.outputs.prebuilt }}
+        ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
+        ROW_XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
+        ROW_PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
 
     # ── Always ──
     - uses: whuppi/ci/actions/capabilities/fvm@main
@@ -321,7 +99,7 @@ runs:
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main
-      if: steps.row.outputs.free-disk == 'true'
+      if: steps.row.outputs.free-disk-space == 'true'
 
     # After the disk reclaim, which this action runs before everything else
     # that installs. The xcode-cache below keys on the engine's revision.
@@ -340,25 +118,33 @@ runs:
         cache-key: ${{ steps.row.outputs.rust-cache-key != '' && steps.row.outputs.rust-cache-key || steps.row.outputs.make }}
         engine-key: ${{ steps.row.outputs.rust-engine-key }}
         ghcr-target: ${{ steps.row.outputs.rust-ghcr-target }}
-        save-if: ${{ steps.row.outputs.rust-cache-save }}
+        save: ${{ steps.row.outputs.rust-cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/java@main
       if: steps.row.outputs.java == 'true'
 
+    # A row inside the virtual machine gets its browsers, display and FAT volume
+    # in the guest (linux-vm/guest_setup.sh), so the host sets up none of them.
+    # A row's chrome or firefox is true (the pinned build), false or empty
+    # (off), or a major version (the package's floor build).
     - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: steps.row.outputs.chrome == 'true'
+      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false' && steps.row.outputs.linux-vm == ''
+      with:
+        floor: ${{ steps.row.outputs.chrome != 'true' && steps.row.outputs.chrome || '' }}
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: steps.row.outputs.firefox == 'true'
+      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false' && steps.row.outputs.linux-vm == ''
+      with:
+        floor: ${{ steps.row.outputs.firefox != 'true' && steps.row.outputs.firefox || '' }}
 
     - uses: whuppi/ci/actions/capabilities/safari@main
       if: steps.row.outputs.safari == 'true'
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
-      if: steps.row.outputs.headless-display == 'true'
+      if: steps.row.outputs.headless-display == 'true' && steps.row.outputs.linux-vm == ''
 
     # A row inside the virtual machine gets its packages in the guest
-    # (linux-vm/row_run.sh), so the host installs none.
+    # (linux-vm/run_row_in_vm.sh), so the host installs none.
     - uses: whuppi/ci/actions/capabilities/linux-packages@main
       if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == ''
       with:
@@ -369,7 +155,7 @@ runs:
 
     - id: fat-volume
       uses: whuppi/ci/actions/capabilities/fat-volume@main
-      if: steps.row.outputs.fat-volume != ''
+      if: steps.row.outputs.fat-volume != '' && steps.row.outputs.linux-vm == ''
       with:
         kind: ${{ steps.row.outputs.fat-volume }}
 
@@ -405,13 +191,16 @@ runs:
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: steps.row.outputs.simulator == 'true'
+      if: steps.row.outputs.ios-simulator == 'true'
+      with:
+        model: ${{ steps.row.outputs.ios-simulator-model }}
+        runtime: ${{ steps.row.outputs.ios-simulator-runtime }}
 
     # The run's one env file: capabilities may not write GITHUB_ENV, so what
     # the make target must see goes here and actions/run sources it.
     - id: env-file
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/env_file.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/write_env_file.sh"
       env:
         RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
         FAT_VOLUME: ${{ steps.fat-volume.outputs.path }}

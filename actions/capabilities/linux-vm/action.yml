@@ -3,8 +3,8 @@ description: >
   Boots a pinned old Linux (Ubuntu 20.04) in a virtual machine under KVM and
   waits until ssh answers, so a test can run on the kernel and C library of a
   package's stated Linux floor, which no hosted runner is old enough to give.
-  Linux runners with /dev/kvm only. boot.sh does all of the work; vm_run.sh
-  runs a command in the machine and stop.sh ends it, both found in this
+  Linux runners with /dev/kvm only. boot_vm.sh does all of the work; run_in_vm.sh
+  runs a command in the machine and stop_vm.sh ends it, both found in this
   folder. The image's address and sha256 live in this repo's tool/versions.env.
 
 inputs:
@@ -23,7 +23,7 @@ inputs:
 
 outputs:
   dir:
-    description: The state folder (key, known hosts, ssh config, pid file, console log). Pass it as LINUX_VM_DIR to vm_run.sh and stop.sh.
+    description: The state folder (key, known hosts, ssh config, pid file, console log). Pass it as LINUX_VM_DIR to run_in_vm.sh and stop_vm.sh.
     value: ${{ steps.boot.outputs.dir }}
   port:
     description: The port on 127.0.0.1 that reaches the machine's ssh.
@@ -36,10 +36,9 @@ runs:
       id: boot
       shell: bash
       env:
-        LINUX_VM_IMAGE: ${{ inputs.image }}
-        LINUX_VM_CPUS: ${{ inputs.cpus }}
-        LINUX_VM_MEMORY_MB: ${{ inputs.memory-mb }}
+        INPUTS_IMAGE: ${{ inputs.image }}
+        INPUTS_CPUS: ${{ inputs.cpus }}
+        INPUTS_MEMORY_MB: ${{ inputs.memory-mb }}
       run: |
         set -euo pipefail
-        LINUX_VM_RESULT="$RUNNER_TEMP/linux-vm-result" bash "$GITHUB_ACTION_PATH/boot.sh"
-        cat "$RUNNER_TEMP/linux-vm-result" >> "$GITHUB_OUTPUT"
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/boot_vm.sh"

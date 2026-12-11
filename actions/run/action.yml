@@ -1,6 +1,6 @@
 name: Run
 description: >
-  Runs a make target: the second half of make-target. It checks make-args,
+  Runs a make target: the second half of make-target. It checks the make arguments,
   composes the run script, runs it directly or inside the Android emulator,
   and saves the Gradle cache. Call it after actions/setup (and after any
   steps of your own that the run needs).
@@ -13,56 +13,16 @@ description: >
 inputs:
   row:
     description: >
-      A matrix row as JSON (the matrix through the toJSON function). Each key
-      of the row that names an input below (see tool/row_keys.txt) wins over
-      that input, make for make-target and args for make-args; a key the file
-      does not list fails the step.
-    required: false
-    default: ''
+      A row as JSON (the matrix through the toJSON function). The row
+      carries every switch: make is the make target and args the make
+      arguments, each NAME=value with letters, digits and ._/:+,@%- in the
+      value (anything else fails the step). tool/row_keys.txt lists the keys
+      and their defaults, and a key it does not list fails the step.
+    required: true
   row-extra-keys:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
     required: false
     default: ''
-  make-target:
-    description: "Makefile target to run (empty when the row has a make)"
-    required: false
-    default: ''
-  make-args:
-    description: >
-      Arguments for make, separated by spaces: each NAME=value, with letters,
-      digits and ._/:+,@%- in the value. Anything else fails the step.
-    required: false
-    default: ''
-  api-level:
-    description: "Android API level for the emulator (empty: the capability's own default)"
-    required: false
-    default: ''
-  headless-display:
-    description: "Run under a virtual display (xvfb-run); setup installs it"
-    required: false
-    default: 'false'
-  gradle-cache:
-    description: "Save the Gradle cache after the run"
-    required: false
-    default: 'false'
-  emulator:
-    description: "Boot Android emulator (wraps make-target)"
-    required: false
-    default: 'false'
-  report-json:
-    description: "Android machine JSON report path (forwarded to android-emulator)"
-    required: false
-    default: 'test-results/int-android.json'
-  cache-save:
-    description: >
-      Whether this run may WRITE the gradle / AVD caches. Callers pass 'false'
-      on pull_request runs and let the default branch be the warm source.
-    required: false
-    default: 'true'
-  cache-backend:
-    description: "Store for the big caches: 'gha' (actions/cache) or 'ghcr' (oci-cache)"
-    required: false
-    default: 'gha'
   launch-watchdog:
     description: "The launch-watchdog output of actions/setup: an iOS row runs its make target under it"
     required: false
@@ -75,10 +35,6 @@ inputs:
     description: "The linux-vm-dir output of actions/setup: when set, the make target runs inside that virtual machine (the row's linux-packages are installed there), and the machine is stopped at the end"
     required: false
     default: ''
-  rust-cache-save:
-    description: "Whether this run may write the Rust target archive on ghcr (the same value setup took)"
-    required: false
-    default: 'true'
   rust-ghcr-target-key:
     description: "The rust-ghcr-target-key output of actions/setup; when set, the Rust target archive is saved after the run"
     required: false
@@ -95,103 +51,76 @@ inputs:
 runs:
   using: composite
   steps:
-    # The run command is authored ONCE, here, into /tmp/make-run.sh:
+    # The run command is authored ONCE, by compose.sh, into /tmp/make-run.sh:
     # `flutter doctor -v` immediately before `make <target>`. Both the
     # direct path and the emulator path execute this same file, so the
     # two can never drift — doctor always runs against the fully-
-    # provisioned environment (live emulator on Android, host elsewhere)
+    # set-up environment (live emulator on Android, host elsewhere)
     # on the line right before make.
     #
-    # The make-args input is checked by make_args.sh into one word per line
+    # The row's args are checked by check_make_args.sh into one word per line
     # in $RUNNER_TEMP/make-args.txt. The composed script reads that file into
     # an array and hands the words to make separately. The path is written
     # into the script text here ($RUNNER_TEMP is the runner's, never the
     # caller's), so the emulator's fresh shell needs no environment for it.
-    # The row, when the caller passes one, wins over each single input; the
-    # step reads the keys from tool/row_keys.txt. Every later step reads its
-    # switches from this step's outputs.
+    # The step reads the row's keys and their defaults from
+    # tool/row_keys.txt. Every later step reads its switches from this step's
+    # outputs.
     - id: row
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../row/resolve.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/resolve_row.sh" "$GITHUB_ACTION_PATH/../../tool/row_keys.txt"
       env:
-        ROW: ${{ inputs.row }}
-        EXTRA: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW: ${{ inputs.row }}
+        INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
         REQUIRE_MAKE: 'true'
-        IN_MAKE: ${{ inputs.make-target }}
-        IN_ARGS: ${{ inputs.make-args }}
-        IN_API_LEVEL: ${{ inputs.api-level }}
-        IN_HEADLESS_DISPLAY: ${{ inputs.headless-display }}
-        IN_GRADLE_CACHE: ${{ inputs.gradle-cache }}
-        IN_EMULATOR: ${{ inputs.emulator }}
-        IN_REPORT_JSON: ${{ inputs.report-json }}
-        IN_CACHE_SAVE: ${{ inputs.cache-save }}
-        IN_CACHE_BACKEND: ${{ inputs.cache-backend }}
-        IN_RUST_CACHE_SAVE: ${{ inputs.rust-cache-save }}
 
-    - name: Check make-args
+    - name: Check the make arguments
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/make_args.sh" "$INPUTS_MAKE_ARGS" "$RUNNER_TEMP/make-args.txt"
+      run: bash "$GITHUB_ACTION_PATH/check_make_args.sh" "$ROW_ARGS" "$RUNNER_TEMP/make-args.txt"
       env:
-        INPUTS_MAKE_ARGS: ${{ steps.row.outputs.args }}
+        ROW_ARGS: ${{ steps.row.outputs.args }}
 
     - name: Compose run script
       shell: bash
       env:
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
-      run: |
-        printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > /tmp/make-run.sh
-        # What setup's capabilities made (the cargo settings, FAT_VOLUME):
-        # export lines, read here because a capability may not write GITHUB_ENV.
-        if [ -n "$INPUTS_ENV_FILE" ]; then
-          printf '. %q\n' "$INPUTS_ENV_FILE" >> /tmp/make-run.sh
-        fi
-        cat >> /tmp/make-run.sh << 'EOF'
-        set -uo pipefail
-        args=()
-        while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
-        echo "::group::flutter doctor -v"
-        fvm flutter doctor -v || true
-        echo "::endgroup::"
-        make "$1" "${args[@]+"${args[@]}"}"
-        EOF
-        chmod +x /tmp/make-run.sh
+      run: bash "$GITHUB_ACTION_PATH/compose.sh"
 
     # Direct path — normal and headless merged; the display prefix and, on an
     # iOS row, the launch watchdog are the only variables, applied to doctor +
     # make alike. Not run when the row has a virtual machine: the machine path
     # below runs the same script.
     - name: ${{ steps.row.outputs.make }}
-      if: steps.row.outputs.emulator != 'true' && inputs.linux-vm-dir == ''
+      if: steps.row.outputs.android-emulator != 'true' && inputs.linux-vm-dir == ''
       shell: bash
-      run: |
-        cmd=()
-        [ "${INPUTS_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
-        [ -n "${IOS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$IOS_LAUNCH_WATCHDOG")
-        cmd+=(/tmp/make-run.sh "${INPUTS_MAKE_TARGET}")
-        "${cmd[@]}"
+      run: bash "$GITHUB_ACTION_PATH/direct.sh"
       env:
-        INPUTS_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
-        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
-        IOS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        INPUTS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
 
     # Virtual machine path — the SAME script, run inside the machine setup
-    # booted; row_run.sh copies the SDK and the folder in and test-results/ back.
+    # booted; run_row_in_vm.sh copies the SDK and the folder in and test-results/ back.
     # The SDK cache folder is FVM_CACHE_PATH, which the fvm capability exports.
     - name: ${{ steps.row.outputs.make }} (in the virtual machine)
       if: inputs.linux-vm-dir != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/row_run.sh" "$INPUTS_MAKE_TARGET"
+      run: LINUX_VM_DIR="$INPUTS_LINUX_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/run_row_in_vm.sh" "$ROW_MAKE"
       env:
-        INPUTS_MAKE_TARGET: ${{ steps.row.outputs.make }}
-        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
-        LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
+        ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_CHROME: ${{ steps.row.outputs.chrome }}
+        ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         ARGS_FILE: ${{ runner.temp }}/make-args.txt
-        ENV_FILE: ${{ inputs.env-file }}
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
-      if: steps.row.outputs.emulator == 'true'
+      if: steps.row.outputs.android-emulator == 'true'
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
         api-level: ${{ steps.row.outputs.api-level || '30' }}
@@ -203,9 +132,9 @@ runs:
     - name: Stop the virtual machine
       if: always() && inputs.linux-vm-dir != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/stop.sh"
+      run: LINUX_VM_DIR="$INPUTS_LINUX_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/stop_vm.sh"
       env:
-        LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
+        INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
       if: always() && steps.row.outputs.gradle-cache == 'true'

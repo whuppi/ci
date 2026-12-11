@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/pins.sh
 # Proves tool/pins.sh offline: a key the environment lacks takes the file's
 # value, a key the environment sets (even to empty) keeps its own, quotes are
 # removed, a value is text and never runs, comments and blank lines are
@@ -79,7 +80,7 @@ if command -v jq >/dev/null 2>&1; then
   pkg="$dir/pkg"
   mkdir -p "$pkg/tool" "$dir/stubbin"
   cp "$tool/platforms_gate.sh" "$tool/pins.sh" "$pkg/tool/"
-  # The fixture is a stand-in for a consumer's pin file; its name is held in a
+  # The fixture stands for a consumer's pin file; its name is held in a
   # variable so lint_shell.sh's single-writer scan (the real file) does not
   # read this write as a second writer.
   pin_file="$pkg/tool/versions"".env"
@@ -109,3 +110,4 @@ STUB
 else
   echo "note: no jq on this machine; case 9 is skipped"
 fi
+echo "pins_test: all cases pass"

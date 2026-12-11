@@ -34,7 +34,7 @@ void copyTree(Directory from, Directory to) {
 }
 
 /// Writes the package configuration the scanner resolves the fixture's code
-/// through: the fixture package and the stand-in for `package:web`.
+/// through: the fixture package and the stub of `package:web`.
 void writePackageConfig(Directory dir) {
   final File file = File('${dir.path}/.dart_tool/package_config.json');
   file.parent.createSync(recursive: true);

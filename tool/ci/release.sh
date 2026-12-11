@@ -62,8 +62,8 @@ MODE="${1:---help}"
 TAG="${2:-}"
 VERSION="${TAG:+${TAG#v}}"
 
-# lib.sh is shared with the build scripts in tool/ — one level up from tool/ci/.
-source "$SCRIPT_DIR/../lib.sh"
+# lib.sh holds the helpers that release.sh, upgrade.sh and shared_pins.sh share.
+source "$SCRIPT_DIR/lib.sh"
 ensure_jq  # this script parses pub.dev JSON via jq
 
 # The consumer repo is the CURRENT WORKING DIRECTORY; this script lives in

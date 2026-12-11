@@ -141,7 +141,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.inputs.outputs.runners)[matrix.runner] }}
 ```
 
-A workflow keeps naming hosted labels, in its matrix rows or its `runner`
+A workflow keeps naming hosted labels, in its rows or its `runner`
 input; the lookup answers with the label itself or with an own machine's
 labels. A label the workflow uses that is not in the action's default list is
 added through its `labels` input, or the lookup finds nothing for it.

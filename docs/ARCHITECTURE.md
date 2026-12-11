@@ -1,8 +1,7 @@
 # whuppi/ci — Architecture
 
 How the shared CI is put together. For the consumer-facing surface see the
-README. (This repo was generalized from pdf_manipulator's battle-tested CI;
-that history lives in git, not in a doc.)
+README.
 
 ## Where each thing lives — the map
 
@@ -22,7 +21,7 @@ both where it sits and how it's shared:
 
  SPECIFIC        owned tool/*.sh + Makefile       owned .github/workflows +
  (the repo        the build, tests, fixtures      tool/ci/*.sh (release_hooks,
-  is the truth)                                    the upgrade radar, reconcilers)
+  is the truth)                                    the upgrade job, reconcilers)
 ```
 
 - **CI-only + shared → reference `@v`.** GitHub delivers it; nothing is copied,
@@ -34,17 +33,17 @@ both where it sits and how it's shared:
 - **Specific → own it** (enumerated in *What stays consumer-side*).
 
 The naming boundary is load-bearing:
-- **`tool/*.sh`** — a human runs it via a `make` target; CI runs the same target.
-- **`tool/ci/*.sh`** — CI-only; never run by hand (release_hooks, the upgrade
-  radar, the emulator reconciler). May `source` a `tool/*.sh`, but is not a gate.
+- **`tool/`** holds what a consumer gets as a file stamp or runs through make:
+  the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade
+  job, the emulator reconciler, the action rules, the shared library
+  `lib.sh`), which a make target or an action may call. A consumer never gets one
+  as a file stamp.
 
-The folder is the line: never wire a `tool/ci/*.sh` into a `make` gate, and never
-drop a CI-only helper into `tool/` root.
-
-Discipline for the stamp quadrant — file-copy stamping, the only drift-prone one
-(the workspace stampers copy analyze_core / lint_shell / platforms_gate, the git
-hooks, and commit-types into each repo; distinct from the release-time
-internal-ref stamping in *The versioned-release model*):
+Discipline for the stamp quadrant — the file stamp, the only drift-prone one
+(the workspace stampers copy the files of `tool/stamped-files.txt`, the git
+hooks and commit-types into each repo; a file stamp, distinct from the ref stamp
+of *The versioned-release model*):
 - The canonical copy lives here; the stamped copy in a consumer is never authored
   there — it carries a do-not-edit header naming the canonical and the re-stamp rule.
 - One workspace stamper is the single writer; a consistency guard fails a PR
@@ -58,30 +57,30 @@ browser or in which no test passed, and `tool/web_driver.sh` starts the
 WebDriver server of a browser, runs a command and stops the server. They are
 stamped because the consumer's Makefile calls them, locally and in CI alike.
 
-### Two boundary calls — decided
+Four more folders have a place of their own:
+- `tool/support/` is the support tool, a Dart package that computes a package's
+  support model; it is file-stamped to consumers (list in `tool/stamped-files.txt`).
+- `tool/debug-ssh/connect.sh` logs in to a runner that `actions/debug-ssh` opened;
+  a person runs it, and it is not stamped.
+- `deploy/` holds `.deploy/secrets.sh`, the workspace's secrets convention for
+  this repository's own release environment and organization secrets.
+- `mac-runner/` is the controller of the organization's own Mac runner, a Python
+  program with its own README; `resolve-runners` and `mac-runner-selftest.yml`
+  use it.
 
-1. **The stamped local gates stay stamped, hardened.** analyze_core, lint_shell,
-   and platforms_gate are genuinely identical across consumers and evolve
-   occasionally, so one canonical source guarded against drift beats N per-repo
-   copies that diverge silently. Per-repo doesn't kill drift — it hides it. The
-   hardening that makes stamping safe (and would have caught every stamp mistake
-   this session):
-   - every stamped file carries a do-not-edit header naming the canonical and
-     the re-stamp rule;
-   - `tool/stamped-files.txt` is the manifest of what's stamped — the workspace
-     stamper and the drift guard both read it, so neither can disagree about the
-     set;
-   - the shared pr-checks lint fails any consumer PR whose stamped copy differs
-     from the whuppi/ci canonical it pins. Content drift is now caught in CI, not
-     discovered by hand.
-2. **pdf's make-target fork stays, for now.** It works, and its only real flaw —
-   drift — is fixed (one whuppi/ci ref instead of a dozen, plus the
-   version-consistency guard). Folding Rust into the shared make-target as a
-   first-class capability toggle (deleting the fork) is the right end state, but
-   it is built only WHEN a second Rust package makes Rust a shared concern, and
-   merged only after a green macos-intel matrix run proven more than once — a
-   delegating-wrapper attempt regressed that runner this session and the
-   mechanism was never fully pinned.
+### Stamped files stay stamped, hardened
+
+The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the
+rest of `tool/stamped-files.txt`) are identical across consumers, so one
+canonical source guarded against drift beats a copy per repository that
+diverges silently. The guard:
+- every stamped file carries a do-not-edit header naming the canonical and the
+  re-stamp rule;
+- `tool/stamped-files.txt` is the manifest of what is stamped: the workspace
+  stamper and the drift guard both read it, so neither can disagree about the
+  set;
+- the shared pr-checks lint fails any consumer PR whose stamped copy differs
+  from the whuppi/ci canonical it pins.
 
 ## Two consumption mechanisms
 
@@ -95,7 +94,7 @@ belongs caller-side.
 
 **Composite actions**. A consumer's own workflows (its fast-gate `ci.yml`, its
 cross-target `full-test.yml`) call `whuppi/ci/actions/make-target@vX.Y.Z`, which
-provisions capabilities and runs a Makefile target. The Makefile is the single
+sets up capabilities and runs a Makefile target. The Makefile is the single
 source of truth for what CI runs, so the same command runs locally and in CI.
 
 ## Script access — two paths, never crossed
@@ -111,7 +110,7 @@ consumer checkout). Depth from an action file to the repo root:
 
 Each such `run:` block sets a `CI_ROOT` from that depth and sources
 `"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `actions/row/resolve.sh`. `make-target`'s YAML reads no repo file.
+`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `tool/ci/resolve_row.sh`. `make-target`'s YAML reads no repo file.
 
 For running the shared release.sh, prefer the `release-tool` action over a
 workspace checkout, in every workflow — reusable AND consumer-authored. It runs
@@ -127,17 +126,17 @@ tree even though nothing should put it there anymore.
 ## make-target — the orchestration contract
 
 `make-target` is two actions and nothing else: `setup` (every capability that
-provisions) then `run` (the make target on its direct or emulator path, and
+sets up) then `run` (the make target on its direct or emulator path, and
 the cache saves). A package whose toolchain this repository does not know
 calls `setup`, its own steps, then `run`, and needs no copy of anything.
 When `setup` fails, `run` is skipped whole, its cache save included.
 
-A workflow hands over a matrix row whole: `row: ${{ toJSON(matrix) }}`. The
-first step of `setup` and of `run` is `actions/row/resolve.sh`, which gives
+A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The
+first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives
 every later step its value: the row's key when the row has it, else the input
 of the same name. `tool/row_keys.txt` lists the keys; a key it does not list
 fails the step, unless the caller names it in `row-extra-keys`. A test holds
-that list equal to `make-target`'s inputs. A new capability is therefore one
+that list equal to the `steps.row.outputs` that `setup` and `run` read. A new capability is therefore one
 key in that file and no edit in any consumer's workflow.
 
 What `setup` learns and the make target needs travels in one file,
@@ -146,17 +145,24 @@ settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources
 it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a
 step of the caller between the two does not see these values.
 
-A capability's logic is a script beside its `action.yml` (`install.sh`,
-`boot.sh`, `make.sh`), with a test that runs offline on stand-ins; the YAML
-passes inputs and writes the fixed lines that only YAML may write. Such a
+A capability's logic is a script beside its `action.yml` (`install_firefox.sh`,
+`boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes;
+the YAML passes inputs and writes the fixed lines that only YAML may write. A
+script that does one thing is named `<verb>_<object>.sh`; a script with phases is
+`<object>.sh <phase>`; no two scripts share a name. A script finds the
+repository root, runs a write as root and hands results back through
+`tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `write_result`): a result is
+a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets
+to `GITHUB_OUTPUT`. A script reaches a step as `INPUTS_<NAME>` for an input and
+`ROW_<NAME>` for a row value; an override for the offline test is
+`<CAPABILITY>_<WHAT>`; a fault is `::error::<capability>: <message>` on stderr. Such a
 script runs on a developer's machine and inside `capabilities/linux-vm`'s
-guest, where no action runs. Capabilities written before this rule move to
-it when they are next changed.
+guest, where no action runs.
 
 A row with `linux-vm` runs on a third path beside the direct one and the
 emulator one: `setup` refuses the keys that cannot work in the machine
-(`linux-vm/row_check.sh`), boots it after `fvm`, and `run` hands the same
-run script to `linux-vm/row_run.sh`, which copies the SDK and the package
+(`linux-vm/check_row_for_vm.sh`), boots it after `fvm`, and `run` hands the same
+run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package
 into the guest at the paths they have on the runner and runs the script
 there. The machine is stopped when the run ends, also after a failure.
 
@@ -167,12 +173,12 @@ local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row
 through that copy of `make-target`.
 
 Capabilities are independent actions under `actions/capabilities/`, each
-provisioning one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
+setting up one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
 flat list of `if:`-gated capability calls with zero logic of its own. The run
 command is authored ONCE into `/tmp/make-run.sh` — `flutter doctor -v` then
 `make <target>` — and both the direct path and the emulator path execute that
 same file, so the two can never drift. Doctor always runs against the fully
-provisioned environment (live emulator on Android, host elsewhere) on the line
+set-up environment (live emulator on Android, host elsewhere) on the line
 before make.
 
 The Android emulator carries a teardown watchdog: on CPU-starved CI emulators
@@ -198,11 +204,11 @@ is never started again, so a real failure is never retried. The race is
 in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an
 older Flutter.
 
-A full-test matrix row gates itself with the `matrix-filter` action (portability
+A full-test row gates itself with the `matrix-filter` action (portability
 toggle + name filter → a `match` output every later step checks), so a skipped
-row completes green without provisioning anything.
+row completes green without setting up anything.
 
-## The versioned-release model + the stamping rule
+## The versioned-release model + the ref stamp
 
 whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Consumers pin
 exact versions and upgrade one repo at a time through a grouped Dependabot PR
@@ -219,15 +225,16 @@ release time, `self-release.yml` (or `make release` locally) runs the shared
 `tool/ci/release.sh --discover`, whose `release_stamp_tree` hook (in
 `tool/ci/release_hooks.sh`) rewrites every `@main` → `@vX.Y.Z` and every
 `whuppi/ci` checkout's `ref: main` → `ref: vX.Y.Z` in a detached commit, tags
-that commit, and creates the release.
-`main` never carries the stamp. `self-check.yml`'s `internal-refs-are-main` job
+that commit, and creates the release. The recipe to cut one is in
+[`UPDATING.md`](UPDATING.md).
+`main` never carries the ref stamp. `self-check.yml`'s `internal-refs-are-main` job
 fails any PR that hand-writes a version tag into an internal ref, so a stamped
 ref can't leak back onto `main` and freeze internals at an old release.
 
 Because these first-party refs are `@main`/`@vX.Y.Z` rather than SHA-pinned,
 zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml`
 sets a `ref-pin` policy for `whuppi/ci/*` only — the tag/branch ref is the pin,
-and the stamping makes it exact at release. Every third-party action still
+and the ref stamp makes it exact at release. Every third-party action still
 requires a SHA. Consumers carry the same one-line config so their own
 `@vX.Y.Z` pins pass the same gate.
 
@@ -267,21 +274,6 @@ line. Per-repo tree edits at stamp time are the
 the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode
 tables live in each script's header — read those, not a copy here.
 
-## Tag + release discipline for this repo
-
-Cut a release by bumping `CHANGELOG.md`'s top heading (via a merged PR to
-`main`), then running `make release` locally. It stamps internal refs, tags the
-detached stamped commit, and creates the GitHub release. Never hand-tag `main` —
-the tag must point at the stamped detached commit, not at `main` (whose internal
-refs still say `@main`).
-
-Why local, not a workflow: the stamp commit edits `.github/workflows/` files,
-and GitHub forbids the CI `GITHUB_TOKEN` from pushing workflow-file changes (so
-a workflow can't rewrite itself). Running `make release` on the maintainer's own
-credentials sidesteps that — no stored PAT, no `release` environment, no
-release CI job. The maintainer is the only releaser, so a local command is the
-simplest correct shape.
-
 ## First-push runbook
 
 The one-time sequence when this repo goes to GitHub:
@@ -290,8 +282,8 @@ The one-time sequence when this repo goes to GitHub:
    `release` environment (a fine-grained PAT for this repo, Contents +
    Workflows RW; store it via `deploy/.deploy/secrets.sh set
    release/RELEASE_TOKEN <pat>`). Then dispatch `self-release.yml` (or run
-   `make release` locally) to cut `v1.0.0` from the seeded changelog heading —
-   never hand-tag.
+   `make release` locally) to cut `v1.0.0` from the seeded changelog heading,
+   as `UPDATING.md` says.
 2. Org Actions access: if the repo is private, Settings → Actions → Access →
    "Accessible from repositories in the whuppi organization" (public needs
    nothing).

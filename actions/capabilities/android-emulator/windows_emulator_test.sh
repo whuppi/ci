@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Proves windows_emulator.sh offline, in a fake SDK with stubs for cygpath, sdkmanager,
+# avdmanager, the emulator, adb and taskkill; HOME is a temporary folder. Covers:
+#   install  the licences, then the five packages; a missing launcher is an error
+#   run      the AVD is created only when missing; the snapshot flag for a cold
+#            boot, a restored cache and a miss; one more cold boot when the first
+#            hangs, and the error when that hangs too; a service that never
+#            publishes only warns; the command runs as written and its status
+#            is the script's
+#   kill     adb is asked to kill the emulator, and a failure is ignored
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/bin" "$dir/home"
+avd_present=0 # 1: run leaves the AVD in the fresh home, as a restored cache would
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
+hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$1"\n' > "$dir/bin/cygpath"
+printf '#!/usr/bin/env bash\necho "taskkill $*" >> "$LOG"\n' > "$dir/bin/taskkill"
+chmod +x "$dir/bin/cygpath" "$dir/bin/taskkill"
+
+# make_sdk <name>: a fresh fake SDK at $dir/<name> and the stubs inside it.
+make_sdk() {
+  local s="$dir/$1"
+  mkdir -p "$s/cmdline-tools/latest/bin" "$s/cmdline-tools/latest/lib" "$s/platform-tools" "$s/emulator"
+  echo "not a program" > "$s/cmdline-tools/latest/lib/sdkmanager-classpath.jar"
+  printf '#!/usr/bin/env bash\necho "sdkmanager $*" >> "$LOG"\n' > "$s/cmdline-tools/latest/bin/sdkmanager.bat"
+  cat > "$s/cmdline-tools/latest/bin/avdmanager.bat" <<'STUB'
+#!/usr/bin/env bash
+echo "avdmanager $*" >> "$LOG"
+cat > /dev/null
+mkdir -p "$HOME/.android/avd/test.avd"
+STUB
+  printf '#!/usr/bin/env bash\necho "emulator $*" >> "$LOG"\n' > "$s/emulator/emulator"
+  # adb -s emulator-5554 <command...>; BOOT_MODE: ok, never, after-kill.
+  cat > "$s/platform-tools/adb" <<'STUB'
+#!/usr/bin/env bash
+echo "adb $*" >> "$LOG"
+case "$*" in
+  *"emu kill"*) touch "$KILLED"; [ -z "${KILL_FAIL:-}" ] || exit 1 ;;
+  *"getprop sys.boot_completed"*)
+    case "${BOOT_MODE:-ok}" in
+      ok) echo 1 ;;
+      after-kill) [ ! -f "$KILLED" ] || echo 1 ;;
+    esac ;;
+  *"service check"*) [ -n "${NO_SERVICES:-}" ] || echo "Service $6: found" ;;
+esac
+exit 0
+STUB
+  chmod +x "$s/cmdline-tools/latest/bin/sdkmanager.bat" "$s/cmdline-tools/latest/bin/avdmanager.bat" "$s/emulator/emulator" "$s/platform-tools/adb"
+}
+
+# run <expected exit> <phase> [VAR=value...]: a fresh home, call log and killed-flag per
+# run; output in $dir/out, calls in $dir/log. The SDK is $dir/sdk.
+run() {
+  local want="$1" phase="$2" got=0
+  shift 2
+  rm -rf "${dir:?}/home" "${dir:?}/killed"; mkdir -p "$dir/home"; : > "$dir/log"
+  if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
+  env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
+    INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
+    ANDROID_EMULATOR_BOOT_SECONDS=1 ANDROID_EMULATOR_RETRY_PAUSE=0 ANDROID_EMULATOR_SERVICE_TRIES=1 "$@" \
+    bash "$here/windows_emulator.sh" "$phase" > "$dir/out" 2>&1 || got=$?
+  [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; }
+}
+
+# --- install -------------------------------------------------------------
+
+make_sdk sdk
+run 0 install
+printf 'sdkmanager --licenses\nsdkmanager --install build-tools;36.0.0 platform-tools platforms;android-30 emulator system-images;android-30;aosp_atd;x86_64\n' > "$dir/want"
+cmp -s "$dir/log" "$dir/want" || { cat "$dir/log" >&2; fail "install: the sdkmanager calls differ"; }
+ok "install: the licences, then the five packages, through the bin/ launcher"
+
+run 0 install INPUTS_API_LEVEL=24
+has "$dir/log" "sdkmanager --install build-tools;36.0.0 platform-tools platforms;android-24 emulator system-images;android-24;default;x86_64"
+run 1 install INPUTS_API_LEVEL=20
+has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
+ok "install: API 24 installs the default image; a level with no image is an error"
+
+rm "$dir/sdk/cmdline-tools/latest/bin/sdkmanager.bat"
+run 1 install
+has "$dir/out" "::error::android-emulator: sdkmanager.bat not found under $dir/sdk/cmdline-tools"
+ok "install: a missing launcher is an error that names the folder"
+
+# --- run -----------------------------------------------------------------
+
+make_sdk sdk
+run 0 run
+has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-30;aosp_atd;x86_64"
+has "$dir/out" "snapshot flag: <save quick-boot snapshot on kill>"
+has "$dir/log" "emulator -port 5554 -avd test -no-window -noaudio -no-boot-anim"
+has "$dir/out" "Emulator booted in 0s."
+has "$dir/out" "script-ran"
+has "$dir/log" "adb -s emulator-5554 shell input keyevent 82"
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do
+  has "$dir/log" "adb -s emulator-5554 shell settings put global $s 0.0"
+done
+ok "run, a cache miss: the AVD is created, the emulator saves a snapshot on kill, the services are waited for, animations go off, the command runs"
+
+run 0 run INPUTS_API_LEVEL=24
+has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-24;default;x86_64"
+ok "run, API 24: the AVD is made from the default image"
+
+avd_present=1
+run 0 run AVD_RESTORED=true
+hasnt "$dir/log" "avdmanager"
+has "$dir/out" "snapshot flag: -no-snapshot-save"
+has "$dir/log" "emulator -port 5554 -avd test -no-snapshot-save -no-window -noaudio -no-boot-anim"
+ok "run, a cache hit: no AVD is created and the snapshot is resumed without being saved"
+
+run 0 run AVD_RESTORED=true INPUTS_COLD_BOOT=true
+has "$dir/out" "snapshot flag: -no-snapshot"
+hasnt "$dir/out" "snapshot flag: -no-snapshot-save"
+has "$dir/log" "emulator -port 5554 -avd test -no-snapshot -no-window -noaudio -no-boot-anim"
+ok "run, cold-boot: the snapshot is ignored even on a cache hit"
+
+# The first boot hangs: stopped, killed, booted once more with no snapshot.
+run 0 run BOOT_MODE=after-kill
+has "$dir/out" "::warning::the emulator did not boot in 1s; booting once more, cold"
+has "$dir/log" "adb -s emulator-5554 emu kill"
+has "$dir/log" "taskkill //F //IM qemu-system-x86_64.exe"
+has "$dir/log" "taskkill //F //IM emulator.exe"
+[ "$(grep -c '^emulator ' "$dir/log")" = 2 ] || fail "run: two emulator launches expected"
+grep -F 'emulator -port 5554 -avd test -no-snapshot -no-window' "$dir/log" >/dev/null || fail "run: the second boot is not cold"
+has "$dir/out" "Emulator booted in 0s."
+has "$dir/out" "script-ran"
+ok "run, a hung first boot: the emulator is killed and booted once more, cold, and the command runs"
+
+# Both boots hang.
+run 1 run BOOT_MODE=never
+has "$dir/out" "::error::android-emulator: Emulator boot timeout, twice"
+hasnt "$dir/out" "script-ran"
+ok "run, two hung boots: the error, and the command never runs"
+
+# A service that never publishes only warns.
+run 0 run NO_SERVICES=1
+has "$dir/out" "::warning::service 'input' never published"
+has "$dir/out" "::warning::service 'settings' never published"
+has "$dir/out" "script-ran"
+ok "run, a service that never publishes: a warning, and the command still runs"
+
+# The command is parsed as written and its status is the script's status.
+run 0 run INPUTS_SCRIPT='printf "%s\n" "a b"'
+has "$dir/out" "a b"
+run 5 run INPUTS_SCRIPT='exit 5'
+ok "run: the command is parsed by bash -c, and its status is the script's"
+
+# No avdmanager.
+avd_present=0
+rm "$dir/sdk/cmdline-tools/latest/bin/avdmanager.bat"
+run 1 run
+has "$dir/out" "::error::android-emulator: avdmanager.bat not found under $dir/sdk/cmdline-tools"
+ok "run: a missing avdmanager is an error that names the folder"
+
+# --- kill and usage --------------------------------------------------------
+
+make_sdk sdk
+run 0 kill
+[ "$(cat "$dir/log")" = "adb -s emulator-5554 emu kill" ] || { cat "$dir/log" >&2; fail "kill: the adb call differs"; }
+run 0 kill KILL_FAIL=1
+ok "kill: adb is asked to kill the emulator, and a failure is ignored"
+
+got=0
+bash "$here/windows_emulator.sh" > "$dir/out" 2>&1 || got=$?
+[ "$got" = 2 ] || fail "no phase: exit $got, expected 2"
+has "$dir/out" "usage: windows_emulator.sh install | run | kill"
+ok "no phase: usage and exit 2"
+
+echo "windows_emulator_test: all cases pass"

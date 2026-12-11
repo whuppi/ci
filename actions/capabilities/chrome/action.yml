@@ -4,115 +4,56 @@ description: >
   Linux: apt remove old + install to /opt. macOS: install to /Applications,
   with a launcher at the system Chrome's path.
   Windows: install to RUNNER_TEMP. Version + per-platform sha256 live in this
-  repo's tool/versions.env (read via GITHUB_ACTION_PATH); upgrade.sh re-bumps
-  on Chrome's ~4-week Stable cadence.
+  repo's tool/versions.env (read by install_chrome.sh, which does all of the work);
+  upgrade.sh re-bumps on Chrome's ~4-week Stable cadence.
+
+  With `floor` set, the action installs the package's floor build instead:
+  the exact version and its hashes come from the package's own
+  tool/versions.env (CHROME_FLOOR_VERSION, CHROME_FLOOR_SHA256_<PLATFORM>,
+  CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>).
+
+inputs:
+  floor:
+    description: >
+      The Chrome major version the package supports as its floor, such as
+      '115'. Empty installs the pinned build. When set, the package's
+      tool/versions.env must pin CHROME_FLOOR_VERSION (beginning with the
+      floor and a dot) and both hashes of the runner's platform; the step
+      fails before any download when one is missing.
+    required: false
+    default: ''
+  pins-file:
+    description: >
+      The package's pin file for a floor. Empty reads tool/versions.env in the
+      working folder.
+    required: false
+    default: ''
 
 runs:
   using: composite
   steps:
-    - name: Chrome (Linux)
-      if: runner.os == 'Linux'
+    - name: Chrome
       shell: bash
-      run: |
-        set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        base="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64"
-        echo "Chrome for Testing: $CHROME_VERSION (pinned, verified)"
-        INSTALL_DIR="/opt/chrome-for-testing"
-        sudo mkdir -p "$INSTALL_DIR"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chrome-linux64.zip" "$CHROME_SHA256_LINUX_X64" /tmp/chrome.zip
-        sudo bash "$CI_ROOT/tool/ci/unpack_zip.sh" /tmp/chrome.zip "$INSTALL_DIR" && rm /tmp/chrome.zip
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chromedriver-linux64.zip" "$CHROMEDRIVER_SHA256_LINUX_X64" /tmp/chromedriver.zip
-        sudo bash "$CI_ROOT/tool/ci/unpack_zip.sh" /tmp/chromedriver.zip "$INSTALL_DIR" && rm /tmp/chromedriver.zip
-        sudo chmod +x "$INSTALL_DIR/chrome-linux64/chrome" "$INSTALL_DIR/chromedriver-linux64/chromedriver"
-        sudo apt-get remove -y google-chrome-stable 2>/dev/null || true
-        sudo dpkg --purge google-chrome-stable 2>/dev/null || true
-        sudo ln -sf "$INSTALL_DIR/chrome-linux64/chrome" /usr/bin/google-chrome-stable
-        sudo ln -sf "$INSTALL_DIR/chrome-linux64/chrome" /usr/bin/google-chrome
-        sudo mkdir -p /opt/google/chrome
-        sudo ln -sf "$INSTALL_DIR/chrome-linux64/chrome" /opt/google/chrome/chrome
-        sudo ln -sf "$INSTALL_DIR/chromedriver-linux64/chromedriver" /usr/local/bin/chromedriver
+      env:
+        INPUTS_FLOOR: ${{ inputs.floor }}
+        INPUTS_PINS_FILE: ${{ inputs.pins-file }}
+      run: bash "$GITHUB_ACTION_PATH/install_chrome.sh"
 
-    - name: Chrome (macOS)
+    # The writes below stay here, per system, because only a literal may
+    # reach GITHUB_ENV or GITHUB_PATH: install_chrome.sh never writes either.
+    - name: Chrome environment (macOS)
       if: runner.os == 'macOS'
       shell: bash
       run: |
         set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        base="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/mac-arm64"
-        app="/Applications/Google Chrome for Testing.app"
-        bin="$app/Contents/MacOS/Google Chrome for Testing"
-        launcher="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        echo "Chrome for Testing: $CHROME_VERSION (pinned, verified)"
-        # Jobs can share one machine (several runners in one VM): only one
-        # installs at a time, and one that finds the pinned build in place
-        # leaves it alone, since another job may be running it.
-        lock=/tmp/whuppi-chrome-install.lock
-        waited=0
-        until mkdir "$lock" 2>/dev/null; do
-          if [ "$waited" -ge 600 ]; then echo "another Chrome install held $lock for 10 minutes" >&2; exit 1; fi
-          sleep 2; waited=$((waited + 2))
-        done
-        trap 'rmdir "$lock"' EXIT
-        have_chrome=$("$bin" --version 2>/dev/null || true)
-        have_driver=$(/usr/local/bin/chromedriver --version 2>/dev/null || true)
-        if [ "$have_chrome" = "Google Chrome for Testing $CHROME_VERSION " ] \
-           && [ "${have_driver#ChromeDriver $CHROME_VERSION }" != "$have_driver" ] && [ -x "$launcher" ]; then
-          echo "already installed"
-        else
-          work=$(mktemp -d)
-          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64" "$work/chrome.zip"
-          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chrome.zip" "$work/chrome"
-          sudo rm -rf "$app"
-          sudo mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
-          bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chromedriver-mac-arm64.zip" "$CHROMEDRIVER_SHA256_MACOS_ARM64" "$work/chromedriver.zip"
-          bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chromedriver.zip" "$work/driver"
-          sudo mkdir -p /usr/local/bin
-          sudo mv "$work/driver/chromedriver-mac-arm64/chromedriver" /usr/local/bin/chromedriver
-          sudo chmod +x /usr/local/bin/chromedriver
-          # dart test looks for Chrome at one hardcoded path. Put a launcher
-          # there that runs the pinned build from its own bundle, in place of
-          # whatever Chrome the machine has (a hosted image ships its own
-          # version; a bare machine has none). A launcher, not a copy or a
-          # link: Chrome finds its frameworks from the path it was started as.
-          sudo rm -rf "/Applications/Google Chrome.app"
-          sudo mkdir -p "$(dirname "$launcher")"
-          printf '%s\n' '#!/bin/sh' "exec \"$bin\" \"\$@\"" | sudo tee "$launcher" >/dev/null
-          sudo chmod +x "$launcher"
-          rm -rf "${work:?}"
-        fi
-        "$launcher" --version
         # A literal, never a variable: nothing computed reaches GITHUB_ENV.
         echo "CHROME_EXECUTABLE=/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" >> "$GITHUB_ENV"
 
-    - name: Chrome (Windows)
+    - name: Chrome environment (Windows)
       if: runner.os == 'Windows'
       shell: bash
       run: |
         set -euo pipefail
-        CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        source "$CI_ROOT/tool/versions.env"
-        base="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/win64"
-        echo "Chrome for Testing: $CHROME_VERSION (pinned, verified)"
-        INSTALL_DIR="$RUNNER_TEMP/chrome-for-testing"
-        mkdir -p "$INSTALL_DIR"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chrome-win64.zip" "$CHROME_SHA256_WINDOWS_X64" "$RUNNER_TEMP/chrome.zip"
-        bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chrome.zip" "$INSTALL_DIR" && rm "$RUNNER_TEMP/chrome.zip"
-        bash "$CI_ROOT/tool/fetch_verified.sh" "$base/chromedriver-win64.zip" "$CHROMEDRIVER_SHA256_WINDOWS_X64" "$RUNNER_TEMP/chromedriver.zip"
-        bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chromedriver.zip" "$INSTALL_DIR" && rm "$RUNNER_TEMP/chromedriver.zip"
-        # dart test and ChromeDriver look for Chrome at hardcoded paths.
-        # Copy entire Chrome for Testing directory (not just exe — Chrome
-        # needs its DLLs, resources, locales to launch).
-        for dir in \
-          "$LOCALAPPDATA/Google/Chrome/Application" \
-          "/c/Program Files/Google/Chrome/Application"; do
-          rm -rf "$dir"
-          mkdir -p "$dir"
-          cp -r "$INSTALL_DIR/chrome-win64/"* "$dir/"
-          cp "$INSTALL_DIR/chromedriver-win64/chromedriver.exe" "$dir/"
-        done
         # PATH gets the standard, literal install dir — chromedriver now
         # sits beside chrome.exe there. No runner-derived value reaches
         # GITHUB_PATH, so a stray newline can't inject a shadow directory.

@@ -12,5 +12,5 @@ pkg: Unit FAT (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | fat-volume: f
 int: CLI example (ubuntu-x64) | base | ubuntu-24.04 | test-example | - | - | 15 | native/test-example/linux/x64/default/pinned
 pkg: Stress (ubuntu-x64) | base | ubuntu-24.04 | test-stress | - | - | 60 | native/test-stress/linux/x64/default/pinned
 pkg: Unit (ubuntu-26) [ahead] | ahead | ubuntu-26.04 | test-unit | - | - | 20 | native/test-unit/linux/x64/default/pinned
-int: Android (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 24 | 40 | app/test-example-android/linux/floor
-int: Android API 37 (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | emulator: true, api-level: 37 | 40 | app/test-example-android/linux/newest
+int: Android (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | android-emulator: true, api-level: 24 | 40 | app/test-example-android/linux/floor
+int: Android API 37 (ubuntu-x64) | base | ubuntu-24.04 | test-example-android | - | android-emulator: true, api-level: 37 | 40 | app/test-example-android/linux/newest

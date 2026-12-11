@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Words wall: the fleet says one word per thing, and tool/words.tsv lists the
+# Words check: every consumer says one word per thing, and tool/words.tsv lists the
 # words that were retired and what to write instead. This guard fails a file
 # that uses one again.
 #   words_guard.sh [--repo <name>] [--table <file>] [path...]
@@ -10,7 +10,12 @@
 # *.yml, *.yaml, *.dart and *.py, only the comment part of a line (from the
 # first # for the first four kinds and *.py, from // for *.dart). A # or //
 # inside a quoted string is not handled: it starts the comment part early, so
-# the text after it is checked as if it were a comment.
+# the text after it is checked as if it were a comment. Besides comments, the
+# text a person reads is checked too: in *.yml and *.yaml the value of every
+# `description:` and `name:` key, with the lines of a block value (`>` or `|`),
+# and in *.sh the text of an echo or printf string from its `::error::`,
+# `::warning::` or `::notice::` marker to the end of the line. Code is never
+# checked.
 # Never checked: CHANGELOG*.md, anything under vendor/, third_party/ or
 # .dart_tool/, tool/words.tsv and the guard's own test, and a line that carries `words-ok:`
 # followed by a reason.
@@ -91,6 +96,9 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
     next if $path =~ m{(^|/)(vendor|third_party|\.dart_tool)/};
     next if $path =~ m{(^|/)tool/words\.tsv$};
     my $kind;
+    my $yaml = ($base =~ /\.ya?ml$/);
+    my $shell = ($base =~ /\.sh$/);
+    my $block = -1;
     if ($base =~ /\.md$/) { $kind = "md" }
     elsif ($base eq "Makefile" || $base =~ /\.(mk|sh|yml|yaml|py)$/) { $kind = "hash" }
     elsif ($base =~ /\.dart$/) { $kind = "slash" }
@@ -103,6 +111,26 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
       my $text = $line;
       if ($kind ne "md") {
         my $at = index($line, $kind eq "hash" ? "#" : "//");
+        if ($yaml) {
+          my $ind = length($line) - length($line =~ s/^\s+//r);
+          if ($block >= 0) {
+            if ($line =~ /^\s*$/ || $ind > $block) { $at = 0 } else { $block = -1 }
+          }
+          if ($block < 0 && $line =~ /^(\s*(?:-\s+)?)(?:description|name):\s*(.*)$/) {
+            my ($pre, $val) = ($1, $2);
+            $block = ($val =~ /^[>|][-+]?\s*(?:#.*)?$/) ? length($pre) : -1;
+            my $vs = length($line) - length($val);
+            $at = $vs if $at < 0 || $vs < $at;
+          }
+        }
+        if ($shell) {
+          my $m = index($line, "::error::");
+          foreach my $w ("::warning::", "::notice::") {
+            my $i = index($line, $w);
+            $m = $i if $i >= 0 && ($m < 0 || $i < $m);
+          }
+          $at = $m if $m >= 0 && ($at < 0 || $m < $at);
+        }
         next if $at < 0;
         $text = substr($line, $at);
       }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/web_driver.sh
 # Proves tool/web_driver.sh offline: stub drivers stand first on PATH, one that
 # listens on its port (a Python HTTP server), one that never listens and one
 # that ends at once. Covers a call with no arguments, an unknown browser, a

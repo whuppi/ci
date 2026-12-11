@@ -17,6 +17,7 @@ Model parseModel(String yamlText) {
     'generated',
     'lock',
     'doc',
+    'doc_link',
     'probe',
     'row_keys',
     'ranges',
@@ -74,6 +75,26 @@ Model parseModel(String yamlText) {
     if (doc.trim().isEmpty) {
       throw const FormatException('doc: is empty');
     }
+  }
+
+  DocLink? docLink;
+  if (top.containsKey('doc_link')) {
+    if (doc == null) {
+      throw const FormatException('doc_link: needs doc');
+    }
+    if (claims.isEmpty) {
+      throw const FormatException('doc_link: needs claims');
+    }
+    final Map<String, Object?> map = _map(top['doc_link'], 'doc_link');
+    _only(map, 'doc_link', const <String>{'repository'});
+    String? repository;
+    if (map.containsKey('repository')) {
+      repository = _string(map['repository'], 'doc_link.repository');
+      if (repository.trim().isEmpty) {
+        throw const FormatException('doc_link.repository: is empty');
+      }
+    }
+    docLink = DocLink(repository);
   }
 
   String? probe;
@@ -174,6 +195,7 @@ Model parseModel(String yamlText) {
     generated,
     lock: lock,
     doc: doc,
+    docLink: docLink,
     probe: probe,
     rowKeys: rowKeys,
     ranges: ranges,

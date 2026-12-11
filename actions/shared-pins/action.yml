@@ -1,0 +1,50 @@
+name: Shared pins
+description: >
+  Run the shared shared_pins.sh (from this action's own whuppi/ci copy) in the
+  consumer's working directory: it finds the newest value of each shared pin
+  the consumer's tool/versions.env holds (pana, the MDN browser-compat data,
+  the Flutter supported-platforms page) and, in apply mode, writes it. Each
+  move is printed as `<name>: <old> -> <new>`. A pin the file lacks is left
+  alone. The script runs from the runner's action cache, so nothing shared
+  can leak into the consumer's tree. After the moves, `floors` (on by default)
+  asks that each floor Chrome and Firefox build the file pins can still be
+  downloaded; a floor is never moved.
+
+inputs:
+  mode:
+    description: "'check' prints the moves and writes nothing; 'apply' writes them"
+    required: false
+    default: 'apply'
+  floors:
+    description: "'true' runs 'floors' after the mode: it asks that each floor Chrome and Firefox build the file pins can still be downloaded, and the step fails when one is gone"
+    required: false
+    default: 'true'
+
+# Composite actions don't forward inner-step outputs on their own.
+outputs:
+  moves-file:
+    description: "Path of a file holding the moves the script printed, one per line"
+    value: ${{ steps.run.outputs.moves-file }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        INPUTS_MODE: ${{ inputs.mode }}
+        # Lifts the rate limit of GitHub's commits request; sent to api.github.com only.
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        CI_ROOT="$GITHUB_ACTION_PATH/../.."
+        moves="$RUNNER_TEMP/shared-pins-moves.txt"
+        : > "$moves"
+        echo "moves-file=$moves" >> "$GITHUB_OUTPUT"
+        bash "$CI_ROOT/tool/ci/shared_pins.sh" "$INPUTS_MODE" | tee "$moves"
+
+    # After the moves: a floor build is never moved, only watched. A build gone
+    # from its host fails the step; the moves file holds moves only.
+    - name: Floor builds
+      if: inputs.floors == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/shared_pins.sh" floors

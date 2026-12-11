@@ -4,6 +4,28 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 4.0.0
+
+Breaking: a consumer changes its workflows when it upgrades. The steps are the first four lines.
+
+- `make-target`, `setup` and `run` take `row` and `row-extra-keys` and no other input → a workflow that passed `make-target:`, `make-args:`, `java:` or any other input moves it into the row: `make-target:` is the key `make`, `make-args:` is `args`, every other input keeps its name as a key. `tool/row_keys.txt` is the one list of keys and holds each key's default in a second, tab-separated column
+- Three row keys are renamed, so a key that switches a capability on equals that capability's folder name: `free-disk` is `free-disk-space`, `emulator` is `android-emulator`, `simulator` is `ios-simulator`. A row with an old key fails the step, as every key outside `tool/row_keys.txt` does
+- `capabilities/rust`: the input `save-if` is `save`
+- `matrix-filter` takes `row` and, when `classes` is empty, decides the run's classes itself: base and portability on every run; pair-wise and ahead on a scheduled run, on a pull request to the `prod-branch` (default `prod`), and on a pull request that carries the label `rows-pair-wise`, `rows-ahead` or `rows-all` → a package adds the three labels to its `.github/labels.json` and passes `row: ${{ toJSON(matrix) }}`. It outputs `classes`, the classes the run includes
+- Every action's logic is a script beside its `action.yml`, with a test that runs offline; the YAML passes inputs and calls the script. `tool/ci/capability_lib.sh` holds what the scripts share (the repository root, the root prefix, the result file). Nothing changes for a consumer
+- `tool/ci/lint_actions.sh` holds this repository's rules for an action and is the third part of `make lint-actions`: no logic in YAML, a test for every script, one form for results, overrides and error lines, a row key equal to its capability's folder name, and every capability proven by a self-check job or excused with a reason
+- `make lint-actions` fails on a finding of actionlint on a developer's machine. Before, a finding was printed and the target still passed there; only CI failed
+- `make test-tools` finds every `*_test.sh` itself, so a new test needs no line in the Makefile
+- `capabilities/chrome` and `capabilities/firefox` take `floor`, and a row's `chrome` or `firefox` may be a major version: the capability installs that floor build from the pins in the package's own `tool/versions.env` (`CHROME_FLOOR_VERSION`, `FIREFOX_FLOOR_VERSION` and their sha256 lines), each download verified. The shared pins job checks every day that each floor build can still be downloaded
+- `capabilities/android-emulator` boots every API level from 21 to 37.0. `levels.txt` is the list, with each level's image kind (`default` below 30, `aosp_atd` from 30). The phone has 2048 MB. The wait for a ready device asks only for what every level has, and no `adb` call can wait without end, so the boot limit is a limit. An emulator that does not settle prints what the device reports
+- `capabilities/android-emulator` takes `reconcile` (default `true`); `false` runs a command that is not a Flutter test run
+- `capabilities/ios-simulator` takes `runtime`, and a row takes `ios-simulator-runtime`: empty for the selected Xcode's own, `newest`, or a version of `runtimes.txt` (15.2 to 26.5; macOS 15 refuses the 15.0 runtime). A version the machine lacks is installed: iOS 15 from Apple's public package, pinned by sha256 in `tool/versions.env`; 16.0 and later by `xcodebuild -downloadPlatform`. The action outputs `udid` and `version`. The daily upgrade job reports a released iOS that `runtimes.txt` lacks. `xcrun simctl runtime delete` does not give back the disk of an iOS 18 or later runtime, so a job that installs several of them on one machine runs out of disk after about three
+- A row inside `linux-vm` may ask for `chrome`, `firefox`, `headless-display` and `fat-volume: fat`; they are installed in the guest. A key that cannot work there (`java`, `rust`, `prebuilt`, `fat-volume: exfat`, the emulator and every macOS key) fails the step with its reason
+- The README's support block links to the support page at the tag of the package's own version, so the page a reader opens matches the release they installed
+- `tool/words_guard.sh` also reads `description:` and `name:` lines of YAML and `::error::` strings
+- Self-check proves the two phone capabilities from their tables: one Linux runner goes through `levels.txt` in turn, and one Mac through each part of `runtimes.txt`, with a time limit per version and one table of results at the end. Base versions on every pull request and every week; every version on the first of each month and on a pull request labelled `rows-pair-wise` or `rows-all`
+- The floor of Safari in Flutter's table is 15.6 and Apple published no 15.6 simulator; 15.5 is the nearest runtime, and `docs/CAPABILITY_ROADMAP.md` says so
+
 ## 3.7.0
 
 - `tool/support/` is a stamped tool. A package writes one model, `tool/support.yaml`: the systems, versions and browsers it supports, the checks it has, and the rows that run them. `dart tool/support/support_gate.dart check` computes every cell of that model, gives each one a verdict, and fails on a cell with no verdict, on a rule that matches no cell, and on a generated block that differs from the model. The same tool writes `docs/SUPPORT.md`, the support block of the README and the matrix blocks of the workflows. `tool/support/README.md` describes every key and command

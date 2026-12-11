@@ -12,9 +12,10 @@
 # Run by the capabilities that install an Ubuntu package (linux-packages,
 # headless-display, debug-ssh); tool/ci/apt_install_test.sh proves it offline.
 #
-# Usage: tool/ci/apt_install.sh <package>...
 # The limits can be changed for a test: APT_UPDATE_LIMIT, APT_DOWNLOAD_LIMIT
 # (seconds), APT_MIRRORS (the mirror list's path).
+#
+# Usage: tool/ci/apt_install.sh <package>...
 set -euo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <package>..." >&2; exit 2; }

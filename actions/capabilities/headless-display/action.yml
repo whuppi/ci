@@ -1,4 +1,4 @@
-name: Headless Display
+name: Headless display
 description: >
   Virtual display for headless GUI tests.
   Linux: installs xvfb. macOS: no-op (native display). Windows: no-op (native display).
