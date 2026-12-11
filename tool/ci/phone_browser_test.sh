@@ -38,18 +38,36 @@ run() {
 url="http://localhost:53124/abc/packages/test/src/runner/browser/static/index.html?managerUrl=ws%3A%2F%2Flocalhost%3A53124%2Fabc"
 
 run 0 -- --user-data-dir=/tmp/x --phone=iphone-safari "$url" --disable-extensions
-[ "$(cat "$dir/calls")" = "simctl openurl booted $url" ] || fail "the open command was: $(cat "$dir/calls")"
+[ "$(sed -n 1p "$dir/calls")" = "simctl openurl booted $url" ] || fail "the open command was: $(cat "$dir/calls")"
 grep -F "waited" "$dir/out" > /dev/null || fail "the script did not wait after opening"
-ok "the test program's address opens in the booted simulator, then the script waits"
+[ "$(sed -n 2p "$dir/calls")" = "simctl terminate booted com.apple.mobilesafari" ] || fail "the page was not closed after the wait: $(cat "$dir/calls")"
+ok "the test program's address opens in the booted simulator, the script waits, then closes the browser"
+
+# The real wait: a signal ends the script, and it closes the browser first.
+: > "$dir/calls"
+env CALLS="$dir/calls" PHONE_XCRUN="$dir/xcrun" bash "$here/phone_browser.sh" --phone=iphone-safari "$url" > "$dir/out" 2> "$dir/err" &
+pid=$!
+tries=0
+until grep -F "has the page" "$dir/out" > /dev/null 2>&1; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 100 ] || fail "the script never said it opened the page"
+  perl -e 'select(undef, undef, undef, 0.1)'
+done
+kill -TERM "$pid"
+status=0
+wait "$pid" || status=$?
+[ "$status" = 0 ] || fail "the script ended by a signal exited $status"
+grep -F "simctl terminate booted com.apple.mobilesafari" "$dir/calls" > /dev/null || fail "a signal did not close the browser: $(cat "$dir/calls")"
+ok "a signal ends the script, which closes the browser first"
 
 run 0 PHONE_DEVICE=ABCD-1234 -- --phone=iphone-safari "$url"
-[ "$(cat "$dir/calls")" = "simctl openurl ABCD-1234 $url" ] || fail "PHONE_DEVICE did not name the device: $(cat "$dir/calls")"
+[ "$(sed -n 1p "$dir/calls")" = "simctl openurl ABCD-1234 $url" ] || fail "PHONE_DEVICE did not name the device: $(cat "$dir/calls")"
 ok "PHONE_DEVICE names the simulator"
 
 mkdir -p "$dir/profile"
 printf '<script>location = "%s"</script>' "$url" > "$dir/profile/redirect.html"
 run 0 -- --user-data-dir="$dir/profile" "$dir/profile/redirect.html" --phone=iphone-safari
-[ "$(cat "$dir/calls")" = "simctl openurl booted $url" ] || fail "the address of the test program's own page was not read: $(cat "$dir/calls")"
+[ "$(sed -n 1p "$dir/calls")" = "simctl openurl booted $url" ] || fail "the address of the test program's own page was not read: $(cat "$dir/calls")"
 ok "the address is read out of the test program's redirect.html"
 
 run 7 STUB_EXIT=7 -- --phone=iphone-safari "$url"
