@@ -332,7 +332,12 @@ class RangeSource {
     this.tracks,
     this.floor,
     this.why,
+    this.engineOf,
   });
+
+  /// The name of the computed range whose engine this range's browser runs,
+  /// or null; the compat data must show it at the floor.
+  final String? engineOf;
 
   /// Whether the range's floor comes from its calls, not from a table.
   bool get computed => flutter == null && stated == null;

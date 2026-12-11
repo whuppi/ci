@@ -148,6 +148,7 @@ has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; 
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 policy_ok() { # policy_ok <policies.json>
   [ -f "$1" ] || fail "no policy file: $1"
+  has "$1" '"DisableAppUpdate":true'
   has "$1" '"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"}'
   has "$1" '"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}'
 }

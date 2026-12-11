@@ -31,6 +31,104 @@ List<String> trackedIds(Model model, String kind) {
   return ids;
 }
 
+/// The browser ids whose releases the lock's engines hold: those tracked by a
+/// range that has `engine_of` or is named by one, in range order, each once.
+List<String> engineIds(Model model) {
+  final Set<String> named = <String>{
+    for (final RangeSource source in model.ranges.values)
+      if (source.engineOf != null) source.engineOf!,
+  };
+  final List<String> ids = <String>[];
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final (String, String)? track = trackOf(entry.value);
+    if (track == null ||
+        track.$1 != bcdKind ||
+        (entry.value.engineOf == null && !named.contains(entry.key)) ||
+        ids.contains(track.$2)) {
+      continue;
+    }
+    ids.add(track.$2);
+  }
+  return ids;
+}
+
+/// The engines of every release of the browsers [ids] in the compat data
+/// [bcd]: release version to its engine and engine version, for the releases
+/// that have both.
+///
+/// Throws a [FormatException] when the data has no such browser.
+Map<String, Map<String, EngineRelease>> engineReleases(
+  Object? bcd,
+  List<String> ids,
+) {
+  final Object? browsers = bcd is Map<String, dynamic> ? bcd['browsers'] : null;
+  final Map<String, Map<String, EngineRelease>> out =
+      <String, Map<String, EngineRelease>>{};
+  for (final String id in ids) {
+    final Object? browser = browsers is Map<String, dynamic> ? browsers[id] : null;
+    final Object? releases =
+        browser is Map<String, dynamic> ? browser['releases'] : null;
+    if (releases is! Map<String, dynamic>) {
+      throw FormatException('the compat data has no releases of the browser "$id"');
+    }
+    final Map<String, EngineRelease> held = <String, EngineRelease>{};
+    for (final MapEntry<String, dynamic> release in releases.entries) {
+      final Object? facts = release.value;
+      if (facts is! Map<String, dynamic>) {
+        continue;
+      }
+      final Object? engine = facts['engine'];
+      final Object? version = facts['engine_version'];
+      if (engine is String && version is String && _number.hasMatch(version)) {
+        held[release.key] = EngineRelease(engine, version);
+      }
+    }
+    out[id] = <String, EngineRelease>{
+      for (final String version in held.keys.toList()..sort())
+        version: held[version]!,
+    };
+  }
+  return out;
+}
+
+/// The release of [id] at [floor] in the lock's engines, found by the exact
+/// version or by the same number with a trailing `.0` added or removed; null
+/// when the lock has none.
+EngineRelease? engineReleaseAt(Lock lock, String id, String floor) {
+  final Map<String, EngineRelease>? releases = lock.engines?[id];
+  if (releases == null) {
+    return null;
+  }
+  final String other =
+      floor.endsWith('.0') ? floor.substring(0, floor.length - 2) : '$floor.0';
+  return releases[floor] ?? releases[other];
+}
+
+/// The engine of [range]'s release at its floor and the engine of the named
+/// range's release at its floor, for a range with `engine_of` whose floors
+/// and releases are known; else null.
+(EngineRelease, EngineRelease)? engineArgument(
+  Model model,
+  Lock? lock,
+  String range,
+) {
+  final RangeSource? source = model.ranges[range];
+  final String? named = source?.engineOf;
+  if (lock == null || source == null || named == null) {
+    return null;
+  }
+  final String? floor = effectiveFloor(model, lock, range);
+  final String? namedFloor = effectiveFloor(model, lock, named);
+  final (String, String)? track = trackOf(source);
+  final (String, String)? namedTrack = trackOf(model.ranges[named]!);
+  if (floor == null || namedFloor == null || track == null || namedTrack == null) {
+    return null;
+  }
+  final EngineRelease? own = engineReleaseAt(lock, track.$2, floor);
+  final EngineRelease? theirs = engineReleaseAt(lock, namedTrack.$2, namedFloor);
+  return own == null || theirs == null ? null : (own, theirs);
+}
+
 /// The `__meta.version` of a compat data file, or null when it has none.
 String? bcdVersion(Object? bcd) {
   if (bcd is Map<String, dynamic>) {
@@ -474,14 +572,17 @@ String _clean(String folder) {
 }
 
 /// The problems the calls raise against the model: `call-above-floor`,
-/// `no-floor`, `stale-floor`, `partial-support`, `stale-exception` and, for
-/// [files] the model's `source` folders hold, `call-outside-seam`.
+/// `no-floor`, `stale-floor`, `partial-support`, `stale-exception`, the three
+/// engine problems and, for [files] the model's `source` folders hold,
+/// `call-outside-seam`.
 ///
-/// None is judged for a model without `seams`.
+/// None is judged for a model without `seams` or `needs`, but the engine
+/// problems.
 List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
   if (seams == null && model.needs.isEmpty) {
+    _checkEngines(model, lock, problems);
     return problems;
   }
   final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
@@ -534,6 +635,7 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
           'exceptions[$i]: no scanned call matches ${exception.calls.join(', ')}'));
     }
   }
+  _checkEngines(model, lock, problems);
   final List<String> folders = <String>[
     for (final String f in seams?.all ?? const <String>[]) _clean(f),
   ];
@@ -548,6 +650,54 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
     }
   }
   return problems;
+}
+
+/// The problems of the ranges that name another range's engine: the release
+/// at the floor is not in the data (`engine-unknown`), runs another engine
+/// (`engine-differs`) or an older version of it than the named range's floor
+/// does (`engine-below-rows`). A range without a floor, and its named range
+/// without one, are `no-floor`'s to report.
+void _checkEngines(Model model, Lock? lock, List<Problem> problems) {
+  if (lock == null) {
+    return;
+  }
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final String? named = entry.value.engineOf;
+    if (named == null) {
+      continue;
+    }
+    final String? floor = effectiveFloor(model, lock, entry.key);
+    final String? namedFloor = effectiveFloor(model, lock, named);
+    final (String, String)? track = trackOf(entry.value);
+    final (String, String)? namedTrack = trackOf(model.ranges[named]!);
+    if (floor == null || namedFloor == null || track == null || namedTrack == null) {
+      continue;
+    }
+    final EngineRelease? own = engineReleaseAt(lock, track.$2, floor);
+    final EngineRelease? theirs =
+        engineReleaseAt(lock, namedTrack.$2, namedFloor);
+    if (own == null) {
+      problems.add(Problem('engine-unknown',
+          'ranges.${entry.key}: the data has no release $floor of ${track.$2}'));
+    }
+    final String missing =
+        'ranges.$named: the data has no release $namedFloor of ${namedTrack.$2}';
+    if (theirs == null &&
+        !problems.any((Problem p) =>
+            p.kind == 'engine-unknown' && p.message == missing)) {
+      problems.add(Problem('engine-unknown', missing));
+    }
+    if (own == null || theirs == null) {
+      continue;
+    }
+    if (own.engine != theirs.engine) {
+      problems.add(Problem('engine-differs',
+          'ranges.${entry.key}: ${track.$2} $floor is ${own.engine}, but $named\'s floor ${namedTrack.$2} $namedFloor is ${theirs.engine}'));
+    } else if (compareVersions(own.version, theirs.version) < 0) {
+      problems.add(Problem('engine-below-rows',
+          'ranges.${entry.key}: ${track.$2} $floor is ${own.engine} ${own.version}, older than ${theirs.engine} ${theirs.version} of $named\'s floor, the oldest a row runs'));
+    }
+  }
 }
 
 /// The problems of one computed range: a call in no version, no floor at all,

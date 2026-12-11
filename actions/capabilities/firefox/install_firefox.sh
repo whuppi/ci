@@ -216,7 +216,9 @@ case "$RUNNER_OS" in
     echo "::error::firefox: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
 esac
 
-policy='{"policies":{"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
+# The build never updates itself: a pinned or a floor Firefox that replaced
+# itself during a run would be another browser than the row names.
+policy='{"policies":{"DisableAppUpdate":true,"Preferences":{"dom.storageManager.prompt.testing":{"Value":true,"Status":"locked"},"dom.storageManager.prompt.testing.allow":{"Value":true,"Status":"locked"}}}}'
 $as_root mkdir -p "$policy_dir"
 echo "$policy" | $as_root tee "$policy_dir/policies.json" >/dev/null
 echo "Firefox policy: $policy_dir/policies.json"

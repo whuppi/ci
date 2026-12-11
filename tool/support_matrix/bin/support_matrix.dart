@@ -202,6 +202,20 @@ int _usageError(String message) {
         ],
       );
     }
+    final List<String> engines = engineIds(model);
+    final Set<String> held = lock.engines?.keys.toSet() ?? <String>{};
+    if (engines.isNotEmpty &&
+        (lock.engines == null ||
+            held.length != engines.length ||
+            !held.containsAll(engines))) {
+      return (
+        null,
+        <Problem>[
+          Problem('stale-lock',
+              '${model.lock}: the engines differ from the browsers the ranges with engine_of name; run lock'),
+        ],
+      );
+    }
     return (lock, const <Problem>[]);
   } on FormatException catch (error) {
     return (
@@ -349,11 +363,44 @@ int _lock(
     }
     lock = withCalls.$2!;
   }
+  final List<String> engines = engineIds(model);
+  if (engines.isNotEmpty) {
+    final (int?, Lock?) withEngines = _lockEngines(lock, engines, bcdFile);
+    if (withEngines.$1 != null) {
+      return withEngines.$1!;
+    }
+    lock = withEngines.$2!;
+  }
   final File lockFile = File(model.lock);
   lockFile.parent.createSync(recursive: true);
   lockFile.writeAsStringSync(encodeLock(lock));
   stdout.writeln(model.lock);
   return 0;
+}
+
+/// [lock] with the engines of the releases of the browsers [ids] read from the
+/// compat data file [bcdFile], or the exit code when it stops.
+(int?, Lock?) _lockEngines(Lock lock, List<String> ids, String? bcdFile) {
+  if (bcdFile == null) {
+    return (_usageError('lock needs --bcd: a range has engine_of'), null);
+  }
+  final File file = File(bcdFile);
+  if (!file.existsSync()) {
+    stderr.writeln('support: no such file: $bcdFile');
+    return (2, null);
+  }
+  try {
+    final Map<String, Map<String, EngineRelease>> engines =
+        engineReleases(jsonDecode(file.readAsStringSync()), ids);
+    return (
+      null,
+      Lock(lock.flutterRef, lock.cards, lock.ranges,
+          sources: lock.sources, calls: lock.calls, engines: engines),
+    );
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return (2, null);
+  }
 }
 
 /// [lock] with the model's scanned calls resolved, or the exit code when it

@@ -43,6 +43,7 @@ Model parseModel(String yamlText) {
       ranges[entry.key] = _rangeSource(entry.value, at);
     }
   }
+  _checkEngineOf(ranges);
   final Set<String> rangeNames = ranges.keys.toSet();
 
   final List<Claim> claims = <Claim>[];
@@ -352,7 +353,7 @@ RangeSource _rangeSource(Object? node, String path) {
       tracks: tracks,
     );
   }
-  _only(map, path, const <String>{'tracks', 'arch', 'floor', 'why'});
+  _only(map, path, const <String>{'tracks', 'arch', 'floor', 'why', 'engine_of'});
   _need(map, path, 'tracks');
   if (map.containsKey('floor') && !map.containsKey('why')) {
     throw FormatException('${_join(path, 'why')}: is missing');
@@ -370,7 +371,42 @@ RangeSource _rangeSource(Object? node, String path) {
         ? _floor(_text(map['floor'], '$path.floor'), '$path.floor')
         : null,
     why: map.containsKey('why') ? _why(map, path) : null,
+    engineOf: map.containsKey('engine_of')
+        ? _string(map['engine_of'], '$path.engine_of')
+        : null,
   );
+}
+
+/// Throws unless every `engine_of` of [ranges] names another computed range
+/// that tracks `bcd/...` and has no `engine_of` itself, and the range that
+/// has it tracks `bcd/...` too.
+void _checkEngineOf(Map<String, RangeSource> ranges) {
+  for (final MapEntry<String, RangeSource> entry in ranges.entries) {
+    final String? named = entry.value.engineOf;
+    if (named == null) {
+      continue;
+    }
+    final String at = 'ranges.${entry.key}.engine_of';
+    if (!(entry.value.tracks ?? '').startsWith('bcd/')) {
+      throw FormatException(
+          '$at: only a range that tracks bcd/... has an engine in the compat data');
+    }
+    final RangeSource? other = ranges[named];
+    if (other == null) {
+      throw FormatException('$at: "$named" is not a range');
+    }
+    if (named == entry.key) {
+      throw FormatException('$at: a range is not its own engine');
+    }
+    if (!other.computed || !(other.tracks ?? '').startsWith('bcd/')) {
+      throw FormatException(
+          '$at: "$named" is not a computed range that tracks bcd/...');
+    }
+    if (other.engineOf != null) {
+      throw FormatException(
+          '$at: "$named" has an engine_of itself; name the range it ends in');
+    }
+  }
 }
 
 final RegExp _tracksPattern = RegExp(r'^(bcd|native)/[A-Za-z0-9][A-Za-z0-9_-]*$');

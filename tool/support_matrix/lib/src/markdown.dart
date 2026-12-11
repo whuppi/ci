@@ -136,8 +136,7 @@ void _versions(StringBuffer out, Model model, Lock lock) {
       _cell(supportedPhrase(model, lock, claim.range, facts)),
       _cell(effectiveFloor(model, lock, claim.range) ?? ''),
       _cell(facts.newest ?? ''),
-      _source(model.ranges[claim.range], claim.target, lock.flutterRef,
-          effectiveFloor(model, lock, claim.range)),
+      _source(model, lock, claim),
     ]);
   }
   _table(
@@ -154,16 +153,21 @@ void _versions(StringBuffer out, Model model, Lock lock) {
 }
 
 /// The cell that says where a range's numbers come from: a link named
-/// [target] to the address of a stated range, or Flutter's file at [ref] for
-/// a range read from it; a computed range's calls, with its raised [floor]
-/// and why when the model's floor is the one that counts.
-String _source(RangeSource? range, String target, String ref, String? floor) {
+/// the claim's target to the address of a stated range, or Flutter's file at
+/// the lock's ref for a range read from it; a computed range's calls, with its
+/// raised floor and why when the model's floor is the one that counts, and the
+/// engine it is argued to run when it names another range's engine.
+String _source(Model model, Lock lock, Claim claim) {
+  final RangeSource? range = model.ranges[claim.range];
+  final String target = claim.target;
+  final String? floor = effectiveFloor(model, lock, claim.range);
   if (range != null && range.computed) {
     final String raised = range.floor != null && range.floor == floor
         ? '; raised to $floor: ${range.why}'
         : '';
-    return _cell("the package's own calls$raised");
+    return _cell("the package's own calls$raised${_engineSource(model, lock, claim.range)}");
   }
+  final String ref = lock.flutterRef;
   final String? address = range?.source;
   if (address == null) {
     return "Flutter's file at ${_cell(ref, code: true)}";
@@ -175,6 +179,25 @@ String _source(RangeSource? range, String target, String ref, String? floor) {
       .replaceAll('|', '%7C');
   final String text = _cell(target).replaceAll('[', r'\[').replaceAll(']', r'\]');
   return '[$text]($link)';
+}
+
+/// The words that say [range] is argued to run another range's engine, led by
+/// `; `, or empty for a range that is not or whose argument has no data.
+///
+/// The named range is called by the target of the claim that states it, or by
+/// its own name when no claim does.
+String _engineSource(Model model, Lock lock, String range) {
+  final (EngineRelease, EngineRelease)? argument =
+      engineArgument(model, lock, range);
+  if (argument == null) {
+    return '';
+  }
+  final String named = model.ranges[range]!.engineOf!;
+  final String of = model.claims
+      .firstWhere((Claim c) => c.range == named,
+          orElse: () => Claim(named, named))
+      .target;
+  return '; ${argument.$1.engine} ${argument.$1.version} at its floor, the engine of $of, whose rows run from ${argument.$2.engine} ${argument.$2.version}';
 }
 
 /// Writes the table of the calls of one [kind] (`bcd` or `native`) with a
