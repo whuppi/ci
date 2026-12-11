@@ -142,14 +142,11 @@ Derived deriveRows(Model model, [Lock? lock]) {
       check.name,
       for (final Factor factor in chosen) cell.value(factor.name),
     ].join('\u0000');
-    // A factor of an `all_combinations` group has no base choice to be away
-    // from: each of its combinations must run, so each is a base row of its
-    // own, and a floor of the second browser is one step from that base.
-    final Set<String> everyValueRuns = <String>{
-      for (final Set<String> group in world.allCombinations) ...group,
-    };
-    final int counted = away
-        .where((Factor factor) => !everyValueRuns.contains(factor.name))
+    // A factor may name several base choices (`bases`): a row on one of them
+    // is not away from base in that factor, so a floor of the second browser
+    // is one step from a base.
+    final int counted = chosen
+        .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
         .length;
     final RowClass rowClass = ahead
         ? RowClass.ahead

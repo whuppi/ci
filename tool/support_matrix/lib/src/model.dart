@@ -758,7 +758,7 @@ Factor _factor(
 ) {
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'values', 'from', 'arg', 'range'});
+  _only(map, path, const <String>{'values', 'from', 'arg', 'range', 'bases'});
   FactorRange? range;
   if (map.containsKey('range')) {
     range = _factorRange(map['range'], '$path.range', rangeNames);
@@ -792,6 +792,9 @@ Factor _factor(
     }
     if (map.containsKey('range')) {
       throw FormatException('$path.range: a from: check factor has no range');
+    }
+    if (map.containsKey('bases')) {
+      throw FormatException('$path.bases: a from: check factor has no bases');
     }
     return Factor(
       name,
@@ -857,7 +860,27 @@ Factor _factor(
   if (values.map((FactorValue v) => v.name).toSet().length != values.length) {
     throw FormatException('$path.values: has a duplicate value');
   }
-  return Factor(name, values, source, arg, range: range);
+  Set<String> bases = const <String>{};
+  if (map.containsKey('bases')) {
+    if (source != FactorSource.free) {
+      throw FormatException('$path.bases: only a factor the row chooses has bases');
+    }
+    final List<String> listed = _texts(map['bases'], '$path.bases');
+    bases = listed.toSet();
+    if (bases.length != listed.length) {
+      throw FormatException('$path.bases: has a duplicate value');
+    }
+    for (final String base in listed) {
+      if (!values.any((FactorValue v) => v.name == base)) {
+        throw FormatException('$path.bases: "$base" is not a value of the factor');
+      }
+    }
+    if (!bases.contains(values.first.name)) {
+      throw FormatException(
+          '$path.bases: must hold the first value, "${values.first.name}"');
+    }
+  }
+  return Factor(name, values, source, arg, range: range, bases: bases);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the

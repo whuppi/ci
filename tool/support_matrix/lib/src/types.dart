@@ -138,7 +138,8 @@ class FactorRange {
 /// One axis of a world; its first value is the base choice.
 class Factor {
   /// Creates a factor.
-  const Factor(this.name, this.values, this.from, this.arg, {this.range});
+  const Factor(this.name, this.values, this.from, this.arg,
+      {this.range, this.bases = const <String>{}});
 
   /// The factor's name.
   final String name;
@@ -154,6 +155,14 @@ class Factor {
 
   /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
   final FactorRange? range;
+
+  /// The values that are each a base choice of their own, when the model
+  /// names more than the first; empty means the first value alone.
+  final Set<String> bases;
+
+  /// Whether [value] is a base choice of this factor.
+  bool isBase(String value) =>
+      bases.isEmpty ? value == values.first.name : bases.contains(value);
 
   /// The names of the values, in order.
   List<String> get valueNames =>

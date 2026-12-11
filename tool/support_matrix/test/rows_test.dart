@@ -90,16 +90,33 @@ void main() {
       expect(row.capabilities, <String, String>{'fat': 'yes'});
     });
 
-    test('a factor of an all_combinations group does not count as away', () {
+    test('a value named in bases does not count as away', () {
       final String model = rowsModel(rows: <String>[
         spec('w/t/here/k2/f2', 'r1'),
-        spec('w/t/here/k2/f1', 'r1'),
-        spec('w/t/here/k1/f1', 'r1'),
-      ]).replaceFirst('    never:', '    all_combinations:\n      - [check, kind]\n    never:');
-      final Derived derived = derive(model);
-      final RunRow row = derived.rows.first;
+      ]).replaceFirst('kind: { arg: KIND, values: [k1, k2] }',
+          'kind: { arg: KIND, values: [k1, k2], bases: [k1, k2] }');
+      final RunRow row = derive(model).rows.single;
       expect(row.rowClass, RowClass.base);
       expect(row.name, 'pkg: T k2, FS two (one)');
+      expect(row.args, <String>['KIND=k2']);
+    });
+
+    test('bases must be values, hold the first, and belong to a free factor', () {
+      for (final String bad in <String>[
+        'kind: { arg: KIND, values: [k1, k2], bases: [k3] }',
+        'kind: { arg: KIND, values: [k1, k2], bases: [k2] }',
+        'kind: { arg: KIND, values: [k1, k2], bases: [k1, k1] }',
+      ]) {
+        expect(
+            () => parseModel(rowsModel()
+                .replaceFirst('kind: { arg: KIND, values: [k1, k2] }', bad)),
+            throwsFormatException);
+      }
+      expect(
+          () => parseModel(rowsModel().replaceFirst(
+              'where: { from: runner, values: [here, there] }',
+              'where: { from: runner, values: [here, there], bases: [here] }')),
+          throwsFormatException);
     });
 
     test('the same values on a second runner is portability', () {
