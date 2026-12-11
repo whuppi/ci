@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves self_package.sh offline, on a copy of the two folders it reads.
 #
-# Covers: the three files of the fixture package land in the current folder; an
+# Covers: the four files of the fixture package land in the current folder; an
 # internal ref of an action in the checkout points at the local path after it;
 # a checkout with no fixture fails with a message.
 # Run by `make test-tools`.
@@ -21,10 +21,10 @@ cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/work/ci/tool/ci/"
 printf 'runs:\n  using: composite\n  steps:\n    - uses: whuppi/ci/actions/setup@main\n' > "$dir/work/ci/actions/demo/action.yml"
 
 (cd "$dir/work" && bash ci/tool/ci/self_package.sh ci > "$dir/out" 2> "$dir/err") || fail "exited $?: $(cat "$dir/err")"
-for f in .fvmrc pubspec.yaml Makefile; do
+for f in .fvmrc pubspec.yaml Makefile tool/versions.env; do
   cmp -s "$dir/work/$f" "$root/actions/make-target/fixtures/row-package/$f" || fail "$f is not the fixture's"
 done
-ok "the fixture package's three files are in the work folder"
+ok "the fixture package's four files are in the work folder"
 grep -F "uses: ./ci/actions/setup" "$dir/work/ci/actions/demo/action.yml" > /dev/null || fail "the internal ref was not made local: $(cat "$dir/work/ci/actions/demo/action.yml")"
 ok "an internal ref of the checkout points at the local path"
 

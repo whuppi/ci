@@ -70,7 +70,13 @@ class Check {
 /// One value of a factor, with its label and the capabilities it needs.
 class FactorValue {
   /// Creates a value.
-  const FactorValue(this.name, this.label, this.capabilities);
+  const FactorValue(
+    this.name,
+    this.label,
+    this.capabilities, {
+    this.capabilitiesBy,
+    this.capabilitiesOf = const <String, Map<String, String>>{},
+  });
 
   /// The value's name.
   final String name;
@@ -78,8 +84,22 @@ class FactorValue {
   /// The text for it in row names.
   final String label;
 
-  /// Capability keys a row on this value needs, as text.
+  /// Capability keys a row on this value needs, as text; empty when
+  /// [capabilitiesBy] picks them.
   final Map<String, String> capabilities;
+
+  /// The factor whose value picks the capabilities, when one does.
+  final String? capabilitiesBy;
+
+  /// Value of [capabilitiesBy] to the capability keys a row needs.
+  final Map<String, Map<String, String>> capabilitiesOf;
+
+  /// The capability keys a row on this value needs, where [valueOf] gives the
+  /// row's value for a factor name.
+  Map<String, String> capabilitiesFor(String Function(String factor) valueOf) {
+    final String? by = capabilitiesBy;
+    return by == null ? capabilities : capabilitiesOf[valueOf(by)]!;
+  }
 }
 
 /// Where a factor's values come from.
@@ -118,7 +138,8 @@ class FactorRange {
 /// One axis of a world; its first value is the base choice.
 class Factor {
   /// Creates a factor.
-  const Factor(this.name, this.values, this.from, this.arg, {this.range});
+  const Factor(this.name, this.values, this.from, this.arg,
+      {this.range, this.bases = const <String>{}});
 
   /// The factor's name.
   final String name;
@@ -134,6 +155,14 @@ class Factor {
 
   /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
   final FactorRange? range;
+
+  /// The values that are each a base choice of their own, when the model
+  /// names more than the first; empty means the first value alone.
+  final Set<String> bases;
+
+  /// Whether [value] is a base choice of this factor.
+  bool isBase(String value) =>
+      bases.isEmpty ? value == values.first.name : bases.contains(value);
 
   /// The names of the values, in order.
   List<String> get valueNames =>
@@ -292,7 +321,9 @@ class RowSpec {
 
 /// Where the numbers of a named range come from.
 class RangeSource {
-  /// Creates a range source; either [flutter] or the three stated parts.
+  /// Creates a range source: [flutter], the three stated parts, or neither
+  /// for a computed range, which has [tracks] and perhaps a [floor] and its
+  /// [why].
   const RangeSource({
     this.flutter,
     this.stated,
@@ -300,14 +331,22 @@ class RangeSource {
     this.source,
     this.tracks,
     this.floor,
+    this.why,
   });
+
+  /// Whether the range's floor comes from its calls, not from a table.
+  bool get computed => flutter == null && stated == null;
 
   /// The data the range's calls are checked against, as `bcd/<browser id>` or
   /// `native/<system id>`.
   final String? tracks;
 
-  /// The floor the model promises for the range, as a dotted number.
+  /// The floor of a computed range that raises what its calls need, as a
+  /// dotted number.
   final String? floor;
+
+  /// Why [floor] is above what the calls need.
+  final String? why;
 
   /// The name of the card in Flutter's supported-platforms file.
   final String? flutter;
@@ -360,6 +399,22 @@ class Seams {
   List<String> get all => <String>[...web, ...native];
 }
 
+/// A call the compiled program makes that no scan of the seam folders sees,
+/// named by its path in the compat data.
+class Need {
+  /// Creates a need.
+  const Need(this.key, this.why);
+
+  /// The compat data path, such as `javascript.builtins.Array.at`.
+  final String key;
+
+  /// What makes the compiled program call it.
+  final String why;
+
+  /// The call line the lock holds for the need.
+  String get line => 'web need $key';
+}
+
 /// How a call newer than a floor is covered.
 enum ExceptionHow {
   /// The code detects the missing feature and takes another path.
@@ -374,7 +429,9 @@ class CallException {
   /// Creates an exception.
   const CallException(this.calls, this.how, this.why, this.variant);
 
-  /// The patterns `<Interface>`, `<Interface>.<member>` and `<Interface>.*`.
+  /// The patterns: a data key without its `api.` start such as `<Interface>`
+  /// or `<Interface>.<member>`, the full key of a need, or either with a
+  /// trailing `.*`.
   final List<String> calls;
 
   /// How the code copes.
@@ -428,7 +485,11 @@ class Model {
     this.source = const <String>['lib'],
     this.names = const <String, String>{},
     this.exceptions = const <CallException>[],
+    this.needs = const <Need>[],
   });
+
+  /// What the compiled program calls that the seam folders do not show.
+  final List<Need> needs;
 
   /// The folders that may call outside the package, when the model says.
   final Seams? seams;

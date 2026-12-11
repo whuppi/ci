@@ -103,14 +103,17 @@ if [ "$mode" = floors ]; then
   # One asset per platform whose hash key the file holds, at the address the
   # capability downloads.
   chrome_floor="$(get_kv CHROME_FLOOR_VERSION)"
+  # A floor from the Chromium snapshots (CHROME_FLOOR_POSITION) is asked at
+  # the snapshot address, on Linux only, as the capability installs it.
+  chrome_position="$(get_kv CHROME_FLOOR_POSITION)"
   firefox_floor="$(get_kv FIREFOX_FLOOR_VERSION)"
   gecko_floor="$(get_kv GECKODRIVER_FLOOR_VERSION)"
   for platform in LINUX_X64 MACOS_ARM64 WINDOWS_X64; do
     if [ -n "$chrome_floor" ] && has_key "CHROME_FLOOR_SHA256_$platform"; then
-      asset chrome "$platform" "$(chrome_url "$chrome_floor" "$platform" chrome)"
+      asset chrome "$platform" "$(chrome_url "$chrome_floor" "$platform" chrome "$chrome_position")"
     fi
     if [ -n "$chrome_floor" ] && has_key "CHROMEDRIVER_FLOOR_SHA256_$platform"; then
-      asset chromedriver "$platform" "$(chrome_url "$chrome_floor" "$platform" driver)"
+      asset chromedriver "$platform" "$(chrome_url "$chrome_floor" "$platform" driver "$chrome_position")"
     fi
     if [ -n "$gecko_floor" ] && has_key "GECKODRIVER_FLOOR_SHA256_$platform"; then
       asset geckodriver "$platform" "$(geckodriver_url "$gecko_floor" "$platform")"

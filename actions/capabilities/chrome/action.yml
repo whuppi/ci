@@ -1,6 +1,7 @@
 name: Chrome
 description: >
-  Install pinned, hash-verified Chrome + ChromeDriver from Chrome for Testing.
+  Install pinned, hash-verified Chrome + ChromeDriver from Chrome for Testing
+  (or, for an older floor build, from Google's Chromium snapshots).
   Linux: apt remove old + install to /opt. macOS: install to /Applications,
   with a launcher at the system Chrome's path.
   Windows: install to RUNNER_TEMP. Version + per-platform sha256 live in this
@@ -10,7 +11,10 @@ description: >
   With `floor` set, the action installs the package's floor build instead:
   the exact version and its hashes come from the package's own
   tool/versions.env (CHROME_FLOOR_VERSION, CHROME_FLOOR_SHA256_<PLATFORM>,
-  CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>).
+  CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>). Chrome for Testing has Chrome with
+  its driver from 115 on; for an older floor the file also pins
+  CHROME_FLOOR_POSITION, the position of a build in the Chromium snapshots,
+  and the build is installed on Linux only.
 
 inputs:
   floor:
@@ -19,7 +23,10 @@ inputs:
       '115'. Empty installs the pinned build. When set, the package's
       tool/versions.env must pin CHROME_FLOOR_VERSION (beginning with the
       floor and a dot) and both hashes of the runner's platform; the step
-      fails before any download when one is missing.
+      fails before any download when one is missing. A floor below 115 also
+      pins CHROME_FLOOR_POSITION (digits only), and its build comes from the
+      Chromium snapshots instead of Chrome for Testing; that works on Linux
+      only.
     required: false
     default: ''
   pins-file:

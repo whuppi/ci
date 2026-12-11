@@ -5,7 +5,8 @@
 # a first attempt that works, a slow mirror that is left for the next one by
 # its priority and not its position, files kept between attempts by a download
 # that is tried again, a list with one mirror, a runner with no list, three
-# failed attempts, and no package named. Run by `make check`.
+# failed attempts, a failed index of a source the packages do not need, and
+# no package named. Run by `make check`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -28,6 +29,7 @@ cat > "$dir/bin/apt-get" <<'STUB'
 #!/usr/bin/env bash
 echo "apt-get $*" >> "$CALLS"
 case " $* " in *" --no-download "*) exit 0 ;; esac
+case " $* " in *" update "*) [ "${INDEX_FAILS:-}" = 1 ] && exit 100 ;; esac
 if [ -f "$APT_MIRRORS" ] && grep slow "$APT_MIRRORS" >/dev/null; then exit 124; fi
 [ "${ALWAYS_FAIL:-}" = 1 ] && exit 100
 exit 0
@@ -84,7 +86,17 @@ ALWAYS_FAIL=1 run 1 xvfb
 [ ! -e "$dir/mirrors" ] || fail "no list: none may be created"
 run 0 xvfb
 
-# 6. No package named.
+# 6. The index of a source the packages do not come from fails (exit 100, not
+#    a limit): the download still runs and the install succeeds on the first
+#    attempt, with the mirror list whole.
+printf 'http://fast.example/ubuntu/\tpriority:1\nhttp://other.example/ubuntu/\tpriority:2\n' > "$dir/mirrors"
+INDEX_FAILS=1 run 0 xvfb
+[ "$(count 'apt-get .* update')" = 1 ] || fail "failed index: one update expected"
+[ "$(count 'install -y --no-download xvfb')" = 1 ] || fail "failed index: the install must run"
+[ "$(grep -c . "$dir/mirrors")" = 2 ] || fail "failed index: no mirror may leave the list"
+grep -q "the index of a source failed (exit 100)" "$dir/out" || fail "failed index: it is not said"
+
+# 7. No package named.
 run 2
 
 echo "apt_install_test: all cases pass"

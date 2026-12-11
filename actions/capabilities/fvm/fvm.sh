@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# The fvm capability's logic, in three steps of action.yml, each one a phase:
+# The fvm capability's logic, in the steps of action.yml, each one a phase:
 #
 #   version  names the Flutter version of .fvmrc in the working folder (the
 #            SDK cache's key is that version, never a hash of the file: `fvm
-#            install` rewrites .fvmrc). Result line: version=<version>
+#            install` rewrites .fvmrc). Result lines: version=<version> and
+#            floor=<the package's floor version when FVM_FLOOR is true, else
+#            empty> (see floor below)
 #   tool     downloads the pinned, hash-verified FVM tool, unpacks it into
 #            RUNNER_TOOL_CACHE/fvm and copies the whole tool into a fixed
 #            folder: /c/fvm on Windows, /opt/fvm elsewhere. On Windows it also
@@ -12,6 +14,16 @@
 #            ~/.fvm_cache (and PUB_CACHE at RUNNER_TEMP/pub-cache on Windows),
 #            then runs `fvm install` and `fvm flutter pub get`, so every make
 #            target runs against a fully resolved package.
+#   floor    runs only when the row asks for it (FVM_FLOOR=true in the
+#            version phase, an input of action.yml): reads
+#            FLUTTER_FLOOR_VERSION from the package's tool/versions.env
+#            (FVM_FLOOR_PINS names another file) through tool/pins.sh, and
+#            runs `fvm install <version>` after the sdk phase. The floor SDK
+#            is the folder versions/<version> of the SDK cache
+#            ($HOME/.fvm_cache, as in the sdk phase); the phase runs its dart
+#            --version and appends floor-dart=<path of its dart> and
+#            floor-flutter=<path of its flutter> (dart.bat and flutter.bat on
+#            Windows). A package runs the floor through these two programs.
 #
 # Between `tool` and `sdk` action.yml writes the fixed literals to GITHUB_PATH
 # and GITHUB_ENV, per system: the script never writes either. It reads the
@@ -31,10 +43,10 @@
 #
 # The platform comes from uname, which a test replaces by a stub on PATH.
 #
-# Usage: fvm.sh version | tool | sdk
+# Usage: fvm.sh version | tool | sdk | floor
 set -euo pipefail
 
-phase="${1:?usage: fvm.sh version | tool | sdk}"
+phase="${1:?usage: fvm.sh version | tool | sdk | floor}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
@@ -52,6 +64,14 @@ sdk_version() {
   v=$(jq -r '.flutter // empty' .fvmrc)
   [ -n "$v" ] || { echo "::error::fvm: .fvmrc names no flutter version" >&2; exit 1; }
   write_result version "$v"
+  # The floor's version joins the SDK cache's key, so a floor row and a plain
+  # row do not share one entry; a row that asks for it is refused here, before
+  # any download, when the package pins none.
+  local floor=""
+  if [ "${FVM_FLOOR:-false}" = true ]; then
+    floor="$(floor_pin)"
+  fi
+  write_result floor "$floor"
 }
 
 # ── Detect OS + arch ───────────────────────────────────────────────────
@@ -184,9 +204,61 @@ install_sdk() {
   echo "::endgroup::"
 }
 
+# The floor SDK: the Flutter version the package pins as FLUTTER_FLOOR_VERSION
+# in its own tool/versions.env, installed beside the one of .fvmrc. A package
+# runs it through the two programs the phase names in its result.
+install_floor() {
+  detect
+  dest_dir
+  export PATH="$DEST:$PATH"
+  export FVM_CACHE_PATH="$HOME/.fvm_cache"
+
+  floor_version="$(floor_pin)"
+  echo "::group::floor SDK $floor_version"
+  printf 'yes\nyes\n' | fvm install "$floor_version"
+
+  # The SDK is reached by its folder in fvm's cache, never through fvm: a
+  # package's Makefile runs it as $(FVM_FLOOR_DART) and $(FVM_FLOOR_FLUTTER).
+  local sdk="$FVM_CACHE_PATH/versions/$floor_version" ext=""
+  [[ "$OS" == "windows" ]] && ext=".bat"
+  local floor_dart="$sdk/bin/dart$ext" floor_flutter="$sdk/bin/flutter$ext"
+  local program
+  for program in "$floor_dart" "$floor_flutter"; do
+    if [ ! -f "$program" ] || { [[ "$OS" != "windows" ]] && [ ! -x "$program" ]; }; then
+      echo "::error::fvm: the floor SDK $floor_version has no runnable $program" >&2
+      exit 1
+    fi
+  done
+  "$floor_dart" --version
+  echo "::endgroup::"
+
+  write_result floor-dart "$floor_dart"
+  write_result floor-flutter "$floor_flutter"
+}
+
+# The pinned floor version of the package's pin file, refused before any
+# download when it is missing or is not digits and dots. The environment wins
+# over the file, as everywhere (tool/pins.sh).
+floor_pin() {
+  local pins="${FVM_FLOOR_PINS:-$PWD/tool/versions.env}"
+  source "$CI_ROOT/tool/pins.sh"
+  load_pins "$pins" || exit 1
+  local v="${FLUTTER_FLOOR_VERSION:-}"
+  if [ -z "$v" ]; then
+    echo "::error::fvm: the row asks for the floor SDK, tool/versions.env pins no FLUTTER_FLOOR_VERSION" >&2
+    exit 1
+  fi
+  if ! [[ "$v" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+    echo "::error::fvm: the row asks for the floor SDK, tool/versions.env pins FLUTTER_FLOOR_VERSION=$v, which is not a version" >&2
+    exit 1
+  fi
+  printf '%s\n' "$v"
+}
+
 case "$phase" in
   version) sdk_version ;;
   tool)    install_tool ;;
   sdk)     install_sdk ;;
-  *)       echo "usage: fvm.sh version | tool | sdk" >&2; exit 2 ;;
+  floor)   install_floor ;;
+  *)       echo "usage: fvm.sh version | tool | sdk | floor" >&2; exit 2 ;;
 esac

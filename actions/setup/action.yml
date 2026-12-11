@@ -66,6 +66,7 @@ runs:
       env:
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
+        ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
         ROW_JAVA: ${{ steps.row.outputs.java }}
         ROW_CHROME: ${{ steps.row.outputs.chrome }}
         ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
@@ -84,10 +85,12 @@ runs:
         ROW_PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
 
     # ── Always ──
-    - uses: whuppi/ci/actions/capabilities/fvm@main
+    - id: fvm
+      uses: whuppi/ci/actions/capabilities/fvm@main
       with:
         sdk-cache-backend: ${{ steps.row.outputs.cache-backend }}
         cache-save: ${{ steps.row.outputs.cache-save }}
+        floor: ${{ steps.row.outputs.fvm-floor }}
 
     # After fvm: the machine gets the SDK fvm installed, so it boots only once
     # the SDK is on the host.
@@ -204,3 +207,5 @@ runs:
       env:
         RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
         FAT_VOLUME: ${{ steps.fat-volume.outputs.path }}
+        FVM_FLOOR_DART: ${{ steps.fvm.outputs.floor-dart }}
+        FVM_FLOOR_FLUTTER: ${{ steps.fvm.outputs.floor-flutter }}

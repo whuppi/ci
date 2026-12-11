@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs the pinned Chrome for Testing and its ChromeDriver.
+# Installs the pinned Chrome for Testing and its ChromeDriver, or a floor build
+# from Google's Chromium snapshots.
 #
 # The chrome capability's logic: action.yml only runs this script and then
 # writes its fixed literals to GITHUB_ENV and GITHUB_PATH. Run it on a Linux,
@@ -27,8 +28,22 @@
 # A floor is refused, before any download, when the version is missing or does
 # not begin with "<floor>.", or when either hash for this platform is missing.
 #
+# A floor below 115 is not on Chrome for Testing, which publishes Chrome with
+# its driver from 115 on. Its pin file then also has
+#   CHROME_FLOOR_POSITION                digits only: the commit position of a
+#                                        build in Google's Chromium snapshot
+#                                        storage, such as 885264
+# and the two archives come from that storage instead (Linux only: any other
+# system is refused before any download, as is a position that is not digits).
+# The version and the two hashes are pinned as above. A Chrome older than 112
+# has only the old headless mode, which exits when the page has loaded unless a
+# debugging port is open, so the three Chrome links then start
+# <install dir>/chrome-floor-launcher, a script that adds
+# --remote-debugging-port=0 and runs the build.
+#
 # Result: when RESULT_FILE names a file, it gets two lines at the end,
-#   executable=<path of the Chrome program>
+#   executable=<path of the Chrome program; on Linux what the Chrome links
+#               start, so the launcher for a floor below 112>
 #   driver-dir=<folder that holds chromedriver>
 # The script never writes GITHUB_ENV or GITHUB_PATH.
 #
@@ -70,6 +85,7 @@ esac
 version="$CHROME_VERSION"
 chrome_var="CHROME_SHA256_$platform"
 driver_var="CHROMEDRIVER_SHA256_$platform"
+position=""
 if [ -n "$floor" ]; then
   load_pins "${INPUTS_PINS_FILE:-$PWD/tool/versions.env}"
   version="${CHROME_FLOOR_VERSION:-}"
@@ -85,25 +101,56 @@ if [ -n "$floor" ]; then
       exit 1
     fi
   done
+  position="${CHROME_FLOOR_POSITION:-}"
+  if [ -n "$position" ]; then
+    case "$position" in
+      *[!0-9]*) echo "::error::chrome: tool/versions.env pins CHROME_FLOOR_POSITION=$position, which is not a whole number" >&2; exit 1 ;;
+    esac
+    if [ "$platform" != LINUX_X64 ]; then
+      echo "::error::chrome: a floor from the Chromium snapshots (CHROME_FLOOR_POSITION) installs on Linux only; this runner is $RUNNER_OS" >&2
+      exit 1
+    fi
+  fi
 fi
 chrome_sha="${!chrome_var:-}"
 driver_sha="${!driver_var:-}"
 
+# Sets starter to what the links and the result name: the Chrome binary, or,
+# for a snapshot build below 112, the launcher that opens a debugging port.
 install_linux() {
-  echo "Chrome for Testing: $version (pinned, verified)"
+  local chrome_dir=chrome-linux64 driver_folder=chromedriver-linux64 chrome_bin driver_bin
+  if [ -n "$position" ]; then
+    chrome_dir=chrome-linux
+    driver_folder=chromedriver_linux64
+    echo "Chromium snapshot $position: $version (pinned, verified)"
+  else
+    echo "Chrome for Testing: $version (pinned, verified)"
+  fi
+  chrome_bin="$install_dir/$chrome_dir/chrome"
+  driver_bin="$install_dir/$driver_folder/chromedriver"
+  starter="$chrome_bin"
   $as_root mkdir -p "$install_dir"
-  bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$root/tmp/chrome.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" chrome "$position")" "$chrome_sha" "$root/tmp/chrome.zip"
   $as_root bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$root/tmp/chrome.zip" "$install_dir" && rm "$root/tmp/chrome.zip"
-  bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$root/tmp/chromedriver.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" driver "$position")" "$driver_sha" "$root/tmp/chromedriver.zip"
   $as_root bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$root/tmp/chromedriver.zip" "$install_dir" && rm "$root/tmp/chromedriver.zip"
-  $as_root chmod +x "$install_dir/chrome-linux64/chrome" "$install_dir/chromedriver-linux64/chromedriver"
+  $as_root chmod +x "$chrome_bin" "$driver_bin"
+  if [ -n "$position" ] && [ "${version%%.*}" -lt 112 ]; then
+    starter="$install_dir/chrome-floor-launcher"
+    printf '%s\n' '#!/bin/sh' \
+      '# A Chrome older than 112 has only the old headless mode, which exits when' \
+      '# the page has loaded unless a debugging port is open. A test program that' \
+      '# starts Chrome headless would lose it at once, so the port is opened here.' \
+      "exec \"$chrome_bin\" --remote-debugging-port=0 \"\$@\"" | $as_root tee "$starter" >/dev/null
+    $as_root chmod 755 "$starter"
+  fi
   $as_root apt-get remove -y google-chrome-stable 2>/dev/null || true
   $as_root dpkg --purge google-chrome-stable 2>/dev/null || true
-  $as_root ln -sf "$install_dir/chrome-linux64/chrome" "$root/usr/bin/google-chrome-stable"
-  $as_root ln -sf "$install_dir/chrome-linux64/chrome" "$root/usr/bin/google-chrome"
+  $as_root ln -sf "$starter" "$root/usr/bin/google-chrome-stable"
+  $as_root ln -sf "$starter" "$root/usr/bin/google-chrome"
   $as_root mkdir -p "$root/opt/google/chrome"
-  $as_root ln -sf "$install_dir/chrome-linux64/chrome" "$root/opt/google/chrome/chrome"
-  $as_root ln -sf "$install_dir/chromedriver-linux64/chromedriver" "$root/usr/local/bin/chromedriver"
+  $as_root ln -sf "$starter" "$root/opt/google/chrome/chrome"
+  $as_root ln -sf "$driver_bin" "$root/usr/local/bin/chromedriver"
 }
 
 # Runs in a subshell, so its lock is released when the install ends.
@@ -180,9 +227,9 @@ install_windows() {
 case "$RUNNER_OS" in
   Linux)
     install_dir="$root/opt/chrome-for-testing"
-    executable="$install_dir/chrome-linux64/chrome"
     driver_dir="$root/usr/local/bin"
-    install_linux ;;
+    install_linux
+    executable="$starter" ;;
   macOS)
     executable="$root/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
     driver_dir="$root/usr/local/bin"

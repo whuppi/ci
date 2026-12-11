@@ -15,8 +15,8 @@ ranges:          # each named range and where its numbers come from
   android:    { flutter: Android, tracks: native/android }
   ios:        { flutter: iOS, tracks: native/ios }
   ubuntu:     { flutter: "Ubuntu (Linux)" }
-  chrome:     { flutter: Chrome, tracks: bcd/chrome, floor: "80" }
-  firefox:    { flutter: Firefox, tracks: bcd/firefox, floor: "90" }
+  chrome:     { tracks: bcd/chrome, arch: "JavaScript, WebAssembly", floor: "80", why: "80 is the first Chrome the suite's stubs run on" }
+  firefox:    { tracks: bcd/firefox, arch: "JavaScript, WebAssembly (147+ with opt-in)" }
   safari:     { flutter: Safari, tracks: bcd/safari }
   macos:      { flutter: macOS }
   dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }

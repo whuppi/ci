@@ -18,6 +18,20 @@ class Derived {
   final List<Problem> problems;
 }
 
+/// The text a row key has when a row asks for it as [had] and as [value], or
+/// null when they conflict: equal texts are one, and `true` gives way to a
+/// specific text, the build of what `true` asks for. [had] is null when the
+/// key is not set yet.
+String? refineCapability(String? had, String value) {
+  if (had == null || had == value || (had == 'true' && value != 'false')) {
+    return value;
+  }
+  if (value == 'true' && had != 'false') {
+    return had;
+  }
+  return null;
+}
+
 /// Derives each spec's class, name, arguments and capability keys.
 ///
 /// A spec with a problem yields no row. A check that has a world, is not
@@ -94,16 +108,18 @@ Derived deriveRows(Model model, [Lock? lock]) {
       if (factor.from == FactorSource.check) {
         continue;
       }
-      final Map<String, String> more =
-          factor.valueNamed(cell.value(factor.name)).capabilities;
+      final Map<String, String> more = factor
+          .valueNamed(cell.value(factor.name))
+          .capabilitiesFor(cell.value);
       for (final MapEntry<String, String> entry in more.entries) {
         final String value = fill(factor, entry.value) ?? '';
         final String? had = capabilities[entry.key];
-        if (had != null && had != value) {
+        final String? refined = refineCapability(had, value);
+        if (refined == null) {
           conflicts.add(Problem('capability-conflict',
               '$who: ${entry.key} is "$had" and "$value"'));
         } else {
-          capabilities[entry.key] = value;
+          capabilities[entry.key] = refined;
         }
       }
     }
@@ -126,11 +142,17 @@ Derived deriveRows(Model model, [Lock? lock]) {
       check.name,
       for (final Factor factor in chosen) cell.value(factor.name),
     ].join('\u0000');
+    // A factor may name several base choices (`bases`): a row on one of them
+    // is not away from base in that factor, so a floor of the second browser
+    // is one step from a base.
+    final int counted = chosen
+        .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
+        .length;
     final RowClass rowClass = ahead
         ? RowClass.ahead
         : (!keys.add(key)
             ? RowClass.portability
-            : (away.length <= 1 ? RowClass.base : RowClass.pairWise));
+            : (counted <= 1 ? RowClass.base : RowClass.pairWise));
 
     final String title = labels.isEmpty
         ? ''

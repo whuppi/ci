@@ -4,6 +4,25 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 7.0.0
+<!-- release: hold -->
+
+Breaking: a browser range no longer takes its words from Flutter's card, and three model keys change. The steps are the first three lines.
+
+- A range's floor is computed from the calls the package makes. A range may be given with `tracks` alone (and `arch`): its floor is the greatest first version among the unexcepted calls of the seam folders, and the README says `<floor> and newer`. A maker's phrase `Latest N` names no floor and is refused (`bad-phrase`) → a browser range that named a card (`{ flutter: Chrome, tracks: bcd/chrome }`) becomes `{ tracks: bcd/chrome, arch: JavaScript }`; run `lock`, then `write`
+- `floor` on a range is only for a computed range, with a `why` beside it, and only raises: a floor the calls already need is `stale-floor`, and a computed range with no versioned call is `no-floor`. `floor-twice` and the words `, and never below N` are gone → delete `floor` from a `flutter` or `stated` range
+- The README block has three columns, and the document's table of supported versions loses `May also run from`: the oldest version the calls allow is the floor itself now → run `write`
+- `needs` in a model names a call the compiled program makes that no scan of the seam folders sees, by its path in the compat data and a reason. It counts toward a range's floor like a scanned call. Found by running: the JavaScript that Dart 3.11 to 3.14 compiles calls `Array.prototype.at` where an async function rethrows, and in a Chrome before 92 such a program never completes
+- A value's `capabilities` may be chosen by another factor (`{ by: browser, of: { chrome: { chrome: "{floor}" }, ... } }`), and a specific text refines `true` for one row key, so a floor value can ask for `chrome: 92` where the browser's value asks for `chrome: true`
+- A factor the row chooses may name several base choices (`bases: [chrome, firefox]`): a row on one of them is not off base in that factor, so the floor row of a second browser is a base row and runs on every pull request
+- The chrome capability installs a floor older than Chrome for Testing (which starts at 115) from the Chromium snapshots: the package pins `CHROME_FLOOR_POSITION` beside the version and the two hashes. Linux only. A Chrome older than 112 has only the old headless mode, which exits when the page has loaded, so its links start a launcher that opens a debugging port. `shared_pins.sh floors` asks the snapshot address
+- A row can ask for the package's floor SDK: `fvm-floor: true` makes the fvm capability also install the Flutter version the package pins as `FLUTTER_FLOOR_VERSION` in its own `tool/versions.env`. `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER` in the make target's environment name its programs, and the SDK cache key gains the floor version. A row inside `linux-vm` refuses the key
+- fvm installs on a Linux arm64 runner: `FVM_SHA256_LINUX_ARM64` is pinned and the daily upgrade moves it; `resolve-runners` takes `ubuntu-24.04-arm` by default
+- `tool/sdk_floor.sh` (stamped) finds a package's real SDK floor: it steps down through Dart's stable releases, runs the command it is given with each in a copy of the package whose lower bound is moved, and names the oldest that passes and the first that fails with its output
+- `tool/phone_browser.sh` (stamped) runs a suite of `dart test` in the browser of a phone: a package names it as the program of a platform in `dart_test.yaml`, and it opens the test program's page in Safari of the booted iOS simulator
+- This repository's own rows gain the two browser floors (Chrome 92, Firefox 126) in place of the hand-written Firefox job, the floor SDK on three systems, a row on Linux arm64, and the phone browser on the newest iOS runtime and on 15.4
+- An install of Ubuntu packages goes on when the index of a source fails that the packages do not come from (a vendor's repository on the runner that answers 403); before, any failed index ended the attempt
+
 ## 6.1.0
 
 - The table of system symbols has five more: `CreateFileW` and `ReadFile` on Windows, and the three names a C library gives the address of `errno` (`__error` on Apple's systems, `__errno` on Android, `__errno_location` in glibc). Each value has its page and the quoted words, like the others

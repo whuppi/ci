@@ -5,6 +5,7 @@ import 'package:yaml/yaml.dart';
 
 import 'calls.dart';
 import 'lock.dart';
+import 'rows.dart';
 import 'space.dart';
 import 'types.dart';
 
@@ -89,8 +90,8 @@ Generated generateBlocks(
   final List<String> readme = <String>[];
   if (model.claims.isNotEmpty && lock != null) {
     readme.addAll(<String>[
-      '| Target | Architectures | Supported versions | May also run from |',
-      '|---|---|---|---|',
+      '| Target | Architectures | Supported versions |',
+      '|---|---|---|',
     ]);
     for (final Claim claim in model.claims) {
       final RangeFacts? facts = lock.ranges[claim.range];
@@ -101,7 +102,7 @@ Generated generateBlocks(
       }
       final String phrase = supportedPhrase(model, lock, claim.range, facts);
       readme.add('| ${_cell(claim.target)} | ${_cell(facts.arch)} | '
-          '${_cell(phrase)} | ${_cell(mayRunFrom(model, lock, claim.range) ?? '')} |');
+          '${_cell(phrase)} |');
     }
     if (model.docLink != null) {
       readme.addAll(<String>['', docLinkLine(model, pubspec)]);
@@ -234,14 +235,14 @@ Map<String, String>? _baseCapabilities(
     }
     final String? rangeName = rangeNameFor(factor, valueOf);
     for (final MapEntry<String, String> entry
-        in factor.valueNamed(values[i]).capabilities.entries) {
+        in factor.valueNamed(values[i]).capabilitiesFor(valueOf).entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         problems.add(
             noNumber(model, lock, rangeName, entry.value, check.name)!);
         return null;
       }
-      capabilities[entry.key] = filled;
+      capabilities[entry.key] = refineCapability(capabilities[entry.key], filled) ?? filled;
     }
   }
   return capabilities;

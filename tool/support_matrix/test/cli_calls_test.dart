@@ -42,31 +42,39 @@ void main() {
     final Directory dir = scanCopy();
     final ProcessResult result = gate(checkArgs, dir.path);
     expect(result.exitCode, 1, reason: '${result.stderr}');
-    expect(count(result, 'call-above-floor'), 1);
-    expect(result.stderr,
-        contains('ERROR call-above-floor: web member IDBFactory.databases: firefox has it from 126; the floor of firefox is 90'));
+    expect(count(result, 'call-above-floor'), 0);
+    expect(count(result, 'no-floor'), 0);
+    expect(count(result, 'stale-floor'), 0);
     expect(count(result, 'stale-lock'), 0);
     expect(count(result, 'missing-lock'), 0);
     expect(count(result, 'stale-exception'), 0);
     expect(count(result, 'call-outside-seam'), 0);
   });
 
-  test('without the exception, the calls of Web Locks are above the floor of Firefox', () {
+  test('the floor of Firefox is the greatest first version of its calls', () {
+    final Directory dir = scanCopy();
+    final ProcessResult result = gate(<String>[
+      'cell',
+      '--model',
+      'support.yaml',
+      'web/test-web/firefox/linux/floor/normal/js',
+    ], dir.path);
+    expect(lines(result.stdout).last, 'range: version=floor is 126 of "126 and newer"');
+  });
+
+  test('an exception takes its calls out of the floor of Firefox', () {
     final Directory dir = scanCopy();
     final File model = File('${dir.path}/support.yaml');
-    final String text = model.readAsStringSync();
-    final int start = text.indexOf('exceptions:');
-    final int end = text.indexOf('claims:');
-    model.writeAsStringSync(text.replaceRange(start, end, ''));
-    final ProcessResult result = gate(checkArgs, dir.path);
-    expect(count(result, 'call-above-floor'), 4);
-    for (final String call in <String>[
-      'web member LockManager.request',
-      'web name locks',
-      'web type LockManager',
-    ]) {
-      expect(result.stderr, contains('ERROR call-above-floor: $call: firefox has it from 96'));
-    }
+    model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+        '["LockManager.*", Navigator.locks]',
+        '["LockManager.*", Navigator.locks, IDBFactory.databases]'));
+    final ProcessResult result = gate(<String>[
+      'cell',
+      '--model',
+      'support.yaml',
+      'web/test-web/firefox/linux/floor/normal/js',
+    ], dir.path);
+    expect(lines(result.stdout).last, 'range: version=floor is 19 of "19 and newer"');
   });
 
   test('a call in a copy of the seam is a stale-lock', () {

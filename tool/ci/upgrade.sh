@@ -5,7 +5,7 @@
 # release then carries the bump to every consumer.
 #
 # Watched here (clean upstream, real churn — all in tool/versions.env):
-#   fvm tool      FVM_VERSION + 4 sha256         leoafarias/fvm
+#   fvm tool      FVM_VERSION + 5 sha256         leoafarias/fvm
 #   Chrome        CHROME_VERSION + 6 sha256      chrome-for-testing (Stable)
 #   Firefox       FIREFOX_VERSION + 3 sha256     product-details.mozilla.org + archive.mozilla.org
 #   geckodriver   GECKODRIVER_VERSION + 3 sha256 mozilla/geckodriver
@@ -70,6 +70,7 @@ sha256_of() {  # url
 asset_urls() {
   local fu="https://github.com/leoafarias/fvm/releases/download/$FVM_VERSION"
   printf 'fvm\tlinux-x64\t%s\t%s\n'   "$fu/fvm-$FVM_VERSION-linux-x64.tar.gz"   "$FVM_SHA256_LINUX_X64"
+  printf 'fvm\tlinux-arm64\t%s\t%s\n' "$fu/fvm-$FVM_VERSION-linux-arm64.tar.gz" "$FVM_SHA256_LINUX_ARM64"
   printf 'fvm\tmacos-arm64\t%s\t%s\n' "$fu/fvm-$FVM_VERSION-macos-arm64.tar.gz" "$FVM_SHA256_MACOS_ARM64"
   printf 'fvm\tmacos-x64\t%s\t%s\n'   "$fu/fvm-$FVM_VERSION-macos-x64.tar.gz"   "$FVM_SHA256_MACOS_X64"
   printf 'fvm\twindows-x64\t%s\t%s\n' "$fu/fvm-$FVM_VERSION-windows-x64.zip"    "$FVM_SHA256_WINDOWS_X64"
@@ -239,19 +240,21 @@ if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi
 if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi
 if [ "$MODE" = check-ios-runtimes ]; then check_ios_runtimes && exit 0; exit 1; fi
 
-# ── fvm tool (version + 4 verified sha256, all in versions.env) ──────
+# ── fvm tool (version + 5 verified sha256, all in versions.env) ──────
 fvm_latest="$(gh_latest_tag leoafarias/fvm | sed 's/^v//')"
 if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ]; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/leoafarias/fvm/releases/download/$fvm_latest"
     lx="$(sha256_of "$u/fvm-$fvm_latest-linux-x64.tar.gz")"
+    la="$(sha256_of "$u/fvm-$fvm_latest-linux-arm64.tar.gz")"
     ma="$(sha256_of "$u/fvm-$fvm_latest-macos-arm64.tar.gz")"
     mx="$(sha256_of "$u/fvm-$fvm_latest-macos-x64.tar.gz")"
     win="$(sha256_of "$u/fvm-$fvm_latest-windows-x64.zip")"
-    if [ -n "$lx" ] && [ -n "$ma" ] && [ -n "$mx" ] && [ -n "$win" ]; then
-      drift=1; echo "fvm: $FVM_VERSION -> $fvm_latest (+ 4 sha256)"
+    if [ -n "$lx" ] && [ -n "$la" ] && [ -n "$ma" ] && [ -n "$mx" ] && [ -n "$win" ]; then
+      drift=1; echo "fvm: $FVM_VERSION -> $fvm_latest (+ 5 sha256)"
       set_kv FVM_VERSION "$fvm_latest" "$VERSIONS"
       set_kv FVM_SHA256_LINUX_X64 "$lx" "$VERSIONS"
+      set_kv FVM_SHA256_LINUX_ARM64 "$la" "$VERSIONS"
       set_kv FVM_SHA256_MACOS_ARM64 "$ma" "$VERSIONS"
       set_kv FVM_SHA256_MACOS_X64 "$mx" "$VERSIONS"
       set_kv FVM_SHA256_WINDOWS_X64 "$win" "$VERSIONS"
@@ -259,7 +262,7 @@ if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ]; then
       echo "::error::fvm: $fvm_latest available but an asset download failed; bump by hand"; blocked=1
     fi
   else
-    drift=1; echo "fvm: $FVM_VERSION -> $fvm_latest (apply fetches + verifies 4 sha256)"
+    drift=1; echo "fvm: $FVM_VERSION -> $fvm_latest (apply fetches + verifies 5 sha256)"
   fi
 fi
 

@@ -42,6 +42,21 @@ The file stamp is the only drift-prone case, and it is not the ref stamp of *The
 
 Two stamped tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. They are stamped because the consumer's Makefile calls them, locally and in CI alike.
 
+Two more stamped tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in Safari of the booted iOS simulator, and closes Safari when the test program ends it. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`. `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
+
+### Floors
+
+A package states floors, and a row runs at each. The floor's build is the package's own pin, in its `tool/versions.env`, and the row's key asks for it:
+
+| Floor | Row key | The package pins | The make target gets |
+|---|---|---|---|
+| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also `CHROME_FLOOR_POSITION`, a commit position of the Chromium snapshots (Linux only) | the floor build as the machine's Chrome |
+| Firefox | `firefox: <major>` | `FIREFOX_FLOOR_VERSION` and its hash | the floor build as the machine's Firefox |
+| Safari | `ios-simulator-runtime: <version>` | nothing: the runtimes are this repository's table | the simulator of that iOS version, whose Safari is that version |
+| The SDK | `fvm-floor: true` | `FLUTTER_FLOOR_VERSION` | `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`, the floor SDK's programs, beside the pinned SDK |
+
+A Chrome older than 112 has only the old headless mode, which exits when its page has loaded; the capability starts such a build through a launcher that opens a debugging port, so a test program that starts it keeps it. The support tool computes a browser's floor from the package's calls and from what the compiled program needs, and writes the major into the row.
+
 Four more folders have a place of their own:
 
 | Folder | What it is |
@@ -65,7 +80,7 @@ Four more folders have a place of their own:
 
 A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the row's key when the row has it, else the input of the same name. `tool/row_keys.txt` lists the keys. A key it does not list fails the step, unless the caller names it in `row-extra-keys`. A test holds that list equal to the `steps.row.outputs` that `setup` and `run` read. A new capability is therefore one key in that file and no edit in any consumer's workflow.
 
-What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. `setup` writes it (the Rust capability's cargo settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
+What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. `setup` writes it (the Rust capability's cargo settings, `FAT_VOLUME`, the floor SDK's `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`) and outputs its path as `env-file`, and `run` sources it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
 
 `make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 

@@ -64,14 +64,12 @@
       "newest": "24.04"
     },
     "chrome": {
-      "phrase": "Latest 2",
-      "arch": "JavaScript, WebAssembly",
-      "latest": 2
+      "phrase": "",
+      "arch": "JavaScript, WebAssembly"
     },
     "firefox": {
-      "phrase": "Latest 2",
-      "arch": "JavaScript, WebAssembly (147+ with opt-in)",
-      "latest": 2
+      "phrase": "",
+      "arch": "JavaScript, WebAssembly (147+ with opt-in)"
     },
     "safari": {
       "phrase": "15.6 and newer",

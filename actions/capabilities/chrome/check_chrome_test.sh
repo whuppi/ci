@@ -9,7 +9,8 @@
 # CHROME_EXECUTABLE is set and macOS fails with what to do; Windows reads the
 # version of the file; a floor row passes on the floor's two programs, fails on
 # the pinned Chrome, and fails when the floor's pin is not the major asked for
-# or its pin file is missing.
+# or its pin file is missing; a floor with CHROME_FLOOR_POSITION expects
+# Chromium's name in place of Chrome for Testing's.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -110,6 +111,22 @@ run linux "Google Chrome for Testing 116.0.5845.96 " "ChromeDriver 116.0.5845.96
 [ "$status" = 1 ] || fail "a floor pin of another major exited $status, expected 1"
 grep -F "the row asks for floor 115, $dir/floor-pins.env pins CHROME_FLOOR_VERSION=116.0.5845.96" "$dir/err" > /dev/null || fail "the error does not name the floor and the pin: $(cat "$dir/err")"
 ok "a floor pin that is not the major asked for fails"
+
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\n' > "$dir/floor-pins.env"
+snap_driver="ChromeDriver 92.0.4515.0 (abc-refs/heads/master@{#885264})"
+run linux "Chromium 92.0.4515.0 " "$snap_driver" 92
+[ "$status" = 0 ] || fail "the snapshot floor's programs exited $status: $(cat "$dir/err")"
+ok "a floor with a position passes on Chromium and its ChromeDriver"
+
+run linux "Google Chrome for Testing 92.0.4515.0 " "$snap_driver" 92
+[ "$status" = 1 ] || fail "Chrome for Testing on a snapshot floor exited $status, expected 1"
+grep -F "::error::chrome: Chrome is not the floor Chromium 92.0.4515.0: Google Chrome for Testing 92.0.4515.0" "$dir/err" > /dev/null || fail "the error does not name what ran: $(cat "$dir/err")"
+run linux "Chromium 91.0.4472.0 " "$snap_driver" 92
+[ "$status" = 1 ] || fail "another Chromium exited $status, expected 1"
+grep -F "Chrome is not the floor Chromium 92.0.4515.0: Chromium 91.0.4472.0" "$dir/err" > /dev/null || fail "the error does not name what ran: $(cat "$dir/err")"
+run linux "Chromium 92.0.4515.0 " "ChromeDriver 91.0.4472.0 (abc)" 92
+[ "$status" = 1 ] || fail "another driver on a snapshot floor exited $status, expected 1"
+ok "a floor with a position fails on Chrome for Testing, on another version and on another driver, naming what ran"
 
 rm -f "$dir/floor-pins.env"
 run linux "$pinned_chrome" "$pinned_driver" 115

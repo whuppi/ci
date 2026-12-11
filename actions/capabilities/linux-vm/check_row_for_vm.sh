@@ -65,8 +65,10 @@ done
 #   gradle-cache, xcode-cache, pods-cache and their value keys   the restore and
 #                     the save run on the host; the guest's files never reach
 #                     the save step
+#   fvm-floor   the floor SDK is installed on the host; nothing has run
+#                     floor SDK's programs inside the machine yet
 bad=""
-for key in java safari hw-accel android-emulator api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
+for key in fvm-floor java safari hw-accel android-emulator api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

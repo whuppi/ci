@@ -4,19 +4,17 @@ import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
-/// The facts `parsePhrase` must give: the phrase, floor, newest and latest.
+/// The facts `parsePhrase` must give: the phrase, floor and newest.
 void expectFacts(
   String text,
   String phrase,
   String? floor,
   String? newest,
-  int? latest,
 ) {
   final RangeFacts facts = parsePhrase(text);
   expect(facts.phrase, phrase);
   expect(facts.floor, floor);
   expect(facts.newest, newest);
-  expect(facts.latest, latest);
 }
 
 void main() {
@@ -49,25 +47,31 @@ void main() {
   });
 
   group('parsePhrase on the fixture cards', () {
-    test('Android', () => expectFacts(cards['Android']!['supported']!, '24 to 37', '24', '37', null));
-    test('iOS', () => expectFacts(cards['iOS']!['supported']!, '15 to 27', '15', '27', null));
-    test('Windows', () => expectFacts(cards['Windows']!['supported']!, '10, 11', '10', '11', null));
+    test('Android', () => expectFacts(cards['Android']!['supported']!, '24 to 37', '24', '37'));
+    test('iOS', () => expectFacts(cards['iOS']!['supported']!, '15 to 27', '15', '27'));
+    test('Windows', () => expectFacts(cards['Windows']!['supported']!, '10, 11', '10', '11'));
     test('macOS', () {
       expectFacts(cards['macOS']!['supported']!, 'Monterey (12) to Golden Gate (27)',
-          '12', '27', null);
+          '12', '27');
     });
-    test('Debian', () => expectFacts(cards['Debian (Linux)']!['supported']!, '10 to 13', '10', '13', null));
+    test('Debian', () => expectFacts(cards['Debian (Linux)']!['supported']!, '10 to 13', '10', '13'));
     test('Ubuntu', () {
       expectFacts(cards['Ubuntu (Linux)']!['supported']!, '20.04 LTS to 24.04 LTS',
-          '20.04', '24.04', null);
+          '20.04', '24.04');
     });
     for (final String name in <String>['Chrome', 'Firefox', 'Edge']) {
-      test('$name: a linked Latest 2', () {
-        expectFacts(cards[name]!['supported']!, 'Latest 2', null, null, 2);
+      test('$name: a linked Latest 2 names no floor', () {
+        expect(
+          () => parsePhrase(cards[name]!['supported']!),
+          throwsA(isA<FormatException>().having(
+              (FormatException e) => e.message,
+              'message',
+              '"Latest 2": names no floor; give the range no card, only tracks, and its calls decide the floor')),
+        );
       });
     }
-    test('Safari', () => expectFacts(cards['Safari']!['supported']!, '15.6 and newer', '15.6', null, null));
-    test('a list of three', () => expectFacts('15, 26, 27', '15, 26, 27', '15', '27', null));
+    test('Safari', () => expectFacts(cards['Safari']!['supported']!, '15.6 and newer', '15.6', null));
+    test('a list of three', () => expectFacts('15, 26, 27', '15, 26, 27', '15', '27'));
 
     test('a phrase with no number throws', () {
       expect(() => parsePhrase('current and previous'), throwsFormatException);

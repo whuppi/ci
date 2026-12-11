@@ -7,10 +7,10 @@ import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
-/// A model with a Chrome range that has a floor of its own, an Android range,
-/// two seams, one name and the exception text [exceptions].
+/// A model with a computed Chrome range that has a floor of its own, an
+/// Android range, two seams, one name and the exception text [exceptions].
 Model callModel({
-  String chrome = '{ stated: "Latest 2", arch: x, source: s, tracks: bcd/chrome, floor: "80" }',
+  String chrome = '{ tracks: bcd/chrome, floor: "80", why: "the oldest build we run" }',
   String exceptions = '',
 }) =>
     parseModel('''
@@ -372,7 +372,8 @@ ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
         webCall(call, key, <String, String>{'chrome': since});
 
     test('a call above the floor of its range is a call-above-floor', () {
-      final Model model = callModel();
+      final Model model = callModel(
+          chrome: '{ stated: "80 and newer", arch: x, source: s, tracks: bcd/chrome }');
       final List<Problem> problems = checkCalls(
         model,
         lockOf(model, <LockCall>[
@@ -394,7 +395,7 @@ ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
         const <SourceFile>[],
       );
       expect(problems.single.kind, 'call-above-floor');
-      expect(problems.single.message, contains('chrome has it from never'));
+      expect(problems.single.message, contains('chrome has it in no version'));
     });
 
     test('a native call above the floor of its range is one too', () {
@@ -432,7 +433,8 @@ exceptions:
     });
 
     test('without the exception the call is above the floor', () {
-      final Model model = callModel();
+      final Model model = callModel(
+          chrome: '{ stated: "80 and newer", arch: x, source: s, tracks: bcd/chrome }');
       final Lock lock = lockOf(model, <LockCall>[chrome('web member X.m', 'api.X.m', '99')]);
       expect(checkCalls(model, lock, const <SourceFile>[]).single.kind, 'call-above-floor');
     });
@@ -455,22 +457,44 @@ exceptions:
       expect(exception.covers('X.m2'), isFalse);
     });
 
-    test('a model floor on a range whose lock has one is floor-twice', () {
-      final Model model = callModel(
-          chrome: '{ stated: "80 and newer", arch: x, source: s, tracks: bcd/chrome, floor: "90" }');
-      final List<Problem> problems = checkCalls(model, lockOf(model, const <LockCall>[]), const <SourceFile>[]);
-      expect(problems.map((Problem p) => p.kind), <String>['floor-twice']);
-      expect(effectiveFloor(model, lockOf(model, const <LockCall>[]), 'chrome'), '80');
+    test('a model floor that raises nothing is a stale-floor', () {
+      final Model model = callModel();
+      final Lock lock = lockOf(model, <LockCall>[chrome('web member X.m', 'api.X.m', '85')]);
+      final List<Problem> problems = checkCalls(model, lock, const <SourceFile>[]);
+      expect(problems.map((Problem p) => p.kind), <String>['stale-floor']);
+      expect(problems.single.message,
+          'ranges.chrome: the calls already need 85; the floor 80 raises nothing, delete it and its why');
     });
 
-    test('floor-twice is judged for a model without seams too', () {
+    test('a computed range with no versioned call and no floor is a no-floor', () {
+      final Model model = callModel(chrome: '{ tracks: bcd/chrome }');
+      final List<Problem> problems = checkCalls(model, lockOf(model, const <LockCall>[]), const <SourceFile>[]);
+      expect(problems.map((Problem p) => p.kind), <String>['no-floor']);
+      expect(problems.single.message,
+          'ranges.chrome: no call of the seams has a version for chrome, so the range has no floor; state the range instead');
+    });
+
+    test('a computed range with a call in no version is a call-above-floor', () {
+      final Model model = callModel(chrome: '{ tracks: bcd/chrome }');
+      final Lock lock = lockOf(model, <LockCall>[chrome('web member X.m', 'api.X.m', 'never')]);
+      final List<Problem> problems = checkCalls(model, lock, const <SourceFile>[]);
+      expect(problems.map((Problem p) => p.kind), <String>['call-above-floor']);
+      expect(problems.single.message, 'web member X.m: chrome has it in no version');
+    });
+
+    test('a computed range whose floor raises the calls has no problem', () {
+      final Model model = callModel();
+      final Lock lock = lockOf(model, <LockCall>[chrome('web member X.m', 'api.X.m', '72')]);
+      expect(checkCalls(model, lock, const <SourceFile>[]), isEmpty);
+    });
+
+    test('a model without seams judges no floor', () {
       final Model model = parseModel('''
 ranges:
-  chrome: { stated: "80 and newer", arch: x, source: s, floor: "90" }
+  chrome: { tracks: bcd/chrome }
 ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
       expect(model.seams, isNull);
-      final List<Problem> problems = checkCalls(model, lockOf(model, const <LockCall>[]), const <SourceFile>[]);
-      expect(problems.map((Problem p) => p.kind), <String>['floor-twice']);
+      expect(checkCalls(model, lockOf(model, const <LockCall>[]), const <SourceFile>[]), isEmpty);
     });
 
     test('the lock\'s floor counts when the model gives none', () {
@@ -517,15 +541,46 @@ exceptions:
         const LockCall('web construct O', note: 'none'),
       ]);
       expect(minimumFor(model, lock, 'chrome'), '72');
-      expect(mayRunFrom(model, lock, 'chrome'), '72');
     });
 
-    test('is shown only below the floor', () {
+    test('is the floor of a computed range when its calls alone decide it', () {
+      final Model model = callModel(chrome: '{ tracks: bcd/chrome }');
+      final Lock lock = lockOf(model, <LockCall>[
+        webCall('web member X.m', 'api.X.m', <String, String>{'chrome': '72'}),
+      ]);
+      expect(effectiveFloor(model, lock, 'chrome'), '72');
+      expect(supportedPhrase(model, lock, 'chrome', lock.ranges['chrome']!), '72 and newer');
+    });
+
+    test('is raised by the model floor of a computed range', () {
       final Model model = callModel();
       final Lock lock = lockOf(model, <LockCall>[
-        webCall('web member X.m', 'api.X.m', <String, String>{'chrome': '80'}),
+        webCall('web member X.m', 'api.X.m', <String, String>{'chrome': '72'}),
       ]);
-      expect(mayRunFrom(model, lock, 'chrome'), isNull);
+      expect(effectiveFloor(model, lock, 'chrome'), '80');
+      expect(supportedPhrase(model, lock, 'chrome', lock.ranges['chrome']!), '80 and newer');
+    });
+
+    test('is the model floor of a computed range when no call has a version', () {
+      final Model model = callModel();
+      final Lock lock = lockOf(model, const <LockCall>[]);
+      expect(effectiveFloor(model, lock, 'chrome'), '80');
+    });
+
+    test('is no floor of a computed range with no version and no model floor', () {
+      final Model model = callModel(chrome: '{ tracks: bcd/chrome }');
+      final Lock lock = lockOf(model, const <LockCall>[]);
+      expect(effectiveFloor(model, lock, 'chrome'), isNull);
+      expect(supportedPhrase(model, lock, 'chrome', lock.ranges['chrome']!), '');
+      expect(effectiveFloor(model, null, 'chrome'), isNull);
+    });
+
+    test('is the lock floor of a stated range, whatever its calls need', () {
+      final Model model = callModel();
+      final Lock lock = lockOf(model, <LockCall>[
+        webCall('web member X.m', 'api.X.m', <String, String>{'android': '30'}),
+      ]);
+      expect(effectiveFloor(model, lock, 'android'), '24');
     });
 
     test('is never when a call is in no version', () {
@@ -541,7 +596,7 @@ exceptions:
 /// The text of [callModel] with an exception that has the pattern [call].
 String callModelText(String call) => '''
 ranges:
-  chrome: { stated: "Latest 2", arch: x, source: s, tracks: bcd/chrome }
+  chrome: { tracks: bcd/chrome }
 exceptions:
   - { call: "$call", how: detected, variant: a1, why: fine }
 ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''';

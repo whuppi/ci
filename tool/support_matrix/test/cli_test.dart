@@ -76,11 +76,11 @@ void main() {
       final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (121 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
-      expect(problemCount(errors, 'call-above-floor'), 1);
+      expect(problemCount(errors, 'call-above-floor'), 0);
       expect(problemCount(errors, 'stale-block'), 4);
       expect(problemCount(errors, 'stale-doc'), 1);
       expect(problemCount(errors, 'stale-probe'), 1);
@@ -550,12 +550,12 @@ More text a person wrote.
       ]);
     });
 
-    test('a Latest N range with a model floor gives the floor to templates and to the range line', () {
+    test('a computed range with a model floor gives the floor to templates and to the range line', () {
       final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
       addTearDown(() => dir.deleteSync(recursive: true));
       File('${dir.path}/support.yaml').writeAsStringSync('''
 ranges:
-  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+  l: { tracks: bcd/chrome, floor: "80", why: "the oldest build we run" }
 ${smallModel(factors: '''
       a:
         range: l
@@ -579,7 +579,7 @@ ${smallModel(factors: '''
       expect(lines(result.stdout), <String>[
         'make t',
         'capabilities: ver: 80',
-        'range: a=floor is 80 of "Latest 2"',
+        'range: a=floor is 80 of "80 and newer"',
       ]);
     });
 
@@ -588,7 +588,7 @@ ${smallModel(factors: '''
       addTearDown(() => dir.deleteSync(recursive: true));
       File('${dir.path}/support.yaml').writeAsStringSync('''
 ranges:
-  l: { stated: "Latest 2", arch: x, source: "https://example.org" }
+  l: { tracks: bcd/chrome }
 ${smallModel(factors: '''
       a:
         range: l

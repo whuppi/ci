@@ -138,6 +138,15 @@ String renderProbe(Model model, Lock lock) {
   final String rest = parts.skip(2).join(' ');
   final List<String> at = rest.split('.');
   switch (kind) {
+    case 'need':
+      if (at.length < 3 || at[0] != 'javascript' || at[1] != 'builtins') {
+        return null;
+      }
+      return at.length == 3
+          ? ('', at[2])
+          : at.length == 4
+              ? ('${at[2]}.prototype', at[3])
+              : null;
     case 'type' || 'construct':
       return ('', rest);
     case 'member':

@@ -23,7 +23,7 @@ inputs:
   labels:
     description: "The hosted labels the workflow uses, separated by spaces"
     required: false
-    default: 'ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026'
+    default: 'ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel windows-2025-vs2026'
   own:
     description: >
       Whether an own machine may be used at all. Empty (the default) decides

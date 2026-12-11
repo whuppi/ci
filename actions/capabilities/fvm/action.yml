@@ -23,6 +23,23 @@ inputs:
       a miss). The default branch warms; PR runs read.
     required: false
     default: 'true'
+  floor:
+    description: >
+      'true' installs, after the pinned SDK, the Flutter version the package
+      pins as FLUTTER_FLOOR_VERSION in its own tool/versions.env, so a make
+      target can run with it, through the outputs floor-dart and
+      floor-flutter. The version joins the SDK cache key. 'false' installs
+      the pinned SDK alone.
+    required: false
+    default: 'false'
+
+outputs:
+  floor-dart:
+    description: The absolute path of the floor SDK's dart, empty when no floor was asked for.
+    value: ${{ steps.floor.outputs.floor-dart }}
+  floor-flutter:
+    description: The absolute path of the floor SDK's flutter, empty when no floor was asked for.
+    value: ${{ steps.floor.outputs.floor-flutter }}
 
 runs:
   using: composite
@@ -45,6 +62,8 @@ runs:
     - name: SDK version
       id: sdk
       shell: bash
+      env:
+        FVM_FLOOR: ${{ inputs.floor }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" version
 
     - name: Cache Flutter SDK (FVM)
@@ -52,7 +71,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.fvm_cache
-        key: fvm-sdk-${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}
+        key: fvm-sdk-${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
 
     - name: Restore Flutter SDK (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
@@ -60,7 +79,7 @@ runs:
       with:
         phase: restore
         name: fvm-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
         path: ~/.fvm_cache
 
     - name: Install FVM
@@ -121,6 +140,14 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: bash "$GITHUB_ACTION_PATH/fvm.sh" sdk
 
+    - name: Install the floor SDK
+      id: floor
+      if: inputs.floor == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" floor
+
     # Saved here, after `fvm install`, from the same composite — an SDK is
     # exact-keyed on .fvmrc, so no fallback tag.
     - name: Save Flutter SDK (ghcr)
@@ -130,5 +157,5 @@ runs:
         phase: save
         save: ${{ inputs.cache-save }}
         name: fvm-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
         path: ~/.fvm_cache

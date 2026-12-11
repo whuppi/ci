@@ -142,10 +142,10 @@ void main() {
       expect(generated.blocks['fast'], '');
     });
 
-    group('a Latest N range with a floor in the model', () {
+    group('a computed range with a floor in the model', () {
       const String latest = '''
 ranges:
-  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+  l: { tracks: bcd/chrome, floor: "80", why: "the oldest build we run" }
 ''';
       const String factors = '''
       a:
@@ -171,7 +171,10 @@ ranges:
 
       test('has the lock floor first, when the lock has one', () {
         final Model model = parseModel(
-            '${latest.replaceFirst('Latest 2', '70 and newer')}${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}');
+            '''
+ranges:
+  l: { stated: "70 and newer", arch: x, source: "https://example.org" }
+${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         final Derived derived = deriveRows(model, lockOf(model));
         expect(derived.rows.single.capabilities, <String, String>{'ver': '70'});
       });
@@ -352,10 +355,10 @@ ranges:
       ));
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.blocks['readme'], '''
-| Target | Architectures | Supported versions | May also run from |
-|---|---|---|---|
-| A \\| B | x64 | 20.04 to 24.04 |  |
-| C | Arm64 | 15.6 and newer |  |
+| Target | Architectures | Supported versions |
+|---|---|---|
+| A \\| B | x64 | 20.04 to 24.04 |
+| C | Arm64 | 15.6 and newer |
 ''');
     });
   });

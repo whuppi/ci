@@ -8,6 +8,7 @@ generated: [.github/workflows/self-check.yml]
 
 runners:
   ubuntu-24.04:        { label: ubuntu,  at: { system: linux } }
+  ubuntu-24.04-arm:    { label: ubuntu-arm, at: { system: linux } }
   macos-15:            { label: macos,   at: { system: macos } }
   windows-2025-vs2026: { label: windows, at: { system: windows } }
 
@@ -17,6 +18,8 @@ paths:
   safari:         [actions/capabilities/safari/**]
   linux-packages: [actions/capabilities/linux-packages/**, tool/ci/apt_install.sh]
   hw-accel:       [actions/capabilities/hw-accel/**]
+  phone-browser:  [tool/phone_browser.sh, tool/ci/check_phone_browser.sh, tool/ci/fixtures/phone-browser/**, actions/capabilities/ios-simulator/**]
+  sdk-floor:      [actions/capabilities/fvm/**, actions/make-target/fixtures/row-package/**]
   fat-volume:     [actions/capabilities/fat-volume/**]
   linux-vm:       [actions/capabilities/linux-vm/**]
   make-target:    [actions/make-target/**, actions/setup/**, actions/run/**, actions/capabilities/fvm/**, actions/capabilities/java/**, actions/capabilities/headless-display/**, actions/capabilities/free-disk-space/**]
@@ -27,8 +30,12 @@ checks:
   check-safari:         { kind: capability, label: Safari, world: capabilities, at: { system: macos, where: host }, paths: [safari], capabilities: { safari: true }, timeout: 10, in_check: "Safari exists on macOS only" }
   check-linux-packages: { kind: capability, label: Linux packages, world: capabilities, at: { system: linux, where: host }, paths: [linux-packages], capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout: 10 }
   check-hw-accel:       { kind: capability, label: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, paths: [hw-accel], capabilities: { hw-accel: true }, timeout: 10 }
+  check-sdk-floor:      { kind: capability, label: SDK floor, world: capabilities, at: { where: host }, paths: [sdk-floor], capabilities: { fvm-floor: true }, timeout: 20 }
   check-unpack-zip:     { kind: capability, label: Unpack zip, world: capabilities, at: { system: windows, where: host }, paths: [make-target], timeout: 10, in_check: "it proves the tar.exe of Windows" }
   check-fat-volume:     { kind: capability, label: FAT volume, world: volumes, paths: [fat-volume], timeout: 15 }
+  check-chrome-floor:   { kind: capability, label: Chrome floor, world: floors, paths: [chrome, make-target], capabilities: { chrome: "92" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
+  check-firefox-floor:  { kind: capability, label: Firefox floor, world: floors, paths: [firefox, make-target], capabilities: { firefox: "126" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
+  check-phone-browser:  { kind: capability, label: Phone browser, world: phones, paths: [phone-browser], timeout: 45, in_check: "it needs a booted phone simulator" }
   check-row:            { kind: make-target, label: Row, world: row, paths: [make-target, linux-vm], timeout: 30 }
 
 worlds:
@@ -46,6 +53,33 @@ worlds:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
     verdicts:
       - { at: { check: check-chrome, where: ubuntu-20.04 }, proof: todo, roadmap: "Chrome inside `linux-vm`", why: "the machine can install Chrome; no row has run it there yet" }
+  # A package's floor build of a browser, from the pins of the row's package
+  # (the fixture actions/make-target/fixtures/row-package).
+  floors:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+    verdicts:
+      - at: { system: [macos, windows] }
+        proof: argued
+        why: "a floor row runs on its cheapest host; the Chromium snapshots are installed on Linux only, and the newest builds run on all three systems"
+  # A suite of `dart test` in the browser of a phone (tool/phone_browser.sh).
+  phones:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      phone:
+        arg: PHONE
+        values:
+          iphone-safari: { label: Safari on an iPhone, capabilities: { ios-simulator: true } }
+      runtime:
+        values:
+          newest: {}
+          oldest: { label: iOS 15.4, capabilities: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
+    never:
+      - { at: { phone: iphone-safari, system: [linux, windows] }, why: "an iOS simulator runs on macOS only" }
   volumes:
     view: [system]
     factors:
@@ -85,6 +119,9 @@ rows:
   - { cell: capabilities/check-safari/macos/host,           runner: macos-15 }
   - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
   - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
+  - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
+  - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15 }
+  - { cell: capabilities/check-sdk-floor/windows/host,      runner: windows-2025-vs2026 }
   - { cell: capabilities/check-unpack-zip/windows/host,     runner: windows-2025-vs2026 }
   - { cell: volumes/check-fat-volume/linux/fat,             runner: ubuntu-24.04 }
   - { cell: volumes/check-fat-volume/linux/exfat,           runner: ubuntu-24.04 }
@@ -92,7 +129,12 @@ rows:
   - { cell: volumes/check-fat-volume/macos/exfat,           runner: macos-15 }
   - { cell: volumes/check-fat-volume/windows/fat,           runner: windows-2025-vs2026 }
   - { cell: volumes/check-fat-volume/windows/exfat,         runner: windows-2025-vs2026 }
+  - { cell: floors/check-chrome-floor/linux,                runner: ubuntu-24.04 }
+  - { cell: floors/check-firefox-floor/linux,               runner: ubuntu-24.04 }
+  - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
+  - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout: 60 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
+  - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04-arm }
   - { cell: row/check-row/macos/host,                       runner: macos-15 }
   - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
   - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }

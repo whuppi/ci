@@ -50,8 +50,13 @@ List<Problem> checkRowKeys(Model model, Set<String> known) {
   for (final World world in model.worlds) {
     for (final Factor factor in world.factors) {
       for (final FactorValue value in factor.values) {
-        inspect('worlds.${world.name}.factors.${factor.name}.values.${value.name}.capabilities',
-            value.capabilities);
+        final String at =
+            'worlds.${world.name}.factors.${factor.name}.values.${value.name}.capabilities';
+        inspect(at, value.capabilities);
+        for (final MapEntry<String, Map<String, String>> of
+            in value.capabilitiesOf.entries) {
+          inspect('$at.of.${of.key}', of.value);
+        }
       }
     }
   }

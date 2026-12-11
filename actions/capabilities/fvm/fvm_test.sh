@@ -6,13 +6,18 @@
 # folders move inside the temporary folder through its FVM_ROOT override. Covers:
 #   version  the Flutter version of .fvmrc, pinned against the expression the
 #            action ran inside its YAML, the error for a file that names none,
-#            and the result line appended to a file that already has lines
+#            and the result lines appended to a file that already has lines,
+#            with the floor line when the row asks for it
 #   tool     per system (Linux, macOS arm64 and x64, Windows): the address,
 #            the pinned hash, the unpack, the whole tool copied to its fixed
 #            folder, the pub cache folder on Windows; an unsupported system or
 #            architecture and a failed download stop the script
 #   sdk      per system: the tool's folder first on PATH, the cache variables,
 #            and the fvm commands in their order, with the answers on stdin
+#   floor    the pinned floor version installed, its dart run once and the two
+#            programs named in the result (dart.bat and flutter.bat on
+#            Windows), a missing or not executable program refused, the
+#            environment over the file, and both pin refusals before any install
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -145,8 +150,15 @@ ok "macOS: the arm64 and the x64 build, each with its own hash"
 fresh linux-aarch64
 run 0 tool Linux aarch64
 has "$dir/out" "Platform: linux-arm64 — fvm $FVM_VERSION"
-has "$dir/order" "fetch $base/fvm-$FVM_VERSION-linux-arm64.tar.gz "
-ok "an aarch64 machine is named arm64, and a missing pin goes to the download script as an empty hash"
+has "$dir/order" "fetch $base/fvm-$FVM_VERSION-linux-arm64.tar.gz $FVM_SHA256_LINUX_ARM64"
+[ -n "$FVM_SHA256_LINUX_ARM64" ] || fail "tool/versions.env pins no FVM_SHA256_LINUX_ARM64"
+check_tool "Linux arm64" opt/fvm
+ok "an aarch64 Linux machine is named arm64, gets the linux-arm64 archive with its own pinned hash, and the tool is copied whole"
+
+fresh macos-aarch64
+run 0 tool Darwin aarch64
+has "$dir/order" "fetch $base/fvm-$FVM_VERSION-macos-arm64.tar.gz $FVM_SHA256_MACOS_ARM64"
+ok "an aarch64 macOS machine is named arm64 too"
 
 fresh windows
 run 0 tool MINGW64_NT-10.0 x86_64 FVM_AS_ROOT="$dir/asroot.sh"
@@ -208,6 +220,104 @@ run 1 sdk MINGW64_NT-10.0 x86_64 FVM_FAIL="flutter pub get"
 run 1 sdk MINGW64_NT-10.0 x86_64 FVM_FAIL="install"
 hasnt "$dir/order" "fvm dart --version"
 ok "sdk: a failing fvm install or pub get exits 1, and stops what follows"
+
+# --- floor ---------------------------------------------------------------
+
+# The package's pin file (FVM_FLOOR_PINS names it; a package's own is
+# tool/versions.env of its folder): FLUTTER_FLOOR_VERSION.
+export FVM_FLOOR_PINS="$dir/floor-pins.env"
+printf '# a pin file\nFLUTTER_FLOOR_VERSION="3.47.5"\n' > "$dir/floor-pins.env"
+
+# floor_sdk <version> [ext]: the floor SDK as `fvm install` leaves it in the
+# SDK cache, two programs that log their calls.
+floor_sdk() {
+  local bin="$s/home/.fvm_cache/versions/$1/bin" p
+  mkdir -p "$bin"
+  for p in dart flutter; do
+    printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$p $1" > "$bin/$p${2:-}"
+    chmod +x "$bin/$p${2:-}"
+  done
+}
+
+fresh floor
+mkdir -p "$s/opt"; cp -R "$dir/build/fvm" "$s/opt/fvm"
+floor_sdk 3.47.5
+printf 'earlier=1\n' > "$dir/result"
+run 0 floor Linux x86_64 RESULT_FILE="$dir/result"
+grep -v '^env ' "$dir/order" > "$dir/cmds"
+cat > "$dir/want" <<'WANT'
+fvm install 3.47.5
+dart 3.47.5 --version
+WANT
+diff "$dir/want" "$dir/cmds" >/dev/null || { cat "$dir/cmds" >&2; fail "floor: the commands, or their order"; }
+printf 'yes\nyes\n' | diff - "$dir/order.stdin" >/dev/null || fail "floor: fvm install was not answered yes twice"
+has "$dir/order" "env FVM_CACHE_PATH=$s/home/.fvm_cache PUB_CACHE=unset"
+printf 'earlier=1\nfloor-dart=%s/home/.fvm_cache/versions/3.47.5/bin/dart\nfloor-flutter=%s/home/.fvm_cache/versions/3.47.5/bin/flutter\n' "$s" "$s" | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "floor: the result lines"; }
+ok "floor: fvm installs the pinned version, its dart runs once, and the result names the two programs"
+
+# On Windows the programs are the .bat files.
+fresh floor-windows
+mkdir -p "$s/c"; cp -R "$dir/build/fvm" "$s/c/fvm"
+floor_sdk 3.47.5 .bat
+: > "$dir/result"
+run 0 floor MINGW64_NT-10.0 x86_64 RESULT_FILE="$dir/result"
+has "$dir/result" "floor-dart=$s/home/.fvm_cache/versions/3.47.5/bin/dart.bat"
+has "$dir/result" "floor-flutter=$s/home/.fvm_cache/versions/3.47.5/bin/flutter.bat"
+ok "floor: Windows names dart.bat and flutter.bat"
+
+# A floor SDK with a program missing or not runnable is refused.
+fresh floor-missing
+mkdir -p "$s/opt"; cp -R "$dir/build/fvm" "$s/opt/fvm"
+floor_sdk 3.47.5
+rm "$s/home/.fvm_cache/versions/3.47.5/bin/dart"
+: > "$dir/result"
+run 1 floor Linux x86_64 RESULT_FILE="$dir/result"
+has "$dir/out" "::error::fvm: the floor SDK 3.47.5 has no runnable $s/home/.fvm_cache/versions/3.47.5/bin/dart"
+[ ! -s "$dir/result" ] || fail "floor: a missing dart still wrote a result"
+floor_sdk 3.47.5
+chmod -x "$s/home/.fvm_cache/versions/3.47.5/bin/flutter"
+run 1 floor Linux x86_64 RESULT_FILE="$dir/result"
+has "$dir/out" "has no runnable $s/home/.fvm_cache/versions/3.47.5/bin/flutter"
+ok "floor: a missing or not executable program exits 1 with the error and writes no result"
+
+# The environment wins over the file, as in tool/pins.sh.
+fresh floor-env
+mkdir -p "$s/opt"; cp -R "$dir/build/fvm" "$s/opt/fvm"
+floor_sdk 3.44.0
+run 0 floor Linux x86_64 FLUTTER_FLOOR_VERSION=3.44.0
+has "$dir/order" "fvm install 3.44.0"
+hasnt "$dir/order" "3.47.5"
+ok "floor: a variable of the environment beats the file"
+
+# The two refusals happen before any install.
+printf 'OTHER="1"\n' > "$dir/floor-pins.env"
+run 1 floor Linux x86_64
+has "$dir/out" "::error::fvm: the row asks for the floor SDK, tool/versions.env pins no FLUTTER_FLOOR_VERSION"
+[ ! -s "$dir/order" ] || fail "floor: a missing pin still ran fvm"
+printf 'FLUTTER_FLOOR_VERSION="stable"\n' > "$dir/floor-pins.env"
+run 1 floor Linux x86_64
+has "$dir/out" "::error::fvm: the row asks for the floor SDK, tool/versions.env pins FLUTTER_FLOOR_VERSION=stable, which is not a version"
+[ ! -s "$dir/order" ] || fail "floor: a pin that is no version still ran fvm"
+ok "floor: a missing pin and a pin that is no version exit 1 with the error, before any install"
+
+# The version phase: the second line names the floor when the row asks for it.
+printf '{"flutter": "3.50.1"}' > "$dir/work/.fvmrc"
+printf 'FLUTTER_FLOOR_VERSION="3.47.5"\n' > "$dir/floor-pins.env"
+: > "$dir/result"
+run 0 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=true
+printf 'version=3.50.1\nfloor=3.47.5\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: the lines with the floor"; }
+: > "$dir/result"
+run 0 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=false
+printf 'version=3.50.1\nfloor=\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: a row with no floor"; }
+: > "$dir/result"
+run 0 version Linux x86_64 RESULT_FILE="$dir/result"
+printf 'version=3.50.1\nfloor=\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: no input"; }
+printf 'OTHER="1"\n' > "$dir/floor-pins.env"
+run 1 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=true
+has "$dir/out" "pins no FLUTTER_FLOOR_VERSION"
+rm -f "$dir/work/.fvmrc"
+unset FVM_FLOOR_PINS
+ok "version: floor=<version> when asked, floor= when not, and a missing pin is refused there too"
 
 run 2 bogus Linux x86_64
 ok "a phase that does not exist exits 2"
