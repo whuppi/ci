@@ -1,5 +1,4 @@
 # Paths a doc of this repository names that live in a consumer, one per line:
 # <path><TAB><where it lives>. Rule 13 of tool/ci/lint_actions.sh skips them.
-.github/labels.json	the labels file of each consumer, read by labels.yml
 tool/platforms.sh	pdf_manipulator's own platform gate
 tool/check_platforms.dart	device_io's own platform gate
