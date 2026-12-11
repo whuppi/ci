@@ -58,6 +58,11 @@
 #  14. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
+#  15. a job name has one form — each job `name:` of
+#        .github/workflows/self-check.yml is `<kind>: <what>` with kind one of
+#        static, capability, action, make-target, run or quick, the form the
+#        support tool gives a generated row; `${{ matrix.name }}` alone is a
+#        generated row's own name.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
@@ -453,6 +458,26 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   esac
 done
 end_section "every script says what it does on line 2"
+
+# ── 15. a job of self-check has a name in one form ────────────────────
+begin "every job name of self-check.yml is <kind>: <what>"
+jobs_file=.github/workflows/self-check.yml
+if [ -f "$jobs_file" ]; then
+  n=0
+  while IFS= read -r jline || [ -n "$jline" ]; do
+    n=$((n + 1))
+    case "$jline" in "    name: "*) ;; *) continue ;; esac
+    jname="${jline#    name: }"
+    jname="${jname#\"}"
+    jname="${jname%\"}"
+    case "$jname" in
+      '${{ matrix.name }}') ;;
+      "static: "?* | "capability: "?* | "action: "?* | "make-target: "?* | "run: "?* | "quick: "?*) ;;
+      *) finding "$jobs_file" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, make-target, run, quick" ;;
+    esac
+  done <"$jobs_file"
+fi
+end_section "every job name has one form"
 
 echo ""
 if [ "$status" -eq 0 ]; then

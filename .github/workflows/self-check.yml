@@ -31,7 +31,7 @@ jobs:
   # itself: only a same-repository pull request without the hosted-runners
   # label may use the own Mac; a manual run and a fork stay on hosted runners.
   pick-runners:
-    name: Pick runners
+    name: "run: Pick runners"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -49,7 +49,7 @@ jobs:
           labels: macos-15
 
   conventional-commit:
-    name: Conventional Commit
+    name: "static: Conventional commit"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -73,7 +73,7 @@ jobs:
           echo "✓ PR title is valid: $TITLE"
 
   workflow-lint:
-    name: Workflow lint
+    name: "static: Workflow lint"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -126,7 +126,7 @@ jobs:
         run: make test-support-browser
 
   action-yaml-parse:
-    name: Action YAML parse
+    name: "static: Action YAML parse"
     # actionlint covers .github/workflows only; parse the composite action.yml
     # files too so a malformed capability action fails the PR, not a consumer.
     runs-on: ubuntu-24.04
@@ -144,7 +144,7 @@ jobs:
             | xargs python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]; print("YAML parse OK (%d action files)" % (len(sys.argv) - 1))'
 
   internal-refs-are-main:
-    name: Internal refs are @main
+    name: "static: Internal refs are @main"
     # The stamping guard: fail if any internal whuppi/ci reference on main
     # carries a version tag. the release stamps @main → the release tag in a
     # detached commit; a stamped ref leaking back into main would freeze
@@ -162,7 +162,7 @@ jobs:
         run: make check-internal-refs
 
   pin-availability:
-    name: Pin availability
+    name: "static: Pin availability"
     # HEADs every pinned asset so a pruned pin fails the PR, before it fails a
     # consumer's build. (This job lived in the package's pr-checks; the pins
     # live in whuppi/ci now, so the check does too.)
@@ -181,13 +181,16 @@ jobs:
   # restore against GHCR on every OS. Same-repo PRs only (a fork PR has a
   # read-only token and the job is skipped rather than red).
   registry-cache:
-    name: registry-cache, a round trip (${{ matrix.os }})
+    name: "capability: Registry cache, a round trip (${{ matrix.label }})"
     needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
+        include:
+          - { os: ubuntu-24.04, label: ubuntu }
+          - { os: macos-15, label: macos }
+          - { os: windows-2025-vs2026, label: windows }
     runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
     timeout-minutes: 15
     permissions:
@@ -241,7 +244,7 @@ jobs:
   # A mirror that answers nothing must not stop an install: the half of the
   # linux-packages capability that rewrites a system file, so not a row.
   apt-install:
-    name: apt install leaves a silent mirror
+    name: "capability: Linux packages, a silent mirror (ubuntu)"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -256,7 +259,7 @@ jobs:
   # Which path sets of tool/support.yaml this pull request touched. The list
   # between the markers is generated (`make support`).
   changes:
-    name: Changed paths
+    name: "run: Changed paths"
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -324,7 +327,7 @@ jobs:
   # Linux, run the way a package runs a row, through this pull request's own
   # make-target. The list between the markers is generated.
   quick:
-    name: ${{ matrix.name }}
+    name: "quick: ${{ matrix.name }}"
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
@@ -418,7 +421,7 @@ jobs:
   # toolchain, the engine's revision, the cargo settings file, one target
   # folder, and an artifact built because no cache brought it.
   rust-prebuilt:
-    name: rust and prebuilt (ubuntu-24.04)
+    name: "capability: Rust and prebuilt (ubuntu)"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -480,7 +483,7 @@ jobs:
   # the run's classes are decided from this event. What the runner hands over
   # as a pull request's labels is only known here.
   matrix-filter:
-    name: matrix-filter, a run's classes
+    name: "action: Matrix filter, a run's classes (ubuntu)"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -504,7 +507,7 @@ jobs:
   # for a package's own. The hash is the line of
   # https://archive.mozilla.org/pub/firefox/releases/126.0/SHA256SUMS.
   firefox-floor:
-    name: firefox, a floor build (ubuntu-24.04)
+    name: "capability: Firefox, a floor build (ubuntu)"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -536,7 +539,7 @@ jobs:
   # (default below 30, test-device from 30) and the newest. The monthly run,
   # and a pull request with the label rows-pair-wise or rows-all, boot all.
   android-emulator:
-    name: android-emulator
+    name: "capability: Android emulator, the levels (ubuntu)"
     needs: [phone-tables]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -569,7 +572,7 @@ jobs:
   # Every pull request: newest and 15.5. The monthly run, and a pull request
   # with the label rows-pair-wise or rows-all: every part.
   phone-tables:
-    name: phone tables, the run's classes and the iOS parts
+    name: "run: Phone tables, the run's classes and the iOS parts"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -596,7 +599,7 @@ jobs:
         run: RESULT_FILE="$GITHUB_OUTPUT" bash actions/capabilities/ios-simulator/list_parts.sh
 
   ios-simulator:
-    name: ios-simulator (macos-15)
+    name: "capability: iOS simulator, newest and base (macos)"
     needs: [pick-runners, phone-tables]
     runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
     timeout-minutes: 60
@@ -625,7 +628,7 @@ jobs:
         run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
 
   ios-simulator-parts:
-    name: ios-simulator (part ${{ matrix.part }})
+    name: "capability: iOS simulator, part ${{ matrix.part }} (macos)"
     needs: [pick-runners, phone-tables]
     if: contains(needs.phone-tables.outputs.classes, 'pair-wise')
     strategy:

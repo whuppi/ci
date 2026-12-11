@@ -4,7 +4,17 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
-## 4.0.0
+## 5.0.0
+
+Breaking: one capability has a new name. The steps are the first line.
+
+- `capabilities/oci-cache` is `capabilities/registry-cache`, named for what it is: a cache kept in a container registry → a workflow changes `uses: whuppi/ci/actions/capabilities/oci-cache@…` to `…/registry-cache@…`, and a caller of the reusable workflow `oci-cache-prune.yml` calls `registry-cache-prune.yml`. What is stored, where, and every cache key are unchanged, so existing caches are still found. The override variables `OCI_CACHE_*` are `REGISTRY_CACHE_*`
+- Every capability has its own check, a script beside it and a make target: `make check-firefox` asks a machine whether the pinned Firefox and geckodriver are the ones that run. A developer runs one on a machine that has the capability; a runner runs it after the capability set the machine up
+- This repository has a support file of its own, `tool/support.yaml`: which check runs on which system. The rows of `self-check.yml`, its quick list and its path filters are generated from it, and `docs/SUPPORT.md` says what is proven where. A pull request runs each check it touched once on Linux; the label `ready-to-test` runs every row
+- A row that asks for `headless-display` on a machine with no `xvfb-run` (macOS, Windows) fails with what to change. Before, it died with `xvfb-run: command not found`
+- `tool/lint_shell.sh` (stamped) reads the files git lists, tracked or new. Before, a new script was linted only after it was added, so a local run passed where CI failed
+- `capabilities/chrome` has a check that asks for Chrome for Testing by name, so the runner image's own Chrome does not pass for the pinned one
+
 
 Breaking: a consumer changes its workflows when it upgrades. The steps are the first four lines.
 
