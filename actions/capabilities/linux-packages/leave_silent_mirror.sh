@@ -18,6 +18,7 @@
 #   LINUX_PACKAGES_PORT         the port the silent mirror holds (default 8099)
 #   LINUX_PACKAGES_PYTHON       the program that holds the port (default python3)
 #   LINUX_PACKAGES_APT_INSTALL  the install script (default tool/ci/apt_install.sh)
+#   LINUX_PACKAGES_APT_GET      the program that fetches the index first (default apt-get)
 #   LINUX_PACKAGES_AS_ROOT      the command that runs a write as root; set and
 #                               empty runs it as the caller (default sudo)
 #
@@ -51,6 +52,10 @@ trap cleanup EXIT
 
 echo "the runner's list:"
 cat "$mirrors"
+# The install below gives an index five seconds, so that the silent mirror is
+# left quickly. A real mirror answers in that time only when the index is
+# already fresh, so it is fetched once here, with no limit of ours.
+$as_root "${LINUX_PACKAGES_APT_GET:-apt-get}" update || die "the package index could not be fetched before the test"
 # A port that accepts a connection and never answers.
 "$python" -c 'import socket, sys, time; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(64); time.sleep(600)' "$port" &
 listener=$!

@@ -66,13 +66,12 @@ ok "a Linux host without a JDK fails"
 
 run Linux host DISPLAY=
 [ "$status" = 1 ] || fail "no display exited $status, expected 1"
-err_has "wanted a display (display=set) on a Linux host, found none"
+err_has "wanted a display (display=set) on Linux, found none"
 ok "a Linux host without a display fails"
 
 run Linux host MAKE_TARGET_KVM="$dir/no-kvm"
-[ "$status" = 1 ] || fail "no kvm exited $status, expected 1"
-err_has "writable on a Linux host, found it is not"
-ok "a Linux host without a writable kvm device fails"
+[ "$status" = 0 ] || fail "no kvm exited $status, expected 0: $(cat "$dir/err")"
+ok "the kvm device is recorded and not asked for"
 
 stub "$dir/fvm-broken" 3 "fvm: no SDK"
 run Linux host MAKE_TARGET_FVM="$dir/fvm-broken"
@@ -95,10 +94,15 @@ run Darwin host DISPLAY= MAKE_TARGET_JAVA="$dir/no-java"
 err_has "wanted a JDK (java=present) on the host"
 ok "macOS without a JDK fails"
 
-run Linux ubuntu-20.04 DISPLAY= MAKE_TARGET_JAVA="$dir/no-java" MAKE_TARGET_KVM="$dir/no-kvm"
+run Linux ubuntu-20.04 MAKE_TARGET_JAVA="$dir/no-java" MAKE_TARGET_KVM="$dir/no-kvm"
 [ "$status" = 0 ] || fail "a machine row exited $status: $(cat "$dir/err")"
 [ "$(cat "$dir/vm_check_where")" = ubuntu-20.04 ] || fail "the machine's check was not given the image: $(cat "$dir/vm_check_where" 2>/dev/null)"
-ok "a row in a machine needs no JDK, display or kvm, and the machine's check is given the image"
+ok "a row in a machine needs no JDK or kvm, and the machine's check is given the image"
+
+run Linux ubuntu-20.04 DISPLAY= MAKE_TARGET_JAVA="$dir/no-java"
+[ "$status" = 1 ] || fail "a machine row without a display exited $status, expected 1"
+err_has "wanted a display (display=set) on Linux, found none"
+ok "a row in a machine without a display fails"
 
 stub "$dir/vm_check" 1 "machine wrong"
 run Linux ubuntu-20.04 MAKE_TARGET_JAVA="$dir/no-java"

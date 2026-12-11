@@ -21,6 +21,9 @@ ok() { echo "ok: $1"; }
 printf '#!/usr/bin/env bash\necho "$*" > "%s/listener-args"\nexec sleep 30\n' "$dir" > "$dir/bin/python3"
 # dpkg -s: the package is installed unless STUB_NO_DPKG is set.
 printf '#!/usr/bin/env bash\n[ -z "${STUB_NO_DPKG:-}" ]\n' > "$dir/bin/dpkg"
+# apt-get update: records the list's first line as it was when the index was
+# fetched, and fails when STUB_NO_INDEX is set.
+printf '#!/usr/bin/env bash\nsed -n 1p "$LINUX_PACKAGES_MIRRORS" > "%s/index-first"\n[ -z "${STUB_NO_INDEX:-}" ]\n' "$dir" > "$dir/bin/apt-get"
 # The install stub follows STUB_MODE: ok leaves the first mirror as apt_install.sh
 # does; silent leaves it without saying so; keeps says so and leaves it in the list.
 cat > "$dir/apt_install.sh" <<'STUB'
@@ -67,5 +70,13 @@ run ok 1
 [ "$status" = 1 ] || fail "a package dpkg does not know exited $status, expected 1"
 grep -F "the package sl is not installed" "$dir/err" > /dev/null || fail "the error does not say so: $(cat "$dir/err")"
 ok "a package that is not installed fails"
+
+grep -F 127.0.0.1 "$dir/index-first" > /dev/null && fail "the index was fetched after the silent mirror was put in the list: $(cat "$dir/index-first")"
+ok "the index is fetched before the silent mirror is put in the list"
+
+STUB_NO_INDEX=1 run ok
+[ "$status" = 1 ] || fail "an index that cannot be fetched exited $status, expected 1"
+grep -F "the package index could not be fetched before the test" "$dir/err" > /dev/null || fail "no message: $(cat "$dir/err")"
+ok "an index that cannot be fetched first fails with a message"
 
 echo "leave_silent_mirror_test: all cases pass"

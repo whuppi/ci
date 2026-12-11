@@ -60,11 +60,16 @@ worlds:
     view: [system, where]
     factors:
       check:  { from: check }
-      system: { from: runner, values: [linux, macos, windows] }
+      system:
+        from: runner
+        values:
+          linux:   { capabilities: { headless-display: true, free-disk-space: true } }
+          macos:   {}
+          windows: {}
       where:
         arg: WHERE
         values:
-          host: { capabilities: { java: true, headless-display: true, hw-accel: true, free-disk-space: true } }
+          host: { capabilities: { java: true } }
           ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04 } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }

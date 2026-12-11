@@ -5,14 +5,16 @@
 # the host or inside the machine of the linux-vm capability. It writes
 # test-results/report.txt (kernel, C library, a JDK, a display, the kvm device
 # and the Dart SDK that fvm gives, each when the machine has it) and then
-# fails unless the report holds what the row's system gives:
-#   host, Linux            a JDK, a display, a writable kvm device, a Dart SDK
-#   host, macOS or Windows a JDK, a Dart SDK
-#   inside linux-vm        a Dart SDK, and the machine of check_linux_vm.sh:
-#                          its release, kernel and C library
-# The host row asks for java, headless-display and hw-accel (the last two do
-# nothing off Linux); the machine row asks for linux-vm alone, since a JDK, a
-# display and kvm do not work inside it.
+# fails unless the report holds what the row asked for:
+#   every row        a Dart SDK
+#   on the host      a JDK (the row's java)
+#   on Linux         a display (the row's headless-display), on the host and
+#                    inside the machine alike
+#   inside linux-vm  the machine of check_linux_vm.sh: its release, kernel and
+#                    C library
+# A row on macOS or Windows asks for no display: a virtual display exists on
+# Linux only. The kvm device is recorded and not asked for: hw-accel has its
+# own check.
 #
 # Env: WHERE, host (the default) or the machine's image name, passed by the row
 # as the make argument WHERE=<image>. DISPLAY is read as the virtual display's.
@@ -73,14 +75,11 @@ has() { grep -F "$1" "$report" > /dev/null; }
 [ "$dart_status" = 0 ] || die "'fvm dart --version' failed with exit $dart_status: $dart_out"
 has "Dart SDK version" || die "wanted the Dart SDK version in $report, found: $dart_out"
 
+if [ "$system" = Linux ]; then
+  has "display=set" || die "wanted a display (display=set) on Linux, found none: the row's headless-display did not take effect"
+fi
 if [ "$where" = host ]; then
   has "java=present" || die "wanted a JDK (java=present) on the host, found none: the row's java did not take effect"
-  case "$system" in
-    Linux)
-      has "display=set" || die "wanted a display (display=set) on a Linux host, found none: the row's headless-display did not take effect"
-      has "kvm=writable" || die "wanted $kvm writable on a Linux host, found it is not: the row's hw-accel did not take effect"
-      ;;
-  esac
 else
   [ "$system" = Linux ] || die "wanted a Linux machine for WHERE=$where, found $system"
   WHERE="$where" bash "$vm_check" || exit 1
