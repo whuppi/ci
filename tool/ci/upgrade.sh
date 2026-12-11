@@ -263,7 +263,7 @@ if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ]; then
   fi
 fi
 
-# ── oras (version + 4 verified sha256; actions/capabilities/oci-cache) ──
+# ── oras (version + 4 verified sha256; actions/capabilities/registry-cache) ──
 oras_latest="$(gh_latest_tag oras-project/oras | sed 's/^v//')"
 if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ]; then
   if [ "$MODE" = apply ]; then

@@ -37,7 +37,7 @@ runs:
   using: composite
   steps:
     - name: Save
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       if: always()
 YML
 cat > "$dir/co/actions/c/action.yml" <<'YML'
@@ -58,7 +58,7 @@ ok "three refs are changed and counted"
 a="$dir/co/actions/a/action.yml"
 grep -Fx "    - uses: ./ci/actions/capabilities/fvm" "$a" >/dev/null || fail "list ref not rewritten"
 grep -Fx "      uses: ./ci/actions/capabilities/java # the JDK" "$a" >/dev/null || fail "ref with a comment not rewritten"
-grep -Fx "      uses: ./ci/actions/capabilities/oci-cache" "$dir/co/actions/capabilities/b/action.yml" >/dev/null || fail "plain key not rewritten"
+grep -Fx "      uses: ./ci/actions/capabilities/registry-cache" "$dir/co/actions/capabilities/b/action.yml" >/dev/null || fail "plain key not rewritten"
 ok "a list step, a ref with a comment and a plain key are rewritten, in nested folders"
 
 grep -Fx "    - uses: whuppi/ci/actions/capabilities/chrome@v1.2.3" "$a" >/dev/null || fail "another tag was changed"

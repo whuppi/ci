@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves check_oci_cache.sh offline, on folders made by hand.
+# Proves check_registry_cache.sh offline, on folders made by hand.
 #
 # The check decides one thing per phase of the round trip. Exact: a hit with
 # the marker and the recorded bytes passes and removes the folder; a miss, a
@@ -25,13 +25,13 @@ fresh() {
 # run <mode> <hit>: sets $status; output in $dir/out, $dir/err.
 run() {
   status=0
-  OCI_CACHE_HIT="$2" OCI_CACHE_DIR="$dir/cache" OCI_CACHE_SHA_FILE="$dir/expected.sha" \
-    bash "$here/check_oci_cache.sh" "$1" > "$dir/out" 2> "$dir/err" || status=$?
+  REGISTRY_CACHE_HIT="$2" REGISTRY_CACHE_DIR="$dir/cache" REGISTRY_CACHE_SHA_FILE="$dir/expected.sha" \
+    bash "$here/check_registry_cache.sh" "$1" > "$dir/out" 2> "$dir/err" || status=$?
 }
 
 expect_error() {  # <case> <words the error must hold>
   [ "$status" = 1 ] || fail "$1 exited $status, expected 1"
-  grep -F "::error::oci-cache: $2" "$dir/err" > /dev/null || fail "$1: the error lacks '$2': $(cat "$dir/err")"
+  grep -F "::error::registry-cache: $2" "$dir/err" > /dev/null || fail "$1: the error lacks '$2': $(cat "$dir/err")"
 }
 
 fresh
@@ -79,4 +79,4 @@ run sideways false
 expect_error "an unknown mode" "unknown mode 'sideways'"
 ok "an unknown mode fails"
 
-echo "check_oci_cache_test: all cases pass"
+echo "check_registry_cache_test: all cases pass"

@@ -2,7 +2,7 @@
 # Restores one cache archive from the registry: the exact key first, then the
 # fallback tag.
 #
-# The oci-cache capability's restore phase. A cache that cannot be pulled or
+# The registry-cache capability's restore phase. A cache that cannot be pulled or
 # extracted is a miss, never a red job: the build that follows does not depend
 # on it.
 #
@@ -24,14 +24,14 @@ source "$here/../../../tool/ci/capability_lib.sh"
 # "D:/…" path (GNU tar reads that as host:path).
 tmp="$RUNNER_TEMP"
 if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; fi
-work="$tmp/oci-cache-restore"; rm -rf "$work"; mkdir -p "$work"
+work="$tmp/registry-cache-restore"; rm -rf "$work"; mkdir -p "$work"
 hit=false; used=""
 if oras pull "$REF" -o "$work" >/dev/null 2>&1; then hit=true; used="$REF"
 elif [ -n "$FALLBACK_REF" ] && oras pull "$FALLBACK_REF" -o "$work" >/dev/null 2>&1; then used="$FALLBACK_REF"
 fi
 if [ -n "$used" ]; then
   archive=$(find "$work" -maxdepth 1 -type f \( -name 'cache.tzst' -o -name 'cache.tgz' \) | sed -n 1p)
-  [ -n "$archive" ] || { echo "::warning::oci-cache: $used holds no archive; treating as miss"; used=""; hit=false; }
+  [ -n "$archive" ] || { echo "::warning::registry-cache: $used holds no archive; treating as miss"; used=""; hit=false; }
 fi
 if [ -n "$used" ]; then
   size=$(du -h "$archive" | cut -f1)
@@ -57,7 +57,7 @@ if [ -n "$used" ]; then
   if [ "$ok" = true ]; then
     echo "restored $size from $used (exact: $hit)"
   else
-    echo "::warning::oci-cache: could not extract $used — treating as a miss ($(head -c 300 "$work/tar.err" | tr '\n' ' '))"
+    echo "::warning::registry-cache: could not extract $used — treating as a miss ($(head -c 300 "$work/tar.err" | tr '\n' ' '))"
     hit=false
   fi
 else

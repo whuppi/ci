@@ -2,7 +2,7 @@
 # Archives the listed paths and pushes them to the registry under the exact
 # key's tag, then re-points the fallback tag at it.
 #
-# The oci-cache capability's save phase. An exact hit on restore means the key
+# The registry-cache capability's save phase. An exact hit on restore means the key
 # already exists with these bytes, so nothing is saved. Failing to save is a
 # warning, never a red job: the build already happened. A missing
 # `packages: write` on the caller lands there. A path that can hold a
@@ -19,14 +19,14 @@ set -euo pipefail
 if [ -f "$STATE" ] && [ "$(cat "$STATE")" = true ]; then echo "exact hit on restore — nothing to save"; exit 0; fi
 tmp="$RUNNER_TEMP"
 if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; fi
-work="$tmp/oci-cache-save"; rm -rf "$work"; mkdir -p "$work"
+work="$tmp/registry-cache-save"; rm -rf "$work"; mkdir -p "$work"
 manifest="$work/manifest.txt"; : > "$manifest"
 while IFS= read -r p; do
   p="${p%%#*}"; p="$(printf '%s' "$p" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"; [ -n "$p" ] || continue
   p="${p/#\~/$HOME}"
   case "$p" in
     *.ssh*|*credentials*|*.netrc*|*.gnupg*|*.docker/config.json*)
-      echo "::error::oci-cache: refusing to archive a credential-bearing path: $p" >&2; exit 1 ;;
+      echo "::error::registry-cache: refusing to archive a credential-bearing path: $p" >&2; exit 1 ;;
   esac
   if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -u "$p")"; fi
   # Globs are expanded here, not by tar.
@@ -34,7 +34,7 @@ while IFS= read -r p; do
     [ -e "$m" ] && printf '%s\n' "$m" >> "$manifest"
   done
 done <<< "$INPUTS_PATH"
-if [ ! -s "$manifest" ]; then echo "::warning::oci-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi
+if [ ! -s "$manifest" ]; then echo "::warning::registry-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi
 # Windows: store symlink TARGETS (-h). Git-bash tar cannot create
 # symlinks on extract (the Flutter SDK has a few), and an archive
 # is only ever restored on the OS that saved it (the key names it).
@@ -60,6 +60,6 @@ if ( cd "$work" && oras push "$REF" \
     oras tag "$REF" "${FALLBACK_REF##*:}" >/dev/null && echo "fallback tag now points here: $FALLBACK_REF"
   fi
 else
-  echo "::warning::oci-cache: push to $REF failed (does the job grant packages: write?)"
+  echo "::warning::registry-cache: push to $REF failed (does the job grant packages: write?)"
 fi
 rm -rf "$work"

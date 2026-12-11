@@ -88,7 +88,7 @@ inputs:
   ghcr-target:
     description: >
       'true' = keep this family's WHOLE target trees on the GitHub Container
-      Registry (whuppi/ci oci-cache) instead of rust-cache: the debug trees,
+      Registry (whuppi/ci registry-cache) instead of rust-cache: the debug trees,
       every test and bin executable, and the cargo registry. rust-cache keeps
       only crate-named artifacts, so a family with hundreds of integration
       test binaries rebuilt them on every warm run, and the whole tree is
@@ -119,7 +119,7 @@ outputs:
     description: "Path of a file of export lines (the cargo settings for CI); actions/run sources it before the make target"
     value: ${{ steps.env.outputs.file }}
   ghcr-target-key:
-    description: "The oci-cache key for the ghcr-target archive (actions/run saves it after the build); empty unless ghcr-target is on"
+    description: "The registry-cache key for the ghcr-target archive (actions/run saves it after the build); empty unless ghcr-target is on"
     value: ${{ steps.tkey.outputs.key }}
   ghcr-target-fallback:
     description: "The floating fallback tag for the ghcr-target archive"
@@ -316,7 +316,7 @@ runs:
     - name: Restore Rust target (ghcr)
       id: ghcr
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
         # The name is the archive namespace: bump its suffix whenever an

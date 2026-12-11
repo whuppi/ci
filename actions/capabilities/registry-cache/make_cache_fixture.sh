@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Makes the folder a round trip of the oci-cache capability saves and restores.
+# Makes the folder a round trip of the registry-cache capability saves and restores.
 #
 # The folder holds a nested 3 MB random file and a marker file; the SHA-256 of
-# the random file goes to a second file, so check_oci_cache.sh can tell after
+# the random file goes to a second file, so check_registry_cache.sh can tell after
 # the restore that the bytes came back exactly. The random file is large enough
 # to make the archive a real upload, and random so no layer is shared with an
 # earlier run.

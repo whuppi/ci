@@ -180,8 +180,8 @@ jobs:
   # The one capability whose correctness cannot be linted: a real save +
   # restore against GHCR on every OS. Same-repo PRs only (a fork PR has a
   # read-only token and the job is skipped rather than red).
-  oci-cache:
-    name: oci-cache, a round trip (${{ matrix.os }})
+  registry-cache:
+    name: registry-cache, a round trip (${{ matrix.os }})
     needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
     strategy:
@@ -199,9 +199,9 @@ jobs:
           persist-credentials: false
       - name: Make something to cache
         shell: bash
-        run: bash actions/capabilities/oci-cache/make_cache_fixture.sh "$HOME/.selfcheck-cache" "$RUNNER_TEMP/expected.sha"
+        run: bash actions/capabilities/registry-cache/make_cache_fixture.sh "$HOME/.selfcheck-cache" "$RUNNER_TEMP/expected.sha"
       - name: Save
-        uses: ./actions/capabilities/oci-cache
+        uses: ./actions/capabilities/registry-cache
         with:
           phase: save
           name: selfcheck
@@ -213,7 +213,7 @@ jobs:
         run: rm -rf "$HOME/.selfcheck-cache"
       - name: Restore (exact)
         id: exact
-        uses: ./actions/capabilities/oci-cache
+        uses: ./actions/capabilities/registry-cache
         with:
           phase: restore
           name: selfcheck
@@ -222,11 +222,11 @@ jobs:
       - name: Verify exact
         shell: bash
         env:
-          OCI_CACHE_HIT: ${{ steps.exact.outputs.cache-hit }}
-        run: OCI_CACHE_DIR="$HOME/.selfcheck-cache" OCI_CACHE_SHA_FILE="$RUNNER_TEMP/expected.sha" bash actions/capabilities/oci-cache/check_oci_cache.sh exact
+          REGISTRY_CACHE_HIT: ${{ steps.exact.outputs.cache-hit }}
+        run: REGISTRY_CACHE_DIR="$HOME/.selfcheck-cache" REGISTRY_CACHE_SHA_FILE="$RUNNER_TEMP/expected.sha" bash actions/capabilities/registry-cache/check_registry_cache.sh exact
       - name: Restore (fallback)
         id: fb
-        uses: ./actions/capabilities/oci-cache
+        uses: ./actions/capabilities/registry-cache
         with:
           phase: restore
           name: selfcheck
@@ -236,8 +236,8 @@ jobs:
       - name: Verify fallback
         shell: bash
         env:
-          OCI_CACHE_HIT: ${{ steps.fb.outputs.cache-hit }}
-        run: OCI_CACHE_DIR="$HOME/.selfcheck-cache" bash actions/capabilities/oci-cache/check_oci_cache.sh fallback
+          REGISTRY_CACHE_HIT: ${{ steps.fb.outputs.cache-hit }}
+        run: REGISTRY_CACHE_DIR="$HOME/.selfcheck-cache" bash actions/capabilities/registry-cache/check_registry_cache.sh fallback
   # A mirror that answers nothing must not stop an install: the half of the
   # linux-packages capability that rewrites a system file, so not a row.
   apt-install:

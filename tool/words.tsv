@@ -17,4 +17,5 @@
 \b(oldest|lowest|minimum) (supported )?(version|build|release)\b	floor	-
 \bmake-target (input|key)\b	the row key make, or the make target	-
 \bfleets?\b	consumers, or the package repositories	-
+\boci[- _]cache\b	registry-cache (the capability's name; write registry cache in prose)	-
 # Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (AGENTS.md says it, from the workspace stamper data).

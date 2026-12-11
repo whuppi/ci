@@ -43,14 +43,14 @@ inputs:
     description: >
       '' = off; 'ghcr' = keep the SDK components this action installs —
       emulator, platform-tools, the API level's system image (~1 GB) — on
-      the GitHub Container Registry through oci-cache, keyed on the runner
+      the GitHub Container Registry through registry-cache, keyed on the runner
       image version so an image update rolls the key. Every Linux/macOS
       row otherwise re-downloads them through sdkmanager (1–2 min).
     required: false
     default: ''
   avd-cache-backend:
     description: >
-      'gha' = actions/cache; 'ghcr' = the oci-cache capability (a snapshot
+      'gha' = actions/cache; 'ghcr' = the registry-cache capability (a snapshot
       is ~1 GB per OS; on the free plan's 10 GB gha quota it competes with
       the engine archives).
     required: false
@@ -117,7 +117,7 @@ runs:
     - name: Restore Android SDK components (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
       id: sdk-oci
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
         name: android-sdk
@@ -162,7 +162,7 @@ runs:
     - name: Restore AVD cache (ghcr)
       if: runner.os != 'Linux' && inputs.avd-cache == 'true' && inputs.avd-cache-backend == 'ghcr'
       id: avd-oci
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
         name: avd
@@ -270,7 +270,7 @@ runs:
         inputs.avd-cache == 'true' &&
         inputs.avd-cache-backend == 'ghcr' &&
         (steps.snapshot.outcome == 'success' || steps.windows-run.outcome == 'success')
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ inputs.avd-cache-save }}
@@ -302,7 +302,7 @@ runs:
     # After the emulator is down: everything the run installed is on disk.
     - name: Save Android SDK components (ghcr)
       if: always() && inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ inputs.avd-cache-save }}

@@ -11,7 +11,7 @@ inputs:
   sdk-cache-backend:
     description: >
       Where the Flutter SDK cache (~/.fvm_cache, ~0.8 GB per OS) lives:
-      'gha' = actions/cache, 'ghcr' = the oci-cache capability (GitHub
+      'gha' = actions/cache, 'ghcr' = the registry-cache capability (GitHub
       Container Registry — free and uncapped for public repos, so four
       SDKs stop costing a third of the 10 GB gha quota). The pub cache
       (~30 MB) stays on gha either way.
@@ -56,7 +56,7 @@ runs:
 
     - name: Restore Flutter SDK (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
         name: fvm-sdk
@@ -125,7 +125,7 @@ runs:
     # exact-keyed on .fvmrc, so no fallback tag.
     - name: Save Flutter SDK (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ inputs.cache-save }}

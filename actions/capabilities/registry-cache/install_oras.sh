@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the pinned, hash-verified oras on any runner.
 #
-# The oci-cache capability's install step: action.yml only runs this script,
+# The registry-cache capability's install step: action.yml only runs this script,
 # sets RESULT_FILE to GITHUB_OUTPUT and writes the fixed PATH literals per
 # system. Linux ships an oras on the runner image, but an unpinned tool is
 # a tool that changes under CI, so the pinned one is installed on every OS. It
@@ -16,13 +16,13 @@
 #
 # Overrides for the offline test (install_oras_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   OCI_CACHE_FETCH      the download script (default tool/fetch_verified.sh)
-#   OCI_CACHE_UNPACK_ZIP     the zip unpacker (default tool/ci/unpack_zip.sh)
-#   OCI_CACHE_AS_ROOT    the command that runs a write as root on Linux and macOS;
+#   REGISTRY_CACHE_FETCH      the download script (default tool/fetch_verified.sh)
+#   REGISTRY_CACHE_UNPACK_ZIP     the zip unpacker (default tool/ci/unpack_zip.sh)
+#   REGISTRY_CACHE_AS_ROOT    the command that runs a write as root on Linux and macOS;
 #                   set and empty runs it as the caller (default sudo)
-#   OCI_CACHE_OPT_DIR    Linux and macOS install folder (default /opt/oras)
-#   OCI_CACHE_WIN_DIR    Windows install folder (default /c/oras)
-#   OCI_CACHE_MARKER     the file that says the pinned oras is installed (default
+#   REGISTRY_CACHE_OPT_DIR    Linux and macOS install folder (default /opt/oras)
+#   REGISTRY_CACHE_WIN_DIR    Windows install folder (default /c/oras)
+#   REGISTRY_CACHE_MARKER     the file that says the pinned oras is installed (default
 #                   /tmp/.oras-pinned)
 # The test also puts stub `uname`, `oras` and `sudo` programs first on PATH.
 # The system and the architecture come from uname.
@@ -33,12 +33,12 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
-fetch="${OCI_CACHE_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
-unpack="${OCI_CACHE_UNPACK_ZIP:-$CI_ROOT/tool/ci/unpack_zip.sh}"
-as_root="$(as_root OCI_CACHE)"
-opt_dir="${OCI_CACHE_OPT_DIR:-/opt/oras}"
-win_dir="${OCI_CACHE_WIN_DIR:-/c/oras}"
-marker="${OCI_CACHE_MARKER:-/tmp/.oras-pinned}"
+fetch="${REGISTRY_CACHE_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
+unpack="${REGISTRY_CACHE_UNPACK_ZIP:-$CI_ROOT/tool/ci/unpack_zip.sh}"
+as_root="$(as_root REGISTRY_CACHE)"
+opt_dir="${REGISTRY_CACHE_OPT_DIR:-/opt/oras}"
+win_dir="${REGISTRY_CACHE_WIN_DIR:-/c/oras}"
+marker="${REGISTRY_CACHE_MARKER:-/tmp/.oras-pinned}"
 
 result() { # result <true|false>
   write_result installed "$1"
@@ -50,12 +50,12 @@ case "$(uname -s)" in
   Linux*)  OS=linux ;;
   Darwin*) OS=macos ;;
   MINGW*|MSYS*|CYGWIN*) OS=windows ;;
-  *) echo "::error::oci-cache: Unsupported OS: $(uname -s)" >&2; exit 1 ;;
+  *) echo "::error::registry-cache: Unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   x86_64) ARCH=x64 ;;
   arm64|aarch64) ARCH=arm64 ;;
-  *) echo "::error::oci-cache: Unsupported arch: $(uname -m)" >&2; exit 1 ;;
+  *) echo "::error::registry-cache: Unsupported arch: $(uname -m)" >&2; exit 1 ;;
 esac
 os_up=$(printf '%s' "$OS" | tr '[:lower:]' '[:upper:]')
 arch_up=$(printf '%s' "$ARCH" | tr '[:lower:]' '[:upper:]')

@@ -77,8 +77,8 @@ run() {
   shift 3
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
   env UNAME_S="$us" UNAME_M="$um" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
-    OCI_CACHE_FETCH="$dir/fetch.sh" OCI_CACHE_UNPACK_ZIP="$dir/unpack.sh" OCI_CACHE_AS_ROOT= \
-    OCI_CACHE_OPT_DIR="$s/opt-oras" OCI_CACHE_WIN_DIR="$s/win-oras" OCI_CACHE_MARKER="$s/marker" \
+    REGISTRY_CACHE_FETCH="$dir/fetch.sh" REGISTRY_CACHE_UNPACK_ZIP="$dir/unpack.sh" REGISTRY_CACHE_AS_ROOT= \
+    REGISTRY_CACHE_OPT_DIR="$s/opt-oras" REGISTRY_CACHE_WIN_DIR="$s/win-oras" REGISTRY_CACHE_MARKER="$s/marker" \
     RUNNER_TEMP="$s/runner-temp" PATH="$p" "$@" \
     bash "$here/install_oras.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$us/$um: exit $got, expected $want"; fi
@@ -140,9 +140,9 @@ ok "oras and the marker in place: nothing is downloaded, and the result says not
 
 s="$dir/other"; mkdir -p "$s/runner-temp"
 run 1 Plan9 x86_64
-has "$dir/out" "::error::oci-cache: Unsupported OS: Plan9"
+has "$dir/out" "::error::registry-cache: Unsupported OS: Plan9"
 run 1 Linux riscv64
-has "$dir/out" "::error::oci-cache: Unsupported arch: riscv64"
+has "$dir/out" "::error::registry-cache: Unsupported arch: riscv64"
 [ ! -s "$dir/order" ] || fail "an unsupported system fetched something"
 ok "an unsupported system or architecture exits 1 before anything is fetched"
 
@@ -159,7 +159,7 @@ run 1 Linux x86_64 FETCH_FAIL=oras_
 ok "a failed download stops the script before anything is installed or marked"
 
 s="$dir/as-root"; mkdir -p "$s/runner-temp"
-run 0 Linux x86_64 OCI_CACHE_AS_ROOT="$dir/asroot.sh"
+run 0 Linux x86_64 REGISTRY_CACHE_AS_ROOT="$dir/asroot.sh"
 has "$dir/order" "root mkdir -p $s/opt-oras"
 has "$dir/order" "root tar xzf $s/runner-temp/oras.tar.gz -C $s/opt-oras oras"
 ok "Linux: the writes go through the root command"
