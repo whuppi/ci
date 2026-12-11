@@ -15,9 +15,14 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
+# The stub fails its first STUB_FAIL_FIRST open commands, then answers STUB_EXIT.
 cat > "$dir/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+if [ "$2" = openurl ] && [ -n "${STUB_FAIL_FIRST:-}" ]; then
+  n=$(grep -c "^simctl openurl" "$CALLS")
+  if [ "$n" -le "$STUB_FAIL_FIRST" ]; then exit 60; fi
+fi
 exit "${STUB_EXIT:-0}"
 STUB
 chmod +x "$dir/xcrun"
@@ -70,9 +75,15 @@ run 0 -- --user-data-dir="$dir/profile" "$dir/profile/redirect.html" --phone=iph
 [ "$(sed -n 1p "$dir/calls")" = "simctl openurl booted $url" ] || fail "the address of the test program's own page was not read: $(cat "$dir/calls")"
 ok "the address is read out of the test program's redirect.html"
 
-run 7 STUB_EXIT=7 -- --phone=iphone-safari "$url"
+run 0 STUB_FAIL_FIRST=2 PHONE_OPEN_PAUSE=0 -- --phone=iphone-safari "$url"
+[ "$(grep -c "^simctl openurl" "$dir/calls")" = 3 ] || fail "a simulator that is not ready was not tried again: $(cat "$dir/calls")"
+grep -F "not ready (exit 60); trying again" "$dir/err" > /dev/null || fail "a failed try is not said"
+ok "the open command is tried again while the simulator is not ready"
+
+run 7 STUB_EXIT=7 PHONE_OPEN_LIMIT=0 -- --phone=iphone-safari "$url"
 ! grep -F "waited" "$dir/out" > /dev/null || fail "the script waited after a failed open"
-ok "a failed open command fails the script with its code"
+grep -F "did not open the page in 0s" "$dir/err" > /dev/null || fail "the limit is not said"
+ok "an open command that fails past the limit fails the script with its code"
 
 run 2 -- "$url"
 grep -F "no --phone=<phone>" "$dir/err" > /dev/null || fail "no --phone: $(cat "$dir/err")"

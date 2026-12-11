@@ -40,7 +40,9 @@
 #
 # Env:
 #   PHONE_DEVICE       the simulator to open the page in (default booted)
-#   PHONE_OPEN_LIMIT   the seconds the open command may take (default 60)
+#   PHONE_OPEN_LIMIT   the seconds the script keeps trying to open the page
+#                      (default 240); one try has 60
+#   PHONE_OPEN_PAUSE   the seconds between two tries (default 5)
 #
 # Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
 # is what a machine uses:
@@ -73,11 +75,25 @@ done
 
 case "$phone" in
   iphone-safari)
-    # A simulator that is not ready can keep the open command for ever, and
-    # the test program cannot end a script whose child still runs: the
-    # command gets a limit, and its failure is this script's.
-    perl -e 'alarm shift; exec @ARGV' "${PHONE_OPEN_LIMIT:-60}" \
-      "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+    # A simulator that has just booted refuses the open command for a while
+    # (its home screen is not up yet: "Operation timed out"), and one that is
+    # not ready can keep the command for ever. So each try has a limit of its
+    # own, and the tries go on until one works or PHONE_OPEN_LIMIT has passed;
+    # the last failure is then this script's.
+    opened=1
+    started=$SECONDS
+    while :; do
+      opened=0
+      perl -e 'alarm shift; exec @ARGV' 60 \
+        "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url" || opened=$?
+      if [ "$opened" = 0 ]; then break; fi
+      if [ $((SECONDS - started)) -ge "${PHONE_OPEN_LIMIT:-240}" ]; then
+        echo "phone_browser: the simulator did not open the page in ${PHONE_OPEN_LIMIT:-240}s" >&2
+        exit "$opened"
+      fi
+      echo "phone_browser: the simulator is not ready (exit $opened); trying again" >&2
+      perl -e 'select(undef, undef, undef, shift)' "${PHONE_OPEN_PAUSE:-5}"
+    done
     ;;
   *)
     echo "phone_browser: no phone named $phone; the phones are: iphone-safari" >&2
