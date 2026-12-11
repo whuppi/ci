@@ -101,11 +101,11 @@ void main() {
       expect(doc, isNot(contains('a <b>')));
     });
 
-    test('a column label with {floor} takes the model floor of a Latest N range', () {
+    test('a column label with {floor} takes the model floor of a computed range', () {
       final Model model = parseModel(docModel(
         top: '''
 ranges:
-  l: { stated: "Latest 2", arch: x, source: "https://example.org", floor: "80" }
+  l: { tracks: bcd/chrome, floor: "80", why: "the oldest build we run" }
 ''',
         factors: '''
       a: { arg: A, values: [a1, a2] }
@@ -154,7 +154,8 @@ claims:
       expect(
           doc,
           contains('| Target | Architectures | Supported | Floor | Newest | '
-              'May also run from | Source |'));
+              'Source |'));
+      expect(doc, isNot(contains('May also run from')));
       expect(doc,
           contains('| [Dart tool](https://example.org/dart%20%28a%29) |'));
       expect(doc, contains("| Flutter's file at `abc123` |"));

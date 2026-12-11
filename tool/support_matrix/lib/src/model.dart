@@ -301,28 +301,43 @@ RangeSource _rangeSource(Object? node, String path) {
   final String? tracks = map.containsKey('tracks')
       ? _tracks(_string(map['tracks'], '$path.tracks'), '$path.tracks')
       : null;
-  final String? floor = map.containsKey('floor')
-      ? _floor(_text(map['floor'], '$path.floor'), '$path.floor')
-      : null;
   if (map.containsKey('flutter')) {
-    _only(map, path, const <String>{'flutter', 'tracks', 'floor'});
+    _only(map, path, const <String>{'flutter', 'tracks'});
     return RangeSource(
       flutter: _string(map['flutter'], '$path.flutter'),
       tracks: tracks,
-      floor: floor,
     );
   }
-  _only(map, path,
-      const <String>{'stated', 'arch', 'source', 'tracks', 'floor'});
+  if (map.containsKey('stated') || map.containsKey('source')) {
+    _only(map, path, const <String>{'stated', 'arch', 'source', 'tracks'});
+    return RangeSource(
+      stated: _safe(_string(_need(map, path, 'stated'), '$path.stated'),
+          '$path.stated',
+          templates: false),
+      arch: _safe(_string(_need(map, path, 'arch'), '$path.arch'), '$path.arch',
+          templates: false),
+      source: _string(_need(map, path, 'source'), '$path.source'),
+      tracks: tracks,
+    );
+  }
+  _only(map, path, const <String>{'tracks', 'arch', 'floor', 'why'});
+  _need(map, path, 'tracks');
+  if (map.containsKey('floor') && !map.containsKey('why')) {
+    throw FormatException('${_join(path, 'why')}: is missing');
+  }
+  if (map.containsKey('why') && !map.containsKey('floor')) {
+    throw FormatException('${_join(path, 'floor')}: is missing');
+  }
   return RangeSource(
-    stated: _safe(_string(_need(map, path, 'stated'), '$path.stated'),
-        '$path.stated',
-        templates: false),
-    arch: _safe(_string(_need(map, path, 'arch'), '$path.arch'), '$path.arch',
-        templates: false),
-    source: _string(_need(map, path, 'source'), '$path.source'),
+    arch: map.containsKey('arch')
+        ? _safe(_string(map['arch'], '$path.arch'), '$path.arch',
+            templates: false)
+        : '',
     tracks: tracks,
-    floor: floor,
+    floor: map.containsKey('floor')
+        ? _floor(_text(map['floor'], '$path.floor'), '$path.floor')
+        : null,
+    why: map.containsKey('why') ? _why(map, path) : null,
   );
 }
 
@@ -541,6 +556,7 @@ World _world(
   ];
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
+    _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
   }
   final int checkFactors =
       factors.where((Factor f) => f.from == FactorSource.check).length;
@@ -766,16 +782,35 @@ Factor _factor(
       final Map<String, Object?> info = _map(entry.value, at);
       _only(info, at, const <String>{'label', 'capabilities'});
       _name(entry.key, at);
-      values.add(FactorValue(
-        entry.key,
-        info.containsKey('label')
-            ? _safe(_string(info['label'], '$at.label'), '$at.label',
-                templates: range != null)
-            : entry.key,
-        info.containsKey('capabilities')
-            ? _capabilities(info['capabilities'], '$at.capabilities', range != null)
-            : const <String, String>{},
-      ));
+      final String label = info.containsKey('label')
+          ? _safe(_string(info['label'], '$at.label'), '$at.label',
+              templates: range != null)
+          : entry.key;
+      final Object? caps = info['capabilities'];
+      if (_isChosen(caps)) {
+        final String capsAt = '$at.capabilities';
+        final Map<String, Object?> chosen = _map(caps, capsAt);
+        final Map<String, Object?> ofIn = _map(chosen['of'], '$capsAt.of');
+        values.add(FactorValue(
+          entry.key,
+          label,
+          const <String, String>{},
+          capabilitiesBy: _string(chosen['by'], '$capsAt.by'),
+          capabilitiesOf: <String, Map<String, String>>{
+            for (final MapEntry<String, Object?> of in ofIn.entries)
+              of.key: _capabilities(
+                  of.value, '$capsAt.of.${of.key}', range != null),
+          },
+        ));
+      } else {
+        values.add(FactorValue(
+          entry.key,
+          label,
+          info.containsKey('capabilities')
+              ? _capabilities(caps, '$at.capabilities', range != null)
+              : const <String, String>{},
+        ));
+      }
     }
   } else {
     final List<String> names = _texts(raw, '$path.values');
@@ -791,6 +826,42 @@ Factor _factor(
     throw FormatException('$path.values: has a duplicate value');
   }
   return Factor(name, values, source, arg, range: range);
+}
+
+/// Whether [node] is a capabilities map chosen by another factor: exactly the
+/// keys `by` and `of`, `of` being a map. No row key is called `by` or `of`.
+bool _isChosen(Object? node) =>
+    node is YamlMap &&
+    node.length == 2 &&
+    node.containsKey('by') &&
+    node['of'] is YamlMap;
+
+/// Throws unless the `by` of every value's chosen capabilities in [factor] is
+/// another factor of the world, not the check factor, and its `of` names
+/// exactly that factor's values.
+void _checkCapabilities(Factor factor, List<Factor> factors, String path) {
+  for (final FactorValue value in factor.values) {
+    final String? by = value.capabilitiesBy;
+    if (by == null) {
+      continue;
+    }
+    final String at = '$path.values.${value.name}.capabilities';
+    final List<Factor> found = <Factor>[
+      for (final Factor f in factors)
+        if (f.name == by && f != factor) f,
+    ];
+    if (found.isEmpty) {
+      throw FormatException('$at.by: the world has no other factor "$by"');
+    }
+    if (found.first.from == FactorSource.check) {
+      throw FormatException('$at.by: may not be the from: check factor "$by"');
+    }
+    final Set<String> values = found.first.valueNames.toSet();
+    final Set<String> named = value.capabilitiesOf.keys.toSet();
+    if (values.length != named.length || !values.containsAll(named)) {
+      throw FormatException('$at.of: must name exactly the values of "$by"');
+    }
+  }
 }
 
 FactorRange _factorRange(Object? node, String path, Set<String> rangeNames) {

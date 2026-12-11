@@ -801,22 +801,24 @@ int _cell(Model model, String id) {
     final String? rangeName = rangeNameFor(factor, cell.value);
     final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
     for (final MapEntry<String, String> entry
-        in factor.valueNamed(value).capabilities.entries) {
+        in factor.valueNamed(value).capabilitiesFor(cell.value).entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         _printProblems(
             <Problem>[noNumber(model, lock, rangeName, entry.value, id)!]);
         return 1;
       }
-      capabilities[entry.key] = filled;
+      capabilities[entry.key] =
+          refineCapability(capabilities[entry.key], filled) ?? filled;
     }
     final String? number = switch (value) {
       'floor' => rangeName == null ? null : effectiveFloor(model, lock, rangeName),
       'newest' => facts?.newest,
       _ => null,
     };
-    if (facts != null && number != null) {
-      ranges.add('range: ${factor.name}=$value is $number of "${facts.phrase}"');
+    if (facts != null && number != null && lock != null) {
+      final String phrase = supportedPhrase(model, lock, rangeName!, facts);
+      ranges.add('range: ${factor.name}=$value is $number of "$phrase"');
     }
   }
   stdout.writeln(make);

@@ -70,7 +70,13 @@ class Check {
 /// One value of a factor, with its label and the capabilities it needs.
 class FactorValue {
   /// Creates a value.
-  const FactorValue(this.name, this.label, this.capabilities);
+  const FactorValue(
+    this.name,
+    this.label,
+    this.capabilities, {
+    this.capabilitiesBy,
+    this.capabilitiesOf = const <String, Map<String, String>>{},
+  });
 
   /// The value's name.
   final String name;
@@ -78,8 +84,22 @@ class FactorValue {
   /// The text for it in row names.
   final String label;
 
-  /// Capability keys a row on this value needs, as text.
+  /// Capability keys a row on this value needs, as text; empty when
+  /// [capabilitiesBy] picks them.
   final Map<String, String> capabilities;
+
+  /// The factor whose value picks the capabilities, when one does.
+  final String? capabilitiesBy;
+
+  /// Value of [capabilitiesBy] to the capability keys a row needs.
+  final Map<String, Map<String, String>> capabilitiesOf;
+
+  /// The capability keys a row on this value needs, where [valueOf] gives the
+  /// row's value for a factor name.
+  Map<String, String> capabilitiesFor(String Function(String factor) valueOf) {
+    final String? by = capabilitiesBy;
+    return by == null ? capabilities : capabilitiesOf[valueOf(by)]!;
+  }
 }
 
 /// Where a factor's values come from.
@@ -292,7 +312,9 @@ class RowSpec {
 
 /// Where the numbers of a named range come from.
 class RangeSource {
-  /// Creates a range source; either [flutter] or the three stated parts.
+  /// Creates a range source: [flutter], the three stated parts, or neither
+  /// for a computed range, which has [tracks] and perhaps a [floor] and its
+  /// [why].
   const RangeSource({
     this.flutter,
     this.stated,
@@ -300,14 +322,22 @@ class RangeSource {
     this.source,
     this.tracks,
     this.floor,
+    this.why,
   });
+
+  /// Whether the range's floor comes from its calls, not from a table.
+  bool get computed => flutter == null && stated == null;
 
   /// The data the range's calls are checked against, as `bcd/<browser id>` or
   /// `native/<system id>`.
   final String? tracks;
 
-  /// The floor the model promises for the range, as a dotted number.
+  /// The floor of a computed range that raises what its calls need, as a
+  /// dotted number.
   final String? floor;
+
+  /// Why [floor] is above what the calls need.
+  final String? why;
 
   /// The name of the card in Flutter's supported-platforms file.
   final String? flutter;

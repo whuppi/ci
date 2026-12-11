@@ -14,7 +14,6 @@ class RangeFacts {
     required this.arch,
     this.floor,
     this.newest,
-    this.latest,
   });
 
   /// The table's words for the versions, links replaced by their text.
@@ -29,16 +28,12 @@ class RangeFacts {
   /// The newest supported version, when the phrase names one.
   final String? newest;
 
-  /// How many of the latest releases are supported, for a `Latest N` phrase.
-  final int? latest;
-
   /// The same facts with the architectures [arch].
   RangeFacts withArch(String arch) => RangeFacts(
         phrase: phrase,
         arch: arch,
         floor: floor,
         newest: newest,
-        latest: latest,
       );
 
   /// The facts as the lock file holds them.
@@ -47,7 +42,6 @@ class RangeFacts {
         'arch': arch,
         if (floor != null) 'floor': floor,
         if (newest != null) 'newest': newest,
-        if (latest != null) 'latest': latest,
       };
 }
 
@@ -127,7 +121,7 @@ class LockProblem implements Exception {
 final RegExp _card = RegExp(r'<PlatformCard\b((?:"[^"]*"|[^">])*)/>');
 final RegExp _attribute = RegExp(r'([A-Za-z][A-Za-z-]*)="([^"]*)"');
 final RegExp _link = RegExp(r'\[([^\]]*)\]\([^)]*\)');
-final RegExp _latest = RegExp(r'^Latest (\d+)$');
+final RegExp _latest = RegExp(r'^Latest \d+$');
 final RegExp _andNewer = RegExp(r'^(.+) and newer$');
 final RegExp _toRange = RegExp(r'^(.+?) to (.+)$');
 final RegExp _bracketed = RegExp(r'\((\d+(?:\.\d+)*)\)');
@@ -160,15 +154,16 @@ Map<String, Map<String, String>> parseCards(String markdown) {
 String withoutLinks(String text) =>
     text.replaceAllMapped(_link, (Match m) => m.group(1)!);
 
-/// Reads a table phrase such as `24 to 37`, `15.6 and newer`, `Latest 2` or
-/// `15, 26, 27`; the facts have an empty `arch`.
+/// Reads a table phrase such as `24 to 37`, `15.6 and newer` or `15, 26, 27`;
+/// the facts have an empty `arch`.
 ///
-/// Throws a [FormatException] when a part names no number.
+/// Throws a [FormatException] when a part names no number, or the phrase is
+/// `Latest N`, which names no floor.
 RangeFacts parsePhrase(String phrase) {
   final String text = withoutLinks(phrase).trim();
-  final RegExpMatch? latest = _latest.firstMatch(text);
-  if (latest != null) {
-    return RangeFacts(phrase: text, arch: '', latest: int.parse(latest.group(1)!));
+  if (_latest.hasMatch(text)) {
+    throw FormatException(
+        '"$text": names no floor; give the range no card, only tracks, and its calls decide the floor');
   }
   final RegExpMatch? andNewer = _andNewer.firstMatch(text);
   if (andNewer != null) {
@@ -214,6 +209,10 @@ Lock buildLock(Model model, Map<String, Map<String, String>> cards, String ref) 
   final Map<String, RangeFacts> ranges = <String, RangeFacts>{};
   for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
     final RangeSource source = entry.value;
+    if (source.computed) {
+      ranges[entry.key] = RangeFacts(phrase: '', arch: source.arch ?? '');
+      continue;
+    }
     final String phrase;
     final String arch;
     final String? card = source.flutter;
@@ -280,17 +279,12 @@ Lock decodeLock(String json) {
       in _object(top['ranges'], 'ranges').entries) {
     final String at = 'ranges.${range.key}';
     final Map<String, Object?> facts = _object(range.value, at);
-    final Object? latest = facts['latest'];
-    if (latest != null && latest is! int) {
-      throw FormatException('$at.latest: must be a whole number');
-    }
     ranges[range.key] = RangeFacts(
       phrase: _text(facts['phrase'], '$at.phrase'),
       arch: _text(facts['arch'], '$at.arch'),
       floor: facts['floor'] == null ? null : _text(facts['floor'], '$at.floor'),
       newest:
           facts['newest'] == null ? null : _text(facts['newest'], '$at.newest'),
-      latest: latest as int?,
     );
   }
   Map<String, String>? sources;

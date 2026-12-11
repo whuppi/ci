@@ -136,8 +136,8 @@ void _versions(StringBuffer out, Model model, Lock lock) {
       _cell(supportedPhrase(model, lock, claim.range, facts)),
       _cell(effectiveFloor(model, lock, claim.range) ?? ''),
       _cell(facts.newest ?? ''),
-      _cell(mayRunFrom(model, lock, claim.range) ?? ''),
-      _source(model.ranges[claim.range], claim.target, lock.flutterRef),
+      _source(model.ranges[claim.range], claim.target, lock.flutterRef,
+          effectiveFloor(model, lock, claim.range)),
     ]);
   }
   _table(
@@ -148,7 +148,6 @@ void _versions(StringBuffer out, Model model, Lock lock) {
         'Supported',
         'Floor',
         'Newest',
-        'May also run from',
         'Source',
       ],
       body);
@@ -156,8 +155,15 @@ void _versions(StringBuffer out, Model model, Lock lock) {
 
 /// The cell that says where a range's numbers come from: a link named
 /// [target] to the address of a stated range, or Flutter's file at [ref] for
-/// a range read from it.
-String _source(RangeSource? range, String target, String ref) {
+/// a range read from it; a computed range's calls, with its raised [floor]
+/// and why when the model's floor is the one that counts.
+String _source(RangeSource? range, String target, String ref, String? floor) {
+  if (range != null && range.computed) {
+    final String raised = range.floor != null && range.floor == floor
+        ? '; raised to $floor: ${range.why}'
+        : '';
+    return _cell("the package's own calls$raised");
+  }
   final String? address = range?.source;
   if (address == null) {
     return "Flutter's file at ${_cell(ref, code: true)}";

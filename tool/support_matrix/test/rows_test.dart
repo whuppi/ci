@@ -90,6 +90,18 @@ void main() {
       expect(row.capabilities, <String, String>{'fat': 'yes'});
     });
 
+    test('a factor of an all_combinations group does not count as away', () {
+      final String model = rowsModel(rows: <String>[
+        spec('w/t/here/k2/f2', 'r1'),
+        spec('w/t/here/k2/f1', 'r1'),
+        spec('w/t/here/k1/f1', 'r1'),
+      ]).replaceFirst('    never:', '    all_combinations:\n      - [check, kind]\n    never:');
+      final Derived derived = derive(model);
+      final RunRow row = derived.rows.first;
+      expect(row.rowClass, RowClass.base);
+      expect(row.name, 'pkg: T k2, FS two (one)');
+    });
+
     test('the same values on a second runner is portability', () {
       final Derived derived = derive(rowsModel(rows: <String>[
         spec('w/t/here/k2/f1', 'r1'),

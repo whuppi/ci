@@ -25,7 +25,7 @@ void main() {
     test('a full set of them is read', () {
       final Model model = parseModel(modelWith('''
 ranges:
-  chrome: { stated: "Latest 2", arch: x, source: s, tracks: bcd/chrome, floor: "80" }
+  chrome: { tracks: bcd/chrome, arch: x, floor: "80", why: "the oldest build we run" }
   android: { stated: "24 to 37", arch: x, source: s, tracks: native/android }
 seams:
   web: [lib/web]
@@ -40,6 +40,9 @@ exceptions:
   - { call: Z, how: ignored, why: fine }'''));
       expect(model.ranges['chrome']!.tracks, 'bcd/chrome');
       expect(model.ranges['chrome']!.floor, '80');
+      expect(model.ranges['chrome']!.why, 'the oldest build we run');
+      expect(model.ranges['chrome']!.computed, isTrue);
+      expect(model.ranges['android']!.computed, isFalse);
       expect(model.ranges['android']!.floor, isNull);
       expect(model.seams!.web, <String>['lib/web']);
       expect(model.seams!.native, <String>['lib/os', 'lib/os2']);
@@ -61,7 +64,7 @@ exceptions:
 
     test('a number floor is read as text', () {
       final Model model = parseModel(modelWith(
-          'ranges:\n  c: { stated: "1", arch: x, source: s, floor: 80.5 }'));
+          'ranges:\n  c: { tracks: bcd/chrome, floor: 80.5, why: w }'));
       expect(model.ranges['c']!.floor, '80.5');
     });
   });
@@ -76,9 +79,13 @@ exceptions:
     });
 
     test('floor', () {
-      expectPath(modelWith('ranges:\n  c: { stated: "1", arch: x, source: s, floor: "new" }'),
+      expectPath(modelWith('ranges:\n  c: { tracks: bcd/chrome, floor: "new", why: w }'),
           'ranges.c.floor');
-      expectPath(modelWith('ranges:\n  c: { flutter: Chrome, floor: [1] }'), 'ranges.c.floor');
+      expectPath(modelWith('ranges:\n  c: { tracks: bcd/chrome, floor: [1], why: w }'),
+          'ranges.c.floor');
+      expectPath(modelWith('ranges:\n  c: { flutter: Chrome, floor: "80" }'), 'ranges.c.floor');
+      expectPath(modelWith('ranges:\n  c: { stated: "1", arch: x, source: s, floor: "80" }'),
+          'ranges.c.floor');
     });
 
     test('a key a range does not have', () {

@@ -321,10 +321,27 @@ Resolved resolveCalls(
   return (tracks.substring(0, slash), tracks.substring(slash + 1));
 }
 
-/// The floor that counts for [range]: the lock's, else the model's. Every
-/// reader of a range's floor takes it from here.
-String? effectiveFloor(Model model, Lock? lock, String range) =>
-    lock?.ranges[range]?.floor ?? model.ranges[range]?.floor;
+/// The floor that counts for [range]: the lock's for a range a table states,
+/// and for a computed range the greater of what its calls need and the
+/// model's `floor`; null when there is none. Every reader of a range's floor
+/// takes it from here.
+String? effectiveFloor(Model model, Lock? lock, String range) {
+  if (lock == null) {
+    return null;
+  }
+  final RangeSource? source = model.ranges[range];
+  if (source == null || !source.computed) {
+    return lock.ranges[range]?.floor;
+  }
+  final String? minimum = minimumFor(model, lock, range);
+  final String? needed =
+      minimum != null && _number.hasMatch(minimum) ? minimum : null;
+  final String? raised = source.floor;
+  if (needed == null || raised == null) {
+    return needed ?? raised;
+  }
+  return compareVersions(raised, needed) > 0 ? raised : needed;
+}
 
 /// [text] with its templates filled from the range [rangeName], or null when
 /// it needs a number the range lacks; a null [rangeName] has no numbers.
@@ -355,13 +372,14 @@ Problem? noNumber(
           '$where: the range "${rangeName ?? ''}" has no $missing number');
 }
 
-/// The words of [facts] for [range] as a table says them: the phrase, and
-/// `, and never below N` when the floor comes from the model alone.
+/// The words of [facts] for [range] as a table says them: the phrase, or
+/// `<floor> and newer` for a computed range, empty when it has no floor.
 String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {
+  if (!(model.ranges[range]?.computed ?? false)) {
+    return facts.phrase;
+  }
   final String? floor = effectiveFloor(model, lock, range);
-  return facts.floor == null && floor != null
-      ? '${facts.phrase}, and never below $floor'
-      : facts.phrase;
+  return floor == null ? '' : '$floor and newer';
 }
 
 /// Whether [call] is covered by an exception of the model.
@@ -420,23 +438,6 @@ String? minimumFor(Model model, Lock lock, String range) {
   return greatest;
 }
 
-/// The version older than [range]'s floor that its calls need, for the README
-/// column "May also run from": the minimum when the range tracks browser data
-/// and has no effective floor or the minimum is below it; else null.
-String? mayRunFrom(Model model, Lock lock, String range) {
-  final RangeSource? source = model.ranges[range];
-  final (String, String)? track = source == null ? null : trackOf(source);
-  if (track == null || track.$1 != bcdKind) {
-    return null;
-  }
-  final String? minimum = minimumFor(model, lock, range);
-  if (minimum == null || minimum == 'never') {
-    return null;
-  }
-  final String? floor = effectiveFloor(model, lock, range);
-  return floor == null || compareVersions(minimum, floor) < 0 ? minimum : null;
-}
-
 /// A source file by its path and text.
 typedef SourceFile = ({String path, String text});
 
@@ -456,20 +457,13 @@ String _clean(String folder) {
   return out;
 }
 
-/// The problems the calls raise against the model: `floor-twice`,
-/// `call-above-floor`, `stale-exception` and, for [files] the model's
-/// `source` folders hold, `call-outside-seam`.
+/// The problems the calls raise against the model: `call-above-floor`,
+/// `no-floor`, `stale-floor`, `partial-support`, `stale-exception` and, for
+/// [files] the model's `source` folders hold, `call-outside-seam`.
 ///
-/// Only `floor-twice` is judged for a model without `seams`.
+/// None is judged for a model without `seams`.
 List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
   final List<Problem> problems = <Problem>[];
-  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
-    final RangeFacts? facts = lock?.ranges[entry.key];
-    if (entry.value.floor != null && facts?.floor != null) {
-      problems.add(Problem('floor-twice',
-          'ranges.${entry.key}: the model gives a floor and the lock already has ${facts!.floor}'));
-    }
-  }
   final Seams? seams = model.seams;
   if (seams == null) {
     return problems;
@@ -477,8 +471,17 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
   final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
   for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
     final (String, String)? track = trackOf(entry.value);
+    if (track == null) {
+      continue;
+    }
+    if (entry.value.computed) {
+      if (lock != null) {
+        _checkComputed(model, lock, entry.key, entry.value, track, problems);
+      }
+      continue;
+    }
     final String? floor = effectiveFloor(model, lock, entry.key);
-    if (track == null || floor == null) {
+    if (floor == null) {
       continue;
     }
     for (final LockCall call in calls) {
@@ -529,6 +532,42 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
     }
   }
   return problems;
+}
+
+/// The problems of one computed range: a call in no version, no floor at all,
+/// and a model `floor` that raises nothing.
+void _checkComputed(
+  Model model,
+  Lock lock,
+  String name,
+  RangeSource source,
+  (String, String) track,
+  List<Problem> problems,
+) {
+  final String? minimum = minimumFor(model, lock, name);
+  if (minimum == 'never') {
+    for (final LockCall call in lock.calls ?? const <LockCall>[]) {
+      if (_ofKind(call, track.$1) &&
+          call.since?[track.$2] == 'never' &&
+          !isExcepted(model, call)) {
+        problems.add(Problem('call-above-floor',
+            '${call.call}: ${track.$2} has it in no version'));
+      }
+    }
+    return;
+  }
+  if (effectiveFloor(model, lock, name) == null) {
+    problems.add(Problem('no-floor',
+        'ranges.$name: no call of the seams has a version for ${track.$2}, so the range has no floor; state the range instead'));
+    return;
+  }
+  final String? raised = source.floor;
+  if (raised != null &&
+      minimum != null &&
+      compareVersions(raised, minimum) <= 0) {
+    problems.add(Problem('stale-floor',
+        'ranges.$name: the calls already need $minimum; the floor $raised raises nothing, delete it and its why'));
+  }
 }
 
 /// The scanner's lines of a lock's calls.

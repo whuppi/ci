@@ -293,23 +293,31 @@ doc_link: { repository: "https://github.com/whuppi/example" }
 
 ### ranges
 
-A map from a range name to where its numbers come from. A range holds the supported versions of one target, such as Android or Chrome.
+A map from a range name to where its numbers come from. A range holds the supported versions of one target, such as Android or Chrome. It has one of three forms:
+
+- **flutter**: the phrase comes from a card of Flutter's supported-platforms file. Keys: `flutter`, `tracks`.
+- **stated**: a phrase you write yourself, for a target Flutter does not list. Keys: `stated`, `arch`, `source`, `tracks`.
+- **computed**: no phrase at all. The floor is what the package's own calls need, and the range is said as `<floor> and newer`. Keys: `tracks`, `arch`, `floor`, `why`.
+
+A map with `flutter` is the first form; else a map with `stated` or `source` is the second; every other map is the third. A key outside the form in use is `is not a known key`.
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
-| `flutter` | text | one of two forms | The name of a card in Flutter's supported-platforms file. With it, the only other keys allowed are `tracks` and `floor`. |
-| `stated` | safe text | with `arch` and `source` | A phrase you state yourself, for a target Flutter does not list, such as `15, 26, 27`. No templates. |
-| `arch` | safe text | with `stated` | The architectures that go with the phrase. No templates. |
-| `source` | text | with `stated` | The address the phrase comes from. The tool checks that the key is there and never reads it. |
-| `tracks` | text | no | `bcd/<browser id>` or `native/<system id>`: the id whose compat data the range's calls are checked against. Another shape: `"x" is not bcd/<browser id> or native/<system id>`. |
-| `floor` | dotted number | no | The floor: the version the model promises as its start. A number such as `80` is read as text. Another shape: `"x" is not a dotted number`. |
+| `flutter` | text | flutter form | The name of a card in Flutter's supported-platforms file. |
+| `stated` | safe text | stated form, with `arch` and `source` | A phrase you state yourself, such as `15, 26, 27`. No templates. |
+| `arch` | safe text | stated form; optional in the computed form (default empty) | The architectures that go with the phrase. No templates. |
+| `source` | text | stated form | The address the phrase comes from. The tool checks that the key is there and never reads it. |
+| `tracks` | text | computed form; optional in the others | `bcd/<browser id>` or `native/<system id>`: the id whose compat data the range's calls are checked against. Another shape: `"x" is not bcd/<browser id> or native/<system id>`. |
+| `floor` | dotted number | no, computed form only, with `why` | A floor above what the calls need, for a build the lowest runnable version cannot reach. A number such as `80` is read as text. Another shape: `"x" is not a dotted number`. |
+| `why` | text | with `floor` | The reason for the `floor`. Not empty. `floor` without `why` is `ranges.x.why: is missing`; `why` without `floor` is `ranges.x.floor: is missing`. |
 
-Without `flutter`, the keys `stated`, `arch` and `source` are all required, and `tracks` and `floor` are allowed. A key outside the form in use is `is not a known key`.
+A phrase such as `Latest 2` names no floor, so no form takes it (see section 6).
 
 ```yaml
 ranges:
   android:    { flutter: Android, tracks: native/android }
-  chrome:     { flutter: Chrome, tracks: bcd/chrome, floor: "80" }
+  chrome:     { tracks: bcd/chrome, arch: "JavaScript, WebAssembly", floor: "115", why: "the oldest Chrome for Testing build" }
+  firefox:    { tracks: bcd/firefox, arch: "JavaScript, WebAssembly" }
   dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
 ```
 
@@ -469,6 +477,8 @@ A world that no check names is refused: `worlds.w: no check names this world`.
 
 A value info is a map with the optional keys `label` (safe text, the text for the value in row names, default the value's name) and `capabilities` (a map from row key to safe text). Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
 
+The `capabilities` of a value may be chosen by another factor, in the same shape: `capabilities: { by: browser, of: { chrome: { chrome: "{floor}" }, firefox: { firefox: "{floor}" } } }`. `by` is another factor of the world, not the value's own factor and not the `from: check` factor. `of` names exactly the values of `by`, with the same message as a range's, and each inner map is a plain map of row keys (it may be empty); a template in it follows the rule above. A map is read as chosen when it has exactly the keys `by` and `of` and `of` is a map; no key of a `row_keys` file is called `by` or `of`, so the two shapes cannot be mixed up. The `unknown-capability` check reads the inner keys too.
+
 ```yaml
 worlds:
   web:
@@ -556,9 +566,9 @@ rows:
 The tool derives the rest of a row from its cell:
 
 - **Name**: `<kind>: <title> (<runner label>)<mark>`. The title is the check's label, then the label of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. The mark is empty, ` [P]`, ` [pairs]` or ` [ahead]`.
-- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. An `ahead` row never takes the place of the base row.
+- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. A factor named in an `all_combinations` group is not counted: every combination of it must run, so each is a base of its own, and the floor of a second browser is one step from that base. An `ahead` row never takes the place of the base row.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
-- **Capabilities**: those of the check, then those of each value of the cell, with templates filled in. Two values that give one key two different texts raise `capability-conflict`.
+- **Capabilities**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `capability-conflict`.
 
 ## 5. Verdicts and problems
 
@@ -589,25 +599,26 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
-| `call-above-floor` | A scanned call has its first version after the floor of a range that tracks it, or has none (`never`). | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
+| `call-above-floor` | A scanned call has its first version after the floor of a flutter or stated range that tracks it, or has none (`never`), also in a computed range. | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
 | `call-outside-seam` | A file under `source` and outside every seam folder imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web`. | Move the call into a seam folder. | `src/calls.dart` |
 | `capability-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |
 | `check-not-run` | A check with a world, not local, has no row. | Add a row, or make the check `local`. | `src/rows.dart` |
 | `duplicate-row` | One cell and runner are listed twice. | Delete one entry. | `src/rows.dart` |
 | `duplicate-row-name` | Two rows would have one name. | Change a label so the names differ. | `src/rows.dart` |
-| `floor-twice` | The model gives a `floor` for a range whose phrase already has one. Judged for every model, with or without `seams`. | Delete the model's `floor`. | `src/calls.dart` |
 | `group-not-run` | A combination of an `all_combinations` group occurs in a cell and in no run cell. | Add a row for it. | `src/coverage.dart` |
 | `missing-block` | A file in `generated` does not exist or has no `support:begin` line. | Create the file and its marker lines. | `src/files.dart` |
 | `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_matrix.dart` |
 | `no-base-cell` | A check's base cell does not exist, or the first runner has no value for a runner factor of the world. | Change the first runner, or the `never` entry. | `src/generate.dart` |
+| `no-floor` | A computed range has no floor: no call of the seams has a version for its id, and the model gives no `floor`. | State the range, or add a `floor` with its `why`. | `src/calls.dart` |
 | `no-data` | `lock`: the compat data has no entry for a call. | Check the key in the message against the compat data. | `src/calls.dart` |
-| `no-number` | A template needs a number that the range lacks, such as `{newest}` for `Latest 2`. The message is `<where>: the range "<name>" has no <floor\|newest> number`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_matrix.dart` |
+| `no-number` | A template needs a number that the range lacks, such as `{newest}` for a computed range, which has no newest. The message is `<where>: the range "<name>" has no <floor\|newest> number`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_matrix.dart` |
 | `no-such-cell` | A row names an id that is no combination, or a cell a `never` entry removes. | Fix the id; the message says why. | `src/rows.dart` |
 | `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
 | `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
 | `runner-mismatch` | A row's runner has another value for a runner factor than its cell. | Use the right runner, or fix the cell. | `src/rows.dart` |
 | `stale-block` | A block in a generated file differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
+| `stale-floor` | The `floor` of a computed range is not above what the calls already need. | Delete the `floor` and its `why`. | `src/calls.dart` |
 | `stale-exception` | No scanned call matches an exception. | Delete the exception, or fix its pattern. | `src/calls.dart` |
 | `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls differ from the lock's, or a claim names a range the lock lacks. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
@@ -626,25 +637,24 @@ Every problem name the tool can report. A row whose second column starts with `l
 
 A range is a name for the supported versions of one target. The lock keeps the numbers of every range, so `check` needs no network.
 
-A range gets its phrase from one of two places: the `supported` attribute of a card in Flutter's file (`flutter`), or the model's own `stated`. The tool reads the phrase like this, after it replaces each `[words](address)` by `words`:
+A range gets its phrase from one of two places: the `supported` attribute of a card in Flutter's file (`flutter`), or the model's own `stated`. A computed range has no phrase. The tool reads the phrase like this, after it replaces each `[words](address)` by `words`:
 
-| Phrase | Floor | Newest | Other |
-|---|---|---|---|
-| `Latest N` | none | none | `latest: N` |
-| `X and newer` | X | none | |
-| `A to B` | A | B | |
-| `A, B, C` | the first part | the last part | |
+| Phrase | Floor | Newest |
+|---|---|---|
+| `X and newer` | X | none |
+| `A to B` | A | B |
+| `A, B, C` | the first part | the last part |
 
-A number in a part is the first number in brackets, or else the first dotted number. So `Monterey (12) to Golden Gate (27)` gives 12 and 27. A part with no number is `bad-phrase`.
+A number in a part is the first number in brackets, or else the first dotted number. So `Monterey (12) to Golden Gate (27)` gives 12 and 27. A part with no number is `bad-phrase`. So is `Latest N`, which names no floor: `"Latest 2": names no floor; give the range no card, only tracks, and its calls decide the floor`.
 
 How a range gives a number:
 
-- A range has one floor: the lock's floor, or else the model's `ranges.<name>.floor`. Every reader takes it from there: the template `{floor}`, the `range:` line of `cell`, the README block, the document and the check of calls. `newest` is the lock's number only.
-- A template `{floor}` or `{newest}` in a value label or capability becomes that number. When the range has no such number, the row or cell raises `no-number`. So `Latest 2` with a model floor of `80` has a `{floor}` and no `{newest}`.
+- A range has one floor. For a flutter or stated range it is the lock's floor. For a computed range it is the greatest first version among its unexcepted calls (the minimum, section 7), raised to the model's `floor` when that is greater; it is none when there is neither, or no lock. The floor is never stored in the lock. Every reader takes it from there: the template `{floor}`, the `range:` line of `cell`, the README block, the document and the check of calls. `newest` is the lock's number only, and a computed range has none.
+- A template `{floor}` or `{newest}` in a value label or capability becomes that number. When the range has no such number, the row or cell raises `no-number`. So a computed range has a `{floor}` and no `{newest}`.
 - A value named `floor` or `newest`, in a factor with a range, prints a `range:` line in `cell` when the range has that number. The tool gives a value of any other name no number.
-- `check` holds the calls to the floor. When the floor comes from the model alone, the README line and the document add `, and never below N` to the phrase.
+- `check` holds the calls to the floor. A computed range is said as `<floor> and newer` in the README line and the document, and the document's source cell says `the package's own calls`, with `; raised to <floor>: <why>` when the model's `floor` is the one that counts.
 
-`lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`, `latest`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
+`lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`; a computed range has only an empty `phrase` and its `arch`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
 
 `check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. A lock file that cannot be read or parsed is `bad-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
 
@@ -677,7 +687,7 @@ For each tracked browser, the version of a call is `version_added` of the first 
 
 ### The minimum
 
-For a range with `tracks`, the minimum is the greatest first version among the calls of its kind (web for `bcd/...`, native for `native/...`), leaving out the calls an exception covers and the calls with `?`. It is `never` when a call is in no version. The README column `May also run from` shows the minimum of a range that tracks browser data, when the range has no floor or the minimum is below it.
+For a range with `tracks`, the minimum is the greatest first version among the calls of its kind (web for `bcd/...`, native for `native/...`), leaving out the calls an exception covers and the calls with `?`. It is `never` when a call is in no version. The minimum is the floor of a computed range; the model's `floor` raises it, and a `floor` that does not exceed the minimum is `stale-floor`. A computed range with no minimum and no `floor` is `no-floor`. No README column shows the minimum.
 
 ### Exceptions
 
@@ -727,13 +737,13 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 | `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
 | `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
 | `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
-| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. A release changes the version in its tag's tree only, and `tool/ci/stamp_doc_link.sh` of the shared CI moves the link with it there. |
+| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. A release changes the version in its tag's tree only, and `tool/ci/stamp_doc_link.sh` of the shared CI moves the link with it there. |
 
 A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
 
 The files are named by the model's `generated` key. The model of the tool's fixture puts `matrix` in `full-test.yml`, `paths` and `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
 
-The **document** (`doc`) is a whole file written by the tool, with a banner comment on its first line. It holds, in order: the table of problem counts; for a model with claims and a lock, the table of supported versions (target, architectures, supported, floor, newest, may also run from, source: a link named by the target to the address of a stated range, or Flutter's file at the lock's `ref`); for a model with seams and a lock, a table of browser calls and one of system calls; then, for each world, a summary, one grid for each check, the rows that run with the command that runs each, the rules with the number of cells each judged, the cells that cannot exist, and a folded list of every cell; at the end, a table of what each verdict word means. The grids have one row for each combination of the `view` factors and one column for the base choice and one for each other value of the remaining factors. A hand edit is `stale-doc`.
+The **document** (`doc`) is a whole file written by the tool, with a banner comment on its first line. It holds, in order: the table of problem counts; for a model with claims and a lock, the table of supported versions (target, architectures, supported, floor, newest, source: a link named by the target to the address of a stated range, Flutter's file at the lock's `ref`, or `the package's own calls` for a computed range); for a model with seams and a lock, a table of browser calls and one of system calls; then, for each world, a summary, one grid for each check, the rows that run with the command that runs each, the rules with the number of cells each judged, the cells that cannot exist, and a folded list of every cell; at the end, a table of what each verdict word means. The grids have one row for each combination of the `view` factors and one column for the base choice and one for each other value of the remaining factors. A hand edit is `stale-doc`.
 
 The **probe file** (`probe`) is a whole file too, and a hand edit is `stale-probe`.
 
