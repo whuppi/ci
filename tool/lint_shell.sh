@@ -63,20 +63,20 @@ skip_note() {  # tool  install-hint
 
 status=0
 
-# What the scans inspect: tracked shell scripts (repo-wide) and tracked .github
-# YAML (workflow + composite-action run: blocks). git ls-files — not a `grep -r`
-# directory walk — keeps it to tracked files, so a gitignored vendor/ or
-# generated/ dir is never pulled in (no path excludes to maintain). If a
-# *tracked* vendored tree ever needs skipping, add a `:!path` pathspec to the
-# git ls-files calls below.
+# What the scans inspect: the shell scripts and the .github YAML (workflow and
+# composite-action run: blocks) that git lists, tracked or new and not ignored.
+# A new script is linted before it is added, so a local run and CI see the same
+# files. git's own list, not a directory walk, keeps an ignored vendor/ or
+# generated/ folder out with no path excludes to maintain. If a tracked
+# vendored tree ever needs skipping, add a `:!path` pathspec to the calls below.
 sh_files=()
-while IFS= read -r f; do sh_files+=("$f"); done < <(git ls-files '*.sh')
+while IFS= read -r f; do sh_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh')
 
 # /dev/null sentinel: keeps the array non-empty so it expands safely under
 # `set -u` on bash 3.2, and grep never falls through to reading stdin.
 scan_files=(/dev/null)
 [ "${#sh_files[@]}" -gt 0 ] && scan_files+=("${sh_files[@]}")
-while IFS= read -r f; do scan_files+=("$f"); done < <(git ls-files '.github' | grep -E '\.ya?ml$')
+while IFS= read -r f; do scan_files+=("$f"); done < <(git ls-files -co --exclude-standard '.github' | grep -E '\.ya?ml$')
 
 # ── 1. shellcheck every tracked shell script ─────────────────────────
 # -x follows sourced files; warning severity (notes stay advisory).
@@ -189,7 +189,7 @@ fi
 # this rule doesn't match itself.)
 echo "── versions.env single-writer (set_kv only) ──"
 vw_files=(/dev/null)
-while IFS= read -r f; do vw_files+=("$f"); done < <(git ls-files '*.sh'; git ls-files '.github' | grep -E '\.ya?ml$')
+while IFS= read -r f; do vw_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh'; git ls-files -co --exclude-standard '.github' | grep -E '\.ya?ml$')
 vw=$(grep -nE '(>>?[[:space:]]*"?[^"[:space:]]*versions\.env|(^|[^[:alnum:]_])tee[[:space:]][^|]*versions\.env|(^|[^[:alnum:]_])sed[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*-i[^|]*versions\.env)' "${vw_files[@]}" 2>/dev/null || true)
 if [ -z "$vw" ]; then
   echo "  clean — only set_kv writes versions.env"
@@ -207,7 +207,7 @@ sup_files=(/dev/null)
 while IFS= read -r f; do
   case "$f" in *.md|*.MD|tool/lint_shell.sh) continue ;; esac
   sup_files+=("$f")
-done < <(git ls-files)
+done < <(git ls-files -co --exclude-standard)
 sup=$(grep -nE '(shellcheck[[:space:]]+disable=|zizmor:[[:space:]]+ignore\[|actionlint-[d]isable|//[[:space:]]+ignore(_for_file)?:|#[[:space:]]+noqa([[:space:]:]|$)|#[[:space:]]+type:[[:space:]]+ignore|#[[:space:]]+pylint:[[:space:]]+disable|#[[:space:]]+nosec|eslint-[d]isable)' "${sup_files[@]}" 2>/dev/null || true)
 if [ -z "$sup" ]; then
   echo "  clean — no linter is silenced inline"
@@ -222,7 +222,7 @@ fi
 # never matches itself.
 echo "── pipes read to the end (tracked shell, YAML and hooks) ──"
 pipe_files=(/dev/null)
-while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files '*.sh' '*.yml' '*.yaml' 'hooks/*' '.githooks/*')
+while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh' '*.yml' '*.yaml' 'hooks/*' '.githooks/*')
 early=$(grep -nE '[|][[:space:]]*(he[a]d([[:space:]]|$)|sed[[:space:]]+-?[0-9]*q|grep[[:space:]]+(-[a-zA-Z]*[qm][a-zA-Z]*|--quiet|--max-count))' "${pipe_files[@]}" 2>/dev/null || true)
 if [ -z "$early" ]; then
   echo "  clean — every pipe reader reads to the end"

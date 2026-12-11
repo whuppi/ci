@@ -313,12 +313,71 @@ jobs:
           dpkg -s sl >/dev/null
           echo "silent mirror left, package installed"
 
-  # The rows of tool/support.yaml: each capability's own check on each system it
-  # serves, run the way a package runs a row, through this pull request's own
-  # make-target. The list between the markers is generated (`make support`).
+  # Which path sets of tool/support.yaml this pull request touched. The list
+  # between the markers is generated (`make support`).
+  changes:
+    name: Changed paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read  # paths-filter lists the pull request's files
+    outputs:
+      sets: ${{ steps.filter.outputs.changes }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            # support:begin paths
+            firefox:
+              - 'actions/capabilities/firefox/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            # support:end paths
+
+  # Every push of a pull request: each check whose paths it touched, once, on
+  # Linux, run the way a package runs a row, through this pull request's own
+  # make-target. The list between the markers is generated.
+  quick:
+    name: ${{ matrix.name }}
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin fast
+          - { name: "Firefox", make: check-firefox, paths: "firefox", firefox: true, timeout: 15 }
+          # support:end fast
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - uses: ./ci/actions/make-target
+        if: contains(fromJSON(needs.changes.outputs.sets), matrix.paths)
+        with:
+          row: ${{ toJSON(matrix) }}
+          row-extra-keys: paths
+
+  # Every row of tool/support.yaml: each check on each system it serves. A pull
+  # request runs them once it carries the label ready-to-test; the weekly run
+  # and a manual run always do. The list between the markers is generated.
   rows:
     name: ${{ matrix.name }}
     needs: pick-runners
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-to-test')
     strategy:
       fail-fast: false
       matrix:
@@ -339,10 +398,7 @@ jobs:
           path: ci
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
-        run: |
-          set -euo pipefail
-          bash ci/tool/ci/local_refs.sh ci ci
-          cp ci/actions/make-target/fixtures/row-package/.fvmrc ci/actions/make-target/fixtures/row-package/pubspec.yaml ci/actions/make-target/fixtures/row-package/Makefile .
+        run: bash ci/tool/ci/self_package.sh ci
       - uses: ./ci/actions/make-target
         with:
           row: ${{ toJSON(matrix) }}

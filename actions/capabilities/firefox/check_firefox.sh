@@ -20,7 +20,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
-source "${FIREFOX_PINS:-$CI_ROOT/tool/versions.env}"
+source "$CI_ROOT/tool/pins.sh"
+load_pins "${FIREFOX_PINS:-$CI_ROOT/tool/versions.env}"
 
 die() {
   echo "::error::firefox: $*" >&2
