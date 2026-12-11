@@ -16,7 +16,7 @@ inputs:
       The iOS runtime to boot. Empty (the default) boots the runner image's own
       simulator. 'newest' is the newest runtime the machine lists as available.
       Otherwise a version of runtimes.txt, the table beside this action (every
-      released iOS from 15.0 that a hosted Mac can run); any other value is
+      released iOS from 15.2 that a hosted Mac can run); any other value is
       refused with the table's versions. A version the machine lists (18.6, or
       26.0 for a listed 26.0.1) is used as it is. The table says how another is
       fetched: an iOS 15 as Apple's public package, pinned and hash-verified in

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Boots every iOS runtime of a runner image, one after the other, on one machine.
+# Boots the iOS runtimes of a runner image, one after the other, on one machine.
 #
 # One hosted Mac per runtime queues for longer than the work takes, so one Mac
-# goes through the runtimes of its image in turn. It takes every line of
-# runtimes.txt (the table beside this script) whose runner is INPUTS_IMAGE
+# goes through a part of the runtimes of its image in turn. It takes every line
+# of runtimes.txt (the table beside this script) whose runner is INPUTS_IMAGE
 # (macos-15 or macos-26), whose class is among INPUTS_CLASSES (words, as the
-# `classes` output of actions/matrix-filter gives them) and whose pin is not
-# pending, in the table's order. For each line, inside a log group:
+# `classes` output of actions/matrix-filter gives them) and whose part is
+# INPUTS_PART (empty: every part), in the table's order. For each line, inside
+# a log group:
 #
 #   1. notes whether `xcrun simctl list runtimes` already lists the version
 #   2. runs install_runtime.sh for it with the line's model, the script the
@@ -16,10 +17,13 @@
 #      begins with the same major and minor
 #   4. shuts the device down and deletes it
 #   5. removes the runtime again when the machine did not list it before this
-#      script fetched it, so the disk (about 44 GB free on a hosted Mac, 6 to
-#      9 GB for a runtime) is never short for the next one:
+#      script fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
-#                  the version in `xcrun simctl runtime list -j`
+#                  the version in `xcrun simctl runtime list -j`. For 18.0 and
+#                  later the delete removes the entry and does not give the
+#                  disk back (9 to 15 GB stay used, in a folder macOS
+#                  protects); that is why the table has parts, each booted
+#                  by a fresh Mac.
 #        package   the folder "iOS <version>.simruntime" under
 #                  /Library/Developer/CoreSimulator/Profiles/Runtimes, removed
 #                  as root
@@ -31,7 +35,7 @@
 # file as markdown. The exit status is 1 when any version failed, else 0. A
 # table with no line for the image and classes says so and exits 0.
 #
-# Inputs, by environment: INPUTS_IMAGE, INPUTS_CLASSES.
+# Inputs, by environment: INPUTS_IMAGE, INPUTS_CLASSES, INPUTS_PART.
 #
 # Overrides for the offline test (boot_runtimes_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
@@ -69,6 +73,7 @@ version_limit="${IOS_SIMULATOR_VERSION_LIMIT:-1500}"
 
 image="${INPUTS_IMAGE:-}"
 classes="${INPUTS_CLASSES:-}"
+part="${INPUTS_PART:-}"
 
 die() {
   echo "::error::ios-simulator: $*" >&2
@@ -118,15 +123,11 @@ work="$(mktemp -d "$tmp_dir/ios-boot.XXXXXX")"
 trap 'rm -rf "${work:?}"' EXIT
 
 # The lines to boot: version, how, model, in the table's order.
-pending=" "
-while IFS= read -r line; do
-  case "$line" in "# pin pending: "*) pending="$pending$(cut -d' ' -f4 <<< "$line") " ;; esac
-done < "$table"
 picked=""
-while IFS=$'\t' read -r version how runner class model; do
+while IFS=$'\t' read -r version how runner class model line_part; do
   [ "$runner" = "$image" ] || continue
   case " $classes " in *" $class "*) ;; *) continue ;; esac
-  case "$pending" in *" $version "*) continue ;; esac
+  [ -z "$part" ] || [ "$line_part" = "$part" ] || continue
   if [ -n "${IOS_SIMULATOR_ONLY:-}" ]; then
     case " $IOS_SIMULATOR_ONLY " in *" $version "*) ;; *) continue ;; esac
   fi
@@ -134,7 +135,7 @@ while IFS=$'\t' read -r version how runner class model; do
 done < <(awk '$0 !~ /^#/ && NF' "$table")
 
 if [ -z "$picked" ]; then
-  echo "ios-simulator: no line of $(basename "$table") is for $image with the classes '$classes'; nothing to boot"
+  echo "ios-simulator: no line of $(basename "$table") is for $image with the classes '$classes' and the part '${part:-any}'; nothing to boot"
   exit 0
 fi
 
@@ -175,21 +176,11 @@ check_version() {
   esac
 }
 
-# disk_report: the free disk, the disk images the simulator service still
-# holds, and the size of each folder a runtime can leave something in.
+# disk_report: the free disk and the disk images the simulator service still
+# holds.
 disk_report() {
-  local d
   df -h /
   bounded "$limit" xcrun simctl runtime list || true
-  for d in /Library/Developer/CoreSimulator/Images /Library/Developer/CoreSimulator/Volumes \
-    /Library/Developer/CoreSimulator/Cryptex /Library/Developer/CoreSimulator/Caches \
-    /Library/Developer/CoreSimulator/Profiles/Runtimes "$HOME/Library/Developer/CoreSimulator" \
-    "$HOME/Library/Developer/Xcode" "$HOME/Library/Caches" \
-    /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime /private/var/folders; do
-    [ -d "$d" ] || continue
-    # $as_root is a command prefix, empty or a word list, never quoted.
-    bounded "$limit" $as_root du -sh "$d" 2>/dev/null || true
-  done
 }
 
 # remove_runtime <version> <how>: removes a runtime this script fetched.

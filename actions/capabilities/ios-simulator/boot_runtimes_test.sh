@@ -2,9 +2,11 @@
 # Proves boot_runtimes.sh offline. Nothing is downloaded, installed or booted:
 # stubs stand in for xcrun, install_runtime.sh, the plist reader and the command
 # that runs as root, and every call is logged. Covers:
-#   selection  the lines taken for each image and class set; a pending pin
-#              skipped; no line for the image and classes prints that and exits
-#              0; an image that is not macos-15 or macos-26 is refused
+#   selection  the lines taken for each image and class set; no line for the
+#              image and classes prints that and exits 0; an image that is not
+#              macos-15 or macos-26 is refused
+#   parts      INPUTS_PART takes the lines of that part only, with and without
+#              classes and with IOS_SIMULATOR_ONLY; empty takes every part
 #   order      the commands of one version, in order, with the line's model
 #   removal    a runtime the machine listed before is never removed (a listed
 #              17.0.1 answers 17.0); one that was fetched is: a download by its
@@ -80,20 +82,19 @@ exec "$@"
 STUB
 chmod +x "$dir/bin"/*
 
-# A table of every kind of line: pending, base, package, download, a point
-# release beside its release, and the second image. Fields are tab separated.
+# A table of every kind of line: base, package, download, a point release beside
+# its release, the second image and several parts. Fields are tab separated.
 table="$dir/runtimes.txt"
 {
   echo "# a test table"
-  echo "# pin pending: 15.0 has no IOS_RUNTIME_15_0_SHA256 yet"
-  printf '%s\t%s\t%s\t%s\t%s\n' 15.0 package macos-15 pair-wise 'iPhone 13'
-  printf '%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 base 'iPhone 13'
-  printf '%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 pair-wise 'iPhone 14'
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 pair-wise 'iPhone 15'
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 pair-wise 'iPhone 15'
-  printf '%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 pair-wise 'iPhone SE (3rd generation)'
-  printf '%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 pair-wise 'iPhone 17'
-  printf '%s\t%s\t%s\t%s\t%s\n' 26.5 download macos-26 pair-wise 'iPhone 17'
+  echo "# excluded version: 15.0"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 base 'iPhone 13' 1
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 pair-wise 'iPhone 14' 1
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 pair-wise 'iPhone 15' 2
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 pair-wise 'iPhone 15' 2
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 pair-wise 'iPhone SE (3rd generation)' 3
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 pair-wise 'iPhone 17' 1
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.5 download macos-26 pair-wise 'iPhone 17' 2
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
@@ -144,7 +145,7 @@ want_installed "15.5" "base on macos-15"
 prep sel2 "15.5 16.0 17.0 17.0.1 18.6 26.4 26.5"
 run sel2 macos-15 "base pair-wise"
 want_status 0 "base and pair-wise on macos-15"
-want_installed "15.5 16.0 17.0 17.0.1 18.6" "base and pair-wise on macos-15, 15.0 pending"
+want_installed "15.5 16.0 17.0 17.0.1 18.6" "base and pair-wise on macos-15"
 prep sel3 "26.4 26.5"
 run sel3 macos-26 pair-wise
 want_status 0 "pair-wise on macos-26"
@@ -163,7 +164,44 @@ run sel6 macos-14 base
 want_status 1 "an image that is not accepted"
 want_installed "" "an image that is not accepted"
 grep -F "expected macos-15 or macos-26" "$STATE/err" > /dev/null || fail "the refusal does not say what is accepted: $(cat "$STATE/err")"
-ok "the lines taken for each image and classes; a pending pin skipped; nothing to boot exits 0; a bad image is refused"
+ok "the lines taken for each image and classes; nothing to boot exits 0; a bad image is refused"
+
+# --- the parts --------------------------------------------------------------
+
+prep pt1 "15.5 16.0 17.0 17.0.1 18.6"
+run pt1 macos-15 "base pair-wise" INPUTS_PART=1
+want_status 0 "part 1"
+want_installed "15.5 16.0" "part 1 with both classes"
+prep pt2
+run pt2 macos-15 "pair-wise" INPUTS_PART=1
+want_status 0 "part 1, pair-wise"
+want_installed "16.0" "part 1 with the class pair-wise"
+prep pt3
+run pt3 macos-15 "base pair-wise" INPUTS_PART=2
+want_installed "17.0 17.0.1" "part 2"
+prep pt4
+run pt4 macos-15 "base" INPUTS_PART=2
+want_status 0 "part 2, base"
+want_installed "" "part 2 holds no base line"
+grep -F "nothing to boot" "$STATE/out" > /dev/null || fail "a part with no line for the classes is not said: $(cat "$STATE/out")"
+prep pt5
+run pt5 macos-15 "base pair-wise" INPUTS_PART=3 IOS_SIMULATOR_ONLY="17.0 18.6"
+want_installed "18.6" "part 3 with IOS_SIMULATOR_ONLY"
+prep pt6
+run pt6 macos-15 "base pair-wise" INPUTS_PART=1 IOS_SIMULATOR_ONLY="18.6"
+want_status 0 "part 1 with a version of part 3"
+want_installed "" "part 1 with a version of part 3"
+prep pt7
+run pt7 macos-26 "pair-wise" INPUTS_PART=2
+want_installed "26.5" "part 2 on macos-26"
+prep pt8
+run pt8 macos-15 "base pair-wise" INPUTS_PART=9
+want_status 0 "a part no line has"
+want_installed "" "a part no line has"
+prep pt9
+run pt9 macos-15 "base pair-wise" INPUTS_PART=
+want_installed "15.5 16.0 17.0 17.0.1 18.6" "an empty part"
+ok "INPUTS_PART takes the lines of one part, with and without classes and IOS_SIMULATOR_ONLY; empty takes every part"
 
 # --- the order of one version, with the line's model -----------------------
 

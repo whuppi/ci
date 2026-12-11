@@ -335,11 +335,11 @@ run pending INPUTS_RUNTIME=15.1 IOS_SIMULATOR_TABLE="$dir/unpinned.txt"
 grep -F "tool/versions.env pins no IOS_RUNTIME_15_1_URL and IOS_RUNTIME_15_1_SHA256" "$STATE/err" > /dev/null \
   || fail "no refusal naming the missing pin: $(cat "$STATE/err")"
 [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "a package without a pinned sha256 was fetched: $(cat "$STATE/calls")"
-prep pending2 "15.0 17.5"
-run pending2 INPUTS_RUNTIME=15.0
-ok_run "a listed 15.0"
-nothing_fetched "a listed 15.0"
-result_has "version=15.0"
+prep pending2 "15.2 17.5"
+run pending2 INPUTS_RUNTIME=15.2
+ok_run "a listed 15.2"
+nothing_fetched "a listed 15.2"
+result_has "version=15.2"
 ok "a package without a pinned sha256 is refused before any fetch, and a listed one is still used"
 
 run refuse INPUTS_MODEL=

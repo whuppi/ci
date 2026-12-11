@@ -252,27 +252,6 @@ download_runtime() {
   die "xcodebuild -downloadPlatform iOS -buildVersion $runtime failed (exit $status); its output is above"
 }
 
-# lift_host_limit: a package runtime carries the newest macOS its maker tried
-# it on (maxHostVersion), and the simulator service refuses it on a later one.
-# Prints the limit it finds, raises it and restarts the service, so the next
-# list says whether the runtime is usable here.
-lift_host_limit() {
-  local root="${IOS_SIMULATOR_RUNTIMES_DIR:-/Library/Developer/CoreSimulator/Profiles/Runtimes}/iOS $runtime.simruntime"
-  local buddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}" f was found=""
-  for f in "$root/Contents/Resources/profile.plist" "$root/Contents/Info.plist"; do
-    [ -f "$f" ] || continue
-    was="$("$buddy" -c 'Print :maxHostVersion' "$f" 2>/dev/null || true)"
-    [ -n "$was" ] || continue
-    echo "iOS $runtime: ${f#"$root/"} says maxHostVersion $was; raising it to 99.99.0"
-    # $as_root is a command prefix, empty or a word list, never quoted.
-    bounded "$limit" $as_root "$buddy" -c 'Set :maxHostVersion 99.99.0' "$f" || die "could not raise maxHostVersion in $f"
-    found=1
-  done
-  [ -n "$found" ] || return 1
-  bounded "$limit" $as_root killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
-  start_service
-}
-
 case "$mode" in
   newest) list_runtime "" ;;
   *) list_runtime "$runtime" ;;
@@ -287,9 +266,6 @@ else
     download) download_runtime ;;
   esac
   list_runtime "$runtime"
-  if [ -z "$listed_id" ] && [ "$mode" = package ] && lift_host_limit; then
-    list_runtime "$runtime"
-  fi
   if [ -z "$listed_id" ]; then
     # The plain list names a runtime that is there and not usable, with the
     # reason; the question above only sees the usable ones.

@@ -141,9 +141,9 @@ ios_index_versions() {  # index file -> versions
 # Reports, never writes, a released iOS version of Apple's index that runtimes.txt
 # lacks, as `ios-runtime <version> is in Apple's index and not in runtimes.txt`,
 # and fails on one: a new iOS becomes a visible finding, then a pull request that
-# adds the line (and its row in self-check.yml). Majors before 15 and the majors
-# the table's `# excluded major:` lines name (no hosted Xcode runs them) are
-# skipped. An unreachable index is a warning; an index with no version in it is
+# adds the line. Majors before 15, the majors the table's `# excluded major:`
+# lines name (no hosted Xcode runs them) and the versions its
+# `# excluded version:` lines name (no hosted Mac runs them) are skipped. An unreachable index is a warning; an index with no version in it is
 # an error, since the reading then proves nothing.
 check_ios_runtimes() {
   local index found=0 bad=0 version major
@@ -158,6 +158,7 @@ check_ios_runtimes() {
     major="${version%%.*}"
     [ "$major" -ge 15 ] 2>/dev/null || continue
     if grep -E "^# excluded major: $major\$" "$IOS_RUNTIMES_TABLE" > /dev/null; then continue; fi
+    if grep -F -x "# excluded version: $version" "$IOS_RUNTIMES_TABLE" > /dev/null; then continue; fi
 
     if ! awk -F'\t' -v v="$version" '$0 !~ /^#/ && ($1 "") == v { f = 1 } END { exit !f }' "$IOS_RUNTIMES_TABLE"; then
       echo "::error::ios-runtime $version is in Apple's index and not in runtimes.txt" >&2
