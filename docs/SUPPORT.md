@@ -163,13 +163,14 @@ None.
 
 ## World: phones
 
-6 combinations, 2 exist: run 2.
+18 combinations, 4 exist: run 4.
 
 ### `make check-phone-browser`: each target, normal and with one thing changed
 
-| system | normal | iOS 15.4 |
-|---|---|---|
-| macos | 🟩 run | 🟩 run |
+| system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 |
+|---|---|---|---|---|
+| linux |  | 🟩 run | 🟩 run |  |
+| macos | 🟩 run |  |  | 🟩 run |
 
 ### Rows that run
 
@@ -177,18 +178,25 @@ None.
 |---|---|
 | capability: Phone browser (macos) | `make check-phone-browser` |
 | capability: Phone browser iOS 15.4 (macos) | `make check-phone-browser` with ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13 |
+| capability: Phone browser Chrome on an Android emulator (ubuntu) | `make check-phone-browser PHONE=android-chrome` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
+| capability: Phone browser Firefox on an Android emulator (ubuntu) | `make check-phone-browser PHONE=android-firefox` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
 
 ### Cannot exist
 
 | Where | Why |
 |---|---|
 | `phone=iphone-safari, system=linux\|windows` | an iOS simulator runs on macOS only |
+| `phone=android-chrome\|android-firefox, system=macos` | the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization) |
+| `phone=android-chrome\|android-firefox, system=windows` | the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner |
+| `phone=android-chrome\|android-firefox, runtime=oldest` | the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
 
 <details>
-<summary>All 2 cells of phones</summary>
+<summary>All 4 cells of phones</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
+| `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 run | capability: Phone browser Chrome on an Android emulator (ubuntu) |
+| `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 run | capability: Phone browser Firefox on an Android emulator (ubuntu) |
 | `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 run | capability: Phone browser (macos) |
 | `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 run | capability: Phone browser iOS 15.4 (macos) |
 

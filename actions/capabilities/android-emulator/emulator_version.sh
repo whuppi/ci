@@ -28,7 +28,7 @@ EMU="$SDK/emulator/emulator"
 # Windows ships emulator.exe; Git Bash's execvp resolves the bare
 # name, but a file test must check the real name.
 API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
-TAG="$(bash "$(dirname "$0")/image_tag.sh" "$API")"
+TAG="$(bash "$(dirname "$0")/image_tag.sh" "$API" "${INPUTS_IMAGE:-}")"
 IMG_PKG="system-images;android-${API};${TAG};x86_64"
 IMG_PROPS="$SDK/system-images/android-${API}/${TAG}/x86_64/source.properties"
 if [ ! -f "$EMU" ] && [ ! -f "$EMU.exe" ] || [ ! -f "$IMG_PROPS" ]; then

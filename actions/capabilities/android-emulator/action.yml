@@ -31,6 +31,21 @@ inputs:
       identical to the direct path — no drift. Wrapped by the teardown
       watchdog (teardown_watchdog.sh).
     required: true
+  image:
+    description: >
+      The system image's tag, when the row needs another than the rule gives:
+      google_apis carries Google's apps, Chrome among them, which the default
+      aosp_atd and default images do not. Empty = the rule of image_tag.sh;
+      a tag the level has no x86_64 image of fails the run, naming the tags it has.
+    required: false
+    default: ''
+  firefox-android:
+    description: >
+      'true' = install the Firefox for Android that tool/versions.env pins
+      (install_firefox_android.sh) once the emulator has settled, before the
+      script runs. Linux and macOS only: a Windows run refuses it.
+    required: false
+    default: 'false'
   api-level:
     description: "Android API level, written as the system image's package path writes it (30, 37.0); 30 is the lowest ATD level, 21 the lowest of any image"
     required: false
@@ -90,9 +105,10 @@ runs:
     - name: System image tag
       id: tag
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/image_tag.sh" "$INPUTS_API_LEVEL" | sed 's/^/tag=/' >> "$GITHUB_OUTPUT"
+      run: bash "$GITHUB_ACTION_PATH/image_tag.sh" "$INPUTS_API_LEVEL" "$INPUTS_IMAGE" | sed 's/^/tag=/' >> "$GITHUB_OUTPUT"
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
 
     # ── SDK components (ghcr) ──
     # Before anything touches the SDK: adb (platform-tools), the emulator
@@ -149,6 +165,7 @@ runs:
       shell: bash
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/emulator_version.sh"
 
     # restore/save split (not the auto-saving actions/cache) so the write is
@@ -166,7 +183,7 @@ runs:
       with:
         phase: restore
         name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
         path: |
           ~/.android/avd/*
           ~/.android/adb*
@@ -179,7 +196,7 @@ runs:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
+        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
 
     # ── Snapshot generation (cache miss only) ──
     # emulator.sh boots cold, waits until the framework has settled (its
@@ -199,6 +216,7 @@ runs:
       shell: bash
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
       run: bash "$GITHUB_ACTION_PATH/emulator.sh" snapshot
 
     # ── Boot + run ──
@@ -214,9 +232,11 @@ runs:
       shell: bash
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
         # Linux boots cold every run: 22 s measured, and a snapshot resumed on
         # another runner hung with its package manager silent.
         SNAP_FLAG: ${{ (inputs.cold-boot == 'true' || runner.os == 'Linux') && '-no-snapshot' || '-no-snapshot-save' }}
+        INPUTS_FIREFOX_ANDROID: ${{ inputs.firefox-android }}
         INPUTS_SCRIPT: ${{ inputs.script }}
         INPUTS_REPORT_JSON: ${{ inputs.report-json }}
         INPUTS_RECONCILE: ${{ inputs.reconcile }}
@@ -238,6 +258,7 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/windows_emulator.sh" install
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
 
     # Step 2: Create AVD + boot + disable animations + run + kill
     - name: Boot + run (Windows)
@@ -247,7 +268,9 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/windows_emulator.sh" run
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
+        INPUTS_IMAGE: ${{ inputs.image }}
         INPUTS_COLD_BOOT: ${{ inputs.cold-boot }}
+        INPUTS_FIREFOX_ANDROID: ${{ inputs.firefox-android }}
         AVD_RESTORED: ${{ steps.avd-oci.outputs.cache-hit }}
         INPUTS_SCRIPT: ${{ inputs.script }}
 
@@ -275,7 +298,7 @@ runs:
         phase: save
         save: ${{ inputs.avd-cache-save }}
         name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
         path: |
           ~/.android/avd/*
           ~/.android/adb*
@@ -296,7 +319,7 @@ runs:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
+        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
 
     # ── SDK components save (ghcr) ──
     # After the emulator is down: everything the run installed is on disk.

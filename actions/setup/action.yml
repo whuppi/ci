@@ -74,6 +74,9 @@ runs:
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
         ROW_HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
         ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_ANDROID_EMULATOR_IMAGE: ${{ steps.row.outputs.android-emulator-image }}
+        ROW_ANDROID_EMULATOR_FIREFOX: ${{ steps.row.outputs.android-emulator-firefox }}
+        ROW_ANDROID_EMULATOR_RECONCILE: ${{ steps.row.outputs.android-emulator-reconcile }}
         ROW_API_LEVEL: ${{ steps.row.outputs.api-level }}
         ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
         ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}

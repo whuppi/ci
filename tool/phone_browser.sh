@@ -36,23 +36,43 @@
 # select on the browser's name.
 #
 # Phones:
-#   iphone-safari   Safari of the booted iOS simulator (xcrun simctl openurl)
+#   iphone-safari    Safari of the booted iOS simulator (xcrun simctl openurl)
+#   android-chrome   Chrome of the booted Android emulator, which needs an image
+#                    that has it (google_apis; a row's android-emulator-image)
+#   android-firefox  the release Firefox of the booted Android emulator, installed
+#                    by a row's android-emulator-firefox: true (package org.mozilla.firefox)
+#
+# An Android phone is opened in this order: `adb reverse` forwards the port of
+# the address, the first-run switch is set, and the page is opened by an intent
+# naming the package (`am start -a android.intent.action.VIEW -p <package> -d
+# '<address>'`; the address is quoted for the device's shell, since it holds a
+# `&`). Chrome shows its welcome screen to a profile that has never run, and the
+# page behind it never loads; Chrome reads command-line flags from
+# /data/local/tmp/chrome-command-line when it is the debug app, so the script
+# writes `--disable-fre --no-first-run --no-default-browser-check` there and runs
+# `am set-debug-app --persistent com.android.chrome`. Firefox loads the page
+# behind its welcome screen, so it needs no switch. Closing force-stops the
+# package, removes the forwarding and, for Chrome, takes the switch back.
 #
 # Env:
-#   PHONE_DEVICE       the simulator to open the page in (default booted)
+#   PHONE_DEVICE       the device to open the page in: the simulator's UDID for an
+#                      iPhone (default booted), the emulator's serial for an Android
+#                      phone (default: adb's own choice, the only device)
 #   PHONE_OPEN_LIMIT   the seconds the script keeps trying to open the page
-#                      (default 240); one try has 60
+#                      (default 240); one try has 60 for each call it makes
 #   PHONE_OPEN_PAUSE   the seconds between two tries (default 5)
 #
 # Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
 # is what a machine uses:
 #   PHONE_XCRUN    the xcrun program (default xcrun)
+#   PHONE_ADB      the adb program (default adb)
 #   PHONE_WAIT     the command that waits until the test program ends this script
 #                  (default: wait for ever)
 #
 # Usage: phone_browser.sh --phone=<phone> [the test program's own arguments] <address or redirect.html>
-# Exit: 2 for no --phone, a phone it does not know, or no address among the
-# arguments; the browser command's own code when it fails.
+# Exit: 2 for no --phone, a phone it does not know, no address among the
+# arguments, or an Android phone's address with no port or a quote in it; the
+# browser command's own code when it fails.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -73,30 +93,75 @@ done
 [ -n "$phone" ] || { echo "phone_browser: no --phone=<phone> among the arguments" >&2; exit 2; }
 [ -n "$url" ] || { echo "phone_browser: the test program passed no address" >&2; exit 2; }
 
+# Runs a command with a limit of 60 seconds. A phone that has just booted
+# refuses its commands for a while, and one that is not ready can keep a command
+# for ever.
+limited() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
+
+# Tries <what> until it works or PHONE_OPEN_LIMIT has passed; the last failure is
+# then this script's. <what> is a function of this script; <noun> names the
+# machine in what is said. A simulator or emulator that has just booted refuses
+# the open command for a while (its home screen is not up yet: "Operation timed
+# out"), so each try has limits of its own and the tries go on.
+open_until_limit() {  # noun function
+  local noun="$1" what="$2" opened started=$SECONDS
+  while :; do
+    opened=0
+    "$what" || opened=$?
+    if [ "$opened" = 0 ]; then return 0; fi
+    if [ $((SECONDS - started)) -ge "${PHONE_OPEN_LIMIT:-240}" ]; then
+      echo "phone_browser: the $noun did not open the page in ${PHONE_OPEN_LIMIT:-240}s" >&2
+      exit "$opened"
+    fi
+    echo "phone_browser: the $noun is not ready (exit $opened); trying again" >&2
+    perl -e 'select(undef, undef, undef, shift)' "${PHONE_OPEN_PAUSE:-5}"
+  done
+}
+
+open_iphone() {
+  limited "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+}
+
+adb=("${PHONE_ADB:-adb}")
+if [ -n "${PHONE_DEVICE:-}" ]; then adb+=(-s "$PHONE_DEVICE"); fi
+chrome_flags=/data/local/tmp/chrome-command-line
+package=""
+port=""
+
+# One try of opening the page in an Android phone: every call is idempotent.
+open_android() {
+  local out status=0
+  limited "${adb[@]}" reverse "tcp:$port" "tcp:$port" || return $?
+  if [ "$phone" = android-chrome ]; then
+    limited "${adb[@]}" shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $chrome_flags && chmod 755 $chrome_flags" || return $?
+    limited "${adb[@]}" shell am set-debug-app --persistent "$package" || return $?
+  fi
+  # `am start` answers 0 for an intent it could not deliver and says why in its
+  # output, so a line that starts with Error is a failure too.
+  out="$(limited "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" 2>&1)" || status=$?
+  printf '%s\n' "$out"
+  if [ "$status" = 0 ] && printf '%s\n' "$out" | grep -E '^Error' > /dev/null; then status=1; fi
+  return "$status"
+}
+
 case "$phone" in
   iphone-safari)
-    # A simulator that has just booted refuses the open command for a while
-    # (its home screen is not up yet: "Operation timed out"), and one that is
-    # not ready can keep the command for ever. So each try has a limit of its
-    # own, and the tries go on until one works or PHONE_OPEN_LIMIT has passed;
-    # the last failure is then this script's.
-    opened=1
-    started=$SECONDS
-    while :; do
-      opened=0
-      perl -e 'alarm shift; exec @ARGV' 60 \
-        "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url" || opened=$?
-      if [ "$opened" = 0 ]; then break; fi
-      if [ $((SECONDS - started)) -ge "${PHONE_OPEN_LIMIT:-240}" ]; then
-        echo "phone_browser: the simulator did not open the page in ${PHONE_OPEN_LIMIT:-240}s" >&2
-        exit "$opened"
-      fi
-      echo "phone_browser: the simulator is not ready (exit $opened); trying again" >&2
-      perl -e 'select(undef, undef, undef, shift)' "${PHONE_OPEN_PAUSE:-5}"
-    done
+    open_until_limit simulator open_iphone
+    ;;
+  android-chrome | android-firefox)
+    case "$phone" in
+      android-chrome) package=com.android.chrome ;;
+      android-firefox) package=org.mozilla.firefox ;;
+    esac
+    port="$(printf '%s\n' "$url" | sed -n 's#^https*://[^/:]*:\([0-9][0-9]*\).*$#\1#p')"
+    [ -n "$port" ] || { echo "phone_browser: the address $url has no port to forward" >&2; exit 2; }
+    case "$url" in
+      *"'"*) echo "phone_browser: the address $url holds a quote, which the device's shell would read" >&2; exit 2 ;;
+    esac
+    open_until_limit emulator open_android
     ;;
   *)
-    echo "phone_browser: no phone named $phone; the phones are: iphone-safari" >&2
+    echo "phone_browser: no phone named $phone; the phones are: iphone-safari, android-chrome, android-firefox" >&2
     exit 2
     ;;
 esac
@@ -110,6 +175,14 @@ close_page() {
   case "$phone" in
     iphone-safari)
       "${PHONE_XCRUN:-xcrun}" simctl terminate "${PHONE_DEVICE:-booted}" com.apple.mobilesafari >/dev/null 2>&1 || true
+      ;;
+    android-chrome | android-firefox)
+      limited "${adb[@]}" shell am force-stop "$package" >/dev/null 2>&1 || true
+      limited "${adb[@]}" reverse --remove "tcp:$port" >/dev/null 2>&1 || true
+      if [ "$phone" = android-chrome ]; then
+        limited "${adb[@]}" shell am clear-debug-app >/dev/null 2>&1 || true
+        limited "${adb[@]}" shell rm -f "$chrome_flags" >/dev/null 2>&1 || true
+      fi
       ;;
   esac
 }

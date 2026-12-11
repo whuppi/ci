@@ -411,6 +411,8 @@ jobs:
           - { name: "capability: Firefox floor (ubuntu)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: 126, timeout: 15, class: base }
           - { name: "capability: Phone browser (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
           - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13, timeout: 60, class: base }
+          - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false, timeout: 45, class: base }
+          - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, api-level: 37.0, android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false, timeout: 45, class: base }
           - { name: "make-target: Row (ubuntu)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
           - { name: "make-target: Row (ubuntu-arm) [P]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }

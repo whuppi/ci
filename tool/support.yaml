@@ -74,12 +74,17 @@ worlds:
         arg: PHONE
         values:
           iphone-safari: { label: Safari on an iPhone, capabilities: { ios-simulator: true } }
+          android-chrome: { label: Chrome on an Android emulator, capabilities: { android-emulator: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
+          android-firefox: { label: Firefox on an Android emulator, capabilities: { android-emulator: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
       runtime:
         values:
           newest: {}
           oldest: { label: iOS 15.4, capabilities: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
     never:
       - { at: { phone: iphone-safari, system: [linux, windows] }, why: "an iOS simulator runs on macOS only" }
+      - { at: { phone: [android-chrome, android-firefox], system: macos }, why: "the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization)" }
+      - { at: { phone: [android-chrome, android-firefox], system: windows }, why: "the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner" }
+      - { at: { phone: [android-chrome, android-firefox], runtime: oldest }, why: "the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
   volumes:
     view: [system]
     factors:
@@ -133,6 +138,8 @@ rows:
   - { cell: floors/check-firefox-floor/linux,               runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout: 60 }
+  - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }
+  - { cell: phones/check-phone-browser/linux/android-firefox/newest, runner: ubuntu-24.04 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04-arm }
   - { cell: row/check-row/macos/host,                       runner: macos-15 }

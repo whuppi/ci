@@ -53,7 +53,8 @@ done
 #                     has no script to run in the guest; a row names a JDK
 #                     package in linux-packages instead
 #   safari, ios-simulator   macOS only
-#   hw-accel, android-emulator, api-level, report-json   the guest is a virtual
+#   hw-accel, android-emulator and its value keys android-emulator-image,
+#                     android-emulator-firefox and android-emulator-reconcile, api-level, report-json   the guest is a virtual
 #                     machine on the runner's own /dev/kvm, and no page offers a
 #                     second level of KVM inside it, so an emulator there would
 #                     run without acceleration
@@ -68,7 +69,7 @@ done
 #   fvm-floor   the floor SDK is installed on the host; nothing has run
 #                     floor SDK's programs inside the machine yet
 bad=""
-for key in fvm-floor java safari hw-accel android-emulator api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
+for key in fvm-floor java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

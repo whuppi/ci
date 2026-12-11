@@ -8,9 +8,12 @@
 #                                 settle, unlock, animations off, run <command>
 #                                 through teardown_watchdog.sh, kill
 #
-# Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), SNAP_FLAG for `run`
+# Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), INPUTS_IMAGE (the
+# system image's tag; empty is image_tag.sh's rule), SNAP_FLAG for `run`
 # (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot),
-# INPUTS_REPORT_JSON for `run` (read by the watchdog).
+# INPUTS_REPORT_JSON for `run` (read by the watchdog), INPUTS_FIREFOX_ANDROID
+# for `run` (true installs the pinned Firefox, install_firefox_android.sh,
+# before the command).
 #
 # Overrides for the offline test (emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
@@ -21,6 +24,8 @@
 #   ANDROID_EMULATOR_ADB_SECONDS      the longest one adb call may take (default 20)
 #   ANDROID_EMULATOR_WATCHDOG         the script that runs the command (default
 #                             teardown_watchdog.sh beside this file)
+#   ANDROID_EMULATOR_INSTALL_FIREFOX  the script that installs Firefox (default
+#                             install_firefox_android.sh beside this file)
 #
 # Why settle, not sys.boot_completed: that property reads 1 when init has
 # started the framework, while system_server is still publishing services.
@@ -48,6 +53,7 @@ ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
+INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 
 # Runs a command and ends it after <seconds>, returning 124 then. An adb
 # command sent to a device that is neither up nor gone can wait without end
@@ -80,7 +86,7 @@ log() { echo "emulator.sh: $*"; }
 ensure_avd() {
   [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0
   local avdmgr tag pkg
-  tag="$(bash "$here/image_tag.sh" "$API")" || return 1
+  tag="$(bash "$here/image_tag.sh" "$API" "${INPUTS_IMAGE:-}")" || return 1
   pkg="system-images;android-${API};${tag};x86_64"
   avdmgr="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager' -type f | sed -n 1p)"
   [ -n "$avdmgr" ] || { echo "::error::android-emulator: avdmanager not found under $SDK/cmdline-tools" >&2; return 1; }
@@ -230,6 +236,9 @@ case "$cmd" in
       settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
     prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
+    if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
+      bash "$INSTALL_FIREFOX" || { stop; exit 1; }
+    fi
     bash "$WATCHDOG" "$2"
     status=$?
     if ! alive; then

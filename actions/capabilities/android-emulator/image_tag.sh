@@ -2,32 +2,54 @@
 # Prints the system image tag the android-emulator capability uses for an API
 # level: the x86_64 image `system-images;android-<level>;<tag>;x86_64`.
 #
-#   image_tag.sh <api-level>      prints aosp_atd, or default where no ATD image exists
+#   image_tag.sh <api-level>          prints aosp_atd, or default where no ATD image exists
+#   image_tag.sh <api-level> <tag>    prints <tag> when the level has that image
 #
 # The rule: aosp_atd (Automated Test Device, the stripped-down CI image) wherever
 # Google publishes one, so every level that has had it keeps its cache keys; the
 # `default` image (AOSP, no Google apps) below that. A level with no image of
-# either tag is an error that names the levels that have one. google_apis has
-# no level that the two above lack, so it is never chosen.
+# either tag is an error that names the levels that have one. google_apis is
+# never chosen by the rule: it carries Google's own apps (Chrome), and a row
+# that needs them names the tag as the second argument (the row key
+# android-emulator-image). An empty second argument is no argument.
 #
-# The table is levels.txt beside this file, which holds each level's tag and the
-# address of Google's repository index it was read from. A level is written as
-# the package path writes it (36, 37.0).
+# The tables are levels.txt (each level's own tag) and images.txt (the further
+# tags a row may name) beside this file; both give the address of Google's
+# repository index they were read from. A level is written as the package path
+# writes it (36, 37.0).
 #
-# Exits 2 for a missing argument and 1 for a level with no image.
+# Exits 2 for a missing argument and 1 for a level with no image or a tag the
+# level lacks.
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 table="$here/levels.txt"
+extra="$here/images.txt"
 
 level="${1:-}"
-[ -n "$level" ] || { echo "usage: image_tag.sh <api-level>" >&2; exit 2; }
+want="${2:-}"
+[ -n "$level" ] || { echo "usage: image_tag.sh <api-level> [<tag>]" >&2; exit 2; }
 
 known=""
+own=""
 while IFS=$'\t' read -r l tag _; do
   case "$l" in '' | '#'*) continue ;; esac
-  if [ "$l" = "$level" ]; then echo "$tag"; exit 0; fi
+  if [ "$l" = "$level" ]; then own="$tag"; fi
   known="$known $l"
 done < "$table"
-echo "::error::android-emulator: no x86_64 system image for API level $level; the levels that have one:$known" >&2
+if [ -z "$own" ]; then
+  echo "::error::android-emulator: no x86_64 system image for API level $level; the levels that have one:$known" >&2
+  exit 1
+fi
+if [ -z "$want" ] || [ "$want" = "$own" ]; then echo "$own"; exit 0; fi
+
+tags="$own"
+while IFS=$'\t' read -r l tag _; do
+  case "$l" in '' | '#'*) continue ;; esac
+  if [ "$l" = "$level" ]; then
+    if [ "$tag" = "$want" ]; then echo "$tag"; exit 0; fi
+    tags="$tags $tag"
+  fi
+done < "$extra"
+echo "::error::android-emulator: no x86_64 system image tagged $want for API level $level; the tags that level has: $tags" >&2
 exit 1

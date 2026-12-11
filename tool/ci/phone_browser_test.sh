@@ -94,4 +94,107 @@ run 2 -- --phone=iphone-safari --headless
 grep -F "passed no address" "$dir/err" > /dev/null || fail "no address: $(cat "$dir/err")"
 ok "no --phone, an unknown phone and no address are usage errors"
 
+# ── Android emulator phones ─────────────────────────────────────────────
+# The stub adb records its arguments. ADB_FAIL_FIRST: the first reverse calls
+# fail with 9; ADB_AM_OUT and ADB_AM_EXIT: what `am start` says and answers.
+cat > "$dir/adb" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$*" in
+  *"reverse tcp:"*)
+    n=$(grep -c "reverse tcp:" "$CALLS")
+    if [ -n "${ADB_FAIL_FIRST:-}" ] && [ "$n" -le "$ADB_FAIL_FIRST" ]; then exit 9; fi
+    ;;
+  *"am start"*) printf '%s\n' "${ADB_AM_OUT:-Complete}"; exit "${ADB_AM_EXIT:-0}" ;;
+esac
+exit "${ADB_EXIT:-0}"
+STUB
+chmod +x "$dir/adb"
+
+flags=/data/local/tmp/chrome-command-line
+chrome_write="shell echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $flags && chmod 755 $flags"
+want_start() { printf "shell am start -W -a android.intent.action.VIEW -p %s -d '%s'" "$1" "$url"; }
+
+arun() {  # like run, with the stub adb
+  local want="$1"; shift
+  run "$want" PHONE_ADB="$dir/adb" "$@"
+}
+
+arun 0 -- --user-data-dir=/tmp/x --phone=android-chrome "$url" --headless
+cat > "$dir/want" <<WANT
+reverse tcp:53124 tcp:53124
+$chrome_write
+shell am set-debug-app --persistent com.android.chrome
+$(want_start com.android.chrome)
+shell am force-stop com.android.chrome
+reverse --remove tcp:53124
+shell am clear-debug-app
+shell rm -f $flags
+WANT
+cmp -s "$dir/calls" "$dir/want" || { diff "$dir/want" "$dir/calls" >&2 || true; fail "android-chrome: the adb calls differ"; }
+grep -F "waited" "$dir/out" > /dev/null || fail "android-chrome: the script did not wait after opening"
+ok "android-chrome: the port is forwarded, the first-run switch set, the page opened by an intent that names the package and quotes the address, then closed and the switch taken back"
+
+arun 0 -- --phone=android-firefox "$url"
+cat > "$dir/want" <<WANT
+reverse tcp:53124 tcp:53124
+$(want_start org.mozilla.firefox)
+shell am force-stop org.mozilla.firefox
+reverse --remove tcp:53124
+WANT
+cmp -s "$dir/calls" "$dir/want" || { diff "$dir/want" "$dir/calls" >&2 || true; fail "android-firefox: the adb calls differ"; }
+ok "android-firefox: the port is forwarded, the page opened in org.mozilla.firefox with no first-run switch, then closed"
+
+arun 0 PHONE_DEVICE=emulator-5554 -- --phone=android-chrome "$url"
+[ "$(grep -vc '^-s emulator-5554 ' "$dir/calls")" = 0 ] || fail "PHONE_DEVICE did not name the emulator in every call: $(cat "$dir/calls")"
+arun 0 -- --phone=android-chrome "$url"
+[ "$(grep -c '^-s ' "$dir/calls")" = 0 ] || fail "an empty PHONE_DEVICE still named a device: $(cat "$dir/calls")"
+ok "PHONE_DEVICE names the emulator in every adb call, and empty names none"
+
+mkdir -p "$dir/aprofile"
+printf '<script>location = "%s"</script>' "$url" > "$dir/aprofile/redirect.html"
+arun 0 -- --user-data-dir="$dir/aprofile" "$dir/aprofile/redirect.html" --phone=android-firefox
+[ "$(sed -n 1p "$dir/calls")" = "reverse tcp:53124 tcp:53124" ] || fail "the port of the test program's own page was not read: $(cat "$dir/calls")"
+grep -Fx "$(want_start org.mozilla.firefox)" "$dir/calls" > /dev/null || fail "the address of the test program's own page was not read: $(cat "$dir/calls")"
+ok "an Android phone reads the address out of the test program's redirect.html"
+
+# The real wait: a signal ends the script, and it closes the browser first.
+: > "$dir/calls"
+env CALLS="$dir/calls" PHONE_ADB="$dir/adb" bash "$here/phone_browser.sh" --phone=android-chrome "$url" > "$dir/out" 2> "$dir/err" &
+pid=$!
+tries=0
+until grep -F "has the page" "$dir/out" > /dev/null 2>&1; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 100 ] || fail "the script never said it opened the page on android-chrome"
+  perl -e 'select(undef, undef, undef, 0.1)'
+done
+kill -TERM "$pid"
+status=0
+wait "$pid" || status=$?
+[ "$status" = 0 ] || fail "the script ended by a signal exited $status on android-chrome"
+grep -Fx "shell am force-stop com.android.chrome" "$dir/calls" > /dev/null || fail "a signal did not close Chrome: $(cat "$dir/calls")"
+grep -Fx "reverse --remove tcp:53124" "$dir/calls" > /dev/null || fail "a signal did not remove the forwarding: $(cat "$dir/calls")"
+ok "a signal ends the script, which closes Chrome and the forwarding first"
+
+arun 0 ADB_FAIL_FIRST=2 PHONE_OPEN_PAUSE=0 -- --phone=android-firefox "$url"
+[ "$(grep -c "^reverse tcp:" "$dir/calls")" = 3 ] || fail "an emulator that is not ready was not tried again: $(cat "$dir/calls")"
+grep -F "the emulator is not ready (exit 9); trying again" "$dir/err" > /dev/null || fail "a failed try is not said"
+ok "the open sequence is tried again while the emulator is not ready"
+
+arun 9 ADB_FAIL_FIRST=99 PHONE_OPEN_LIMIT=0 -- --phone=android-chrome "$url"
+! grep -F "waited" "$dir/out" > /dev/null || fail "the script waited after a failed open on android-chrome"
+grep -F "the emulator did not open the page in 0s" "$dir/err" > /dev/null || fail "the limit is not said for an emulator"
+ok "an Android open that fails past the limit fails the script with the adb code"
+
+arun 1 ADB_AM_OUT="Error: Activity not started, unable to resolve Intent" PHONE_OPEN_LIMIT=0 -- --phone=android-firefox "$url"
+grep -F "the emulator did not open the page in 0s" "$dir/err" > /dev/null || fail "an Error line of am start did not fail the open"
+ok "an am start that answers 0 and says Error is a failed open"
+
+arun 2 -- --phone=android-chrome "http://localhost/abc"
+grep -F "has no port to forward" "$dir/err" > /dev/null || fail "no port: $(cat "$dir/err")"
+arun 2 -- --phone=android-chrome "http://localhost:1/a'b"
+grep -F "holds a quote" "$dir/err" > /dev/null || fail "a quote: $(cat "$dir/err")"
+[ ! -s "$dir/calls" ] || fail "an address the script refuses still ran adb: $(cat "$dir/calls")"
+ok "an Android address with no port or with a quote is a usage error before adb runs"
+
 echo "phone_browser_test: all cases pass"

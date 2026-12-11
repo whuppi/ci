@@ -124,6 +124,9 @@ runs:
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
         api-level: ${{ steps.row.outputs.api-level || '30' }}
+        image: ${{ steps.row.outputs.android-emulator-image }}
+        firefox-android: ${{ steps.row.outputs.android-emulator-firefox }}
+        reconcile: ${{ steps.row.outputs.android-emulator-reconcile }}
         report-json: ${{ steps.row.outputs.report-json }}
         avd-cache-save: ${{ steps.row.outputs.cache-save }}
         avd-cache-backend: ${{ steps.row.outputs.cache-backend }}
