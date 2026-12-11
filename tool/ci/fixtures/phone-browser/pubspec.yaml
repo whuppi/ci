@@ -1,0 +1,9 @@
+name: phone_browser_fixture
+description: The suite tool/ci/check_phone_browser.sh runs in a phone's browser; it has no code.
+publish_to: none
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+
+dev_dependencies:
+  test: ^1.34.0

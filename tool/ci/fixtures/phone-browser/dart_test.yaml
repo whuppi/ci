@@ -1,0 +1,10 @@
+# The platforms a package defines to run its web suite in a phone's browser:
+# the program is the stamped tool/phone_browser.sh, found by its name on PATH,
+# since the test program refuses a relative path for a program.
+define_platforms:
+  iphone-safari:
+    name: Safari on an iPhone simulator
+    extends: chrome
+    settings:
+      executable: phone_browser.sh
+      arguments: --phone=iphone-safari

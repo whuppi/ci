@@ -100,6 +100,39 @@ None.
 
 </details>
 
+## World: phones
+
+6 combinations, 2 exist: run 2.
+
+### `make check-phone-browser`: each target, normal and with one thing changed
+
+| system | normal | iOS 15.4 |
+|---|---|---|
+| macos | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: Phone browser (macos) | `make check-phone-browser` |
+| capability: Phone browser iOS 15.4 (macos) | `make check-phone-browser` with ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `phone=iphone-safari, system=linux\|windows` | an iOS simulator runs on macOS only |
+
+<details>
+<summary>All 2 cells of phones</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 run | capability: Phone browser (macos) |
+| `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 run | capability: Phone browser iOS 15.4 (macos) |
+
+</details>
+
 ## World: volumes
 
 6 combinations, 6 exist: run 6.

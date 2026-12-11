@@ -292,6 +292,14 @@ jobs:
               - 'Makefile'
               - '.github/**'
               - 'tool/**'
+            phone-browser:
+              - 'tool/phone_browser.sh'
+              - 'tool/ci/check_phone_browser.sh'
+              - 'tool/ci/fixtures/phone-browser/**'
+              - 'actions/capabilities/ios-simulator/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
             fat-volume:
               - 'actions/capabilities/fat-volume/**'
               - 'Makefile'
@@ -389,6 +397,8 @@ jobs:
           - { name: "capability: FAT volume exFAT (macos) [P]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
           - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
           - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
+          - { name: "capability: Phone browser (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
+          - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13, timeout: 60, class: base }
           - { name: "make-target: Row (ubuntu)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
           - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (windows) [P]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }

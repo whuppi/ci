@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-row check-unpack-zip check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: support support-write check-row check-unpack-zip check-phone-browser check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -30,6 +30,8 @@ check-row:
 	@bash actions/make-target/check_row.sh
 check-unpack-zip:
 	@bash tool/ci/check_unpack_zip.sh
+check-phone-browser:
+	@bash tool/ci/check_phone_browser.sh
 check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
 check-title:

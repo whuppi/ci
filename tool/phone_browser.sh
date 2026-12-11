@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# ────────────────────────────────────────────────────────────────────
+# phone_browser.sh — opens the page of a test program in a phone's browser.
+#
+# Canonical: whuppi/ci/tool/phone_browser.sh; the workspace stamper copies it
+# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
+# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+#
+# `dart test` runs a suite in a browser by starting the browser's program with
+# the address of its own page; the page then talks to the test program over a
+# WebSocket on this machine. A phone's browser is not a program of this
+# machine, so this script stands in for one: it takes the address the test program
+# passes, opens it in the browser of a booted simulator or emulator, and stays
+# until the test program ends it. The test program passes the address inside a small page
+# of its own (`<script>location = "<address>"</script>`, a file that ends in
+# redirect.html), which a phone cannot read from this machine's disk, so the
+# script reads the address out of that file. The phone reaches the test program's address as it is:
+# an iOS simulator shares this machine's network, and for an Android emulator
+# the port is forwarded with `adb reverse`.
+#
+# A package names it as the program of a platform in dart_test.yaml:
+#
+#   define_platforms:
+#     iphone-safari:
+#       name: Safari on an iPhone simulator
+#       extends: chrome
+#       settings:
+#         executable: phone_browser.sh
+#         arguments: --phone=iphone-safari
+#
+# and runs `PATH="$PWD/tool:$PATH" dart test -p iphone-safari` with the
+# simulator booted (a row's `ios-simulator: true`). The test program refuses a
+# relative path for a program, so the script is named bare and found on PATH.
+# `extends: chrome` only borrows how the test program starts a program; no test may
+# select on the browser's name.
+#
+# Phones:
+#   iphone-safari   Safari of the booted iOS simulator (xcrun simctl openurl)
+#
+# Env:
+#   PHONE_DEVICE   the simulator to open the page in (default booted)
+#
+# Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
+# is what a machine uses:
+#   PHONE_XCRUN    the xcrun program (default xcrun)
+#   PHONE_WAIT     the command that waits until the test program ends this script
+#                  (default: wait for ever)
+#
+# Usage: phone_browser.sh --phone=<phone> [the test program's own arguments] <address or redirect.html>
+# Exit: 2 for no --phone, a phone it does not know, or no address among the
+# arguments; the browser command's own code when it fails.
+# ────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+phone=""
+url=""
+for arg in "$@"; do
+  case "$arg" in
+    --phone=*) phone="${arg#--phone=}" ;;
+    http://* | https://*) url="$arg" ;;
+    *redirect.html)
+      if [ -f "$arg" ]; then
+        url="$(sed -n 's/^.*location = "\(http[^"]*\)".*$/\1/p' "$arg" | sed -n 1p)"
+      fi
+      ;;
+  esac
+done
+
+[ -n "$phone" ] || { echo "phone_browser: no --phone=<phone> among the arguments" >&2; exit 2; }
+[ -n "$url" ] || { echo "phone_browser: the test program passed no address" >&2; exit 2; }
+
+case "$phone" in
+  iphone-safari)
+    "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+    ;;
+  *)
+    echo "phone_browser: no phone named $phone; the phones are: iphone-safari" >&2
+    exit 2
+    ;;
+esac
+echo "phone_browser: $phone has the page $url"
+
+# The test program ends this script when the suite is done, as it ends a browser.
+# The wait replaces this shell, so no child is left behind to hold the
+# test program's pipes open after the script is ended.
+if [ -n "${PHONE_WAIT:-}" ]; then
+  $PHONE_WAIT
+else
+  exec tail -f /dev/null
+fi
