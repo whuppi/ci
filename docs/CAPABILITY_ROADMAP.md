@@ -62,6 +62,7 @@ outside whuppi" has the short version.
 | A package's support model, computed and generated | DONE | `tool/support_matrix/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support_matrix/README.md` |
 | A floor is computed, never typed | DONE | The support tool takes a range's floor from the package's own calls and from what the compiled program needs (`needs`), and refuses a maker's `Latest N`. `tool/sdk_floor.sh` (stamped) finds a package's SDK floor by running its gate with each older Dart release |
 | Floor builds as rows | DONE | Chrome older than Chrome for Testing from the Chromium snapshots (`CHROME_FLOOR_POSITION`), Firefox from Mozilla's archive, and the package's floor SDK beside the pinned one (`fvm-floor`). Rows of this repository: `check-chrome-floor`, `check-firefox-floor`, `check-sdk-floor` |
+| A suite in a phone's browser | DONE | `tool/phone_browser.sh` (stamped) opens the page of `dart test` in Safari of the booted iOS simulator. Rows of this repository: `check-phone-browser` on the newest runtime and on iOS 15.4 |
 | Linux on arm64 | DONE | fvm is pinned for `ubuntu-24.04-arm`, and `check-row` runs there |
 | A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
