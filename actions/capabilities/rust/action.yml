@@ -316,7 +316,7 @@ runs:
     - name: Restore Rust target (ghcr)
       id: ghcr
       if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@v5.0.0
       with:
         phase: restore
         # The name is the archive namespace: bump its suffix whenever an
