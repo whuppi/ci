@@ -50,9 +50,17 @@ and releasing are separate, deliberate steps.
    (never a version tag) that reads `steps.row.outputs.<key>`, and the key, with
    its default, in `tool/row_keys.txt`. `tool/ci/resolve_row_test.sh` fails when
    the keys of the file and the outputs `setup` and `run` read differ.
-3. Add a job to `self-check.yml` that runs the capability on a real runner;
-   `make test-tools` finds the test by its name, and `tool/ci/lint_actions.sh`
-   says what the folder still lacks. Decide whether
+3. Give it a check: `actions/capabilities/<name>/check_<name>.sh` with its
+   test, which asks a machine that has the capability whether it is there as
+   promised (`check_firefox.sh` is the pattern). `make check-<name>` runs it.
+   Then name the check in `tool/support.yaml`, with its row key, its path set
+   and a row for each system it serves, and run `make support-write`: the rows
+   of `self-check.yml` and `docs/SUPPORT.md` are written from that file, never
+   by hand. A capability whose check needs a step's output cannot be a row; it
+   gets a job in `self-check.yml` whose steps are one script or `make` call
+   each, named `capability: <what> (<system>)`. `make test-tools` finds the
+   tests by their names, and `tool/ci/lint_actions.sh` says what the folder
+   still lacks. Decide whether
    the key works inside `linux-vm`; when it does not, add it to the list in
    `actions/capabilities/linux-vm/check_row_for_vm.sh`.
 4. `make check`, then a MINOR release. Consumers opt in by a key in a row —

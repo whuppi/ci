@@ -31,6 +31,8 @@
 #           write_result and a comment pass
 #   rule 13 a path in backticks that does not exist fails; a file, a folder, a
 #           glob and a path with a line in the elsewhere file pass
+#   rule 15 a job name of a known kind and a generated row's own name pass; a
+#           name with no kind and one with another kind fail
 #   rule 14 line 2 that is code, a directive or the file's own name fails; a
 #           sentence passes
 #   all     every finding of every rule is printed in one run; without yq the
@@ -256,6 +258,16 @@ fresh
 printf '      - uses: ./actions/capabilities/other-two\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "rule 5: a job of a longer name proves nothing" "$d" "actions/capabilities/other:1: no job"
+
+fresh
+printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Other (ubuntu)", runner: ubuntu-24.04, make: check-other, other: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
+printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
+passes "rule 5: a generated row with the capability's key proves it" "$d"
+
+fresh
+printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Another (ubuntu)", runner: ubuntu-24.04, make: check-other, another: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
+printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
+fails "rule 5: a generated row with a longer key proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
 printf '      # - uses: ./actions/capabilities/other\n' >> "$d/.github/workflows/self-check.yml"
@@ -546,6 +558,20 @@ done
 ok "all fourteen rules print their findings in one run"
 
 fresh
+# --- rule 15: a job name has one form ------------------------------------
+
+fresh
+printf '  b:\n    name: "capability: Other, a round trip (ubuntu)"\n  c:\n    name: ${{ matrix.name }}\n  d:\n    name: "static: Shell lint"\n' >> "$d/.github/workflows/self-check.yml"
+passes "rule 15: names of a known kind and a generated row's own name pass" "$d"
+
+fresh
+printf '  b:\n    name: other, a round trip (ubuntu-24.04)\n' >> "$d/.github/workflows/self-check.yml"
+fails "rule 15: a name with no kind fails" "$d" "the job name 'other, a round trip (ubuntu-24.04)' is not <kind>: <what>"
+
+fresh
+printf '  b:\n    name: "thing: Other"\n' >> "$d/.github/workflows/self-check.yml"
+fails "rule 15: a kind that is not in the list fails" "$d" "the job name 'thing: Other' is not <kind>: <what>"
+
 mkdir "$work/nobin"
 code=0
 out=$(PATH="$work/nobin" "$BASH" "$lint" "$d" 2>&1) || code=$?

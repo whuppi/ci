@@ -1,4 +1,4 @@
-name: OCI cache
+name: registry cache
 description: >
   actions/cache with the GitHub Container Registry as the store. GitHub's
   Actions cache is capped at 10 GB per repository on the free plan and
@@ -13,7 +13,7 @@ description: >
   Two phases, like gradle-cache: `restore` before the work, `save` after.
   Exact key → hit. An optional `fallback` tag is re-pointed at every save,
   so it plays the role of actions/cache's restore-keys prefix match.
-  Retention is the consumer's: the reusable oci-cache-prune.yml deletes
+  Retention is the consumer's: the reusable registry-cache-prune.yml deletes
   versions older than N days (fallback tags are never pruned).
 
   Public packages only, in two senses: the capability refuses to run in a
@@ -85,7 +85,7 @@ runs:
       if: github.event.repository.private == true
       shell: bash
       run: |
-        echo "::error::oci-cache: this repository is private; ghcr storage is free and uncapped only for public packages. Use backend 'gha' here."
+        echo "::error::registry-cache: this repository is private; ghcr storage is free and uncapped only for public packages. Use backend 'gha' here."
         exit 1
 
     # ── oras, pinned + verified, on every OS (Linux ships one on the

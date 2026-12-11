@@ -39,32 +39,32 @@ same() {
 run "" gradle Linux-X64-abc123 Linux-X64-latest
 same "$dir/result" "ref=ghcr.io/whuppi/ci/cache:v2-gradle-Linux-X64-abc123
 fallback_ref=ghcr.io/whuppi/ci/cache:v2-gradle-Linux-X64-latest
-state=/tmp/rt/oci-cache/gradle.hit"
+state=/tmp/rt/registry-cache/gradle.hit"
 same "$dir/out" "ref: ghcr.io/whuppi/ci/cache:v2-gradle-Linux-X64-abc123"
 ok "default package is the lowercased <repo>/cache; the tag carries the format 2, the family and the key"
 
 run "" "fvm sdk" "-weird/key:1" ""
 same "$dir/result" "ref=ghcr.io/whuppi/ci/cache:v2-fvm-sdk--weird-key-1
 fallback_ref=
-state=/tmp/rt/oci-cache/fvm_sdk.hit"
-same "$dir/out" "::warning::oci-cache: INPUTS_NAME contains characters outside [A-Za-z0-9_.-]; they become '-'
-::warning::oci-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
+state=/tmp/rt/registry-cache/fvm_sdk.hit"
+same "$dir/out" "::warning::registry-cache: INPUTS_NAME contains characters outside [A-Za-z0-9_.-]; they become '-'
+::warning::registry-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
 ref: ghcr.io/whuppi/ci/cache:v2-fvm-sdk--weird-key-1"
 ok "characters outside the tag set become '-', each input that held one is named, no fallback leaves the line empty, the state name keeps only letters and digits"
 
 run "Other/Pkg/Path" avd "API 34/x86_64.1" "fb key"
 same "$dir/result" "ref=ghcr.io/other/pkg/path:v2-avd-API-34-x86_64.1
 fallback_ref=ghcr.io/other/pkg/path:v2-avd-fb-key
-state=/tmp/rt/oci-cache/avd.hit"
-same "$dir/out" "::warning::oci-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
-::warning::oci-cache: INPUTS_FALLBACK contains characters outside [A-Za-z0-9_.-]; they become '-'
+state=/tmp/rt/registry-cache/avd.hit"
+same "$dir/out" "::warning::registry-cache: INPUTS_KEY contains characters outside [A-Za-z0-9_.-]; they become '-'
+::warning::registry-cache: INPUTS_FALLBACK contains characters outside [A-Za-z0-9_.-]; they become '-'
 ref: ghcr.io/other/pkg/path:v2-avd-API-34-x86_64.1"
 ok "an explicit package path is lowercased and used as given"
 
 run "" rust-target-v3 engine-Linux-X64-aaaa-bbbb-ffff engine-Linux-X64-latest
 same "$dir/result" "ref=ghcr.io/whuppi/ci/cache:v2-rust-target-v3-engine-Linux-X64-aaaa-bbbb-ffff
 fallback_ref=ghcr.io/whuppi/ci/cache:v2-rust-target-v3-engine-Linux-X64-latest
-state=/tmp/rt/oci-cache/rust_target_v3.hit"
+state=/tmp/rt/registry-cache/rust_target_v3.hit"
 ok "the rust capability's archive name and key give the tags they gave before"
 
 long=$(printf 'k%.0s' $(seq 1 200))
@@ -77,7 +77,7 @@ ok "a tag is cut at 128 characters"
 run "" ".x" "-y" ""
 same "$dir/result" "ref=ghcr.io/whuppi/ci/cache:v2-.x--y
 fallback_ref=
-state=/tmp/rt/oci-cache/_x.hit"
+state=/tmp/rt/registry-cache/_x.hit"
 ok "the format prefix keeps a leading dot or dash of the family or key from starting the tag"
 
 env INPUTS_REGISTRY=ghcr.io INPUTS_PACKAGE="" REPO="Whuppi/CI" INPUTS_NAME=n INPUTS_KEY=k INPUTS_FALLBACK="" RUNNER_TEMP=/tmp/rt bash "$here/resolve_cache_ref.sh" > "$dir/out" 2>&1 || fail "run without a result file"

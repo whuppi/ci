@@ -33,7 +33,7 @@ outputs:
     description: "Path of the run's env file: export lines for what the capabilities made (the cargo settings when rust ran, FAT_VOLUME when fat-volume ran), empty when neither ran; pass it to actions/run as env-file"
     value: ${{ steps.env-file.outputs.file }}
   rust-ghcr-target-key:
-    description: "The oci-cache key of the Rust target archive when rust-ghcr-target ran, else empty; pass it to actions/run"
+    description: "The registry-cache key of the Rust target archive when rust-ghcr-target ran, else empty; pass it to actions/run"
     value: ${{ steps.rust.outputs.ghcr-target-key }}
   rust-ghcr-target-fallback:
     description: "The floating fallback tag of the Rust target archive; pass it to actions/run"

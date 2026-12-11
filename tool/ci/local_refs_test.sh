@@ -37,7 +37,7 @@ runs:
   using: composite
   steps:
     - name: Save
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       if: always()
 YML
 cat > "$dir/co/actions/c/action.yml" <<'YML'
@@ -58,7 +58,7 @@ ok "three refs are changed and counted"
 a="$dir/co/actions/a/action.yml"
 grep -Fx "    - uses: ./ci/actions/capabilities/fvm" "$a" >/dev/null || fail "list ref not rewritten"
 grep -Fx "      uses: ./ci/actions/capabilities/java # the JDK" "$a" >/dev/null || fail "ref with a comment not rewritten"
-grep -Fx "      uses: ./ci/actions/capabilities/oci-cache" "$dir/co/actions/capabilities/b/action.yml" >/dev/null || fail "plain key not rewritten"
+grep -Fx "      uses: ./ci/actions/capabilities/registry-cache" "$dir/co/actions/capabilities/b/action.yml" >/dev/null || fail "plain key not rewritten"
 ok "a list step, a ref with a comment and a plain key are rewritten, in nested folders"
 
 grep -Fx "    - uses: whuppi/ci/actions/capabilities/chrome@v1.2.3" "$a" >/dev/null || fail "another tag was changed"
@@ -81,6 +81,14 @@ for left in "$dir/co/actions/a"/action.yml.*; do
   [ -e "$left" ] && fail "a temporary file was left behind"
 done
 ok "a second run changes nothing and exits 1"
+
+# A checkout that is the workspace root: the prefix `.` gives ./<path>.
+mkdir -p "$dir/rootco/actions/r"
+printf 'runs:\n  steps:\n    - uses: whuppi/ci/actions/capabilities/x@main\n' > "$dir/rootco/actions/r/action.yml"
+run "$dir/rootco" .
+[ "$got" = 0 ] || { cat "$dir/out" >&2; fail "the prefix . exited $got"; }
+grep -Fx "    - uses: ./actions/capabilities/x" "$dir/rootco/actions/r/action.yml" > /dev/null || fail "the prefix . gave: $(cat "$dir/rootco/actions/r/action.yml")"
+ok "the prefix . gives a path from the workspace root"
 
 run "$dir/co" ci extra
 [ "$got" = 2 ] || fail "extra argument: exit $got"

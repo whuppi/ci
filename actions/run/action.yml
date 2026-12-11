@@ -145,12 +145,12 @@ runs:
 
     # The save half of the rust capability's ghcr-target mode: the whole
     # target trees after the build. Gated like every other save (PR runs
-    # read, the default branch writes). Skipped by oci-cache itself on an
+    # read, the default branch writes). Skipped by registry-cache itself on an
     # exact hit. The key output is empty unless that mode ran, so this step
     # needs no input of its own.
     - name: Save Rust target (ghcr)
       if: always() && inputs.rust-ghcr-target-key != ''
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ steps.row.outputs.rust-cache-save }}

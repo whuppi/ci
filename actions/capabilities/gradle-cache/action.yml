@@ -11,7 +11,7 @@ inputs:
   backend:
     description: >
       'gha' = actions/cache (10 GB per repo, LRU-evicted); 'ghcr' = the
-      oci-cache capability (GitHub Container Registry, free and uncapped
+      registry-cache capability (GitHub Container Registry, free and uncapped
       for public repos). A Gradle home is ~1.3 GB per OS — four of them
       are half the gha quota, which is why the ghcr backend exists.
     required: false
@@ -31,7 +31,7 @@ runs:
   steps:
     - name: Restore Gradle cache (ghcr)
       if: inputs.phase == 'restore' && inputs.backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
         name: gradle
@@ -82,13 +82,13 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/gradle_cache.sh" stop
 
     # A cache save is an optimisation: a failed one never fails the job, but
-    # it is named in a warning so a broken cache is never silent. oci-cache
+    # it is named in a warning so a broken cache is never silent. registry-cache
     # skips itself on an exact restore hit, so no skip is repeated here.
     - name: Save Gradle cache (ghcr)
       id: save-ghcr
       if: inputs.phase == 'save' && inputs.backend == 'ghcr'
       continue-on-error: true
-      uses: whuppi/ci/actions/capabilities/oci-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ inputs.save }}
@@ -103,7 +103,7 @@ runs:
       if: inputs.phase == 'save' && inputs.backend == 'ghcr' && steps.save-ghcr.outcome == 'failure'
       shell: bash
       run: |
-        echo "::warning::gradle-cache: the ghcr save failed (the oci-cache step ended in failure); the job continues, and the next run starts from an older cache"
+        echo "::warning::gradle-cache: the ghcr save failed (the registry-cache step ended in failure); the job continues, and the next run starts from an older cache"
 
     - name: Save Gradle cache
       if: inputs.phase == 'save' && inputs.backend == 'gha' && inputs.save == 'true' && steps.hit.outputs.exact != 'true'

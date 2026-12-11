@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Proves check_ios_simulator.sh offline, with stubs for simctl and PlistBuddy.
+#
+# The check decides one thing: the booted device is on the runtime asked for,
+# with Safari of that version. Covers: the one booted device on the newest
+# runtime with a matching Safari passes; a device on an older runtime fails when
+# the newest is asked and passes when its own version is asked; a runtime the
+# machine lists with a patch number matches the version without it; the
+# capability's reported version, when given, must be the one booted; a Safari of
+# another version fails; no booted device and two booted devices fail; a device
+# named by its id is read even when two are booted; a runtime that is not
+# available is never the newest.
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+
+# Three runtimes: iOS 18.6, iOS 26.0.1 and iOS 27.0, which is not available.
+cat > "$dir/runtimes.json" <<'JSON'
+{"runtimes":[
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-18-6","platform":"iOS","version":"18.6","isAvailable":true},
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-0","platform":"iOS","version":"26.0.1","isAvailable":true},
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","platform":"iOS","version":"27.0","isAvailable":false},
+ {"identifier":"com.apple.CoreSimulator.SimRuntime.watchOS-26-0","platform":"watchOS","version":"30.0","isAvailable":true}
+]}
+JSON
+# Booted device sets: the runtime each device is on.
+printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA","state":"Booted"}],"com.apple.CoreSimulator.SimRuntime.iOS-18-6":[]}}\n' > "$dir/booted-newest.json"
+printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[],"com.apple.CoreSimulator.SimRuntime.iOS-18-6":[{"udid":"BBBB","state":"Booted"}]}}\n' > "$dir/booted-older.json"
+printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[],"com.apple.CoreSimulator.SimRuntime.iOS-18-6":[]}}\n' > "$dir/booted-none.json"
+printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA","state":"Booted"}],"com.apple.CoreSimulator.SimRuntime.iOS-18-6":[{"udid":"BBBB","state":"Booted"}]}}\n' > "$dir/booted-two.json"
+
+cat > "$dir/xcrun" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "simctl list runtimes -j") cat "$FIXTURES/runtimes.json" ;;
+  "simctl list devices booted -j") cat "$FIXTURES/$BOOTED.json" ;;
+  "simctl get_app_container "*" com.apple.mobilesafari") echo "$FIXTURES/safari" ;;
+  *) echo "xcrun stub: unexpected: $*" >&2; exit 1 ;;
+esac
+STUB
+cat > "$dir/plistbuddy" <<'STUB'
+#!/usr/bin/env bash
+[ "$*" = "-c Print :CFBundleShortVersionString $FIXTURES/safari/Info.plist" ] || { echo "plistbuddy stub: unexpected: $*" >&2; exit 1; }
+echo "$SAFARI"
+STUB
+chmod +x "$dir/xcrun" "$dir/plistbuddy"
+
+# run <booted fixture> <Safari version> [VAR=value]...: sets $status; output in $dir/out, $dir/err.
+run() {
+  local booted="$1" safari="$2"
+  shift 2
+  status=0
+  env -u IOS_SIMULATOR_UDID -u IOS_SIMULATOR_RUNTIME -u IOS_SIMULATOR_VERSION \
+    FIXTURES="$dir" BOOTED="$booted" SAFARI="$safari" IOS_SIMULATOR_XCRUN="$dir/xcrun" IOS_SIMULATOR_PLISTBUDDY="$dir/plistbuddy" "$@" \
+    bash "$here/check_ios_simulator.sh" > "$dir/out" 2> "$dir/err" || status=$?
+}
+err_has() { grep -F "$1" "$dir/err" > /dev/null || fail "the error lacks '$1': $(cat "$dir/err")"; }
+
+run booted-newest 26.0
+[ "$status" = 0 ] || fail "the newest runtime exited $status: $(cat "$dir/err")"
+grep -F "booted 26.0.1, newest listed 26.0.1" "$dir/out" > /dev/null || fail "the runtimes are not printed: $(cat "$dir/out")"
+grep -F "Safari 26.0" "$dir/out" > /dev/null || fail "Safari is not printed: $(cat "$dir/out")"
+ok "the one booted device on the newest runtime, with its Safari, passes"
+
+run booted-older 18.6
+[ "$status" = 1 ] || fail "an older runtime exited $status, expected 1"
+err_has "wanted the newest runtime the machine lists, 26.0.1, found the device on 18.6"
+ok "a device on an older runtime fails when the newest is asked, and a runtime that is not available is not the newest"
+
+run booted-older 18.6 IOS_SIMULATOR_RUNTIME=18.6
+[ "$status" = 0 ] || fail "the asked older runtime exited $status: $(cat "$dir/err")"
+run booted-newest 26.0.1 IOS_SIMULATOR_RUNTIME=26.0
+[ "$status" = 0 ] || fail "26.0 against a listed 26.0.1 exited $status: $(cat "$dir/err")"
+run booted-newest 26.0 IOS_SIMULATOR_RUNTIME=18.6
+[ "$status" = 1 ] || fail "another asked runtime exited $status, expected 1"
+err_has "wanted the runtime 18.6, found the device on 26.0.1"
+ok "a version is matched as it is or as a listed patch version, and another one fails"
+
+run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0.1
+[ "$status" = 0 ] || fail "the reported version exited $status: $(cat "$dir/err")"
+run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0
+[ "$status" = 1 ] || fail "another reported version exited $status, expected 1"
+err_has "wanted the runtime the capability reported, 26.0, found the device on 26.0.1"
+ok "the version the capability reported must be the one booted"
+
+run booted-newest 18.6
+[ "$status" = 1 ] || fail "another Safari exited $status, expected 1"
+err_has "wanted Safari 26.0 for the runtime 26.0.1, found Safari 18.6"
+ok "a Safari of another version fails"
+
+run booted-none 26.0
+[ "$status" = 1 ] || fail "no device exited $status, expected 1"
+err_has "wanted one booted simulator, found none"
+run booted-two 26.0
+[ "$status" = 1 ] || fail "two devices exited $status, expected 1"
+err_has "wanted one booted simulator, found several: AAAA BBBB"
+ok "no booted device and two booted devices fail"
+
+run booted-two 26.0 IOS_SIMULATOR_UDID=AAAA
+[ "$status" = 0 ] || fail "a named device exited $status: $(cat "$dir/err")"
+run booted-two 26.0 IOS_SIMULATOR_UDID=CCCC
+[ "$status" = 1 ] || fail "a device that is not booted exited $status, expected 1"
+err_has "wanted the device CCCC booted, found it is not among the booted ones"
+ok "a named device is the one read, and a device that is not booted fails"
+
+echo "check_ios_simulator_test: all cases pass"

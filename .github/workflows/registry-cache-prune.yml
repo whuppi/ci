@@ -1,4 +1,4 @@
-# Reusable retention for the oci-cache capability. GHCR never evicts, so a
+# Reusable retention for the registry-cache capability. GHCR never evicts, so a
 # package that receives a new archive on every key change grows forever
 # unless something deletes old versions. This deletes every version of the
 # consumer's cache package that is older than `retention-days` — except
@@ -8,9 +8,9 @@
 #
 # Caller: `schedule` (daily) + `workflow_dispatch`, with `packages: write`.
 # GHCR grants a workflow token admin on packages that were published from
-# that repository with GITHUB_TOKEN, which is exactly what oci-cache does,
+# that repository with GITHUB_TOKEN, which is exactly what registry-cache does,
 # so no PAT is involved.
-name: OCI cache prune
+name: registry cache prune
 
 on:
   workflow_call:

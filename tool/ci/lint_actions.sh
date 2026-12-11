@@ -4,7 +4,8 @@
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
 #
-#   1. no logic in YAML   — a run: block of an action.yml has at most 8 lines
+#   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
+#        of this repository's own (.github/workflows/self-*.yml), has at most 8 lines
 #        that are not blank or comments, no line that begins with if, for,
 #        while, until, case or function, no function definition, and no
 #        GitHub expression in its text (values pass through env:). Logic
@@ -23,7 +24,8 @@
 #   5. every capability is proven or excused — each folder under
 #        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
 #        (as ./actions/capabilities/<name> or ./ci/actions/capabilities/<name>,
-#        or as a row key inside a row: value), or has a line
+#        or as a row key inside a row: value or in a generated row, a line
+#        `- { name: ..., <name>: ..., }` of a matrix), or has a line
 #        `<name><TAB><reason>` in tool/ci/unproven_capabilities.txt. A line for
 #        a capability that a job proves, and a line with no reason, are findings.
 #
@@ -57,6 +59,11 @@
 #  14. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
+#  15. a job name has one form — each job `name:` of
+#        .github/workflows/self-check.yml is `<kind>: <what>` with kind one of
+#        static, capability, action, make-target, run or quick, the form the
+#        support tool gives a generated row; `${{ matrix.name }}` alone is a
+#        generated row's own name.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rule 1 needs yq and refuses to run
@@ -108,11 +115,15 @@ while IFS= read -r f; do
 done < <(git ls-files --cached --others --exclude-standard)
 
 # ── 1. no logic in YAML ───────────────────────────────────────────────
-begin "no logic in YAML (run: blocks of actions/**/action.yml)"
+begin "no logic in YAML (run: blocks of actions/**/action.yml and of this repository's own workflows)"
 for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in actions/*/action.yml) ;; *) continue ;; esac
+  case "$f" in
+    actions/*/action.yml) steps='(.runs.steps // [])[]' ;;
+    .github/workflows/self-*.yml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
+    *) continue ;;
+  esac
   # One row per run: block, "<line of the run key> <the block, base64>".
-  if ! rows=$(yq '(.runs.steps // [])[] | select(has("run")) | ((.run | line) | tostring) + " " + (.run | @base64)' "$f" 2>&1); then
+  if ! rows=$(yq "$steps"' | select(has("run")) | ((.run | line) | tostring) + " " + (.run | @base64)' "$f" 2>&1); then
     finding "$f" 1 "does not parse: $rows"
     continue
   fi
@@ -122,13 +133,13 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     block=$(printf '%s' "${row#* }" | base64 --decode)
     count=$(printf '%s\n' "$block" | awk 'NF > 0 && $1 !~ /^#/ { n++ } END { print n + 0 }')
     if [ "$count" -gt 8 ]; then
-      finding "$f" "$line" "run: block has $count lines of commands, at most 8 are allowed; move the logic into a script beside the action"
+      finding "$f" "$line" "run: block has $count lines of commands, at most 8 are allowed; move the logic into a script"
     fi
     if grep -E '^[[:space:]]*(if|for|while|until|case|function)[[:space:]]' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block has control flow (if, for, while, until, case or function); move it into a script beside the action"
+      finding "$f" "$line" "run: block has control flow (if, for, while, until, case or function); move it into a script"
     fi
     if grep -E '\(\)[[:space:]]*\{' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block defines a function; move it into a script beside the action"
+      finding "$f" "$line" "run: block defines a function; move it into a script"
     fi
     if grep -F '${{' >/dev/null <<<"$block"; then
       finding "$f" "$line" "run: block has a GitHub expression in its text; pass the value through env:"
@@ -229,7 +240,8 @@ done
 proven_list=""
 for cap in ${caps[@]+"${caps[@]}"}; do
   if grep -E "(^|[^[:alnum:]_.-])\./(ci/)?actions/capabilities/$cap([^[:alnum:]_-]|$)" >/dev/null <<<"$used" ||
-    grep -E "row:.*\"$cap\"[[:space:]]*:" >/dev/null <<<"$used"; then
+    grep -E "row:.*\"$cap\"[[:space:]]*:" >/dev/null <<<"$used" ||
+    grep -E "^[[:space:]]*- \{ name: .*[ ,]$cap: " >/dev/null <<<"$used"; then
     proven_list="$proven_list $cap"
   fi
 done
@@ -451,6 +463,26 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   esac
 done
 end_section "every script says what it does on line 2"
+
+# ── 15. a job of self-check has a name in one form ────────────────────
+begin "every job name of self-check.yml is <kind>: <what>"
+jobs_file=.github/workflows/self-check.yml
+if [ -f "$jobs_file" ]; then
+  n=0
+  while IFS= read -r jline || [ -n "$jline" ]; do
+    n=$((n + 1))
+    case "$jline" in "    name: "*) ;; *) continue ;; esac
+    jname="${jline#    name: }"
+    jname="${jname#\"}"
+    jname="${jname%\"}"
+    case "$jname" in
+      '${{ matrix.name }}') ;;
+      "static: "?* | "capability: "?* | "action: "?* | "make-target: "?* | "run: "?* | "quick: "?*) ;;
+      *) finding "$jobs_file" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, make-target, run, quick" ;;
+    esac
+  done <"$jobs_file"
+fi
+end_section "every job name has one form"
 
 echo ""
 if [ "$status" -eq 0 ]; then

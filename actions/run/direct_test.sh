@@ -48,6 +48,15 @@ run test-x"
 direct "" ""
 expect "an empty display switch counts as off" "run test-x"
 
+# A machine with no xvfb-run: the row is told what to change and nothing runs.
+mkdir -p "$dir/bare"
+for tool in bash env cat; do ln -s "$(command -v "$tool")" "$dir/bare/$tool"; done
+direct true "" PATH="$dir/bare"
+[ "$(cat "$dir/code")" = 1 ] || fail "a display on a machine with no xvfb-run exited $(cat "$dir/code"), expected 1"
+grep -F "::error::run: the row asks for headless-display and this machine has no xvfb-run" "$dir/out" > /dev/null || fail "no message: $(cat "$dir/out")"
+grep -F "run test-x" "$dir/out" > /dev/null && fail "the target ran without a display"
+ok "a display on a machine with no xvfb-run fails with what to change, and nothing runs"
+
 direct false "" RUN_EXIT=5
 [ "$(cat "$dir/code")" = 5 ] || fail "the run script's exit code 5 was not passed on"
 ok "the run script's exit code is passed on"

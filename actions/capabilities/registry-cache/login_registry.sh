@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Logs oras in to the registry with the workflow token.
 #
-# The oci-cache capability's login step. The token arrives by the TOKEN
+# The registry-cache capability's login step. The token arrives by the TOKEN
 # environment variable and goes to `oras login --password-stdin`: it is never
 # an argument of any command and is never printed.
 # The offline test (login_registry_test.sh) puts a stub `oras` first on PATH.

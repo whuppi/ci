@@ -85,8 +85,5 @@ jobs:
           # (see docs/UPDATING.md "Cutting a release").
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::RELEASE_TOKEN secret is missing — a fine-grained PAT (this repo, contents + workflows RW) is required to push the stamped release commit. See docs/UPDATING.md."
-            exit 1
-          fi
+          bash tool/ci/require_env.sh GH_TOKEN "the RELEASE_TOKEN secret is missing: a fine-grained token (this repository, contents and workflows, read and write) is needed to push the stamped release commit; see docs/UPDATING.md"
           bash tool/ci/release.sh --discover

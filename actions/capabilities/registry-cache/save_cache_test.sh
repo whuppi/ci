@@ -103,7 +103,7 @@ rm -f "$dir/state"
 
 run "$dir/bin-gz" 0 "$dir/data/missing.bin
 # a comment line only"
-has "$dir/out" "::warning::oci-cache: nothing to save for fam (no listed path exists)"
+has "$dir/out" "::warning::registry-cache: nothing to save for fam (no listed path exists)"
 [ "$(pushes)" = 0 ] || fail "pushed with no existing path"
 ok "no listed path exists: a warning, no push, the script ends 0"
 
@@ -114,7 +114,7 @@ for bad in "$tilde/.ssh/id_ed25519" /x/.cargo/credentials.toml /home/u/.netrc /h
   expect="${bad/#\~/$dir/home}"
   run "$dir/bin-gz" 1 "$dir/data
 $bad"
-  has "$dir/out" "::error::oci-cache: refusing to archive a credential-bearing path: $expect"
+  has "$dir/out" "::error::registry-cache: refusing to archive a credential-bearing path: $expect"
   [ "$(pushes)" = 0 ] || fail "pushed with a credential path: $bad"
 done
 ok "each of the five credential patterns is refused by name, with ~ expanded, and nothing is pushed"
@@ -140,7 +140,7 @@ ok "gzip: the push arguments, the media type and the tar flags are the ones the 
 grep -E '^saved [0-9.]+[BKMG]? to ref-exact$' "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "saved line"; }
 has "$dir/order" "oras tag ref-exact v2-fam-fb"
 has "$dir/out" "fallback tag now points here: reg/pkg:v2-fam-fb"
-[ ! -d "$dir/rt/oci-cache-save" ] || fail "the work folder was left behind"
+[ ! -d "$dir/rt/registry-cache-save" ] || fail "the work folder was left behind"
 ok "the fallback tag is re-pointed at the new archive, and the work folder is removed"
 
 NO_FALLBACK=1 run "$dir/bin-gz" 0 "$dir/data/keep.txt"
@@ -159,9 +159,9 @@ fi
 # --- failures and Windows ------------------------------------------------
 
 run "$dir/bin-gz" 0 "$dir/data/keep.txt" PUSH_FAIL=1
-has "$dir/out" "::warning::oci-cache: push to ref-exact failed (does the job grant packages: write?)"
+has "$dir/out" "::warning::registry-cache: push to ref-exact failed (does the job grant packages: write?)"
 hasnt "$dir/order" "oras tag"
-[ ! -d "$dir/rt/oci-cache-save" ] || fail "the work folder was left behind after a failed push"
+[ ! -d "$dir/rt/registry-cache-save" ] || fail "the work folder was left behind after a failed push"
 ok "a failed push is a warning, the fallback is not re-pointed, the script ends 0"
 
 run "$dir/bin-cyg" 0 "$dir/data/keep.txt"

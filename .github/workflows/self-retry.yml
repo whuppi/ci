@@ -1,0 +1,28 @@
+# Re-runs the failed jobs of a Self Check run once: a job GitHub drops because no
+# hosted Mac was free ("not acquired by Runner of type hosted"), and any other
+# failure of a runner and not of the code. The shared retry.yml does it, the
+# workflow a package uses; a failure that is real fails again on the second
+# attempt, so nothing is hidden.
+#
+# workflow_run is the only way to react to another run's end, and zizmor flags
+# it. retry.yml checks nothing out, reads no artifact, takes only the run's
+# number, holds actions: write alone, and acts on a first attempt only; the
+# policy for this file in .github/zizmor.yml is sound while that holds.
+name: Self Retry
+
+on:
+  workflow_run:
+    workflows: [Self Check]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    permissions:
+      actions: write  # gh run rerun re-runs the failed jobs of the run
+    uses: ./.github/workflows/retry.yml

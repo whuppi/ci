@@ -8,6 +8,9 @@
 #   watchdog   bash <watchdog> <run script> <target>
 #   both       xvfb-run bash <watchdog> <run script> <target>
 #
+# A row that asks for the display on a machine with no xvfb-run (macOS, Windows)
+# fails with what to change, and nothing runs.
+#
 # Env: ROW_HEADLESS_DISPLAY ("true" puts xvfb-run first), INPUTS_LAUNCH_WATCHDOG
 # (the launch-watchdog output of actions/setup; empty for no watchdog),
 # ROW_MAKE (the target).
@@ -18,7 +21,13 @@
 set -eo pipefail
 
 cmd=()
-[ "${ROW_HEADLESS_DISPLAY}" = "true" ] && cmd+=(xvfb-run)
+if [ "${ROW_HEADLESS_DISPLAY}" = "true" ]; then
+  if ! command -v xvfb-run > /dev/null 2>&1; then
+    echo "::error::run: the row asks for headless-display and this machine has no xvfb-run; a virtual display exists on a Linux runner only, so take the key off this row" >&2
+    exit 1
+  fi
+  cmd+=(xvfb-run)
+fi
 [ -n "${INPUTS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$INPUTS_LAUNCH_WATCHDOG")
 cmd+=("${RUN_SCRIPT:-/tmp/make-run.sh}" "${ROW_MAKE}")
 "${cmd[@]}"

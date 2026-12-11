@@ -7,7 +7,7 @@
 # System32's tar.exe by its full path. Where
 # `unzip` exists it is used, so Linux and macOS steps are unchanged.
 #
-# Run by every capability that unpacks a download (chrome, fvm, oci-cache,
+# Run by every capability that unpacks a download (chrome, fvm, registry-cache,
 # debug-ssh); tool/ci/unpack_zip_test.sh proves it offline, and the
 # unpack-zip job of self-check.yml proves the Windows path.
 #

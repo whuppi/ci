@@ -1,0 +1,12 @@
+Supply-chain pin bump. Review the recomputed hashes in the diff:
+
+- **Pinned tools and binaries in `tool/versions.env`**: each sha256 was
+  recomputed from the upstream release asset, and `fetch_verified` checks it
+  again on every build. The diff shows which pins moved.
+
+Every consumer of whuppi/ci uses these pins. The pins that were already there
+were hashed again before this bump, so a file that changed under an unchanged
+version stops the job. Merge once self-check is green; the release that follows
+reaches consumers through their grouped Dependabot pull request.
+
+_Opened by self-upgrade.yml_

@@ -4,7 +4,7 @@
 # action.yml calls `rust.sh <phase>` once per step, passes the step's values by
 # environment variables and sets RESULT_FILE to GITHUB_OUTPUT, where the
 # result lines this script writes go. The script never writes GITHUB_ENV or
-# GITHUB_PATH. The rust-cache, actions/cache and oci-cache steps stay in
+# GITHUB_PATH. The rust-cache, actions/cache and registry-cache steps stay in
 # action.yml, since they are other actions.
 #
 # Phases, in the order the action runs them:

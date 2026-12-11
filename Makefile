@@ -1,12 +1,13 @@
 # Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
 SHELL := /usr/bin/env bash
 
-.PHONY: check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+# check-linux-packages is a pattern target; make would take a folder of that name for it.
+.PHONY: support support-write check-row check-unpack-zip check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
 
-check: lint-shell lint-actions test-tools
+check: lint-shell lint-actions support test-tools
 
 # Every offline test of this repository: each *_test.sh that git lists (tracked
 # or new), in path order, one at a time; the first failure stops the run. Then
@@ -17,6 +18,31 @@ test-tools:
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
 	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+
+# A capability's own check, on a machine that has the capability (a runner after
+# the capability set it up, or a developer's own): `make check-firefox` runs
+# actions/capabilities/firefox/check_firefox.sh.
+check-%:
+	@bash actions/capabilities/$*/check_$(subst -,_,$*).sh
+
+# Checks whose script is not a capability's.
+check-row:
+	@bash actions/make-target/check_row.sh
+check-unpack-zip:
+	@bash tool/ci/check_unpack_zip.sh
+check-internal-refs:
+	@bash tool/ci/check_internal_refs.sh
+check-title:
+	@bash tool/ci/check_title.sh
+
+# The support file of this repository against what was generated from it:
+# the lists of self-check.yml and docs/SUPPORT.md. `make support-write` rewrites them.
+support:
+	@cd tool/support && $(DART) pub get > /dev/null
+	@$(DART) run tool/support/support_gate.dart check
+support-write:
+	@cd tool/support && $(DART) pub get > /dev/null
+	@$(DART) run tool/support/support_gate.dart write
 
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.

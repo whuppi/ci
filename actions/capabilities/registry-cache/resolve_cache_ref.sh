@@ -2,7 +2,7 @@
 # Works out the archive reference, the fallback reference and the state file
 # of one cache family.
 #
-# The oci-cache capability's reference step: ref and tag rules in one place, so
+# The registry-cache capability's reference step: ref and tag rules in one place, so
 # the restore and the save phase never drift. Both phases read the three lines
 # this script writes to RESULT_FILE, which the action sets to GITHUB_OUTPUT:
 #   ref=<registry>/<package>:<tag of the exact key>
@@ -27,7 +27,7 @@ pkg="${INPUTS_PACKAGE:-$REPO/cache}"; pkg=$(printf '%s' "$pkg" | tr '[:upper:]' 
 # family name so two families can never collide on one tag.
 tag_of() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.\n-' '-' | cut -c1-128 | sed -E 's/^[.-]/_/'; }
 for v in INPUTS_NAME INPUTS_KEY INPUTS_FALLBACK; do
-  if printf '%s' "${!v}" | grep '[^A-Za-z0-9_.-]' >/dev/null; then echo "::warning::oci-cache: $v contains characters outside [A-Za-z0-9_.-]; they become '-'"; fi
+  if printf '%s' "${!v}" | grep '[^A-Za-z0-9_.-]' >/dev/null; then echo "::warning::registry-cache: $v contains characters outside [A-Za-z0-9_.-]; they become '-'"; fi
 done
 # FORMAT is part of every tag. Bump it whenever the way archives are
 # PRODUCED changes (tar flags, symlink handling, compression): an
@@ -38,5 +38,5 @@ key_tag=$(tag_of "v$FORMAT-$INPUTS_NAME-$INPUTS_KEY")
 fb_tag=""; [ -n "$INPUTS_FALLBACK" ] && fb_tag=$(tag_of "v$FORMAT-$INPUTS_NAME-$INPUTS_FALLBACK")
 write_result ref "$INPUTS_REGISTRY/$pkg:$key_tag"
 write_result fallback_ref "${fb_tag:+$INPUTS_REGISTRY/$pkg:$fb_tag}"
-write_result state "$RUNNER_TEMP/oci-cache/$(printf '%s' "$INPUTS_NAME" | tr -c 'A-Za-z0-9\n' '_').hit"
+write_result state "$RUNNER_TEMP/registry-cache/$(printf '%s' "$INPUTS_NAME" | tr -c 'A-Za-z0-9\n' '_').hit"
 echo "ref: $INPUTS_REGISTRY/$pkg:$key_tag"

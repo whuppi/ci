@@ -104,7 +104,7 @@ run "ref-exact=cache.tgz"
 back "exact gzip"
 result_is true
 grep -E "^restored [0-9.]+[BKMG]? from ref-exact \(exact: true\)$" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "exact hit line"; }
-[ ! -d "$dir/rt/oci-cache-restore" ] || fail "the work folder was left behind"
+[ ! -d "$dir/rt/registry-cache-restore" ] || fail "the work folder was left behind"
 hasnt "$dir/order" "ref-fallback"
 ok "exact hit, gzip archive: files restored, hit=true in the result and the state file, the work folder removed, the fallback not pulled"
 
@@ -141,14 +141,14 @@ ok "a miss prints the refs it tried, restores nothing, and sets hit=false; witho
 
 run "ref-exact=none"
 result_is false
-has "$dir/out" "::warning::oci-cache: ref-exact holds no archive; treating as miss"
+has "$dir/out" "::warning::registry-cache: ref-exact holds no archive; treating as miss"
 ok "a registry entry without an archive is a miss with a warning"
 
 gone
 run "ref-exact=broken.tgz"
 result_is false
-has "$dir/out" "::warning::oci-cache: could not extract ref-exact — treating as a miss ("
-[ ! -d "$dir/rt/oci-cache-restore" ] || fail "the work folder was left behind after a failed extract"
+has "$dir/out" "::warning::registry-cache: could not extract ref-exact — treating as a miss ("
+[ ! -d "$dir/rt/registry-cache-restore" ] || fail "the work folder was left behind after a failed extract"
 ok "an archive that cannot be extracted is a miss with a warning, never a failure"
 
 # --- tar flags and Windows -----------------------------------------------
@@ -168,7 +168,7 @@ mkdir -p "$dir/cyg"
 cp "$dir/cygpath.stub" "$dir/bin/cygpath"; chmod +x "$dir/bin/cygpath"
 run "ref-exact=cache.tgz" CYG_ROOT="$dir/cyg"
 rm -f "$dir/bin/cygpath"
-has "$dir/order" "oras pull ref-exact -o $dir/cyg/oci-cache-restore"
+has "$dir/order" "oras pull ref-exact -o $dir/cyg/registry-cache-restore"
 back "cygpath"
 ok "with cygpath on PATH the work folder is the converted RUNNER_TEMP"
 
