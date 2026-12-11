@@ -12,12 +12,12 @@ check: lint-shell lint-actions support test-tools
 # Every offline test of this repository: each *_test.sh that git lists (tracked
 # or new), in path order, one at a time; the first failure stops the run. Then
 # the Python test, the words guard on this repository, and the Dart suite of
-# tool/support when a Dart SDK is there. A new test is picked up by its name.
+# tool/support_matrix when a Dart SDK is there. A new test is picked up by its name.
 test-tools:
 	@set -e; for t in $$(git ls-files -co --exclude-standard '*_test.sh' | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
-	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
 
 # A capability's own check, on a machine that has the capability (a runner after
 # the capability set it up, or a developer's own): `make check-firefox` runs
@@ -38,16 +38,16 @@ check-title:
 # The support file of this repository against what was generated from it:
 # the lists of self-check.yml and docs/SUPPORT.md. `make support-write` rewrites them.
 support:
-	@cd tool/support && $(DART) pub get > /dev/null
-	@$(DART) run tool/support/support_gate.dart check
+	@cd tool/support_matrix && $(DART) pub get > /dev/null
+	@$(DART) run tool/support_matrix/bin/support_matrix.dart check
 support-write:
-	@cd tool/support && $(DART) pub get > /dev/null
-	@$(DART) run tool/support/support_gate.dart write
+	@cd tool/support_matrix && $(DART) pub get > /dev/null
+	@$(DART) run tool/support_matrix/bin/support_matrix.dart write
 
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.
 test-support-browser:
-	cd tool/support && $(DART) pub get && $(DART) test -p chrome test/probe_browser_test.dart
+	cd tool/support_matrix && $(DART) pub get && $(DART) test -p chrome test/probe_browser_test.dart
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
 # path). Runs the SAME shared tool/ci/release.sh the workflow runs; the

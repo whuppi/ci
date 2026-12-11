@@ -4,7 +4,16 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
-## 5.0.0
+## 6.0.0
+
+Breaking: the test labels have new names, the labels file moves, and the support tool has a new folder. The steps are the first three lines.
+
+- One family of labels runs the rows of a pull request, and each works by itself: `test-full` (every row of the supported range), `test-pair-wise` (the full list and the pair-wise rows), `test-ahead` (the full list and the rows ahead of the range), `test-all` (every row of every class). `ready-to-test` is `test-full`; `rows-pair-wise`, `rows-ahead` and `rows-all` are the other three. Before, the `rows-` labels only changed a run that `ready-to-test` had to start, so one of them alone ran nothing → a package's Full Test starts on any of them: `if: github.event.action == 'labeled' && startsWith(github.event.label.name, 'test-')`. `triage.yml` takes all four off when new commits are pushed
+- `tool/labels.json` is a stamped file: the labels every repository carries, the four test labels and the labels of the automations among them. `labels.yml` syncs a repository to it → a package deletes its `.github/labels.json`; a label of its own domain goes into `.github/labels.extra.json`, in the same form, and a name in both is the package's
+- The support tool is a Dart package under `tool/support_matrix/`: `bin/support_matrix.dart` (was `tool/support/support_gate.dart`), `bin/scan.dart`, `lib/src/`, `data/`, `test/` → a Makefile runs `dart run tool/support_matrix/bin/support_matrix.dart check`, after `dart pub get --directory=tool/support_matrix`. `tool/support.yaml`, `tool/support.lock.json` and `docs/SUPPORT.md` keep their names
+- A package's format step must leave `tool/support_matrix/` alone: the files are stamped and keep the format of their source, so `dart format tool` makes every copy differ from its release
+- This repository syncs its own labels (`self-labels.yml`) and labels its own pull requests and takes the test labels off on a push (`self-triage.yml`), through the workflows a package uses
+
 
 Breaking: one capability has a new name. The steps are the first line.
 

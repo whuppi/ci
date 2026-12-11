@@ -41,7 +41,7 @@ inputs:
       The classes this run includes, separated by spaces. Empty: decided from
       the event, the pull request's target branch and its labels (a schedule
       or a pull request to prod-branch runs all four, anything else runs base
-      and portability, and the labels rows-pair-wise, rows-ahead and rows-all
+      and portability, and the labels test-pair-wise, test-ahead and test-all
       add pair-wise and ahead on a pull request). portability is dropped when
       the run's portability toggle is off.
     required: false

@@ -42,9 +42,9 @@ decide() { # name, expected, EVENT, PR_LABELS, REPO (default o/r), HEAD_REPO (de
 }
 ownjson='{"macos-15":["self-hosted","macOS","vm"]}'
 hostedjson='{"macos-15":"macos-15"}'
-decide "a pull request may use the own machine" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '["ready-to-test"]'
+decide "a pull request may use the own machine" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '["test-full"]'
 decide "a pull request with no labels may too" '{"macos-15":["self-hosted","macOS","vm"]}' pull_request '[]'
-decide "a pull request with the hosted label stays hosted" '{"macos-15":"macos-15"}' pull_request '["ready-to-test","hosted-runners"]'
+decide "a pull request with the hosted label stays hosted" '{"macos-15":"macos-15"}' pull_request '["test-full","hosted-runners"]'
 decide "a push stays hosted" '{"macos-15":"macos-15"}' push null
 decide "a schedule stays hosted" '{"macos-15":"macos-15"}' schedule null
 decide "a manual run stays hosted" '{"macos-15":"macos-15"}' workflow_dispatch null

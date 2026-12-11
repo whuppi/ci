@@ -1,12 +1,10 @@
 # whuppi/ci — Architecture
 
-How the shared CI is put together. For the consumer-facing surface see the
-README.
+How the shared CI is put together: what lives where, how a package consumes it, how a release reaches a package, and how this repository tests itself. For what you can use and how to start, read the [README](../README.md). Parts that only whuppi can do are marked as such.
 
-## Where each thing lives — the map
+## Where each thing lives
 
-Everything in a consumer repo answers to one question, and the answer forces
-both where it sits and how it's shared:
+Everything in a consumer repository answers one question, and the answer decides where it sits and how it is shared:
 
 > **Does a human run this locally, or does only CI run it?**
 
@@ -24,311 +22,149 @@ both where it sits and how it's shared:
   is the truth)                                    the upgrade job, reconcilers)
 ```
 
-- **CI-only + shared → reference `@v`.** GitHub delivers it; nothing is copied,
-  so it can't drift. This is most of whuppi/ci and where it earns its keep
-  (elaborated in *Two consumption mechanisms* and *The release surface*).
-- **Local + shared → stamp.** A `make` target can't call a reusable workflow, so
-  a locally-runnable shared gate has to be a real file in the repo, copied from
-  the canonical one here. The ONE quadrant that can drift.
-- **Specific → own it** (enumerated in *What stays consumer-side*).
+- **CI-only and shared: reference `@v`.** GitHub delivers it and nothing is copied, so it cannot drift. This is most of whuppi/ci (see *Two consumption mechanisms* and *The release surface*).
+- **Local and shared: stamp.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a real file in the repository, copied from the canonical one here. This is the one quadrant that can drift.
+- **Specific: own it** (see *What stays consumer-side*).
 
-The naming boundary is load-bearing:
-- **`tool/`** holds what a consumer gets as a file stamp or runs through make:
-  the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
-- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade
-  job, the emulator reconciler, the action rules, the shared library
-  `lib.sh`), which a make target or an action may call. A consumer never gets one
-  as a file stamp.
+The folder names carry a boundary:
 
-Discipline for the stamp quadrant — the file stamp, the only drift-prone one
-(the workspace stampers copy the files of `tool/stamped-files.txt`, the git
-hooks and commit-types into each repo; a file stamp, distinct from the ref stamp
-of *The versioned-release model*):
-- The canonical copy lives here; the stamped copy in a consumer is never authored
-  there — it carries a do-not-edit header naming the canonical and the re-stamp rule.
-- One workspace stamper is the single writer; a consistency guard fails a PR
-  whose whuppi/ci refs or stamped copies have drifted.
-- Prefer reference over stamp: stamp only when it MUST run locally. If it's
-  CI-only, make it a workflow or action and reference `@v`.
+- **`tool/`** holds what a consumer gets as a file stamp or runs through make: the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file stamp.
 
-Two stamped tools are not gates of the source. They are helpers of a browser
-row: `tool/web_report_check.dart` fails a row whose suites ran in another
-browser or in which no test passed, and `tool/web_driver.sh` starts the
-WebDriver server of a browser, runs a command and stops the server. They are
-stamped because the consumer's Makefile calls them, locally and in CI alike.
+### The file stamp
+
+The file stamp is the only drift-prone case, and it is not the ref stamp of *The versioned release and the ref stamp*. The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the rest of the list) are identical across consumers, so one canonical source guarded against drift beats a copy per repository that diverges silently. `tool/stamped-files.txt` is the manifest of the files a consumer carries as exact copies, and the guards below read it, so none of them can disagree about the set.
+
+- The canonical copy lives here. A stamped copy in a consumer is never edited there: it carries a do-not-edit header that names the canonical and the re-stamp rule.
+- This repository holds no script that copies the files. whuppi copies them (the files of `tool/stamped-files.txt`, the git hooks and `commit-types.txt`) into its own repositories with a private script, which is the single writer. Anyone else copies the files by hand from the tag they pin.
+- A consumer's `pr-checks.yml` fails a pull request whose stamped copy differs from the canonical at the tag it pins. A file the consumer does not carry is skipped.
+- Prefer reference over stamp: stamp only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
+
+Two stamped tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. They are stamped because the consumer's Makefile calls them, locally and in CI alike.
 
 Four more folders have a place of their own:
-- `tool/support/` is the support tool, a Dart package that computes a package's
-  support model; it is file-stamped to consumers (list in `tool/stamped-files.txt`).
-- `tool/debug-ssh/connect.sh` logs in to a runner that `actions/debug-ssh` opened;
-  a person runs it, and it is not stamped.
-- `deploy/` holds `.deploy/secrets.sh`, the workspace's secrets convention for
-  this repository's own release environment and organization secrets.
-- `mac-runner/` is the controller of the organization's own Mac runner, a Python
-  program with its own README; `resolve-runners` and `mac-runner-selftest.yml`
-  use it.
 
-### Stamped files stay stamped, hardened
-
-The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the
-rest of `tool/stamped-files.txt`) are identical across consumers, so one
-canonical source guarded against drift beats a copy per repository that
-diverges silently. The guard:
-- every stamped file carries a do-not-edit header naming the canonical and the
-  re-stamp rule;
-- `tool/stamped-files.txt` is the manifest of what is stamped: the workspace
-  stamper and the drift guard both read it, so neither can disagree about the
-  set;
-- the shared pr-checks lint fails any consumer PR whose stamped copy differs
-  from the whuppi/ci canonical it pins.
+| Folder | What it is |
+|---|---|
+| `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; file-stamped to consumers (list in `tool/stamped-files.txt`) |
+| `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it, and it is not stamped |
+| `deploy/` | `.deploy/secrets.sh`, whuppi's own tool for the secrets of this repository's release environment and organization; it names whuppi and a Bitwarden vault, so it is of no use to another owner |
+| `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `resolve-runners` and `mac-runner-selftest.yml` use it |
 
 ## Two consumption mechanisms
 
-**Reusable workflows** (`workflow_call`). A consumer's workflow file is a thin
-caller: it owns the `on:` triggers, the `concurrency` group, and any
-privileged-trigger `zizmor: ignore` comment; it calls a workflow here with
-`uses: whuppi/ci/.github/workflows/<name>.yml@vX.Y.Z`. The callee owns the jobs.
-A caller job must grant the union of the callee jobs' permissions. Callees take
-a `runner` string input rather than a `workflow_dispatch` choice menu — the menu
-belongs caller-side.
+**Reusable workflows** (`workflow_call`). A consumer's workflow file is a thin caller. It owns the `on:` triggers, the `concurrency` group and any privileged-trigger `zizmor: ignore` comment, and it calls a workflow here with `uses: whuppi/ci/.github/workflows/<name>.yml@vX.Y.Z`. The callee owns the jobs. A caller job must grant the union of the callee jobs' permissions. Callees take a `runner` string input and no `workflow_dispatch` choice menu: the menu belongs on the caller's side.
 
-**Composite actions**. A consumer's own workflows (its fast-gate `ci.yml`, its
-cross-target `full-test.yml`) call `whuppi/ci/actions/make-target@vX.Y.Z`, which
-sets up capabilities and runs a Makefile target. The Makefile is the single
-source of truth for what CI runs, so the same command runs locally and in CI.
+**Composite actions.** A consumer's own workflows (its fast-gate `ci.yml`, its cross-target `full-test.yml`) call `whuppi/ci/actions/make-target@vX.Y.Z`, which sets up capabilities and runs a Makefile target. The Makefile is the single source of truth for what CI runs, so the same command runs locally and in CI.
 
-## Script access — two paths, never crossed
+## make-target, the orchestration contract
 
-A composite action reads its own repo's files through `GITHUB_ACTION_PATH` (the
-runner materializes the whole action repo under `_actions/…`, separate from any
-consumer checkout). Depth from an action file to the repo root:
+`make-target` is two actions and nothing else: `setup` (every capability that sets up), then `run` (the make target on its direct or emulator path, and the cache saves). A package whose toolchain this repository does not know calls `setup`, its own steps, then `run`, and needs no copy of anything. When `setup` fails, `run` is skipped whole, its cache save included.
+
+### The row
+
+A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the row's key when the row has it, else the input of the same name. `tool/row_keys.txt` lists the keys. A key it does not list fails the step, unless the caller names it in `row-extra-keys`. A test holds that list equal to the `steps.row.outputs` that `setup` and `run` read. A new capability is therefore one key in that file and no edit in any consumer's workflow.
+
+What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. `setup` writes it (the Rust capability's cargo settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
+
+`make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
+
+A full-test row gates itself with the `matrix-filter` action (a portability toggle and a name filter produce a `match` output that every later step checks), so a skipped row completes green without setting up anything.
+
+### How a capability is written
+
+Capabilities are independent actions under `actions/capabilities/`, each setting up one thing (a JDK, a pinned Chrome, an emulator). A capability's logic is a script beside its `action.yml` (`install_firefox.sh`, `boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes. The YAML passes inputs and writes the fixed lines that only YAML may write.
+
+- A script that does one thing is named `<verb>_<object>.sh`; a script with phases is `<object>.sh <phase>`; no two scripts share a name.
+- A script finds the repository root, runs a write as root and hands results back through `tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `write_result`). A result is a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets to `GITHUB_OUTPUT`.
+- A script reaches a step as `INPUTS_<NAME>` for an input and `ROW_<NAME>` for a row value. An override for the offline test is `<CAPABILITY>_<WHAT>`. A fault is `::error::<capability>: <message>` on stderr.
+- Such a script runs on a developer's machine and inside `capabilities/linux-vm`'s guest, where no action runs.
+
+### The paths a run takes
+
+A row with `linux-vm` runs on a third path beside the direct one and the emulator one. `setup` refuses the keys that cannot work in the machine (`linux-vm/check_row_for_vm.sh`) and boots it after `fvm`. `run` hands the same run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package into the guest at the paths they have on the runner and runs the script there. The machine is stopped when the run ends, also after a failure.
+
+**The Android emulator** carries a teardown watchdog. On CPU-starved CI emulators Flutter's teardown hangs (adb force-stop on Binder IPC, a fire-and-forget DDS shutdown). The watchdog kills the stuck teardown, and a reconciler (`tool/ci/reconcile_test_json.sh`) decides pass or fail from the machine JSON report plus the captured console, not from the killed process's exit code. The report path is an input (`report-json`, default `test-results/int-android.json`) that the consumer's make target must write to.
+
+**An iOS simulator row** carries a launch watchdog (`ios-simulator/launch_watchdog.sh`, named by the capability's output and applied by `make-target` as a prefix to the run). Flutter's tool learns the VM service's address from one line of the simulator's live log and waits for it with no limit. When the app prints that line before the log stream has attached, the tool stays at "Waiting for VM Service port to be available..." until the job's limit. When that line stays the last output for `IOS_LAUNCH_BOUND` seconds (default 120), the watchdog ends the run and the app in the simulator, says so in the log, and starts the target again, up to `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target must run Flutter with `-v` on CI. A run that ends by itself, with any exit code, is never started again, so a real failure is never retried. The race is [flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an older Flutter.
+
+### Script access: two paths, never crossed
+
+A composite action reads its own repository's files through `GITHUB_ACTION_PATH`. The runner materializes the whole action repository under `_actions/…`, separate from any consumer checkout. The depth from an action file to the repository root:
 
 | Action file | Repo root |
 |---|---|
 | `actions/capabilities/<x>/action.yml` | `$GITHUB_ACTION_PATH/../../..` |
 | `actions/debug-ssh/action.yml`, `actions/release-tool/action.yml` | `$GITHUB_ACTION_PATH/../..` |
 
-Each such `run:` block sets a `CI_ROOT` from that depth and sources
-`"$CI_ROOT/tool/versions.env"` / calls the tool scripts through it.
-`setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `tool/ci/resolve_row.sh`. `make-target`'s YAML reads no repo file.
+Each such `run:` block sets a `CI_ROOT` from that depth, sources `"$CI_ROOT/tool/versions.env"` and calls the tool scripts through it. `setup` and `run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `tool/ci/resolve_row.sh`. The YAML of `make-target` reads no repository file.
 
-For running the shared release.sh, prefer the `release-tool` action over a
-workspace checkout, in every workflow — reusable AND consumer-authored. It runs
-the script from the action cache in the consumer's working directory, so (a)
-its ref is Dependabot-bumpable like any action (a checkout step's `with: ref:`
-is NOT), and (b) nothing shared sits in the workspace to leak into a stamped
-release tree or pub tarball. The remaining `.whuppi-ci/` checkout pattern is
-for reusable-workflow jobs that need MULTIPLE tool files at once (pr-checks'
-workflow-lint: versions.env + lint_shell + the commit-types fallback); as
-defense-in-depth, release.sh's discover excludes `.whuppi-ci` from the stamped
-tree even though nothing should put it there anymore.
+To run the shared `release.sh`, prefer the `release-tool` action over a workspace checkout, in every workflow, reusable or consumer-authored. It runs the script from the action cache in the consumer's working directory, so (a) its ref is Dependabot-bumpable like any action (a checkout step's `with: ref:` is not), and (b) nothing shared sits in the workspace to leak into a stamped release tree or a pub tarball. The remaining `.whuppi-ci/` checkout pattern is for reusable-workflow jobs that need several tool files at once (the workflow lint of `pr-checks.yml` needs `versions.env`, `lint_shell` and the commit-types fallback). As defense in depth, release.sh's discover excludes `.whuppi-ci` from the stamped tree even though nothing should put it there.
 
-## make-target — the orchestration contract
+## The versioned release and the ref stamp
 
-`make-target` is two actions and nothing else: `setup` (every capability that
-sets up) then `run` (the make target on its direct or emulator path, and
-the cache saves). A package whose toolchain this repository does not know
-calls `setup`, its own steps, then `run`, and needs no copy of anything.
-When `setup` fails, `run` is skipped whole, its cache save included.
+whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Consumers pin exact versions and upgrade one repository at a time through a grouped Dependabot pull request that runs that consumer's own CI. That is the whole reason for versioned releases: a shared-CI change lands in each consumer on its own schedule, tested by the pull request that adopts it, never all at once.
 
-A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The
-first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives
-every later step its value: the row's key when the row has it, else the input
-of the same name. `tool/row_keys.txt` lists the keys; a key it does not list
-fails the step, unless the caller names it in `row-extra-keys`. A test holds
-that list equal to the `steps.row.outputs` that `setup` and `run` read. A new capability is therefore one
-key in that file and no edit in any consumer's workflow.
+The subtlety is internal self-consistency. whuppi/ci's own cross-references (make-target to its capabilities, a reusable workflow to its `.whuppi-ci` checkout) must resolve to the same version the consumer pinned. On `main` every internal ref says `@main` (and `ref: main`), so the repository is self-consistent for anyone who consumes `@main` and for its own pull request checks. At release time `self-release.yml` (or `make release` locally) runs the shared `tool/ci/release.sh --discover`. Its `release_stamp_tree` hook (in `tool/ci/release_hooks.sh`) rewrites, in a detached commit, every `@main` to `@vX.Y.Z` and every `whuppi/ci` checkout's `ref: main` to `ref: vX.Y.Z`. The commit is tagged and the release is created. The recipe to cut one is in [`UPDATING.md`](UPDATING.md).
 
-What `setup` learns and the make target needs travels in one file,
-`$RUNNER_TEMP/run-env.sh`: `setup` writes it (the Rust capability's cargo
-settings, `FAT_VOLUME`) and outputs its path as `env-file`, and `run` sources
-it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a
-step of the caller between the two does not see these values.
+`main` never carries the ref stamp. The `internal-refs-are-main` job of `self-check.yml` fails any pull request that hand-writes a version tag into an internal ref, so a stamped ref cannot leak back onto `main` and freeze the internals at an old release. The refs name `whuppi/ci` literally, so a fork's release stamps `@vX.Y.Z` onto refs that still point at the whuppi repository.
 
-A capability's logic is a script beside its `action.yml` (`install_firefox.sh`,
-`boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes;
-the YAML passes inputs and writes the fixed lines that only YAML may write. A
-script that does one thing is named `<verb>_<object>.sh`; a script with phases is
-`<object>.sh <phase>`; no two scripts share a name. A script finds the
-repository root, runs a write as root and hands results back through
-`tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `write_result`): a result is
-a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets
-to `GITHUB_OUTPUT`. A script reaches a step as `INPUTS_<NAME>` for an input and
-`ROW_<NAME>` for a row value; an override for the offline test is
-`<CAPABILITY>_<WHAT>`; a fault is `::error::<capability>: <message>` on stderr. Such a
-script runs on a developer's machine and inside `capabilities/linux-vm`'s
-guest, where no action runs.
+Because these first-party refs are `@main` or `@vX.Y.Z` and not SHA-pinned, zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml` sets a `ref-pin` policy for `whuppi/ci/*` only: the tag or branch ref is the pin, and the ref stamp makes it exact at release. Every third-party action still requires a SHA. Consumers carry the same one-line config so their own `@vX.Y.Z` pins pass the same gate.
 
-A row with `linux-vm` runs on a third path beside the direct one and the
-emulator one: `setup` refuses the keys that cannot work in the machine
-(`linux-vm/check_row_for_vm.sh`), boots it after `fvm`, and `run` hands the same
-run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package
-into the guest at the paths they have on the runner and runs the script
-there. The machine is stopped when the run ends, also after a failure.
+## The release surface
 
-Inside `actions/`, every ref to this repository says `@main`, so a pull
-request here would test `main`'s copy of a nested action. `self-check.yml`
-therefore checks the repository out a second time, turns those refs into
-local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row
-through that copy of `make-target`.
+One engine, `tool/ci/release.sh`, releases every repository: consumers run it through the release-tool action, and this repository runs it directly. It is changelog-driven: a two-lane model (`CHANGELOG.md` and `CHANGELOG.pre.md`) for packages, a single lane (`CHANGELOG.md` on `main`) for this repository. It gates on "one new version at the top; every heading below is tagged", discovers the version, stamps a tag commit and creates the release.
 
-Capabilities are independent actions under `actions/capabilities/`, each
-setting up one thing (a JDK, a pinned Chrome, an emulator). `make-target` is a
-flat list of `if:`-gated capability calls with zero logic of its own. The run
-command is authored ONCE into `/tmp/make-run.sh` — `flutter doctor -v` then
-`make <target>` — and both the direct path and the emulator path execute that
-same file, so the two can never drift. Doctor always runs against the fully
-set-up environment (live emulator on Android, host elsewhere) on the line
-before make.
+A release starts when a push adds a version heading. A heading that carries the line `<!-- release: hold -->` starts none, and takes bullets over as many pull requests as the work needs, until a push removes the line. Per-repository tree edits at stamp time are the `release_stamp_tree` hook in each repository's `tool/ci/release_hooks.sh` (this repository: the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode tables live in each script's header; read those, not a copy here.
 
-The Android emulator carries a teardown watchdog: on CPU-starved CI emulators
-Flutter's teardown hangs (adb force-stop on Binder IPC; fire-and-forget DDS
-shutdown), so the watchdog kills the stuck teardown and a reconciler
-(`tool/ci/reconcile_test_json.sh`) decides pass/fail from the machine JSON
-report plus the captured console, not the killed process's exit code. The report
-path is an input (`report-json`, default `test-results/int-android.json`) the
-consumer's make target must write to.
+## What stays consumer-side
 
-An iOS simulator row carries a launch watchdog (`ios-simulator/launch_watchdog.sh`,
-named by the capability's output and applied by `make-target` as a prefix to the run).
-Flutter's tool learns the VM service's address from one line of the simulator's
-live log and waits for it with no limit; when the app prints that line before
-the log stream has attached, the tool stays at "Waiting for VM Service port to be
-available..." until the job's limit. When that line stays the last output for
-`IOS_LAUNCH_BOUND` seconds (default 120), the watchdog ends the run and the app
-in the simulator, says so in the log, and starts the target again, up to
-`IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target
-must run Flutter with `-v` on CI. A run that ends by itself, with any exit code,
-is never started again, so a real failure is never retried. The race is
-[flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed
-in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an
-older Flutter.
+whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to run them on and what to run:
 
-A full-test row gates itself with the `matrix-filter` action (portability
-toggle + name filter → a `match` output every later step checks), so a skipped
-row completes green without setting up anything.
+- triggers, concurrency groups, test matrices and the Makefile;
+- the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are the stamped `tool/labels.json`);
+- the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
+- any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 
-## The versioned-release model + the ref stamp
+The git hooks (`.githooks/`) and `tool/commit-types.txt` sit in each consumer so that a standalone clone works, but they are not maintained there. The canonical copies are `hooks/` and `tool/commit-types.txt` in this repository.
 
-whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Consumers pin
-exact versions and upgrade one repo at a time through a grouped Dependabot PR
-that runs that consumer's own CI. This is the whole reason for versioned
-releases: a shared-CI change lands in each consumer on its own schedule, tested
-by the PR that adopts it, never all at once.
+## The repo guard
 
-The subtlety this creates is internal self-consistency. whuppi/ci's own cross-
-references — make-target → its capabilities, a reusable workflow → its
-`.whuppi-ci` checkout — must resolve to the SAME version the consumer pinned. On
-`main` every internal ref says `@main` (and `ref: main`), so the repo is
-self-consistent for anyone consuming `@main` and for its own PR checks. At
-release time, `self-release.yml` (or `make release` locally) runs the shared
-`tool/ci/release.sh --discover`, whose `release_stamp_tree` hook (in
-`tool/ci/release_hooks.sh`) rewrites every `@main` → `@vX.Y.Z` and every
-`whuppi/ci` checkout's `ref: main` → `ref: vX.Y.Z` in a detached commit, tags
-that commit, and creates the release. The recipe to cut one is in
-[`UPDATING.md`](UPDATING.md).
-`main` never carries the ref stamp. `self-check.yml`'s `internal-refs-are-main` job
-fails any PR that hand-writes a version tag into an internal ref, so a stamped
-ref can't leak back onto `main` and freeze internals at an old release.
-
-Because these first-party refs are `@main`/`@vX.Y.Z` rather than SHA-pinned,
-zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml`
-sets a `ref-pin` policy for `whuppi/ci/*` only — the tag/branch ref is the pin,
-and the ref stamp makes it exact at release. Every third-party action still
-requires a SHA. Consumers carry the same one-line config so their own
-`@vX.Y.Z` pins pass the same gate.
+The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `cache-cleanup.yml` and `registry-cache-prune.yml` run a job only when `github.repository_owner == 'whuppi'`. The guard generalizes the exact-repository guard of the reference package: a fork that enables Actions cannot run them in its own context, and every whuppi repository can. Inside a reusable workflow the context belongs to the caller, so a repository of another owner that calls one of these workflows gets jobs that are skipped. To use them elsewhere, edit the owner in the guard.
 
 ## How this repository proves itself
 
-It uses what it gives a package. `tool/support.yaml` is its own support file:
-each capability's check, the systems the check runs on, and the rows that run
-it. `tool/support` writes three lists of `self-check.yml` from it (the path
-sets, the quick list and the rows) and `docs/SUPPORT.md`; `make support` fails
-when one of them was edited by hand.
+It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes three lists of `self-check.yml` from it (the path sets, the quick list and the rows) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
 
-A check is a script beside its capability and a make target, so a developer
-runs `make check-firefox` on a machine that has Firefox. On a runner a row runs
-through this repository's own `make-target`, in a small package beside the
-checkout (`tool/ci/self_package.sh`): `make-target` sets the machine up from the
-row's keys, then runs the check, the way a package's row runs a test.
+A check is a script beside its capability and a make target, so a developer runs `make check-firefox` on a machine that has Firefox. On a runner a row runs through this repository's own `make-target`, in a small package beside the checkout (`tool/ci/self_package.sh`). `make-target` sets the machine up from the row's keys, then runs the check, the way a package's row runs a test.
 
 | When | What runs |
 |---|---|
 | every push of a pull request | the static checks, and each check whose paths the push touched, once, on Linux |
-| a pull request with the label `ready-to-test`, the weekly run, a manual run | every row, on every system |
-| the first of each month, or a pull request with `rows-pair-wise` | also every Android level and every iOS runtime |
+| a pull request with the label `test-full`, the weekly run, a manual run | every row, on every system |
+| the first of each month, or a pull request with `test-pair-wise` | also every Android level and every iOS runtime |
 
-A capability whose check needs a step's output stays a job written by hand,
-with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh`
-holds the workflows `self-*.yml` to that, and rule 15 holds every job name to
-the form `<kind>: <what>`.
+A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh` holds the workflows `self-*.yml` to that, and rule 15 holds every job name to the form `<kind>: <what>`.
 
-## The repo guard
+Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `self-check.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `make-target`.
 
-Privileged reusable workflows (triage, retry, labels) guard on
-`github.repository_owner == 'whuppi'`, generalizing the reference package's
-exact-repo guard. A fork that enables Actions can't run them in its own context;
-every whuppi repo can.
+## Setting up
 
-## What stays consumer-side
+### This repository, once
 
-Triggers, concurrency groups, test matrices, the Makefile, the `.github/`
-manifests (`labels.json`, `labeler.yml`, `actionlint.yaml`, `CODEOWNERS`,
-`dependabot.yml`, `zizmor.yml`), the Flutter SDK pin (`.fvmrc`), the two-lane
-changelogs, and any genuinely package-specific machinery (a native build, its
-pins, its `release_hooks.sh`). whuppi/ci owns the jobs and the shared supply
-chain; the consumer owns what to run them on and what to run.
+This is the sequence for the repository `whuppi/ci` itself. Another owner who forks it repeats the steps with their own names.
 
-The git hooks (`.githooks/`) and `tool/commit-types.txt` sit in each consumer
-for standalone-clone integrity but are NOT hand-maintained there — the
-canonical copies live in this repo (`hooks/`, `tool/commit-types.txt`) and the
-workspace's `stamp-hooks.sh` re-stamps every consumer when they change.
+1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. whuppi stores it with `deploy/.deploy/secrets.sh set release/RELEASE_TOKEN <pat>`, a tool tied to whuppi's own vault; anyone else adds the secret in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
+2. Organization Actions access: if the repository is private, set Settings → Actions → Access to "Accessible from repositories in the whuppi organization". A public repository needs nothing.
 
-## The release surface
+### A package that consumes it
 
-One engine — `tool/ci/release.sh` — releases every repo: consumers run it via
-the release-tool action, and this repo runs it directly. It's changelog-driven —
-a two-lane (`CHANGELOG.md` + `CHANGELOG.pre.md`) model for packages, single-lane
-(`CHANGELOG.md` on `main`) for this repo. It gates on "one new version at the
-top; every heading below is tagged", discovers the version, stamps a tag commit,
-and creates the release. A release starts when a push adds a version heading;
-a heading that carries the line `<!-- release: hold -->` starts none, and takes
-bullets over as many pull requests as the work needs, until a push removes the
-line. Per-repo tree edits at stamp time are the
-`release_stamp_tree` hook in each repo's `tool/ci/release_hooks.sh` (this repo:
-the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode
-tables live in each script's header — read those, not a copy here.
+1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
+2. Apply branch protection with the required checks of the package's own workflows (whuppi's packages require `CI Gate`, `Full Test Gate` and the job names of `pr-checks.yml`).
+3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and does so for whuppi repositories only (see *The repo guard*); another owner creates the labels by hand or edits the guard.
+4. whuppi only: Slopfairy, the shared pull request review bot, is part of whuppi's CI and lives outside the repository's own files. Add the repository to the `slopfairy-bot` organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the `slopfairy-prod` GitHub App on the repository (org Settings → GitHub Apps → slopfairy-prod → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml` (copy device_io's for a pure package, pdf_manipulator's for a native one). Without the team and the app it cannot see the repository's pull requests. Nobody outside whuppi can take this step.
 
-## First-push runbook
+### Steady state
 
-The one-time sequence when this repo goes to GitHub:
+A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its fast gate runs automatically. Add `test-full` for the full matrix when the release touches test-path behavior, and merge when green. Consumers upgrade independently, and old pins keep working.
 
-1. Create `whuppi/ci` → push `main` → add the `RELEASE_TOKEN` secret to the
-   `release` environment (a fine-grained PAT for this repo, Contents +
-   Workflows RW; store it via `deploy/.deploy/secrets.sh set
-   release/RELEASE_TOKEN <pat>`). Then dispatch `self-release.yml` (or run
-   `make release` locally) to cut `v1.0.0` from the seeded changelog heading,
-   as `UPDATING.md` says.
-2. Org Actions access: if the repo is private, Settings → Actions → Access →
-   "Accessible from repositories in the whuppi organization" (public needs
-   nothing).
-3. Per consumer: create dev/prod GitHub environments (prod with required
-   reviewers) + the `PUB_CREDENTIALS` secret per environment; apply the
-   repo-setup branch protection with the new required checks (`CI Gate`,
-   `Full Test Gate`, the pr-checks job names); run the labels workflow once
-   via dispatch.
-4. Slopfairy (the shared AI review bot — part of CI/CD, easy to miss because it
-   lives outside the repo's own files): add the repo to the `slopfairy-bot` org
-   team with push
-   (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`),
-   install the `slopfairy-prod` GitHub App on the repo (org **Settings → GitHub
-   Apps → slopfairy-prod → Configure →** add it — the REST install endpoint is
-   org-owner-only, so this is a web step), and add `.github/slopfairy.yml` (copy
-   device_io's for a pure package, pdf_manipulator's for a native one). Without
-   the team + app she can't see the repo's PRs at all.
-
-Steady-state upgrade flow: merge a changelog PR here → `self-release.yml`
-cuts `vX.Y.Z` → each consumer's Dependabot opens ONE grouped PR bumping every
-whuppi/ci pin → that PR's fast gate runs automatically; add `ready-to-test`
-for the full matrix when the release touches test-path behavior → merge when
-green. Consumers upgrade independently; old pins work forever.

@@ -1,0 +1,17 @@
+# Labels a pull request by the files it changes (actions/labeler, through
+# triage.yml). The names are labels of tool/labels.json.
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+          - actions/**
+          - hooks/**
+          - mac-runner/**
+          - tool/**
+          - Makefile
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - '**/*.md'

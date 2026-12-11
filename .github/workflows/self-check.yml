@@ -5,8 +5,8 @@
 name: Self Check
 
 on:
-  # labeled: a label that adds row classes (rows-pair-wise, rows-ahead,
-  # rows-all) starts the run that includes them.
+  # labeled: a label that adds row classes (test-pair-wise, test-ahead,
+  # test-all) starts the run that includes them.
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -360,12 +360,13 @@ jobs:
           row-extra-keys: paths
 
   # Every row of tool/support.yaml: each check on each system it serves. A pull
-  # request runs them once it carries the label ready-to-test; the weekly run
+  # request runs them once it carries a test label (test-full or one of the
+  # three beside it; each starts the rows by itself); the weekly run
   # and a manual run always do. The list between the markers is generated.
   rows:
     name: ${{ matrix.name }}
     needs: pick-runners
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-to-test')
+    if: github.event_name != 'pull_request' || contains(join(github.event.pull_request.labels.*.name, ' '), 'test-')
     strategy:
       fail-fast: false
       matrix:
@@ -534,7 +535,7 @@ jobs:
   # levels.txt in turn. Base levels on every pull request: the lowest with an
   # image, a package's usual floor, the two sides of the change of image
   # (default below 30, test-device from 30) and the newest. The monthly run,
-  # and a pull request with the label rows-pair-wise or rows-all, boot all.
+  # and a pull request with the label test-pair-wise or test-all, boot all.
   android-emulator:
     name: "capability: Android emulator, the levels (ubuntu)"
     needs: [phone-tables]
@@ -572,7 +573,7 @@ jobs:
   # an iOS 18 or later runtime, so a Mac that goes through every runtime runs
   # out of disk, and a part is what one Mac boots before that.
   # Every pull request: newest and 15.5. The monthly run, and a pull request
-  # with the label rows-pair-wise or rows-all: every part.
+  # with the label test-pair-wise or test-all: every part.
   phone-tables:
     name: "run: Phone tables, the run's classes and the iOS parts"
     runs-on: ubuntu-24.04

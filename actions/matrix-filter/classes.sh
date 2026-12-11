@@ -13,8 +13,8 @@
 #   schedule, or a pull_request whose BASE_REF is INPUTS_PROD_BRANCH:
 #     base portability pair-wise ahead
 #   any other event: base portability
-#   then, on a pull_request, each label adds its class: rows-pair-wise adds
-#   pair-wise, rows-ahead adds ahead, rows-all adds both.
+#   then, on a pull_request, each label adds its class: test-pair-wise adds
+#   pair-wise, test-ahead adds ahead, test-all adds both.
 # An unknown requested class, or LABELS that is not a JSON array of text,
 # exits 1. Needs jq when LABELS is not empty.
 set -euo pipefail
@@ -70,9 +70,9 @@ else
   if [ "$event" = pull_request ] && [ -n "$labels" ]; then
     while IFS= read -r label; do
       case "$label" in
-        rows-pair-wise) add pair-wise ;;
-        rows-ahead) add ahead ;;
-        rows-all) add pair-wise; add ahead ;;
+        test-pair-wise) add pair-wise ;;
+        test-ahead) add ahead ;;
+        test-all) add pair-wise; add ahead ;;
       esac
     done < <(jq -r '.[]' <<< "$labels")
   fi

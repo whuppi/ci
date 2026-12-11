@@ -1,7 +1,9 @@
 # Capability Roadmap
 
-What the shared CI covers, what's deliberately consumer-side, and what's
-planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
+What the shared CI covers, what stays with the consumer on purpose, and what is
+planned. Statuses: **DONE**, **PLANNED**, **WONT_DO** (with the reason). A row
+that works for whuppi repositories only says so; the README table "Using this
+outside whuppi" has the short version.
 
 ---
 
@@ -10,10 +12,10 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | What | Status | Notes |
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
-| Issue/PR triage (label, assign, revoke ready-to-test, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs |
-| Resolved-issue lifecycle | DONE | `auto-close.yml` |
-| Label sync to `labels.json` | DONE | `labels.yml` |
-| One auto-retry of failed runs | DONE | `retry.yml` |
+| Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs, so they run for whuppi repositories only |
+| Resolved-issue lifecycle | DONE | `auto-close.yml`; pass `maintainers-mention`, its default names a whuppi maintainer |
+| Label sync to the stamped `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; whuppi repositories only |
+| One auto-retry of failed runs | DONE | `retry.yml`; whuppi repositories only |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry |
 | Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
 | A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
@@ -34,7 +36,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Full-test row gating | DONE | `matrix-filter` |
 | SSH debugging tunnel | DONE | `debug-ssh` (bore, key-only) |
 | GHCR-backed cache (`registry-cache`) + retention | DONE | pinned `oras`; `backend: ghcr` on gradle-cache / fvm / android-emulator; `registry-cache-prune.yml`. Free + uncapped for public repos — the way past the 10 GB Actions-cache quota without paying |
-| Cache save gating + PR cache cleanup | DONE | `cache-save` on make-target (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed`. PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
+| Cache save gating + PR cache cleanup | DONE | `cache-save` on make-target (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed` (whuppi repositories only, like `registry-cache-prune.yml`). PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
 | Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |
 | An artifact built from vendored source | DONE | `capabilities/prebuilt`, behind `prebuilt: true`: restored from a cache keyed by the source's revisions and the files that shape it, built by make targets when the cache did not bring it; no restore-keys, on purpose |
 | A row handed over whole | DONE | `row` on `make-target`, `setup` and `run`; `tool/ci/resolve_row.sh` against `tool/row_keys.txt`; an unknown key fails the step |
@@ -52,12 +54,12 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Pinned, sha256-verified tool downloads | DONE | `versions.env` + `fetch_verified.sh`; single-writer `set_kv` |
 | Daily pin upgrade with repoint alarm | DONE | `self-upgrade.yml` |
 | A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
-| The makers' tables behind a support lock, fetched by pin | DONE | `tool/support/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
+| The makers' tables behind a support lock, fetched by pin | DONE | `tool/support_matrix/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
-| Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
+| Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + whuppi's private stamp-hooks script; another owner copies the files by hand |
 | Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
-| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
+| A package's support model, computed and generated | DONE | `tool/support_matrix/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support_matrix/README.md` |
 | A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
@@ -78,4 +80,4 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | A capability's results for a make target | PLANNED | `rust`, `prebuilt`, `registry-cache`, `ios-simulator` and `android-emulator` hand their results (a revision, a cache hit, a device) to the workflow as step outputs alone, so a make target cannot read them and their checks are jobs, not rows. Each needs its result in the environment or in a file `actions/run` gives the target |
 | The iOS parts as generated rows | PLANNED | The job that boots a part of `runtimes.txt` is written by hand, with its parts read from the table; a skipped run shows its name unfilled. The parts become rows when the support tool can take a list from a table |
 | Shared pana platform-gate | PLANNED | pdf (`tool/platforms.sh`) and device_io (`tool/check_platforms.dart`) implement the same six-platform gate differently; standardize when the next package needs one |
-| AGENTS.md placeholder data freshness check | PLANNED | The workspace stamper's per-repo data can go stale against a repo's committed AGENTS.md (observed and fixed for pdf_manipulator + slopfairy); a mechanical drift check — dry-run the stamper, fail on "would stamp" — would catch the next one |
+| AGENTS.md placeholder data freshness check | PLANNED | whuppi's private stamper keeps per-repository data that can go stale against a repository's committed AGENTS.md (observed and fixed for pdf_manipulator and slopfairy); a mechanical drift check, a dry run of the stamper that fails on "would stamp", would catch the next one. whuppi-internal: nothing here changes for another owner |

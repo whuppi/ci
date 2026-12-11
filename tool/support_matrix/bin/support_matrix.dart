@@ -1,0 +1,831 @@
+/// The support gate: checks that every cell a package's support model allows
+/// is proven or argued, and writes the blocks the model generates.
+///
+/// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
+/// `cell ID`, `doc`, `probe` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
+/// [--native FILE]`, each with the option `--model PATH` and the flag
+/// `--no-cache`, which makes `lock` and `check` scan again instead of reading
+/// the cached scan. Exits 0 when clean,
+/// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
+/// whatever the problems are and 2 on a model or lock it cannot read. `lock`
+/// and `check` run `scan.dart`, which sits beside this file, on the model's
+/// seam folders; its lines come out sorted.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:support_matrix/src/calls.dart';
+import 'package:support_matrix/src/coverage.dart';
+import 'package:support_matrix/src/files.dart';
+import 'package:support_matrix/src/generate.dart';
+import 'package:support_matrix/src/lock.dart';
+import 'package:support_matrix/src/markdown.dart';
+import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/probe.dart';
+import 'package:support_matrix/src/row_keys.dart';
+import 'package:support_matrix/src/rows.dart';
+import 'package:support_matrix/src/scan_cache.dart';
+import 'package:support_matrix/src/space.dart';
+import 'package:support_matrix/src/types.dart';
+import 'package:support_matrix/src/verdict.dart';
+
+const String _usage =
+    'usage: support_matrix.dart <check | write | rows | block NAME | suggest WORLD'
+    ' | cell ID | doc | probe | lock --flutter FILE --flutter-ref TEXT'
+    ' [--bcd FILE] [--native FILE]>'
+    ' [--model PATH] [--no-cache]';
+
+const int _maxPerKind = 20;
+
+/// The table of native symbols a lock reads when `--native` is not given.
+const String _defaultSymbols = 'tool/support_matrix/data/native_symbols.yaml';
+
+/// Runs the gate on the command line [args].
+void main(List<String> args) {
+  exitCode = _run(args);
+}
+
+int _run(List<String> args) {
+  String modelPath = 'tool/support.yaml';
+  String? flutterFile;
+  String? flutterRef;
+  String? bcdFile;
+  String? nativeFile;
+  bool useCache = true;
+  final List<String> positional = <String>[];
+  for (int i = 0; i < args.length; i++) {
+    final String arg = args[i];
+    if (arg == '--no-cache') {
+      useCache = false;
+    } else if (arg == '--model' ||
+        arg == '--flutter' ||
+        arg == '--flutter-ref' ||
+        arg == '--bcd' ||
+        arg == '--native') {
+      if (i + 1 >= args.length) {
+        return _usageError('$arg needs a value');
+      }
+      i++;
+      switch (arg) {
+        case '--model':
+          modelPath = args[i];
+        case '--flutter':
+          flutterFile = args[i];
+        case '--bcd':
+          bcdFile = args[i];
+        case '--native':
+          nativeFile = args[i];
+        default:
+          flutterRef = args[i];
+      }
+    } else if (arg.startsWith('--')) {
+      return _usageError('unknown option $arg');
+    } else {
+      positional.add(arg);
+    }
+  }
+  if (positional.isEmpty) {
+    return _usageError('a command is needed');
+  }
+  final String command = positional.first;
+  final int expected = switch (command) {
+    'check' || 'write' || 'rows' || 'lock' || 'doc' || 'probe' => 1,
+    'suggest' || 'cell' || 'block' => 2,
+    _ => 0,
+  };
+  if (expected == 0) {
+    return _usageError('unknown command $command');
+  }
+  if (positional.length != expected) {
+    return _usageError('wrong number of arguments for $command');
+  }
+  if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
+    return _usageError('lock needs --flutter and --flutter-ref');
+  }
+  if (command != 'lock' &&
+      (flutterFile != null ||
+          flutterRef != null ||
+          bcdFile != null ||
+          nativeFile != null)) {
+    return _usageError('--flutter, --flutter-ref, --bcd and --native belong to lock');
+  }
+
+  final Model model;
+  try {
+    model = parseModel(File(modelPath).readAsStringSync());
+    final String? rowKeys = model.rowKeys;
+    if (rowKeys != null) {
+      readRowKeys(rowKeys);
+    }
+    if (model.docLink != null) {
+      docLinkLine(model, _pubspecText(model));
+    }
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return 2;
+  } on FileSystemException catch (error) {
+    stderr.writeln('support: ${error.message}: ${error.path}');
+    return 2;
+  }
+
+  switch (command) {
+    case 'check':
+      return _check(model, useCache);
+    case 'write':
+      return _write(model);
+    case 'rows':
+      return _rows(model);
+    case 'block':
+      return _block(model, positional[1]);
+    case 'suggest':
+      return _suggest(model, positional[1]);
+    case 'lock':
+      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
+    case 'doc':
+      return _doc(model);
+    case 'probe':
+      return _probe(model);
+    default:
+      return _cell(model, positional[1]);
+  }
+}
+
+/// The text of `pubspec.yaml` in the current folder when the model has
+/// `doc_link`, which needs its version and may need its repository; null
+/// when the model has none or the file does not exist.
+String? _pubspecText(Model model) {
+  if (model.docLink == null) {
+    return null;
+  }
+  final File file = File('pubspec.yaml');
+  return file.existsSync() ? file.readAsStringSync() : null;
+}
+
+int _usageError(String message) {
+  stderr.writeln('support: $message');
+  stderr.writeln(_usage);
+  return 2;
+}
+
+/// The model's lock, or null with no problem when the model has neither
+/// ranges nor seams; a missing lock is a `missing-lock` problem, and one that
+/// is not what the model's ranges and the lock's own cards yield is a
+/// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
+(Lock?, List<Problem>) _loadLock(Model model) {
+  if (model.ranges.isEmpty && model.seams == null) {
+    return (null, const <Problem>[]);
+  }
+  final File file = File(model.lock);
+  if (!file.existsSync()) {
+    return (
+      null,
+      <Problem>[Problem('missing-lock', '${model.lock}: the file does not exist')],
+    );
+  }
+  try {
+    final Lock lock = decodeLock(file.readAsStringSync());
+    final Lock built = buildLock(model, lock.cards, lock.flutterRef);
+    final Set<String> have = lock.ranges.keys.toSet();
+    final Set<String> want = built.ranges.keys.toSet();
+    final bool same = have.length == want.length &&
+        have.containsAll(want) &&
+        want.every((String name) =>
+            jsonEncode(lock.ranges[name]!.toJson()) ==
+            jsonEncode(built.ranges[name]!.toJson()));
+    if (!same) {
+      return (
+        null,
+        <Problem>[
+          Problem('stale-lock',
+              '${model.lock}: the ranges differ from what the model and the lock\'s cards yield; run lock'),
+        ],
+      );
+    }
+    return (lock, const <Problem>[]);
+  } on FormatException catch (error) {
+    return (
+      null,
+      <Problem>[Problem('bad-lock', '${model.lock}: ${error.message}')],
+    );
+  } on FileSystemException catch (error) {
+    return (
+      null,
+      <Problem>[Problem('bad-lock', '${model.lock}: ${error.message}')],
+    );
+  } on LockProblem catch (error) {
+    return (
+      null,
+      <Problem>[Problem('stale-lock', '${model.lock}: ${error.problem.message}')],
+    );
+  }
+}
+
+/// What the Dart executable runs as the scanner: the kernel snapshot of
+/// [scanner], compiled once and kept under `.dart_tool/support_matrix`, or [scanner]
+/// itself when [useCache] is false or the compile failed, which is then said
+/// on stderr.
+String _scannerProgram(String scanner, {required bool useCache}) {
+  if (!useCache) {
+    return scanner;
+  }
+  final String key = snapshotKey(
+    scanner,
+    Platform.script.resolve('../pubspec.lock').toFilePath(),
+    Platform.version,
+  );
+  final String snapshot = snapshotPath(toolFolder(scanner), key);
+  if (File(snapshot).existsSync()) {
+    return snapshot;
+  }
+  final String? failure = compileSnapshot(scanner, key);
+  if (failure != null) {
+    stderr.write(failure);
+    stderr.writeln('support: the scanner did not compile; it runs from source');
+    return scanner;
+  }
+  return snapshot;
+}
+
+/// The lines the scanner prints for the model's seam folders, sorted, or
+/// null after printing why it could not scan.
+///
+/// Unless [useCache] is false, a scan of the same scanner, package
+/// configuration and seam files is read from the cache, and a new scan is
+/// written to it; a failed scan writes nothing.
+List<String>? _scan(Seams seams, {required bool useCache}) {
+  final List<String> folders = seams.all;
+  if (folders.isEmpty) {
+    return <String>[];
+  }
+  final String scanner = Platform.script.resolve('scan.dart').toFilePath();
+  final String? key = useCache
+      ? scanKey(folders, '.dart_tool/package_config.json', scanner)
+      : null;
+  if (key != null) {
+    final List<String>? hit = readScan(key);
+    if (hit != null) {
+      return hit;
+    }
+  }
+  final ProcessResult result = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>[_scannerProgram(scanner, useCache: useCache), ...folders],
+  );
+  if (result.exitCode != 0) {
+    stderr.write(result.stderr);
+    stderr.writeln('support: the scanner failed (exit ${result.exitCode})');
+    return null;
+  }
+  final List<String> lines = <String>[
+    for (final String line in '${result.stdout}'.split('\n'))
+      if (line.isNotEmpty) line,
+  ];
+  if (key != null) {
+    writeScan(key, lines);
+  }
+  return lines;
+}
+
+bool _sameLines(List<String> a, List<String> b) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// The `.dart` files under the model's `source` folders, in path order.
+List<SourceFile> _sourceFiles(Model model) {
+  final List<String> paths = <String>[];
+  for (final String folder in model.source) {
+    final Directory dir = Directory(folder);
+    if (!dir.existsSync()) {
+      continue;
+    }
+    for (final FileSystemEntity entity in dir.listSync(recursive: true)) {
+      if (entity is File && entity.path.endsWith('.dart')) {
+        paths.add(entity.path);
+      }
+    }
+  }
+  paths.sort();
+  return <SourceFile>[
+    for (final String path in paths)
+      (path: path, text: File(path).readAsStringSync()),
+  ];
+}
+
+int _lock(
+  Model model,
+  String flutterFile,
+  String flutterRef,
+  String? bcdFile,
+  String? nativeFile,
+  bool useCache,
+) {
+  final File source = File(flutterFile);
+  if (!source.existsSync()) {
+    stderr.writeln('support: no such file: $flutterFile');
+    return 2;
+  }
+  Lock lock;
+  try {
+    lock = buildLock(model, parseCards(source.readAsStringSync()), flutterRef);
+  } on LockProblem catch (error) {
+    _printProblems(<Problem>[error.problem]);
+    return 1;
+  }
+  final Seams? seams = model.seams;
+  if (seams != null) {
+    final (int?, Lock?) withCalls =
+        _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
+    if (withCalls.$1 != null) {
+      return withCalls.$1!;
+    }
+    lock = withCalls.$2!;
+  }
+  final File lockFile = File(model.lock);
+  lockFile.parent.createSync(recursive: true);
+  lockFile.writeAsStringSync(encodeLock(lock));
+  stdout.writeln(model.lock);
+  return 0;
+}
+
+/// [lock] with the model's scanned calls resolved, or the exit code when it
+/// stops.
+(int?, Lock?) _lockCalls(
+  Model model,
+  Lock lock,
+  Seams seams,
+  String? bcdFile,
+  String? nativeFile,
+  bool useCache,
+) {
+  if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
+    return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
+  }
+  final List<String>? lines = _scan(seams, useCache: useCache);
+  if (lines == null) {
+    return (2, null);
+  }
+  Object? bcd = const <String, Object?>{};
+  final Map<String, String> sources = <String, String>{};
+  Map<String, Map<String, String>> symbols = <String, Map<String, String>>{};
+  try {
+    if (bcdFile != null) {
+      final File file = File(bcdFile);
+      if (!file.existsSync()) {
+        stderr.writeln('support: no such file: $bcdFile');
+        return (2, null);
+      }
+      bcd = jsonDecode(file.readAsStringSync());
+      final String? version = bcdVersion(bcd);
+      if (version == null) {
+        stderr.writeln('support: $bcdFile has no __meta.version');
+        return (2, null);
+      }
+      sources['bcd'] = version;
+    }
+    final File table = File(nativeFile ?? _defaultSymbols);
+    if (table.existsSync()) {
+      symbols = parseSymbols(table.readAsStringSync());
+    } else if (trackedIds(model, nativeKind).isNotEmpty &&
+        lines.any((String l) => l.startsWith('native '))) {
+      stderr.writeln('support: no such file: ${table.path}');
+      return (2, null);
+    }
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return (2, null);
+  }
+  final Resolved resolved = resolveCalls(lines, model, bcd, symbols);
+  if (resolved.problems.isNotEmpty) {
+    _printProblems(resolved.problems);
+    return (1, null);
+  }
+  return (
+    null,
+    Lock(lock.flutterRef, lock.cards, lock.ranges,
+        sources: sources, calls: resolved.calls),
+  );
+}
+
+/// What the gate finds in a model: the derived rows, the generated blocks and
+/// the judged worlds, with every problem they raise.
+class _Analysis {
+  /// Creates an analysis.
+  const _Analysis(this.derived, this.generated, this.reports, this.problems);
+
+  /// The rows the model asks for, derived.
+  final Derived derived;
+
+  /// The generated blocks.
+  final Generated generated;
+
+  /// One report per world of the model, in order.
+  final List<WorldReport> reports;
+
+  /// The problems of deriving, generating and judging; never a stale or
+  /// missing file.
+  final List<Problem> problems;
+}
+
+/// Derives the rows, generates the blocks and judges every world of [model].
+_Analysis _analyse(Model model, Lock? lock) {
+  String? roadmapText;
+  final String? roadmapPath = model.roadmap;
+  if (roadmapPath != null && File(roadmapPath).existsSync()) {
+    roadmapText = File(roadmapPath).readAsStringSync();
+  }
+  final Derived derived = deriveRows(model, lock);
+  final Generated generated =
+      generateBlocks(model, derived.rows, lock, _pubspecText(model));
+  final List<WorldReport> reports = <WorldReport>[
+    for (final World world in model.worlds)
+      judge(world, derived.rows, roadmapText),
+  ];
+  final String? rowKeysPath = model.rowKeys;
+  return _Analysis(derived, generated, reports, <Problem>[
+    if (rowKeysPath != null) ...checkRowKeys(model, readRowKeys(rowKeysPath)),
+    ...derived.problems,
+    ...generated.problems,
+    ...checkCalls(
+      model,
+      lock,
+      model.seams == null ? const <SourceFile>[] : _sourceFiles(model),
+    ),
+    for (final WorldReport report in reports) ...report.problems,
+  ]);
+}
+
+/// The text of the model's document.
+String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
+      model,
+      lock,
+      analysis.derived.rows,
+      analysis.reports,
+      analysis.problems,
+    );
+
+int _check(Model model, bool useCache) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    stdout.writeln('support: FAIL (${loaded.$2.length} problems)');
+    return 1;
+  }
+  final Lock? lock = loaded.$1;
+  final List<Problem> problems = <Problem>[];
+  final Seams? seams = model.seams;
+  if (seams != null) {
+    final List<String>? scanned = _scan(seams, useCache: useCache);
+    if (scanned == null) {
+      return 2;
+    }
+    if (lock == null || !_sameLines(scanned, callLines(lock))) {
+      problems.add(Problem('stale-lock',
+          '${model.lock}: the calls differ from what the seam folders hold; run lock'));
+    }
+  }
+  final _Analysis analysis = _analyse(model, lock);
+  final Generated generated = analysis.generated;
+  for (final WorldReport report in analysis.reports) {
+    stdout.writeln(_summary(report));
+  }
+  problems.addAll(analysis.problems);
+  for (final String path in model.generated) {
+    final String? text = readGenerated(path, problems);
+    if (text == null) {
+      continue;
+    }
+    final String after = rewrite(text, generated.blocks, problems, path);
+    if (after != text) {
+      final Map<String, String> was = blocksIn(text);
+      final Map<String, String> now = blocksIn(after);
+      final List<String> names = <String>[
+        for (final String name in now.keys)
+          if (was[name] != now[name]) name,
+      ];
+      problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
+    }
+  }
+  final String? docPath = model.doc;
+  if (docPath != null) {
+    final File file = File(docPath);
+    if (!file.existsSync()) {
+      problems.add(Problem('stale-doc', '$docPath: the file does not exist'));
+    } else if (file.readAsStringSync() != _docText(model, lock, analysis)) {
+      problems.add(Problem('stale-doc',
+          '$docPath: differs from what the model yields; run write'));
+    }
+  }
+  final String? probePath = model.probe;
+  if (probePath != null) {
+    final (String?, Problem?) probe = _probeText(model, lock);
+    final File file = File(probePath);
+    if (probe.$2 != null) {
+      problems.add(probe.$2!);
+    } else if (!file.existsSync()) {
+      problems.add(Problem('stale-probe', '$probePath: the file does not exist'));
+    } else if (file.readAsStringSync() != probe.$1) {
+      problems.add(Problem('stale-probe',
+          '$probePath: differs from what the model yields; run write'));
+    }
+  }
+  _printProblems(problems);
+  if (problems.isEmpty) {
+    stdout.writeln('support: ok');
+    return 0;
+  }
+  stdout.writeln('support: FAIL (${problems.length} problems)');
+  return 1;
+}
+
+String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
+
+/// The text of the model's probe file, or a `stale-probe` problem when it
+/// cannot be rendered.
+(String?, Problem?) _probeText(Model model, Lock? lock) {
+  if (lock == null) {
+    return (
+      null,
+      Problem('stale-probe', '${model.probe}: the model has no lock to take calls from'),
+    );
+  }
+  try {
+    return (renderProbe(model, lock), null);
+  } on StateError catch (error) {
+    return (null, Problem('stale-probe', '${model.probe}: ${error.message}'));
+  }
+}
+
+int _probe(Model model) {
+  if (model.probe == null) {
+    return _usageError('the model has no probe');
+  }
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 2;
+  }
+  final (String?, Problem?) probe = _probeText(model, loaded.$1);
+  if (probe.$2 != null) {
+    _printProblems(<Problem>[probe.$2!]);
+    return 2;
+  }
+  stdout.write(probe.$1);
+  return 0;
+}
+
+int _doc(Model model) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 2;
+  }
+  stdout.write(_docText(model, loaded.$1, _analyse(model, loaded.$1)));
+  return 0;
+}
+
+void _printProblems(List<Problem> problems) {
+  final Map<String, List<Problem>> byKind = <String, List<Problem>>{};
+  for (final Problem problem in problems) {
+    byKind.putIfAbsent(problem.kind, () => <Problem>[]).add(problem);
+  }
+  for (final MapEntry<String, List<Problem>> entry in byKind.entries) {
+    for (final Problem problem in entry.value.take(_maxPerKind)) {
+      stderr.writeln('ERROR ${problem.kind}: ${problem.message}');
+    }
+    final int more = entry.value.length - _maxPerKind;
+    if (more > 0) {
+      stderr.writeln('ERROR ${entry.key}: and $more more');
+    }
+  }
+}
+
+int _write(Model model) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    stdout.writeln('support: nothing written (${loaded.$2.length} problems)');
+    return 1;
+  }
+  final _Analysis analysis = _analyse(model, loaded.$1);
+  final List<Problem> problems = <Problem>[
+    ...analysis.derived.problems,
+    ...analysis.generated.problems,
+  ];
+  final Map<String, String> changed = <String, String>{};
+  for (final String path in model.generated) {
+    final String? text = readGenerated(path, problems);
+    if (text == null) {
+      continue;
+    }
+    final String after =
+        rewrite(text, analysis.generated.blocks, problems, path);
+    if (after != text) {
+      changed[path] = after;
+    }
+  }
+  final String? docPath = model.doc;
+  if (docPath != null) {
+    final String text = _docText(model, loaded.$1, analysis);
+    final File file = File(docPath);
+    if (!file.existsSync() || file.readAsStringSync() != text) {
+      changed[docPath] = text;
+    }
+  }
+  final String? probePath = model.probe;
+  if (probePath != null) {
+    final (String?, Problem?) probe = _probeText(model, loaded.$1);
+    if (probe.$2 != null) {
+      problems.add(probe.$2!);
+    } else {
+      final File file = File(probePath);
+      if (!file.existsSync() || file.readAsStringSync() != probe.$1) {
+        changed[probePath] = probe.$1!;
+      }
+    }
+  }
+  if (problems.isNotEmpty) {
+    _printProblems(problems);
+    stdout.writeln('support: nothing written (${problems.length} problems)');
+    return 1;
+  }
+  for (final MapEntry<String, String> entry in changed.entries) {
+    final File file = File(entry.key);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(entry.value);
+    stdout.writeln(entry.key);
+  }
+  return 0;
+}
+
+int _rows(Model model) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
+  for (final RunRow row in derived.rows) {
+    stdout.writeln(<String>[
+      row.name,
+      rowClassName(row.rowClass),
+      row.runner,
+      row.check,
+      row.args.isEmpty ? '-' : row.args.join(' '),
+      row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
+      '${row.timeout}',
+      row.cell,
+    ].join(' | '));
+  }
+  _printProblems(derived.problems);
+  return derived.problems.isEmpty ? 0 : 1;
+}
+
+String _capabilityText(Map<String, String> capabilities) => capabilities.entries
+    .map((MapEntry<String, String> e) => '${e.key}: ${e.value}')
+    .join(', ');
+
+int _block(Model model, String name) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
+  final Generated generated =
+      generateBlocks(model, derived.rows, loaded.$1, _pubspecText(model));
+  final String? text = generated.blocks[name];
+  if (text == null) {
+    return _usageError('no block named $name');
+  }
+  stdout.write(text);
+  final List<Problem> problems = <Problem>[
+    ...derived.problems,
+    ...generated.problems,
+  ];
+  _printProblems(problems);
+  return problems.isEmpty ? 0 : 1;
+}
+
+int _suggest(Model model, String worldName) {
+  World? world;
+  for (final World candidate in model.worlds) {
+    if (candidate.name == worldName) {
+      world = candidate;
+    }
+  }
+  if (world == null) {
+    return _usageError('no world named $worldName');
+  }
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Derived derived = deriveRows(model, loaded.$1);
+  final Placement placement = placeRuns(world, derived.rows);
+  final List<Cell> cells =
+      suggest(world, existing(world), placement.rowsByCellId.keys.toSet());
+  for (final Cell cell in cells) {
+    stdout.writeln(cell.id);
+  }
+  return 0;
+}
+
+int _cell(Model model, String id) {
+  final int slash = id.indexOf('/');
+  World? world;
+  if (slash > 0) {
+    for (final World candidate in model.worlds) {
+      if (candidate.name == id.substring(0, slash)) {
+        world = candidate;
+      }
+    }
+  }
+  Cell? cell;
+  if (world != null) {
+    for (final Cell candidate in combinations(world)) {
+      if (candidate.id == id) {
+        cell = candidate;
+      }
+    }
+  }
+  if (world == null || cell == null) {
+    stderr.writeln('support: no such cell: $id');
+    return 1;
+  }
+  for (final Never never in world.never) {
+    if (never.at.holds(cell)) {
+      stderr.writeln('support: $id does not exist: ${never.why}');
+      return 1;
+    }
+  }
+
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 1;
+  }
+  final Lock? lock = loaded.$1;
+  final Check check = model.checks[cell.value(world.checkFactor.name)]!;
+  final StringBuffer make = StringBuffer('make ${check.name}');
+  final List<String> runner = <String>[];
+  final List<String> ranges = <String>[];
+  final Map<String, String> capabilities =
+      Map<String, String>.of(check.capabilities);
+  for (int i = 0; i < world.factors.length; i++) {
+    final Factor factor = world.factors[i];
+    final String value = cell.values[i];
+    switch (factor.from) {
+      case FactorSource.check:
+        break;
+      case FactorSource.runner:
+        runner.add('${factor.name}=$value');
+      case FactorSource.free:
+        final String? arg = factor.arg;
+        if (arg != null && value != factor.values.first.name) {
+          make.write(' $arg=$value');
+        }
+    }
+    if (factor.from == FactorSource.check) {
+      continue;
+    }
+    final String? rangeName = rangeNameFor(factor, cell.value);
+    final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
+    for (final MapEntry<String, String> entry
+        in factor.valueNamed(value).capabilities.entries) {
+      final String? filled = fillForRange(model, lock, rangeName, entry.value);
+      if (filled == null) {
+        _printProblems(
+            <Problem>[noNumber(model, lock, rangeName, entry.value, id)!]);
+        return 1;
+      }
+      capabilities[entry.key] = filled;
+    }
+    final String? number = switch (value) {
+      'floor' => rangeName == null ? null : effectiveFloor(model, lock, rangeName),
+      'newest' => facts?.newest,
+      _ => null,
+    };
+    if (facts != null && number != null) {
+      ranges.add('range: ${factor.name}=$value is $number of "${facts.phrase}"');
+    }
+  }
+  stdout.writeln(make);
+  if (runner.isNotEmpty) {
+    stdout.writeln('runner: ${runner.join(', ')}');
+  }
+  if (capabilities.isNotEmpty) {
+    stdout.writeln('capabilities: ${_capabilityText(capabilities)}');
+  }
+  ranges.forEach(stdout.writeln);
+  return 0;
+}

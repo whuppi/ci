@@ -1,5 +1,5 @@
 # What the shared CI proves of itself: each capability's check, on each system
-# it serves. tool/support reads it; the path sets, the quick list and the rows
+# it serves. tool/support_matrix reads it; the path sets, the quick list and the rows
 # of self-check.yml and docs/SUPPORT.md are generated from it (`make support`).
 row_keys: tool/row_keys.txt
 doc: docs/SUPPORT.md
