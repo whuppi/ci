@@ -27,12 +27,12 @@ runs:
   using: composite
   steps:
     - id: setup
-      uses: whuppi/ci/actions/setup@main
+      uses: whuppi/ci/actions/setup@v6.1.0
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
 
-    - uses: whuppi/ci/actions/run@main
+    - uses: whuppi/ci/actions/run@v6.1.0
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}

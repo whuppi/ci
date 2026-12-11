@@ -56,7 +56,7 @@ runs:
 
     - name: Restore Flutter SDK (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@v6.1.0
       with:
         phase: restore
         name: fvm-sdk
@@ -125,7 +125,7 @@ runs:
     # exact-keyed on .fvmrc, so no fallback tag.
     - name: Save Flutter SDK (ghcr)
       if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@v6.1.0
       with:
         phase: save
         save: ${{ inputs.cache-save }}
