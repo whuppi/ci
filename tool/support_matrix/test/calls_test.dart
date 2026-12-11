@@ -342,6 +342,15 @@ ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
       expect(resolve(<String>['native symbol zzz']).problems.single.kind, 'unknown-symbol');
     });
 
+    test('member and setter of a type the data lacks: no data of its own', () {
+      for (final String line in <String>['web member Nope.name', 'web setter Nope.name']) {
+        final LockCall call = resolve(<String>[line]).calls.single;
+        expect(call.key, isNull);
+        expect(call.since, isNull);
+        expect(call.note, 'a member of an object with no data of its own');
+      }
+    });
+
     test('no-data', () {
       expect(resolve(<String>['web member X.gone']).problems.single.kind, 'no-data');
       expect(resolve(<String>['web static X.gone']).problems.single.kind, 'no-data');

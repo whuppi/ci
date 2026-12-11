@@ -671,7 +671,7 @@ The scanner resolves your code through your package's own package configuration,
 
 ### Resolving a call
 
-`lock` looks up each line in the compat data file, in the key `api.<Interface>.<member>`: a type is `api.X`, a constructor `api.X.X`, a static member `api.X.m_static`, a member the name as declared with one trailing `_` removed, and a setter whose name starts with `on` the event `api.X.<event>_event`, where `<event>` is the name without `on`. A type or a constructor that the data has no entry for is an options object with no data of its own. A `web argument` is the option parameter `api.Via.options_<name>_parameter` when the data has it, else the version of `Via` with a note; with `Via` `-` it has no data. A `web name` looks up the `names` entry. A `native symbol` looks up the symbol table, section 7 below.
+`lock` looks up each line in the compat data file, in the key `api.<Interface>.<member>`: a type is `api.X`, a constructor `api.X.X`, a static member `api.X.m_static`, a member the name as declared with one trailing `_` removed, and a setter whose name starts with `on` the event `api.X.<event>_event`, where `<event>` is the name without `on`. A type or a constructor that the data has no entry for is an options object with no data of its own. A member or a setter of such a type has none either: the data describes interfaces, and a plain object that a call takes or returns is not one, so the call carries the version. A `web argument` is the option parameter `api.Via.options_<name>_parameter` when the data has it, else the version of `Via` with a note; with `Via` `-` it has no data. A `web name` looks up the `names` entry. A `native symbol` looks up the symbol table, section 7 below.
 
 For each tracked browser, the version of a call is `version_added` of the first statement without `flags`, `prefix` or `alternative_name`. A leading `≤` is removed, `true` becomes `?`, and `false` or no statement becomes `never`. A statement with `partial_implementation` makes the call partial for that browser.
 
@@ -700,7 +700,7 @@ fsync:
     ios: { page: "https://example.org/fsync-ios", quote: "introducedAt 2.0" }
 ```
 
-- `since` maps each system id to a dotted number written as text.
+- `since` maps each system id to a dotted number written as text. The ids are `android` (the API level), `ios`, `macos`, `windows` (the version number of the system, so Windows XP is `5.1`) and `linux` (the version of glibc that exports the symbol). A range tracks one of them with `tracks: native/<id>`, and its numbers are of the same kind.
 - `source` has one entry for each system in `since` and no other. Each entry has a non-empty `page` and a non-empty `quote`, and may have a `note`.
 - Any other key is refused. The message starts with `symbols.<name>`.
 
@@ -727,7 +727,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 | `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
 | `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
 | `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
-| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. |
+| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. A release changes the version in its tag's tree only, and `tool/ci/stamp_doc_link.sh` of the shared CI moves the link with it there. |
 
 A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
 

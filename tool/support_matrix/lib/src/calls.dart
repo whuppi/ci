@@ -176,6 +176,7 @@ class Resolved {
 }
 
 const String _optionsNote = 'an options object, no data of its own';
+const String _plainMemberNote = 'a member of an object with no data of its own';
 
 /// Resolves each of the scanner's [lines] against the compat data [bcd] (the
 /// decoded JSON file) and the table of [symbols].
@@ -217,6 +218,11 @@ Resolved resolveCalls(
   }
 
   void options(String line) => calls.add(LockCall(line, note: _optionsNote));
+
+  // The data describes interfaces. A plain object a call takes or returns (a
+  // dictionary in the browsers' interface language) has no entry, so neither
+  // has a member of it: the call that takes or returns it carries the version.
+  void plainMember(String line) => calls.add(LockCall(line, note: _plainMemberNote));
 
   for (final String line in lines) {
     final List<String> parts = line.split(' ');
@@ -260,13 +266,21 @@ Resolved resolveCalls(
         final String name = at.last;
         final String member =
             name.startsWith('on') && name.length > 2 ? '${name.substring(2)}_event' : name;
-        data(line, 'api.${at.first}.$member');
+        if (_node(bcd, 'api.${at.first}') == null) {
+          plainMember(line);
+        } else {
+          data(line, 'api.${at.first}.$member');
+        }
       case 'member':
         final List<String> at = rest.split('.');
         final String name = at.last.endsWith('_')
             ? at.last.substring(0, at.last.length - 1)
             : at.last;
-        data(line, 'api.${at.first}.$name');
+        if (_node(bcd, 'api.${at.first}') == null) {
+          plainMember(line);
+        } else {
+          data(line, 'api.${at.first}.$name');
+        }
       case 'argument':
         final String parameter = parts[2].split('.').last;
         final String via = parts[3];

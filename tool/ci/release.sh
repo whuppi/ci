@@ -267,6 +267,8 @@ stamp_version() {
     echo "  no pubspec.yaml — version lives in the tag + changelog only"
     return 0
   fi
+  local old
+  old="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | sed -n 1p)"
   sed -i.bak "s/^version: .*/version: $ver/" pubspec.yaml && rm -f pubspec.yaml.bak
   echo "  pubspec.yaml → $ver"
   # Not every package carries the version constant — stamp it only if present.
@@ -277,6 +279,9 @@ stamp_version() {
   fi
   sed -i.bak "s/  ${PKG_NAME}:.*/  ${PKG_NAME}: ^$ver/" README.md && rm -f README.md.bak
   sed -i.bak "s/${PKG_NAME}: X\.Y\.Z/${PKG_NAME}: $ver/" README.md && rm -f README.md.bak
+  # The support table's link to docs/SUPPORT.md names the tag of the pubspec's
+  # version, so it moves with the version.
+  if [ -n "$old" ]; then bash "$SCRIPT_DIR/stamp_doc_link.sh" "$old" "$ver" README.md; fi
   echo "  README.md → $ver"
 }
 

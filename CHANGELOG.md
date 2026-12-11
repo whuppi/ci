@@ -4,6 +4,13 @@ Releases are cut from the top heading here by `self-release.yml`; consumers pin
 an exact version and upgrade through grouped Dependabot PRs. Versioning rules
 live in the README. Newest first.
 
+## 6.1.0
+
+- The table of system symbols has five more: `CreateFileW` and `ReadFile` on Windows, and the three names a C library gives the address of `errno` (`__error` on Apple's systems, `__errno` on Android, `__errno_location` in glibc). Each value has its page and the quoted words, like the others
+- `lock` no longer stops on a member of a plain object the browser returns, such as `IDBDatabaseInfo.name` of `indexedDB.databases()`. The compat data describes interfaces and has no entry for such an object, so the member is written to the lock with a note and no version, like an options object; the call that returns it carries the version. Before, it was `no-data`, and a package that read such a member could write no lock
+- A release moves the README's link to `docs/SUPPORT.md` to the tag it cuts. The support tool writes that link from the pubspec's version (`doc_link`), and a package whose pubspec holds a placeholder between releases got a released README whose link named the placeholder's tag, a page that does not exist. `tool/ci/stamp_doc_link.sh` changes the link where `release.sh` changes the version
+- The table has a fifth system, `linux`. Its number is the version of glibc that exports the symbol, read in glibc's own lists of exported symbols; the seven POSIX calls of the table have it. A range checks its calls against it with `tracks: native/linux`, and that range states its floor as a glibc version → nothing to do for a package whose model tracks no `native/linux`
+
 ## 6.0.0
 
 Breaking: the test labels have new names, the labels file moves, and the support tool has a new folder. The steps are the first three lines.
