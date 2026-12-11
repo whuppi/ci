@@ -7,6 +7,8 @@
 #                   words `ios-runtime <version> is in Apple's index and not in
 #                   runtimes.txt`; a beta, a release candidate, a version below
 #                   15, another platform and an excluded major are never named
+#   withdrawn       a line of the table whose version the index no longer
+#                   holds is named, exit 1
 #   the index       one that cannot be fetched warns and exits 0; one with no
 #                   iOS version in it fails
 #   writes          nothing in the repository changes
@@ -97,6 +99,18 @@ run "$dir/new.plist"
 grep -F "ios-runtime 15.0 is in Apple's index and not in runtimes.txt" "$dir/err" > /dev/null || fail "15.0 is skipped without the excluded line: $(cat "$dir/err")"
 cp "$table" "$repo/actions/capabilities/ios-simulator/runtimes.txt"
 ok "the excluded version comes from the table's '# excluded version:' line"
+
+# --- a version Apple withdrew ---------------------------------------------------
+
+first="$(sed -n 1p <<< "$versions")"
+kept=()
+for v in $versions; do [ "$v" = "$first" ] || kept+=("iOS $v Simulator Runtime|$v"); done
+index "$dir/withdrawn.plist" "${kept[@]}"
+run "$dir/withdrawn.plist"
+[ "$status" = 1 ] || fail "an index without the table's $first exited $status, expected 1"
+grep -F -x "::error::ios-runtime $first is in runtimes.txt and no longer in Apple's index" "$dir/err" > /dev/null || fail "the withdrawn version is not named: $(cat "$dir/err")"
+[ "$(grep -c 'ios-runtime' "$dir/err")" = 1 ] || fail "something else was named: $(cat "$dir/err")"
+ok "a line of the table whose version the index no longer holds is named once and fails the run"
 
 # --- the index itself ---------------------------------------------------------
 
