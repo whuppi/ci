@@ -55,9 +55,9 @@ String renderDoc(
     _versions(out, model, lock);
   }
   final Seams? seams = model.seams;
-  if (seams != null && lock != null) {
-    _calls(out, model, lock, bcdKind, 'Browser calls', seams.web);
-    _calls(out, model, lock, nativeKind, 'System calls', seams.native);
+  if ((seams != null || model.needs.isNotEmpty) && lock != null) {
+    _calls(out, model, lock, bcdKind, 'Browser calls', seams?.web ?? const <String>[]);
+    _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);

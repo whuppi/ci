@@ -200,7 +200,7 @@ range: api=newest is 37 of "24 to 37"
 
 A variable that is set in the environment wins over the file, so `MDN_BCD_VERSION=... MDN_BCD_SHA256=... bash tool/support_matrix/lock.sh` tries another version for one run. `DART` names the Dart command (default `dart`).
 
-When the model has `seams`, `lock` also runs the scanner and resolves every call. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The four lock options belong to `lock`: another command given one exits 2.
+When the model has `seams`, `lock` also runs the scanner, and with `seams` or `needs` it resolves every call, the scanned lines and one line for each need. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The four lock options belong to `lock`: another command given one exits 2.
 
 ## 4. The model, key by key
 
@@ -280,7 +280,7 @@ doc_link: { repository: "https://github.com/whuppi/example" }
 | Type | text, a path |
 | Default | none: no probe file |
 | Meaning | The generated Dart file that asks a browser about each outside call. Section 7 describes it. |
-| Wrong value | An empty text: `probe: is empty`. Without `seams`: `probe: needs seams`. |
+| Wrong value | An empty text: `probe: is empty`. Without `seams` and `needs`: `probe: needs seams or needs`. |
 
 ### row_keys
 
@@ -343,7 +343,7 @@ claims:
 | `web` | list of folders | no | The folders that may call the browser. |
 | `native` | list of folders | no | The folders that may call the system. |
 
-A folder is a text that is not blank and holds no control character: `seams.web[0]: must be a folder name`. The key `seams` has no default: without it the tool judges no outside call. A model with `seams` has a lock even when it has no `ranges`: `lock` writes the scanned calls and `check` compares them.
+A folder is a text that is not blank and holds no control character: `seams.web[0]: must be a folder name`. The key `seams` has no default: without it the tool judges no outside call. A model with `seams` or `needs` has a lock even when it has no `ranges`: `lock` writes the scanned calls and `check` compares them.
 
 ```yaml
 seams:
@@ -375,13 +375,28 @@ names:
   locks: Navigator.locks
 ```
 
+### needs
+
+A list of calls the compiled program makes that no scan of the seam folders sees. Dart's compiler to JavaScript writes calls of its own, such as `Array.prototype.at` where an async function rethrows. A browser without them runs the program wrongly, so they count toward a range's floor. Each entry is a map; the list may be used with or without `seams`.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `key` | text | yes | The path of the call in the compat data, such as `javascript.builtins.Array.at`. An empty text: `needs[0].key: is empty`. A path with an empty part: `has an empty part`. A path that starts with `api.`: `a browser API of the package's own code belongs in a seam folder, where the scan finds it`. A path listed twice: `is listed twice`. |
+| `why` | text | yes | What makes the compiled program call it; not empty. It is the note of the call in the lock and in the document. |
+
+```yaml
+needs:
+  - key: javascript.builtins.Array.at
+    why: "dart2js calls it where an async function rethrows; Chrome has it from 92"
+```
+
 ### exceptions
 
 A list of statements that some calls may be newer than a floor, and why. Each entry is a map.
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
-| `call` | text or list of text | yes | One or more patterns: `Interface`, `Interface.member` or `Interface.*`. `Interface.*` covers the interface and all its members. An empty list: `needs at least one pattern`. Another shape: `"x" is not <Interface>, <Interface>.<member> or <Interface>.*`. |
+| `call` | text or list of text | yes | One or more patterns: `Interface`, `Interface.member` or `Interface.*`, each a data key without its `api.` start. `Interface.*` covers the interface and all its members. The call of a `needs` entry is covered by its full key, such as `javascript.builtins.Array.at`, or by that key with a trailing `.*`. An empty list: `needs at least one pattern`. Another shape: `"x" is not a data key without its api. start (<Interface>, <Interface>.<member>) or the key of a need, with an optional trailing .*`. |
 | `how` | text | yes | `detected` or `ignored`. Another word: `must be "detected" or "ignored", got "x"`. |
 | `why` | text | yes | The reason; not empty (`why: is empty`). |
 | `variant` | value | with `detected`, never with `ignored` | A value of some factor in some world that runs without the feature. It must be a value of a factor: `"x" is not a value of any factor`. With `ignored`: `an ignored call has none`. |
@@ -620,7 +635,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
 | `stale-floor` | The `floor` of a computed range is not above what the calls already need. | Delete the `floor` and its `why`. | `src/calls.dart` |
 | `stale-exception` | No scanned call matches an exception. | Delete the exception, or fix its pattern. | `src/calls.dart` |
-| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls differ from the lock's, or a claim names a range the lock lacks. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
+| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls and the model's needs differ from the lock's (a need added, removed or given another `why` is stale), or a claim names a range the lock lacks. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
@@ -656,7 +671,7 @@ How a range gives a number:
 
 `lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`; a computed range has only an empty `phrase` and its `arch`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
 
-`check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. A lock file that cannot be read or parsed is `bad-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
+`check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. A lock file that cannot be read or parsed is `bad-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` or `needs` it compares the calls, and with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
 
 ## 7. Outside calls
 
@@ -684,6 +699,12 @@ The scanner resolves your code through your package's own package configuration,
 `lock` looks up each line in the compat data file, in the key `api.<Interface>.<member>`: a type is `api.X`, a constructor `api.X.X`, a static member `api.X.m_static`, a member the name as declared with one trailing `_` removed, and a setter whose name starts with `on` the event `api.X.<event>_event`, where `<event>` is the name without `on`. A type or a constructor that the data has no entry for is an options object with no data of its own. A member or a setter of such a type has none either: the data describes interfaces, and a plain object that a call takes or returns is not one, so the call carries the version. A `web argument` is the option parameter `api.Via.options_<name>_parameter` when the data has it, else the version of `Via` with a note; with `Via` `-` it has no data. A `web name` looks up the `names` entry. A `native symbol` looks up the symbol table, section 7 below.
 
 For each tracked browser, the version of a call is `version_added` of the first statement without `flags`, `prefix` or `alternative_name`. A leading `≤` is removed, `true` becomes `?`, and `false` or no statement becomes `never`. A statement with `partial_implementation` makes the call partial for that browser.
+
+### What the compiled program needs
+
+The scanner sees the calls of your Dart code. The program that Dart compiles to JavaScript makes calls the scanner cannot see, and a browser without one runs it wrongly: in a Chromium that lacks `Array.prototype.at` (before 92), an async function that rethrows never completes. Each such call is a `needs` entry with its compat data path and the reason. `lock` looks the path up at exactly that node, with the statement rules above, and writes one call per entry. Its line is `web need <key>`, its `key` is the path, and its `note` is the `why`. The call is a web call like the others: it sets the minimum of a computed range, can raise `call-above-floor` and `partial-support` for a stated range, and shows in the document's table of browser calls as `need <key>` with the `why` in the Note column. An exception covers it by its full key. A path the data lacks is `no-data`. The floor is still computed, never typed: the entry names the call, and the data gives the number.
+
+With `probe`, a need whose key is `javascript.builtins.<Global>.<member>` gets the owner `<Global>.prototype` and the property `<member>`, a key `javascript.builtins.<Global>` gets an empty owner and the property `<Global>`, and any other key has no probe entry.
 
 ### The minimum
 

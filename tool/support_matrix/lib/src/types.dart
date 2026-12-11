@@ -390,6 +390,22 @@ class Seams {
   List<String> get all => <String>[...web, ...native];
 }
 
+/// A call the compiled program makes that no scan of the seam folders sees,
+/// named by its path in the compat data.
+class Need {
+  /// Creates a need.
+  const Need(this.key, this.why);
+
+  /// The compat data path, such as `javascript.builtins.Array.at`.
+  final String key;
+
+  /// What makes the compiled program call it.
+  final String why;
+
+  /// The call line the lock holds for the need.
+  String get line => 'web need $key';
+}
+
 /// How a call newer than a floor is covered.
 enum ExceptionHow {
   /// The code detects the missing feature and takes another path.
@@ -404,7 +420,9 @@ class CallException {
   /// Creates an exception.
   const CallException(this.calls, this.how, this.why, this.variant);
 
-  /// The patterns `<Interface>`, `<Interface>.<member>` and `<Interface>.*`.
+  /// The patterns: a data key without its `api.` start such as `<Interface>`
+  /// or `<Interface>.<member>`, the full key of a need, or either with a
+  /// trailing `.*`.
   final List<String> calls;
 
   /// How the code copes.
@@ -458,7 +476,11 @@ class Model {
     this.source = const <String>['lib'],
     this.names = const <String, String>{},
     this.exceptions = const <CallException>[],
+    this.needs = const <Need>[],
   });
+
+  /// What the compiled program calls that the seam folders do not show.
+  final List<Need> needs;
 
   /// The folders that may call outside the package, when the model says.
   final Seams? seams;

@@ -114,7 +114,11 @@ exceptions:
       expectPath(modelWith('exceptions: x'), 'exceptions');
       expectPath(modelWith('exceptions: [{ how: ignored, why: w }]'), 'exceptions[0].call');
       expectPath(modelWith('exceptions: [{ call: [], how: ignored, why: w }]'), 'exceptions[0].call');
-      expectPath(modelWith('exceptions: [{ call: "A.b.c", how: ignored, why: w }]'),
+      expectPath(modelWith('exceptions: [{ call: "A.*.c", how: ignored, why: w }]'),
+          'exceptions[0].call');
+      expectPath(modelWith('exceptions: [{ call: "A..c", how: ignored, why: w }]'),
+          'exceptions[0].call');
+      expectPath(modelWith('exceptions: [{ call: "A.b-c", how: ignored, why: w }]'),
           'exceptions[0].call');
       expectPath(modelWith('exceptions: [{ call: A, why: w }]'), 'exceptions[0].how');
       expectPath(modelWith('exceptions: [{ call: A, how: skipped, why: w }]'), 'exceptions[0].how');

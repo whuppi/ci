@@ -169,11 +169,11 @@ int _usageError(String message) {
 }
 
 /// The model's lock, or null with no problem when the model has neither
-/// ranges nor seams; a missing lock is a `missing-lock` problem, and one that
+/// ranges, seams nor needs; a missing lock is a `missing-lock` problem, and one that
 /// is not what the model's ranges and the lock's own cards yield is a
 /// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
 (Lock?, List<Problem>) _loadLock(Model model) {
-  if (model.ranges.isEmpty && model.seams == null) {
+  if (model.ranges.isEmpty && model.seams == null && model.needs.isEmpty) {
     return (null, const <Problem>[]);
   }
   final File file = File(model.lock);
@@ -341,7 +341,7 @@ int _lock(
     return 1;
   }
   final Seams? seams = model.seams;
-  if (seams != null) {
+  if (seams != null || model.needs.isNotEmpty) {
     final (int?, Lock?) withCalls =
         _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
     if (withCalls.$1 != null) {
@@ -361,7 +361,7 @@ int _lock(
 (int?, Lock?) _lockCalls(
   Model model,
   Lock lock,
-  Seams seams,
+  Seams? seams,
   String? bcdFile,
   String? nativeFile,
   bool useCache,
@@ -369,10 +369,12 @@ int _lock(
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
     return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
   }
-  final List<String>? lines = _scan(seams, useCache: useCache);
-  if (lines == null) {
+  final List<String>? scanned =
+      seams == null ? <String>[] : _scan(seams, useCache: useCache);
+  if (scanned == null) {
     return (2, null);
   }
+  final List<String> lines = expectedLines(model, scanned);
   Object? bcd = const <String, Object?>{};
   final Map<String, String> sources = <String, String>{};
   Map<String, Map<String, String>> symbols = <String, Map<String, String>>{};
@@ -482,14 +484,17 @@ int _check(Model model, bool useCache) {
   final Lock? lock = loaded.$1;
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
-  if (seams != null) {
-    final List<String>? scanned = _scan(seams, useCache: useCache);
+  if (seams != null || model.needs.isNotEmpty) {
+    final List<String>? scanned =
+        seams == null ? <String>[] : _scan(seams, useCache: useCache);
     if (scanned == null) {
       return 2;
     }
-    if (lock == null || !_sameLines(scanned, callLines(lock))) {
+    if (lock == null ||
+        !_sameLines(expectedLines(model, scanned), callLines(lock)) ||
+        !needsMatch(model, lock)) {
       problems.add(Problem('stale-lock',
-          '${model.lock}: the calls differ from what the seam folders hold; run lock'));
+          '${model.lock}: the calls differ from what the seam folders and the needs hold; run lock'));
     }
   }
   final _Analysis analysis = _analyse(model, lock);

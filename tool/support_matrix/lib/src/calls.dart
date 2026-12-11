@@ -291,6 +291,13 @@ Resolved resolveCalls(
         } else {
           data(line, 'api.$via', note: 'no data of its own; takes the version of $via');
         }
+      case 'need':
+        final Need? need = model.needs.where((Need n) => n.key == rest).firstOrNull;
+        if (need == null) {
+          problems.add(Problem('unreadable-call', '$line: the model has no such need'));
+        } else {
+          data(line, need.key, note: need.why);
+        }
       case 'name':
         if (rest == '?') {
           problems.add(Problem('unreadable-call', '$line: the name is not a string literal'));
@@ -382,23 +389,32 @@ String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {
   return floor == null ? '' : '$floor and newer';
 }
 
+/// The data key an exception pattern is matched against: the key without its
+/// `api.` start, or the whole key of a `web need` call; null for any other
+/// call.
+String? _exceptionKey(LockCall call) {
+  final String? key = call.key;
+  if (key == null) {
+    return null;
+  }
+  if (call.call.startsWith('web need ')) {
+    return key;
+  }
+  return key.startsWith('api.') ? key.substring(4) : null;
+}
+
 /// Whether [call] is covered by an exception of the model.
 bool isExcepted(Model model, LockCall call) {
-  final String? key = call.key;
-  if (key == null || !key.startsWith('api.')) {
-    return false;
-  }
-  final String bare = key.substring(4);
-  return model.exceptions.any((CallException e) => e.covers(bare));
+  final String? bare = _exceptionKey(call);
+  return bare != null && model.exceptions.any((CallException e) => e.covers(bare));
 }
 
 /// The exception that covers [call], or null.
 CallException? exceptionFor(Model model, LockCall call) {
-  final String? key = call.key;
-  if (key == null || !key.startsWith('api.')) {
+  final String? bare = _exceptionKey(call);
+  if (bare == null) {
     return null;
   }
-  final String bare = key.substring(4);
   for (final CallException exception in model.exceptions) {
     if (exception.covers(bare)) {
       return exception;
@@ -465,7 +481,7 @@ String _clean(String folder) {
 List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
-  if (seams == null) {
+  if (seams == null && model.needs.isEmpty) {
     return problems;
   }
   final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
@@ -510,17 +526,17 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
   for (int i = 0; i < model.exceptions.length; i++) {
     final CallException exception = model.exceptions[i];
     final bool used = calls.any((LockCall c) {
-      final String? key = c.key;
-      return key != null &&
-          key.startsWith('api.') &&
-          exception.covers(key.substring(4));
+      final String? bare = _exceptionKey(c);
+      return bare != null && exception.covers(bare);
     });
     if (!used) {
       problems.add(Problem('stale-exception',
           'exceptions[$i]: no scanned call matches ${exception.calls.join(', ')}'));
     }
   }
-  final List<String> folders = <String>[for (final String f in seams.all) _clean(f)];
+  final List<String> folders = <String>[
+    for (final String f in seams?.all ?? const <String>[]) _clean(f),
+  ];
   for (final SourceFile file in files) {
     final String path = _clean(file.path);
     if (folders.any((String f) => path.startsWith('$f/'))) {
@@ -568,6 +584,25 @@ void _checkComputed(
     problems.add(Problem('stale-floor',
         'ranges.$name: the calls already need $minimum; the floor $raised raises nothing, delete it and its why'));
   }
+}
+
+/// The call lines a lock must hold: the scanned [scanned] lines and one
+/// `web need <key>` line for each need of the model, sorted as the scanner
+/// sorts.
+List<String> expectedLines(Model model, List<String> scanned) =>
+    <String>[...scanned, for (final Need need in model.needs) need.line]..sort();
+
+/// Whether the lock's need calls hold exactly the model's needs and their
+/// reasons, line by line.
+bool needsMatch(Model model, Lock lock) {
+  final Map<String, String?> held = <String, String?>{
+    for (final LockCall call in lock.calls ?? const <LockCall>[])
+      if (call.call.startsWith('web need ')) call.call: call.note,
+  };
+  if (held.length != model.needs.length) {
+    return false;
+  }
+  return model.needs.every((Need n) => held.containsKey(n.line) && held[n.line] == n.why);
 }
 
 /// The scanner's lines of a lock's calls.

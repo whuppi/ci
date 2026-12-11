@@ -25,6 +25,7 @@ Model parseModel(String yamlText) {
     'seams',
     'source',
     'names',
+    'needs',
     'exceptions',
     'runners',
     'paths',
@@ -103,8 +104,8 @@ Model parseModel(String yamlText) {
     if (probe.trim().isEmpty) {
       throw const FormatException('probe: is empty');
     }
-    if (!top.containsKey('seams')) {
-      throw const FormatException('probe: needs seams');
+    if (!top.containsKey('seams') && !top.containsKey('needs')) {
+      throw const FormatException('probe: needs seams or needs');
     }
   }
 
@@ -205,6 +206,7 @@ Model parseModel(String yamlText) {
         ? _folders(top['source'], 'source')
         : const <String>['lib'],
     names: top.containsKey('names') ? _namesMap(top['names']) : const <String, String>{},
+    needs: top.containsKey('needs') ? _needs(top['needs']) : const <Need>[],
     exceptions: top.containsKey('exceptions')
         ? _exceptions(top['exceptions'], variants)
         : const <CallException>[],
@@ -235,7 +237,37 @@ List<String> _folders(Object? node, String path) {
 }
 
 final RegExp _interfacePattern = RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)?$');
-final RegExp _callPattern = RegExp(r'^[A-Za-z0-9_]+(\.(\*|[A-Za-z0-9_$]+))?$');
+final RegExp _callPattern =
+    RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)*(\.\*)?$');
+
+List<Need> _needs(Object? node) {
+  final List<Object?> items = _list(node, 'needs');
+  final List<Need> out = <Need>[];
+  for (int i = 0; i < items.length; i++) {
+    final String at = 'needs[$i]';
+    final Map<String, Object?> item = _map(items[i], at);
+    _only(item, at, const <String>{'key', 'why'});
+    final String key = _string(_need(item, at, 'key'), '$at.key');
+    if (key.trim().isEmpty) {
+      throw FormatException('$at.key: is empty');
+    }
+    if (key.split('.').any((String part) => part.trim().isEmpty)) {
+      throw FormatException('$at.key: "$key" has an empty part');
+    }
+    if (_hasControl(key) || key.contains(' ')) {
+      throw FormatException('$at.key: "$key" may not hold a space or a control character');
+    }
+    if (key.startsWith('api.')) {
+      throw FormatException(
+          '$at.key: a browser API of the package\'s own code belongs in a seam folder, where the scan finds it');
+    }
+    if (out.any((Need n) => n.key == key)) {
+      throw FormatException('$at.key: "$key" is listed twice');
+    }
+    out.add(Need(key, _why(item, at)));
+  }
+  return out;
+}
 
 Map<String, String> _namesMap(Object? node) {
   final Map<String, String> names = _textMap(node, 'names');
@@ -269,7 +301,7 @@ List<CallException> _exceptions(Object? node, Set<String> variants) {
     for (int j = 0; j < calls.length; j++) {
       if (!_callPattern.hasMatch(calls[j])) {
         throw FormatException(
-            '$at.call: "${calls[j]}" is not <Interface>, <Interface>.<member> or <Interface>.*');
+            '$at.call: "${calls[j]}" is not a data key without its api. start (<Interface>, <Interface>.<member>) or the key of a need, with an optional trailing .*');
       }
     }
     final String howName = _string(_need(item, at, 'how'), '$at.how');
