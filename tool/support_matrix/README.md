@@ -1,0 +1,771 @@
+# The support tool
+
+## 1. What it is
+
+A package writes one model of what it supports, in `tool/support.yaml`. The tool computes every combination of choices that model allows, places the CI rows on them, and gives each cell a verdict. It fails on a cell that has no verdict, on a rule that judges nothing, and on a generated block or file that differs from what the model yields. It also writes those blocks and files, so no one edits them by hand.
+
+The tool is a Dart program, `tool/support_matrix/bin/support_matrix.dart`. It carries its own `pubspec.yaml`, so the package that uses it adds no dependency.
+
+All paths in this page are relative to the folder where you run the tool, which is the package root. Commands are written for `dart run tool/support_matrix/bin/support_matrix.dart`; run `dart pub get` one time in `tool/support_matrix` first.
+
+## 2. A small complete model
+
+This model has one world, `native`. It is the file `tool/support.yaml`, 34 lines:
+
+```yaml
+generated: [ci.yml, Makefile]
+
+runners:
+  ubuntu-24.04: { label: ubuntu-x64,  at: { system: linux } }
+  macos-15:     { label: macos-arm64, at: { system: macos } }
+
+paths:
+  code: [lib/**, test/**, pubspec.yaml]
+
+checks:
+  lint-shell:  { kind: static, label: Shell lint, timeout: 10 }
+  test-unit:   { kind: pkg, label: Unit, world: native, paths: [code], timeout: 20 }
+  test-stress: { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "it takes an hour" }
+  test-device: { local: "needs a phone the developer plugs in" }
+
+worlds:
+  native:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      sdk:    { arg: DART_SDK, values: [pinned, floor] }
+    never:
+      - { at: { check: test-stress, sdk: floor }, why: "the stress test needs the pinned SDK" }
+    verdicts:
+      - { at: { system: windows }, proof: argued, why: "the code calls no Windows API" }
+      - { at: { check: test-stress, system: macos }, proof: argued, why: "the stress test uses no macOS API" }
+
+rows:
+  - { cell: native/test-unit/linux/pinned,    runner: ubuntu-24.04 }
+  - { cell: native/test-unit/macos/pinned,    runner: macos-15 }
+  - { cell: native/test-unit/linux/floor,     runner: ubuntu-24.04, timeout: 25 }
+  - { cell: native/test-unit/macos/floor,     runner: macos-15 }
+  - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
+```
+
+The two generated files need marker lines. `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+
+```yaml
+# support:begin paths
+# support:end paths
+# support:begin fast
+# support:end fast
+```
+
+```make
+# support:begin make-check
+# support:end make-check
+```
+
+After `write` fills them, `check` prints:
+
+```text
+support: native: 12 combinations, 9 exist: run 5, argued 4
+support: ok
+```
+
+How to read it:
+
+- A **world** is one space of choices. A **factor** is one axis of it, and a **value** is one choice on an axis. The world `native` has three factors: `check`, `system` and `sdk`. The first value of a factor is its base choice.
+- A **combination** is one value for every factor. The world has 2 checks × 3 systems × 2 SDKs = 12 combinations. A **cell** is a combination that can exist. The `never` entry removes the three combinations of `test-stress` on `floor`, so 9 cells are left. A cell has an id: the world name and its values in factor order, joined by `/`, such as `native/test-unit/linux/floor`.
+- A **check** is a `make` target. `lint-shell` has no world, so it has no cells. `test-device` is `local`: it runs on a developer's machine only, so it has no row and no cell.
+- A **row** is one CI job: a cell and the runner it runs on. Five rows sit on five cells, and those five cells get the verdict `run`.
+- A **rule** is a hand-written verdict for a region of cells, here the entries under `verdicts`. The first rule judges the three cells on `windows`, the second the one cell of `test-stress` on `macos`. Together they give four cells the verdict `argued`.
+- The factor `system` comes `from: runner`: its value is a property of the runner that runs the row. The factor `sdk` has an `arg`: a row off the base choice passes `DART_SDK=floor` to `make`.
+- `in_check` keeps `test-stress` out of the `check:` line of the Makefile, and out of the `fast` block, because it takes an hour.
+
+The following sections define the other words the model uses: range, claim, seam, exception, lock.
+
+## 3. The commands
+
+Every command takes `--model PATH` (default `tool/support.yaml`). Every command accepts `--no-cache`, which only `lock` and `check` use: they scan again and run the scanner from its source instead of reading the cached scan. Section 7 says what a scan is.
+
+Exit codes: 0 is clean. 1 means the tool found problems. 2 means a usage error, a model or file the tool cannot read, or a scanner that failed. On a usage error the tool prints its one-line usage after the message. Problems go to standard error as `ERROR <name>: <message>`, at most 20 per name and then `ERROR <name>: and N more`. Section 5 lists the names.
+
+Every output below came from the model above, or from the fixture of the tool's tests where the model has no ranges, seams or lock.
+
+### check
+
+`check` reads the model, the lock (when the model has ranges or seams), the scan of the seam folders (when the model has seams), the generated files, the document and the probe file. It writes nothing. It prints one summary line per world on standard output, then the problems, then `support: ok` (exit 0) or `support: FAIL (N problems)` (exit 1).
+
+```text
+support: native: 12 combinations, 9 exist: run 5, argued 4
+ERROR stale-block: ci.yml: fast
+support: FAIL (1 problems)
+```
+
+That was a hand edit of one line inside the block `fast`. The scanner failing makes `check` exit 2 with `support: the scanner failed (exit N)`.
+
+### write
+
+`write` rewrites every block of every file in `generated`, and the files `doc` and `probe` when the model names them. It prints the path of each file it changed, one per line, and exits 0. A second run prints nothing. When the lock is stale or missing, or deriving the rows or the blocks raised a problem, it prints the problems and `support: nothing written (N problems)` and exits 1. It never writes the lock, and it does not refuse a model for cells that have no verdict: those files are written anyway, and `check` reports the cells.
+
+```text
+$ dart run tool/support_matrix/bin/support_matrix.dart write
+ci.yml
+Makefile
+```
+
+### rows
+
+`rows` prints one line per CI row, in the order of `rows` in the model, with these columns joined by ` | `: name, row class, runner key, check, arguments (`-` when none), capabilities (`-` when none), timeout in minutes, cell id. It exits 1 when deriving the rows raised a problem, and 0 otherwise.
+
+```text
+pkg: Unit (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | - | 20 | native/test-unit/linux/pinned
+pkg: Unit (macos-arm64) [P] | portability | macos-15 | test-unit | - | - | 20 | native/test-unit/macos/pinned
+pkg: Unit floor (ubuntu-x64) | base | ubuntu-24.04 | test-unit | DART_SDK=floor | - | 25 | native/test-unit/linux/floor
+pkg: Unit floor (macos-arm64) [P] | portability | macos-15 | test-unit | DART_SDK=floor | - | 20 | native/test-unit/macos/floor
+pkg: Stress (ubuntu-x64) | base | ubuntu-24.04 | test-stress | - | - | 60 | native/test-stress/linux/pinned
+```
+
+The row class is one of `base`, `portability`, `pair-wise` and `ahead`; section 4 explains how a row gets it.
+
+### block NAME
+
+`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix`, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
+
+```text
+$ dart run tool/support_matrix/bin/support_matrix.dart block fast
+- { name: "Shell lint", make: lint-shell, paths: "", timeout: 10 }
+- { name: "Unit", make: test-unit, paths: "code", timeout: 20 }
+```
+
+### suggest WORLD
+
+`suggest WORLD` prints the ids of cells to turn into rows, one per line, until every pair of values that some cell has is shown by a run cell. It picks greedily: each step takes the cell that meets the most pairs not yet shown, the first in cell order on a tie. It leaves out every cell that a rule already judges, and does not ask for a pair that only such cells have. It exits 2 when the model has no such world, 1 when the lock has a problem, and 0 otherwise.
+
+On the model above it prints nothing: the rows and the rules judge every cell. After the row `native/test-unit/macos/floor` is deleted from the model, it prints the cell that row sat on:
+
+```text
+native/test-unit/macos/floor
+```
+
+### cell ID
+
+`cell ID` prints how to run one cell: the `make` line, the runner values the cell needs, the capabilities, and, when a factor has a range, the number its value stands for. It exits 1 when the id is no cell, when a `never` entry removes it (the message is `<id> does not exist: <why>`), when the lock has a problem, and when a template needs a number the range lacks (`no-number`).
+
+```text
+$ dart run tool/support_matrix/bin/support_matrix.dart cell native/test-unit/linux/floor
+make test-unit DART_SDK=floor
+runner: system=linux
+```
+
+```text
+$ dart run tool/support_matrix/bin/support_matrix.dart cell native/test-stress/linux/floor
+support: native/test-stress/linux/floor does not exist: the stress test needs the pinned SDK
+```
+
+On a model with ranges, the fixture's cell `app/test-example-android/linux/newest` prints three lines after the `make` line:
+
+```text
+make test-example-android
+runner: host=linux
+capabilities: android-emulator: true, api-level: 37
+range: api=newest is 37 of "24 to 37"
+```
+
+### doc
+
+`doc` prints the support document that `write` would put in the file named by `doc`, whatever the problems are, and exits 0. It exits 2 when the lock is missing, bad or stale. Section 8 describes the document.
+
+### probe
+
+`probe` prints the Dart file that `write` would put in the file named by `probe`. It exits 2 when the model has no `probe` (with the usage line), when the lock is missing, bad or stale, and when a call line cannot be put into the file (a `'`, a `\` or a `$` in it, or a `web name` that `names` lacks). Section 7 describes the file.
+
+### lock
+
+`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
+
+| Option | Meaning |
+|---|---|
+| `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. |
+| `--flutter-ref TEXT` | The commit of Flutter's documentation the file comes from. The tool stores the text as it is. |
+| `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
+| `--native FILE` | The table of native symbols. The default is `tool/support_matrix/data/native_symbols.yaml`. |
+
+`tool/support_matrix/lock.sh` runs this command with its files fetched for you. From the package root, `bash tool/support_matrix/lock.sh` reads four pins from `tool/versions.env`, downloads both files through `tool/fetch_verified.sh`, which refuses a file whose sha256 differs from its pin, and passes every argument of its own on to `lock`:
+
+| Pin | Holds |
+|---|---|
+| `FLUTTER_PLATFORMS_REF` | A full commit id of `flutter/website`. The script fetches `sites/docs/src/content/reference/supported-platforms.md` at that commit. |
+| `FLUTTER_PLATFORMS_SHA256` | The sha256 of that file. |
+| `MDN_BCD_VERSION` | A version of the npm package `@mdn/browser-compat-data`. Leave it out when no range tracks `bcd/...`; the script then passes no `--bcd`. |
+| `MDN_BCD_SHA256` | The sha256 of that version's tarball. |
+
+A variable that is set in the environment wins over the file, so `MDN_BCD_VERSION=... MDN_BCD_SHA256=... bash tool/support_matrix/lock.sh` tries another version for one run. `DART` names the Dart command (default `dart`).
+
+When the model has `seams`, `lock` also runs the scanner and resolves every call. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The four lock options belong to `lock`: another command given one exits 2.
+
+## 4. The model, key by key
+
+The model is one YAML map. These are its top-level keys, in the order the parser lists them. `runners`, `checks` and `worlds` are required; every other key is optional. A key the parser does not list is refused.
+
+A model the parser refuses stops the tool with exit 2. The message starts with the path of the key, for example `support: worlds.web.factors.browser.from: must be "check" or "runner", got "x"`. Three messages repeat everywhere, so the tables below do not repeat them:
+
+- `<path>: is not a known key`: a key that the map does not accept.
+- `<path>: is missing`: a required key.
+- `<path>: must be a map`, `a list`, `text`, `a whole number` or `a single value`: a value of the wrong type. A single value is text, a number or `true`/`false`, read as its text, so `3.11` is a value.
+
+Four kinds of text have a fixed shape:
+
+| Kind | Rule |
+|---|---|
+| name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, path-set names, check names, world names, factor names, value names, row keys and `arg` are names. |
+| dotted number | Digits and dots, such as `15` or `15.6`. |
+| safe text | No `"`, no `\`, no `#`, no control character, and no `{` or `}` except the templates `{floor}` and `{newest}`. The tool writes this text into generated files. |
+| template | `{floor}` or `{newest}` in a safe text. Only a value label or a value capability of a factor with a `range` can hold one; elsewhere the message is `a template needs a range on the factor`. |
+
+### roadmap
+
+| Property | Value |
+|---|---|
+| Type | text, a path to a file |
+| Default | none |
+| Meaning | The roadmap file. A rule with `proof: todo` names an item in `roadmap`, and the item must occur in this file. |
+| Wrong value | A missing file is not an error by itself, but then every `todo` rule raises `todo-no-roadmap`. |
+
+### generated
+
+| Property | Value |
+|---|---|
+| Type | list of paths |
+| Default | empty list |
+| Meaning | The files that carry generated blocks. `check` and `write` rewrite the lines between the marker lines of each file. |
+| Wrong value | A path that does not exist raises `missing-block`. A file with no marker raises `missing-block`. |
+
+### lock
+
+| Property | Value |
+|---|---|
+| Type | text, a path |
+| Default | `tool/support.lock.json` |
+| Meaning | The lock file. Section 6 says what it holds. |
+| Wrong value | An empty text: `lock: is empty`. |
+
+### doc
+
+| Property | Value |
+|---|---|
+| Type | text, a path |
+| Default | none: no document |
+| Meaning | The generated support document. Section 8 describes it. |
+| Wrong value | An empty text: `doc: is empty`. With `doc` set, every world needs a `view` or a factor that comes from the runner. |
+
+### doc_link
+
+A map, optional. It ends the `readme` block with a link to the `doc` file at the tag of the pubspec's version, so a README published at a version points at the page of that version.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `repository` | text | no | The address `https://github.com/<owner>/<repo>`. Without it the tool reads `repository:` from `pubspec.yaml` in the current folder. `doc_link.repository: is empty` for an empty text. |
+
+A trailing `/` and a trailing `.git` are removed, from either source. What is left must be `https://github.com/<owner>/<repo>`: `https`, the host `github.com`, exactly two path parts, no query and no fragment. Any other value is refused with the form that is wanted, at `doc_link.repository` for the model's value and at `doc_link` for the pubspec's.
+
+`doc_link: needs doc` and `doc_link: needs claims` when the model lacks either. The tool reads `pubspec.yaml` when it reads the model; a pubspec with no `version:`, or no repository from either place, stops it with exit 2 and a message that starts with `doc_link:`.
+
+```yaml
+doc_link: { repository: "https://github.com/whuppi/example" }
+```
+
+### probe
+
+| Property | Value |
+|---|---|
+| Type | text, a path |
+| Default | none: no probe file |
+| Meaning | The generated Dart file that asks a browser about each outside call. Section 7 describes it. |
+| Wrong value | An empty text: `probe: is empty`. Without `seams`: `probe: needs seams`. |
+
+### row_keys
+
+| Property | Value |
+|---|---|
+| Type | text, a path |
+| Default | none |
+| Meaning | A file of the row keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every row key on a check or on a value must be in it. |
+| Wrong value | An empty text: `row_keys: is empty`. A missing file stops the tool with exit 2: `row_keys: <path> does not exist`. A key not in the file raises `unknown-capability`. |
+
+### ranges
+
+A map from a range name to where its numbers come from. A range holds the supported versions of one target, such as Android or Chrome.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `flutter` | text | one of two forms | The name of a card in Flutter's supported-platforms file. With it, the only other keys allowed are `tracks` and `floor`. |
+| `stated` | safe text | with `arch` and `source` | A phrase you state yourself, for a target Flutter does not list, such as `15, 26, 27`. No templates. |
+| `arch` | safe text | with `stated` | The architectures that go with the phrase. No templates. |
+| `source` | text | with `stated` | The address the phrase comes from. The tool checks that the key is there and never reads it. |
+| `tracks` | text | no | `bcd/<browser id>` or `native/<system id>`: the id whose compat data the range's calls are checked against. Another shape: `"x" is not bcd/<browser id> or native/<system id>`. |
+| `floor` | dotted number | no | The floor: the version the model promises as its start. A number such as `80` is read as text. Another shape: `"x" is not a dotted number`. |
+
+Without `flutter`, the keys `stated`, `arch` and `source` are all required, and `tracks` and `floor` are allowed. A key outside the form in use is `is not a known key`.
+
+```yaml
+ranges:
+  android:    { flutter: Android, tracks: native/android }
+  chrome:     { flutter: Chrome, tracks: bcd/chrome, floor: "80" }
+  dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
+```
+
+### claims
+
+A list of the lines of the README's support table. Each entry is a map.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `target` | safe text | yes | What the line is about, such as `Android`. No templates. |
+| `range` | text | yes | A range name: `claims[0].range: there is no range "x"` for another. |
+
+```yaml
+claims:
+  - { target: Android, range: android }
+  - { target: "macOS, as a Dart tool", range: dart-macos }
+```
+
+### seams
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `web` | list of folders | no | The folders that may call the browser. |
+| `native` | list of folders | no | The folders that may call the system. |
+
+A folder is a text that is not blank and holds no control character: `seams.web[0]: must be a folder name`. The key `seams` has no default: without it the tool judges no outside call. A model with `seams` has a lock even when it has no `ranges`: `lock` writes the scanned calls and `check` compares them.
+
+```yaml
+seams:
+  web:    [lib/src/web]
+  native: [lib/src/os]
+```
+
+### source
+
+| Property | Value |
+|---|---|
+| Type | list of folders |
+| Default | `[lib]` |
+| Meaning | The folders searched for imports of the outside world. A `.dart` file under them, outside every seam folder, that imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web/...` raises `call-outside-seam`. |
+| Wrong value | The same folder errors as `seams`. |
+
+### names
+
+A map. A browser name that the code reads as text, with `getProperty('locks'.toJS)`, has no type. Each entry says once what it is.
+
+| Part | Type | Meaning and errors |
+|---|---|---|
+| key | text, not blank | The name the code reads: `names: has an empty name`. |
+| value | `builtin`, `Interface` or `Interface.member` | `builtin` is a name of the language and has no data. The other two are the compat data entry `api.Interface` or `api.Interface.member`. Another shape: `names.x: "y" is not builtin, <Interface> or <Interface>.<member>`. |
+
+```yaml
+names:
+  navigator: Navigator
+  locks: Navigator.locks
+```
+
+### exceptions
+
+A list of statements that some calls may be newer than a floor, and why. Each entry is a map.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `call` | text or list of text | yes | One or more patterns: `Interface`, `Interface.member` or `Interface.*`. `Interface.*` covers the interface and all its members. An empty list: `needs at least one pattern`. Another shape: `"x" is not <Interface>, <Interface>.<member> or <Interface>.*`. |
+| `how` | text | yes | `detected` or `ignored`. Another word: `must be "detected" or "ignored", got "x"`. |
+| `why` | text | yes | The reason; not empty (`why: is empty`). |
+| `variant` | value | with `detected`, never with `ignored` | A value of some factor in some world that runs without the feature. It must be a value of a factor: `"x" is not a value of any factor`. With `ignored`: `an ignored call has none`. |
+
+```yaml
+exceptions:
+  - call: ["LockManager.*", Navigator.locks]
+    how: detected
+    variant: no-web-locks
+    why: "without Web Locks a commit rests on its transaction alone"
+  - call: IDBRequest.result
+    how: ignored
+    why: "the result is read only after success"
+```
+
+### runners
+
+Required. A map from a runner key, the value of `runs-on`, to the machine it stands for.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `label` | safe text | yes | The short name in row names, such as `ubuntu-x64`. No templates. |
+| `at` | map from factor name to value | yes | The value this runner has for each factor that comes `from: runner`. |
+| `versions` | map from range name to dotted number | no | The version of the system the runner has, in each range. A range name that does not exist: `runners.x.versions.y: there is no range "y"`. |
+
+A row whose runner is newer than the newest number of a range it has a version in gets the row class `ahead`.
+
+```yaml
+runners:
+  ubuntu-24.04: { label: ubuntu-x64,  at: { where: linux, system: linux, cpu: x64, host: linux }, versions: { ubuntu: "24.04" } }
+  macos-15:     { label: macos-arm64, at: { where: macos, system: macos, cpu: arm64, host: macos }, versions: { dart-macos: "15" } }
+```
+
+### paths
+
+A map from a path-set name to a list of globs. A check lists path-set names in its `paths`; the generated `paths` block writes each set as a path filter. A glob cannot hold a `'` or a control character: `paths.code[0]: a glob may not hold a ' or a control character`.
+
+```yaml
+paths:
+  code: [lib/**, test/**, example/**, pubspec.yaml, Makefile]
+```
+
+### checks
+
+Required. A map from a `make` target to what the target is. A check is one of two shapes.
+
+A local check has the key `local` and no other key (`checks.x.timeout: a local check has no other key`). It is a text that says why the check cannot run in CI, and is not empty. It has no row.
+
+Any other check has these keys:
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `kind` | safe text | yes | The word that starts the name of its rows, such as `pkg`. |
+| `label` | safe text | yes | The title in the names of its rows. |
+| `timeout` | whole number | yes | The CI timeout in minutes. A row takes it unless the row states its own. |
+| `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
+| `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
+| `paths` | list of path-set names | no | The path sets that make the check run. A name that does not exist: `there is no path set "x"`. |
+| `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
+| `in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
+
+```yaml
+checks:
+  lint-shell:  { kind: static, label: Shell lint, timeout: 10 }
+  test-web:    { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
+  test-stress: { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-example-device: { local: "needs a phone the developer plugs in" }
+```
+
+### worlds
+
+Required. A map from a world name to a world.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `view` | list of factor names | no | The factors whose value combinations label the rows of the grids in the document. It cannot name the factor `from: check`, a factor the world lacks, or a factor twice, and it cannot be empty. Default: the factors that come from the runner, in factor order. A world with none of them and no `view`, in a model with `doc`: `worlds.w.view: is missing, and the world has no factor that comes from the runner`. |
+| `factors` | map from factor name to factor | yes | The axes of the world. At least one; exactly one of them has `from: check`: `needs exactly one factor with from: check, has N`. The order of the map is the order of the values in a cell id; the last factor varies fastest. |
+| `never` | list | no | Regions that cannot exist. |
+| `independent` | list | no | Pairs of factors that do not interact. |
+| `all_combinations` | list of lists of factor names | no | Sets of factors whose every occurring combination must be run. |
+| `verdicts` | list | no | The rules, in priority order. |
+
+A world that no check names is refused: `worlds.w: no check names this world`.
+
+**A factor** is a map:
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `from` | `check` or `runner` | no | `check`: the values are the names of the checks that name this world, in the order of `checks`. `runner`: the value is a property of the runner. Without `from` the factor is a free choice of the row. Another word: `must be "check" or "runner", got "x"`. |
+| `arg` | name | no | The `make` argument a free value is passed in, as `ARG=value`. A factor has `from` or `arg`, never both: `a factor has either from or arg`. Not blank. |
+| `values` | list of names, or map from name to value info | required unless `from: check` | The choices. The first is the base choice. With `from: check` the key is refused: `a from: check factor takes its values from the checks`. Errors: `needs at least one value`, `has a duplicate value`. |
+| `range` | range name, or a map with `by` and `of` | no | The range `{floor}` and `{newest}` resolve in. Refused with `from: check`. |
+
+A value info is a map with the optional keys `label` (safe text, the text for the value in row names, default the value's name) and `capabilities` (a map from row key to safe text). Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
+
+```yaml
+worlds:
+  web:
+    view: [browser, where]
+    factors:
+      check:   { from: check }
+      browser:
+        arg: BROWSER
+        values:
+          chrome:  { label: Chrome,  capabilities: { chrome: true } }
+          firefox: { label: Firefox, capabilities: { firefox: true } }
+      where:   { from: runner, values: [linux, macos, windows] }
+      version:
+        arg: BROWSER_VERSION
+        range: { by: browser, of: { chrome: chrome, firefox: firefox } }
+        values: [newest, floor]
+  app:
+    view: [host]
+    factors:
+      check: { from: check }
+      host:  { from: runner, values: [linux, macos, windows] }
+      api:
+        range: android
+        values:
+          floor:  { label: "API {floor}",  capabilities: { api-level: "{floor}" } }
+          newest: { label: "API {newest}", capabilities: { api-level: "{newest}" } }
+```
+
+A **region** is a map from factor name to a value or a list of values. A cell is in the region when, for every factor named, its value is one of those listed. Errors: `the world has no such factor`, `"v" is not a value of the factor`.
+
+**`never`** is a list of maps with `at` (a region) and `why` (not empty). A cell in an `at` does not exist.
+
+```yaml
+never:
+  - { at: { browser: safari, where: [linux, windows, android] }, why: "Safari exists on Apple's systems only" }
+```
+
+**`independent`** is a list of maps with `factors` (exactly two different factor names: `needs exactly two distinct factors`) and `why`. The tool leaves a pair named there out when it decides whether a cell is covered.
+
+```yaml
+independent:
+  - { factors: [cpu, fs], why: "no filesystem code reads the CPU" }
+```
+
+**`all_combinations`** is a list of groups. Each group is a list of factor names, not empty. Every combination of the group's values that some cell has must also be in some run cell, or the tool raises `group-not-run`.
+
+```yaml
+all_combinations:
+  - [check, system]
+```
+
+**`verdicts`** is a list of rules. The first rule whose region holds for a cell judges it.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `at` | region | yes | The cells the rule judges. |
+| `proof` | text | yes | `argued`, `upstream`, `todo` or `impossible`. `run` and `covered`: `"run" is computed, not written`. Another word: `"x" is not a proof`. Section 5 says what each means. |
+| `why` | text | yes | The reason; not empty. |
+| `by` | region with one value per factor | no | Factor values to replace, to find the cell this verdict rests on. More or fewer than one value: `by.f: needs exactly one value`. |
+| `roadmap` | text, not empty | with `todo` | The item in the roadmap file that names the missing work. A `todo` without it: `a todo verdict needs one`. On any other proof: `only a todo rule has a roadmap line`. |
+
+```yaml
+verdicts:
+  - { at: { where: iphone, browser: [chrome, firefox] }, proof: argued, by: { browser: safari, where: macos }, why: "every iPhone browser is WebKit" }
+  - { at: { where: [android, iphone] }, proof: todo, why: "needs the harness that collects results over HTTP", roadmap: "Phone browsers" }
+  - { at: { system: [android, ios] }, proof: upstream, why: "run by the Flutter package's own rows" }
+```
+
+### rows
+
+A list of the CI rows, in the order of the generated `matrix` block. Each entry is a map.
+
+| Key | Type | Required | Meaning and errors |
+|---|---|---|---|
+| `cell` | text | yes | The id of the cell the row sits on. |
+| `runner` | text | yes | A key of `runners`. |
+| `timeout` | whole number | no | The row's timeout in minutes. Absent: the check's. Not a number: `rows[0].timeout: must be a whole number`. |
+
+```yaml
+rows:
+  - { cell: web/test-web/chrome/linux/newest/normal/js, runner: ubuntu-24.04, timeout: 30 }
+  - { cell: native/test-unit/linux/x64/default/pinned,  runner: ubuntu-24.04 }
+```
+
+The tool derives the rest of a row from its cell:
+
+- **Name**: `<kind>: <title> (<runner label>)<mark>`. The title is the check's label, then the label of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. The mark is empty, ` [P]`, ` [pairs]` or ` [ahead]`.
+- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. An `ahead` row never takes the place of the base row.
+- **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
+- **Capabilities**: those of the check, then those of each value of the cell, with templates filled in. Two values that give one key two different texts raise `capability-conflict`.
+
+## 5. Verdicts and problems
+
+### Verdicts
+
+Every cell gets one verdict. The tool tries these in order and stops at the first that fits:
+
+| Verdict | A cell gets it when |
+|---|---|
+| `run` | A row sits on the cell. |
+| `covered` | No row sits on it, but every counted pair of its values is shown together by some run cell. A pair of factors counts unless an `independent` entry names it. The document calls this word `pairs`. |
+| `argued` | A rule with `proof: argued` is the first whose region holds. Not run; the rule's `why` is the reason. |
+| `upstream` | A rule with `proof: upstream` is the first that holds. The layer below the package promises it. |
+| `todo` | A rule with `proof: todo` is the first that holds. A gap to close; the rule's `roadmap` names it in the roadmap file. |
+| `impossible` | A rule with `proof: impossible` is the first that holds. The cell cannot be tested. |
+
+A cell that no row, no pair and no rule judges has no verdict, which is the problem `no-verdict`. A cell that a `never` entry removes is not a cell, so it has no verdict and no problem. A rule that is not the first to hold for any cell is `stale-rule`.
+
+The summary line counts verdicts with these names: `run 7, covered 1, argued 24, todo 110, no verdict 2`.
+
+### Problems
+
+Every problem name the tool can report. A row whose second column starts with `lock:` is raised by the command `lock` only; `check` raises all the others. `rows`, `block`, `write` and `cell` stop on the lock problems (`missing-lock`, `bad-lock`, `stale-lock`) and on the problems of deriving rows and blocks.
+
+| Name | Raised when | Usual fix | Source |
+|---|---|---|---|
+| `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
+| `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
+| `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
+| `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
+| `call-above-floor` | A scanned call has its first version after the floor of a range that tracks it, or has none (`never`). | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
+| `call-outside-seam` | A file under `source` and outside every seam folder imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web`. | Move the call into a seam folder. | `src/calls.dart` |
+| `capability-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |
+| `check-not-run` | A check with a world, not local, has no row. | Add a row, or make the check `local`. | `src/rows.dart` |
+| `duplicate-row` | One cell and runner are listed twice. | Delete one entry. | `src/rows.dart` |
+| `duplicate-row-name` | Two rows would have one name. | Change a label so the names differ. | `src/rows.dart` |
+| `floor-twice` | The model gives a `floor` for a range whose phrase already has one. Judged for every model, with or without `seams`. | Delete the model's `floor`. | `src/calls.dart` |
+| `group-not-run` | A combination of an `all_combinations` group occurs in a cell and in no run cell. | Add a row for it. | `src/coverage.dart` |
+| `missing-block` | A file in `generated` does not exist or has no `support:begin` line. | Create the file and its marker lines. | `src/files.dart` |
+| `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_matrix.dart` |
+| `no-base-cell` | A check's base cell does not exist, or the first runner has no value for a runner factor of the world. | Change the first runner, or the `never` entry. | `src/generate.dart` |
+| `no-data` | `lock`: the compat data has no entry for a call. | Check the key in the message against the compat data. | `src/calls.dart` |
+| `no-number` | A template needs a number that the range lacks, such as `{newest}` for `Latest 2`. The message is `<where>: the range "<name>" has no <floor\|newest> number`. | Use a range with the number, or drop the template. | `src/rows.dart`, `src/generate.dart`, `support_matrix.dart` |
+| `no-such-cell` | A row names an id that is no combination, or a cell a `never` entry removes. | Fix the id; the message says why. | `src/rows.dart` |
+| `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
+| `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
+| `runner-mismatch` | A row's runner has another value for a runner factor than its cell. | Use the right runner, or fix the cell. | `src/rows.dart` |
+| `stale-block` | A block in a generated file differs from what the model yields. | Run `write`. | `support_matrix.dart` |
+| `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
+| `stale-exception` | No scanned call matches an exception. | Delete the exception, or fix its pattern. | `src/calls.dart` |
+| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls differ from the lock's, or a claim names a range the lock lacks. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
+| `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
+| `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
+| `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
+| `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
+| `unknown-block` | A marker names a block the tool does not generate. | Use `matrix`, `fast`, `paths`, `make-check` or `readme`. | `src/files.dart` |
+| `unknown-capability` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
+| `unknown-card` | `lock`: a range's `flutter` card is not in Flutter's file. | Fix the name. | `src/lock.dart` |
+| `unknown-runner` | A row names a runner not in `runners`. | Fix the key. | `src/rows.dart` |
+| `unknown-symbol` | `lock`: a native symbol is not in the symbol table. | Add the symbol to the table with its page and quote. | `src/calls.dart` |
+| `unmapped-name` | `lock`: a `web name` call has no entry in `names`. | Add the name to `names`. | `src/calls.dart` |
+| `unreadable-call` | `lock`: the scanner could not read the name of a call because it is not a string literal, or wrote a line the tool does not know. | Write the name as a string literal. | `src/calls.dart` |
+
+## 6. Ranges and the lock
+
+A range is a name for the supported versions of one target. The lock keeps the numbers of every range, so `check` needs no network.
+
+A range gets its phrase from one of two places: the `supported` attribute of a card in Flutter's file (`flutter`), or the model's own `stated`. The tool reads the phrase like this, after it replaces each `[words](address)` by `words`:
+
+| Phrase | Floor | Newest | Other |
+|---|---|---|---|
+| `Latest N` | none | none | `latest: N` |
+| `X and newer` | X | none | |
+| `A to B` | A | B | |
+| `A, B, C` | the first part | the last part | |
+
+A number in a part is the first number in brackets, or else the first dotted number. So `Monterey (12) to Golden Gate (27)` gives 12 and 27. A part with no number is `bad-phrase`.
+
+How a range gives a number:
+
+- A range has one floor: the lock's floor, or else the model's `ranges.<name>.floor`. Every reader takes it from there: the template `{floor}`, the `range:` line of `cell`, the README block, the document and the check of calls. `newest` is the lock's number only.
+- A template `{floor}` or `{newest}` in a value label or capability becomes that number. When the range has no such number, the row or cell raises `no-number`. So `Latest 2` with a model floor of `80` has a `{floor}` and no `{newest}`.
+- A value named `floor` or `newest`, in a factor with a range, prints a `range:` line in `cell` when the range has that number. The tool gives a value of any other name no number.
+- `check` holds the calls to the floor. When the floor comes from the model alone, the README line and the document add `, and never below N` to the phrase.
+
+`lock` writes the lock file: `flutter` (the `ref` and every card), `ranges` (`phrase`, `arch`, `floor`, `newest`, `latest`), and, for a model with `seams`, `sources` (the version of the compat data) and `calls`. A call has its scanner line `call`, the compat data `key`, a `note`, `since` and `partial`. `since` maps each tracked id to the first version that has the call: a dotted number, `?` when the data says only that the call exists, or `never`.
+
+`check` compares the lock with the model. A range the lock lacks, a number changed by hand, or a model change that yields other numbers is `stale-lock`. A lock file that cannot be read or parsed is `bad-lock`. `check` does not compare the lock's cards or `ref` with Flutter's file; only `lock` reads that file. `check` reads files. For a model with `seams` it also starts the scanner, and the first time `dart compile kernel` for the scanner's snapshot. The tool never reaches the network.
+
+## 7. Outside calls
+
+A call outside the package is a call into the browser (`package:web`, `dart:js_interop_unsafe`) or into the system (`dart:ffi`). The model lists the folders that may make such calls as `seams`. The tool finds every call there, looks up the first version that has each one, and compares it with the floor of the range that tracks it.
+
+### The scanner
+
+`scan.dart FOLDER...` resolves every `.dart` file under the folders and prints one line per distinct call, sorted. It exits 0, or 2 with a message when a folder does not exist or a file does not resolve. `lock` and `check` run it on the seam folders. The lines:
+
+| Line | A call that is |
+|---|---|
+| `web type X` | a `package:web` type used |
+| `web construct X` | a constructor of such a type |
+| `web argument X.name Via` | a named argument of such a constructor; `Via` is the web method the new object is passed to, or `-` |
+| `web member X.m` | an instance member |
+| `web static X.m` | a static member |
+| `web setter X.m` | an assignment to a member |
+| `web name TEXT` | a name read through `dart:js_interop_unsafe`; `?` when it is not a string literal |
+| `native symbol NAME` | a symbol looked up through `dart:ffi`; `?` when it is not a string literal |
+
+The scanner resolves your code through your package's own package configuration, so run `dart pub get` in your package first. A scan is cached; section 9 says where.
+
+### Resolving a call
+
+`lock` looks up each line in the compat data file, in the key `api.<Interface>.<member>`: a type is `api.X`, a constructor `api.X.X`, a static member `api.X.m_static`, a member the name as declared with one trailing `_` removed, and a setter whose name starts with `on` the event `api.X.<event>_event`, where `<event>` is the name without `on`. A type or a constructor that the data has no entry for is an options object with no data of its own. A `web argument` is the option parameter `api.Via.options_<name>_parameter` when the data has it, else the version of `Via` with a note; with `Via` `-` it has no data. A `web name` looks up the `names` entry. A `native symbol` looks up the symbol table, section 7 below.
+
+For each tracked browser, the version of a call is `version_added` of the first statement without `flags`, `prefix` or `alternative_name`. A leading `≤` is removed, `true` becomes `?`, and `false` or no statement becomes `never`. A statement with `partial_implementation` makes the call partial for that browser.
+
+### The minimum
+
+For a range with `tracks`, the minimum is the greatest first version among the calls of its kind (web for `bcd/...`, native for `native/...`), leaving out the calls an exception covers and the calls with `?`. It is `never` when a call is in no version. The README column `May also run from` shows the minimum of a range that tracks browser data, when the range has no floor or the minimum is below it.
+
+### Exceptions
+
+A call newer than a floor is `call-above-floor`. An exception says why that is fine, and takes the call out of that check, out of `partial-support` and out of the minimum:
+
+- `how: detected` with a `variant`: the code detects the missing feature and takes another path. The `variant` is a value of a factor that runs without the feature. The tool checks that the value exists; it does not check that a row runs it.
+- `how: ignored`: the call is left out, and `why` says the reason.
+
+An exception that no scanned call matches is `stale-exception`. The pattern `Interface.*` covers the interface and all its members.
+
+### The symbol table
+
+The native calls are looked up in a table of symbols, `tool/support_matrix/data/native_symbols.yaml` unless `lock --native` names another file. Its header says what a value means: "a version from which the vendor's own files prove the symbol is there. It is an upper bound on the first version, never a guess." So a value needs a page and the quoted words of that page. Every entry has `since` and `source`:
+
+```yaml
+fsync:
+  since: { android: "1", ios: "2.0" }
+  source:
+    android: { page: "https://example.org/fsync-android", quote: "fsync;" }
+    ios: { page: "https://example.org/fsync-ios", quote: "introducedAt 2.0" }
+```
+
+- `since` maps each system id to a dotted number written as text.
+- `source` has one entry for each system in `since` and no other. Each entry has a non-empty `page` and a non-empty `quote`, and may have a `note`.
+- Any other key is refused. The message starts with `symbols.<name>`.
+
+### The browser probe
+
+With `probe` in the model, `write` makes a Dart file that asks a running browser whether each web call is there. It holds `supportProbes`, one entry per web call that has a data key (not the `web argument` calls, and no native call), and these functions: `ask` for one entry, `missingCalls()`, the calls this browser lacks that no exception covers, and `probeReport()`, one line for each call that is not plainly present. A web suite of the package calls `missingCalls()` and fails when the list is not empty. `make test-support-browser` runs the tool's own test of the probe in Chrome.
+
+```dart
+(
+  call: 'web member IDBFactory.open',
+  owner: 'IDBFactory.prototype',
+  property: 'open',
+  excepted: false,
+),
+```
+
+## 8. Generated files
+
+`write` fills these, and `check` fails when one differs. Every block is the text between a begin line and an end line. A marker line is alone on its line, in one of two forms: `# support:begin NAME` with `# support:end NAME`, and `<!-- support:begin NAME -->` with `<!-- support:end NAME -->`. The end line has the style of its begin line. The indent of the begin line is put before every generated line, and text outside the markers is never touched. A hand edit inside a block is `stale-block` in `check`; `write` replaces it.
+
+| Block | Holds |
+|---|---|
+| `matrix` | One line for each row: `- { name: "...", runner: ..., make: ..., args: "...", <capabilities>, timeout: N, class: base }`. `args` is left out when the row has none. |
+| `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
+| `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
+| `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
+| `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions | May also run from |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. |
+
+A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
+
+The files are named by the model's `generated` key. The model of the tool's fixture puts `matrix` in `full-test.yml`, `paths` and `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
+
+The **document** (`doc`) is a whole file written by the tool, with a banner comment on its first line. It holds, in order: the table of problem counts; for a model with claims and a lock, the table of supported versions (target, architectures, supported, floor, newest, may also run from, source: a link named by the target to the address of a stated range, or Flutter's file at the lock's `ref`); for a model with seams and a lock, a table of browser calls and one of system calls; then, for each world, a summary, one grid for each check, the rows that run with the command that runs each, the rules with the number of cells each judged, the cells that cannot exist, and a folded list of every cell; at the end, a table of what each verdict word means. The grids have one row for each combination of the `view` factors and one column for the base choice and one for each other value of the remaining factors. A hand edit is `stale-doc`.
+
+The **probe file** (`probe`) is a whole file too, and a hand edit is `stale-probe`.
+
+## 9. Running it
+
+This repository's own `Makefile` has the lines that run the tool's tests, in these two targets. They show the form a package can copy:
+
+```make
+DART ?= dart
+export DART
+
+test-tools:
+	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+
+test-support-browser:
+	cd tool/support_matrix && $(DART) pub get && $(DART) test -p chrome test/probe_browser_test.dart
+```
+
+(`test-tools` in the real file has other lines too; only this one belongs to the support tool.) The one variable a developer may set is `DART`, the Dart command: `make test-tools DART=/path/to/dart`. A value with arguments works, because the guard tests only its first word. `test-support-browser` needs Chrome and is not part of `check`.
+
+To run the gate itself on a package, from the package root:
+
+```text
+cd tool/support_matrix && dart pub get && cd ../..
+dart run tool/support_matrix/bin/support_matrix.dart check
+```
+
+The tool keeps two caches, and both are safe to delete:
+
+- **The compiled scanner**, in the tool's own folder: `tool/support_matrix/.dart_tool/support_matrix/scan-<key>.dill`. The key is a hash of `scan.dart`, `tool/support_matrix/pubspec.lock` and the Dart version, so every package folder run shares one file. A new file deletes the old ones. When the compile fails, the scanner runs from source and the tool says so on standard error.
+- **The scan**, in the folder where the tool runs: `.dart_tool/support_matrix/scan-<key>.txt`, one file. The key is a hash of the scanner, `.dart_tool/package_config.json` and every `.dart` file under the seam folders, so an edit of a seam file makes a new scan and deletes the old one. A failed scan writes nothing.
+
+`--no-cache` reads neither cache, writes neither, and runs the scanner from source.
+
+The tool needs no dev dependency in the package. Its dependencies (`analyzer`, `crypto` and `yaml`) are in `tool/support_matrix/pubspec.yaml`, and the package's own `pubspec.yaml` stays as it is.

@@ -10,7 +10,7 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | What | Status | Notes |
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
-| Issue/PR triage (label, assign, revoke ready-to-test, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs |
+| Issue/PR triage (label, assign, revoke test-full, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs |
 | Resolved-issue lifecycle | DONE | `auto-close.yml` |
 | Label sync to `labels.json` | DONE | `labels.yml` |
 | One auto-retry of failed runs | DONE | `retry.yml` |
@@ -52,12 +52,12 @@ planned. Statuses: **DONE** · **PLANNED** · **WONT_DO** (with reason).
 | Pinned, sha256-verified tool downloads | DONE | `versions.env` + `fetch_verified.sh`; single-writer `set_kv` |
 | Daily pin upgrade with repoint alarm | DONE | `self-upgrade.yml` |
 | A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
-| The makers' tables behind a support lock, fetched by pin | DONE | `tool/support/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
+| The makers' tables behind a support lock, fetched by pin | DONE | `tool/support_matrix/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + the workspace stamp-hooks script |
 | Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
-| A package's support model, computed and generated | DONE | `tool/support/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support/README.md` |
+| A package's support model, computed and generated | DONE | `tool/support_matrix/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support_matrix/README.md` |
 | A pin is a default | DONE | `tool/pins.sh` (stamped): the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv` (stamped); runs on this repository in `make check` |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |

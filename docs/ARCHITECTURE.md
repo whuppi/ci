@@ -58,7 +58,7 @@ WebDriver server of a browser, runs a command and stops the server. They are
 stamped because the consumer's Makefile calls them, locally and in CI alike.
 
 Four more folders have a place of their own:
-- `tool/support/` is the support tool, a Dart package that computes a package's
+- `tool/support_matrix/` is the support tool, a Dart package that computes a package's
   support model; it is file-stamped to consumers (list in `tool/stamped-files.txt`).
 - `tool/debug-ssh/connect.sh` logs in to a runner that `actions/debug-ssh` opened;
   a person runs it, and it is not stamped.
@@ -242,7 +242,7 @@ requires a SHA. Consumers carry the same one-line config so their own
 
 It uses what it gives a package. `tool/support.yaml` is its own support file:
 each capability's check, the systems the check runs on, and the rows that run
-it. `tool/support` writes three lists of `self-check.yml` from it (the path
+it. `tool/support_matrix` writes three lists of `self-check.yml` from it (the path
 sets, the quick list and the rows) and `docs/SUPPORT.md`; `make support` fails
 when one of them was edited by hand.
 
@@ -255,8 +255,8 @@ row's keys, then runs the check, the way a package's row runs a test.
 | When | What runs |
 |---|---|
 | every push of a pull request | the static checks, and each check whose paths the push touched, once, on Linux |
-| a pull request with the label `ready-to-test`, the weekly run, a manual run | every row, on every system |
-| the first of each month, or a pull request with `rows-pair-wise` | also every Android level and every iOS runtime |
+| a pull request with the label `test-full`, the weekly run, a manual run | every row, on every system |
+| the first of each month, or a pull request with `test-pair-wise` | also every Android level and every iOS runtime |
 
 A capability whose check needs a step's output stays a job written by hand,
 with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh`
@@ -329,6 +329,6 @@ The one-time sequence when this repo goes to GitHub:
 
 Steady-state upgrade flow: merge a changelog PR here → `self-release.yml`
 cuts `vX.Y.Z` → each consumer's Dependabot opens ONE grouped PR bumping every
-whuppi/ci pin → that PR's fast gate runs automatically; add `ready-to-test`
+whuppi/ci pin → that PR's fast gate runs automatically; add `test-full`
 for the full matrix when the release touches test-path behavior → merge when
 green. Consumers upgrade independently; old pins work forever.

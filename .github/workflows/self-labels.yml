@@ -1,0 +1,28 @@
+# Keeps this repository's own labels equal to tool/labels.json, the list every
+# whuppi repository is stamped with, through the labels.yml a package uses. A
+# label that exists only because somebody made it by hand is deleted, and one
+# that was deleted by hand comes back.
+name: Self Labels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tool/labels.json
+      - .github/labels.extra.json
+      - .github/workflows/labels.yml
+      - .github/workflows/self-labels.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    permissions:
+      contents: read  # checkout reads tool/labels.json
+      issues: write   # labels are managed through the Issues API
+    uses: ./.github/workflows/labels.yml

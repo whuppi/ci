@@ -1,0 +1,30 @@
+# Labels and assigns this repository's own issues and pull requests, and takes
+# the test labels off a pull request when new commits are pushed, through the
+# triage.yml a package uses.
+#
+# pull_request_target runs with the base branch's code and a token that may
+# write, and zizmor flags it. triage.yml checks out nothing of the pull
+# request and runs none of its code: it reads the title, the branch name and
+# the list of changed files, and writes labels and one comment. The policy for
+# this file in .github/zizmor.yml is sound while that holds.
+name: Self Triage
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    permissions:
+      contents: read        # labeler reads .github/labeler.yml + the PR file list
+      issues: write         # assign maintainer on issue-opened events
+      pull-requests: write  # apply labels, take the test labels off, post notices
+    uses: ./.github/workflows/triage.yml

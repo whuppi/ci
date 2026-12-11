@@ -33,7 +33,7 @@ Shared CI for whuppi's Flutter/Dart package repos. Four things live here:
 | Reusable workflow | What it does | Caller trigger |
 |---|---|---|
 | `pr-checks.yml` | commit-title, promotion chain, changelog sanity, workflow+shell lint | `pull_request` |
-| `triage.yml` | auto-label + assign, revoke stale `ready-to-test` | `issues`, `pull_request_target` |
+| `triage.yml` | auto-label + assign, revoke stale `test-full` | `issues`, `pull_request_target` |
 | `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` |
 | `labels.yml` | sync labels to `.github/labels.json` | `push` (labels.json) |
 | `retry.yml` | one auto-retry of a failed run | `workflow_run` |

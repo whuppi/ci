@@ -18,21 +18,27 @@ jobs:
     if: github.repository_owner == 'whuppi'
     runs-on: ubuntu-24.04
     permissions:
-      contents: read  # checkout reads .github/labels.json
+      contents: read  # checkout reads tool/labels.json and .github/labels.extra.json
       issues: write   # labels are managed through the Issues API
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Sync labels to .github/labels.json
+      - name: Sync labels to tool/labels.json
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          manifest=.github/labels.json
+          # The labels every repository carries are tool/labels.json, stamped from
+          # whuppi/ci; a repository's own few (a label of its domain) are
+          # .github/labels.extra.json. A name in both is the repository's.
+          manifest="$RUNNER_TEMP/labels.json"
+          extra=.github/labels.extra.json
+          [ -f "$extra" ] || extra=/dev/null
+          jq -s '(.[0] // []) as $shared | (.[1] // []) as $own | ($shared | map(select(.name as $n | ($own | map(.name) | index($n)) | not))) + $own' tool/labels.json "$extra" > "$manifest"
 
           # Names GitHub currently has (paginated; our set fits one page).
           existing="$(gh api --paginate "repos/$REPO/labels" --jq '.[].name')"

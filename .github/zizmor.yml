@@ -12,7 +12,8 @@ rules:
     config:
       policies:
         "whuppi/ci/*": ref-pin
-  # dangerous-triggers: self-retry.yml reacts to a finished Self Check run
+  # dangerous-triggers: self-triage.yml labels pull requests of forks
+  # (pull_request_target) and runs none of their code; self-retry.yml reacts to a finished Self Check run
   # (workflow_run), which nothing else can do. Its header states what makes
   # the trigger sound: no checkout, no artifact, the run's number alone,
   # actions: write alone, a first attempt only. The exception lives here,
@@ -20,3 +21,4 @@ rules:
   dangerous-triggers:
     ignore:
       - self-retry.yml
+      - self-triage.yml

@@ -30,7 +30,7 @@ check "requested: exactly those" "base ahead" EVENT=schedule INPUTS_CLASSES="bas
 check "requested: one class" "pair-wise" EVENT=push INPUTS_CLASSES=pair-wise
 check "requested: order and repeats are normalised" "base portability" EVENT=push INPUTS_CLASSES="portability base portability"
 check "requested: wide spacing" "base ahead" EVENT=push INPUTS_CLASSES="  base   ahead "
-check "requested: labels do not add" "base" EVENT=pull_request BASE_REF=dev LABELS='["rows-all"]' INPUTS_CLASSES=base
+check "requested: labels do not add" "base" EVENT=pull_request BASE_REF=dev LABELS='["test-all"]' INPUTS_CLASSES=base
 check "schedule: all four" "$all" EVENT=schedule
 check "pull request to prod: all four" "$all" EVENT=pull_request BASE_REF=prod
 check "pull request to the named prod branch" "$all" EVENT=pull_request BASE_REF=release INPUTS_PROD_BRANCH=release
@@ -42,18 +42,18 @@ check "merge_group" "base portability" EVENT=merge_group
 check "no environment at all" "base portability"
 
 # Labels.
-check "label rows-pair-wise" "base portability pair-wise" EVENT=pull_request BASE_REF=dev LABELS='["rows-pair-wise"]'
-check "label rows-ahead" "base portability ahead" EVENT=pull_request BASE_REF=dev LABELS='["rows-ahead"]'
-check "label rows-all" "$all" EVENT=pull_request BASE_REF=dev LABELS='["rows-all"]'
-check "both labels together" "$all" EVENT=pull_request BASE_REF=dev LABELS='["rows-ahead","rows-pair-wise"]'
-check "rows-all with another label" "$all" EVENT=pull_request BASE_REF=dev LABELS='["rows-all","rows-ahead"]'
-check "other labels add nothing" "base portability" EVENT=pull_request BASE_REF=dev LABELS='["bug","ready-to-test"]'
-check "labels on a pull request to prod add nothing twice" "$all" EVENT=pull_request BASE_REF=prod LABELS='["rows-all"]'
+check "label test-pair-wise" "base portability pair-wise" EVENT=pull_request BASE_REF=dev LABELS='["test-pair-wise"]'
+check "label test-ahead" "base portability ahead" EVENT=pull_request BASE_REF=dev LABELS='["test-ahead"]'
+check "label test-all" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all"]'
+check "both labels together" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-ahead","test-pair-wise"]'
+check "test-all with another label" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all","test-ahead"]'
+check "other labels add nothing" "base portability" EVENT=pull_request BASE_REF=dev LABELS='["bug","test-full"]'
+check "labels on a pull request to prod add nothing twice" "$all" EVENT=pull_request BASE_REF=prod LABELS='["test-all"]'
 check "an empty array" "base portability" EVENT=pull_request BASE_REF=dev LABELS='[]'
 check "empty labels" "base portability" EVENT=pull_request BASE_REF=dev LABELS=
-check "a label on a push is ignored" "base portability" EVENT=push LABELS='["rows-all"]'
-check "a label on a schedule changes nothing" "$all" EVENT=schedule LABELS='["rows-ahead"]'
-check "a label on workflow_dispatch is ignored" "base portability" EVENT=workflow_dispatch LABELS='["rows-ahead"]'
+check "a label on a push is ignored" "base portability" EVENT=push LABELS='["test-all"]'
+check "a label on a schedule changes nothing" "$all" EVENT=schedule LABELS='["test-ahead"]'
+check "a label on workflow_dispatch is ignored" "base portability" EVENT=workflow_dispatch LABELS='["test-ahead"]'
 
 # Errors.
 check "an unknown requested class" error EVENT=push INPUTS_CLASSES="base nightly"
@@ -61,8 +61,8 @@ check "a requested class in another case" error EVENT=push INPUTS_CLASSES=Base
 said "the error names the four classes" "base, portability, pair-wise and ahead" EVENT=push INPUTS_CLASSES=nightly
 check "labels that are not JSON" error EVENT=pull_request LABELS='not json'
 check "labels that are an object" error EVENT=pull_request LABELS='{"a":"b"}'
-check "labels that are a text" error EVENT=pull_request LABELS='"rows-all"'
-check "labels with a number in the array" error EVENT=pull_request LABELS='["rows-all",1]'
+check "labels that are a text" error EVENT=pull_request LABELS='"test-all"'
+check "labels with a number in the array" error EVENT=pull_request LABELS='["test-all",1]'
 check "labels that are null mean no labels on a pull request" "base portability" EVENT=pull_request BASE_REF=dev LABELS=null
 check "labels that are null mean no labels on a push" "base portability" EVENT=push LABELS=null
 check "labels that are null mean no labels on a schedule" "$all" EVENT=schedule LABELS=null

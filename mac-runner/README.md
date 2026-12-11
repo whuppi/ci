@@ -49,7 +49,7 @@ says so.
 
 A rerun of a run keeps the runners it resolved. To move a pull request's run
 to hosted runners, add the label `hosted-runners`, then remove and add
-`ready-to-test` again: that starts a new run, which resolves again.
+`test-full` again: that starts a new run, which resolves again.
 
 ## What a job can reach
 
