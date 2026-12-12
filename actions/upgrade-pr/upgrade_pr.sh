@@ -7,15 +7,17 @@
 #
 #   prepare  sets the commit identity of the Actions bot, makes the label when
 #            the repository lacks it, finds the open pull request that carries
-#            it, and checks the branch out: the remote branch when there is
-#            such a pull request (its commits are kept), a new one otherwise.
+#            it, and starts the branch anew from the checkout (the base): the
+#            job's change is made against today's base every day, so the pull
+#            request never falls behind it. A branch kept from an older day
+#            already held its bump, saw "nothing changed" and stayed on its old
+#            base while the base moved on and the two came to conflict.
 #            Writes existing-pr=<number or empty> to RESULT_FILE.
-#   open     adds the paths, commits, and pushes. With nothing to commit it
-#            says so and ends well: nothing was upgraded. With no pull request
-#            yet it pushes with force (a branch left by a closed pull request
-#            is debris, and only this job pushes it; a lease fails when there
-#            is no remote-tracking ref) and opens a draft; with one it pushes
-#            on top and rewrites the title and the body.
+#   open     adds the paths, commits, and pushes the branch with force (only
+#            this job pushes it). With no pull request yet it opens a draft;
+#            with one it rewrites the title and the body. With nothing to
+#            commit it ends well, and closes an open pull request of its kind:
+#            the base already has what it brought.
 #
 # Env, both phases: INPUTS_BRANCH (the branch, such as chore/pins),
 #                   INPUTS_LABEL (the label of this kind)
@@ -53,13 +55,11 @@ prepare() {
   gh label create "$label" --description "${INPUTS_LABEL_TEXT:-An automatic upgrade}" --color 1d76db 2> /dev/null || true
   existing="$(gh pr list --label "$label" --state open --json number --jq '.[0].number // empty')" || die "the open pull requests could not be listed"
   if [ -n "$existing" ]; then
-    echo "upgrade-pr: pull request $existing is open; its branch $branch is kept"
-    git fetch origin "$branch" 2> /dev/null || true
-    git checkout -B "$branch" "origin/$branch" 2> /dev/null || git checkout -b "$branch"
+    echo "upgrade-pr: pull request $existing is open; $branch starts again from the base"
   else
     echo "upgrade-pr: no open pull request carries $label; $branch starts new"
-    git checkout -b "$branch"
   fi
+  git checkout -B "$branch"
   write_result existing-pr "$existing"
 }
 
@@ -76,14 +76,18 @@ open() {
   git add "${paths[@]}"
   if git diff --cached --quiet; then
     echo "upgrade-pr: nothing changed; there is nothing to upgrade"
+    if [ -n "$existing" ]; then
+      gh pr close "$existing" --delete-branch --comment "The base already has every version this pull request brought, so it is closed."
+    fi
     return 0
   fi
   git commit -m "$title"
+  # Force: the branch is made anew from the base each day, and only this job
+  # pushes it (a lease fails when there is no remote-tracking ref).
+  git push --force origin "$branch"
   if [ -n "$existing" ]; then
-    git push origin "$branch"
     gh pr edit "$existing" --title "$title" --body-file "$body"
   else
-    git push --force origin "$branch"
     gh pr create --base "$base" --head "$branch" --title "$title" --label "$label" --draft --body-file "$body"
   fi
 }
