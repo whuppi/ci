@@ -39,6 +39,7 @@ xcode-cache	false
 xcode-cache-target	
 xcode-key-extra	
 pods-cache	false
+pods-cache-target	ios
 android-emulator	false
 android-emulator-image	
 android-emulator-firefox	false

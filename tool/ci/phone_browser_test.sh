@@ -106,6 +106,7 @@ case "$*" in
     if [ -n "${ADB_FAIL_FIRST:-}" ] && [ "$n" -le "$ADB_FAIL_FIRST" ]; then exit 9; fi
     ;;
   *"am start"*) printf '%s\n' "${ADB_AM_OUT:-Complete}"; exit "${ADB_AM_EXIT:-0}" ;;
+  *"set-debug-app"*) if [ -n "${ADB_DEBUG_REFUSED:-}" ]; then echo "java.lang.SecurityException: refused" >&2; exit 255; fi ;;
 esac
 exit "${ADB_EXIT:-0}"
 STUB
@@ -157,6 +158,10 @@ arun 0 -- --user-data-dir="$dir/aprofile" "$dir/aprofile/redirect.html" --phone=
 [ "$(sed -n 1p "$dir/calls")" = "reverse tcp:53124 tcp:53124" ] || fail "the port of the test program's own page was not read: $(cat "$dir/calls")"
 grep -Fx "$(want_start org.mozilla.firefox)" "$dir/calls" > /dev/null || fail "the address of the test program's own page was not read: $(cat "$dir/calls")"
 ok "an Android phone reads the address out of the test program's redirect.html"
+
+arun 255 ADB_DEBUG_REFUSED=1 PHONE_OPEN_LIMIT=0 -- --phone=android-chrome "$url"
+grep -F "phone_browser: am set-debug-app failed (exit 255): java.lang.SecurityException: refused" "$dir/err" > /dev/null || fail "a refused call does not say which and why: $(cat "$dir/err")"
+ok "android: a call that fails is named with what it printed"
 
 # The real wait: a signal ends the script, and it closes the browser first.
 : > "$dir/calls"

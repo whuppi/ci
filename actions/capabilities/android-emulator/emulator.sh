@@ -99,6 +99,13 @@ ensure_avd() {
   # minute. 2048 is the middle of what works.
   mkdir -p "$ANDROID_AVD_HOME/test.avd"
   printf 'hw.ramSize=%s\n' "$RAM" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+  # An image a row names (google_apis) carries Google's apps, and a row on it
+  # installs a browser: avdmanager's 800 MB of user data leaves no room for a
+  # 140 MB APK ("Requested internal only, but not enough space", measured on
+  # API 37.0). The image's tag is part of the AVD keys, so this size is too.
+  if [ -n "${INPUTS_IMAGE:-}" ]; then
+    printf 'disk.dataPartition.size=4096M\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+  fi
 }
 
 # Starts the emulator with the given flags; returns at once.

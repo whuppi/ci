@@ -108,6 +108,7 @@ has "$dir/out" "emulator.sh: boot_completed after"
 has "$dir/out" "emulator.sh: snapshot default_boot saved"
 [ -d "$dir/home/.android/avd/test.avd/snapshots/default_boot" ] || fail "snapshot: default_boot is missing"
 grep -Fx 'hw.ramSize=2048M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "snapshot: the phone's memory is not set in its config.ini"
+if grep -F 'disk.dataPartition.size=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null; then fail "the rule's own image got the larger user data"; fi
 ok "snapshot: the AVD is created, the emulator boots with no snapshot flag, settles and is killed, default_boot is saved"
 
 # An emulator that exits without saving.
@@ -191,6 +192,7 @@ ok "run: the AVD of API 24 comes from the default image; a level with no image f
 fresh
 run 0 run 'true' -- INPUTS_IMAGE=google_apis
 has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-30;google_apis;x86_64"
+grep -Fx 'disk.dataPartition.size=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "a named image's phone has no room for an APK"
 fresh
 run 1 run 'true' -- INPUTS_API_LEVEL=27 INPUTS_IMAGE=google_apis
 has "$dir/out" "::error::android-emulator: no x86_64 system image tagged google_apis for API level 27"

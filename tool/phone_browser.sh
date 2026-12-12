@@ -128,13 +128,25 @@ chrome_flags=/data/local/tmp/chrome-command-line
 package=""
 port=""
 
+# One call of a try, said by name with what it printed when it fails, so a
+# phone that keeps refusing shows why in the test program's browser output.
+android_call() {  # what command...
+  local what="$1" out status=0
+  shift
+  out="$(limited "$@" 2>&1)" || status=$?
+  if [ "$status" != 0 ]; then
+    echo "phone_browser: $what failed (exit $status): $out" >&2
+  fi
+  return "$status"
+}
+
 # One try of opening the page in an Android phone: every call is idempotent.
 open_android() {
   local out status=0
-  limited "${adb[@]}" reverse "tcp:$port" "tcp:$port" || return $?
+  android_call "adb reverse" "${adb[@]}" reverse "tcp:$port" "tcp:$port" || return $?
   if [ "$phone" = android-chrome ]; then
-    limited "${adb[@]}" shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $chrome_flags && chmod 755 $chrome_flags" || return $?
-    limited "${adb[@]}" shell am set-debug-app --persistent "$package" || return $?
+    android_call "the write of Chrome's flags" "${adb[@]}" shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $chrome_flags && chmod 755 $chrome_flags" || return $?
+    android_call "am set-debug-app" "${adb[@]}" shell am set-debug-app --persistent "$package" || return $?
   fi
   # `am start` answers 0 for an intent it could not deliver and says why in its
   # output, so a line that starts with Error is a failure too.
