@@ -46,7 +46,7 @@ chrome|actions/capabilities/chrome/install_chrome.sh|floor|-
 rust|actions/capabilities/rust/guest_rust.sh|floor|path=PATH
 firefox|actions/capabilities/firefox/install_firefox.sh|floor|executable=FIREFOX_EXECUTABLE driver-dir=PATH
 headless-display|tool/ci/apt_install.sh|args:xvfb|-
-fat-volume|actions/capabilities/fat-volume/make_volume.sh|kind|path=FAT_VOLUME
+fat-volume|actions/capabilities/fat-volume/make_volume.sh|kind|path=FAT_VOLUME_PATH
 TABLE
 }
 

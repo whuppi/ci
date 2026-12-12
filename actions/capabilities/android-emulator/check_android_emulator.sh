@@ -8,8 +8,8 @@
 # for every level of levels.txt.
 #
 # Env: ANDROID_HOME, the SDK whose adb to ask. ANDROID_EMULATOR_LEVEL, the level
-# the emulator was started with, as the action's api-level input writes it
-# (default: the default of that input in action.yml beside this file).
+# the emulator was started with, which the capability writes as a result of its
+# own (default: the default of that input in action.yml beside this file).
 #
 # Overrides for the offline test (check_android_emulator_test.sh); each default is
 # what a runner uses, so nothing changes when they are unset:

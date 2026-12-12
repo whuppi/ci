@@ -39,10 +39,19 @@ bash "$here/image_tag.sh" > /dev/null 2>&1 || got=$?
 [ "$got" = 2 ] || fail "no argument: exit $got, expected 2"
 ok "no argument exits 2"
 
+# The level and its tag are the capability's results, so a row's make target
+# names the phone it booted; the tag is still printed, which emulator.sh reads.
+: > "$dir/result"
+[ "$(RESULT_FILE="$dir/result" bash "$here/image_tag.sh" 37.0 google_apis)" = google_apis ] ||
+  fail "stdout: the chosen tag is not printed"
+[ "$(cat "$dir/result")" = "$(printf 'level=37.0\ntag=google_apis')" ] ||
+  fail "result lines: $(cat "$dir/result")"
+ok "the level and its tag are written as results, with the tag on stdout as well"
+
 # Today's keys. The template of the SDK key in action.yml, with the tag from
 # image_tag.sh, is the text the template had with aosp_atd written in.
-old='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-aosp_atd-x86_64-img${{ steps.img.outputs.version }}'
-new='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.version }}'
+old='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-aosp_atd-x86_64-img${{ steps.img.outputs.runner-image }}'
+new='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}'
 [ "$(grep -cF -- "key: $new" "$here/action.yml")" = 2 ] || fail "action.yml: the SDK key template is not on exactly its two lines (restore and save)"
 grep -F "key: $old" "$here/action.yml" >/dev/null && fail "action.yml: an SDK key still has aosp_atd written in"
 default_level="$(sed -n "/^  api-level:/,/^  avd-cache:/p" "$here/action.yml" | sed -n "s/^    default: '\(.*\)'$/\1/p")"

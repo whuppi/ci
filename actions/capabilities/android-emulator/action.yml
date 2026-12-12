@@ -105,7 +105,7 @@ runs:
     - name: System image tag
       id: tag
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/image_tag.sh" "$INPUTS_API_LEVEL" "$INPUTS_IMAGE" | sed 's/^/tag=/' >> "$GITHUB_OUTPUT"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/image_tag.sh" "$INPUTS_API_LEVEL" "$INPUTS_IMAGE"
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
         INPUTS_IMAGE: ${{ inputs.image }}
@@ -137,7 +137,7 @@ runs:
       with:
         phase: restore
         name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}
         path: |
           ${{ steps.img.outputs.sdk }}/emulator
           ${{ steps.img.outputs.sdk }}/platform-tools
@@ -330,7 +330,7 @@ runs:
         phase: save
         save: ${{ inputs.avd-cache-save }}
         name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.version }}
+        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}
         path: |
           ${{ steps.img.outputs.sdk }}/emulator
           ${{ steps.img.outputs.sdk }}/platform-tools

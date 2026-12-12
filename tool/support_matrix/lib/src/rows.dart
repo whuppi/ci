@@ -45,7 +45,8 @@ Derived deriveRows(Model model, [Lock? lock]) {
   final Set<String> keys = <String>{};
   final Set<String> names = <String>{};
 
-  for (final RowSpec spec in model.rows) {
+  for (int i = 0; i < model.rows.length; i++) {
+    final RowSpec spec = model.rows[i];
     final String who = 'row ${spec.cell} on ${spec.runner}';
     final Runner? runner = model.runners[spec.runner];
     if (runner == null) {
@@ -148,11 +149,31 @@ Derived deriveRows(Model model, [Lock? lock]) {
     final int counted = chosen
         .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
         .length;
-    final RowClass rowClass = ahead
+    final RowClass computed = ahead
         ? RowClass.ahead
         : (!keys.add(key)
             ? RowClass.portability
             : (counted <= 1 ? RowClass.base : RowClass.pairWise));
+    // A row may state its class to place it in a rarer run than it computes to:
+    // a check that walks one part of a table belongs to a pair-wise run whatever
+    // number of factors its cell is away on. A stated class never places a row
+    // in a commoner run than the computed one, and it never names the class the
+    // row already has.
+    RowClass rowClass = computed;
+    final RowClass? stated = spec.stated;
+    if (stated != null) {
+      if (stated == computed) {
+        problems.add(Problem('bad-row-class',
+            '$who: rows[$i].class: "${rowClassName(computed)}" is the class the row computes to; take the key out'));
+        continue;
+      }
+      if (rowClassRarity(stated) < rowClassRarity(computed)) {
+        problems.add(Problem('bad-row-class',
+            '$who: rows[$i].class: "${rowClassName(stated)}" runs the row in every run "${rowClassName(computed)}" runs in and more; a stated class is for a rarer run only'));
+        continue;
+      }
+      rowClass = stated;
+    }
 
     final String title = labels.isEmpty
         ? ''

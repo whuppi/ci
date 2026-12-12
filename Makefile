@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-parts
 
 DART ?= dart
 export DART
@@ -36,6 +36,21 @@ check-unpack-zip:
 	@bash tool/ci/check_unpack_zip.sh
 check-phone-browser:
 	@bash tool/ci/check_phone_browser.sh
+# The iOS simulator row: the device the capability booted is checked, then the
+# base runtime of macos-15 is booted after it, as the job did. IOS_SIMULATOR_UDID,
+# IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach this target from the
+# capability's results, and the base boot removes a runtime it fetched as root
+# (IOS_SIMULATOR_AS_ROOT is the override boot_runtimes.sh names).
+check-ios-simulator:
+	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
+	@INPUTS_IMAGE=macos-15 INPUTS_CLASSES=base bash actions/capabilities/ios-simulator/boot_runtimes.sh
+# One part of runtimes.txt, booted in turn on one Mac: the rows of the model's
+# `part` factor pass PART, and every runtime of that part belongs to the
+# pair-wise class. The part list in tool/support.yaml is checked against
+# list_parts.sh by actions/capabilities/ios-simulator/parts_rows_test.sh.
+PART ?= 1
+check-ios-parts:
+	@INPUTS_IMAGE=macos-15 INPUTS_CLASSES=pair-wise INPUTS_PART="$(PART)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # A floor build: the major is read from the pin file the row's package gives
 # (CHROME_FLOOR_PINS, FIREFOX_FLOOR_PINS), so the check asks for the build the
 # capability installed from that file.

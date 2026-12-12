@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Fourteen rules,
+# Checks this repository's own rules for how an action is built. Fifteen rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.

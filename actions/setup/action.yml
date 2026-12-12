@@ -30,7 +30,7 @@ outputs:
     description: "Path of the iOS launch watchdog script when the simulator was booted, else empty; pass it to actions/run"
     value: ${{ steps.ios-simulator.outputs.launch-watchdog }}
   env-file:
-    description: "Path of the run's env file: export lines for what the capabilities made (the cargo settings when rust ran, FAT_VOLUME when fat-volume ran), empty when neither ran; pass it to actions/run as env-file"
+    description: "Path of the run's env file: export lines for what the capabilities made (each result write_result carried, and the cargo settings when rust ran), empty when neither ran; pass it to actions/run as env-file"
     value: ${{ steps.env-file.outputs.file }}
   rust-ghcr-target-key:
     description: "The registry-cache key of the Rust target archive when rust-ghcr-target ran, else empty; pass it to actions/run"
@@ -201,13 +201,15 @@ runs:
         model: ${{ steps.row.outputs.ios-simulator-model }}
         runtime: ${{ steps.row.outputs.ios-simulator-runtime }}
 
-    # The run's one env file: capabilities may not write GITHUB_ENV, so what
-    # the make target must see goes here and actions/run sources it.
+    # The run's one env file. Capabilities may not write GITHUB_ENV, so what the
+    # make target must see is in this file, which actions/run sources: each result a
+    # capability wrote through write_result is already in it, appended by that
+    # script as its step ran, under the name of its folder and key. This step adds
+    # what is no capability's result — the path of the file the rust capability
+    # wrote its cargo settings to — and it is the action's last step, so that it
+    # reads the outputs of every step above.
     - id: env-file
       shell: bash
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/write_env_file.sh"
       env:
         RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
-        FAT_VOLUME: ${{ steps.fat-volume.outputs.path }}
-        FVM_FLOOR_DART: ${{ steps.fvm.outputs.floor-dart }}
-        FVM_FLOOR_FLUTTER: ${{ steps.fvm.outputs.floor-flutter }}

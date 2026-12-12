@@ -573,6 +573,7 @@ A list of the CI rows, in the order of the generated `matrix` block. Each entry 
 | `cell` | text | yes | The id of the cell the row sits on. |
 | `runner` | text | yes | A key of `runners`. |
 | `timeout` | whole number | no | The row's timeout in minutes. Absent: the check's. Not a number: `rows[0].timeout: must be a whole number`. |
+| `class` | `base`, `portability`, `pair-wise`, `ahead` | no | Places the row in a rarer run than the class it computes to, and marks its name with that class. It never places it in a commoner one, and it never names the class the row already has: `rows[0].class: "base" runs the row in every run "pair-wise" runs in and more; a stated class is for a rarer run only`, `rows[0].class: "pair-wise" is the class the row computes to; take the key out` (`bad-row-class`). Any other text: `rows[0].class: "x" is not a row class, expected base, portability, pair-wise or ahead`. |
 
 ```yaml
 rows:
@@ -583,7 +584,7 @@ rows:
 The tool derives the rest of a row from its cell:
 
 - **Name**: `<kind>: <title> (<runner label>)<mark>`. The title is the check's label, then the label of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. The mark is empty, ` [P]`, ` [pairs]` or ` [ahead]`.
-- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row.
+- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. An entry may state a `class`, which then marks the row's name and appears in the matrix line; it must be rarer than the computed class, never commoner and never the same one.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
 - **Capabilities**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `capability-conflict`.
 
@@ -614,6 +615,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
+| `bad-row-class` | A row states a `class` that places it in a commoner run than the one it computes to, or names that class again. | State a rarer class, or take the key out. | `src/rows.dart` |
 | `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
 | `call-above-floor` | A scanned call has its first version after the floor of a flutter or stated range that tracks it, or has none (`never`), also in a computed range. | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |

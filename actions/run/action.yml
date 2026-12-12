@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ''
   env-file:
-    description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and FAT_VOLUME"
+    description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and every result a capability wrote through write_result (RUST_ENGINE_REV, IOS_SIMULATOR_UDID, PREBUILT_CACHE_HIT, ...)"
     required: false
     default: ''
   linux-vm-dir:

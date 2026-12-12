@@ -3,8 +3,8 @@
 #
 # The check of the registry-cache capability, run by the registry-cache job of
 # self-check.yml after each restore phase of a round trip that
-# make_cache_fixture.sh began. It takes the capability's cache-hit output, which
-# no make target can read, so it is not a row of the model.
+# make_cache_fixture.sh began. It reads the capability's cache-hit result, which
+# write_result puts in the run's env file as REGISTRY_CACHE_HIT.
 #   exact     the restore by the exact key: cache-hit is true, the marker is
 #             there, and the random file has the SHA-256 that was recorded. The
 #             folder is then removed, so the fallback restore starts from

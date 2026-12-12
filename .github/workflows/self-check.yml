@@ -13,9 +13,10 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
   # Weekly: the same checks on the runner images of the week. Monthly: also
-  # every Android level and every iOS runtime the phone capabilities accept
-  # (the job phone-tables decides it). A level or a runtime never changes; the
-  # runner images and the makers' download channels do, slowly.
+  # every Android level and every iOS runtime the phone capabilities accept (the
+  # classes of the run decide, per row, through matrix-filter). A level or a
+  # runtime never changes; the runner images and the makers' download channels do,
+  # slowly.
   schedule:
     - cron: '17 4 * * 1'
     - cron: '17 3 1 * *'
@@ -151,6 +152,13 @@ jobs:
   # The one capability whose correctness cannot be linted: a real save +
   # restore against GHCR on every OS. Same-repo PRs only (a fork PR has a
   # read-only token and the job is skipped rather than red).
+  #
+  # It stays a job and is not a row, for two reasons. A row is a runner's
+  # capabilities and then one make target, and the round trip is save, wipe,
+  # restore, verify, restore by the fallback, verify: six phases, which no
+  # capability of a row sets up. And the save pushes to GHCR, which needs
+  # `packages: write`, while the generated rows run with `contents: read` —
+  # granting it on that job would grant it to every row of the matrix.
   registry-cache:
     name: "capability: Registry cache, a round trip (${{ matrix.label }})"
     needs: pick-runners
@@ -301,6 +309,16 @@ jobs:
               - 'Makefile'
               - '.github/**'
               - 'tool/**'
+            android-emulator:
+              - 'actions/capabilities/android-emulator/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
+            ios-simulator:
+              - 'actions/capabilities/ios-simulator/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
             make-target:
               - 'actions/make-target/**'
               - 'actions/setup/**'
@@ -359,14 +377,16 @@ jobs:
           row: ${{ toJSON(matrix) }}
           row-extra-keys: paths
 
-  # Every row of tool/support.yaml: each check on each system it serves. A pull
-  # request runs them once it carries a test label (test-full or one of the
-  # three beside it; each starts the rows by itself); the weekly run
-  # and a manual run always do. The list between the markers is generated.
+  # Every row of tool/support.yaml: each check on each system it serves, the way
+  # a package runs a row. The job runs on every event, and each row asks the
+  # matrix-filter action whether the run's classes include its own: a plain pull
+  # request and the weekly run take base and portability, the monthly run takes
+  # every class, and a pull request with test-pair-wise, test-ahead or test-all
+  # adds its classes on top. A row that does not run is a job that ends green
+  # without setting anything up. The list between the markers is generated.
   rows:
     name: ${{ matrix.name }}
     needs: pick-runners
-    if: github.event_name != 'pull_request' || contains(join(github.event.pull_request.labels.*.name, ' '), 'test-')
     strategy:
       fail-fast: false
       matrix:
@@ -409,6 +429,29 @@ jobs:
           - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (windows) [P]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 30, class: base }
+          - { name: "capability: Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout: 25, class: base }
+          - { name: "capability: Android emulator API 22 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 23 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 24 (ubuntu)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout: 25, class: base }
+          - { name: "capability: Android emulator API 25 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 26 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 27 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 28 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 29 (ubuntu)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout: 25, class: base }
+          - { name: "capability: Android emulator API 30 (ubuntu)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout: 25, class: base }
+          - { name: "capability: Android emulator API 31 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 32 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 33 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 34 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 35 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 36 (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 37.0 (ubuntu)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout: 25, class: base }
+          - { name: "capability: iOS simulator (macos)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout: 60, class: base }
+          - { name: "capability: iOS runtime part (macos) [pairs]", runner: macos-15, make: check-ios-parts, timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 2 (macos) [pairs]", runner: macos-15, make: check-ios-parts, args: "PART=2", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 3 (macos) [pairs]", runner: macos-15, make: check-ios-parts, args: "PART=3", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 4 (macos) [pairs]", runner: macos-15, make: check-ios-parts, args: "PART=4", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 5 (macos) [pairs]", runner: macos-15, make: check-ios-parts, args: "PART=5", timeout: 150, class: pair-wise }
           # support:end matrix
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -419,16 +462,37 @@ jobs:
         with:
           persist-credentials: false
           path: ci
+      # Which runs a row takes part in. The weekly run boots the base rows only,
+      # as it did; a manual run takes every class, since the person starting it
+      # asked for the whole gate; anything else is the action's own rule (base and
+      # portability, with a pull request's test- labels adding their classes).
+      - name: Does this run include the row's class
+        id: gate
+        uses: ./ci/actions/matrix-filter
+        with:
+          row: ${{ toJSON(matrix) }}
+          classes: ${{ github.event.schedule == '17 4 * * 1' && 'base portability' || github.event_name == 'workflow_dispatch' && 'base portability pair-wise ahead' || '' }}
       - name: Use this checkout's own actions, from a package beside it
+        if: steps.gate.outputs.match == 'true'
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      - uses: ./ci/actions/make-target
+      - name: Run the row with this checkout's own actions
+        if: steps.gate.outputs.match == 'true'
+        uses: ./ci/actions/make-target
         with:
           row: ${{ toJSON(matrix) }}
 
   # The rust and prebuilt capabilities on a fixture package: the pinned
   # toolchain, the engine's revision, the cargo settings file, one target
   # folder, and an artifact built because no cache brought it.
+  #
+  # Not rows: both read a package that vendors a crate, and the package these
+  # repository's rows run in (actions/make-target/fixtures/row-package) holds no
+  # source to build — the rust capability takes a revision from git and prebuilt
+  # takes the paths a make target writes, so the fixture is made here, in the
+  # checkout's own root, by copying the rust fixture package over it and giving it
+  # a git history. A row of either capability belongs to a package that does this,
+  # and that is the package's own making, not this file's.
   rust-prebuilt:
     name: "capability: Rust and prebuilt (ubuntu)"
     runs-on: ubuntu-24.04
@@ -495,7 +559,9 @@ jobs:
         run: bash ci/actions/capabilities/prebuilt/check_prebuilt.sh
   # matrix-filter on a real event: the row is read, and with no classes given
   # the run's classes are decided from this event. What the runner hands over
-  # as a pull request's labels is only known here.
+  # as a pull request's labels is only known here. It is not a row: a row is
+  # proved by the action running make-target, and this proves the action that
+  # every row's gate is, with a row of its own and no capability behind it.
   matrix-filter:
     name: "action: Matrix filter, a run's classes (ubuntu)"
     runs-on: ubuntu-24.04
@@ -516,127 +582,99 @@ jobs:
           MATRIX_FILTER_MATCH: ${{ steps.mf.outputs.match }}
           MATRIX_FILTER_CLASSES: ${{ steps.mf.outputs.classes }}
         run: bash actions/matrix-filter/check_classes.sh
-  # The android-emulator capability at every level it accepts, on one machine:
-  # the action once at its default level, then boot_levels.sh goes through
-  # levels.txt in turn. Base levels on every pull request: the lowest with an
-  # image, a package's usual floor, the two sides of the change of image
-  # (default below 30, test-device from 30) and the newest. The monthly run,
-  # and a pull request with the label test-pair-wise or test-all, boot all.
-  android-emulator:
-    name: "capability: Android emulator, the levels (ubuntu)"
-    needs: [phone-tables]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The android-emulator capability calls other actions of this repository
-      # by @main; this makes them the pull request's own.
-      - name: Use this checkout's own actions
-        shell: bash
-        run: bash tool/ci/local_refs.sh . .
-      - uses: ./actions/capabilities/hw-accel
-      - uses: ./actions/capabilities/android-emulator
-        with:
-          avd-cache: 'false'
-          reconcile: 'false'
-          script: make check-android-emulator
-      - name: Every level of this run's classes, in turn
-        shell: bash
-        env:
-          INPUTS_CLASSES: ${{ needs.phone-tables.outputs.classes }}
-          ANDROID_EMULATOR_BOOT_SECONDS: '150'
-          ANDROID_EMULATOR_SETTLE_SECONDS: '60'
-        run: bash actions/capabilities/android-emulator/boot_levels.sh
-
-  # The ios-simulator capability at every runtime it accepts. The action once, at
-  # the newest runtime the machine lists, with the base runtime booted after it.
-  # Then, on a run with the pair-wise class, one fresh Mac per part of
-  # runtimes.txt: `xcrun simctl runtime delete` does not give back the disk of
-  # an iOS 18 or later runtime, so a Mac that goes through every runtime runs
-  # out of disk, and a part is what one Mac boots before that.
-  # Every pull request: newest and 15.5. The monthly run, and a pull request
-  # with the label test-pair-wise or test-all: every part.
-  phone-tables:
-    name: "run: Phone tables, the run's classes and the iOS parts"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      classes: ${{ steps.filter.outputs.classes }}
-      parts: ${{ steps.parts.outputs.parts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The weekly run boots the base rows only; the monthly run and a labelled
-      # pull request get their classes from the action's own rule.
-      - uses: ./actions/matrix-filter
-        id: filter
-        with:
-          row: '{"name":"phone-tables","class":"base"}'
-          classes: ${{ github.event.schedule == '17 4 * * 1' && 'base portability' || '' }}
-      - name: The parts of the table for macos-15
-        id: parts
-        shell: bash
-        env:
-          INPUTS_IMAGE: macos-15
-        run: RESULT_FILE="$GITHUB_OUTPUT" bash actions/capabilities/ios-simulator/list_parts.sh
-
-  ios-simulator:
-    name: "capability: iOS simulator, newest and base (macos)"
-    needs: [pick-runners, phone-tables]
+  # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
+  # writes its archive from a step's post phase, after the job's last step, so the
+  # save that job two reads cannot happen inside job one: this is a pair of jobs and
+  # not a row. It needs no `packages: write`, since the store is the repository's
+  # own Actions cache.
+  #
+  # What travels is the Pods folder of a real CocoaPods install. `flutter create`
+  # writes no Podfile: the tool writes one, and runs `pod install`, only for a
+  # native dependency Swift Package Manager does not carry — and the pinned SDK has
+  # Swift Package Manager on. So each job switches it off for the runner it runs on
+  # (`flutter config` writes that runner's settings file, and the runner goes when
+  # the job does), makes an app with one first-party plugin that has a macOS pod,
+  # and runs the install a macOS build runs. The plugin's version is written in the
+  # command, which is what makes the two jobs resolve the same pods and so share one
+  # key.
+  pods-cache-save:
+    name: "capability: CocoaPods cache, the save (macos)"
+    needs: pick-runners
+    if: github.event_name != 'schedule'
     runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./actions/capabilities/ios-simulator
-        id: sim
+      # The Flutter a row of this repository builds with, from the fvm capability.
+      - name: The Flutter of the rows
+        shell: bash
+        run: cp actions/make-target/fixtures/row-package/.fvmrc .
+      - uses: ./actions/capabilities/fvm
+      - name: A macOS app with one plugin that has a pod
+        shell: bash
+        run: |
+          fvm flutter config --no-enable-swift-package-manager
+          fvm flutter create --platforms=macos --project-name selfcheck_pods example
+          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
+      - name: The pods a macOS build installs
+        shell: bash
+        run: cd example && fvm flutter build macos --config-only 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
+      - name: Restore (a miss on a key's first run), then save from the post step
+        uses: ./actions/capabilities/pods-cache
         with:
-          runtime: newest
-          model: iPhone 16
-      - name: The booted device is on the newest runtime the machine lists, with Safari of its version
-        shell: bash
-        env:
-          IOS_SIMULATOR_UDID: ${{ steps.sim.outputs.udid }}
-          IOS_SIMULATOR_VERSION: ${{ steps.sim.outputs.version }}
-        run: make check-ios-simulator
-      - name: The base iOS runtime of macos-15
-        shell: bash
-        env:
-          INPUTS_IMAGE: macos-15
-          INPUTS_CLASSES: base
-        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
+          target: macos
+          save: 'true'
 
-  ios-simulator-parts:
-    name: "capability: iOS simulator, part ${{ matrix.part }} (macos)"
-    needs: [pick-runners, phone-tables]
-    if: contains(needs.phone-tables.outputs.classes, 'pair-wise')
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.phone-tables.outputs.parts) }}
+  pods-cache-restore:
+    name: "capability: CocoaPods cache, the restore (macos)"
+    needs: [pick-runners, pods-cache-save]
+    if: github.event_name != 'schedule'
     runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
-    timeout-minutes: 150
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every pair-wise iOS runtime of this part, in turn
+      - name: The Flutter of the rows
+        shell: bash
+        run: cp actions/make-target/fixtures/row-package/.fvmrc .
+      - uses: ./actions/capabilities/fvm
+      # The same app and the same install, so the lock the save keyed on is here;
+      # then the folder that lock describes is wiped, and only the archive can
+      # bring it back.
+      - name: The same app, installed once and wiped
+        shell: bash
+        run: |
+          fvm flutter config --no-enable-swift-package-manager
+          fvm flutter create --platforms=macos --project-name selfcheck_pods example
+          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
+          (cd example && fvm flutter build macos --config-only > /dev/null)
+          rm -rf "$GITHUB_WORKSPACE/example/macos/Pods"
+      - name: Restore
+        id: pods
+        uses: ./actions/capabilities/pods-cache
+        with:
+          target: macos
+          save: 'false'
+      - name: The hit, and the folder that was there before the install
         shell: bash
         env:
-          INPUTS_IMAGE: macos-15
-          INPUTS_CLASSES: pair-wise
-          INPUTS_PART: ${{ matrix.part }}
-        run: bash actions/capabilities/ios-simulator/boot_runtimes.sh
-
+          PODS_CACHE_TARGET: macos
+          PODS_CACHE_STAGE: before
+          PODS_CACHE_HIT: ${{ steps.pods.outputs.cache-hit }}
+        run: make check-pods-cache
+      - name: The pod install a macOS build does, with the restored folder in place
+        shell: bash
+        run: cd example && fvm flutter build macos --config-only 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
+      - name: The install worked in the restored folder and brought nothing new
+        shell: bash
+        env:
+          PODS_CACHE_TARGET: macos
+          PODS_CACHE_STAGE: after
+        run: make check-pods-cache

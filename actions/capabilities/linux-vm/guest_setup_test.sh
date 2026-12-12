@@ -94,7 +94,7 @@ ok "Linux, the guest's temp folder, the floor (not for true), the kind and the a
 # --- the env file -----------------------------------------------------------
 
 run 0 -- chrome firefox headless-display fat-volume
-got="$(env -i PATH=/usr/bin:/bin bash -c ". '$state/env.sh'; printf '%s\n%s\n%s\n' \"\$FIREFOX_EXECUTABLE\" \"\$FAT_VOLUME\" \"\$PATH\"")"
+got="$(env -i PATH=/usr/bin:/bin bash -c ". '$state/env.sh'; printf '%s\n%s\n%s\n' \"\$FIREFOX_EXECUTABLE\" \"\$FAT_VOLUME_PATH\" \"\$PATH\"")"
 [ "$got" = "/opt/firefox pinned/firefox
 /tmp/mnt
 /opt/geckodriver-pinned:/usr/bin:/bin" ] || { echo "$got" >&2; fail "wrong env file"; }

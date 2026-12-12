@@ -174,14 +174,6 @@ final RegExp _githubAddress =
 
 String _cell(String text) => text.replaceAll('|', r'\|');
 
-/// The class as written in the matrix: `base`, `portability` or `pair-wise`.
-String rowClassName(RowClass rowClass) => switch (rowClass) {
-      RowClass.base => 'base',
-      RowClass.portability => 'portability',
-      RowClass.pairWise => 'pair-wise',
-      RowClass.ahead => 'ahead',
-    };
-
 String _lines(List<String> lines) =>
     lines.isEmpty ? '' : '${lines.join('\n')}\n';
 

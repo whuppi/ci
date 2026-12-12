@@ -316,6 +316,121 @@ None.
 
 </details>
 
+## World: android
+
+17 combinations, 17 exist: run 17.
+
+### `make check-android-emulator`: each target, normal and with one thing changed
+
+| system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linux | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: Android emulator (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 21 |
+| capability: Android emulator API 22 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 22 |
+| capability: Android emulator API 23 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 23 |
+| capability: Android emulator API 24 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
+| capability: Android emulator API 25 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 25 |
+| capability: Android emulator API 26 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 26 |
+| capability: Android emulator API 27 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 27 |
+| capability: Android emulator API 28 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 28 |
+| capability: Android emulator API 29 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 29 |
+| capability: Android emulator API 30 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 30 |
+| capability: Android emulator API 31 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 31 |
+| capability: Android emulator API 32 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 32 |
+| capability: Android emulator API 33 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 33 |
+| capability: Android emulator API 34 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 34 |
+| capability: Android emulator API 35 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
+| capability: Android emulator API 36 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
+| capability: Android emulator API 37.0 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 37.0 |
+
+<details>
+<summary>All 17 cells of android</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `android/check-android-emulator/linux/21` | 🟩 run | capability: Android emulator (ubuntu) |
+| `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu) |
+| `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/28` | 🟩 run | capability: Android emulator API 28 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/29` | 🟩 run | capability: Android emulator API 29 (ubuntu) |
+| `android/check-android-emulator/linux/30` | 🟩 run | capability: Android emulator API 30 (ubuntu) |
+| `android/check-android-emulator/linux/31` | 🟩 run | capability: Android emulator API 31 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/32` | 🟩 run | capability: Android emulator API 32 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/33` | 🟩 run | capability: Android emulator API 33 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/34` | 🟩 run | capability: Android emulator API 34 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/35` | 🟩 run | capability: Android emulator API 35 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/36` | 🟩 run | capability: Android emulator API 36 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/37.0` | 🟩 run | capability: Android emulator API 37.0 (ubuntu) |
+
+</details>
+
+## World: simulators
+
+1 combinations, 1 exist: run 1.
+
+### `make check-ios-simulator`: each target, normal and with one thing changed
+
+| system | normal |
+|---|---|
+| macos | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: iOS simulator (macos) | `make check-ios-simulator` with ios-simulator-runtime: newest |
+
+<details>
+<summary>All 1 cells of simulators</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `simulators/check-ios-simulator/macos` | 🟩 run | capability: iOS simulator (macos) |
+
+</details>
+
+## World: parts
+
+5 combinations, 5 exist: run 5.
+
+### `make check-ios-parts`: each target, normal and with one thing changed
+
+| system | normal | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: iOS runtime part (macos) [pairs] | `make check-ios-parts` |
+| capability: iOS runtime part 2 (macos) [pairs] | `make check-ios-parts PART=2` |
+| capability: iOS runtime part 3 (macos) [pairs] | `make check-ios-parts PART=3` |
+| capability: iOS runtime part 4 (macos) [pairs] | `make check-ios-parts PART=4` |
+| capability: iOS runtime part 5 (macos) [pairs] | `make check-ios-parts PART=5` |
+
+<details>
+<summary>All 5 cells of parts</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `parts/check-ios-parts/macos/1` | 🟩 run | capability: iOS runtime part (macos) [pairs] |
+| `parts/check-ios-parts/macos/2` | 🟩 run | capability: iOS runtime part 2 (macos) [pairs] |
+| `parts/check-ios-parts/macos/3` | 🟩 run | capability: iOS runtime part 3 (macos) [pairs] |
+| `parts/check-ios-parts/macos/4` | 🟩 run | capability: iOS runtime part 4 (macos) [pairs] |
+| `parts/check-ios-parts/macos/5` | 🟩 run | capability: iOS runtime part 5 (macos) [pairs] |
+
+</details>
+
 ## What the words mean
 
 | Word | Means |

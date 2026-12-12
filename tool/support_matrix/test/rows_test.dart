@@ -130,6 +130,54 @@ void main() {
       expect(derived.rows.last.name, 'pkg: T k2 (three) [P]');
     });
 
+    test('a stated class places the row in a rarer run than it computes to', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        '{ cell: w/t/here/k2/f1, runner: r1, class: pair-wise }',
+        '{ cell: w/t/here/k1/f1, runner: r1, class: portability }',
+      ]));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.map((RunRow r) => r.rowClass),
+          <RowClass>[RowClass.pairWise, RowClass.portability]);
+      expect(derived.rows.first.name, 'pkg: T k2 (one) [pairs]');
+      expect(derived.rows.last.name, 'pkg: T (one) [P]');
+    });
+
+    test('a stated class never places a row in a commoner run', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        '{ cell: w/t/here/k2/f2, runner: r1, class: base }',
+        '{ cell: w/t/here/k2/f1, runner: r1 }',
+        '{ cell: w/t/here/k2/f1, runner: r3, class: base }',
+      ]));
+      expect(derived.rows, hasLength(1));
+      expect(kindsOf(derived), <String>['bad-row-class', 'bad-row-class']);
+      expect(derived.problems.first.message,
+          contains('"base" runs the row in every run "pair-wise" runs in and more'));
+      // The third entry computes to portability, whose runs are a subset of base
+      // ones: naming base would take the row out of no run at all.
+      expect(derived.problems.last.message, contains('rows[2].class'));
+      expect(derived.problems.last.message,
+          contains('"base" runs the row in every run "portability" runs in and more'));
+    });
+
+    test('a stated class that is the computed one is refused', () {
+      final Derived derived = derive(rowsModel(rows: <String>[
+        '{ cell: w/t/here/k2/f1, runner: r1, class: base }',
+      ]));
+      expect(derived.rows, isEmpty);
+      // The refused entry is the check's only row, so `check-not-run` speaks too.
+      expect(kindsOf(derived), contains('bad-row-class'));
+      expect(derived.problems.first.message,
+          contains('"base" is the class the row computes to; take the key out'));
+    });
+
+    test('a stated class is one of the four words', () {
+      expect(
+          () => parseModel(rowsModel(rows: <String>[
+                '{ cell: w/t/here/k2/f1, runner: r1, class: frequent }',
+              ])),
+          throwsFormatException);
+    });
+
     test('capabilities of the check come before those of the values', () {
       final Derived derived = derive(rowsModel(
         checks:

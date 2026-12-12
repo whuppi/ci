@@ -22,7 +22,7 @@ set -eo pipefail
 out="${RUN_SCRIPT:-/tmp/make-run.sh}"
 
 printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > "$out"
-# What setup's capabilities made (the cargo settings, FAT_VOLUME):
+# What setup's capabilities made (the cargo settings, FAT_VOLUME_PATH):
 # export lines, read here because a capability may not write GITHUB_ENV.
 if [ -n "$INPUTS_ENV_FILE" ]; then
   printf '. %q\n' "$INPUTS_ENV_FILE" >> "$out"

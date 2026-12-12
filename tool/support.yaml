@@ -23,6 +23,8 @@ paths:
   fat-volume:     [actions/capabilities/fat-volume/**]
   rust:           [actions/capabilities/rust/**, tool/ci/fixtures/rust-hello/**]
   linux-vm:       [actions/capabilities/linux-vm/**]
+  android-emulator: [actions/capabilities/android-emulator/**]
+  ios-simulator:  [actions/capabilities/ios-simulator/**]
   make-target:    [actions/make-target/**, actions/setup/**, actions/run/**, actions/capabilities/fvm/**, actions/capabilities/java/**, actions/capabilities/headless-display/**, actions/capabilities/free-disk-space/**]
 
 checks:
@@ -39,6 +41,9 @@ checks:
   check-firefox-floor:  { kind: capability, label: Firefox floor, world: floors, paths: [firefox, make-target], capabilities: { firefox: "126" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
   check-phone-browser:  { kind: capability, label: Phone browser, world: phones, paths: [phone-browser], timeout: 45, in_check: "it needs a booted phone simulator" }
   check-row:            { kind: make-target, label: Row, world: row, paths: [make-target, linux-vm], timeout: 30 }
+  check-android-emulator: { kind: capability, label: Android emulator, world: android, paths: [android-emulator, hw-accel], capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
+  check-ios-simulator:  { kind: capability, label: iOS simulator, world: simulators, paths: [ios-simulator], capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator and the image's base runtime, on macOS only" }
+  check-ios-parts:      { kind: capability, label: iOS runtime part, world: parts, paths: [ios-simulator], timeout: 150, in_check: "one Mac boots one part of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -123,6 +128,55 @@ worlds:
           ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04 } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
+  # Every Android level the android-emulator capability accepts. levels.txt holds
+  # the table and each level's row class; the generated rows are checked against
+  # it by actions/capabilities/android-emulator/levels_rows_test.sh, which fails
+  # when the two lists part ways. A level is a row of its own: one machine boots
+  # one phone, so a level that fails names itself.
+  android:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux] }
+      level:
+        values:
+          "21":   { label: API 21,   capabilities: { api-level: "21" } }
+          "22":   { label: API 22,   capabilities: { api-level: "22" } }
+          "23":   { label: API 23,   capabilities: { api-level: "23" } }
+          "24":   { label: API 24,   capabilities: { api-level: "24" } }
+          "25":   { label: API 25,   capabilities: { api-level: "25" } }
+          "26":   { label: API 26,   capabilities: { api-level: "26" } }
+          "27":   { label: API 27,   capabilities: { api-level: "27" } }
+          "28":   { label: API 28,   capabilities: { api-level: "28" } }
+          "29":   { label: API 29,   capabilities: { api-level: "29" } }
+          "30":   { label: API 30,   capabilities: { api-level: "30" } }
+          "31":   { label: API 31,   capabilities: { api-level: "31" } }
+          "32":   { label: API 32,   capabilities: { api-level: "32" } }
+          "33":   { label: API 33,   capabilities: { api-level: "33" } }
+          "34":   { label: API 34,   capabilities: { api-level: "34" } }
+          "35":   { label: API 35,   capabilities: { api-level: "35" } }
+          "36":   { label: API 36,   capabilities: { api-level: "36" } }
+          "37.0": { label: API 37.0, capabilities: { api-level: "37.0" } }
+  # The iOS simulator of a row: the newest runtime the machine lists, with the
+  # image's base runtime booted after it. One row does both, as the job did.
+  simulators:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [macos] }
+  # One part of runtimes.txt on one fresh Mac. The parts are the table's column,
+  # and actions/capabilities/ios-simulator/parts_rows_test.sh fails when this
+  # list and what list_parts.sh prints for macos-15 differ. A part row states its
+  # class: walking a part of the table belongs to a pair-wise run, and a factor
+  # of its own never reaches that class on its own.
+  parts:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [macos] }
+      part:
+        arg: PART
+        values: ["1", "2", "3", "4", "5"]
 
 rows:
   - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }
@@ -162,3 +216,32 @@ rows:
   - { cell: row/check-row/macos/host,                       runner: macos-15 }
   - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
   - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }
+  # Every Android level, one runner each, in place of the job that walked the
+  # table on one machine: the base levels of levels.txt run on every pull request,
+  # its pair-wise levels only on a run that includes that class.
+  - { cell: android/check-android-emulator/linux/21,        runner: ubuntu-24.04 }
+  - { cell: android/check-android-emulator/linux/22,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/23,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/24,        runner: ubuntu-24.04 }
+  - { cell: android/check-android-emulator/linux/25,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/26,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/27,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/28,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/29,        runner: ubuntu-24.04 }
+  - { cell: android/check-android-emulator/linux/30,        runner: ubuntu-24.04 }
+  - { cell: android/check-android-emulator/linux/31,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/32,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/33,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/34,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/35,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/36,        runner: ubuntu-24.04, class: pair-wise }
+  - { cell: android/check-android-emulator/linux/37.0,      runner: ubuntu-24.04 }
+  # The newest runtime the Mac lists, with the image's base runtime booted after
+  # it, as the job did.
+  - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
+  # One part of runtimes.txt per fresh Mac, on a run that walks the table.
+  - { cell: parts/check-ios-parts/macos/1,                  runner: macos-15, class: pair-wise }
+  - { cell: parts/check-ios-parts/macos/2,                  runner: macos-15, class: pair-wise }
+  - { cell: parts/check-ios-parts/macos/3,                  runner: macos-15, class: pair-wise }
+  - { cell: parts/check-ios-parts/macos/4,                  runner: macos-15, class: pair-wise }
+  - { cell: parts/check-ios-parts/macos/5,                  runner: macos-15, class: pair-wise }

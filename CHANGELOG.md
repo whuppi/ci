@@ -7,7 +7,7 @@ live in the README. Newest first.
 ## 7.0.0
 <!-- release: hold -->
 
-Breaking: a browser range no longer takes its words from Flutter's card, and three model keys change; the Mac runner's names change and `--org` is required; two inputs that named a person default to empty. The steps are the first three lines and the lines that end in an arrow.
+Breaking: a browser range no longer takes its words from Flutter's card, and three model keys change; the Mac runner's names change and `--org` is required; two inputs that named a person default to empty; two names a make target reads change. The steps are the first three lines and the lines with an arrow.
 
 - A range's floor is computed from the calls the package makes. A range may be given with `tracks` alone (and `arch`): its floor is the greatest first version among the unexcepted calls of the seam folders, and the README says `<floor> and newer`. A maker's phrase `Latest N` names no floor and is refused (`bad-phrase`) → a browser range that named a card (`{ flutter: Chrome, tracks: bcd/chrome }`) becomes `{ tracks: bcd/chrome, arch: JavaScript }`; run `lock`, then `write`
 - `floor` on a range is only for a computed range, with a `why` beside it, and only raises: a floor the calls already need is `stale-floor`, and a computed range with no versioned call is `no-floor`. `floor-twice` and the words `, and never below N` are gone → delete `floor` from a `flutter` or `stated` range
@@ -34,6 +34,12 @@ Breaking: a browser range no longer takes its words from Flutter's card, and thr
 - This repository's pull requests run `pr-checks.yml` (`self-pr-checks.yml`), with the pull request's own scripts; the two jobs of `self-check.yml` that repeated it are gone
 - On Windows no launcher can add the debugging port that a Chrome before 112 needs, so a package whose suite runs such a floor there passes `--remote-debugging-port=0` in its `dart_test.yaml`
 - Inside `linux-vm` a row may ask for the floor SDK and the floor Chrome
+- A capability's results reach its make target: `write_result` appends one `export <FOLDER>_<KEY>` line per result to the run's env file (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`), which `actions/run` sources → nothing to do; a check may read a result by name instead of a step output
+- `rust` answers `cache-hit` and names its settings file `env-file`; `prebuilt` answers through its build step; `android-emulator` names the level and image it chose, and the runner image's version became `runner-image` so the emulator's keeps `ANDROID_EMULATOR_VERSION`
+- Breaking: the mounted folder of the `fat-volume` capability reaches the target as `FAT_VOLUME_PATH`, the name of its own result, and `actions/setup` writes no name that is not a result → a package that reads `FAT_VOLUME` reads `FAT_VOLUME_PATH`
+- Breaking: `pods-cache` takes `target: ios` (the default) or `macos`, caches `example/<target>/Pods`, and keys on that folder's `Podfile.lock`, which `pods_cache.sh` refuses to miss → commit `example/ios/Podfile.lock` (Flutter ignores `Pods/`, never the lock)
+- A row of a model may state `class: pair-wise` or `class: portability` to place it in a rarer run than it computes to; a commoner one, or the one it has, is `bad-row-class` → nothing for a model that names no class
+- Self-check's rows run on every pull request, each gated by `matrix-filter` on its class, and the Android levels, the iOS newest runtime with the image's base runtime and one row per iOS runtime part replace three hand-written jobs and the job that read their tables → nothing for a package
 - An install of Ubuntu packages goes on when the index of a source fails that the packages do not come from (a vendor's repository on the runner that answers 403); before, any failed index ended the attempt
 
 ## 6.1.0

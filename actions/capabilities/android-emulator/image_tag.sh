@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prints the system image tag the android-emulator capability uses for an API
-# level: the x86_64 image `system-images;android-<level>;<tag>;x86_64`.
+# level, and writes the level and the tag as the capability's results:
+# ANDROID_EMULATOR_LEVEL and ANDROID_EMULATOR_TAG.
 #
 #   image_tag.sh <api-level>          prints aosp_atd, or default where no ATD image exists
 #   image_tag.sh <api-level> <tag>    prints <tag> when the level has that image
@@ -23,12 +24,22 @@
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 table="$here/levels.txt"
 extra="$here/images.txt"
 
 level="${1:-}"
 want="${2:-}"
 [ -n "$level" ] || { echo "usage: image_tag.sh <api-level> [<tag>]" >&2; exit 2; }
+
+# The tag on standard output (emulator.sh reads it there) and as a result of the
+# capability, so the row's make target sees the level it booted and the image it
+# used. Nothing is written when the caller named no RESULT_FILE.
+answer() {
+  write_result level "$level"
+  write_result tag "$1"
+  echo "$1"
+}
 
 known=""
 own=""
@@ -41,13 +52,13 @@ if [ -z "$own" ]; then
   echo "::error::android-emulator: no x86_64 system image for API level $level; the levels that have one:$known" >&2
   exit 1
 fi
-if [ -z "$want" ] || [ "$want" = "$own" ]; then echo "$own"; exit 0; fi
+if [ -z "$want" ] || [ "$want" = "$own" ]; then answer "$own"; exit 0; fi
 
 tags="$own"
 while IFS=$'\t' read -r l tag _; do
   case "$l" in '' | '#'*) continue ;; esac
   if [ "$l" = "$level" ]; then
-    if [ "$tag" = "$want" ]; then echo "$tag"; exit 0; fi
+    if [ "$tag" = "$want" ]; then answer "$tag"; exit 0; fi
     tags="$tags $tag"
   fi
 done < "$extra"
