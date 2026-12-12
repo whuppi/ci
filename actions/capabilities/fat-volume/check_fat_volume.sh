@@ -54,6 +54,14 @@ rm -f "$check_file"
 case "$system" in
   linux)
     fstype="$(findmnt -n -o FSTYPE --target "$volume")"
+    # A FUSE mount (exFAT on a kernel before 5.7) says fuseblk: the file
+    # system is then the one on the device it mounts.
+    if [ "$fstype" = fuseblk ]; then
+      # blkid reads the device itself, which only root may on a runner.
+      device="$(findmnt -n -o SOURCE --target "$volume")"
+      fstype="$(blkid -o value -s TYPE "$device" || true)"
+      [ -n "$fstype" ] || fstype="$(sudo -n blkid -o value -s TYPE "$device" || true)"
+    fi
     df -T "$volume" ;;
   macos)
     info="$(diskutil info "$volume")"

@@ -17,6 +17,9 @@ tmp="${RUNNER_TEMP:?}/rustup-init"
 mkdir -p "$tmp"
 url="https://static.rust-lang.org/rustup/archive/$RUSTUP_INIT_VERSION/x86_64-unknown-linux-gnu/rustup-init"
 fetch="${RUSTUP_FETCH:-$root/tool/fetch_verified.sh}"
+# rustc links through the system's C compiler (`cc`), which the machine's base
+# set lacks: gcc and the C library's headers come first.
+bash "${RUST_APT_INSTALL:-$root/tool/ci/apt_install.sh}" gcc libc6-dev
 bash "$fetch" "$url" "$RUSTUP_INIT_SHA256_LINUX_X64" "$tmp/rustup-init"
 chmod +x "$tmp/rustup-init"
 "$tmp/rustup-init" -y --default-toolchain none --profile minimal --no-modify-path

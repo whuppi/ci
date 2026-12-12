@@ -28,6 +28,7 @@ STUB
 # adb lists the packages in STUB_PACKAGES and answers a version for dumpsys.
 cat > "$dir/adb" <<'STUB'
 #!/usr/bin/env bash
+[ -z "${STUB_ADB_FAIL:-}" ] || { echo "adb: no devices" >&2; exit 1; }
 case "$*" in
   *"pm list packages "*) for p in ${STUB_PACKAGES:-}; do printf 'package:%s\r\n' "$p"; done ;;
   *"dumpsys package "*) printf '    versionCode=1 minSdk=24\r\n    versionName=%s\r\n' "${STUB_VERSION:-}" ;;
@@ -66,6 +67,8 @@ check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.google.a
 says "the emulator has no com.android.chrome, so android-chrome cannot run; the emulator's image must carry Chrome: the row's android-emulator-image is google_apis"
 check 1 PHONE=android-firefox STUB_AGENT="$firefox_ua" STUB_PACKAGES="com.android.chrome"
 says "the emulator has no org.mozilla.firefox, so android-firefox cannot run; the row's android-emulator-firefox: true installs it"
+check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.chrome" STUB_ADB_FAIL=1
+says "adb could not list the emulator's packages"
 check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.chrome" STUB_VERSION=
 says "the version of com.android.chrome could not be read"
 ok "a missing package fails with what the row lacks, an unreadable version fails"

@@ -18,7 +18,10 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 # The stubs answer with $STUB_FS, the name each system would give the file system.
-printf '#!/usr/bin/env bash\necho "$STUB_FS"\n' > "$dir/bin/findmnt"
+# findmnt says fuseblk for a FUSE mount when STUB_FUSE is set, and blkid then
+# names the file system on the mounted device.
+printf '#!/usr/bin/env bash\nif [ -n "${STUB_FUSE:-}" ]; then case "$*" in *FSTYPE*) echo fuseblk ;; *SOURCE*) echo /dev/loop7 ;; esac; else echo "$STUB_FS"; fi\n' > "$dir/bin/findmnt"
+printf '#!/usr/bin/env bash\n[ "$*" = "-o value -s TYPE /dev/loop7" ] && echo "$STUB_FS"\n' > "$dir/bin/blkid"
 printf '#!/usr/bin/env bash\necho "Filesystem Type 1K-blocks"\n' > "$dir/bin/df"
 printf '#!/usr/bin/env bash\nprintf "   Device Node: /dev/disk9\\n   File System Personality:  %%s\\n" "$STUB_FS"\n' > "$dir/bin/diskutil"
 printf '#!/usr/bin/env bash\necho "$1"\n' > "$dir/bin/cygpath"
@@ -96,5 +99,15 @@ PATH="$dir/bin:$PATH" FAT_VOLUME_SYSTEM=linux bash "$here/check_fat_volume.sh" >
 [ "$status" = 1 ] || fail "no FAT_VOLUME exited $status, expected 1"
 grep -F "FAT_VOLUME is not set" "$dir/err" > /dev/null || fail "no word of the missing variable: $(cat "$dir/err")"
 ok "no FAT_VOLUME fails with what to do"
+
+status=0
+PATH="$dir/bin:$PATH" FAT_VOLUME_SYSTEM=linux FAT_VOLUME="$dir/vol" FAT_KIND=exfat STUB_FS=exfat STUB_FUSE=1 \
+  bash "$here/check_fat_volume.sh" > "$dir/out" 2> "$dir/err" || status=$?
+[ "$status" = 0 ] || fail "a FUSE exFAT mount exited $status: $(cat "$dir/err")"
+status=0
+PATH="$dir/bin:$PATH" FAT_VOLUME_SYSTEM=linux FAT_VOLUME="$dir/vol" FAT_KIND=exfat STUB_FS=vfat STUB_FUSE=1 \
+  bash "$here/check_fat_volume.sh" > "$dir/out" 2> "$dir/err" || status=$?
+[ "$status" = 1 ] || fail "a FUSE mount of another file system exited $status, expected 1"
+ok "Linux: a FUSE mount (fuseblk) is judged by the file system on its device"
 
 echo "check_fat_volume_test: all cases pass"

@@ -59,7 +59,10 @@ esac
 if [ -n "$package" ]; then
   read -ra adb <<< "${PHONE_ADB:-adb}"
   if [ -n "${PHONE_DEVICE:-}" ]; then adb+=(-s "$PHONE_DEVICE"); fi
-  "${adb[@]}" shell pm list packages "$package" | tr -d '\r' | grep -Fx "package:$package" > /dev/null \
+  # A failed adb is said as such, never read as a missing package.
+  packages="$("${adb[@]}" shell pm list packages "$package")" \
+    || die "adb could not list the emulator's packages (${adb[*]})"
+  tr -d '\r' <<< "$packages" | grep -Fx "package:$package" > /dev/null \
     || die "the emulator has no $package, so $phone cannot run; $hint"
   version="$("${adb[@]}" shell dumpsys package "$package" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sed -n 1p)"
   [ -n "$version" ] || die "the version of $package could not be read from dumpsys package"

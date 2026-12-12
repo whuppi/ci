@@ -239,7 +239,9 @@ case "$cmd" in
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
       bash "$INSTALL_FIREFOX" || { stop; exit 1; }
     fi
-    bash "$WATCHDOG" "$2"
+    # The command finds adb on its path, as on a developer's machine: the
+    # runner image's SDK keeps it in platform-tools, which is not on the path.
+    PATH="$SDK/platform-tools:$PATH" bash "$WATCHDOG" "$2"
     status=$?
     if ! alive; then
       echo "::error::android-emulator: the emulator process exited while the command ran; its last output:" >&2

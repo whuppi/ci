@@ -1,8 +1,8 @@
 [package]
-name = "whuppi-rust-hello"
+name = "rust-hello"
 version = "0.1.0"
 edition = "2021"
 
 [[bin]]
-name = "whuppi-rust-hello"
+name = "rust-hello"
 path = "src/main.rs"
