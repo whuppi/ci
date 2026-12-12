@@ -64,11 +64,16 @@ run() {
   # with force-avd-creation: false — checks avd directory).
   AVD_DIR="$HOME/.android/avd/test.avd"
   if [ ! -d "$AVD_DIR" ]; then
-    AVDMGR="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager.bat' -type f | sed -n 1p)"
-    [ -n "$AVDMGR" ] || { echo "::error::android-emulator: avdmanager.bat not found under $SDK/cmdline-tools" >&2; exit 1; }
+    AVDMGR="$(bash "$here/avdmanager_path.sh" bat)" || exit 1
     TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL" "${INPUTS_IMAGE:-}")"
     echo no | "$AVDMGR" create avd --force -n test \
       --package "system-images;android-${INPUTS_API_LEVEL};${TAG};x86_64"
+    # android-0 is what an avdmanager that misreads the level writes (see
+    # avdmanager_path.sh); such a phone is refused before it boots.
+    if grep -qx 'target=android-0' "$HOME/.android/avd/test.ini" 2>/dev/null; then
+      echo "::error::android-emulator: the AVD's target is android-0, which an avdmanager that misreads API $INPUTS_API_LEVEL writes" >&2
+      exit 1
+    fi
   fi
 
   ADB="$SDK/platform-tools/adb -s emulator-5554"

@@ -183,7 +183,7 @@ runs:
       with:
         phase: restore
         name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram${{ inputs.image && '3072' || '2048' }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
         path: |
           ~/.android/avd/*
           ~/.android/adb*
@@ -196,7 +196,7 @@ runs:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram${{ inputs.image && '3072' || '2048' }}
+        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
 
     # ── Snapshot generation (cache miss only) ──
     # emulator.sh boots cold, waits until the framework has settled (its
@@ -298,7 +298,7 @@ runs:
         phase: save
         save: ${{ inputs.avd-cache-save }}
         name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram${{ inputs.image && '3072' || '2048' }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
         path: |
           ~/.android/avd/*
           ~/.android/adb*
@@ -319,7 +319,7 @@ runs:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram${{ inputs.image && '3072' || '2048' }}
+        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
 
     # ── SDK components save (ghcr) ──
     # After the emulator is down: everything the run installed is on disk.

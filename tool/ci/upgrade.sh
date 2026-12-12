@@ -16,6 +16,7 @@
 #   pinact        PINACT_VERSION                 suzuki-shunsuke/pinact
 #   Dart SDK      DART_SDK_VERSION + 1 sha256    dart-archive stable channel
 #   rustup-init   RUSTUP_INIT_VERSION + 1 sha256 rust-lang release archive
+#   Android Command-line Tools  ANDROID_CMDLINE_TOOLS_VERSION  Google's SDK repository index
 #   Rust toolchain RUST_VERSION                       rust-lang stable channel
 #
 # Owned elsewhere by design (NOT here):
@@ -390,6 +391,16 @@ if [ -n "$rustup_latest" ] && [ "$rustup_latest" != "$RUSTUP_INIT_VERSION" ]; th
   else
     drift=1; echo "rustup-init: $RUSTUP_INIT_VERSION -> $rustup_latest (apply fetches + 1 sha256)"
   fi
+fi
+
+# ── Android SDK Command-line Tools (version only; sdkmanager checks its archive) ──
+# The newest `cmdline-tools;<major>.<minor>` of Google's repository index that
+# is a release (no -alpha, -rc).
+clt_latest="$(_fetch https://dl.google.com/android/repository/repository2-3.xml 2>/dev/null | grep -oE 'path="cmdline-tools;[0-9]+\.[0-9]+"' | sed -E 's/.*;([0-9.]+)"/\1/' | sort -t. -k1,1n -k2,2n | tail -1 || true)"
+if [ -n "$clt_latest" ] && [ "$clt_latest" != "$ANDROID_CMDLINE_TOOLS_VERSION" ]; then
+  drift=1
+  echo "android-cmdline-tools: $ANDROID_CMDLINE_TOOLS_VERSION -> $clt_latest"
+  [ "$MODE" = apply ] && set_kv ANDROID_CMDLINE_TOOLS_VERSION "$clt_latest" "$VERSIONS"
 fi
 
 # ── Rust toolchain version (stable channel) ────────────────────────────

@@ -42,6 +42,8 @@ Breaking: a browser range no longer takes its words from Flutter's card, and thr
 - `android-emulator/boot_levels.sh` is gone: self-check boots each level in a row of its own
 - A row of a model may state `class: pair-wise` or `class: portability` to place it in a rarer run than it computes to; a commoner one, or the one it has, is `bad-row-class` → nothing for a model that names no class
 - Self-check's rows run on every pull request, each gated by `matrix-filter` on its class, and the Android levels, the iOS newest runtime with the image's base runtime and one row per iOS runtime part replace three hand-written jobs and the job that read their tables → nothing for a package
+- The emulator's AVD is made by the Command-line Tools `tool/versions.env` pins (`ANDROID_CMDLINE_TOOLS_VERSION`, moved by the daily upgrade), installed when the runner lacks them. Found by running: the runner's 12.0 writes `target=android-0` for API 37.0, and its phone on the google_apis image lost its display service in a loop. Such an AVD is now refused before it boots
+- A phone on an image a row names gets 4 GB of user data, room for a browser's APK; a step on the phone that fails prints the phone's crash log
 - An install of Ubuntu packages goes on when the index of a source fails that the packages do not come from (a vendor's repository on the runner that answers 403); before, any failed index ended the attempt
 
 ## 6.1.0

@@ -46,15 +46,9 @@ SERIAL=emulator-5554
 API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
 BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
 SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
-# The phone's memory. It is part of the AVD cache keys in action.yml (ram2048,
-# ram3072 on a named image): change both together, or a cached snapshot of the
-# old phone is resumed. An image a row names carries Google's apps, whose work
-# after the boot takes the package service down on 2048 MB (measured on API
-# 37.0 google_apis: "Can't find service: package" after the phone settled, and
-# an install ended by "Broken pipe"); 3072 MB boots 37.0 as fast.
+# The phone's memory. It is part of the AVD cache keys in action.yml (ram2048):
+# change both together, or a cached snapshot of the old phone is resumed.
 RAM=2048M
-RAM_NAMED_IMAGE=3072M
-if [ -n "${INPUTS_IMAGE:-}" ]; then RAM="$RAM_NAMED_IMAGE"; fi
 ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -89,15 +83,26 @@ adb_() { bounded "$ADB_SECONDS" "$ADB" -s "$SERIAL" "$@"; }
 
 log() { echo "emulator.sh: $*"; }
 
+# An AVD whose target says android-0 was made by an avdmanager that misread the
+# level (see avdmanager_path.sh); such a phone is refused before it boots.
+avd_target_ok() {
+  local target
+  target="$(sed -n 's/^target=//p' "$1" | tr -d '\r' | sed -n 1p)"
+  if [ "$target" = android-0 ]; then
+    echo "::error::android-emulator: the AVD's target is android-0, which an avdmanager that misreads API $API writes" >&2
+    return 1
+  fi
+}
+
 ensure_avd() {
   [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0
   local avdmgr tag pkg
   tag="$(bash "$here/image_tag.sh" "$API" "${INPUTS_IMAGE:-}")" || return 1
   pkg="system-images;android-${API};${tag};x86_64"
-  avdmgr="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager' -type f | sed -n 1p)"
-  [ -n "$avdmgr" ] || { echo "::error::android-emulator: avdmanager not found under $SDK/cmdline-tools" >&2; return 1; }
-  log "creating AVD test from $pkg"
+  avdmgr="$(bash "$here/avdmanager_path.sh")" || return 1
+  log "creating AVD test from $pkg with $avdmgr"
   echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package "$pkg" >/dev/null
+  avd_target_ok "$ANDROID_AVD_HOME/test.ini" || return 1
   # avdmanager gives a phone with no device profile 96 MB of memory. Measured
   # on a hosted ubuntu-24.04 runner: with 96 MB level 37.0 stays offline; with
   # 4096 MB levels 24 and 25 answer adb's device list and nothing else; with

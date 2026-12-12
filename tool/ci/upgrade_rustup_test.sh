@@ -27,6 +27,7 @@ case "$url" in
   *release-stable.toml) body="schema-version = '1'\nversion = '9.9.9'\n" ;;
   *rustup-init.sha256) body="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  rustup-init" ;;
   *rustup-init) body="$url" ;;
+  *repository2-3.xml) body='<remotePackage path="cmdline-tools;24.0"><remotePackage path="cmdline-tools;99.1"><remotePackage path="cmdline-tools;100.0-alpha01"><remotePackage path="cmdline-tools;latest">\n' ;;
   *) body="" ;;
 esac
 if [ "$out" = - ] || [ -z "$out" ]; then printf '%b' "$body"; else printf '%b' "$body" > "$out"; fi
@@ -41,6 +42,8 @@ grep -F "rust: 1.90.0 -> 9.9.10" "$dir/out" >/dev/null
 cmp -s "$root/tool/versions.env" "$dir/repo/tool/versions.env"
 echo "ok: check reports rustup-init drift without writing"
 echo "ok: check reports Rust toolchain drift without writing"
+grep -F "android-cmdline-tools: 24.0 -> 99.1" "$dir/out" >/dev/null
+echo "ok: check reports the newest released Command-line Tools, never an alpha or latest"
 
 status=0
 run apply
