@@ -609,10 +609,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Flutter a row of this repository builds with, from the fvm capability.
+      # The Flutter a row of this repository builds with, from the fvm capability,
+      # which runs pub get in the workspace: the row package's pubspec comes too.
       - name: The Flutter of the rows
         shell: bash
-        run: cp actions/make-target/fixtures/row-package/.fvmrc .
+        run: cp actions/make-target/fixtures/row-package/.fvmrc actions/make-target/fixtures/row-package/pubspec.yaml .
       - uses: ./actions/capabilities/fvm
       - name: A macOS app with one plugin that has a pod
         shell: bash
@@ -643,7 +644,7 @@ jobs:
           persist-credentials: false
       - name: The Flutter of the rows
         shell: bash
-        run: cp actions/make-target/fixtures/row-package/.fvmrc .
+        run: cp actions/make-target/fixtures/row-package/.fvmrc actions/make-target/fixtures/row-package/pubspec.yaml .
       - uses: ./actions/capabilities/fvm
       # The same app and the same install, so the lock the save keyed on is here;
       # then the folder that lock describes is wiped, and only the archive can
