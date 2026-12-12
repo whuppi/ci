@@ -115,9 +115,12 @@ outputs:
   revs:
     description: "Every vendor path's revision, joined by '-' in vendor-paths order"
     value: ${{ steps.sub.outputs.revs }}
+  cache-hit:
+    description: "'true' when the cache brought the engine's artifacts (the ghcr target archive in ghcr-target mode, the engine archive otherwise); empty when no cache ran"
+    value: ${{ steps.hit.outputs.cache-hit }}
   env-file:
     description: "Path of a file of export lines (the cargo settings for CI); actions/run sources it before the make target"
-    value: ${{ steps.env.outputs.file }}
+    value: ${{ steps.env.outputs.env-file }}
   ghcr-target-key:
     description: "The registry-cache key for the ghcr-target archive (actions/run saves it after the build); empty unless ghcr-target is on"
     value: ${{ steps.tkey.outputs.key }}
@@ -258,6 +261,7 @@ runs:
     # would run before the build and save nothing under a key that then
     # blocks the real save forever.
     - name: Restore + save unhashed engine artifacts
+      id: engine
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true' && inputs.engine-glob != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -279,6 +283,7 @@ runs:
           ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
         key: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
     - name: Restore unhashed engine artifacts (read-only)
+      id: engine-ro
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true' && inputs.engine-glob != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -368,6 +373,17 @@ runs:
       env:
         INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
       run: bash "$GITHUB_ACTION_PATH/rust.sh" pin-mtimes
+
+    # What the restore actually brought, as a result of this capability: a row's
+    # check can then say whether the engine came out of an archive or was built.
+    # The ghcr archive in ghcr-target mode, the engine archive otherwise; empty
+    # when cache is off or engine-glob names no archive, and then no result.
+    - name: Cache result
+      id: hit
+      shell: bash
+      env:
+        INPUTS_CACHE_HIT: ${{ steps.ghcr.outputs.cache-hit || steps.engine.outputs.cache-hit || steps.engine-ro.outputs.cache-hit }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" cache-hit
 
     # The cargo settings for CI, as a file of export lines that actions/run
     # sources before the make target (nothing here writes GITHUB_ENV). Written

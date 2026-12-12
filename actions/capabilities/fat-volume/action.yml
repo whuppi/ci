@@ -9,7 +9,7 @@ description: >
   on a folder under RUNNER_TEMP, then one file written and read back. Linux
   mounts through a loop device, macOS through hdiutil, Windows through a
   diskpart script. actions/setup runs this capability for a row's fat-volume
-  key and puts the path into the run's env file as FAT_VOLUME.
+  key, and the path reaches the row's make target as FAT_VOLUME_PATH.
 
 inputs:
   kind:

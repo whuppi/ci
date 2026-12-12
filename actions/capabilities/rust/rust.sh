@@ -16,6 +16,7 @@
 #   drop-fingerprints        drop fingerprints whose library is gone or empty
 #   restored-artifacts       log what the restores brought back
 #   pin-mtimes               pin vendor source mtimes for cargo freshness
+#   cache-hit                the result of the restore that ran
 #   cargo-env                the cargo settings for the run, as a file of exports
 #
 # Result: when RESULT_FILE names a file, a phase that has outputs appends them
@@ -23,7 +24,8 @@
 # lines, DELIMITER), through write_result:
 #   revisions    engine-rev, revs, workspaces, paths
 #   target-key   key, fallback, paths
-#   cargo-env    file
+#   cache-hit    cache-hit
+#   cargo-env    env-file
 #
 # Overrides for the offline test (rust_test.sh): none beyond the environment each
 # phase reads, and the `git`, `rustup`, `rustc`, `cargo` and `jq` programs found
@@ -271,7 +273,17 @@ phase_cargo_env() {
     # avoids that class.
     echo "export CARGO_HTTP_MULTIPLEXING=false"
   } > "$RUNNER_TEMP/cargo-env.sh"
-  write_result file "$RUNNER_TEMP/cargo-env.sh"
+  write_result env-file "$RUNNER_TEMP/cargo-env.sh"
+}
+
+# The result of the restore that ran, so the make target sees what the cache
+# brought and its check can say so. action.yml names the value: the ghcr
+# archive's hit in ghcr-target mode, the engine archive's otherwise, empty when
+# no cache ran, which writes no result.
+# INPUTS_CACHE_HIT
+phase_cache_hit() {
+  [ -n "${INPUTS_CACHE_HIT:-}" ] || return 0
+  write_result cache-hit "$INPUTS_CACHE_HIT"
 }
 
 case "${1:-}" in
@@ -283,8 +295,9 @@ case "${1:-}" in
   drop-fingerprints)  phase_drop_fingerprints ;;
   restored-artifacts) phase_restored_artifacts ;;
   pin-mtimes)         phase_pin_mtimes ;;
+  cache-hit)          phase_cache_hit ;;
   cargo-env)          phase_cargo_env ;;
   *)
-    echo "usage: rust.sh revisions|toolchain|target-dir|target-key|drop-path-packages|drop-fingerprints|restored-artifacts|pin-mtimes|cargo-env" >&2
+    echo "usage: rust.sh revisions|toolchain|target-dir|target-key|drop-path-packages|drop-fingerprints|restored-artifacts|pin-mtimes|cache-hit|cargo-env" >&2
     exit 2 ;;
 esac

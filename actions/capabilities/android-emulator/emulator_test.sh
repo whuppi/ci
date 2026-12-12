@@ -13,6 +13,8 @@
 #   usage     missing arguments and missing environment
 # Run by `make test-tools`.
 set -euo pipefail
+# The Command-line Tools version tool/versions.env pins: its avdmanager is the one used.
+clt="$(sed -n 's/^ANDROID_CMDLINE_TOOLS_VERSION="\(.*\)"$/\1/p' "$(cd "$(dirname "$0")/../../.." && pwd)/tool/versions.env")"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
@@ -24,7 +26,7 @@ has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; 
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 
 sdk="$dir/sdk"
-mkdir -p "$sdk/platform-tools" "$sdk/emulator" "$sdk/cmdline-tools/latest/bin" "$dir/bin"
+mkdir -p "$sdk/platform-tools" "$sdk/emulator" "$sdk/cmdline-tools/$clt/bin" "$dir/bin"
 
 # adb -s emulator-5554 <command...>, or adb kill-server | start-server.
 # BOOT_MODE: ok (boots), never, cold-only (boots only from a cold launch).
@@ -62,12 +64,12 @@ rm -f "$STATE/kill"
 until [ -f "$STATE/kill" ]; do sleep 1; done
 [ -z "${EMU_SAVE:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/default_boot"
 STUB
-cat > "$sdk/cmdline-tools/latest/bin/avdmanager" <<'STUB'
+cat > "$sdk/cmdline-tools/$clt/bin/avdmanager" <<'STUB'
 #!/usr/bin/env bash
 echo "avdmanager $*" >> "$LOG"
 cat > /dev/null
 mkdir -p "$HOME/.android/avd/test.avd"
-touch "$HOME/.android/avd/test.ini"
+if [ -n "${AVD_TARGET_ZERO:-}" ]; then echo "target=android-0" > "$HOME/.android/avd/test.ini"; else echo "target=android-30" > "$HOME/.android/avd/test.ini"; fi
 STUB
 # The teardown watchdog: logs its command, can kill the emulator, exits CMD_EXIT.
 cat > "$dir/watchdog.sh" <<'STUB'
@@ -76,7 +78,7 @@ echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
 if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 1; fi
 exit "${CMD_EXIT:-0}"
 STUB
-chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/latest/bin/avdmanager" "$dir/watchdog.sh"
+chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/$clt/bin/avdmanager" "$dir/watchdog.sh"
 
 # fresh: a new home, temporary folder and call log.
 fresh() {
@@ -108,6 +110,7 @@ has "$dir/out" "emulator.sh: boot_completed after"
 has "$dir/out" "emulator.sh: snapshot default_boot saved"
 [ -d "$dir/home/.android/avd/test.avd/snapshots/default_boot" ] || fail "snapshot: default_boot is missing"
 grep -Fx 'hw.ramSize=2048M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "snapshot: the phone's memory is not set in its config.ini"
+if grep -F 'disk.dataPartition.size=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null; then fail "the rule's own image got the larger user data"; fi
 ok "snapshot: the AVD is created, the emulator boots with no snapshot flag, settles and is killed, default_boot is saved"
 
 # An emulator that exits without saving.
@@ -185,6 +188,46 @@ run 1 run 'true' -- INPUTS_API_LEVEL=20
 has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
 hasnt "$dir/log" "emulator -port"
 ok "run: the AVD of API 24 comes from the default image; a level with no image fails before any launch"
+
+# An avdmanager that writes target=android-0 is refused before any launch.
+fresh
+run 1 run 'true' -- AVD_TARGET_ZERO=1
+has "$dir/out" "::error::android-emulator: the AVD's target is android-0"
+hasnt "$dir/log" "emulator -port"
+ok "an AVD whose target is android-0 is refused before the emulator starts"
+
+# A row that names an image tag: the AVD is made from it; a tag the level lacks
+# fails before any launch.
+fresh
+run 0 run 'true' -- INPUTS_IMAGE=google_apis
+has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-30;google_apis;x86_64"
+grep -Fx 'disk.dataPartition.size=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "a named image's phone has no room for an APK"
+fresh
+run 1 run 'true' -- INPUTS_API_LEVEL=27 INPUTS_IMAGE=google_apis
+has "$dir/out" "::error::android-emulator: no x86_64 system image tagged google_apis for API level 27"
+hasnt "$dir/log" "emulator -port"
+ok "run: INPUTS_IMAGE names the image the AVD is made from; a tag the level lacks fails before any launch"
+
+# Firefox for Android is installed after the unlock and before the command,
+# only when the row asks; a failed install stops the emulator and never runs the command.
+cat > "$dir/install_firefox.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "install_firefox" >> "$LOG"
+exit "${INSTALL_EXIT:-0}"
+STUB
+fresh
+run 0 run 'true' -- INPUTS_FIREFOX_ANDROID=true ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+grep -E '^(adb .*(animator_duration_scale|emu kill)|install_firefox|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
+printf 'shell settings put global animator_duration_scale 0.0\ninstall_firefox\nwatchdog true [report=test-results/x.json]\nemu kill\n' > "$dir/want"
+cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: Firefox is not installed between the unlock and the command"; }
+fresh
+run 0 run 'true' -- INPUTS_FIREFOX_ANDROID=false ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+hasnt "$dir/log" "install_firefox"
+fresh
+run 1 run 'true' -- INPUTS_FIREFOX_ANDROID=true INSTALL_EXIT=1 ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+has "$dir/log" "adb -s emulator-5554 emu kill"
+hasnt "$dir/log" "watchdog"
+ok "run: Firefox is installed only for a row that asks, before the command; a failed install stops the emulator and the command never runs"
 
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh

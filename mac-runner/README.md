@@ -2,12 +2,12 @@
 
 A controller that runs the macOS jobs of your GitHub organization in throwaway virtual machines on a Mac you own, so they do not wait in the queue for a GitHub-hosted macOS runner. When the Mac is off, busy or switched off with `off`, the same jobs go to a GitHub-hosted runner as before. It is one Python file, `mac-runner/runner.py`, with no dependencies beyond the tools below.
 
-whuppi wrote it for its own organization. It works for another organization, but a few names in it say `whuppi`, and the steps below mark each one.
+The controller carries no owner's name: the label, the images, the state folder and the network folder all say `mac-runner` or `mac`, the organization is named by `--org`, and it serves any organization you own.
 
 ## What you need
 
 - A Mac with Apple Silicon. It cannot run an Intel macOS guest, so it never stands in for `macos-15-intel`.
-- A GitHub **organization** you own. The controller calls the organization's API (`/orgs/<org>/…`), so a personal account does not work.
+- A GitHub **organization** you own. The controller calls the organization's API (`/orgs/<org>/…`); a personal account is not served yet.
 - The `gh` CLI signed in as an owner of the organization, with the `admin:org` scope.
 - [Tart](https://tart.run) and its Softnet network filter, for the virtual machines, about 25 GB of disk for the base image, and Python 3.
 - `sudo` on the Mac, once, to install Softnet.
@@ -25,24 +25,24 @@ whuppi wrote it for its own organization. It works for another organization, but
 
 ```sh
 brew trust openai/tools && brew install openai/tools/tart
-tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest whuppi-base   # 25 GB download
+tart clone ghcr.io/cirruslabs/macos-tahoe-base:latest mac-runner-base   # 25 GB download
 ```
 
-The name `whuppi-base` is the default of `runner.py prepare --base`. Use another name if you like and pass it to `prepare`.
+The name `mac-runner-base` is the default of `runner.py prepare --base`. Use another name if you like and pass it to `prepare`.
 
 ### 2. Install Softnet as root
 
 Softnet needs root and raises itself with `sudo`. Give it a root-owned copy and allow only that path, so nothing a user can write runs as root:
 
 ```sh
-sudo mkdir -p /usr/local/whuppi/bin
-sudo cp "$(brew --prefix)/bin/softnet" /usr/local/whuppi/bin/softnet
-sudo chown -R root:wheel /usr/local/whuppi && sudo chmod 755 /usr/local/whuppi/bin/softnet
-echo "$USER ALL=(root) NOPASSWD: /usr/local/whuppi/bin/softnet" | sudo tee /etc/sudoers.d/whuppi-softnet
-sudo chmod 440 /etc/sudoers.d/whuppi-softnet
+sudo mkdir -p /usr/local/mac-runner/bin
+sudo cp "$(brew --prefix)/bin/softnet" /usr/local/mac-runner/bin/softnet
+sudo chown -R root:wheel /usr/local/mac-runner && sudo chmod 755 /usr/local/mac-runner/bin/softnet
+echo "$USER ALL=(root) NOPASSWD: /usr/local/mac-runner/bin/softnet" | sudo tee /etc/sudoers.d/mac-runner-softnet
+sudo chmod 440 /etc/sudoers.d/mac-runner-softnet
 ```
 
-The folder `/usr/local/whuppi/bin` is fixed in `runner.py` (`SOFTNET_DIR`); the sudoers file name is free. Copy Softnet again after `brew upgrade` moves it to a new version.
+The folder `/usr/local/mac-runner/bin` is fixed in `runner.py` (`SOFTNET_DIR`); the sudoers file name is free. Copy Softnet again after `brew upgrade` moves it to a new version.
 
 ### 3. Set up GitHub, once
 
@@ -60,7 +60,7 @@ Runners join the organization's default runner group.
 python3 mac-runner/runner.py prepare
 ```
 
-It clones `whuppi-base` to `whuppi-runner`, installs the Actions runner inside after checking the SHA-256 its release publishes, and sets the DNS servers. `prepare --replace` builds it again: after a new runner version (GitHub refuses runners that are too old), a new base image, or to add a tool every job needs. The image names are the defaults of `--base` and `--image`.
+It clones `mac-runner-base` to `mac-runner`, installs the Actions runner inside after checking the SHA-256 its release publishes, and sets the DNS servers. `prepare --replace` builds it again: after a new runner version (GitHub refuses runners that are too old), a new base image, or to add a tool every job needs. The image names are the defaults of `--base` and `--image`.
 
 ### 5. Start it
 
@@ -68,7 +68,7 @@ It clones `whuppi-base` to `whuppi-runner`, installs the Actions runner inside a
 python3 mac-runner/runner.py --org <org> serve --watch <repo>
 ```
 
-`--org` names your organization. Its default is `whuppi`, or the value of the environment variable `MAC_RUNNER_ORG`. `--watch` names repositories that are asked for queued jobs even without an open pull request; its default is `ci`, the repository of this controller's self-test, so a repository of that name in your organization is watched unless you pass your own list.
+`--org` names your organization; it is required, with no default. `--watch` names repositories that are asked for queued jobs even without an open pull request; its default is `ci`, the repository of this controller's self-test, so a repository of that name in your organization is watched unless you pass your own list.
 
 ### 6. Use it in a workflow
 
@@ -140,27 +140,28 @@ A rerun of a run keeps the runners it resolved. To move a pull request's run to 
 | `runner.py off` | no new job is taken, waiting VMs go, a running job finishes |
 | `runner.py status` | whether it serves, the heartbeat's age, the registered runners, the local VMs, the image |
 | `runner.py clean` | removes job VMs and runner registrations a crashed `serve` left; never an image |
-| `runner.py --org <name> …` | another organization than `whuppi` (or `MAC_RUNNER_ORG`) |
+| `runner.py --org <name> …` | the organization served; required on every command except `prepare` |
 
-State and the log are in `~/.whuppi-mac-runner/`. Tart keeps images and VMs in `~/.tart/`.
+State and the log are in `~/.mac-runner/`. Tart keeps images and VMs in `~/.tart/`.
 
-## Names that say whuppi
+## Names and defaults
 
-| Where | Name | What to do |
-|---|---|---|
-| `--org` | default `whuppi` | pass `--org <org>` or set `MAC_RUNNER_ORG` |
-| `prepare --base`, `--image` | defaults `whuppi-base`, `whuppi-runner` | use them as they are, or pass your names to every command |
-| Softnet folder | `/usr/local/whuppi/bin`, fixed in `runner.py` | use that path |
-| State folder | `~/.whuppi-mac-runner/` | none; it is local |
-| Runner label and VM prefix | `whuppi-vm`, `whuppi-job-` | none; workflows never write the label, the heartbeat carries it |
-| `serve --watch` | default `ci` | pass your repositories |
-| `resolve-runners` | `whuppi/ci/actions/resolve-runners@<version>` | none; it works for any owner |
+| Where | Name |
+|---|---|
+| `--org` | required, no default |
+| `prepare --base`, `--image` | defaults `mac-runner-base`, `mac-runner`; pass your names to every command if you choose others |
+| Softnet folder | `/usr/local/mac-runner/bin`, fixed in `runner.py` |
+| State folder | `~/.mac-runner/` |
+| Runner label and VM prefix | `mac-vm`, `mac-job-`; workflows never write the label, the heartbeat carries it |
+| Heartbeat variable | `OWN_RUNNER_<NAME>`, one per machine, written by the controller |
+| `serve --watch` | default `ci`; pass your repositories |
+| `resolve-runners` | `whuppi/ci/actions/resolve-runners@<version>`, the action of this repository; it works for any owner |
 
 ## Remove it
 
 1. `runner.py off`, then `runner.py clean`.
-2. `tart delete whuppi-runner whuppi-base`, then `tart prune`.
-3. `sudo rm -r /usr/local/whuppi /etc/sudoers.d/whuppi-softnet`.
+2. `tart delete mac-runner mac-runner-base`, then `tart prune`.
+3. `sudo rm -r /usr/local/mac-runner /etc/sudoers.d/mac-runner-softnet`.
 4. `brew uninstall tart softnet`.
 5. Delete the organization variable `OWN_RUNNER_<NAME>`, and set the runner group back to not allowing public repositories.
 

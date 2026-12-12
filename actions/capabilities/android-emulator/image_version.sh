@@ -10,8 +10,9 @@
 # of the cache is built from it.
 #
 # Env: ImageVersion, ANDROID_HOME. Exits 1 with an error line when either is empty.
-# Result lines, appended to the file RESULT_FILE names:
-#   version=<the image's version>
+# Result lines, appended to the file RESULT_FILE names (the emulator's own
+# version is a result of emulator_version.sh, so this one is named for the image):
+#   runner-image=<the image's version>
 #   sdk=<the SDK root, as a POSIX path>
 set -eo pipefail
 
@@ -23,5 +24,5 @@ v="${ImageVersion:-}"
 sdk="${ANDROID_HOME:-}"
 [ -n "$sdk" ] || { echo "::error::android-emulator: ANDROID_HOME is empty on this runner; the SDK cache has no paths to archive" >&2; exit 1; }
 if command -v cygpath &>/dev/null; then sdk="$(cygpath "$sdk")"; fi
-write_result version "$v"
+write_result runner-image "$v"
 write_result sdk "$sdk"

@@ -4,12 +4,12 @@
 # The check of the android-emulator capability: `make check-android-emulator` runs
 # it while the emulator is alive, as the script of the capability's action does.
 # It asks the device for ro.build.version.sdk and fails unless that is the whole
-# number of the level (37.0 gives 37). boot_levels.sh runs the same comparison
-# for every level of levels.txt.
+# number of the level (37.0 gives 37). Self-check runs it in one row per level
+# of levels.txt.
 #
 # Env: ANDROID_HOME, the SDK whose adb to ask. ANDROID_EMULATOR_LEVEL, the level
-# the emulator was started with, as the action's api-level input writes it
-# (default: the default of that input in action.yml beside this file).
+# the emulator was started with, which the capability writes as a result of its
+# own (default: the default of that input in action.yml beside this file).
 #
 # Overrides for the offline test (check_android_emulator_test.sh); each default is
 # what a runner uses, so nothing changes when they are unset:

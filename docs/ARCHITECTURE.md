@@ -42,7 +42,7 @@ The file stamp is the only drift-prone case, and it is not the ref stamp of *The
 
 Two stamped tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. They are stamped because the consumer's Makefile calls them, locally and in CI alike.
 
-Two more stamped tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in Safari of the booted iOS simulator, and closes Safari when the test program ends it. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`. `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
+Two more stamped tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in the phone's browser, and closes that browser when the test program ends it. The phones are Safari of the booted iOS simulator, and Chrome and Firefox of the booted Android emulator, where the page is opened by an intent and the port is forwarded with `adb reverse`. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`, or for the emulator with `android-emulator-image: google_apis` (the image that carries Chrome) or `android-emulator-firefox: true` (a pinned Firefox for Android; Mozilla publishes no checksum for it, so the pin is this repository's own hash of the file). `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
 
 ### Floors
 
@@ -50,7 +50,7 @@ A package states floors, and a row runs at each. The floor's build is the packag
 
 | Floor | Row key | The package pins | The make target gets |
 |---|---|---|---|
-| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also `CHROME_FLOOR_POSITION`, a commit position of the Chromium snapshots (Linux only) | the floor build as the machine's Chrome |
+| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also per-platform `CHROME_FLOOR_POSITION_<PLATFORM>` values, commit positions of the Chromium snapshots | the floor build as the machine's Chrome |
 | Firefox | `firefox: <major>` | `FIREFOX_FLOOR_VERSION` and its hash | the floor build as the machine's Firefox |
 | Safari | `ios-simulator-runtime: <version>` | nothing: the runtimes are this repository's table | the simulator of that iOS version, whose Safari is that version |
 | The SDK | `fvm-floor: true` | `FLUTTER_FLOOR_VERSION` | `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`, the floor SDK's programs, beside the pinned SDK |
@@ -80,7 +80,7 @@ Four more folders have a place of their own:
 
 A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `setup` and of `run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the row's key when the row has it, else the input of the same name. `tool/row_keys.txt` lists the keys. A key it does not list fails the step, unless the caller names it in `row-extra-keys`. A test holds that list equal to the `steps.row.outputs` that `setup` and `run` read. A new capability is therefore one key in that file and no edit in any consumer's workflow.
 
-What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. `setup` writes it (the Rust capability's cargo settings, `FAT_VOLUME`, the floor SDK's `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`) and outputs its path as `env-file`, and `run` sources it before it calls make. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
+What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. Each capability appends its own results to it as it runs — `write_result` of `tool/ci/capability_lib.sh` writes one `export <FOLDER>_<KEY>` line per result, the capability's folder and the result's key in upper case, an underscore for a hyphen or a dot (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`, `FAT_VOLUME_PATH`, `FVM_FLOOR_DART`) — and `setup`'s last step adds the one thing that is not a capability's result: the path of the file the Rust capability wrote its cargo settings to. That step outputs the path as `env-file`, and `run` sources it before it calls make, on the direct, emulator and `linux-vm` paths alike (the file is copied into the guest and sourced there at the same path). A result of several lines reaches the step output alone, and one name belongs to one capability, so a key written twice holds the later answer. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
 
 `make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 
@@ -91,7 +91,7 @@ A full-test row gates itself with the `matrix-filter` action (a portability togg
 Capabilities are independent actions under `actions/capabilities/`, each setting up one thing (a JDK, a pinned Chrome, an emulator). A capability's logic is a script beside its `action.yml` (`install_firefox.sh`, `boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes. The YAML passes inputs and writes the fixed lines that only YAML may write.
 
 - A script that does one thing is named `<verb>_<object>.sh`; a script with phases is `<object>.sh <phase>`; no two scripts share a name.
-- A script finds the repository root, runs a write as root and hands results back through `tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `write_result`). A result is a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets to `GITHUB_OUTPUT`.
+- A script finds the repository root, runs a write as root and hands results back through `tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `run_env_file`, `write_result`). A result is a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets to `GITHUB_OUTPUT`, and, for a script under `actions/capabilities/`, an `export <FOLDER>_<KEY>` line in the run's env file, which is the same result read as the make target's environment.
 - A script reaches a step as `INPUTS_<NAME>` for an input and `ROW_<NAME>` for a row value. An override for the offline test is `<CAPABILITY>_<WHAT>`. A fault is `::error::<capability>: <message>` on stderr.
 - Such a script runs on a developer's machine and inside `capabilities/linux-vm`'s guest, where no action runs.
 
@@ -182,4 +182,3 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 ### Steady state
 
 A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its fast gate runs automatically. Add `test-full` for the full matrix when the release touches test-path behavior, and merge when green. Consumers upgrade independently, and old pins keep working.
-

@@ -307,7 +307,7 @@ class World {
 /// A row the model asks for: a cell, the runner it runs on and its timeout.
 class RowSpec {
   /// Creates a row spec.
-  const RowSpec(this.cell, this.runner, [this.timeout]);
+  const RowSpec(this.cell, this.runner, [this.timeout, this.stated]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -317,6 +317,10 @@ class RowSpec {
 
   /// The timeout in minutes, or null to take the check's.
   final int? timeout;
+
+  /// The class the entry states, or null when the row takes its computed one.
+  /// A stated class only places the row in a rarer run than it computes to.
+  final RowClass? stated;
 }
 
 /// Where the numbers of a named range come from.
@@ -332,7 +336,12 @@ class RangeSource {
     this.tracks,
     this.floor,
     this.why,
+    this.engineOf,
   });
+
+  /// The name of the computed range whose engine this range's browser runs,
+  /// or null; the compat data must show it at the floor.
+  final String? engineOf;
 
   /// Whether the range's floor comes from its calls, not from a table.
   bool get computed => flutter == null && stated == null;
@@ -593,6 +602,26 @@ enum RowClass {
   /// Runs on a runner whose version is newer than the newest supported one.
   ahead,
 }
+
+/// How many runs a class takes part in, from the class that takes part in
+/// every run to the one that takes part in the fewest: base and portability
+/// belong to a plain run, pair-wise and ahead only to a run that names them.
+/// Two classes of the same number run in the same sets of runs.
+int rowClassRarity(RowClass rowClass) => switch (rowClass) {
+      RowClass.base => 0,
+      RowClass.portability => 1,
+      RowClass.pairWise => 2,
+      RowClass.ahead => 2,
+    };
+
+/// The class as written in the matrix and in a row entry: `base`,
+/// `portability`, `pair-wise` or `ahead`.
+String rowClassName(RowClass rowClass) => switch (rowClass) {
+      RowClass.base => 'base',
+      RowClass.portability => 'portability',
+      RowClass.pairWise => 'pair-wise',
+      RowClass.ahead => 'ahead',
+    };
 
 /// One CI row, derived from a [RowSpec].
 class RunRow {

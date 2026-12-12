@@ -8,7 +8,7 @@
 # "ChromeDriver <CHROME_VERSION>", the pin of tool/versions.env. Chrome for
 # Testing says so by name, so the runner image's own Chrome, which the
 # capability replaces, does not pass. Windows' chrome.exe prints no version to a
-# console, so there the check reads the version of the file.
+# console, so there the check reads the product name and version of the file.
 #
 # When the row asked for a package's floor build (chrome: <major>), the pinned
 # build is not what runs, so CHROME_FLOOR names that major and the check asks
@@ -87,8 +87,9 @@ if [ -n "$floor" ]; then
 fi
 
 if [ "$system" = windows ]; then
-  chrome_version="$(CHROME_FILE="$(cygpath -w "$chrome")" "${CHROME_POWERSHELL:-powershell}" -NoProfile -NonInteractive -Command '(Get-Item $env:CHROME_FILE).VersionInfo.ProductVersion' | tr -d '\r')" || die "cannot read the version of $chrome"
-  chrome_version="Google Chrome for Testing $chrome_version"
+  # The file's own product name and version: "Google Chrome for Testing" for
+  # the pinned build, "Chromium" for a snapshot, as each build's resource says.
+  chrome_version="$(CHROME_FILE="$(cygpath -w "$chrome")" "${CHROME_POWERSHELL:-powershell}" -NoProfile -NonInteractive -Command '$v = (Get-Item $env:CHROME_FILE).VersionInfo; "$($v.ProductName) $($v.ProductVersion)"' | tr -d '\r')" || die "cannot read the version of $chrome"
 else
   # `| cat`: a program that prints nothing to a console that is not a pipe.
   chrome_version="$("$chrome" --version | cat)" || die "'$chrome --version' failed"

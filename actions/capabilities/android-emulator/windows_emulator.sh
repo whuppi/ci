@@ -16,9 +16,11 @@
 #   emulator-manager.ts → launchEmulator() — boot + poll
 #
 # Env: ANDROID_HOME and, per phase:
-#   install  INPUTS_API_LEVEL
-#   run      INPUTS_API_LEVEL, INPUTS_COLD_BOOT ("true" ignores the snapshot),
-#            AVD_RESTORED ("true" when the AVD cache hit), INPUTS_SCRIPT
+#   install  INPUTS_API_LEVEL, INPUTS_IMAGE (the image's tag; empty is image_tag.sh's rule)
+#   run      INPUTS_API_LEVEL, INPUTS_IMAGE, INPUTS_COLD_BOOT ("true" ignores the
+#            snapshot), AVD_RESTORED ("true" when the AVD cache hit), INPUTS_SCRIPT,
+#            INPUTS_FIREFOX_ANDROID ("true" is refused: Firefox is installed on
+#            Linux and macOS only)
 #
 # Overrides for the offline test (windows_emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
@@ -40,7 +42,7 @@ install() {
   # path (a name glob also matches lib/sdkmanager-classpath.jar).
   SDKMGR="$(find "$SDK/cmdline-tools" -path '*/bin/sdkmanager.bat' -type f | sed -n 1p)"
   [ -n "$SDKMGR" ] || { echo "::error::android-emulator: sdkmanager.bat not found under $SDK/cmdline-tools" >&2; exit 1; }
-  TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
+  TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL" "${INPUTS_IMAGE:-}")"
   yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
   "$SDKMGR" --install \
     "build-tools;36.0.0" \
@@ -52,17 +54,26 @@ install() {
 
 # Step 2: Create AVD + boot + disable animations + run + kill
 run() {
+  if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
+    echo "::error::android-emulator: firefox-android is installed on Linux and macOS only; this Windows run does not install it" >&2
+    exit 1
+  fi
   SDK="$(cygpath "$ANDROID_HOME")"
 
   # Create AVD if it doesn't exist (matches action's createAvd
   # with force-avd-creation: false — checks avd directory).
   AVD_DIR="$HOME/.android/avd/test.avd"
   if [ ! -d "$AVD_DIR" ]; then
-    AVDMGR="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager.bat' -type f | sed -n 1p)"
-    [ -n "$AVDMGR" ] || { echo "::error::android-emulator: avdmanager.bat not found under $SDK/cmdline-tools" >&2; exit 1; }
-    TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL")"
+    AVDMGR="$(bash "$here/avdmanager_path.sh" bat)" || exit 1
+    TAG="$(bash "$here/image_tag.sh" "$INPUTS_API_LEVEL" "${INPUTS_IMAGE:-}")"
     echo no | "$AVDMGR" create avd --force -n test \
       --package "system-images;android-${INPUTS_API_LEVEL};${TAG};x86_64"
+    # android-0 is what an avdmanager that misreads the level writes (see
+    # avdmanager_path.sh); such a phone is refused before it boots.
+    if grep -qx 'target=android-0' "$HOME/.android/avd/test.ini" 2>/dev/null; then
+      echo "::error::android-emulator: the AVD's target is android-0, which an avdmanager that misreads API $INPUTS_API_LEVEL writes" >&2
+      exit 1
+    fi
   fi
 
   ADB="$SDK/platform-tools/adb -s emulator-5554"

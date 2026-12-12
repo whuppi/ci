@@ -77,6 +77,18 @@ class LockCall {
       };
 }
 
+/// The engine a browser release runs, as the compat data says it.
+class EngineRelease {
+  /// Creates an engine release.
+  const EngineRelease(this.engine, this.version);
+
+  /// The engine's name, such as `Blink`.
+  final String engine;
+
+  /// The engine's version, a dotted number.
+  final String version;
+}
+
 /// The lock file: the cards it was read from and the ranges they yield.
 class Lock {
   /// Creates a lock.
@@ -86,7 +98,12 @@ class Lock {
     this.ranges, {
     this.sources,
     this.calls,
+    this.engines,
   });
+
+  /// Tracked browser id to each of its release versions and the engine that
+  /// release runs; null for a lock that holds none.
+  final Map<String, Map<String, EngineRelease>>? engines;
 
   /// The data files' versions, such as `bcd` to the compat data's version;
   /// null for a lock that holds no scanned calls.
@@ -249,6 +266,18 @@ String encodeLock(Lock lock) {
     if (lock.sources != null) 'sources': lock.sources,
     if (lock.calls != null)
       'calls': <Object?>[for (final LockCall c in lock.calls!) c.toJson()],
+    if (lock.engines != null)
+      'engines': <String, Object?>{
+        for (final String id in lock.engines!.keys.toList()..sort())
+          id: <String, Object?>{
+            for (final String version
+                in lock.engines![id]!.keys.toList()..sort())
+              version: <String, String>{
+                'engine': lock.engines![id]![version]!.engine,
+                'engine_version': lock.engines![id]![version]!.version,
+              },
+          },
+      },
   };
   return '${const JsonEncoder.withIndent('  ').convert(json)}\n';
 }
@@ -327,7 +356,29 @@ Lock decodeLock(String json) {
       ));
     }
   }
-  return Lock(ref, cards, ranges, sources: sources, calls: calls);
+  Map<String, Map<String, EngineRelease>>? engines;
+  if (top.containsKey('engines')) {
+    engines = <String, Map<String, EngineRelease>>{};
+    for (final MapEntry<String, Object?> browser
+        in _object(top['engines'], 'engines').entries) {
+      final String at = 'engines.${browser.key}';
+      engines[browser.key] = <String, EngineRelease>{
+        for (final MapEntry<String, Object?> release
+            in _object(browser.value, at).entries)
+          release.key: _engineRelease(release.value, '$at.${release.key}'),
+      };
+    }
+  }
+  return Lock(ref, cards, ranges,
+      sources: sources, calls: calls, engines: engines);
+}
+
+EngineRelease _engineRelease(Object? node, String path) {
+  final Map<String, Object?> facts = _object(node, path);
+  return EngineRelease(
+    _text(facts['engine'], '$path.engine'),
+    _text(facts['engine_version'], '$path.engine_version'),
+  );
 }
 
 Map<String, Object?> _object(Object? node, String path) {

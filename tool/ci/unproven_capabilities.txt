@@ -2,7 +2,5 @@
 # line: <name><TAB><reason>. A capability that a hosted runner can prove gets a
 # job instead of a line here. tool/ci/lint_actions.sh reads this file; a
 # line for a capability that a job proves, and a line with no reason, fail it.
-fvm	every make-target job of self-check.yml runs it on three systems; it has no switch a row could name
 gradle-cache	its save and restore need the Gradle build of a Flutter app; a consumer's Android row is its first proof
-pods-cache	its save and restore need the CocoaPods install of a Flutter app; a consumer's iOS and macOS rows are its first proof
 xcode-cache	its save and restore need the Xcode build of a Flutter app; a consumer's iOS and macOS rows are its first proof

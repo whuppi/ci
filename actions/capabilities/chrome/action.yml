@@ -3,7 +3,9 @@ description: >
   Install pinned, hash-verified Chrome + ChromeDriver from Chrome for Testing
   (or, for an older floor build, from Google's Chromium snapshots).
   Linux: apt remove old + install to /opt. macOS: install to /Applications,
-  with a launcher at the system Chrome's path.
+  with a launcher at the system Chrome's path. Windows floor rows keep the
+  executable path, but Dart's Chrome arguments have no action-level override;
+  the old-headless remote-debugging flag is therefore a known Windows gap.
   Windows: install to RUNNER_TEMP. Version + per-platform sha256 live in this
   repo's tool/versions.env (read by install_chrome.sh, which does all of the work);
   upgrade.sh re-bumps on Chrome's ~4-week Stable cadence.
@@ -13,8 +15,8 @@ description: >
   tool/versions.env (CHROME_FLOOR_VERSION, CHROME_FLOOR_SHA256_<PLATFORM>,
   CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>). Chrome for Testing has Chrome with
   its driver from 115 on; for an older floor the file also pins
-  CHROME_FLOOR_POSITION, the position of a build in the Chromium snapshots,
-  and the build is installed on Linux only.
+      CHROME_FLOOR_POSITION, the position of a build in the Chromium snapshots,
+        and the build is installed from the platform's snapshot bucket.
 
 inputs:
   floor:

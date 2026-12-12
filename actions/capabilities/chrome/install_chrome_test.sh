@@ -57,13 +57,25 @@ chmod +x "$dir/build/linux/chrome-linux64/chrome" "$dir/build/linux/chromedriver
 (cd "$dir/build/mac" && zip -qr "$dir/serve/chrome-mac-arm64.zip" chrome-mac-arm64 && zip -qr "$dir/serve/chromedriver-mac-arm64.zip" chromedriver-mac-arm64)
 (cd "$dir/build/win" && zip -qr "$dir/serve/chrome-win64.zip" chrome-win64 && zip -qr "$dir/serve/chromedriver-win64.zip" chromedriver-win64)
 
+mkdir -p "$dir/build/snap/chrome-mac/Chromium.app/Contents/MacOS" "$dir/build/snap/chromedriver_mac64" \
+  "$dir/build/snap/chrome-win" "$dir/build/snap/chromedriver_win32"
+cp "$dir/build/linux/chrome-linux64/chrome" "$dir/build/snap/chrome-mac/Chromium.app/Contents/MacOS/Chromium"
+cp "$dir/build/linux/chromedriver-linux64/chromedriver" "$dir/build/snap/chromedriver_mac64/chromedriver"
+cp "$dir/build/win/chrome-win64/chrome.exe" "$dir/build/snap/chrome-win/chrome.exe"
+cp "$dir/build/win/chromedriver-win64/chromedriver.exe" "$dir/build/snap/chromedriver_win32/chromedriver.exe"
+(cd "$dir/build/snap" && zip -qr "$dir/serve/snap-chrome-mac.zip" chrome-mac && zip -qr "$dir/serve/snap-chromedriver_mac64.zip" chromedriver_mac64 && zip -qr "$dir/serve/snap-chrome-win.zip" chrome-win && zip -qr "$dir/serve/snap-chromedriver_win32.zip" chromedriver_win32)
+
 # fetch.sh <url> <sha> <dest>: logs the call and copies the archive the URL
 # names; FETCH_FAIL, when it matches the URL, makes the download fail.
 cat > "$dir/fetch.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "fetch $1 $2" >> "$ORDER_LOG"
 if [ -n "${FETCH_FAIL:-}" ] && [[ "$1" == *"$FETCH_FAIL"* ]]; then echo "download failed: $1" >&2; exit 1; fi
-cp "$SERVE/$(basename "$1")" "$3"
+name="$(basename "$1")"
+case "$1" in
+  *chromium-browser-snapshots*) name="snap-$name" ;;
+esac
+cp "$SERVE/$name" "$3"
 STUB
 # asroot.sh <command...>: logs, then runs the command as the caller.
 cat > "$dir/asroot.sh" <<'STUB'
@@ -275,6 +287,8 @@ printf '#!/usr/bin/env bash\necho "Chromium 92.0.4515.0 "\n' > "$dir/build/snap/
 printf '#!/usr/bin/env bash\necho "ChromeDriver 92.0.4515.0 (abc-refs/heads/master@{#885264})"\n' > "$dir/build/snap/chromedriver_linux64/chromedriver"
 chmod +x "$dir/build/snap/chrome-linux/chrome" "$dir/build/snap/chromedriver_linux64/chromedriver"
 (cd "$dir/build/snap" && zip -qr "$dir/serve/chrome-linux.zip" chrome-linux && zip -qr "$dir/serve/chromedriver_linux64.zip" chromedriver_linux64)
+cp "$dir/serve/chrome-linux.zip" "$dir/serve/snap-chrome-linux.zip"
+cp "$dir/serve/chromedriver_linux64.zip" "$dir/serve/snap-chromedriver_linux64.zip"
 snap="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/885264"
 hashes='CHROME_FLOOR_SHA256_LINUX_X64="1111111111111111111111111111111111111111111111111111111111111111"
 CHROMEDRIVER_FLOOR_SHA256_LINUX_X64="2222222222222222222222222222222222222222222222222222222222222222"
@@ -283,7 +297,7 @@ CHROMEDRIVER_FLOOR_SHA256_MACOS_ARM64="44444444444444444444444444444444444444444
 CHROME_FLOOR_SHA256_WINDOWS_X64="5555555555555555555555555555555555555555555555555555555555555555"
 CHROMEDRIVER_FLOOR_SHA256_WINDOWS_X64="6666666666666666666666666666666666666666666666666666666666666666"'
 snap_pins="$dir/snap.env"
-printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\n%s\n' "$hashes" > "$snap_pins"
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\nCHROME_FLOOR_POSITION_MACOS_ARM64="885299"\nCHROME_FLOOR_POSITION_WINDOWS_X64="885298"\n%s\n' "$hashes" > "$snap_pins"
 
 fresh snap-linux
 run 0 Linux INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
@@ -321,14 +335,12 @@ done
 has "$dir/result" "executable=$s/opt/chrome-for-testing/chrome-linux/chrome"
 ok "snapshot: from 112 the links point at the binary and no launcher is written"
 
-printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\n%s\n' "$hashes" > "$snap_pins"
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\nCHROME_FLOOR_POSITION_MACOS_ARM64="885299"\nCHROME_FLOOR_POSITION_WINDOWS_X64="885298"\n%s\n' "$hashes" > "$snap_pins"
 for os in macOS Windows; do
   fresh "snap-$os"
-  run 1 "$os" INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
-  has "$dir/out" "::error::chrome: a floor from the Chromium snapshots (CHROME_FLOOR_POSITION) installs on Linux only; this runner is $os"
-  [ ! -s "$dir/order" ] || fail "snapshot: $os fetched before refusing"
+  run 0 "$os" INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
 done
-ok "snapshot: a position on macOS and on Windows stops before any download"
+ok "snapshot: a position on macOS and on Windows installs from their platform archives"
 
 for bad in 88x264 -1 "88 2" 8.5; do
   printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="%s"\n%s\n' "$bad" "$hashes" > "$snap_pins"

@@ -10,7 +10,8 @@
 # Covers: key (one and two key paths, none, an empty file hash, the refusals of
 # a name, a make word and a key path, and of a key path git cannot resolve) and
 # build (every ready file present skips the build, one missing runs every make
-# word in order, an empty ready list skips, a make that fails fails the step)
+# word in order, an empty ready list skips, a make that fails fails the step,
+# and the cache's answer is written as a result)
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -118,10 +119,10 @@ mkdir -p "$dir/work/out"
 buildrun() { # buildrun <expected exit> <ready files> <make words> [VAR=value...]
   local want="$1" ready="$2" words="$3" got=0
   shift 3
-  : > "$dir/order"; : > "$dir/out"
+  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
   (
     cd "$dir/work"
-    env ORDER_LOG="$dir/order" PATH="$dir/bin:$PATH" INPUTS_READY_FILES="$ready" INPUTS_MAKE="$words" "$@" \
+    env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" PATH="$dir/bin:$PATH" INPUTS_READY_FILES="$ready" INPUTS_MAKE="$words" "$@" \
       "$bash_bin" "$here/prebuilt.sh" build
   ) > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "build: exit $got, expected $want"; fi
@@ -132,6 +133,17 @@ out/b.bin" "build-a build-b"
 same "$dir/out" "prebuilt artifact present: skipping the build"
 [ ! -s "$dir/order" ] || fail "make ran although every ready file exists"
 ok "build: every ready file present skips the build"
+
+buildrun 0 "out/a.bin
+out/b.bin" "build-a build-b" INPUTS_CACHE_HIT=true
+same "$dir/result" "cache-hit=true"
+buildrun 0 "out/a.bin
+out/missing.bin" "build-a" INPUTS_CACHE_HIT=false
+same "$dir/result" "cache-hit=false"
+buildrun 0 "out/a.bin
+out/b.bin" "build-a build-b"
+[ ! -s "$dir/result" ] || fail "no cache answer: a result was written: $(cat "$dir/result")"
+ok "build: the cache's answer is a result before anything builds, and there is none when no cache answered"
 
 buildrun 0 "out/a.bin
 out/missing.bin

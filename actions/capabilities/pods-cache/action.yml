@@ -1,10 +1,24 @@
 name: CocoaPods cache
 description: >
-  Cache CocoaPods for iOS builds. Restore always; save only when `save` is
-  true, so PR runs can read the default branch's warm cache without writing
-  archives that only their own ref could ever read.
+  Cache CocoaPods for iOS and macOS builds. Restore always; save only when
+  `save` is true, so PR runs can read the default branch's warm caches without
+  writing archives that only their own ref could ever read.
+
+  The cache is the Pods folder of one app's one platform: `target` picks which
+  `example/<target>/` folder is cached and which Podfile.lock keys it. The key
+  names the lock, not the Podfile, because the lock is what decides the pods
+  that go into the folder; a project with no lock has never resolved its pods,
+  and this capability refuses it rather than key every such project on the same
+  empty hash. `pods_cache.sh` does the refusing and reports the result.
 
 inputs:
+  target:
+    description: >
+      Which example to cache: ios or macos. The paths are
+      example/<target>/Pods and the key hashes example/<target>/Podfile.lock, so
+      an iOS archive is never read for a macOS row and the other way round.
+    required: false
+    default: 'ios'
   save:
     description: >
       Whether this run may write the cache. GitHub scopes caches to the ref
@@ -14,9 +28,22 @@ inputs:
     required: false
     default: 'true'
 
+outputs:
+  cache-hit:
+    description: "'true' when the restore took the exact key, 'false' when it came from a restore-key prefix or found nothing"
+    value: ${{ steps.hit.outputs.cache-hit }}
+
 runs:
   using: composite
   steps:
+    # Before any cache step: a target this action does not know, or an app whose
+    # pods have never been resolved, fails here and not as an empty key.
+    - name: Check the project
+      shell: bash
+      env:
+        INPUTS_TARGET: ${{ inputs.target }}
+      run: bash "$GITHUB_ACTION_PATH/pods_cache.sh" check
+
     # Two steps, one runs. `actions/cache` saves from its OWN post step —
     # after the build, on a primary-key miss — which is the only correct
     # time to snapshot Pods/. A run that must not write uses the
@@ -24,19 +51,31 @@ runs:
     # with `actions/cache/save` at the end of the composite: that is a main
     # step, it would run right after the restore (before `pod install`) and
     # save an empty Pods/ under the Podfile's key, blocking the real save
-    # until the Podfile changes.
+    # until the lock changes.
     - name: Restore + save CocoaPods cache
       if: inputs.save == 'true'
+      id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: example/ios/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/ios/Podfile') }}
-        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-
+        path: example/${{ inputs.target }}/Pods
+        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}
+        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
 
     - name: Restore CocoaPods cache (read-only)
       if: inputs.save != 'true'
+      id: cache-ro
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: example/ios/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/ios/Podfile') }}
-        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-
+        path: example/${{ inputs.target }}/Pods
+        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}
+        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
+
+    # The answer of the step that ran, as a result of the capability: a row's
+    # make target reads it as PODS_CACHE_HIT.
+    - name: Cache result
+      id: hit
+      shell: bash
+      env:
+        INPUTS_TARGET: ${{ inputs.target }}
+        INPUTS_CACHE_HIT: ${{ steps.cache.outputs.cache-hit || steps.cache-ro.outputs.cache-hit }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/pods_cache.sh" hit

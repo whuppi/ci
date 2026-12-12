@@ -44,6 +44,9 @@ make_stub mkfs.vfat
 make_stub mkfs.exfat
 # mount: with MOUNT_RO set, the mounted folder takes no write.
 make_stub mount 'for last; do :; done; [ -z "${MOUNT_RO:-}" ] || chmod 555 "$last"'
+make_stub mount.exfat-fuse 'for last; do :; done; [ -z "${MOUNT_RO:-}" ] || chmod 555 "$last"'
+make_stub modprobe
+make_stub losetup 'echo /dev/loop7'
 make_stub hdiutil
 make_stub diskpart
 printf '#!/usr/bin/env bash\n[ "$1" = -w ] || [ "$1" = -u ] && shift\nprintf "%%s\\n" "$1"\n' > "$dir/bin/cygpath"
@@ -115,6 +118,15 @@ hasnt "$dir/order" "mkfs.vfat"
 before "$dir/order" "mkfs.exfat" "mount"
 result_ok "$s/state/mnt"
 ok "Linux exfat: exfatprogs, the size from INPUTS_SIZE_MB, mkfs.exfat, then the mount"
+
+s="$dir/linux-exfat-fuse"; mkdir -p "$s"
+run 0 Linux INPUTS_KIND=exfat FAT_VOLUME_NO_EXFAT=true
+has "$dir/order" "apt exfat-fuse exfat-utils"
+has "$dir/order" "losetup --find --show $s/state/volume.img"
+has "$dir/order" "mount.exfat-fuse -o uid=$(id -u),gid=$(id -g) /dev/loop7 $s/state/mnt"
+before "$dir/order" "losetup" "mount.exfat-fuse"
+has "$dir/out" "fat-volume: mounted with fuse exFAT driver"
+ok "Linux exfat without a kernel driver: the FUSE packages, a loop device, then the FUSE mount of that device"
 
 s="$dir/linux-badformat"; mkdir -p "$s"
 run 1 Linux FAIL_CMD=mkfs.vfat

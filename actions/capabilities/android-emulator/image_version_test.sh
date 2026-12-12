@@ -27,12 +27,12 @@ run() { # run <expected exit> <PATH> [VAR=value...]: result in $dir/result, outp
 }
 
 run 0 "$dir/nobin" ImageVersion=20260901.1 ANDROID_HOME=/usr/local/lib/android/sdk
-printf 'version=20260901.1\nsdk=/usr/local/lib/android/sdk\n' > "$dir/want"
+printf 'runner-image=20260901.1\nsdk=/usr/local/lib/android/sdk\n' > "$dir/want"
 cmp -s "$dir/result" "$dir/want" || { cat "$dir/result" >&2; fail "result lines differ"; }
-ok "the version and the SDK root are written as they are where there is no cygpath"
+ok "the runner image's version and the SDK root are written as they are where there is no cygpath"
 
 run 0 "$dir/bin:$dir/nobin" ImageVersion=20260901.1 ANDROID_HOME='C:\Android\sdk'
-printf 'version=20260901.1\nsdk=/c/convertedC:\\Android\\sdk\n' > "$dir/want"
+printf 'runner-image=20260901.1\nsdk=/c/convertedC:\\Android\\sdk\n' > "$dir/want"
 cmp -s "$dir/result" "$dir/want" || { cat "$dir/result" >&2; fail "cygpath result differs"; }
 ok "the SDK root goes through cygpath where there is one"
 

@@ -10,6 +10,8 @@
 #   kill     adb is asked to kill the emulator, and a failure is ignored
 # Run by `make test-tools`.
 set -euo pipefail
+# The Command-line Tools version tool/versions.env pins: its avdmanager is the one used.
+clt="$(sed -n 's/^ANDROID_CMDLINE_TOOLS_VERSION="\(.*\)"$/\1/p' "$(cd "$(dirname "$0")/../../.." && pwd)/tool/versions.env")"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
@@ -29,10 +31,10 @@ chmod +x "$dir/bin/cygpath" "$dir/bin/taskkill"
 # make_sdk <name>: a fresh fake SDK at $dir/<name> and the stubs inside it.
 make_sdk() {
   local s="$dir/$1"
-  mkdir -p "$s/cmdline-tools/latest/bin" "$s/cmdline-tools/latest/lib" "$s/platform-tools" "$s/emulator"
-  echo "not a program" > "$s/cmdline-tools/latest/lib/sdkmanager-classpath.jar"
-  printf '#!/usr/bin/env bash\necho "sdkmanager $*" >> "$LOG"\n' > "$s/cmdline-tools/latest/bin/sdkmanager.bat"
-  cat > "$s/cmdline-tools/latest/bin/avdmanager.bat" <<'STUB'
+  mkdir -p "$s/cmdline-tools/$clt/bin" "$s/cmdline-tools/$clt/lib" "$s/platform-tools" "$s/emulator"
+  echo "not a program" > "$s/cmdline-tools/$clt/lib/sdkmanager-classpath.jar"
+  printf '#!/usr/bin/env bash\necho "sdkmanager $*" >> "$LOG"\n' > "$s/cmdline-tools/$clt/bin/sdkmanager.bat"
+  cat > "$s/cmdline-tools/$clt/bin/avdmanager.bat" <<'STUB'
 #!/usr/bin/env bash
 echo "avdmanager $*" >> "$LOG"
 cat > /dev/null
@@ -54,7 +56,7 @@ case "$*" in
 esac
 exit 0
 STUB
-  chmod +x "$s/cmdline-tools/latest/bin/sdkmanager.bat" "$s/cmdline-tools/latest/bin/avdmanager.bat" "$s/emulator/emulator" "$s/platform-tools/adb"
+  chmod +x "$s/cmdline-tools/$clt/bin/sdkmanager.bat" "$s/cmdline-tools/$clt/bin/avdmanager.bat" "$s/emulator/emulator" "$s/platform-tools/adb"
 }
 
 # run <expected exit> <phase> [VAR=value...]: a fresh home, call log and killed-flag per
@@ -85,7 +87,7 @@ run 1 install INPUTS_API_LEVEL=20
 has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 20"
 ok "install: API 24 installs the default image; a level with no image is an error"
 
-rm "$dir/sdk/cmdline-tools/latest/bin/sdkmanager.bat"
+rm "$dir/sdk/cmdline-tools/$clt/bin/sdkmanager.bat"
 run 1 install
 has "$dir/out" "::error::android-emulator: sdkmanager.bat not found under $dir/sdk/cmdline-tools"
 ok "install: a missing launcher is an error that names the folder"
@@ -108,6 +110,15 @@ ok "run, a cache miss: the AVD is created, the emulator saves a snapshot on kill
 run 0 run INPUTS_API_LEVEL=24
 has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-24;default;x86_64"
 ok "run, API 24: the AVD is made from the default image"
+
+run 0 install INPUTS_IMAGE=google_apis
+has "$dir/log" "system-images;android-30;google_apis;x86_64"
+run 0 run INPUTS_IMAGE=google_apis
+has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-30;google_apis;x86_64"
+run 1 run INPUTS_FIREFOX_ANDROID=true
+has "$dir/out" "::error::android-emulator: firefox-android is installed on Linux and macOS only"
+hasnt "$dir/log" "emulator -port"
+ok "run: INPUTS_IMAGE names the image of the install and the AVD; firefox-android is refused before anything boots"
 
 avd_present=1
 run 0 run AVD_RESTORED=true
@@ -155,10 +166,10 @@ ok "run: the command is parsed by bash -c, and its status is the script's"
 
 # No avdmanager.
 avd_present=0
-rm "$dir/sdk/cmdline-tools/latest/bin/avdmanager.bat"
+rm "$dir/sdk/cmdline-tools/$clt/bin/avdmanager.bat"
 run 1 run
-has "$dir/out" "::error::android-emulator: avdmanager.bat not found under $dir/sdk/cmdline-tools"
-ok "run: a missing avdmanager is an error that names the folder"
+has "$dir/out" "::error::android-emulator: Command-line Tools $clt gave no"
+ok "run: a pinned avdmanager the install does not bring is an error that says so"
 
 # --- kill and usage --------------------------------------------------------
 

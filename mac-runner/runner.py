@@ -31,7 +31,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-LABEL = "whuppi-vm"
+LABEL = "mac-vm"
 LABELS = ["self-hosted", "macOS", "ARM64", LABEL]
 IDLE_RECYCLE = 120
 HEARTBEAT_SECONDS = 60
@@ -41,14 +41,14 @@ POLL_SECONDS = 20
 COLD_SECONDS = 60
 DISCOVER_SECONDS = 120
 ACTIVE_RUN = {"queued", "in_progress", "requested", "waiting", "pending"}
-STATE = Path.home() / ".whuppi-mac-runner"
+STATE = Path.home() / ".mac-runner"
 STOP_FILE = STATE / "stop"
 PID_FILE = STATE / "serve.pid"
 LOG_FILE = STATE / "runner.log"
-VM_PREFIX = "whuppi-job-"
+VM_PREFIX = "mac-job-"
 RUNNER_DIR = "/Users/admin/actions-runner"
 BOOT_TIMEOUT = 300
-SOFTNET_DIR = Path("/usr/local/whuppi/bin")
+SOFTNET_DIR = Path("/usr/local/mac-runner/bin")
 PRIVATE_RANGES = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10"
 # The VM's resolver is its gateway by default, which is this Mac and is blocked; the image uses these instead.
 DNS_SERVERS = "1.1.1.1 8.8.8.8"
@@ -606,8 +606,8 @@ def cmd_clean(args: argparse.Namespace, quiet: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--org", default=os.environ.get("MAC_RUNNER_ORG", "whuppi"))
-    parser.add_argument("--image", default="whuppi-runner", help="the local Tart VM that job VMs are cloned from")
+    parser.add_argument("--org", help="the organization whose jobs this machine serves (no default; required)")
+    parser.add_argument("--image", default="mac-runner", help="the local Tart VM that job VMs are cloned from")
     parser.add_argument("--name", default="mac", help="this machine's name; its heartbeat variable is OWN_RUNNER_<NAME>")
     parser.add_argument(
         "--stands-in-for",
@@ -618,7 +618,7 @@ def main() -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare", help="build the runner image from a base image")
-    p.add_argument("--base", default="whuppi-base")
+    p.add_argument("--base", default="mac-runner-base")
     p.add_argument("--replace", action="store_true")
     p.set_defaults(func=cmd_prepare)
     p = sub.add_parser("serve", help="take jobs until `off`")
@@ -644,6 +644,8 @@ def main() -> None:
     sub.add_parser("status", help="what runs now").set_defaults(func=cmd_status)
     sub.add_parser("clean", help="remove leftovers of a crashed serve").set_defaults(func=cmd_clean)
     args = parser.parse_args()
+    if args.command != "prepare" and not args.org:
+        parser.error("--org is required: name the organization this machine serves, e.g. --org <org> serve")
     STATE.mkdir(parents=True, exist_ok=True)
     args.func(args)
 

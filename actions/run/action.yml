@@ -28,7 +28,7 @@ inputs:
     required: false
     default: ''
   env-file:
-    description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and FAT_VOLUME"
+    description: "The env-file output of actions/setup: the run script sources it, so make sees the cargo settings and every result a capability wrote through write_result (RUST_ENGINE_REV, IOS_SIMULATOR_UDID, PREBUILT_CACHE_HIT, ...)"
     required: false
     default: ''
   linux-vm-dir:
@@ -110,6 +110,9 @@ runs:
         ROW_MAKE: ${{ steps.row.outputs.make }}
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
         ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
+        ROW_RUST: ${{ steps.row.outputs.rust }}
+        ROW_RUST_CACHE: ${{ steps.row.outputs.rust-cache }}
         ROW_CHROME: ${{ steps.row.outputs.chrome }}
         ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
@@ -124,6 +127,9 @@ runs:
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
         api-level: ${{ steps.row.outputs.api-level || '30' }}
+        image: ${{ steps.row.outputs.android-emulator-image }}
+        firefox-android: ${{ steps.row.outputs.android-emulator-firefox }}
+        reconcile: ${{ steps.row.outputs.android-emulator-reconcile }}
         report-json: ${{ steps.row.outputs.report-json }}
         avd-cache-save: ${{ steps.row.outputs.cache-save }}
         avd-cache-backend: ${{ steps.row.outputs.cache-backend }}

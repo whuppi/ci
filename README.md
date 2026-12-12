@@ -6,18 +6,26 @@ Your `Makefile` stays the one source of truth for what CI runs, so the same comm
 
 ## Using this outside whuppi
 
-whuppi wrote this for its own packages and publishes it as it is. The actions work for any owner today. Part of the reusable workflows and the macOS controller are tied to whuppi. This table is the short version; the details are in the code the rows name.
+whuppi wrote this for its own packages and publishes it as it is. The actions, the reusable workflows, the stamps and the macOS controller work for any owner: what is promised is that you use whuppi/ci from your own repositories at a release tag, with nothing of whuppi's in the way. This table is the short version; the details are in the code the rows name.
 
 | Part | For a repository of another owner |
 |---|---|
 | `actions/make-target`, `setup`, `run`, `matrix-filter`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
-| `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`. `auto-close.yml` mentions `@chaudharydeepanshu` unless you pass `maintainers-mention`. |
-| `labels.yml`, `retry.yml`, `triage.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Start and do nothing. Each job runs only when `github.repository_owner == 'whuppi'`, and in a reusable workflow that is the owner of the calling repository. |
-| The files a package carries in `tool/` (`tool/stamped-files.txt`) | No script in this repository copies them. whuppi copies them with a private tool. You copy them by hand from the release tag you pin; `pr-checks.yml` then fails a pull request whose copy differs from that tag. |
-| `mac-runner/` | Works for an organization you own, with names that say `whuppi` (the `--org` default, the image names, the runner label). See `mac-runner/README.md`. |
-| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Run for whuppi only. A fork does not release itself, and its internal references keep pointing at `whuppi/ci`. |
+| `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
+| `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
+| The files a package carries in `tool/` (`tool/stamped-files.txt`) | `tool/stamp.sh` copies them from the release tag your workflows pin; `pr-checks.yml` fails a pull request whose copy differs from that tag. |
+| `mac-runner/` | Works for an organization you own: `--org` is required and every name says `mac-runner` or `mac`. See `mac-runner/README.md`. |
+| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Run for whuppi only. |
 
-A fork that wants the skipped workflows to run edits the `if: github.repository_owner == 'whuppi'` lines by hand. A fork that wants its own actions used instead of `whuppi/ci`'s edits every `whuppi/ci` reference: `tool/ci/check_internal_refs.sh` insists on that exact name.
+A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the compatibility unit. A fork that wants to release itself edits `tool/ci/check_internal_refs.sh` (the guard that insists on that exact name) and `tool/ci/release_hooks.sh` (the stamp that rewrites it at release), plus the `self-*` workflows.
+
+### What an owner needs
+
+- Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
+- The stamp: first time, from a checkout of this repository anywhere, `STAMP_REF=<tag> bash <checkout>/tool/stamp.sh` run from the package root. Afterwards the package carries `tool/stamp.sh` and re-stamps with `bash tool/stamp.sh` (a package that wants `make stamp` adds the two-line target to its own Makefile); `bash tool/stamp.sh --check` says what drifted without copying.
+- The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
+- Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
+- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-full`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `resolved` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
 
@@ -129,16 +137,16 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
 | `pr-checks.yml` | commit-title, promotion chain, changelog sanity, workflow and shell lint | `pull_request` | works |
-| `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | skipped |
+| `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
-| `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | skipped |
-| `retry.yml` | one auto-retry of a failed run | `workflow_run` | skipped |
+| `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
+| `retry.yml` | one auto-retry of a failed run | `workflow_run` | works, not in a fork |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed | `schedule`, `workflow_dispatch` | works |
 | `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green | `schedule`, `workflow_dispatch` | works |
 | `upgrade-check.yml` | Flutter-SDK and lockfile refresh PRs | `schedule` | works |
 | `release.yml` | gate, discover, publish to pub.dev | `push` (changelog) | works |
-| `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) | skipped |
-| `registry-cache-prune.yml` | delete old versions of the ghcr cache package (`registry-cache` retention) | `schedule`, `workflow_dispatch` | skipped |
+| `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) | works, not in a fork |
+| `registry-cache-prune.yml` | delete old versions of the ghcr cache package (`registry-cache` retention) | `schedule`, `workflow_dispatch` | works, not in a fork |
 | `mac-runner-selftest.yml` | prove the organization's own Mac runner: the pick, a job in a throwaway VM, its network limits (`mac-runner/README.md`) | `workflow_dispatch` | runs in this repository only |
 
 ### Tools
@@ -146,7 +154,8 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | Where | What it is |
 |---|---|
 | `tool/versions.env` | the pins of fvm, Chrome, bore, zizmor and actionlint; every binary is sha256-verified through `tool/fetch_verified.sh` before it runs |
-| `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv` and the support tool `tool/support_matrix/` |
+| `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv`, the stamper `tool/stamp.sh` itself and the support tool `tool/support_matrix/` |
+| `tool/stamp.sh` | copies the files `tool/stamped-files.txt` lists from the release tag a package pins into its `tool/`; `--check` says what drifted without copying |
 | `hooks/`, `tool/commit-types.txt` | the git hooks and the commit types a package uses |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
 

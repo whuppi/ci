@@ -7,9 +7,9 @@
 # asked for (by default the newest one the machine lists as available) and the
 # device's Safari has the same major and minor number.
 #
-# The capability writes its device and version to step outputs only, so a make
-# target does not see them; the device is then the only one booted, which is the
-# one Flutter picks, and it is found by that.
+# IOS_SIMULATOR_UDID, IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach it from
+# the capability's own results. Left unset — on a developer's Mac — the device is
+# then the only one booted, which is the one Flutter picks, and it is found by that.
 #
 # Env, all optional:
 #   IOS_SIMULATOR_UDID      the device to ask (default: the one booted device;

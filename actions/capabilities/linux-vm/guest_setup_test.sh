@@ -44,6 +44,7 @@ mk() {
 }
 
 mk actions/capabilities/chrome/install_chrome.sh chrome "executable=/opt/chrome/chrome" "driver-dir=/usr/local/bin"
+mk actions/capabilities/rust/guest_rust.sh rust "path=/opt/rust/bin"
 mk actions/capabilities/firefox/install_firefox.sh firefox "executable=/opt/firefox pinned/firefox" "driver-dir=/opt/geckodriver-pinned"
 mk tool/ci/apt_install.sh headless-display
 mk actions/capabilities/fat-volume/make_volume.sh fat-volume "path=/tmp/mnt"
@@ -68,7 +69,7 @@ hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $
 # --- list -------------------------------------------------------------------
 
 env -i PATH="$PATH" LINUX_VM_CI_ROOT="$root" bash "$here/guest_setup.sh" --list > "$dir/out"
-[ "$(tr '\n' ' ' < "$dir/out")" = "chrome firefox headless-display fat-volume " ] || { cat "$dir/out" >&2; fail "wrong list"; }
+[ "$(tr '\n' ' ' < "$dir/out")" = "chrome rust firefox headless-display fat-volume " ] || { cat "$dir/out" >&2; fail "wrong list"; }
 ok "--list prints the keys of the table in order"
 
 # --- order ------------------------------------------------------------------
@@ -93,7 +94,7 @@ ok "Linux, the guest's temp folder, the floor (not for true), the kind and the a
 # --- the env file -----------------------------------------------------------
 
 run 0 -- chrome firefox headless-display fat-volume
-got="$(env -i PATH=/usr/bin:/bin bash -c ". '$state/env.sh'; printf '%s\n%s\n%s\n' \"\$FIREFOX_EXECUTABLE\" \"\$FAT_VOLUME\" \"\$PATH\"")"
+got="$(env -i PATH=/usr/bin:/bin bash -c ". '$state/env.sh'; printf '%s\n%s\n%s\n' \"\$FIREFOX_EXECUTABLE\" \"\$FAT_VOLUME_PATH\" \"\$PATH\"")"
 [ "$got" = "/opt/firefox pinned/firefox
 /tmp/mnt
 /opt/geckodriver-pinned:/usr/bin:/bin" ] || { echo "$got" >&2; fail "wrong env file"; }

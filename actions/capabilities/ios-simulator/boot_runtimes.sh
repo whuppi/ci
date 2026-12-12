@@ -150,9 +150,12 @@ listed() {
 
 # check_version <version> <model> <result file>: installs, boots and checks the
 # device of one version. Runs under bounded(), so it speaks by its exit status.
+# RUNNER_TEMP is the work folder here, not the runner's: the install's results
+# belong to this version alone, and the row's env file must not end up naming a
+# device this script has already shut down and deleted.
 check_version() {
   local v="$1" model="$2" res="$3" udid runtimes id booted mm safari sv
-  INPUTS_RUNTIME="$v" INPUTS_MODEL="$model" RESULT_FILE="$res" bash "$install" || return 1
+  INPUTS_RUNTIME="$v" INPUTS_MODEL="$model" RESULT_FILE="$res" RUNNER_TEMP="$work" bash "$install" || return 1
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device"; return 1; }
   xcrun simctl bootstatus "$udid" -b || { echo "::error::ios-simulator: $v: the device did not boot"; return 1; }

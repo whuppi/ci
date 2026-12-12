@@ -8,9 +8,12 @@
 #                                 settle, unlock, animations off, run <command>
 #                                 through teardown_watchdog.sh, kill
 #
-# Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), SNAP_FLAG for `run`
+# Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), INPUTS_IMAGE (the
+# system image's tag; empty is image_tag.sh's rule), SNAP_FLAG for `run`
 # (-no-snapshot-save to resume and discard, -no-snapshot for a cold boot),
-# INPUTS_REPORT_JSON for `run` (read by the watchdog).
+# INPUTS_REPORT_JSON for `run` (read by the watchdog), INPUTS_FIREFOX_ANDROID
+# for `run` (true installs the pinned Firefox, install_firefox_android.sh,
+# before the command).
 #
 # Overrides for the offline test (emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
@@ -21,6 +24,8 @@
 #   ANDROID_EMULATOR_ADB_SECONDS      the longest one adb call may take (default 20)
 #   ANDROID_EMULATOR_WATCHDOG         the script that runs the command (default
 #                             teardown_watchdog.sh beside this file)
+#   ANDROID_EMULATOR_INSTALL_FIREFOX  the script that installs Firefox (default
+#                             install_firefox_android.sh beside this file)
 #
 # Why settle, not sys.boot_completed: that property reads 1 when init has
 # started the framework, while system_server is still publishing services.
@@ -48,6 +53,7 @@ ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
+INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 
 # Runs a command and ends it after <seconds>, returning 124 then. An adb
 # command sent to a device that is neither up nor gone can wait without end
@@ -77,15 +83,26 @@ adb_() { bounded "$ADB_SECONDS" "$ADB" -s "$SERIAL" "$@"; }
 
 log() { echo "emulator.sh: $*"; }
 
+# An AVD whose target says android-0 was made by an avdmanager that misread the
+# level (see avdmanager_path.sh); such a phone is refused before it boots.
+avd_target_ok() {
+  local target
+  target="$(sed -n 's/^target=//p' "$1" | tr -d '\r' | sed -n 1p)"
+  if [ "$target" = android-0 ]; then
+    echo "::error::android-emulator: the AVD's target is android-0, which an avdmanager that misreads API $API writes" >&2
+    return 1
+  fi
+}
+
 ensure_avd() {
   [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0
   local avdmgr tag pkg
-  tag="$(bash "$here/image_tag.sh" "$API")" || return 1
+  tag="$(bash "$here/image_tag.sh" "$API" "${INPUTS_IMAGE:-}")" || return 1
   pkg="system-images;android-${API};${tag};x86_64"
-  avdmgr="$(find "$SDK/cmdline-tools" -path '*/bin/avdmanager' -type f | sed -n 1p)"
-  [ -n "$avdmgr" ] || { echo "::error::android-emulator: avdmanager not found under $SDK/cmdline-tools" >&2; return 1; }
-  log "creating AVD test from $pkg"
+  avdmgr="$(bash "$here/avdmanager_path.sh")" || return 1
+  log "creating AVD test from $pkg with $avdmgr"
   echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package "$pkg" >/dev/null
+  avd_target_ok "$ANDROID_AVD_HOME/test.ini" || return 1
   # avdmanager gives a phone with no device profile 96 MB of memory. Measured
   # on a hosted ubuntu-24.04 runner: with 96 MB level 37.0 stays offline; with
   # 4096 MB levels 24 and 25 answer adb's device list and nothing else; with
@@ -93,6 +110,13 @@ ensure_avd() {
   # minute. 2048 is the middle of what works.
   mkdir -p "$ANDROID_AVD_HOME/test.avd"
   printf 'hw.ramSize=%s\n' "$RAM" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+  # An image a row names (google_apis) carries Google's apps, and a row on it
+  # installs a browser: avdmanager's 800 MB of user data leaves no room for a
+  # 140 MB APK ("Requested internal only, but not enough space", measured on
+  # API 37.0). The image's tag is part of the AVD keys, so this size is too.
+  if [ -n "${INPUTS_IMAGE:-}" ]; then
+    printf 'disk.dataPartition.size=4096M\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+  fi
 }
 
 # Starts the emulator with the given flags; returns at once.
@@ -188,6 +212,14 @@ settle() {
   log "settled after $((SECONDS - start))s more"
 }
 
+# What the phone itself saw when a step on it failed: a crash of its system or
+# of an app.
+crash_log() {
+  echo "::group::the phone's crash log"
+  adb_ logcat -b crash -d 2>/dev/null | tail -60 || true
+  echo "::endgroup::"
+}
+
 prepare() {
   adb_ shell input keyevent 82 || return 1
   adb_ shell settings put global window_animation_scale 0.0 || return 1
@@ -230,8 +262,14 @@ case "$cmd" in
       settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
     prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
-    bash "$WATCHDOG" "$2"
+    if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
+      bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
+    fi
+    # The command finds adb on its path, as on a developer's machine: the
+    # runner image's SDK keeps it in platform-tools, which is not on the path.
+    PATH="$SDK/platform-tools:$PATH" bash "$WATCHDOG" "$2"
     status=$?
+    if [ "$status" != 0 ] && alive; then crash_log; fi
     if ! alive; then
       echo "::error::android-emulator: the emulator process exited while the command ran; its last output:" >&2
       tail -80 "$TMP/emulator-stdout.log"

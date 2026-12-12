@@ -28,18 +28,18 @@ stub() {  # <file> <text it prints>
   chmod +x "$1"
 }
 # The Windows stubs: cygpath hands the path back; PowerShell prints the file's
-# version with the carriage return it prints on Windows.
+# product name and version with the carriage return it prints on Windows.
 printf '#!/usr/bin/env bash\necho "$1"\n' > "$dir/bin/cygpath"
 printf '#!/usr/bin/env bash\nprintf "%%s\\r\\n" "$STUB_FILE_VERSION"\n' > "$dir/powershell"
 chmod +x "$dir/bin/cygpath" "$dir/powershell"
 
 # run <system> <chrome text> <chromedriver text> [floor major]: sets $status; output in
 # $dir/out, $dir/err. Chrome is the stub at CHROME_EXECUTABLE; STUB_FILE_VERSION is
-# the file version a Windows Chrome has, its text without the name.
+# the product name and version a Windows Chrome's file carries.
 run() {
   stub "$dir/chrome" "$2"
   stub "$dir/chromedriver" "$3"
-  STUB_FILE_VERSION="${2##* }"
+  STUB_FILE_VERSION="${2% }"
   status=0
   PATH="$dir/bin:$PATH" CHROME_SYSTEM="$1" CHROME_EXECUTABLE="$dir/chrome" CHROME_DRIVER="$dir/chromedriver" \
     CHROME_PINS="$dir/pins.env" CHROME_POWERSHELL="$dir/powershell" CHROME_FLOOR="${4:-}" \
@@ -117,6 +117,12 @@ snap_driver="ChromeDriver 92.0.4515.0 (abc-refs/heads/master@{#885264})"
 run linux "Chromium 92.0.4515.0 " "$snap_driver" 92
 [ "$status" = 0 ] || fail "the snapshot floor's programs exited $status: $(cat "$dir/err")"
 ok "a floor with a position passes on Chromium and its ChromeDriver"
+
+run windows "Chromium 92.0.4515.0" "$snap_driver" 92
+[ "$status" = 0 ] || fail "a Windows snapshot floor exited $status: $(cat "$dir/err")"
+run windows "Google Chrome for Testing 92.0.4515.0" "$snap_driver" 92
+[ "$status" = 1 ] || fail "a Windows file named Chrome for Testing on a snapshot floor exited $status, expected 1"
+ok "Windows reads the file's product name: Chromium passes a snapshot floor, Chrome for Testing does not"
 
 run linux "Google Chrome for Testing 92.0.4515.0 " "$snap_driver" 92
 [ "$status" = 1 ] || fail "Chrome for Testing on a snapshot floor exited $status, expected 1"

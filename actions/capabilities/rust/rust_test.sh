@@ -16,8 +16,9 @@
 # target-key (key, fallback and paths for an engine family and a cache family),
 # drop-path-packages (cargo's own list decides which fingerprints go; a cargo
 # failure stops the job), drop-fingerprints (a library that is gone or empty),
-# restored-artifacts (the log line), pin-mtimes (what is pinned, what is not)
-# and cargo-env (the file and its line).
+# restored-artifacts (the log line), pin-mtimes (what is pinned, what is not),
+# cache-hit (the result of a restore, and none when no cache ran) and cargo-env
+# (the file and its line).
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -262,8 +263,20 @@ run 0 cargo-env
 same "$dir/rt/cargo-env.sh" "export CARGO_INCREMENTAL=0
 export CARGO_NET_RETRY=10
 export CARGO_HTTP_MULTIPLEXING=false"
-same "$dir/result" "file=$dir/rt/cargo-env.sh"
+same "$dir/result" "env-file=$dir/rt/cargo-env.sh"
 ok "cargo-env: the three export lines, in order, and the file's path as the result"
+
+# --- cache-hit -----------------------------------------------------------
+
+run 0 cache-hit INPUTS_CACHE_HIT=true
+same "$dir/result" "cache-hit=true"
+run 0 cache-hit INPUTS_CACHE_HIT=false
+same "$dir/result" "cache-hit=false"
+run 0 cache-hit
+[ ! -e "$dir/result" ] || fail "no cache: a result was written: $(cat "$dir/result")"
+run 0 cache-hit INPUTS_CACHE_HIT=
+[ ! -e "$dir/result" ] || fail "an empty value: a result was written: $(cat "$dir/result")"
+ok "cache-hit: the value of the restore that ran, and no result when no cache ran"
 
 # --- usage ---------------------------------------------------------------
 

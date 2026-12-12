@@ -65,7 +65,7 @@ inputs:
 outputs:
   cache-hit:
     description: "'true' on an exact-key hit"
-    value: ${{ steps.cache.outputs.cache-hit || steps.cache-ro.outputs.cache-hit }}
+    value: ${{ steps.build.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -97,8 +97,12 @@ runs:
         key: ${{ steps.key.outputs.key }}
 
     - name: Build when not restored
+      id: build
       shell: bash
       env:
         INPUTS_READY_FILES: ${{ inputs.ready-files }}
         INPUTS_MAKE: ${{ inputs.make }}
-      run: bash "$GITHUB_ACTION_PATH/prebuilt.sh" build
+        # The answer of the cache step that ran, so the capability has one result
+        # for it, which a make target reads as PREBUILT_CACHE_HIT.
+        INPUTS_CACHE_HIT: ${{ steps.cache.outputs.cache-hit || steps.cache-ro.outputs.cache-hit }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/prebuilt.sh" build

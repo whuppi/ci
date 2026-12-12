@@ -25,6 +25,11 @@
 # can't write .github/workflows/) and drops the whole `github-actions` ecosystem
 # from its Dependabot config.
 #
+# Every job is the same shape: the whuppi/ci/actions/upgrade-pr composite
+# keeps the branch and the one pull request of the kind, and the steps between
+# make the change. The bump logic itself is tool/ci scripts, read from the
+# checkout of whuppi/ci at .whuppi-ci.
+#
 # The shared tool/binary pins (fvm, Chrome, bore, zizmor, actionlint, pinact)
 # reach consumers through a whuppi/ci release + the action-refs whuppi/ci bump;
 # whuppi/ci owns their versions via self-upgrade.yml.
@@ -79,94 +84,43 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
 
+      # Own label, distinct from any consumer-local `upgrade-pins` job —
+      # existing-PR detection is label-keyed, so shared and local upgrade
+      # PRs must never share a label.
       - name: Prepare branch
         id: branch
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          gh auth setup-git
-          # Own label, distinct from any consumer-local `upgrade-pins` job —
-          # existing-PR detection is label-keyed, so shared and local upgrade
-          # PRs must never share a label.
-          gh label create upgrade-sdk --description "Flutter SDK bump, review the change (auto)" --color "1d76db" 2>/dev/null || true
-          EXISTING_PR=$(gh pr list --label upgrade-sdk --state open --json number --jq '.[0].number // empty')
-          echo "existing_pr=$EXISTING_PR" >> "$GITHUB_OUTPUT"
-          if [ -n "$EXISTING_PR" ]; then
-            git fetch origin chore/flutter-sdk 2>/dev/null || true
-            git checkout -B chore/flutter-sdk origin/chore/flutter-sdk 2>/dev/null || git checkout -b chore/flutter-sdk
-          else
-            git checkout -b chore/flutter-sdk
-          fi
+        with:
+          phase: prepare
+          branch: chore/flutter-sdk
+          label: upgrade-sdk
+          label-text: "Flutter SDK bump, review the change (auto)"
 
       - name: Bump the Flutter SDK pin
-        run: |
-          set -euo pipefail
-          cur="$(jq -r '.flutter // empty' .fvmrc)"
-          releases="$(curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 30 \
-            https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json 2>/dev/null || true)"
-          stable_hash="$(jq -r '.current_release.stable // empty' <<< "$releases" 2>/dev/null || true)"
-          latest="$(jq -r --arg h "$stable_hash" '.releases[] | select(.hash == $h) | .version // empty' <<< "$releases" 2>/dev/null | sed -n 1p || true)"
-          # latest is interpolated into the sed below. Keep the exact-semver gate
-          # or a crafted upstream value becomes sed injection.
-          if [ -n "$latest" ] && ! printf '%s' "$latest" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null; then
-            echo "::error::implausible flutter version from upstream: '$latest'" >&2
-            exit 1
-          fi
-          if [ -z "$latest" ] || [ -z "$cur" ] || [ "$cur" = "$latest" ]; then
-            echo "Flutter SDK already current ($cur)."
-            exit 0
-          fi
-          echo "flutter: $cur -> $latest"
-          while IFS= read -r f; do
-            [ -f "$f" ] || continue
-            sed -i.bak "s/\"flutter\": *\"[^\"]*\"/\"flutter\": \"$latest\"/" "$f" && rm -f "$f.bak"
-          done < <(git ls-files ':(glob)**/.fvmrc' | grep -v '^vendor/')
+        run: bash .whuppi-ci/tool/ci/bump_flutter_sdk.sh
 
       - name: Commit + open or update the SDK PR
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
-          BASE: ${{ inputs.branch }}
-        run: |
-          git add ':(glob)**/.fvmrc'
-          git commit -m "chore: bump Flutter SDK" || {
-            echo "SDK already fresh — nothing to bump."
-            exit 0
-          }
-          if [ -n "$EXISTING_PR" ]; then
-            git push origin chore/flutter-sdk
-          else
-            git push --force origin chore/flutter-sdk
-          fi
-
-          PR_BODY="$(cat <<'EOF'
-          Flutter SDK bump to the latest stable (every `.fvmrc` in the repo).
-
-          A Flutter release can need changes in the project itself: the Android
-          build files (Gradle, the Android and Kotlin Gradle plugins, Java), the
-          iOS and macOS setup, or code that uses a changed API. This PR changes
-          only the SDK pin.
-
-          1. Add `test-full` for the full cross-target run.
-          2. If a check fails, migrate the project as the new version's release
-             notes and migration guides say, and push the changes to this branch:
-             - https://docs.flutter.dev/release/release-notes
-             - https://docs.flutter.dev/release/breaking-changes
-          3. Add `test-full` again, and merge once green.
-
-          _Auto-generated by upgrade-check.yml_
-          EOF
-          )"
-
-          if [ -z "$EXISTING_PR" ]; then
-            gh pr create --base "$BASE" --head chore/flutter-sdk \
-              --title "chore: bump Flutter SDK" --label upgrade-sdk --draft --body "$PR_BODY"
-          else
-            gh pr edit "$EXISTING_PR" --title "chore: bump Flutter SDK" --body "$PR_BODY"
-          fi
+        with:
+          phase: open
+          branch: chore/flutter-sdk
+          label: upgrade-sdk
+          existing: ${{ steps.branch.outputs.existing-pr }}
+          base: ${{ inputs.branch }}
+          title: "chore: bump Flutter SDK"
+          paths: ':(glob)**/.fvmrc'
+          body-file: .whuppi-ci/tool/ci/upgrade_sdk_body.md
 
   # ── Lockfiles ────────────────────────────────────────────────────
   lockfiles:
@@ -181,88 +135,45 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
 
       - name: Prepare lockfiles branch
         id: branch
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          gh auth setup-git
-          gh label create upgrade-locks --description "Auto: lockfile refresh" --color "1d76db" 2>/dev/null || true
-          EXISTING_PR=$(gh pr list --label upgrade-locks --state open --json number --jq '.[0].number // empty')
-          echo "existing_pr=$EXISTING_PR" >> "$GITHUB_OUTPUT"
-          if [ -n "$EXISTING_PR" ]; then
-            git fetch origin chore/lockfiles 2>/dev/null || true
-            git checkout -B chore/lockfiles origin/chore/lockfiles 2>/dev/null || git checkout -b chore/lockfiles
-          else
-            git checkout -b chore/lockfiles
-          fi
+        with:
+          phase: prepare
+          branch: chore/lockfiles
+          label: upgrade-locks
+          label-text: "Auto: lockfile refresh"
 
       # Resolve against the SDK pinned on current branch — what a fresh consumer builds on.
       - uses: whuppi/ci/actions/capabilities/fvm@main
 
       - name: Refresh lockfiles to latest in-range
-        run: |
-          # Every committed pubspec.lock outside vendor/. A Flutter package
-          # (its pubspec.yaml has an `sdk: flutter` dependency) is refreshed
-          # with `flutter pub`; a pure-Dart package with `dart pub`, and
-          # --no-example so it does not try to resolve a Flutter example (it
-          # has no sky_engine, dart can't).
-          while IFS= read -r f; do
-            dir="$(dirname "$f")"
-            if grep -Eq '^[[:space:]]+sdk:[[:space:]]*flutter' "$dir/pubspec.yaml"; then
-              ( cd "$dir" && fvm flutter pub upgrade ) || { echo "::error::pub upgrade failed in $dir"; exit 1; }
-            else
-              ( cd "$dir" && fvm dart pub upgrade --no-example ) || { echo "::error::pub upgrade failed in $dir"; exit 1; }
-            fi
-          done < <(git ls-files ':(glob)**/pubspec.lock' | grep -v '^vendor/')
+        env:
+          LOCKFILES_BODY_FILE: ${{ runner.temp }}/lockfiles-body.md
+        run: bash .whuppi-ci/tool/ci/refresh_lockfiles.sh
 
       - name: Commit + open or update the lockfiles PR
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
-          BASE: ${{ inputs.branch }}
-        run: |
-          # Glob so a new subpackage lockfile is staged automatically. :(glob) is
-          # required — a bare **/pubspec.lock skips the repo-root file (its
-          # leading **/ needs a slash), which is the main lockfile.
-          git add ':(glob)**/pubspec.lock'
-          # List exactly the lockfiles that moved (often only the root resolves),
-          # so the body never names a file that did not change. The backtick is
-          # built via printf: a literal one command-substitutes in the
-          # double-quoted sed, and single-quoting it trips shellcheck SC2016.
-          bt=$(printf '\140')
-          LOCK_LIST=$(git diff --cached --name-only -- ':(glob)**/pubspec.lock' \
-            | sed "s/.*/- ${bt}&${bt}/")
-          git commit -m "chore: refresh lockfiles" || {
-            echo "Lockfiles already fresh — nothing to bump."
-            exit 0
-          }
-          if [ -n "$EXISTING_PR" ]; then
-            git push origin chore/lockfiles
-          else
-            git push --force origin chore/lockfiles
-          fi
-
-          PR_BODY="$(cat <<EOF
-          Routine lockfile refresh to the latest in-range (what a fresh consumer resolves):
-
-          $LOCK_LIST
-
-          Add \`test-full\` for the full cross-target run, then merge once green.
-
-          _Auto-generated by upgrade-check.yml_
-          EOF
-          )"
-
-          if [ -z "$EXISTING_PR" ]; then
-            gh pr create --base "$BASE" --head chore/lockfiles \
-              --title "chore: refresh lockfiles" --label upgrade-locks --draft --body "$PR_BODY"
-          else
-            gh pr edit "$EXISTING_PR" --title "chore: refresh lockfiles" --body "$PR_BODY"
-          fi
+        with:
+          phase: open
+          branch: chore/lockfiles
+          label: upgrade-locks
+          existing: ${{ steps.branch.outputs.existing-pr }}
+          base: ${{ inputs.branch }}
+          title: "chore: refresh lockfiles"
+          paths: ':(glob)**/pubspec.lock'
+          body-file: ${{ runner.temp }}/lockfiles-body.md
 
   # ── Pinned versions (tool/versions.env) ──────────────────────────
   # Opt-in (pins: true). The shared pins first, then the package's own upgrade,
@@ -281,26 +192,23 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
 
       - name: Prepare pins branch
         id: branch
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # persist-credentials:false leaves the remote unauthenticated — wire
-          # gh's token into git so the branch push below works.
-          gh auth setup-git
-          gh label create upgrade-pins --description "Auto: pinned version bump (review the change)" --color "1d76db" 2>/dev/null || true
-          EXISTING_PR=$(gh pr list --label upgrade-pins --state open --json number --jq '.[0].number // empty')
-          echo "existing_pr=$EXISTING_PR" >> "$GITHUB_OUTPUT"
-          if [ -n "$EXISTING_PR" ]; then
-            git fetch origin chore/pins 2>/dev/null || true
-            git checkout -B chore/pins origin/chore/pins 2>/dev/null || git checkout -b chore/pins
-          else
-            git checkout -b chore/pins
-          fi
+        with:
+          phase: prepare
+          branch: chore/pins
+          label: upgrade-pins
+          label-text: "Auto: pinned version bump (review the change)"
 
       - name: Raise the shared pins
         id: shared
@@ -309,11 +217,9 @@ jobs:
       - name: Note whether the shared pins moved a file
         id: moved
         run: |
-          if git diff --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+          changed=false
+          git diff --quiet || changed=true
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Run the package's own upgrade
         if: ${{ hashFiles('tool/ci/upgrade.sh') != '' }}
@@ -338,48 +244,32 @@ jobs:
           DART="fvm dart" bash tool/support_matrix/lock.sh
           fvm dart tool/support_matrix/bin/support_matrix.dart write
 
-      - name: Commit + open or update the pins PR
+      # The body lists the moves the scripts printed, nothing else.
+      - name: Write the pins body from the moves
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
-          BASE: ${{ inputs.branch }}
           MOVES_FILE: ${{ steps.shared.outputs.moves-file }}
         run: |
-          git add -u
-          git commit -m "chore: bump pinned versions" || {
-            echo "Pins already fresh — nothing to bump."
-            exit 0
-          }
-          if [ -n "$EXISTING_PR" ]; then
-            git push origin chore/pins
-          else
-            # Any remote copy is debris from a closed PR. Plain --force, not
-            # --force-with-lease: only the bot pushes this branch, and lease
-            # fails when there's no remote-tracking ref (fresh or post-merge).
-            git push --force origin chore/pins
-          fi
-
-          # The body lists the moves the scripts printed, nothing else.
-          body="$RUNNER_TEMP/pins-body.md"
           {
-            echo "Pinned versions raised to the newest values upstream:"
-            echo
+            printf 'Pinned versions raised to the newest values upstream:\n\n'
             grep -F -e ' -> ' "$MOVES_FILE" | sed 's/^/- /' || true
-            echo
-            echo "Merge once green."
-            echo
-            echo "_Auto-generated by upgrade-check.yml_"
-          } > "$body"
+            printf '\nMerge once green.\n\n_Auto-generated by upgrade-check.yml_\n'
+          } > "$RUNNER_TEMP/pins-body.md"
 
-          if [ -z "$EXISTING_PR" ]; then
-            gh pr create --base "$BASE" --head chore/pins \
-              --title "chore: bump pinned versions" --label upgrade-pins --draft --body-file "$body"
-          else
-            gh pr edit "$EXISTING_PR" --title "chore: bump pinned versions" --body-file "$body"
-          fi
+      - name: Commit + open or update the pins PR
+        uses: whuppi/ci/actions/upgrade-pr@main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          phase: open
+          branch: chore/pins
+          label: upgrade-pins
+          existing: ${{ steps.branch.outputs.existing-pr }}
+          base: ${{ inputs.branch }}
+          title: "chore: bump pinned versions"
+          body-file: ${{ runner.temp }}/pins-body.md
 
   # ── Action refs — ONE owner for every `uses:` ref (the #6704 fix) ──
-  # Opt-in (sweepActions: true). Bumps EVERY action ref in .github, workflow and
+  # Opt-in (sweepActions: true). Bumps EVERY action ref in `.github`, workflow and
   # composite alike, in one PR — no split between Dependabot and a sweep:
   #   1. every whuppi/ci ref (workflows AND composite action.yml) → latest
   #      release, swept uniform so the pin never splits;
@@ -401,8 +291,9 @@ jobs:
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
-      # whuppi/ci itself — for tool/versions.env (PINACT_VERSION). Stamped to
-      # the release tag by self-release.yml, same as the pr-checks gate does.
+      # whuppi/ci itself — for the scripts and tool/versions.env (PINACT_VERSION).
+      # Stamped to the release tag by self-release.yml, same as the pr-checks gate
+      # does.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
@@ -410,154 +301,44 @@ jobs:
           path: .whuppi-ci
           persist-credentials: false
 
-      - name: Prepare branch
-        id: branch
+      - name: Require the PAT the writes need
         env:
           # The PAT, not GITHUB_TOKEN: `gh auth setup-git` wires it into git's
           # credential helper so the push can write .github/workflows/.
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
-        run: |
-          if [ -z "${GH_TOKEN:-}" ]; then
-            echo "::error::sweepActions is on but CI_ACTIONS_TOKEN was not passed. Add it under the caller's secrets:." >&2
-            exit 1
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          gh auth setup-git
-          gh label create upgrade-action-refs --description "Auto: every action uses: ref bump (workflows + composites)" --color "1d76db" 2>/dev/null || true
-          EXISTING_PR=$(gh pr list --label upgrade-action-refs --state open --json number --jq '.[0].number // empty')
-          echo "existing_pr=$EXISTING_PR" >> "$GITHUB_OUTPUT"
-          if [ -n "$EXISTING_PR" ]; then
-            git fetch origin chore/action-refs 2>/dev/null || true
-            git checkout -B chore/action-refs origin/chore/action-refs 2>/dev/null || git checkout -b chore/action-refs
-          else
-            git checkout -b chore/action-refs
-          fi
+        run: bash .whuppi-ci/tool/ci/require_env.sh GH_TOKEN "sweepActions is on but CI_ACTIONS_TOKEN was not passed. Add it under the caller's secrets:."
 
-      - name: Sweep every whuppi/ci ref to the latest release
-        id: sweep
+      - name: Prepare branch
+        id: branch
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
-        run: |
-          set -euo pipefail
-          latest="$(gh api repos/whuppi/ci/releases/latest --jq '.tag_name' 2>/dev/null || true)"
-          # latest is interpolated into the sed below — reject anything but an
-          # exact vX.Y.Z tag, or a crafted release name becomes sed injection.
-          if ! printf '%s' "$latest" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' >/dev/null; then
-            echo "::error::implausible whuppi/ci release tag: '$latest'" >&2
-            exit 1
-          fi
-          # Every .github file pinning a whuppi/ci ref to a version tag —
-          # workflows AND composite action.yml. `@main` refs (intentionally
-          # floating) carry no @v and are left untouched. .whuppi-ci is our own
-          # transient checkout of whuppi/ci — never sweep or stage it.
-          files=()
-          while IFS= read -r f; do files+=("$f"); done \
-            < <(grep -rlE 'whuppi/ci/[^@[:space:]]*@v[0-9.]+' .github || true)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "No versioned whuppi/ci refs found — nothing to sweep."
-          else
-            for f in "${files[@]}"; do
-              sed -i.bak -E "s#(whuppi/ci/[^@[:space:]]*)@v[0-9.]+#\1@${latest}#g" "$f"
-              rm -f "$f.bak"
-            done
-            echo "swept ${#files[@]} whuppi/ci ref file(s) → $latest"
-          fi
-          # Hand the exact rewritten paths to the commit step so it stages only
-          # those (never a blanket add).
-          {
-            echo "files<<SWEPT_EOF"
-            printf '%s\n' "${files[@]}"
-            echo "SWEPT_EOF"
-          } >> "$GITHUB_OUTPUT"
+        with:
+          phase: prepare
+          branch: chore/action-refs
+          label: upgrade-action-refs
+          label-text: "Auto: every action uses: ref bump (workflows + composites)"
+
+      - name: Sweep every whuppi/ci ref to the latest release
+        env:
+          GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
+        run: bash .whuppi-ci/tool/ci/sweep_ci_refs.sh
 
       - name: Pin every third-party action to the latest SHA (pinact)
-        id: pinact
         env:
           # Read-only API for resolving tag → SHA. The write is the push below.
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # One value is needed; read it instead of executing the pin file.
-          PINACT_VERSION=$(sed -n 's/^PINACT_VERSION="\(.*\)"$/\1/p' .whuppi-ci/tool/versions.env)
-          [ -n "$PINACT_VERSION" ] || { echo "PINACT_VERSION missing from versions.env" >&2; exit 1; }
-          # The Go module path carries the major version; derive it from the pin
-          # so a major bump (v4 → v5) cannot leave the path pointing at the old
-          # module while the tag names the new one.
-          go install "github.com/suzuki-shunsuke/pinact/v${PINACT_VERSION%%.*}/cmd/pinact@v$PINACT_VERSION"
-          PATH="$(go env GOPATH)/bin:$PATH"
-          # ALL action files — workflows AND composite action.yml. One owner for
-          # every third-party ref, no split with Dependabot (which is left owning
-          # only pub). whuppi/ci refs are excluded — the sweep above keeps them as
-          # version tags, not SHAs.
-          targets=()
-          while IFS= read -r f; do targets+=("$f"); done \
-            < <(find .github/workflows .github/actions \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null || true)
-          if [ ${#targets[@]} -eq 0 ]; then
-            echo "No workflow/composite files — nothing to pin."
-          else
-            pinact run --update --exclude '^whuppi/ci/' "${targets[@]}"
-          fi
-          # Stage any file pinact rewrote (workflows or composites).
-          changed=()
-          while IFS= read -r f; do changed+=("$f"); done \
-            < <(git diff --name-only -- '.github/workflows' '.github/actions' 2>/dev/null || true)
-          {
-            echo "files<<PINNED_EOF"
-            printf '%s\n' "${changed[@]}"
-            echo "PINNED_EOF"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .whuppi-ci/tool/ci/pin_third_party_actions.sh
 
       - name: Commit + open or update the PR
+        uses: whuppi/ci/actions/upgrade-pr@main
         env:
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
-          EXISTING_PR: ${{ steps.branch.outputs.existing_pr }}
-          BASE: ${{ inputs.branch }}
-          SWEPT_FILES: ${{ steps.sweep.outputs.files }}
-          PINNED_FILES: ${{ steps.pinact.outputs.files }}
-        run: |
-          # Stage only the files the two steps rewrote — never a blanket add,
-          # and never .whuppi-ci (our transient whuppi/ci checkout).
-          # `|| continue`, not `&& git add`: with an empty PINNED_FILES the last
-          # line read is blank, so a trailing `&&` short-circuits to exit 1 —
-          # which becomes the loop's status, then the pipeline's, and `set -e`
-          # kills the step before it ever commits.
-          printf '%s\n%s\n' "$SWEPT_FILES" "$PINNED_FILES" | while IFS= read -r f; do
-            [ -n "$f" ] || continue
-            git add -- "$f"
-          done
-          git commit -m "ci: bump all action refs (workflows + composites)" || {
-            echo "Refs already current — nothing to bump."
-            exit 0
-          }
-          if [ -n "$EXISTING_PR" ]; then
-            git push origin chore/action-refs
-          else
-            git push --force origin chore/action-refs
-          fi
-
-          PR_BODY="$(cat <<'EOF'
-          One owner for every `uses:` action ref in `.github` — workflow and
-          composite alike, no split with Dependabot:
-
-          - **whuppi/ci refs** across `.github` (workflows AND composite
-            `action.yml`) swept uniform to the latest whuppi/ci release, so the
-            pin never splits.
-          - **Every third-party action** (workflows AND composites) pinned to the
-            latest SHA via pinact — including the refs inside composite
-            `action.yml` that Dependabot can't read (dependabot-core#6704).
-
-          Dependabot owns pub deps only.
-
-          Add `test-full` for the full cross-target run, then merge once green.
-
-          _Auto-generated by upgrade-check.yml_
-          EOF
-          )"
-
-          if [ -z "$EXISTING_PR" ]; then
-            gh pr create --base "$BASE" --head chore/action-refs \
-              --title "ci: bump all action refs (workflows + composites)" --label upgrade-action-refs --draft --body "$PR_BODY"
-          else
-            gh pr edit "$EXISTING_PR" --title "ci: bump all action refs (workflows + composites)" --body "$PR_BODY"
-          fi
+        with:
+          phase: open
+          branch: chore/action-refs
+          label: upgrade-action-refs
+          existing: ${{ steps.branch.outputs.existing-pr }}
+          base: ${{ inputs.branch }}
+          title: "ci: bump all action refs (workflows + composites)"
+          body-file: .whuppi-ci/tool/ci/upgrade_action_refs_body.md

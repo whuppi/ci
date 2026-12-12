@@ -166,7 +166,7 @@ ranges:
         final Model model = parseModel('$latest${smallModel(factors: factors)}');
         final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
         expect(generated.problems, isEmpty);
-        expect(generated.blocks['fast'], contains('ver: 80'));
+        expect(generated.blocks['fast'], contains('ver: "80"'));
       });
 
       test('has the lock floor first, when the lock has one', () {

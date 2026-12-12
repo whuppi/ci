@@ -4,9 +4,8 @@
 # The check of the prebuilt capability, run by the rust-prebuilt job of
 # self-check.yml on a fixture whose cache holds nothing. The artifact must have
 # been made by the make target, never restored: the capability's cache-hit
-# output is not 'true', and the artifact holds the words the target writes.
-# cache-hit is a step output no make target can read, so this check is not a
-# row of the model. It fails with
+# result is not 'true', and the artifact holds the words the target writes.
+# write_result puts that result in the run's env file as PREBUILT_CACHE_HIT. It fails with
 # `::error::prebuilt: <what was wanted and what was found>`.
 #
 # Env: PREBUILT_CACHE_HIT  the capability's cache-hit output

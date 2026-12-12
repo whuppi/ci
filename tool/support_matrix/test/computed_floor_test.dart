@@ -299,7 +299,7 @@ claims:
           generateBlocks(model, deriveRows(model, lock).rows, lock);
       expect(generated.problems, isEmpty);
       expect(generated.blocks['matrix'],
-          contains('make: t, args: "BROWSER_VERSION=floor", chrome: 115, timeout: 5'));
+          contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout: 5'));
       expect(generated.blocks['fast'], contains('make: t, paths: "", chrome: true, timeout: 5'));
     });
 

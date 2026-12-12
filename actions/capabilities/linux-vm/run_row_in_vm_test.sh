@@ -149,8 +149,12 @@ run 5 ROW_CHROME=true STUB_EXIT=5 -- probe
 [ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "the command ran after a failing setup"; }
 ok "a failing guest setup ends the run before the command, with its exit code"
 
-run 0 ROW_JAVA=true ROW_RUST=true -- probe
+run 0 ROW_JAVA=true -- probe
 [ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "keys of the host path made a guest call"; }
 case "$(sed -n 3p "$dir/calls")" in *"--sync-all $ci "*) fail "the repository folder went in without a guest capability" ;; esac
 ok "a key that is not a guest capability changes nothing"
+run 0 ROW_RUST=1 -- probe
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 4 ] || { cat "$dir/calls" >&2; fail "the guest Rust capability was not run"; }
+case "$(sed -n 3p "$dir/calls")" in *"bash $setup rust"*) ;; *) cat "$dir/calls" >&2; fail "Rust did not reach guest_setup.sh" ;; esac
+ok "Rust is a guest capability and reaches guest_setup.sh"
 echo "run_row_in_vm_test: all cases pass"

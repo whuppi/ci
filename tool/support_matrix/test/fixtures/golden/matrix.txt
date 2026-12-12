@@ -8,9 +8,9 @@
 - { name: "pkg: Unit (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, timeout: 20, class: base }
 - { name: "pkg: Unit (macos-arm64) [P]", runner: macos-15, make: test-unit, timeout: 20, class: portability }
 - { name: "pkg: Unit (win-x64) [P]", runner: windows-2025-vs2026, make: test-unit, timeout: 35, class: portability }
-- { name: "pkg: Unit FAT (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, fat-volume: fat, timeout: 20, class: base }
+- { name: "pkg: Unit FAT (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, fat-volume: "fat", timeout: 20, class: base }
 - { name: "int: CLI example (ubuntu-x64)", runner: ubuntu-24.04, make: test-example, timeout: 15, class: base }
 - { name: "pkg: Stress (ubuntu-x64)", runner: ubuntu-24.04, make: test-stress, timeout: 60, class: base }
 - { name: "pkg: Unit (ubuntu-26) [ahead]", runner: ubuntu-26.04, make: test-unit, timeout: 20, class: ahead }
-- { name: "int: Android (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: 24, timeout: 40, class: base }
-- { name: "int: Android API 37 (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: 37, timeout: 40, class: base }
+- { name: "int: Android (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "24", timeout: 40, class: base }
+- { name: "int: Android API 37 (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "37", timeout: 40, class: base }

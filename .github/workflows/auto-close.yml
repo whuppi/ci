@@ -7,6 +7,8 @@
 #   sweep     (schedule)         — daily: remind `resolved` issues, then close
 #                                  after the grace window (via actions/stale).
 # Base-repo issue events only — no fork-PR write, so no privileged trigger.
+# The opt-out work is tool/ci/keep_open_issue.sh, taken from the checkout of
+# whuppi/ci at .whuppi-ci.
 name: Auto-close
 
 on:
@@ -22,10 +24,11 @@ on:
         # so membership is managed once in the org, not edited per-repo on every
         # maintainer change — same team CODEOWNERS uses. Append a stable bot
         # (e.g. '@whuppi/foo-maintainers @slopfairy') only for a fixed
-        # automation, not for humans.
+        # automation, not for humans. Empty — the default — mentions nobody:
+        # the opt-out comment opens with the act, not a ping.
         type: string
         required: false
-        default: '@chaudharydeepanshu'
+        default: ''
 
 permissions: {}
 
@@ -62,10 +65,20 @@ jobs:
       github.event.comment.author_association != 'COLLABORATOR'
     runs-on: ${{ inputs.runner }}
     permissions:
+      contents: read    # the whuppi/ci checkout holds the script
       issues: write  # removes labels and posts a comment on the issue
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Keep issue open on opt-out
+        # Comment body via env var, never interpolated into the script
+        # (injection-safe); the defanging of the reflected reason and the
+        # mention rules live in the script with their test.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,28 +87,7 @@ jobs:
           NUM: ${{ github.event.issue.number }}
           REPO: ${{ github.repository }}
           MAINTAINERS: ${{ inputs.maintainers-mention }}
-        run: |
-          # Comment body via env var, never interpolated into the script (injection-safe).
-          grep -qiE 'keep open' <<< "$BODY" || exit 0
-          # Defang the reflected reason before the bot echoes it back: strip
-          # URLs/markdown links (phishing relay) and @/<> (ping amplification)
-          # so attacker-chosen text can't weaponize the bot's own comment.
-          # The maintainer @-mention and @$WHO (a constrained GitHub login)
-          # are trusted and stay — only the free-text reason is inert.
-          reason=$(printf '%s' "$BODY" | tr '\n' ' ' \
-            | sed -E 's/.*[Kk]eep [Oo]pen//' \
-            | sed -E 's/^[[:space:]:,.-]+//' \
-            | sed -E 's#https?://[^[:space:]]*##g; s#www\.[^[:space:]]*##g' \
-            | sed -E 's/\]\([^)]*\)//g' \
-            | tr -d '@<>`' \
-            | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' \
-            | cut -c1-280)
-          [ -z "$reason" ] && reason='(no reason given, see the comment)'
-          gh issue edit "$NUM" --repo "$REPO" --remove-label resolved
-          # may also carry the stale marker if it opted out during the close window
-          gh issue edit "$NUM" --repo "$REPO" --remove-label bot-closing-soon 2>/dev/null || true
-          gh issue comment "$NUM" --repo "$REPO" --body \
-            "$(printf '%s kept open by @%s.\nReason: %s' "$MAINTAINERS" "$WHO" "$reason")"
+        run: bash .whuppi-ci/tool/ci/keep_open_issue.sh
 
   # ── Sweep: daily, close `resolved` issues after the grace window ──
   sweep:
