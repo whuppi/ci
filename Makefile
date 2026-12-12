@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release
 
 DART ?= dart
 export DART
@@ -26,6 +26,8 @@ check-%:
 	@bash actions/capabilities/$*/check_$(subst -,_,$*).sh
 
 # Checks whose script is not a capability's.
+check-rust-vm:
+	@bash actions/capabilities/rust/check_rust_vm.sh
 check-row:
 	@bash actions/make-target/check_row.sh
 check-sdk-floor:

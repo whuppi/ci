@@ -17,9 +17,10 @@
 # Works in the machine:
 #   make, args, linux-vm, linux-packages   the target, its arguments, the machine
 #   free-disk-space, cache-save, cache-backend   host steps, unchanged by the machine
-#   fvm-floor         linux-vm/guest_setup.sh runs fvm.sh floor against the
-#                     SDK cache copied into the guest; its result programs run
-#                     there, beside the pinned SDK
+#   fvm-floor         the host's fvm capability installs the floor SDK into
+#                     the SDK cache, which run_row_in_vm.sh copies into the
+#                     guest at the same path, so FVM_FLOOR_DART and
+#                     FVM_FLOOR_FLUTTER name programs there as on the host
 #   rust              linux-vm/guest_setup.sh installs the caller's pinned
 #                     rustup toolchain in the guest; cargo caches are ignored
 #   chrome, firefox   linux-vm/guest_setup.sh runs install_chrome.sh and

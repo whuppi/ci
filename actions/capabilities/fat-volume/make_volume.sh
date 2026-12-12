@@ -96,7 +96,12 @@ make_linux() {
     "$mkfs" "$state/volume.img"
   fi
   if [ "$mount_driver" = fuse ]; then
-    $as_root mount.exfat-fuse -o "uid=$(id -u),gid=$(id -g)" "$state/volume.img" "$mnt"
+    # The FUSE driver mounts a block device, never an image file, so the image
+    # is attached to a loop device first ("fuse: mount failed: Block device
+    # required" otherwise).
+    local device
+    device="$($as_root losetup --find --show "$state/volume.img")"
+    $as_root mount.exfat-fuse -o "uid=$(id -u),gid=$(id -g)" "$device" "$mnt"
   else
     $as_root mount -o "loop,uid=$(id -u),gid=$(id -g)" "$state/volume.img" "$mnt"
   fi

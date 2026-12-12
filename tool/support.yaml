@@ -76,8 +76,8 @@ worlds:
         arg: PHONE
         values:
           iphone-safari: { label: Safari on an iPhone, capabilities: { ios-simulator: true } }
-          android-chrome: { label: Chrome on an Android emulator, capabilities: { android-emulator: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
-          android-firefox: { label: Firefox on an Android emulator, capabilities: { android-emulator: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
+          android-chrome: { label: Chrome on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
+          android-firefox: { label: Firefox on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
       runtime:
         values:
           newest: {}

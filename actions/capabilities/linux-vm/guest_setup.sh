@@ -43,7 +43,6 @@ root="${LINUX_VM_CI_ROOT:-$(ci_root)}"
 table() {
   cat <<'TABLE'
 chrome|actions/capabilities/chrome/install_chrome.sh|floor|-
-fvm-floor|actions/capabilities/fvm/fvm.sh|floor|floor-dart=FVM_FLOOR_DART floor-flutter=FVM_FLOOR_FLUTTER
 rust|actions/capabilities/rust/guest_rust.sh|floor|path=PATH
 firefox|actions/capabilities/firefox/install_firefox.sh|floor|executable=FIREFOX_EXECUTABLE driver-dir=PATH
 headless-display|tool/ci/apt_install.sh|args:xvfb|-
