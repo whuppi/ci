@@ -17,9 +17,11 @@ permissions: {}
 jobs:
   retry:
     name: Re-run failed jobs
-    # Owner-guarded, and only when the run failed on its first attempt.
+    # Fork-guarded like every privileged reusable — a fork that enables
+    # Actions must never run this workflow in its own context — and only when
+    # the run failed on its first attempt.
     if: >-
-      github.repository_owner == 'whuppi' &&
+      github.event.repository.fork != true &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-24.04

@@ -2,13 +2,13 @@
 # Checks that the FAT volume a machine has takes a file and is the file system asked for.
 #
 # The check of the fat-volume capability: `make check-fat-volume` runs it, on a
-# runner after the capability made the volume (actions/setup puts its folder
-# into the run's env file as FAT_VOLUME), or on a developer's machine that has
-# a FAT or exFAT stick mounted. It writes a file to the folder and reads it
+# runner after the capability made the volume (the capability reports its folder,
+# and it reaches the target as FAT_VOLUME_PATH), or on a developer's machine that
+# has a FAT or exFAT stick mounted. It writes a file to the folder and reads it
 # back, then asks the system itself which file system holds the folder and
 # fails unless that is the kind asked for.
 #
-# Env: FAT_VOLUME, the mounted folder (the capability exports it).
+# Env: FAT_VOLUME_PATH, the mounted folder (the capability's result).
 #      FAT_KIND, fat or exfat: the kind the volume must be (default fat, the
 #      base choice of a row; a row passes the argument only when it asks for
 #      another kind).
@@ -18,7 +18,7 @@
 #   FAT_VOLUME_SYSTEM   linux, macos or windows (default: decided from uname -s;
 #                       Git bash on Windows says MINGW or MSYS)
 #
-# Usage: FAT_VOLUME=<folder> [FAT_KIND=<fat|exfat>] check_fat_volume.sh
+# Usage: FAT_VOLUME_PATH=<folder> [FAT_KIND=<fat|exfat>] check_fat_volume.sh
 set -euo pipefail
 
 die() {
@@ -26,9 +26,9 @@ die() {
   exit 1
 }
 
-volume="${FAT_VOLUME:-}"
-[ -n "$volume" ] || die "FAT_VOLUME is not set; the fat-volume capability sets it, or name a mounted folder yourself"
-[ -d "$volume" ] || die "FAT_VOLUME is not a folder: $volume"
+volume="${FAT_VOLUME_PATH:-}"
+[ -n "$volume" ] || die "FAT_VOLUME_PATH is not set; the fat-volume capability sets it, or name a mounted folder yourself"
+[ -d "$volume" ] || die "FAT_VOLUME_PATH is not a folder: $volume"
 
 kind="${FAT_KIND:-fat}"
 case "$kind" in
@@ -54,6 +54,14 @@ rm -f "$check_file"
 case "$system" in
   linux)
     fstype="$(findmnt -n -o FSTYPE --target "$volume")"
+    # A FUSE mount (exFAT on a kernel before 5.7) says fuseblk: the file
+    # system is then the one on the device it mounts.
+    if [ "$fstype" = fuseblk ]; then
+      # blkid reads the device itself, which only root may on a runner.
+      device="$(findmnt -n -o SOURCE --target "$volume")"
+      fstype="$(blkid -o value -s TYPE "$device" || true)"
+      [ -n "$fstype" ] || fstype="$(sudo -n blkid -o value -s TYPE "$device" || true)"
+    fi
     df -T "$volume" ;;
   macos)
     info="$(diskutil info "$volume")"

@@ -109,6 +109,15 @@ run 0 run INPUTS_API_LEVEL=24
 has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-24;default;x86_64"
 ok "run, API 24: the AVD is made from the default image"
 
+run 0 install INPUTS_IMAGE=google_apis
+has "$dir/log" "system-images;android-30;google_apis;x86_64"
+run 0 run INPUTS_IMAGE=google_apis
+has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-30;google_apis;x86_64"
+run 1 run INPUTS_FIREFOX_ANDROID=true
+has "$dir/out" "::error::android-emulator: firefox-android is installed on Linux and macOS only"
+hasnt "$dir/log" "emulator -port"
+ok "run: INPUTS_IMAGE names the image of the install and the AVD; firefox-android is refused before anything boots"
+
 avd_present=1
 run 0 run AVD_RESTORED=true
 hasnt "$dir/log" "avdmanager"

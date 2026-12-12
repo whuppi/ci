@@ -4,10 +4,12 @@ for a VM (a quiet host, memory pressure, too little free memory, the exact floor
 the CPU limit), which queued jobs ask for this machine, how many VMs to start for
 them, which runs and repositories are worth asking GitHub about, and that the
 demand count asks a quiet repository rarely and keeps its repository list when
-GitHub fails. GitHub is a stub that serves fixture answers. Run by `make check`.
+GitHub fails, and that the machine's names carry no owner word and `--org` is
+required. GitHub is a stub that serves fixture answers. Run by `make check`.
 """
 
 import argparse
+import subprocess
 import sys
 import time
 import unittest
@@ -113,6 +115,24 @@ class MayDelete(unittest.TestCase):
 
     def test_a_vm_with_a_busy_runner_stays(self) -> None:
         self.assertFalse(runner.may_delete([True, False, False], 1, 0))
+
+
+class NamesCarryNoOwner(unittest.TestCase):
+    def test_the_runner_names_are_neutral(self) -> None:
+        self.assertEqual(runner.LABEL, "mac-vm")
+        self.assertEqual(runner.VM_PREFIX, "mac-job-")
+        self.assertEqual(str(runner.STATE), str(Path.home() / ".mac-runner"))
+        self.assertEqual(str(runner.SOFTNET_DIR), "/usr/local/mac-runner/bin")
+
+    def test_org_is_required_before_anything_runs(self) -> None:
+        # `status` without --org must stop with the parser error, reaching no API.
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).parent / "runner.py"), "status"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("--org is required", proc.stderr)
 
 
 class DemandCount(unittest.TestCase):

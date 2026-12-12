@@ -12,8 +12,8 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-refused="fvm-floor java safari hw-accel android-emulator api-level report-json ios-simulator rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache"
-works="make args linux-vm linux-packages free-disk-space cache-save cache-backend chrome firefox headless-display fat-volume"
+refused="java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache"
+works="make args linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume"
 
 # run <expected exit> [VAR=value...]: a clean environment, a good runner.
 run() {
@@ -52,12 +52,12 @@ run 0 ROW_FIREFOX=126 ROW_CHROME=115 ROW_FAT_VOLUME=fat
 has "linux-vm: these keys run inside the machine: chrome firefox fat-volume"
 ok "a floor version and a fat volume pass"
 
-run 1 ROW_FAT_VOLUME=exfat
-has "linux-vm: these keys do not work inside the machine yet: fat-volume=exfat"
-ok "exfat is refused"
+run 0 ROW_FAT_VOLUME=exfat
+has "linux-vm: these keys run inside the machine: fat-volume"
+ok "exfat runs inside the machine"
 
 run 1 ROW_JAVA=true ROW_RUST=true ROW_XCODE_CACHE=true
-has "linux-vm: these keys do not work inside the machine yet: java rust xcode-cache"
+has "linux-vm: these keys do not work inside the machine yet: java xcode-cache"
 ok "several keys at once are named in one message"
 
 run 1 ROW_CHROME=true ROW_JAVA=true

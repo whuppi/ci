@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-42 combinations, 15 exist: run 14, todo 1.
+48 combinations, 20 exist: run 17, argued 3.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -24,7 +24,7 @@ None.
 | system / where | normal |
 |---|---|
 | linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟧 todo |
+| linux / ubuntu-20.04 | 🟩 run |
 | macos / host | 🟩 run |
 | windows / host | 🟩 run |
 
@@ -51,6 +51,7 @@ None.
 | system / where | normal |
 |---|---|
 | linux / host | 🟩 run |
+| linux / ubuntu-20.04 | 🟩 run |
 | macos / host | 🟩 run |
 | windows / host | 🟩 run |
 
@@ -60,6 +61,15 @@ None.
 |---|---|
 | windows / host | 🟩 run |
 
+### `make check-rust-vm`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟨 argued |
+| linux / ubuntu-20.04 | 🟩 run |
+| macos / host | 🟨 argued |
+| windows / host | 🟨 argued |
+
 ### Rows that run
 
 | Row | Run it locally |
@@ -67,23 +77,26 @@ None.
 | capability: Firefox (ubuntu) | `make check-firefox` |
 | capability: Firefox (macos) [P] | `make check-firefox` |
 | capability: Firefox (windows) [P] | `make check-firefox` |
-| capability: Firefox in linux-vm (ubuntu) | `make check-firefox WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 |
+| capability: Firefox in linux-vm (ubuntu) | `make check-firefox WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Chrome (ubuntu) | `make check-chrome` |
 | capability: Chrome (macos) [P] | `make check-chrome` |
 | capability: Chrome (windows) [P] | `make check-chrome` |
+| capability: Chrome in linux-vm (ubuntu) | `make check-chrome WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Safari (macos) | `make check-safari` |
 | capability: Linux packages (ubuntu) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev |
 | capability: Hardware acceleration (ubuntu) | `make check-hw-accel` |
 | capability: SDK floor (ubuntu) | `make check-sdk-floor` |
+| capability: SDK floor in linux-vm (ubuntu) | `make check-sdk-floor WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: SDK floor (macos) [P] | `make check-sdk-floor` |
 | capability: SDK floor (windows) [P] | `make check-sdk-floor` |
 | capability: Unpack zip (windows) | `make check-unpack-zip` |
+| capability: Rust in linux-vm (ubuntu) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 
 ### Rules for what does not run
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `check=check-chrome, where=ubuntu-20.04` | todo | the machine can install Chrome; no row has run it there yet | 1 |
+| 1 | `check=check-rust-vm, where=host` | argued | the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the job capability: Rust and prebuilt (ubuntu) proves the rust capability | 3 |
 
 ### Cannot exist
 
@@ -92,7 +105,7 @@ None.
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 15 cells of capabilities</summary>
+<summary>All 20 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -101,30 +114,35 @@ None.
 | `capabilities/check-firefox/macos/host` | 🟩 run | capability: Firefox (macos) [P] |
 | `capabilities/check-firefox/windows/host` | 🟩 run | capability: Firefox (windows) [P] |
 | `capabilities/check-chrome/linux/host` | 🟩 run | capability: Chrome (ubuntu) |
-| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟧 todo | rule 1 |
+| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 run | capability: Chrome in linux-vm (ubuntu) |
 | `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos) [P] |
 | `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows) [P] |
 | `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu) |
 | `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu) |
+| `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 run | capability: SDK floor in linux-vm (ubuntu) |
 | `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos) [P] |
 | `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows) [P] |
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows) |
+| `capabilities/check-rust-vm/linux/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm (ubuntu) |
+| `capabilities/check-rust-vm/macos/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust-vm/windows/host` | 🟨 argued | rule 1 |
 
 </details>
 
 ## World: floors
 
-6 combinations, 6 exist: run 2, argued 4.
+6 combinations, 6 exist: run 4, argued 2.
 
 ### `make check-chrome-floor`: each target, normal and with one thing changed
 
 | system | normal |
 |---|---|
 | linux | 🟩 run |
-| macos | 🟨 argued |
-| windows | 🟨 argued |
+| macos | 🟩 run |
+| windows | 🟩 run |
 
 ### `make check-firefox-floor`: each target, normal and with one thing changed
 
@@ -139,13 +157,15 @@ None.
 | Row | Run it locally |
 |---|---|
 | capability: Chrome floor (ubuntu) | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (macos) [P] | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (windows) [P] | `make check-chrome-floor` with chrome: 92 |
 | capability: Firefox floor (ubuntu) | `make check-firefox-floor` with firefox: 126 |
 
 ### Rules for what does not run
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos\|windows` | argued | a floor row runs on its cheapest host; the Chromium snapshots are installed on Linux only, and the newest builds run on all three systems | 4 |
+| 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
 <details>
 <summary>All 6 cells of floors</summary>
@@ -153,8 +173,8 @@ None.
 | Cell | Verdict | From |
 |---|---|---|
 | `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu) |
-| `floors/check-chrome-floor/macos` | 🟨 argued | rule 1 |
-| `floors/check-chrome-floor/windows` | 🟨 argued | rule 1 |
+| `floors/check-chrome-floor/macos` | 🟩 run | capability: Chrome floor (macos) [P] |
+| `floors/check-chrome-floor/windows` | 🟩 run | capability: Chrome floor (windows) [P] |
 | `floors/check-firefox-floor/linux` | 🟩 run | capability: Firefox floor (ubuntu) |
 | `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
 | `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
@@ -163,13 +183,14 @@ None.
 
 ## World: phones
 
-6 combinations, 2 exist: run 2.
+18 combinations, 4 exist: run 4.
 
 ### `make check-phone-browser`: each target, normal and with one thing changed
 
-| system | normal | iOS 15.4 |
-|---|---|---|
-| macos | 🟩 run | 🟩 run |
+| system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 |
+|---|---|---|---|---|
+| linux |  | 🟩 run | 🟩 run |  |
+| macos | 🟩 run |  |  | 🟩 run |
 
 ### Rows that run
 
@@ -177,18 +198,25 @@ None.
 |---|---|
 | capability: Phone browser (macos) | `make check-phone-browser` |
 | capability: Phone browser iOS 15.4 (macos) | `make check-phone-browser` with ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13 |
+| capability: Phone browser Chrome on an Android emulator (ubuntu) | `make check-phone-browser PHONE=android-chrome` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
+| capability: Phone browser Firefox on an Android emulator (ubuntu) | `make check-phone-browser PHONE=android-firefox` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
 
 ### Cannot exist
 
 | Where | Why |
 |---|---|
 | `phone=iphone-safari, system=linux\|windows` | an iOS simulator runs on macOS only |
+| `phone=android-chrome\|android-firefox, system=macos` | the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization) |
+| `phone=android-chrome\|android-firefox, system=windows` | the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner |
+| `phone=android-chrome\|android-firefox, runtime=oldest` | the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
 
 <details>
-<summary>All 2 cells of phones</summary>
+<summary>All 4 cells of phones</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
+| `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 run | capability: Phone browser Chrome on an Android emulator (ubuntu) |
+| `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 run | capability: Phone browser Firefox on an Android emulator (ubuntu) |
 | `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 run | capability: Phone browser (macos) |
 | `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 run | capability: Phone browser iOS 15.4 (macos) |
 
@@ -196,15 +224,16 @@ None.
 
 ## World: volumes
 
-6 combinations, 6 exist: run 6.
+12 combinations, 8 exist: run 7, argued 1.
 
 ### `make check-fat-volume`: each target, normal and with one thing changed
 
-| system | normal | exFAT |
+| system / where | normal | exFAT |
 |---|---|---|
-| linux | 🟩 run | 🟩 run |
-| macos | 🟩 run | 🟩 run |
-| windows | 🟩 run | 🟩 run |
+| linux / host | 🟩 run | 🟩 run |
+| linux / ubuntu-20.04 | 🟨 argued | 🟩 run |
+| macos / host | 🟩 run | 🟩 run |
+| windows / host | 🟩 run | 🟩 run |
 
 ### Rows that run
 
@@ -216,18 +245,33 @@ None.
 | capability: FAT volume exFAT (macos) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
 | capability: FAT volume (windows) [P] | `make check-fat-volume` with fat-volume: fat |
 | capability: FAT volume exFAT (windows) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
+| capability: FAT volume in linux-vm, exFAT (ubuntu) [pairs] | `make check-fat-volume WHERE=ubuntu-20.04 FAT_KIND=exfat` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: exfat |
+
+### Rules for what does not run
+
+| Rule | Where | Proof | Why | Cells |
+|---|---|---|---|---|
+| 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 6 cells of volumes</summary>
+<summary>All 8 cells of volumes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `volumes/check-fat-volume/linux/fat` | 🟩 run | capability: FAT volume (ubuntu) |
-| `volumes/check-fat-volume/linux/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu) |
-| `volumes/check-fat-volume/macos/fat` | 🟩 run | capability: FAT volume (macos) [P] |
-| `volumes/check-fat-volume/macos/exfat` | 🟩 run | capability: FAT volume exFAT (macos) [P] |
-| `volumes/check-fat-volume/windows/fat` | 🟩 run | capability: FAT volume (windows) [P] |
-| `volumes/check-fat-volume/windows/exfat` | 🟩 run | capability: FAT volume exFAT (windows) [P] |
+| `volumes/check-fat-volume/linux/host/fat` | 🟩 run | capability: FAT volume (ubuntu) |
+| `volumes/check-fat-volume/linux/host/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu) |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟨 argued | rule 1 |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 run | capability: FAT volume in linux-vm, exFAT (ubuntu) [pairs] |
+| `volumes/check-fat-volume/macos/host/fat` | 🟩 run | capability: FAT volume (macos) [P] |
+| `volumes/check-fat-volume/macos/host/exfat` | 🟩 run | capability: FAT volume exFAT (macos) [P] |
+| `volumes/check-fat-volume/windows/host/fat` | 🟩 run | capability: FAT volume (windows) [P] |
+| `volumes/check-fat-volume/windows/host/exfat` | 🟩 run | capability: FAT volume exFAT (windows) [P] |
 
 </details>
 
@@ -269,6 +313,121 @@ None.
 | `row/check-row/linux/ubuntu-20.04` | 🟩 run | make-target: Row in linux-vm (ubuntu) |
 | `row/check-row/macos/host` | 🟩 run | make-target: Row (macos) [P] |
 | `row/check-row/windows/host` | 🟩 run | make-target: Row (windows) [P] |
+
+</details>
+
+## World: android
+
+17 combinations, 17 exist: run 17.
+
+### `make check-android-emulator`: each target, normal and with one thing changed
+
+| system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linux | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: Android emulator (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 21 |
+| capability: Android emulator API 22 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 22 |
+| capability: Android emulator API 23 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 23 |
+| capability: Android emulator API 24 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
+| capability: Android emulator API 25 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 25 |
+| capability: Android emulator API 26 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 26 |
+| capability: Android emulator API 27 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 27 |
+| capability: Android emulator API 28 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 28 |
+| capability: Android emulator API 29 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 29 |
+| capability: Android emulator API 30 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 30 |
+| capability: Android emulator API 31 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 31 |
+| capability: Android emulator API 32 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 32 |
+| capability: Android emulator API 33 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 33 |
+| capability: Android emulator API 34 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 34 |
+| capability: Android emulator API 35 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
+| capability: Android emulator API 36 (ubuntu) [pairs] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
+| capability: Android emulator API 37.0 (ubuntu) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 37.0 |
+
+<details>
+<summary>All 17 cells of android</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `android/check-android-emulator/linux/21` | 🟩 run | capability: Android emulator (ubuntu) |
+| `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu) |
+| `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/28` | 🟩 run | capability: Android emulator API 28 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/29` | 🟩 run | capability: Android emulator API 29 (ubuntu) |
+| `android/check-android-emulator/linux/30` | 🟩 run | capability: Android emulator API 30 (ubuntu) |
+| `android/check-android-emulator/linux/31` | 🟩 run | capability: Android emulator API 31 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/32` | 🟩 run | capability: Android emulator API 32 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/33` | 🟩 run | capability: Android emulator API 33 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/34` | 🟩 run | capability: Android emulator API 34 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/35` | 🟩 run | capability: Android emulator API 35 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/36` | 🟩 run | capability: Android emulator API 36 (ubuntu) [pairs] |
+| `android/check-android-emulator/linux/37.0` | 🟩 run | capability: Android emulator API 37.0 (ubuntu) |
+
+</details>
+
+## World: simulators
+
+1 combinations, 1 exist: run 1.
+
+### `make check-ios-simulator`: each target, normal and with one thing changed
+
+| system | normal |
+|---|---|
+| macos | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: iOS simulator (macos) | `make check-ios-simulator` with ios-simulator-runtime: newest |
+
+<details>
+<summary>All 1 cells of simulators</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `simulators/check-ios-simulator/macos` | 🟩 run | capability: iOS simulator (macos) |
+
+</details>
+
+## World: parts
+
+5 combinations, 5 exist: run 5.
+
+### `make check-ios-parts`: each target, normal and with one thing changed
+
+| system | normal | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: iOS runtime part (macos) [pairs] | `make check-ios-parts` |
+| capability: iOS runtime part 2 (macos) [pairs] | `make check-ios-parts PART=2` |
+| capability: iOS runtime part 3 (macos) [pairs] | `make check-ios-parts PART=3` |
+| capability: iOS runtime part 4 (macos) [pairs] | `make check-ios-parts PART=4` |
+| capability: iOS runtime part 5 (macos) [pairs] | `make check-ios-parts PART=5` |
+
+<details>
+<summary>All 5 cells of parts</summary>
+
+| Cell | Verdict | From |
+|---|---|---|
+| `parts/check-ios-parts/macos/1` | 🟩 run | capability: iOS runtime part (macos) [pairs] |
+| `parts/check-ios-parts/macos/2` | 🟩 run | capability: iOS runtime part 2 (macos) [pairs] |
+| `parts/check-ios-parts/macos/3` | 🟩 run | capability: iOS runtime part 3 (macos) [pairs] |
+| `parts/check-ios-parts/macos/4` | 🟩 run | capability: iOS runtime part 4 (macos) [pairs] |
+| `parts/check-ios-parts/macos/5` | 🟩 run | capability: iOS runtime part 5 (macos) [pairs] |
 
 </details>
 

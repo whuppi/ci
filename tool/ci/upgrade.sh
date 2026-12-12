@@ -8,12 +8,15 @@
 #   fvm tool      FVM_VERSION + 5 sha256         leoafarias/fvm
 #   Chrome        CHROME_VERSION + 6 sha256      chrome-for-testing (Stable)
 #   Firefox       FIREFOX_VERSION + 3 sha256     product-details.mozilla.org + archive.mozilla.org
+#   Firefox for Android  FIREFOX_ANDROID_VERSION + 2 sha256  archive.mozilla.org (fenix)
 #   geckodriver   GECKODRIVER_VERSION + 3 sha256 mozilla/geckodriver
 #   bore          BORE_VERSION + 3 sha256        ekzhang/bore
 #   zizmor gate   ZIZMOR_VERSION                 PyPI (ZIZMOR_HOLD_BELOW caps it)
 #   actionlint    ACTIONLINT_VERSION             rhysd/actionlint
 #   pinact        PINACT_VERSION                 suzuki-shunsuke/pinact
 #   Dart SDK      DART_SDK_VERSION + 1 sha256    dart-archive stable channel
+#   rustup-init   RUSTUP_INIT_VERSION + 1 sha256 rust-lang release archive
+#   Rust toolchain RUST_VERSION                       rust-lang stable channel
 #
 # Owned elsewhere by design (NOT here):
 #   GitHub-action SHAs             Dependabot (.github/dependabot.yml, this repo)
@@ -49,6 +52,8 @@ ensure_jq
 
 DART_ARCHIVE="https://storage.googleapis.com/dart-archive/channels/stable/release"
 FIREFOX_ARCHIVE="https://archive.mozilla.org/pub/firefox/releases"
+FENIX_ARCHIVE="https://archive.mozilla.org/pub/fenix/releases"
+RUSTUP_ARCHIVE="https://static.rust-lang.org/rustup/archive"
 
 drift=0
 blocked=0   # a bump whose asset fetch failed sets this; the run then exits
@@ -95,10 +100,15 @@ asset_urls() {
   printf 'firefox\tlinux-x64\t%s\t%s\n'   "$fx/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz" "$FIREFOX_SHA256_LINUX_X64"
   printf 'firefox\tmacos\t%s\t%s\n'       "$fx/mac/en-US/Firefox%20$FIREFOX_VERSION.dmg"           "$FIREFOX_SHA256_MACOS"
   printf 'firefox\twindows-x64\t%s\t%s\n' "$fx/win64/en-US/Firefox%20Setup%20$FIREFOX_VERSION.exe" "$FIREFOX_SHA256_WINDOWS_X64"
+  local fa="$FENIX_ARCHIVE/$FIREFOX_ANDROID_VERSION/android"
+  printf 'firefox-android\tx86_64\t%s\t%s\n'    "$fa/fenix-$FIREFOX_ANDROID_VERSION-android-x86_64/fenix-$FIREFOX_ANDROID_VERSION.multi.android-x86_64.apk"       "$FIREFOX_ANDROID_SHA256_X86_64"
+  printf 'firefox-android\tarm64-v8a\t%s\t%s\n' "$fa/fenix-$FIREFOX_ANDROID_VERSION-android-arm64-v8a/fenix-$FIREFOX_ANDROID_VERSION.multi.android-arm64-v8a.apk" "$FIREFOX_ANDROID_SHA256_ARM64_V8A"
   local gu="https://github.com/mozilla/geckodriver/releases/download/v$GECKODRIVER_VERSION"
   printf 'geckodriver\tlinux-x64\t%s\t%s\n'   "$gu/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz"       "$GECKODRIVER_SHA256_LINUX_X64"
   printf 'geckodriver\tmacos-arm64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-macos-aarch64.tar.gz" "$GECKODRIVER_SHA256_MACOS_ARM64"
   printf 'geckodriver\twindows-x64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-win64.zip"             "$GECKODRIVER_SHA256_WINDOWS_X64"
+  local ru="$RUSTUP_ARCHIVE/$RUSTUP_INIT_VERSION/x86_64-unknown-linux-gnu/rustup-init"
+  printf 'rustup-init\tlinux-x64\t%s\t%s\n' "$ru" "$RUSTUP_INIT_SHA256_LINUX_X64"
 }
 
 # Pinned assets too large to download each day, same line format. Only
@@ -363,6 +373,33 @@ if [ -n "$bore_latest" ] && [ "$bore_latest" != "$BORE_VERSION" ]; then
   fi
 fi
 
+# ── rustup-init (version + 1 verified sha256) ─────────────────────────
+rustup_latest="$(_fetch https://static.rust-lang.org/rustup/release-stable.toml 2>/dev/null | sed -nE "s/^version = '([^']+)'.*/\1/p" | sed -n 1p || true)"
+if [ -n "$rustup_latest" ] && [ "$rustup_latest" != "$RUSTUP_INIT_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="$RUSTUP_ARCHIVE/$rustup_latest/x86_64-unknown-linux-gnu/rustup-init"
+    published="$(_fetch "$u.sha256" 2>/dev/null | awk '{print $1}' || true)"
+    got="$(sha256_of "$u")"
+    if [ -n "$got" ] && [ "$got" = "$published" ]; then
+      drift=1; echo "rustup-init: $RUSTUP_INIT_VERSION -> $rustup_latest (+ 1 sha256)"
+      set_kv RUSTUP_INIT_VERSION "$rustup_latest" "$VERSIONS"
+      set_kv RUSTUP_INIT_SHA256_LINUX_X64 "$got" "$VERSIONS"
+    else
+      echo "::error::rustup-init: $rustup_latest available but its download failed or disagrees with the published sha256; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "rustup-init: $RUSTUP_INIT_VERSION -> $rustup_latest (apply fetches + 1 sha256)"
+  fi
+fi
+
+# ── Rust toolchain version (stable channel) ────────────────────────────
+rust_latest="$(_fetch https://static.rust-lang.org/dist/channel-rust-stable.toml 2>/dev/null | sed -nE 's/^version = "([^" ]+).*/\1/p' | sed -n 1p || true)"
+if [ -n "$rust_latest" ] && [ "$rust_latest" != "$RUST_VERSION" ]; then
+  drift=1
+  echo "rust: $RUST_VERSION -> $rust_latest"
+  [ "$MODE" = apply ] && set_kv RUST_VERSION "$rust_latest" "$VERSIONS"
+fi
+
 # ── Chrome for Testing (version + 6 verified sha256, all in versions.env) ──
 # chrome-for-testing publishes no digests, so each bump re-downloads and
 # self-hashes all 6 assets. The CDN prunes old versions, so this must keep
@@ -417,6 +454,28 @@ if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_VERSION" ]; then
     fi
   else
     drift=1; echo "firefox: $FIREFOX_VERSION -> $ff_latest (apply fetches + verifies 3 sha256)"
+  fi
+fi
+
+# ── Firefox for Android (version + 2 self-computed sha256, all in versions.env) ──
+# The fenix release folders hold no SHA256SUMS, so the digests are the hashes of
+# the downloaded APKs. The version is Firefox's own latest release, and a bump
+# needs both APKs of it to be fetchable.
+if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_ANDROID_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="$FENIX_ARCHIVE/$ff_latest/android"
+    ax="$(sha256_of "$u/fenix-$ff_latest-android-x86_64/fenix-$ff_latest.multi.android-x86_64.apk")"
+    aa="$(sha256_of "$u/fenix-$ff_latest-android-arm64-v8a/fenix-$ff_latest.multi.android-arm64-v8a.apk")"
+    if [ -n "$ax" ] && [ -n "$aa" ]; then
+      drift=1; echo "firefox-android: $FIREFOX_ANDROID_VERSION -> $ff_latest (+ 2 sha256)"
+      set_kv FIREFOX_ANDROID_VERSION "$ff_latest" "$VERSIONS"
+      set_kv FIREFOX_ANDROID_SHA256_X86_64 "$ax" "$VERSIONS"
+      set_kv FIREFOX_ANDROID_SHA256_ARM64_V8A "$aa" "$VERSIONS"
+    else
+      echo "::error::firefox-android: $ff_latest available but an APK download failed; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "firefox-android: $FIREFOX_ANDROID_VERSION -> $ff_latest (apply fetches 2 APKs and pins their sha256)"
   fi
 fi
 

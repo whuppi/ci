@@ -3,7 +3,8 @@
 # a push that touches labels.json (and via dispatch). Creates missing,
 # recolours/redescribes changed, deletes any label not listed. Never edit
 # labels in the UI; the next run reverts the drift. The sync is authoritative,
-# so labels.json must be complete.
+# so labels.json must be complete. The work is tool/ci/sync_labels.sh, taken
+# from the checkout of whuppi/ci at .whuppi-ci.
 name: Labels
 
 on:
@@ -14,8 +15,9 @@ permissions: {}
 jobs:
   sync:
     name: Sync labels
-    # Owner-guard: a fork that enables Actions must never sync its own labels.
-    if: github.repository_owner == 'whuppi'
+    # Fork guard: a fork that enables Actions must never sync its own labels
+    # from a manifest it inherited.
+    if: github.event.repository.fork != true
     runs-on: ubuntu-24.04
     permissions:
       contents: read  # checkout reads tool/labels.json and .github/labels.extra.json
@@ -25,50 +27,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Sync labels to tool/labels.json
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # The labels every repository carries are tool/labels.json, stamped from
-          # whuppi/ci; a repository's own few (a label of its domain) are
-          # .github/labels.extra.json. A name in both is the repository's.
-          manifest="$RUNNER_TEMP/labels.json"
-          extra=.github/labels.extra.json
-          [ -f "$extra" ] || extra=/dev/null
-          jq -s '(.[0] // []) as $shared | (.[1] // []) as $own | ($shared | map(select(.name as $n | ($own | map(.name) | index($n)) | not))) + $own' tool/labels.json "$extra" > "$manifest"
-
-          # Names GitHub currently has (paginated; our set fits one page).
-          existing="$(gh api --paginate "repos/$REPO/labels" --jq '.[].name')"
-
-          # Upsert every label the manifest declares. A failed call aborts the
-          # run (no `|| true`) — a sync that half-applies should be loud.
-          n="$(jq 'length' "$manifest")"
-          i=0
-          while [ "$i" -lt "$n" ]; do
-            name="$(jq -r ".[$i].name" "$manifest")"
-            color="$(jq -r ".[$i].color" "$manifest")"
-            desc="$(jq -r ".[$i].description" "$manifest")"
-            if printf '%s\n' "$existing" | grep -xF "$name" >/dev/null; then
-              gh api -X PATCH "repos/$REPO/labels/$name" \
-                -f color="$color" -f description="$desc" --silent
-              echo "updated  $name"
-            else
-              gh api -X POST "repos/$REPO/labels" \
-                -f name="$name" -f color="$color" -f description="$desc" --silent
-              echo "created  $name"
-            fi
-            i=$((i + 1))
-          done
-
-          # Authoritative: delete any label the manifest does not list.
-          wanted="$(jq -r '.[].name' "$manifest")"
-          while IFS= read -r name; do
-            [ -n "$name" ] || continue
-            if ! printf '%s\n' "$wanted" | grep -xF "$name" >/dev/null; then
-              gh api -X DELETE "repos/$REPO/labels/$name" --silent
-              echo "deleted  $name"
-            fi
-          done < <(printf '%s\n' "$existing")
+        run: bash .whuppi-ci/tool/ci/sync_labels.sh

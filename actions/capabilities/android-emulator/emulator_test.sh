@@ -186,6 +186,38 @@ has "$dir/out" "::error::android-emulator: no x86_64 system image for API level 
 hasnt "$dir/log" "emulator -port"
 ok "run: the AVD of API 24 comes from the default image; a level with no image fails before any launch"
 
+# A row that names an image tag: the AVD is made from it; a tag the level lacks
+# fails before any launch.
+fresh
+run 0 run 'true' -- INPUTS_IMAGE=google_apis
+has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-30;google_apis;x86_64"
+fresh
+run 1 run 'true' -- INPUTS_API_LEVEL=27 INPUTS_IMAGE=google_apis
+has "$dir/out" "::error::android-emulator: no x86_64 system image tagged google_apis for API level 27"
+hasnt "$dir/log" "emulator -port"
+ok "run: INPUTS_IMAGE names the image the AVD is made from; a tag the level lacks fails before any launch"
+
+# Firefox for Android is installed after the unlock and before the command,
+# only when the row asks; a failed install stops the emulator and never runs the command.
+cat > "$dir/install_firefox.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "install_firefox" >> "$LOG"
+exit "${INSTALL_EXIT:-0}"
+STUB
+fresh
+run 0 run 'true' -- INPUTS_FIREFOX_ANDROID=true ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+grep -E '^(adb .*(animator_duration_scale|emu kill)|install_firefox|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
+printf 'shell settings put global animator_duration_scale 0.0\ninstall_firefox\nwatchdog true [report=test-results/x.json]\nemu kill\n' > "$dir/want"
+cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: Firefox is not installed between the unlock and the command"; }
+fresh
+run 0 run 'true' -- INPUTS_FIREFOX_ANDROID=false ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+hasnt "$dir/log" "install_firefox"
+fresh
+run 1 run 'true' -- INPUTS_FIREFOX_ANDROID=true INSTALL_EXIT=1 ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+has "$dir/log" "adb -s emulator-5554 emu kill"
+hasnt "$dir/log" "watchdog"
+ok "run: Firefox is installed only for a row that asks, before the command; a failed install stops the emulator and the command never runs"
+
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh
 run 0 run 'true' -- SNAP_FLAG=-no-snapshot-save BOOT_MODE=cold-only

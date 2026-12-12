@@ -3,21 +3,26 @@
 # (`test-full` and the three beside it) off; on a dependabot push: post a
 # recreate notice. REST API
 # throughout (fork-PR compatible); file-path labels via actions/labeler
-# reading the CONSUMER's .github/labeler.yml.
+# reading the CONSUMER's .github/labeler.yml. The label, assign and revoke
+# decisions live in tool/ci scripts, taken from the checkout of whuppi/ci each
+# job makes at .whuppi-ci.
 #
 # PRIVILEGED. The caller carries the pull_request_target trigger and its
 # hardening ignore; every job here is written to the workflow-security
 # doctrine (no PR checkout, fork data env-only, no GITHUB_ENV writes,
-# least-privilege per-job tokens, owner-guarded).
+# least-privilege per-job tokens, fork-guarded).
 name: Triage
 
 on:
   workflow_call:
     inputs:
       assignee:
+        # The login to assign on new issues and pull requests. Empty — the
+        # default — assigns no one; a repository that wants assignment passes
+        # its own value (this file names no person).
         type: string
         required: false
-        default: 'chaudharydeepanshu'
+        default: ''
 
 permissions: {}
 
@@ -25,9 +30,9 @@ jobs:
   # ── Auto-label by file path (actions/labeler) ──
   label-by-files:
     name: Label by changed files
-    # Owner-guard: a fork that enables Actions must never run this privileged
+    # Fork guard: a fork that enables Actions must never run this privileged
     # workflow in its own context. Every job carries it.
-    if: github.repository_owner == 'whuppi' && github.event_name == 'pull_request_target'
+    if: github.event.repository.fork != true && github.event_name == 'pull_request_target'
     runs-on: ubuntu-24.04
     permissions:
       contents: read        # labeler reads .github/labeler.yml + the PR file list
@@ -41,12 +46,19 @@ jobs:
   # ── Auto-label by PR title + branch ──
   label-by-title:
     name: Label by title
-    if: github.repository_owner == 'whuppi' && github.event_name == 'pull_request_target' && github.event.action == 'opened'
+    if: github.event.repository.fork != true && github.event_name == 'pull_request_target' && github.event.action == 'opened'
     runs-on: ubuntu-24.04
     permissions:
+      contents: read    # the whuppi/ci checkout holds the script
       pull-requests: write  # adds labels to the PR
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Label by conventional commit title
         # Untrusted PR data (title, branch refs) flows through env:, never
         # interpolated into run: — a fork controls these, and inline they
@@ -59,30 +71,26 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           HEAD: ${{ github.event.pull_request.head.ref }}
           BASE: ${{ github.event.pull_request.base.ref }}
-        run: |
-          add_label() {
-            gh api "repos/$REPO/issues/$PR/labels" -f "labels[]=$1" --silent 2>/dev/null || true
-          }
-          if grep -qE '^fix(\(|!?:)' <<< "$TITLE"; then
-            add_label "bug"
-          elif grep -qE '^feat(\(|!?:)' <<< "$TITLE"; then
-            add_label "feature"
-          fi
-          if [[ "$HEAD" == "dev" && "$BASE" == "prod" ]]; then
-            add_label "release"
-          fi
+        run: bash .whuppi-ci/tool/ci/label_from_title.sh
 
-  # ── Auto-assign maintainer ──
+  # ── Auto-assign ──
   assign:
     name: Assign maintainer
-    if: github.repository_owner == 'whuppi'
+    if: github.event.repository.fork != true
     runs-on: ubuntu-24.04
     permissions:
+      contents: read    # the whuppi/ci checkout holds the script
       issues: write         # assign on issue-opened events
       pull-requests: write  # assign on PR events
     timeout-minutes: 5
     steps:
-      - name: Assign maintainer
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Assign the caller's maintainer
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,14 +99,7 @@ jobs:
           ISSUE_NUM: ${{ github.event.issue.number }}
           PR_NUM: ${{ github.event.pull_request.number }}
           ASSIGNEE: ${{ inputs.assignee }}
-        run: |
-          if [[ "$EVENT_NAME" == "issues" ]]; then
-            NUM="$ISSUE_NUM"
-          else
-            NUM="$PR_NUM"
-          fi
-          gh api "repos/$REPO/issues/$NUM/assignees" \
-            -f "assignees[]=$ASSIGNEE" --silent 2>/dev/null || true
+        run: bash .whuppi-ci/tool/ci/assign_maintainer.sh
 
   # ── Take the test labels off on new commits ──
   # A test label says "run these rows on what is here now". New commits are
@@ -106,15 +107,22 @@ jobs:
   revoke-test-labels:
     name: Revoke test labels
     if: >-
-      github.repository_owner == 'whuppi' &&
+      github.event.repository.fork != true &&
       github.event_name == 'pull_request_target' &&
       github.event.action == 'synchronize' &&
       contains(join(github.event.pull_request.labels.*.name, ' '), 'test-')
     runs-on: ubuntu-24.04
     permissions:
+      contents: read    # the whuppi/ci checkout holds the script
       pull-requests: write  # removes the stale labels and comments on the PR
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Remove the labels + notify
         shell: bash
         env:
@@ -122,24 +130,13 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: |
-          gone=""
-          for label in test-full test-pair-wise test-ahead test-all; do
-            if jq -e --arg l "$label" 'index($l) != null' <<< "$LABELS" > /dev/null; then
-              gh api "repos/$REPO/issues/$PR/labels/$label" -X DELETE --silent 2>/dev/null || true
-              gone="$gone \`$label\`"
-            fi
-          done
-          [ -n "$gone" ] || exit 0
-          gh api "repos/$REPO/issues/$PR/comments" \
-            -f "body=Removed${gone}: new commits were pushed. Add the label again when they are ready." \
-            --silent 2>/dev/null || true
+        run: bash .whuppi-ci/tool/ci/revoke_test_labels.sh
 
   # ── Dependabot recreate notice ──
   dependabot-needs-recreate:
     name: Dependabot recreate notice
     if: >-
-      github.repository_owner == 'whuppi' &&
+      github.event.repository.fork != true &&
       github.event_name == 'pull_request_target' &&
       github.event.action == 'synchronize' &&
       github.event.pull_request.user.login == 'dependabot[bot]' &&

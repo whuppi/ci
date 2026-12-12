@@ -8,3 +8,15 @@ define_platforms:
     settings:
       executable: phone_browser.sh
       arguments: --phone=iphone-safari
+  android-chrome:
+    name: Chrome on an Android emulator
+    extends: chrome
+    settings:
+      executable: phone_browser.sh
+      arguments: --phone=android-chrome
+  android-firefox:
+    name: Firefox on an Android emulator
+    extends: chrome
+    settings:
+      executable: phone_browser.sh
+      arguments: --phone=android-firefox

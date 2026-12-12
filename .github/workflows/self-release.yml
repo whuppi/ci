@@ -30,7 +30,9 @@ defaults:
 jobs:
   gate:
     name: Release gate
-    if: github.repository_owner == 'whuppi'
+    # Identity guard: releases are cut only from the repository itself, never
+    # from a fork that enabled Actions on a copy of this workflow.
+    if: github.repository == 'whuppi/ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

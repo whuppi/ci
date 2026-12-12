@@ -9,9 +9,10 @@
 #          key path from git and writes the cache key
 #   build  runs the make targets unless every ready file exists
 #
-# Result: the key phase writes one line to RESULT_FILE when it names a file
-# (the action sets it to GITHUB_OUTPUT):
-#   key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
+# Result: when RESULT_FILE names a file, each phase that has one writes its line
+# there at the end:
+#   key    key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
+#   build  cache-hit=<what the restore answered>, when it answered anything
 #
 # Overrides for the offline test (prebuilt_test.sh): none beyond the environment
 # each phase reads, and the `git` and `make` programs found on PATH, which the
@@ -19,7 +20,7 @@
 #
 # Usage: prebuilt.sh key|build
 #   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE FILES_HASH RUNNER_OS RUNNER_ARCH
-#   build INPUTS_READY_FILES INPUTS_MAKE
+#   build INPUTS_READY_FILES INPUTS_MAKE INPUTS_CACHE_HIT
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -55,8 +56,13 @@ phase_key() {
 }
 
 # The build gate trusts a ready file by its mere existence, which is only safe
-# because the key names every input that shapes the file.
+# because the key names every input that shapes the file. The result of the
+# restore is written before anything builds, so the row's make target sees it.
+# INPUTS_READY_FILES INPUTS_MAKE INPUTS_CACHE_HIT
 phase_build() {
+  if [ -n "${INPUTS_CACHE_HIT:-}" ]; then
+    write_result cache-hit "$INPUTS_CACHE_HIT"
+  fi
   ready=true
   while IFS= read -r f; do
     [ -n "$f" ] || continue

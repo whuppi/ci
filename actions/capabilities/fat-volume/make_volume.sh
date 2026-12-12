@@ -22,7 +22,9 @@
 #
 # Linux formats with mkfs.vfat -F 32 (package dosfstools) or mkfs.exfat
 # (package exfatprogs), installed through tool/ci/apt_install.sh, and mounts
-# through a loop device. macOS uses hdiutil create and attach. Windows runs a
+# through a loop device. On a kernel without exFAT (Ubuntu 20.04's 5.4
+# kernel), exfat-fuse and exfat-utils provide the formatter and mount helper.
+# macOS uses hdiutil create and attach. Windows runs a
 # diskpart script written into the state folder: create vdisk, attach vdisk,
 # create partition primary, format, assign mount. diskpart's commands are on
 # https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart
@@ -71,13 +73,21 @@ rm -rf "$state"
 mkdir -p "$state" "$mnt"
 
 make_linux() {
-  local mkfs
+  local mkfs mount_driver=kernel
   if [ "$kind" = fat ]; then
     mkfs=mkfs.vfat
     bash "$apt_install" dosfstools
   else
-    mkfs=mkfs.exfat
-    bash "$apt_install" exfatprogs
+    if [ "${FAT_VOLUME_NO_EXFAT:-}" = true ] \
+      || { ! modprobe -n exfat >/dev/null 2>&1 \
+        && ! grep -qw exfat /proc/filesystems 2>/dev/null; }; then
+      mkfs=mkfs.exfat
+      mount_driver=fuse
+      bash "$apt_install" exfat-fuse exfat-utils
+    else
+      mkfs=mkfs.exfat
+      bash "$apt_install" exfatprogs
+    fi
   fi
   truncate -s "${size_mb}M" "$state/volume.img"
   if [ "$kind" = fat ]; then
@@ -85,7 +95,21 @@ make_linux() {
   else
     "$mkfs" "$state/volume.img"
   fi
-  $as_root mount -o "loop,uid=$(id -u),gid=$(id -g)" "$state/volume.img" "$mnt"
+  if [ "$mount_driver" = fuse ]; then
+    # The FUSE driver mounts a block device, never an image file, so the image
+    # is attached to a loop device first ("fuse: mount failed: Block device
+    # required" otherwise).
+    local device
+    device="$($as_root losetup --find --show "$state/volume.img")"
+    $as_root mount.exfat-fuse -o "uid=$(id -u),gid=$(id -g)" "$device" "$mnt"
+  else
+    $as_root mount -o "loop,uid=$(id -u),gid=$(id -g)" "$state/volume.img" "$mnt"
+  fi
+  if [ "$kind" = exfat ]; then
+    echo "fat-volume: mounted with $mount_driver exFAT driver"
+  else
+    echo "fat-volume: mounted with kernel FAT driver"
+  fi
 }
 
 make_macos() {

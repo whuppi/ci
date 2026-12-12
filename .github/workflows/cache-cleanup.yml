@@ -10,7 +10,9 @@
 # with a large matrix leaves gigabytes of dead archives behind every PR;
 # past the quota GitHub evicts live default-branch caches to make room,
 # which is the cache thrash this workflow prevents. Deleting on close is the
-# pattern GitHub documents for exactly this.
+# pattern GitHub documents for exactly this. The work is
+# tool/ci/delete_pr_caches.sh, taken from the checkout of whuppi/ci at
+# .whuppi-ci.
 #
 # The caller carries `pull_request: closed`. That event runs with the base
 # repo's token for same-repo PRs, which is what the delete needs; a fork PR
@@ -31,14 +33,21 @@ permissions: {}
 jobs:
   cleanup:
     name: Delete the closed PR's caches
-    # Owner-guarded like every privileged reusable; a fork can't run this in
-    # its own context.
-    if: github.repository_owner == 'whuppi'
+    # Fork guard: a fork that enables Actions must never run this privileged
+    # workflow in its own context.
+    if: github.event.repository.fork != true
     runs-on: ${{ inputs.runner }}
     permissions:
+      contents: read  # the whuppi/ci checkout holds the script
       actions: write  # DELETE /repos/{o}/{r}/actions/caches/{id}
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Delete caches on the merge ref
         shell: bash
         env:
@@ -47,19 +56,4 @@ jobs:
           # The only PR-influenced value is the number, used to build a ref
           # string — never a body, title, or branch name.
           REF: refs/pull/${{ github.event.pull_request.number }}/merge
-        run: |
-          set -euo pipefail
-          # IDs via the REST API rather than `gh cache delete <key>`: keys
-          # are not unique across refs (the same key exists on dev and on
-          # every PR that wrote it), and only the id pins one entry.
-          ids=$(gh api --paginate \
-            "repos/$REPO/actions/caches?ref=$REF&per_page=100" \
-            --jq '.actions_caches[].id')
-          n=0
-          for id in $ids; do
-            # One failed delete (already evicted) must not abort the loop.
-            if gh api -X DELETE "repos/$REPO/actions/caches/$id" >/dev/null; then
-              n=$((n+1))
-            fi
-          done
-          echo "deleted $n cache entries on $REF"
+        run: bash .whuppi-ci/tool/ci/delete_pr_caches.sh

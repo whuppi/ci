@@ -40,6 +40,9 @@ xcode-cache-target
 xcode-key-extra	
 pods-cache	false
 android-emulator	false
+android-emulator-image	
+android-emulator-firefox	false
+android-emulator-reconcile	true
 report-json	test-results/int-android.json
 cache-save	true
 cache-backend	gha

@@ -23,8 +23,9 @@ All pull requests target `main`. This repository has no dev/prod chain: consumer
 
 ```
 your branch ──PR──► main
-                     ↓ CI: self-check (title, workflow lint, action YAML,
-                     ↓      pin availability, internal-refs-are-@main)
+                     ↓ CI: self-pr-checks (title, workflow lint, changelog),
+                     ↓     self-check (action YAML, action rules, tool tests,
+                     ↓      pin availability, internal-refs-are-@main, rows)
                      ↓ PR title: Conventional Commits (feat: / fix: / etc.)
                      ↓ squash-merge when green
                      ↓ a release reaches consumers only when the maintainer
@@ -49,7 +50,7 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 | a new reusable workflow | `.github/workflows/`, `workflow_call` only, since consumers own the triggers and the concurrency |
 | a git hook or a commit type | `hooks/` or `tool/commit-types.txt`, the canonical copies |
 
-whuppi copies the hooks and commit types into its own repositories with a script that is not part of this repository. The same holds for the files in `tool/stamped-files.txt`: this repository holds the canonical copy, and a package copies it by hand from the tag it pins.
+whuppi copies the hooks and commit types into its own repositories with a script that is not part of this repository. The files in `tool/stamped-files.txt` have a public copy tool here: `tool/stamp.sh` copies them from the release tag a package pins, and this repository holds the canonical copy of each.
 
 ## Releases
 

@@ -5,3 +5,4 @@ tool/ci/release.sh	its modes, outputs and hooks are a contract with every consum
 tool/ci/upgrade.sh	one watcher for each pinned tool, each with its bump block and its asset addresses, behind four modes; it is the only writer of tool/versions.env
 deploy/.deploy/secrets.sh	the workspace's secrets tool for every repository, kept as the workspace's convention; a rewrite is the workspace's decision
 tool/ci/lint_actions.sh	one section for each rule, each independent of the others; a new rule is a new section
+actions/capabilities/rust/rust.sh	one function per phase of the rust capability, in the order action.yml runs them, each holding the reason its steps run then and the variables it reads

@@ -24,7 +24,9 @@
 #   default    https://dl.google.com/android/repository/sys-img/android/sys-img2-3.xml
 #              levels 21 and up, every one; 37.0 is the newest of both files
 #   google_apis https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml
-#              levels 21 to 26 and 28 and up: checked, adds nothing to the two above
+#              levels 21 to 26 and 28 and up: adds no level to the two above, so the
+#              rule never chooses it; a row that needs Google's apps names it
+#              (images.txt holds those levels)
 # Update the table from those files when Google publishes a level.
 21	default	base
 22	default	pair-wise

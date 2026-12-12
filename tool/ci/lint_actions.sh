@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Fourteen rules,
+# Checks this repository's own rules for how an action is built. Fifteen rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
 #
 #   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
-#        of this repository's own (.github/workflows/self-*.yml), has at most 8 lines
+#        of this repository (.github/workflows/*), has at most 8 lines
 #        that are not blank or comments, no line that begins with if, for,
 #        while, until, case or function, no function definition, and no
 #        GitHub expression in its text (values pass through env:). Logic
@@ -115,11 +115,11 @@ while IFS= read -r f; do
 done < <(git ls-files --cached --others --exclude-standard)
 
 # ── 1. no logic in YAML ───────────────────────────────────────────────
-begin "no logic in YAML (run: blocks of actions/**/action.yml and of this repository's own workflows)"
+begin "no logic in YAML (run: blocks of actions/**/action.yml and of every workflow)"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in
     actions/*/action.yml) steps='(.runs.steps // [])[]' ;;
-    .github/workflows/self-*.yml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
+    .github/workflows/*.yml | .github/workflows/*.yaml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
     *) continue ;;
   esac
   # One row per run: block, "<line of the run key> <the block, base64>".

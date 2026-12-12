@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Prints the parts of runtimes.txt that a runner image has lines in.
 #
-# The ios-simulator-parts job of .github/workflows/self-check.yml runs one fresh
-# Mac per part (boot_runtimes.sh with INPUTS_PART), so its matrix is this list.
+# The rows of tool/support.yaml boot one part of the table on one fresh Mac (the
+# model's `part` factor, `make check-ios-parts PART=<n>` running boot_runtimes.sh
+# with INPUTS_PART), so this list is what those rows must cover:
+# actions/capabilities/ios-simulator/parts_rows_test.sh fails when they part ways.
 # The parts of the lines whose runner is INPUTS_IMAGE (macos-15 or macos-26) are
 # printed once each, in rising order, as a JSON array of numbers such as
 # [1,2,3], to standard output and, as `parts=[1,2,3]`, to RESULT_FILE through

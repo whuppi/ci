@@ -1,0 +1,34 @@
+# The system images beyond levels.txt's own tag that the android-emulator
+# capability accepts when a row names a tag (the `image` input, the row key
+# android-emulator-image), one per line. image_tag.sh reads it and refuses a
+# level and tag that are in neither file, naming the tags the level has.
+# Blank lines and lines that start with # are skipped.
+#
+# Format: <level><TAB><tag>
+#   level  a level of levels.txt, as the system image's package path writes it
+#   tag    the x86_64 system image `system-images;android-<level>;<tag>;x86_64`
+#
+# google_apis carries Google's own apps (the Chrome browser among them), which
+# the aosp_atd and default images of levels.txt do not. Read from the
+# `sdkmanager --list` of the SDK's own repository, which prints
+# `system-images;android-<level>;google_apis;x86_64` for exactly these levels
+# (21 to 26, 28 to 36, 36.1 and 37.0; none for 27, and 36.1 is not a level of
+# levels.txt). Google's index of the same file:
+# https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-3.xml
+# Update the table from that list when Google publishes a level.
+21	google_apis
+22	google_apis
+23	google_apis
+24	google_apis
+25	google_apis
+26	google_apis
+28	google_apis
+29	google_apis
+30	google_apis
+31	google_apis
+32	google_apis
+33	google_apis
+34	google_apis
+35	google_apis
+36	google_apis
+37.0	google_apis
