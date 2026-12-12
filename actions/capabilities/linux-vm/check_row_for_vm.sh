@@ -77,7 +77,7 @@ done
 #   rust-cache, cache-save of a refused capability) is not handed to this
 #   script: its capability's own key is the one that is refused.
 bad=""
-for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
+for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache pods-cache-target; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

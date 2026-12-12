@@ -38,6 +38,8 @@ Breaking: a browser range no longer takes its words from Flutter's card, and thr
 - `rust` answers `cache-hit` and names its settings file `env-file`; `prebuilt` answers through its build step; `android-emulator` names the level and image it chose, and the runner image's version became `runner-image` so the emulator's keeps `ANDROID_EMULATOR_VERSION`
 - Breaking: the mounted folder of the `fat-volume` capability reaches the target as `FAT_VOLUME_PATH`, the name of its own result, and `actions/setup` writes no name that is not a result → a package that reads `FAT_VOLUME` reads `FAT_VOLUME_PATH`
 - Breaking: `pods-cache` takes `target: ios` (the default) or `macos`, caches `example/<target>/Pods`, and keys on that folder's `Podfile.lock`, which `pods_cache.sh` refuses to miss → commit `example/ios/Podfile.lock` (Flutter ignores `Pods/`, never the lock)
+- A row names the pods-cache target with `pods-cache-target: macos` (default `ios`)
+- `android-emulator/boot_levels.sh` is gone: self-check boots each level in a row of its own
 - A row of a model may state `class: pair-wise` or `class: portability` to place it in a rarer run than it computes to; a commoner one, or the one it has, is `bad-row-class` → nothing for a model that names no class
 - Self-check's rows run on every pull request, each gated by `matrix-filter` on its class, and the Android levels, the iOS newest runtime with the image's base runtime and one row per iOS runtime part replace three hand-written jobs and the job that read their tables → nothing for a package
 - An install of Ubuntu packages goes on when the index of a source fails that the packages do not come from (a vendor's repository on the runner that answers 403); before, any failed index ended the attempt

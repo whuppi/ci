@@ -181,6 +181,7 @@ runs:
     - uses: whuppi/ci/actions/capabilities/pods-cache@main
       if: steps.row.outputs.pods-cache == 'true'
       with:
+        target: ${{ steps.row.outputs.pods-cache-target }}
         save: ${{ steps.row.outputs.cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/prebuilt@main
