@@ -52,7 +52,7 @@ Generated generateBlocks(
         'make: ${row.check}',
         if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
         for (final MapEntry<String, String> c in row.capabilities.entries)
-          '${c.key}: ${c.value}',
+          '${c.key}: ${_scalar(c.value)}',
         'timeout: ${row.timeout}',
         'class: ${rowClassName(row.rowClass)}',
       ].join(', ')} }',
@@ -70,7 +70,7 @@ Generated generateBlocks(
       'make: ${check.name}',
       'paths: "${check.paths.join(' ')}"',
       for (final MapEntry<String, String> c in capabilities.entries)
-        '${c.key}: ${c.value}',
+        '${c.key}: ${_scalar(c.value)}',
       'timeout: ${check.timeout}',
     ].join(', ')} }');
   }
@@ -184,6 +184,12 @@ String rowClassName(RowClass rowClass) => switch (rowClass) {
 
 String _lines(List<String> lines) =>
     lines.isEmpty ? '' : '${lines.join('\n')}\n';
+
+/// [value] as a YAML scalar of a generated line: `true` and `false` as they
+/// are, every other text in quotes, so a version such as `37.0` or `16.0`
+/// stays the text it is and never becomes a number that loses its `.0`.
+String _scalar(String value) =>
+    value == 'true' || value == 'false' ? value : '"$value"';
 
 /// The capabilities of [check]'s base cell, or null after a problem.
 Map<String, String>? _baseCapabilities(

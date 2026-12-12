@@ -66,6 +66,9 @@ done
 #   gradle-cache, xcode-cache, pods-cache and their value keys   the restore and
 #                     the save run on the host; the guest's files never reach
 #                     the save step
+#   A value key whose default is not empty or false (android-emulator-reconcile,
+#   rust-cache, cache-save of a refused capability) is not handed to this
+#   script: its capability's own key is the one that is refused.
 #   fvm-floor   the floor SDK is installed on the host; nothing has run
 #                     floor SDK's programs inside the machine yet
 bad=""

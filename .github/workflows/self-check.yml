@@ -344,10 +344,10 @@ jobs:
           # support:begin fast
           - { name: "Firefox", make: check-firefox, paths: "firefox linux-vm", firefox: true, timeout: 30 }
           - { name: "Chrome", make: check-chrome, paths: "chrome", chrome: true, timeout: 15 }
-          - { name: "Linux packages", make: check-linux-packages, paths: "linux-packages", linux-packages: ninja-build libgtk-3-dev, timeout: 10 }
+          - { name: "Linux packages", make: check-linux-packages, paths: "linux-packages", linux-packages: "ninja-build libgtk-3-dev", timeout: 10 }
           - { name: "Hardware acceleration", make: check-hw-accel, paths: "hw-accel", hw-accel: true, timeout: 10 }
           - { name: "SDK floor", make: check-sdk-floor, paths: "sdk-floor", fvm-floor: true, timeout: 20 }
-          - { name: "FAT volume", make: check-fat-volume, paths: "fat-volume", fat-volume: fat, timeout: 15 }
+          - { name: "FAT volume", make: check-fat-volume, paths: "fat-volume", fat-volume: "fat", timeout: 15 }
           - { name: "Row", make: check-row, paths: "make-target linux-vm", headless-display: true, free-disk-space: true, java: true, timeout: 30 }
           # support:end fast
     permissions:
@@ -390,34 +390,34 @@ jobs:
           - { name: "capability: Firefox (ubuntu)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 30, class: base }
           - { name: "capability: Firefox (macos) [P]", runner: macos-15, make: check-firefox, firefox: true, timeout: 30, class: portability }
           - { name: "capability: Firefox (windows) [P]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 30, class: portability }
-          - { name: "capability: Firefox in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6, timeout: 30, class: base }
+          - { name: "capability: Firefox in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6", timeout: 30, class: base }
           - { name: "capability: Chrome (ubuntu)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout: 15, class: base }
           - { name: "capability: Chrome (macos) [P]", runner: macos-15, make: check-chrome, chrome: true, timeout: 15, class: portability }
           - { name: "capability: Chrome (windows) [P]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout: 15, class: portability }
           - { name: "capability: Safari (macos)", runner: macos-15, make: check-safari, safari: true, timeout: 10, class: base }
-          - { name: "capability: Linux packages (ubuntu)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: ninja-build libgtk-3-dev, timeout: 10, class: base }
+          - { name: "capability: Linux packages (ubuntu)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: "ninja-build libgtk-3-dev", timeout: 10, class: base }
           - { name: "capability: Hardware acceleration (ubuntu)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout: 10, class: base }
           - { name: "capability: SDK floor (ubuntu)", runner: ubuntu-24.04, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: base }
           - { name: "capability: SDK floor (macos) [P]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: SDK floor (windows) [P]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: Unpack zip (windows)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout: 10, class: base }
-          - { name: "capability: FAT volume (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: fat, timeout: 15, class: base }
-          - { name: "capability: FAT volume exFAT (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: base }
-          - { name: "capability: FAT volume (macos) [P]", runner: macos-15, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (macos) [P]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
-          - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: fat, timeout: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: exfat, timeout: 15, class: portability }
-          - { name: "capability: Chrome floor (ubuntu)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: 92, timeout: 15, class: base }
-          - { name: "capability: Firefox floor (ubuntu)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: 126, timeout: 15, class: base }
+          - { name: "capability: FAT volume (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: base }
+          - { name: "capability: FAT volume exFAT (ubuntu)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: base }
+          - { name: "capability: FAT volume (macos) [P]", runner: macos-15, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (macos) [P]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
+          - { name: "capability: Chrome floor (ubuntu)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout: 15, class: base }
+          - { name: "capability: Firefox floor (ubuntu)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout: 15, class: base }
           - { name: "capability: Phone browser (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
-          - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13, timeout: 60, class: base }
-          - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false, timeout: 45, class: base }
-          - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, api-level: 37.0, android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false, timeout: 45, class: base }
+          - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout: 60, class: base }
+          - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout: 45, class: base }
+          - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout: 45, class: base }
           - { name: "make-target: Row (ubuntu)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
           - { name: "make-target: Row (ubuntu-arm) [P]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (macos) [P]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "make-target: Row (windows) [P]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
-          - { name: "make-target: Row in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: ubuntu-20.04, timeout: 30, class: base }
+          - { name: "make-target: Row in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 30, class: base }
           # support:end matrix
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
