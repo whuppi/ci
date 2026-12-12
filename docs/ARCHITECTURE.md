@@ -50,7 +50,7 @@ A package states floors, and a row runs at each. The floor's build is the packag
 
 | Floor | Row key | The package pins | The make target gets |
 |---|---|---|---|
-| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also `CHROME_FLOOR_POSITION`, a commit position of the Chromium snapshots (Linux only) | the floor build as the machine's Chrome |
+| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also per-platform `CHROME_FLOOR_POSITION_<PLATFORM>` values, commit positions of the Chromium snapshots | the floor build as the machine's Chrome |
 | Firefox | `firefox: <major>` | `FIREFOX_FLOOR_VERSION` and its hash | the floor build as the machine's Firefox |
 | Safari | `ios-simulator-runtime: <version>` | nothing: the runtimes are this repository's table | the simulator of that iOS version, whose Safari is that version |
 | The SDK | `fvm-floor: true` | `FLUTTER_FLOOR_VERSION` | `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`, the floor SDK's programs, beside the pinned SDK |
@@ -182,4 +182,3 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 ### Steady state
 
 A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its fast gate runs automatically. Add `test-full` for the full matrix when the release touches test-path behavior, and merge when green. Consumers upgrade independently, and old pins keep working.
-

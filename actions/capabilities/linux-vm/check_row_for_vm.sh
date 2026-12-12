@@ -17,6 +17,11 @@
 # Works in the machine:
 #   make, args, linux-vm, linux-packages   the target, its arguments, the machine
 #   free-disk-space, cache-save, cache-backend   host steps, unchanged by the machine
+#   fvm-floor         linux-vm/guest_setup.sh runs fvm.sh floor against the
+#                     SDK cache copied into the guest; its result programs run
+#                     there, beside the pinned SDK
+#   rust              linux-vm/guest_setup.sh installs the caller's pinned
+#                     rustup toolchain in the guest; cargo caches are ignored
 #   chrome, firefox   linux-vm/guest_setup.sh runs install_chrome.sh and
 #                     install_firefox.sh in the guest, and no host step runs for
 #                     them. Both download through fetch_verified.sh and need
@@ -36,11 +41,12 @@
 #                     script, as actions/run/direct.sh does on the host.
 #   fat-volume        make_volume.sh needs mkfs.vfat (dosfstools, installed by
 #                     the script), a loop device and sudo mount, all in the
-#                     guest; fat only, see the refusal of exfat below.
+#                     guest; exFAT uses the kernel driver when present and the
+#                     Ubuntu 20.04 FUSE driver otherwise.
 set -euo pipefail
 
 works=""
-for key in make args linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model chrome firefox headless-display fat-volume; do
+for key in make args linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
@@ -58,21 +64,19 @@ done
 #                     machine on the runner's own /dev/kvm, and no page offers a
 #                     second level of KVM inside it, so an emulator there would
 #                     run without acceleration
-#   rust and its value keys   the toolchain comes from the runner image's
-#                     rustup, which the guest does not have, and the restore and
-#                     the save of the cargo caches are host steps
+#   rust-cache and its value keys   cargo caches are host steps and are ignored
+#                     in the machine; the rust toolchain itself runs in guest
 #   prebuilt and its value keys   the artifact is built and cached on the host,
-#                     against the host's C library, never the guest's
+#                     against the host's C library; build it in the guest with
+#                     rust instead
 #   gradle-cache, xcode-cache, pods-cache and their value keys   the restore and
 #                     the save run on the host; the guest's files never reach
 #                     the save step
 #   A value key whose default is not empty or false (android-emulator-reconcile,
 #   rust-cache, cache-save of a refused capability) is not handed to this
 #   script: its capability's own key is the one that is refused.
-#   fvm-floor   the floor SDK is installed on the host; nothing has run
-#                     floor SDK's programs inside the machine yet
 bad=""
-for key in fvm-floor java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
+for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
@@ -83,12 +87,6 @@ done
 if [ "${RUNNER_OS:-}" != Linux ] || [ "${RUNNER_ARCH:-}" != X64 ]; then
   echo "::error::linux-vm: the machine runs on a Linux X64 runner only, this one is ${RUNNER_OS:-unknown} ${RUNNER_ARCH:-unknown}" >&2
   exit 1
-fi
-
-# exfat is refused inside fat-volume: Linux took its own exfat driver in 5.7
-# and the guest's kernel is 5.4, so a mount of it is not shown to work.
-if [ "${ROW_FAT_VOLUME:-}" = exfat ]; then
-  bad="$bad fat-volume=exfat"
 fi
 
 if [ -n "$bad" ]; then

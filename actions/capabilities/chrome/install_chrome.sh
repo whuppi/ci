@@ -30,16 +30,22 @@
 #
 # A floor below 115 is not on Chrome for Testing, which publishes Chrome with
 # its driver from 115 on. Its pin file then also has
-#   CHROME_FLOOR_POSITION                digits only: the commit position of a
-#                                        build in Google's Chromium snapshot
-#                                        storage, such as 885264
-# and the two archives come from that storage instead (Linux only: any other
-# system is refused before any download, as is a position that is not digits).
+#   CHROME_FLOOR_POSITION_<PLATFORM>     digits only: the platform's commit
+#                                        position in Google's Chromium snapshot
+#                                        storage; the unsuffixed key remains
+#                                        the Linux fallback
+# and the two archives come from that storage instead (the position is
+# platform-specific, and must be digits).
 # The version and the two hashes are pinned as above. A Chrome older than 112
 # has only the old headless mode, which exits when the page has loaded unless a
 # debugging port is open, so the three Chrome links then start
 # <install dir>/chrome-floor-launcher, a script that adds
 # --remote-debugging-port=0 and runs the build.
+# On Windows the Chrome a program starts must be an .exe, so no launcher can
+# add the flag there: `make check-chrome-floor` proves the build and its driver
+# (the driver opens its own port), and a package whose suite runs a floor
+# below 112 on Windows passes --remote-debugging-port=0 in its own
+# dart_test.yaml (`override_platforms: chrome: settings: arguments:`).
 #
 # Result: when RESULT_FILE names a file, it gets two lines at the end,
 #   executable=<path of the Chrome program; on Linux what the Chrome links
@@ -101,15 +107,12 @@ if [ -n "$floor" ]; then
       exit 1
     fi
   done
-  position="${CHROME_FLOOR_POSITION:-}"
+  position_var="CHROME_FLOOR_POSITION_$platform"
+  position="${!position_var:-${CHROME_FLOOR_POSITION:-}}"
   if [ -n "$position" ]; then
     case "$position" in
       *[!0-9]*) echo "::error::chrome: tool/versions.env pins CHROME_FLOOR_POSITION=$position, which is not a whole number" >&2; exit 1 ;;
     esac
-    if [ "$platform" != LINUX_X64 ]; then
-      echo "::error::chrome: a floor from the Chromium snapshots (CHROME_FLOOR_POSITION) installs on Linux only; this runner is $RUNNER_OS" >&2
-      exit 1
-    fi
   fi
 fi
 chrome_sha="${!chrome_var:-}"
@@ -180,24 +183,50 @@ install_macos() {
   else
     local work
     work=$(mktemp -d)
-    bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$work/chrome.zip"
+    bash "$fetch" "$(chrome_url "$version" "$platform" chrome "$position")" "$chrome_sha" "$work/chrome.zip"
     bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chrome.zip" "$work/chrome"
     $as_root rm -rf "$app"
-    $as_root mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
-    bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$work/chromedriver.zip"
+    if [ -n "$position" ]; then
+      $as_root rm -rf "$root/Applications/Chromium.app"
+      $as_root mv "$work/chrome/chrome-mac/Chromium.app" "$root/Applications/Chromium.app"
+      bin="$root/Applications/Chromium.app/Contents/MacOS/Chromium"
+    else
+      $as_root mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
+    fi
+    bash "$fetch" "$(chrome_url "$version" "$platform" driver "$position")" "$driver_sha" "$work/chromedriver.zip"
     bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chromedriver.zip" "$work/driver"
     $as_root mkdir -p "$root/usr/local/bin"
-    $as_root mv "$work/driver/chromedriver-mac-arm64/chromedriver" "$root/usr/local/bin/chromedriver"
+    if [ -n "$position" ]; then
+      $as_root mv "$work/driver/chromedriver_mac64/chromedriver" "$root/usr/local/bin/chromedriver"
+    else
+      $as_root mv "$work/driver/chromedriver-mac-arm64/chromedriver" "$root/usr/local/bin/chromedriver"
+    fi
     $as_root chmod +x "$root/usr/local/bin/chromedriver"
     # dart test looks for Chrome at one hardcoded path. Put a launcher
     # there that runs the pinned build from its own bundle, in place of
     # whatever Chrome the machine has (a hosted image ships its own
     # version; a bare machine has none). A launcher, not a copy or a
     # link: Chrome finds its frameworks from the path it was started as.
+    # The app-bundle path is the path that dart test's macOS browser lookup
+    # reads; the launcher keeps that lookup on the pinned binary.
+    # curl gives the fetched file no quarantine attribute.
     $as_root rm -rf "$root/Applications/Google Chrome.app"
     $as_root mkdir -p "$(dirname "$launcher")"
-    printf '%s\n' '#!/bin/sh' "exec \"$bin\" \"\$@\"" | $as_root tee "$launcher" >/dev/null
+    if [ -n "$position" ] && [ "${version%%.*}" -lt 112 ]; then
+      printf '%s\n' '#!/bin/sh' "exec \"$bin\" --remote-debugging-port=0 \"\$@\"" | $as_root tee "$launcher" >/dev/null
+    else
+      printf '%s\n' '#!/bin/sh' "exec \"$bin\" \"\$@\"" | $as_root tee "$launcher" >/dev/null
+    fi
     $as_root chmod +x "$launcher"
+    if [ -n "$position" ]; then
+      # The result's executable on macOS is this path (see the end of the
+      # script), so the floor's launcher is put there: the row's target runs
+      # the Chromium build through it with the debugging port open.
+      floor_launcher="$root/Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+      $as_root mkdir -p "$(dirname "$floor_launcher")"
+      printf '%s\n' '#!/bin/sh' "exec \"$bin\" --remote-debugging-port=0 \"\$@\"" | $as_root tee "$floor_launcher" >/dev/null
+      $as_root chmod +x "$floor_launcher"
+    fi
     rm -rf "${work:?}"
   fi
   "$launcher" --version
@@ -206,9 +235,9 @@ install_macos() {
 install_windows() {
   echo "Chrome for Testing: $version (pinned, verified)"
   mkdir -p "$install_dir"
-  bash "$fetch" "$(chrome_url "$version" "$platform" chrome)" "$chrome_sha" "$RUNNER_TEMP/chrome.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" chrome "$position")" "$chrome_sha" "$RUNNER_TEMP/chrome.zip"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chrome.zip" "$install_dir" && rm "$RUNNER_TEMP/chrome.zip"
-  bash "$fetch" "$(chrome_url "$version" "$platform" driver)" "$driver_sha" "$RUNNER_TEMP/chromedriver.zip"
+  bash "$fetch" "$(chrome_url "$version" "$platform" driver "$position")" "$driver_sha" "$RUNNER_TEMP/chromedriver.zip"
   bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$RUNNER_TEMP/chromedriver.zip" "$install_dir" && rm "$RUNNER_TEMP/chromedriver.zip"
   # dart test and ChromeDriver look for Chrome at hardcoded paths.
   # Copy entire Chrome for Testing directory (not just exe — Chrome
@@ -219,8 +248,13 @@ install_windows() {
     "$root/c/Program Files/Google/Chrome/Application"; do
     rm -rf "$dir"
     mkdir -p "$dir"
-    cp -r "$install_dir/chrome-win64/"* "$dir/"
-    cp "$install_dir/chromedriver-win64/chromedriver.exe" "$dir/"
+    if [ -n "$position" ]; then
+      cp -r "$install_dir/chrome-win/"* "$dir/"
+      cp "$install_dir/chromedriver_win32/chromedriver.exe" "$dir/"
+    else
+      cp -r "$install_dir/chrome-win64/"* "$dir/"
+      cp "$install_dir/chromedriver-win64/chromedriver.exe" "$dir/"
+    fi
   done
 }
 

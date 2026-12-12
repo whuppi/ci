@@ -12,18 +12,28 @@
 #                       With a position (the commit position of a Chromium
 #                       snapshot build, for a Chrome older than Chrome for
 #                       Testing's 115) the address is the snapshot storage's,
-#                       for LINUX_X64 only; any other platform returns 1.
+#                       for the platform; unsupported platforms return 1.
 #   firefox_url <version> <platform>                  LINUX_X64, MACOS, WINDOWS_X64
 #   geckodriver_url <version> <platform>              LINUX_X64, MACOS_ARM64, WINDOWS_X64
 
 chrome_url() {
   local version="$1" platform="$2" what="$3" position="${4:-}" dir
   if [ -n "$position" ]; then
-    [ "$platform" = LINUX_X64 ] || return 1
-    local snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$position"
+    local snapshots archive
+    case "$platform" in
+      LINUX_X64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$position"; archive=linux ;;
+      MACOS_ARM64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Mac_Arm/$position"; archive=mac ;;
+      WINDOWS_X64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Win_x64/$position"; archive=win ;;
+      *) return 1 ;;
+    esac
     case "$what" in
-      chrome) echo "$snapshots/chrome-linux.zip" ;;
-      driver) echo "$snapshots/chromedriver_linux64.zip" ;;
+      chrome) echo "$snapshots/chrome-$archive.zip" ;;
+      driver)
+        case "$archive" in
+          linux) echo "$snapshots/chromedriver_linux64.zip" ;;
+          mac) echo "$snapshots/chromedriver_mac64.zip" ;;
+          win) echo "$snapshots/chromedriver_win32.zip" ;;
+        esac ;;
       *) return 1 ;;
     esac
     return 0

@@ -15,6 +15,8 @@
 #   actionlint    ACTIONLINT_VERSION             rhysd/actionlint
 #   pinact        PINACT_VERSION                 suzuki-shunsuke/pinact
 #   Dart SDK      DART_SDK_VERSION + 1 sha256    dart-archive stable channel
+#   rustup-init   RUSTUP_INIT_VERSION + 1 sha256 rust-lang release archive
+#   Rust toolchain RUST_VERSION                       rust-lang stable channel
 #
 # Owned elsewhere by design (NOT here):
 #   GitHub-action SHAs             Dependabot (.github/dependabot.yml, this repo)
@@ -51,6 +53,7 @@ ensure_jq
 DART_ARCHIVE="https://storage.googleapis.com/dart-archive/channels/stable/release"
 FIREFOX_ARCHIVE="https://archive.mozilla.org/pub/firefox/releases"
 FENIX_ARCHIVE="https://archive.mozilla.org/pub/fenix/releases"
+RUSTUP_ARCHIVE="https://static.rust-lang.org/rustup/archive"
 
 drift=0
 blocked=0   # a bump whose asset fetch failed sets this; the run then exits
@@ -104,6 +107,8 @@ asset_urls() {
   printf 'geckodriver\tlinux-x64\t%s\t%s\n'   "$gu/geckodriver-v$GECKODRIVER_VERSION-linux64.tar.gz"       "$GECKODRIVER_SHA256_LINUX_X64"
   printf 'geckodriver\tmacos-arm64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-macos-aarch64.tar.gz" "$GECKODRIVER_SHA256_MACOS_ARM64"
   printf 'geckodriver\twindows-x64\t%s\t%s\n' "$gu/geckodriver-v$GECKODRIVER_VERSION-win64.zip"             "$GECKODRIVER_SHA256_WINDOWS_X64"
+  local ru="$RUSTUP_ARCHIVE/$RUSTUP_INIT_VERSION/x86_64-unknown-linux-gnu/rustup-init"
+  printf 'rustup-init\tlinux-x64\t%s\t%s\n' "$ru" "$RUSTUP_INIT_SHA256_LINUX_X64"
 }
 
 # Pinned assets too large to download each day, same line format. Only
@@ -366,6 +371,33 @@ if [ -n "$bore_latest" ] && [ "$bore_latest" != "$BORE_VERSION" ]; then
   else
     drift=1; echo "bore: $BORE_VERSION -> $bore_latest (apply fetches + verifies 3 sha256)"
   fi
+fi
+
+# ── rustup-init (version + 1 verified sha256) ─────────────────────────
+rustup_latest="$(_fetch https://static.rust-lang.org/rustup/release-stable.toml 2>/dev/null | sed -nE "s/^version = '([^']+)'.*/\1/p" | sed -n 1p || true)"
+if [ -n "$rustup_latest" ] && [ "$rustup_latest" != "$RUSTUP_INIT_VERSION" ]; then
+  if [ "$MODE" = apply ]; then
+    u="$RUSTUP_ARCHIVE/$rustup_latest/x86_64-unknown-linux-gnu/rustup-init"
+    published="$(_fetch "$u.sha256" 2>/dev/null | awk '{print $1}' || true)"
+    got="$(sha256_of "$u")"
+    if [ -n "$got" ] && [ "$got" = "$published" ]; then
+      drift=1; echo "rustup-init: $RUSTUP_INIT_VERSION -> $rustup_latest (+ 1 sha256)"
+      set_kv RUSTUP_INIT_VERSION "$rustup_latest" "$VERSIONS"
+      set_kv RUSTUP_INIT_SHA256_LINUX_X64 "$got" "$VERSIONS"
+    else
+      echo "::error::rustup-init: $rustup_latest available but its download failed or disagrees with the published sha256; bump by hand"; blocked=1
+    fi
+  else
+    drift=1; echo "rustup-init: $RUSTUP_INIT_VERSION -> $rustup_latest (apply fetches + 1 sha256)"
+  fi
+fi
+
+# ── Rust toolchain version (stable channel) ────────────────────────────
+rust_latest="$(_fetch https://static.rust-lang.org/dist/channel-rust-stable.toml 2>/dev/null | sed -nE 's/^version = "([^" ]+).*/\1/p' | sed -n 1p || true)"
+if [ -n "$rust_latest" ] && [ "$rust_latest" != "$RUST_VERSION" ]; then
+  drift=1
+  echo "rust: $RUST_VERSION -> $rust_latest"
+  [ "$MODE" = apply ] && set_kv RUST_VERSION "$rust_latest" "$VERSIONS"
 fi
 
 # ── Chrome for Testing (version + 6 verified sha256, all in versions.env) ──

@@ -21,6 +21,7 @@ paths:
   phone-browser:  [tool/phone_browser.sh, tool/ci/check_phone_browser.sh, tool/ci/fixtures/phone-browser/**, actions/capabilities/ios-simulator/**]
   sdk-floor:      [actions/capabilities/fvm/**, actions/make-target/fixtures/row-package/**]
   fat-volume:     [actions/capabilities/fat-volume/**]
+  rust:           [actions/capabilities/rust/**, tool/ci/fixtures/rust-hello/**]
   linux-vm:       [actions/capabilities/linux-vm/**]
   make-target:    [actions/make-target/**, actions/setup/**, actions/run/**, actions/capabilities/fvm/**, actions/capabilities/java/**, actions/capabilities/headless-display/**, actions/capabilities/free-disk-space/**]
 
@@ -30,10 +31,11 @@ checks:
   check-safari:         { kind: capability, label: Safari, world: capabilities, at: { system: macos, where: host }, paths: [safari], capabilities: { safari: true }, timeout: 10, in_check: "Safari exists on macOS only" }
   check-linux-packages: { kind: capability, label: Linux packages, world: capabilities, at: { system: linux, where: host }, paths: [linux-packages], capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout: 10 }
   check-hw-accel:       { kind: capability, label: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, paths: [hw-accel], capabilities: { hw-accel: true }, timeout: 10 }
-  check-sdk-floor:      { kind: capability, label: SDK floor, world: capabilities, at: { where: host }, paths: [sdk-floor], capabilities: { fvm-floor: true }, timeout: 20 }
+  check-sdk-floor:      { kind: capability, label: SDK floor, world: capabilities, paths: [sdk-floor], capabilities: { fvm-floor: true }, timeout: 20 }
   check-unpack-zip:     { kind: capability, label: Unpack zip, world: capabilities, at: { system: windows, where: host }, paths: [make-target], timeout: 10, in_check: "it proves the tar.exe of Windows" }
   check-fat-volume:     { kind: capability, label: FAT volume, world: volumes, paths: [fat-volume], timeout: 15 }
   check-chrome-floor:   { kind: capability, label: Chrome floor, world: floors, paths: [chrome, make-target], capabilities: { chrome: "92" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
+  check-rust-vm:        { kind: capability, label: Rust, world: capabilities, paths: [rust, linux-vm], capabilities: { rust: true }, timeout: 20, in_check: "it builds and runs the hello crate in the guest" }
   check-firefox-floor:  { kind: capability, label: Firefox floor, world: floors, paths: [firefox, make-target], capabilities: { firefox: "126" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
   check-phone-browser:  { kind: capability, label: Phone browser, world: phones, paths: [phone-browser], timeout: 45, in_check: "it needs a booted phone simulator" }
   check-row:            { kind: make-target, label: Row, world: row, paths: [make-target, linux-vm], timeout: 30 }
@@ -48,11 +50,11 @@ worlds:
         arg: WHERE
         values:
           host: {}
-          ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 } }
+          ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils" } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
     verdicts:
-      - { at: { check: check-chrome, where: ubuntu-20.04 }, proof: todo, roadmap: "Chrome inside `linux-vm`", why: "the machine can install Chrome; no row has run it there yet" }
+      - { at: { check: check-rust-vm, where: host }, proof: argued, why: "the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the job capability: Rust and prebuilt (ubuntu) proves the rust capability" }
   # A package's floor build of a browser, from the pins of the row's package
   # (the fixture actions/make-target/fixtures/row-package).
   floors:
@@ -63,7 +65,7 @@ worlds:
     verdicts:
       - at: { system: [macos, windows] }
         proof: argued
-        why: "a floor row runs on its cheapest host; the Chromium snapshots are installed on Linux only, and the newest builds run on all three systems"
+        why: "the floor row runs on each supported host; this package pins a snapshot position and archive for every platform"
   # A suite of `dart test` in the browser of a phone (tool/phone_browser.sh).
   phones:
     view: [system]
@@ -86,15 +88,24 @@ worlds:
       - { at: { phone: [android-chrome, android-firefox], system: windows }, why: "the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner" }
       - { at: { phone: [android-chrome, android-firefox], runtime: oldest }, why: "the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
   volumes:
-    view: [system]
+    view: [system, where]
     factors:
       check:  { from: check }
       system: { from: runner, values: [linux, macos, windows] }
+      where:
+        arg: WHERE
+        values:
+          host: {}
+          ubuntu-20.04: { label: in linux-vm, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "exfat-fuse exfat-utils" } }
       kind:
         arg: FAT_KIND
         values:
           fat:   { label: FAT,   capabilities: { fat-volume: fat } }
           exfat: { label: exFAT, capabilities: { fat-volume: exfat } }
+    never:
+      - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
+    verdicts:
+      - { at: { where: ubuntu-20.04, kind: fat }, proof: argued, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
   row:
     view: [system, where]
     factors:
@@ -121,21 +132,27 @@ rows:
   - { cell: capabilities/check-chrome/linux/host,           runner: ubuntu-24.04 }
   - { cell: capabilities/check-chrome/macos/host,           runner: macos-15 }
   - { cell: capabilities/check-chrome/windows/host,         runner: windows-2025-vs2026 }
+  - { cell: capabilities/check-chrome/linux/ubuntu-20.04,    runner: ubuntu-24.04 }
   - { cell: capabilities/check-safari/macos/host,           runner: macos-15 }
   - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
   - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
+  - { cell: capabilities/check-sdk-floor/linux/ubuntu-20.04, runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15 }
   - { cell: capabilities/check-sdk-floor/windows/host,      runner: windows-2025-vs2026 }
   - { cell: capabilities/check-unpack-zip/windows/host,     runner: windows-2025-vs2026 }
-  - { cell: volumes/check-fat-volume/linux/fat,             runner: ubuntu-24.04 }
-  - { cell: volumes/check-fat-volume/linux/exfat,           runner: ubuntu-24.04 }
-  - { cell: volumes/check-fat-volume/macos/fat,             runner: macos-15 }
-  - { cell: volumes/check-fat-volume/macos/exfat,           runner: macos-15 }
-  - { cell: volumes/check-fat-volume/windows/fat,           runner: windows-2025-vs2026 }
-  - { cell: volumes/check-fat-volume/windows/exfat,         runner: windows-2025-vs2026 }
+  - { cell: volumes/check-fat-volume/linux/host/fat,        runner: ubuntu-24.04 }
+  - { cell: volumes/check-fat-volume/linux/host/exfat,      runner: ubuntu-24.04 }
+  - { cell: volumes/check-fat-volume/macos/host/fat,        runner: macos-15 }
+  - { cell: volumes/check-fat-volume/macos/host/exfat,      runner: macos-15 }
+  - { cell: volumes/check-fat-volume/windows/host/fat,      runner: windows-2025-vs2026 }
+  - { cell: volumes/check-fat-volume/windows/host/exfat,    runner: windows-2025-vs2026 }
   - { cell: floors/check-chrome-floor/linux,                runner: ubuntu-24.04 }
+  - { cell: floors/check-chrome-floor/macos,                 runner: macos-15 }
+  - { cell: floors/check-chrome-floor/windows,               runner: windows-2025-vs2026 }
+  - { cell: volumes/check-fat-volume/linux/ubuntu-20.04/exfat, runner: ubuntu-24.04 }
   - { cell: floors/check-firefox-floor/linux,               runner: ubuntu-24.04 }
+  - { cell: capabilities/check-rust-vm/linux/ubuntu-20.04,   runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout: 60 }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }

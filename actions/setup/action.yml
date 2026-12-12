@@ -110,7 +110,7 @@ runs:
     # that installs. The xcode-cache below keys on the engine's revision.
     - id: rust
       uses: whuppi/ci/actions/capabilities/rust@main
-      if: steps.row.outputs.rust == 'true'
+      if: steps.row.outputs.rust == 'true' && steps.row.outputs.linux-vm == ''
       with:
         vendor-paths: ${{ steps.row.outputs.rust-vendor-paths }}
         vendor-root: ${{ steps.row.outputs.rust-vendor-root }}

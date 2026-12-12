@@ -290,6 +290,12 @@ jobs:
               - 'Makefile'
               - '.github/**'
               - 'tool/**'
+            rust:
+              - 'actions/capabilities/rust/**'
+              - 'tool/ci/fixtures/rust-hello/**'
+              - 'Makefile'
+              - '.github/**'
+              - 'tool/**'
             linux-vm:
               - 'actions/capabilities/linux-vm/**'
               - 'Makefile'
@@ -369,14 +375,16 @@ jobs:
           - { name: "capability: Firefox (ubuntu)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 30, class: base }
           - { name: "capability: Firefox (macos) [P]", runner: macos-15, make: check-firefox, firefox: true, timeout: 30, class: portability }
           - { name: "capability: Firefox (windows) [P]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 30, class: portability }
-          - { name: "capability: Firefox in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6", timeout: 30, class: base }
+          - { name: "capability: Firefox in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 30, class: base }
           - { name: "capability: Chrome (ubuntu)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout: 15, class: base }
           - { name: "capability: Chrome (macos) [P]", runner: macos-15, make: check-chrome, chrome: true, timeout: 15, class: portability }
           - { name: "capability: Chrome (windows) [P]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "capability: Chrome in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-chrome, args: "WHERE=ubuntu-20.04", chrome: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 15, class: base }
           - { name: "capability: Safari (macos)", runner: macos-15, make: check-safari, safari: true, timeout: 10, class: base }
           - { name: "capability: Linux packages (ubuntu)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: "ninja-build libgtk-3-dev", timeout: 10, class: base }
           - { name: "capability: Hardware acceleration (ubuntu)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout: 10, class: base }
           - { name: "capability: SDK floor (ubuntu)", runner: ubuntu-24.04, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: base }
+          - { name: "capability: SDK floor in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-sdk-floor, args: "WHERE=ubuntu-20.04", fvm-floor: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
           - { name: "capability: SDK floor (macos) [P]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: SDK floor (windows) [P]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: Unpack zip (windows)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout: 10, class: base }
@@ -387,7 +395,11 @@ jobs:
           - { name: "capability: FAT volume (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
           - { name: "capability: FAT volume exFAT (windows) [P]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
           - { name: "capability: Chrome floor (ubuntu)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout: 15, class: base }
+          - { name: "capability: Chrome floor (macos) [P]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
+          - { name: "capability: Chrome floor (windows) [P]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
+          - { name: "capability: FAT volume in linux-vm, exFAT (ubuntu) [pairs]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout: 15, class: pair-wise }
           - { name: "capability: Firefox floor (ubuntu)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout: 15, class: base }
+          - { name: "capability: Rust in linux-vm (ubuntu)", runner: ubuntu-24.04, make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
           - { name: "capability: Phone browser (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
           - { name: "capability: Phone browser iOS 15.4 (macos)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout: 60, class: base }
           - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout: 45, class: base }

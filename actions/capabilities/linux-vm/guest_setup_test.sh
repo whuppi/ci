@@ -44,6 +44,8 @@ mk() {
 }
 
 mk actions/capabilities/chrome/install_chrome.sh chrome "executable=/opt/chrome/chrome" "driver-dir=/usr/local/bin"
+mk actions/capabilities/fvm/fvm.sh fvm-floor "floor-dart=/opt/fvm-cache/versions/3.0.0/bin/dart" "floor-flutter=/opt/fvm-cache/versions/3.0.0/bin/flutter"
+mk actions/capabilities/rust/guest_rust.sh rust "path=/opt/rust/bin"
 mk actions/capabilities/firefox/install_firefox.sh firefox "executable=/opt/firefox pinned/firefox" "driver-dir=/opt/geckodriver-pinned"
 mk tool/ci/apt_install.sh headless-display
 mk actions/capabilities/fat-volume/make_volume.sh fat-volume "path=/tmp/mnt"
@@ -68,7 +70,7 @@ hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $
 # --- list -------------------------------------------------------------------
 
 env -i PATH="$PATH" LINUX_VM_CI_ROOT="$root" bash "$here/guest_setup.sh" --list > "$dir/out"
-[ "$(tr '\n' ' ' < "$dir/out")" = "chrome firefox headless-display fat-volume " ] || { cat "$dir/out" >&2; fail "wrong list"; }
+[ "$(tr '\n' ' ' < "$dir/out")" = "chrome fvm-floor rust firefox headless-display fat-volume " ] || { cat "$dir/out" >&2; fail "wrong list"; }
 ok "--list prints the keys of the table in order"
 
 # --- order ------------------------------------------------------------------

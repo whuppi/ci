@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-42 combinations, 15 exist: run 14, todo 1.
+48 combinations, 20 exist: run 17, argued 3.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -24,7 +24,7 @@ None.
 | system / where | normal |
 |---|---|
 | linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟧 todo |
+| linux / ubuntu-20.04 | 🟩 run |
 | macos / host | 🟩 run |
 | windows / host | 🟩 run |
 
@@ -51,6 +51,7 @@ None.
 | system / where | normal |
 |---|---|
 | linux / host | 🟩 run |
+| linux / ubuntu-20.04 | 🟩 run |
 | macos / host | 🟩 run |
 | windows / host | 🟩 run |
 
@@ -60,6 +61,15 @@ None.
 |---|---|
 | windows / host | 🟩 run |
 
+### `make check-rust-vm`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟨 argued |
+| linux / ubuntu-20.04 | 🟩 run |
+| macos / host | 🟨 argued |
+| windows / host | 🟨 argued |
+
 ### Rows that run
 
 | Row | Run it locally |
@@ -67,23 +77,26 @@ None.
 | capability: Firefox (ubuntu) | `make check-firefox` |
 | capability: Firefox (macos) [P] | `make check-firefox` |
 | capability: Firefox (windows) [P] | `make check-firefox` |
-| capability: Firefox in linux-vm (ubuntu) | `make check-firefox WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 |
+| capability: Firefox in linux-vm (ubuntu) | `make check-firefox WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Chrome (ubuntu) | `make check-chrome` |
 | capability: Chrome (macos) [P] | `make check-chrome` |
 | capability: Chrome (windows) [P] | `make check-chrome` |
+| capability: Chrome in linux-vm (ubuntu) | `make check-chrome WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Safari (macos) | `make check-safari` |
 | capability: Linux packages (ubuntu) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev |
 | capability: Hardware acceleration (ubuntu) | `make check-hw-accel` |
 | capability: SDK floor (ubuntu) | `make check-sdk-floor` |
+| capability: SDK floor in linux-vm (ubuntu) | `make check-sdk-floor WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: SDK floor (macos) [P] | `make check-sdk-floor` |
 | capability: SDK floor (windows) [P] | `make check-sdk-floor` |
 | capability: Unpack zip (windows) | `make check-unpack-zip` |
+| capability: Rust in linux-vm (ubuntu) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 
 ### Rules for what does not run
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `check=check-chrome, where=ubuntu-20.04` | todo | the machine can install Chrome; no row has run it there yet | 1 |
+| 1 | `check=check-rust-vm, where=host` | argued | the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the job capability: Rust and prebuilt (ubuntu) proves the rust capability | 3 |
 
 ### Cannot exist
 
@@ -92,7 +105,7 @@ None.
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 15 cells of capabilities</summary>
+<summary>All 20 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -101,30 +114,35 @@ None.
 | `capabilities/check-firefox/macos/host` | 🟩 run | capability: Firefox (macos) [P] |
 | `capabilities/check-firefox/windows/host` | 🟩 run | capability: Firefox (windows) [P] |
 | `capabilities/check-chrome/linux/host` | 🟩 run | capability: Chrome (ubuntu) |
-| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟧 todo | rule 1 |
+| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 run | capability: Chrome in linux-vm (ubuntu) |
 | `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos) [P] |
 | `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows) [P] |
 | `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu) |
 | `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu) |
+| `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 run | capability: SDK floor in linux-vm (ubuntu) |
 | `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos) [P] |
 | `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows) [P] |
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows) |
+| `capabilities/check-rust-vm/linux/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm (ubuntu) |
+| `capabilities/check-rust-vm/macos/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust-vm/windows/host` | 🟨 argued | rule 1 |
 
 </details>
 
 ## World: floors
 
-6 combinations, 6 exist: run 2, argued 4.
+6 combinations, 6 exist: run 4, argued 2.
 
 ### `make check-chrome-floor`: each target, normal and with one thing changed
 
 | system | normal |
 |---|---|
 | linux | 🟩 run |
-| macos | 🟨 argued |
-| windows | 🟨 argued |
+| macos | 🟩 run |
+| windows | 🟩 run |
 
 ### `make check-firefox-floor`: each target, normal and with one thing changed
 
@@ -139,13 +157,15 @@ None.
 | Row | Run it locally |
 |---|---|
 | capability: Chrome floor (ubuntu) | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (macos) [P] | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (windows) [P] | `make check-chrome-floor` with chrome: 92 |
 | capability: Firefox floor (ubuntu) | `make check-firefox-floor` with firefox: 126 |
 
 ### Rules for what does not run
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos\|windows` | argued | a floor row runs on its cheapest host; the Chromium snapshots are installed on Linux only, and the newest builds run on all three systems | 4 |
+| 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
 <details>
 <summary>All 6 cells of floors</summary>
@@ -153,8 +173,8 @@ None.
 | Cell | Verdict | From |
 |---|---|---|
 | `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu) |
-| `floors/check-chrome-floor/macos` | 🟨 argued | rule 1 |
-| `floors/check-chrome-floor/windows` | 🟨 argued | rule 1 |
+| `floors/check-chrome-floor/macos` | 🟩 run | capability: Chrome floor (macos) [P] |
+| `floors/check-chrome-floor/windows` | 🟩 run | capability: Chrome floor (windows) [P] |
 | `floors/check-firefox-floor/linux` | 🟩 run | capability: Firefox floor (ubuntu) |
 | `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
 | `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
@@ -204,15 +224,16 @@ None.
 
 ## World: volumes
 
-6 combinations, 6 exist: run 6.
+12 combinations, 8 exist: run 7, argued 1.
 
 ### `make check-fat-volume`: each target, normal and with one thing changed
 
-| system | normal | exFAT |
+| system / where | normal | exFAT |
 |---|---|---|
-| linux | 🟩 run | 🟩 run |
-| macos | 🟩 run | 🟩 run |
-| windows | 🟩 run | 🟩 run |
+| linux / host | 🟩 run | 🟩 run |
+| linux / ubuntu-20.04 | 🟨 argued | 🟩 run |
+| macos / host | 🟩 run | 🟩 run |
+| windows / host | 🟩 run | 🟩 run |
 
 ### Rows that run
 
@@ -224,18 +245,33 @@ None.
 | capability: FAT volume exFAT (macos) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
 | capability: FAT volume (windows) [P] | `make check-fat-volume` with fat-volume: fat |
 | capability: FAT volume exFAT (windows) [P] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
+| capability: FAT volume in linux-vm, exFAT (ubuntu) [pairs] | `make check-fat-volume WHERE=ubuntu-20.04 FAT_KIND=exfat` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: exfat |
+
+### Rules for what does not run
+
+| Rule | Where | Proof | Why | Cells |
+|---|---|---|---|---|
+| 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
 
 <details>
-<summary>All 6 cells of volumes</summary>
+<summary>All 8 cells of volumes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `volumes/check-fat-volume/linux/fat` | 🟩 run | capability: FAT volume (ubuntu) |
-| `volumes/check-fat-volume/linux/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu) |
-| `volumes/check-fat-volume/macos/fat` | 🟩 run | capability: FAT volume (macos) [P] |
-| `volumes/check-fat-volume/macos/exfat` | 🟩 run | capability: FAT volume exFAT (macos) [P] |
-| `volumes/check-fat-volume/windows/fat` | 🟩 run | capability: FAT volume (windows) [P] |
-| `volumes/check-fat-volume/windows/exfat` | 🟩 run | capability: FAT volume exFAT (windows) [P] |
+| `volumes/check-fat-volume/linux/host/fat` | 🟩 run | capability: FAT volume (ubuntu) |
+| `volumes/check-fat-volume/linux/host/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu) |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟨 argued | rule 1 |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 run | capability: FAT volume in linux-vm, exFAT (ubuntu) [pairs] |
+| `volumes/check-fat-volume/macos/host/fat` | 🟩 run | capability: FAT volume (macos) [P] |
+| `volumes/check-fat-volume/macos/host/exfat` | 🟩 run | capability: FAT volume exFAT (macos) [P] |
+| `volumes/check-fat-volume/windows/host/fat` | 🟩 run | capability: FAT volume (windows) [P] |
+| `volumes/check-fat-volume/windows/host/exfat` | 🟩 run | capability: FAT volume exFAT (windows) [P] |
 
 </details>
 
