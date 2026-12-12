@@ -86,7 +86,7 @@ void main() {
       ]));
       final RunRow row = derived.rows.single;
       expect(row.rowClass, RowClass.pairWise);
-      expect(row.name, 'pkg: T k2, FS two (one) [pairs]');
+      expect(row.name, 'pkg: T k2, FS two (one) [pair-wise]');
       expect(row.capabilities, <String, String>{'fat': 'yes'});
     });
 
@@ -127,7 +127,7 @@ void main() {
       expect(derived.problems, isEmpty);
       expect(derived.rows.map((RunRow r) => r.rowClass),
           <RowClass>[RowClass.base, RowClass.portability]);
-      expect(derived.rows.last.name, 'pkg: T k2 (three) [P]');
+      expect(derived.rows.last.name, 'pkg: T k2 (three) [portability]');
     });
 
     test('a stated class places the row in a rarer run than it computes to', () {
@@ -138,8 +138,8 @@ void main() {
       expect(derived.problems, isEmpty);
       expect(derived.rows.map((RunRow r) => r.rowClass),
           <RowClass>[RowClass.pairWise, RowClass.portability]);
-      expect(derived.rows.first.name, 'pkg: T k2 (one) [pairs]');
-      expect(derived.rows.last.name, 'pkg: T (one) [P]');
+      expect(derived.rows.first.name, 'pkg: T k2 (one) [pair-wise]');
+      expect(derived.rows.last.name, 'pkg: T (one) [portability]');
     });
 
     test('a stated class never places a row in a commoner run', () {

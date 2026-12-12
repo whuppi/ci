@@ -32,8 +32,16 @@
 #           write_result and a comment pass
 #   rule 13 a path in backticks that does not exist fails; a file, a folder, a
 #           glob and a path with a line in the elsewhere file pass
-#   rule 15 a job name of a known kind and a generated row's own name pass; a
-#           name with no kind and one with another kind fail
+#   rule 15 a job name of a known kind and a generated row's own name pass, in
+#           every self-*.yml; a name with no kind and one with another kind fail,
+#           in a self- file other than self-check.yml too
+#   rule 16 a hand-written row of a workflow whose matrix is generated fails at
+#           its line; the same row inside the markers passes; a workflow with no
+#           generated matrix takes no typed-row finding
+#   rule 17 a capability or action job whose runner word is a runner label
+#           passes, and one whose name reads ${{ matrix.key }} passes when every
+#           row value of that key is a label; a bare runner word that is none, a
+#           value that is none, and a matrix with no rows fail
 #   rule 14 line 2 that is code, a directive or the file's own name fails; a
 #           sentence passes
 #   all     every finding of every rule is printed in one run; without yq the
@@ -564,19 +572,29 @@ printf '#!/usr/bin/env bash\n# Does y.\n' > "$d/actions/capabilities/cap/y.sh"
 printf '#!/usr/bin/env bash\n# Proves it.\necho "new_test: all cases pass"\n' > "$d/tool/ci/new_test.sh"
 printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\nextra\n' > "$d/tool/row_keys.txt"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
+printf '  b:\n    name: Other gate\n  c:\n    name: "capability: Round trip (ubuntu)"\n' >> "$d/.github/workflows/self-check.yml"
+printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "x", runner: ubuntu-24.04 }\n          # support:begin matrix\n          # support:end matrix\n' >> "$d/.github/workflows/self-check.yml"
 lint "$d"
 [ "$code" -eq 1 ] || fail "all rules: expected exit 1, got $code"
-for want in 'action.yml:9: run: block has control flow' 'cap/y.sh:1: no y_test.sh' 'new_test.sh:1: no new.sh beside it' 'key extra is in none' 'capabilities/other:1: no job'; do
+for want in 'action.yml:9: run: block has control flow' 'cap/y.sh:1: no y_test.sh' 'new_test.sh:1: no new.sh beside it' 'key extra is in none' 'capabilities/other:1: no job' "the job name 'Other gate'" "the runner word 'ubuntu'" 'a row of this list is generated'; do
   case "$out" in *"$want"*) ;; *) fail "all rules: '$want' missing from the single run: $out" ;; esac
 done
-ok "all fourteen rules print their findings in one run"
+ok "all seventeen rules print their findings in one run"
 
 fresh
 # --- rule 15: a job name has one form ------------------------------------
 
 fresh
-printf '  b:\n    name: "capability: Other, a round trip (ubuntu)"\n  c:\n    name: ${{ matrix.name }}\n  d:\n    name: "static: Shell lint"\n' >> "$d/.github/workflows/self-check.yml"
+printf '  b:\n    name: "capability: Other, a round trip (ubuntu-x64)"\n  c:\n    name: ${{ matrix.name }}\n  d:\n    name: "static: Shell lint"\n' >> "$d/.github/workflows/self-check.yml"
 passes "rule 15: names of a known kind and a generated row's own name pass" "$d"
+
+fresh
+printf 'jobs:\n  u:\n    name: "run: Pinned versions"\n' > "$d/.github/workflows/self-upgrade.yml"
+passes "rule 15: the form holds in every self-*.yml" "$d"
+
+fresh
+printf 'jobs:\n  u:\n    name: Pinned versions\n' > "$d/.github/workflows/self-upgrade.yml"
+fails "rule 15: a name with no kind fails in a self- file other than self-check.yml" "$d" ".github/workflows/self-upgrade.yml:3: the job name 'Pinned versions' is not <kind>: <what>"
 
 fresh
 printf '  b:\n    name: other, a round trip (ubuntu-24.04)\n' >> "$d/.github/workflows/self-check.yml"
@@ -585,6 +603,73 @@ fails "rule 15: a name with no kind fails" "$d" "the job name 'other, a round tr
 fresh
 printf '  b:\n    name: "thing: Other"\n' >> "$d/.github/workflows/self-check.yml"
 fails "rule 15: a kind that is not in the list fails" "$d" "the job name 'thing: Other' is not <kind>: <what>"
+
+# --- rule 16: no typed row in a generated matrix --------------------------
+
+fresh
+{
+  printf 'jobs:\n'
+  printf '  r:\n'
+  printf '    strategy:\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          - { name: "capability: Typed (ubuntu-x64)", runner: ubuntu-24.04 }\n'
+  printf '          # support:begin matrix\n'
+  printf '          - { name: "capability: Generated (macos-arm64)", runner: macos-15 }\n'
+  printf '          # support:end matrix\n'
+} > "$d/.github/workflows/self-upgrade.yml"
+fails "rule 16: a name typed outside the markers fails at its line" "$d" ".github/workflows/self-upgrade.yml:6: a row of this list is generated; add it to tool/support.yaml"
+lacks "rule 16: the row inside the markers prints no finding" "$d" "Generated"
+
+fresh
+{
+  printf 'jobs:\n'
+  printf '  r:\n'
+  printf '    strategy:\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          # support:begin matrix\n'
+  printf '          - { name: "capability: Generated (macos-arm64)", runner: macos-15 }\n'
+  printf '          # support:end matrix\n'
+} > "$d/.github/workflows/self-upgrade.yml"
+passes "rule 16: rows only inside the markers pass" "$d"
+
+fresh
+printf 'jobs:\n  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Plain (ubuntu-x64)", runner: ubuntu-24.04 }\n' > "$d/.github/workflows/consumer-facing.yml"
+passes "rule 16: a workflow with no generated matrix takes no typed-row finding" "$d"
+
+# --- rule 17: the runner word is a runner label ---------------------------
+
+fresh
+printf '  b:\n    name: "capability: Round trip (ubuntu-x64)"\n  c:\n    name: "action: One filter (macos-arm64)"\n' >> "$d/.github/workflows/self-check.yml"
+passes "rule 17: a runner label as the word passes" "$d"
+
+fresh
+printf '  b:\n    name: "capability: Round trip (ubuntu)"\n' >> "$d/.github/workflows/self-check.yml"
+fails "rule 17: a bare runner word that is not a label fails at the name" "$d" "the runner word 'ubuntu' of the job name is not a runner label"
+
+fresh
+{
+  printf '  b:\n'
+  printf '    name: "capability: A round trip (${{ matrix.label }})"\n'
+  printf '    strategy:\n      matrix:\n        include:\n'
+  printf '          - { os: ubuntu-24.04, label: ubuntu-x64 }\n'
+  printf '          - { os: macos-15, label: macos-arm64 }\n'
+} >> "$d/.github/workflows/self-check.yml"
+passes "rule 17: a matrix word whose every value is a label passes" "$d"
+
+fresh
+{
+  printf '  b:\n'
+  printf '    name: "capability: A round trip (${{ matrix.label }})"\n'
+  printf '    strategy:\n      matrix:\n        include:\n'
+  printf '          - { os: macos-15, label: macos }\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 17: a matrix value that is not a label fails at its row" "$d" "the row's label value 'macos' is not a runner label"
+
+fresh
+printf '  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n' >> "$d/.github/workflows/self-check.yml"
+fails "rule 17: a matrix word with no rows fails" "$d" "the name ends in a matrix value but the job's include list has no row"
 
 mkdir "$work/nobin"
 code=0

@@ -1,10 +1,12 @@
 # The Android API levels the android-emulator capability accepts, one per line,
 # and the one list of them. image_tag.sh reads it and refuses a level that is not
-# here with these levels, and levels_rows_test.sh holds self-check's rows (one
-# per level, in the class of its line) to it. A new level reaches both only by
-# a change of this file.
-# Blank lines and lines that start with # are skipped.
-#
+# here with these levels, and the support tool reads it to make self-check's
+# rows: worlds.android.factors.level.values_from of tool/support.yaml maps these
+# columns, and one row boots each level in the class of its line. A new level
+# reaches the rows only by a line of this file.
+# Blank lines and lines that start with # are skipped; the scripts read only
+# lines that are not comments, and the tool reads the columns line below.
+# columns: level tag class
 # Format: <level><TAB><tag><TAB><class>
 #   level  as the system image's package path writes it (36, 37.0).
 #   tag    the x86_64 system image `system-images;android-<level>;<tag>;x86_64`:

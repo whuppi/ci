@@ -140,7 +140,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
-| `retry.yml` | one auto-retry of a failed run | `workflow_run` | works, not in a fork |
+| `retry.yml` | re-runs a failed run's failed jobs once, and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed | `schedule`, `workflow_dispatch` | works |
 | `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green | `schedule`, `workflow_dispatch` | works |
 | `upgrade-check.yml` | Flutter-SDK and lockfile refresh PRs | `schedule` | works |

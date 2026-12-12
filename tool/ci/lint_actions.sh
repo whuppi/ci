@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Fifteen rules,
+# Checks this repository's own rules for how an action is built. Seventeen rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
@@ -59,15 +59,26 @@
 #  14. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
-#  15. a job name has one form — each job `name:` of
-#        .github/workflows/self-check.yml is `<kind>: <what>` with kind one of
-#        static, capability, action, make-target, run or quick, the form the
-#        support tool gives a generated row; `${{ matrix.name }}` alone is a
-#        generated row's own name.
+#  15. a job name has one form — each job `name:` of every
+#        .github/workflows/self-*.yml is `${{ matrix.name }}` (a generated
+#        row's own name), `quick: ${{ matrix.name }}`, the `<kind>: <what>`
+#        form the support tool gives a generated row with kind one of static,
+#        capability, action, run or quick, or one of the names a gate (branch
+#        protection, a status-check reader) finds by name, listed in the rule.
+#  16. no typed row in a generated matrix — in a workflow with a
+#        `# support:begin matrix` block, an entry of a `strategy.matrix.include`
+#        list outside the marker blocks that carries a `name:` key is a finding:
+#        the list is generated, so the row belongs in tool/support.yaml.
+#  17. the runner word is a runner label — a hand-written `capability:` or
+#        `action:` job name that ends in `(<word>)` has <word> one of
+#        ubuntu-x64, ubuntu-arm64, macos-arm64, windows-x64, or
+#        `${{ matrix.<key> }}` with every value of <key> in the job's own
+#        include list one of those labels.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
-# script that is not added yet is linted too. Rule 1 needs yq and refuses to run
-# without it, since a run: block's extent is never read by pattern.
+# script that is not added yet is linted too. Rules 1 and 16 need yq and the
+# lint refuses to run without it, since a run: block's extent and a row's keys
+# are never read by pattern.
 #
 # Usage: lint_actions.sh [root]    (default: the git top level)
 set -uo pipefail
@@ -464,10 +475,14 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every script says what it does on line 2"
 
-# ── 15. a job of self-check has a name in one form ────────────────────
-begin "every job name of self-check.yml is <kind>: <what>"
-jobs_file=.github/workflows/self-check.yml
-if [ -f "$jobs_file" ]; then
+# ── 15. a job of a self workflow has a name in one form ───────────────
+begin "every job name of the self-*.yml workflows has one form"
+# Names a gate (branch protection, a status-check reader) finds by name are
+# allowed as they are, one per word list below. None exists in this repository
+# today; a name a gate starts to read by name is added here.
+gate_named=""
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in .github/workflows/self-*.yml) ;; *) continue ;; esac
   n=0
   while IFS= read -r jline || [ -n "$jline" ]; do
     n=$((n + 1))
@@ -475,14 +490,106 @@ if [ -f "$jobs_file" ]; then
     jname="${jline#    name: }"
     jname="${jname#\"}"
     jname="${jname%\"}"
+    case " $gate_named " in *" $jname "*) continue ;; esac
     case "$jname" in
       '${{ matrix.name }}') ;;
-      "static: "?* | "capability: "?* | "action: "?* | "make-target: "?* | "run: "?* | "quick: "?*) ;;
-      *) finding "$jobs_file" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, make-target, run, quick" ;;
+      "static: "?* | "capability: "?* | "action: "?* | "run: "?* | "quick: "?*) ;;
+      *) finding "$f" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, run, quick" ;;
     esac
-  done <"$jobs_file"
-fi
+  done <"$f"
+done
 end_section "every job name has one form"
+
+# ── 16. no hand-written row in a generated matrix ─────────────────────
+begin "no typed row outside the markers of a generated matrix"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
+  grep -Fq '# support:begin matrix' "$f" || continue
+  # Blank the marker blocks line for line, so every other line keeps its number
+  # and the finding's line is the file's own.
+  tmp="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the markers"; continue; }
+  awk '
+    /^[[:space:]]*# support:end/ { inblock = 0; print ""; next }
+    /^[[:space:]]*# support:begin/ { inblock = 1; print ""; next }
+    inblock { print ""; next }
+    { print }
+  ' "$f" > "$tmp"
+  rows=$(yq '(.jobs // {})[] | (.strategy.matrix.include // [])[] | select(has("name")) | ((. | line) | tostring)' "$tmp" 2>/dev/null) || rows=""
+  for rline in $rows; do
+    finding "$f" "$rline" "a row of this list is generated; add it to tool/support.yaml"
+  done
+  rm -f "$tmp"
+done
+end_section "no row typed outside the markers"
+
+# ── 17. the runner word of a job name is a runner label ───────────────
+begin "every hand-written capability and action job names its runner with a runner label"
+runner_labels="ubuntu-x64 ubuntu-arm64 macos-arm64 windows-x64"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
+  n=0
+  while IFS= read -r jline || [ -n "$jline" ]; do
+    n=$((n + 1))
+    case "$jline" in "    name: "*) ;; *) continue ;; esac
+    jname="${jline#    name: }"
+    jname="${jname#\"}"
+    jname="${jname%\"}"
+    case "$jname" in "capability: "?* | "action: "?*) ;; *) continue ;; esac
+    case "$jname" in
+      *"("*) word="${jname##*\(}" ;;
+      *) continue ;;
+    esac
+    case "$word" in
+      *")") word="${word%)}" ;;
+      *) continue ;;
+    esac
+    case "$word" in
+      '${{ matrix.'*' }}')
+        key="${word#\$\{\{ matrix.}"
+        key="${key% \}\}}"
+        rows=$(awk -v ln="$n" -v key="$key" '
+          NR <= ln { next }
+          /^  [A-Za-z0-9_.-]+:/ { exit }
+          /^          - / {
+            v = ""
+            if (index($0, key ": ") > 0) {
+              v = $0
+              sub(".*" key ": ", "", v)
+              sub("[,}].*", "", v)
+              gsub(/"/, "", v)
+              sub(/[[:space:]]+$/, "", v)
+            }
+            print NR "\t" v
+          }
+        ' "$f")
+        if [ -z "$rows" ]; then
+          finding "$f" "$n" "the name ends in a matrix value but the job's include list has no row"
+          continue
+        fi
+        while IFS=$'\t' read -r rline rval; do
+          [ -n "$rline" ] || continue
+          if [ -z "$rval" ]; then
+            finding "$f" "$rline" "the row gives no value for $key"
+            continue
+          fi
+          hit=0
+          for lab in $runner_labels; do
+            [ "$rval" = "$lab" ] && hit=1
+          done
+          [ "$hit" -eq 1 ] || finding "$f" "$rline" "the row's $key value '$rval' is not a runner label ($runner_labels)"
+        done <<<"$rows"
+        ;;
+      *)
+        hit=0
+        for lab in $runner_labels; do
+          [ "$word" = "$lab" ] && hit=1
+        done
+        [ "$hit" -eq 1 ] || finding "$f" "$n" "the runner word '$word' of the job name is not a runner label ($runner_labels)"
+        ;;
+    esac
+  done <"$f"
+done
+end_section "every runner word is a runner label"
 
 echo ""
 if [ "$status" -eq 0 ]; then

@@ -193,7 +193,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       ));
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.problems, isEmpty);
-      expect(derived.rows.single.name, 'pkg: T b2, v15.6 (here) [pairs]');
+      expect(derived.rows.single.name, 'pkg: T b2, v15.6 (here) [pair-wise]');
     });
   });
 

@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Proves tool/ci/retry_run.sh offline: a stub gh serves fixture JSON per API
+# path (applying --jq with real jq), fails the annotations read on request, and
+# records every rerun call. Covers: attempt 1 re-running failed jobs once,
+# attempt 1 re-running a run whose only red marks are jobs GitHub dropped, a
+# cancelled run never re-run, a person-cancelled job never re-run, a later
+# attempt re-running only the dropped jobs by id, a real failure of a later
+# attempt left red, the attempt bound, an unreadable annotations read falling
+# back to the shape, and bad input refused. Run by `make check`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/f"
+
+cat > "$dir/gh" <<'EOF'
+#!/usr/bin/env bash
+f="$FIX"; log="$LOG"
+if [ "$1" = api ]; then
+  path="$2"; expr=.
+  shift 2
+  while [ $# -gt 0 ]; do [ "$1" = --jq ] && expr="$2"; shift; done
+  case "$path" in
+    */actions/runs/[0-9]*/*) file=jobs ;;
+    */actions/runs/[0-9]*) file=run ;;
+    */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
+  esac
+  if [ ! -f "$f/$file" ]; then echo "stub gh: no fixture $file for $path" >&2; exit 1; fi
+  if [ -f "$f/$file.fail" ]; then echo "stub gh: refusing $file" >&2; exit 1; fi
+  jq -r "$expr" "$f/$file"
+  exit 0
+fi
+printf '%s\n' "$*" >> "$log"
+EOF
+chmod +x "$dir/gh"
+
+check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+lacks() { ! has "$1" "$2"; }
+
+set_run() { # conclusion attempt
+  printf '{"conclusion":"%s","run_attempt":%s}' "$1" "$2" > "$dir/f/run"
+}
+
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"make","conclusion":"failure"}]},
+ {"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]},
+ {"database_id":5003,"name":"pkg: Row (ubuntu-x64)","conclusion":"success","runner_name":"GitHub Actions 2","steps":[{"name":"make","conclusion":"success"}]}]}
+EOF
+echo '[{"annotation_level":"failure","message":"The job was not acquired by Runner of type hosted even after multiple attempts"}]' > "$dir/f/ann5002"
+echo '[{"annotation_level":"failure","message":"The job was canceled in the queue."}]' > "$dir/f/ann5003"
+echo '[{"annotation_level":"failure","message":"Canceling since a higher priority waiting request for CI-refs/heads/main exists"}]' > "$dir/f/ann5004"
+
+run_case() { # captures the script's output and error
+  : > "$dir/log"
+  out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" o/r 42 2>&1)
+  log=$(cat "$dir/log")
+}
+
+# attempt 1: failed jobs and a dropped job, one --failed re-run
+set_run failure 1
+run_case
+check "attempt 1 re-runs the failed jobs" has "$log" "run rerun 42 --repo o/r --failed"
+check "attempt 1 names the dropped job" has "$out" "jobs left without a machine: 5002"
+
+# attempt 1: no failed job, only the dropped one (this repository's own case)
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]},
+ {"database_id":5003,"name":"pkg: Row (ubuntu-x64)","conclusion":"success","runner_name":"GitHub Actions 2","steps":[]}]}
+EOF
+run_case
+check "attempt 1 re-runs even with no failed job of its own" has "$log" "run rerun 42 --repo o/r --failed"
+
+# a cancelled run is never re-run
+set_run cancelled 1
+run_case
+check "a cancelled run is left alone" lacks "$log" "rerun"
+check "and the message says why" has "$out" "a cancelled or green run is never re-run"
+
+# attempt 1: a person-cancelled queued job is not a dropped job
+set_run failure 1
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5003,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]},
+ {"database_id":5004,"name":"pkg: Web (windows-x64)","conclusion":"cancelled","runner_name":"","steps":[]}]}
+EOF
+run_case
+check "a person-cancelled job prints its own line" has "$out" "job 5003 was cancelled on purpose"
+check "a superseded job prints its own line" has "$out" "job 5004 was cancelled on purpose"
+check "with no machineless job and no failure nothing reruns" lacks "$log" "rerun"
+
+# attempt 2: only the dropped job is re-run, by its id, never --failed
+set_run failure 2
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"make","conclusion":"failure"}]},
+ {"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}
+EOF
+run_case
+check "attempt 2 re-runs the dropped job by id" has "$log" "run rerun 42 --repo o/r --job 5002"
+check "attempt 2 never re-runs the real failure" lacks "$log" "--failed"
+
+# attempt 2: a real failure and no dropped job stays red
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[{"database_id":5001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"make","conclusion":"failure"}]}]}
+EOF
+run_case
+check "a second real failure keeps the run red" has "$out" "a real failure keeps the run red"
+check "and nothing reruns" lacks "$log" "rerun"
+
+# the attempt bound
+set_run failure 4
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[{"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}
+EOF
+run_case
+check "past the bound the run is left red" has "$out" "has used its 4 attempts"
+check "and nothing reruns" lacks "$log" "rerun"
+
+# an unreadable annotations read falls back to the shape
+touch "$dir/f/ann5002.fail"
+set_run failure 2
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[{"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}
+EOF
+run_case
+check "an unreadable annotations read still re-runs the shape" has "$log" "run rerun 42 --repo o/r --job 5002"
+check "and says the read failed" has "$out" "job 5002 annotations unreadable"
+rm "$dir/f/ann5002.fail"
+
+# bad input is refused
+refused() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" "$1" "$2" >/dev/null 2>&1; }
+check "a bad repo is refused" refused "o/r;x" 42
+check "a bad run id is refused" refused o/r 4x2
+
+echo "retry_run_test: all cases pass"

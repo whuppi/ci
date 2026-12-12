@@ -76,6 +76,8 @@ class FactorValue {
     this.capabilities, {
     this.capabilitiesBy,
     this.capabilitiesOf = const <String, Map<String, String>>{},
+    this.tableClass,
+    this.tableRunner,
   });
 
   /// The value's name.
@@ -93,6 +95,15 @@ class FactorValue {
 
   /// Value of [capabilitiesBy] to the capability keys a row needs.
   final Map<String, Map<String, String>> capabilitiesOf;
+
+  /// The row class the table's class column gives this value, when a table
+  /// factor read one; it places the row like a stated class, and naming the
+  /// computed class is no error.
+  final RowClass? tableClass;
+
+  /// The runner key the table's runner column limits this value to, when it
+  /// names one; null leaves the value open to every runner.
+  final String? tableRunner;
 
   /// The capability keys a row on this value needs, where [valueOf] gives the
   /// row's value for a factor name.
@@ -135,11 +146,39 @@ class FactorRange {
   final Map<String, String> of;
 }
 
+/// What a factor reads from a table file in place of listed values.
+class TableSource {
+  /// Creates a table mapping: [value] is the column of value names, [label]
+  /// the label text with `{column}` placeholders (the value's name when
+  /// absent), [classColumn] the column of row classes and [capabilities]
+  /// capability texts with `{column}` placeholders.
+  const TableSource(this.file, this.value,
+      {this.label, this.classColumn, this.capabilities = const <String, String>{}});
+
+  /// The path of the table file.
+  final String file;
+
+  /// The column whose text names each value.
+  final String value;
+
+  /// The label text, or null to use the value's name.
+  final String? label;
+
+  /// The column whose text is each value's row class, when the table gives one.
+  final String? classColumn;
+
+  /// Capability key to its text with `{column}` placeholders.
+  final Map<String, String> capabilities;
+}
+
 /// One axis of a world; its first value is the base choice.
 class Factor {
   /// Creates a factor.
   const Factor(this.name, this.values, this.from, this.arg,
-      {this.range, this.bases = const <String>{}});
+      {this.range,
+      this.bases = const <String>{},
+      this.labelBase = false,
+      this.table});
 
   /// The factor's name.
   final String name;
@@ -159,6 +198,17 @@ class Factor {
   /// The values that are each a base choice of their own, when the model
   /// names more than the first; empty means the first value alone.
   final Set<String> bases;
+
+  /// Whether the base value's label stands in row names too; a factor that
+  /// [table] names values on its own without this key.
+  final bool labelBase;
+
+  /// The table the values come from, when the model reads one; the table
+  /// loader fills the values before any other stage sees the model.
+  final TableSource? table;
+
+  /// Whether every row names this factor's value in its title.
+  bool get namesValues => labelBase || table != null;
 
   /// Whether [value] is a base choice of this factor.
   bool isBase(String value) =>
@@ -306,8 +356,11 @@ class World {
 
 /// A row the model asks for: a cell, the runner it runs on and its timeout.
 class RowSpec {
-  /// Creates a row spec.
-  const RowSpec(this.cell, this.runner, [this.timeout, this.stated]);
+  /// Creates a row spec. [stated] may come from the entry or, for a cell
+  /// ending in `*`, from a table value's class column; [statedFromTable]
+  /// says which, and a table class equal to the computed one is no error.
+  const RowSpec(this.cell, this.runner,
+      [this.timeout, this.stated, this.statedFromTable = false]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -318,9 +371,13 @@ class RowSpec {
   /// The timeout in minutes, or null to take the check's.
   final int? timeout;
 
-  /// The class the entry states, or null when the row takes its computed one.
-  /// A stated class only places the row in a rarer run than it computes to.
+  /// The class the entry or the table states, or null when the row takes its
+  /// computed one. A stated class only places the row in a rarer run than it
+  /// computes to.
   final RowClass? stated;
+
+  /// Whether [stated] is a table value's class rather than the entry's key.
+  final bool statedFromTable;
 }
 
 /// Where the numbers of a named range come from.

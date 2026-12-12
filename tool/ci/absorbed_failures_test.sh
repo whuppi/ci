@@ -19,7 +19,8 @@ cat > "$dir/f/runs" <<EOF
  {"id":101,"run_attempt":2,"created_at":"$recent"},
  {"id":102,"run_attempt":2,"created_at":"$older"},
  {"id":103,"run_attempt":1,"created_at":"$recent"},
- {"id":104,"run_attempt":2,"created_at":"$recent"}]}
+ {"id":104,"run_attempt":2,"created_at":"$recent"},
+ {"id":105,"run_attempt":3,"created_at":"$recent"}]}
 EOF
 cat > "$dir/f/jobs101" <<'EOF'
 {"jobs":[{"id":9001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","steps":[{"name":"make","conclusion":"failure"}]},
@@ -27,7 +28,9 @@ cat > "$dir/f/jobs101" <<'EOF'
  {"id":9003,"name":"ok row","conclusion":"success","steps":[]}]}
 EOF
 echo '{"jobs":[{"id":9101,"name":"pkg: Web (macos-arm64)","conclusion":"failure","steps":[]}]}' > "$dir/f/jobs102"
-echo '{"jobs":[{"id":9301,"name":"cancelled row","conclusion":"cancelled","steps":[]}]}' > "$dir/f/jobs104"
+echo '{"jobs":[{"id":9301,"name":"cancelled row","conclusion":"cancelled","runner_name":"GitHub Actions 3","steps":[]}]}' > "$dir/f/jobs104"
+echo '{"jobs":[{"id":9501,"name":"capability: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}' > "$dir/f/jobs105a1"
+echo '{"jobs":[{"id":9502,"name":"capability: Safari (macos-arm64)","conclusion":"cancelled","runner_name":null,"steps":[]}]}' > "$dir/f/jobs105a2"
 
 cat > "$dir/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -39,6 +42,7 @@ if [ "$1" = api ]; then
   case "$path" in
     */actions/workflows) file=workflows ;;
     */workflows/7/runs*) file=runs ;;
+    */runs/105/attempts/*/jobs*) a=${path#*/attempts/}; file=jobs105a${a%%/*} ;;
     */runs/*/attempts/1/jobs*) id=${path#*/runs/}; file=jobs${id%%/*} ;;
   esac
   jq -r "$expr" "$f/$file"
@@ -70,7 +74,11 @@ check "a hostile name loses its mention" lacks "$log" "@everyone"
 check "a hostile name loses its markup" lacks "$log" "<b>"
 check "nothing ran from a name" test ! -e /tmp/pwned
 check "creates the issue when none is open" has "$log" "issue create --repo o/r"
-check "reports its counts" has "$out" "3 in 30 days, 2 in the window"
+check "a job never given a machine in attempt 1 is listed" has "$log" "runs/105/job/9501"
+check "and one in attempt 2, a later attempt" has "$log" "[attempt 2](https://github.com/o/r/actions/runs/105/job/9502)"
+check "says why it is listed" has "$log" "never got a machine"
+check "a job a person cancelled on a machine is no failure" lacks "$log" "cancelled row"
+check "reports its counts" has "$out" "5 in 30 days, 4 in the window"
 
 : > "$dir/log"
 echo '{"workflow_runs":[]}' > "$dir/f/runs"
