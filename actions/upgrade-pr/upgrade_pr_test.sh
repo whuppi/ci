@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Proves upgrade_pr.sh offline, with stubs for git and gh that record each call.
 #
-# The script decides two things. prepare: whether the branch starts new or
-# keeps the commits of an open pull request. open: whether there is anything
-# to commit, and then whether to open a pull request or update the one that is
-# there, pushing with force only when none is open.
+# The script decides two things. prepare: the branch always starts again from
+# the base, and the open pull request's number is found. open: whether there is
+# anything to commit, and then whether to open a pull request or update the
+# one that is there; with nothing to commit, an open one is closed.
 # Covers: prepare with no pull request (new branch, empty result) and with one
-# (the remote branch, its number as the result), the label made from the
-# inputs; open with nothing changed (no commit, no push, exit 0), with no pull
-# request (force push, a draft with the base, the label, the title and the
-# body file), with one (a plain push, an edit of title and body, no create),
+# (a new branch from the base all the same, its number as the result), the
+# label made from the inputs; open with nothing changed (no commit, no push,
+# exit 0) and with nothing changed while a pull request is open (it is closed
+# and its branch deleted), with no pull request (force push, a draft with the
+# base, the label, the title and the body file), with one (a force push, an
+# edit of title and body, no create),
 # the paths passed one to a line and the default -u; a missing branch, title
 # or body file fails.
 # Run by `make test-tools`.
@@ -63,17 +65,18 @@ not_called() { grep -F -- "$1" "$dir/calls" > /dev/null && fail "a call with '$1
 run prepare
 [ "$status" = 0 ] || fail "prepare with no pull request exited $status: $(cat "$dir/err")"
 called "gh label create upgrade-pins --description A pin bump --color 1d76db"
-called "git checkout -b chore/pins"
+called "git checkout -B chore/pins"
 not_called "git fetch"
 [ "$(cat "$dir/result")" = "existing-pr=" ] || fail "the result is '$(cat "$dir/result")', want an empty existing-pr"
 ok "with no open pull request the branch starts new and the result is empty"
 
 run prepare STUB_EXISTING=41
 [ "$status" = 0 ] || fail "prepare with a pull request exited $status: $(cat "$dir/err")"
-called "git fetch origin chore/pins"
-called "git checkout -B chore/pins origin/chore/pins"
+called "git checkout -B chore/pins"
+not_called "git fetch"
+not_called "origin/chore/pins"
 [ "$(cat "$dir/result")" = "existing-pr=41" ] || fail "the result is '$(cat "$dir/result")', want existing-pr=41"
-ok "with an open pull request its branch is kept and its number is the result"
+ok "with an open pull request the branch still starts again from the base, and the number is the result"
 
 # --- open ---------------------------------------------------------------------
 
@@ -86,6 +89,12 @@ not_called "gh pr"
 grep -F "nothing changed" "$dir/out" > /dev/null || fail "no word that nothing changed: $(cat "$dir/out")"
 ok "nothing changed: no commit, no push, no pull request, and the step ends well"
 
+run open INPUTS_EXISTING=41
+[ "$status" = 0 ] || fail "open with nothing changed and a pull request exited $status: $(cat "$dir/err")"
+not_called "git push"
+called "gh pr close 41 --delete-branch --comment The base already has every version this pull request brought, so it is closed."
+ok "nothing changed while a pull request is open: the base has it all, so the pull request is closed"
+
 run open STUB_CHANGED=1
 [ "$status" = 0 ] || fail "open with no pull request exited $status: $(cat "$dir/err")"
 called "git commit -m chore: bump pinned versions"
@@ -96,11 +105,10 @@ ok "no pull request yet: a push with force and a draft with the base, the label,
 
 run open STUB_CHANGED=1 INPUTS_EXISTING=41
 [ "$status" = 0 ] || fail "open with a pull request exited $status: $(cat "$dir/err")"
-called "git push origin chore/pins"
-not_called "--force"
+called "git push --force origin chore/pins"
 called "gh pr edit 41 --title chore: bump pinned versions --body-file $dir/body.md"
 not_called "gh pr create"
-ok "a pull request is open: a plain push and an edit of its title and body"
+ok "a pull request is open: the branch made anew is pushed with force, and its title and body are rewritten"
 
 run open STUB_CHANGED=1 INPUTS_PATHS="tool/versions.env
 :(glob)**/.fvmrc"
