@@ -4,7 +4,8 @@
 # broken, each of which must exit 1 and print the finding. Covers:
 #   rule 1  nine command lines fail, eight (with blank and comment lines) pass;
 #           each control word, a function and a GitHub expression fail; a
-#           uses: step passes; the finding names the line of the run: key
+#           uses: step passes; the finding names the line of the run: key;
+#           every workflow of .github/workflows is read, not only the self- ones
 #   rule 2  a script with no test fails; a Tests: header covers a script; a
 #           header that names another script does not
 #   rule 3  a test with no script beside it and no Tests line fails; a Tests
@@ -177,6 +178,19 @@ passes "rule 1: an action of uses: steps only passes" "$d"
 fresh
 printf 'name: x\nruns: [\n' > "$d/actions/capabilities/cap/action.yml"
 fails "rule 1: a YAML that does not parse fails" "$d" "action.yml:1: does not parse"
+
+# every workflow of .github/workflows is checked, not only the self- ones
+fresh
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    steps:\n      - run: |\n          echo ${{ inputs.value }}\n' > "$d/.github/workflows/consumer-facing.yml"
+fails "rule 1: a GitHub expression in a non-self workflow fails too" "$d" ".github/workflows/consumer-facing.yml:7: run: block has a GitHub expression"
+
+fresh
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    steps:\n      - run: |\n          for i in 1 2; do echo "$i"; done\n' > "$d/.github/workflows/consumer-facing.yml"
+fails "rule 1: control flow in a non-self workflow fails too" "$d" ".github/workflows/consumer-facing.yml:7: run: block has control flow"
+
+fresh
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    steps:\n      - name: call\n        shell: bash\n        run: bash .whuppi-ci/tool/ci/a_script.sh\n' > "$d/.github/workflows/consumer-facing.yml"
+passes "rule 1: a non-self workflow of short script calls passes" "$d"
 
 # --- rule 2: every script has a test -------------------------------------
 

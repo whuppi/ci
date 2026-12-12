@@ -27,7 +27,9 @@ jobs:
   # own job, so this finding never holds back the pins pull request.
   ios-runtimes:
     name: iOS runtimes Apple serves
-    if: github.repository_owner == 'whuppi'
+    # Identity guard: this job speaks for the released supply chain, so it runs
+    # on whuppi/ci alone, never on a fork that enabled Actions.
+    if: github.repository == 'whuppi/ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -42,7 +44,8 @@ jobs:
 
   pins:
     name: Pinned versions
-    if: github.repository_owner == 'whuppi'
+    # Identity guard, as above: only whuppi/ci opens its own pins pull request.
+    if: github.repository == 'whuppi/ci'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

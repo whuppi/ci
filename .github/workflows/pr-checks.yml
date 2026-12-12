@@ -5,7 +5,10 @@
 #
 # The consumer's own tool/commit-types.txt wins if present; otherwise the
 # shared list in whuppi/ci is the fallback. Scripts run from the consumer root
-# (release.sh + lint_shell.sh both key off the current directory).
+# (release.sh + lint_shell.sh both key off the current directory). The scripts
+# themselves come from the checkout of whuppi/ci at .whuppi-ci; on whuppi/ci
+# its own pull requests use their own files, reached by linking .whuppi-ci to
+# the workspace instead of checking main out.
 name: PR Checks
 
 on:
@@ -38,63 +41,60 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.repository != 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
           path: .whuppi-ci
           persist-credentials: false
+      - name: On whuppi/ci the scripts are the pull request's own
+        if: github.repository == 'whuppi/ci'
+        shell: bash
+        run: ln -s . .whuppi-ci
       - name: Check PR title
         shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          # A consumer override wins; the shared list is the fallback.
-          types_file=tool/commit-types.txt
-          [ -f "$types_file" ] || types_file=.whuppi-ci/tool/commit-types.txt
-          types=$(paste -sd'|' "$types_file")
-          if ! grep -qE "^(${types})(\(.+\))?!?: .+" <<< "$TITLE"; then
-            echo "::error::PR title must follow Conventional Commits format."
-            echo ""
-            echo "  <type>[optional scope]: <description>"
-            echo ""
-            printf '  Types: %s\n' "$(paste -sd' ' "$types_file")"
-            echo "  Examples:"
-            echo "    feat: add share sheet support"
-            echo "    fix(web): handle empty input edge case"
-            echo "    feat!: redesign API (breaking change)"
-            echo ""
-            echo "  Your title: $TITLE"
-            exit 1
-          fi
-          echo "✓ PR title is valid: $TITLE"
+        run: bash .whuppi-ci/tool/ci/check_title.sh
 
   # ── Promotion Chain ──────────────────────────────────────────────
   promotion-check:
     name: Promotion Chain
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
+    permissions:
+      contents: read  # the whuppi/ci checkout holds the script
     steps:
+      - if: github.repository != 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      # This job checks no caller workspace out, so on whuppi/ci the script's
+      # home is a checkout of the pull request itself rather than a link.
+      - name: On whuppi/ci the scripts are the pull request's own
+        if: github.repository == 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .whuppi-ci
+          persist-credentials: false
       - name: Validate promotion path
         shell: bash
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
-        run: |
-          echo "PR: $HEAD → $BASE"
-          if [[ "$BASE" == "prod" && "$HEAD" != "dev" && "$HEAD" != hotfix/* ]]; then
-            echo "::error::prod only accepts PRs from dev or hotfix/* branches. Got: $HEAD → prod"
-            exit 1
-          fi
-          if [[ "$BASE" == "dev" && "$HEAD" == "prod" ]]; then
-            echo "::error::dev does not accept PRs from prod. Got: prod → dev"
-            exit 1
-          fi
-          echo "✓ Valid promotion path: $HEAD → $BASE"
+        run: bash .whuppi-ci/tool/ci/check_promotion.sh
 
   # ── Changelog Versions ───────────────────────────────────────────
   # Both lanes, every PR — a faulty changelog must never merge into a
   # release branch. Only the TOP heading of each file may be untagged.
+  # Limit of a reusable workflow: it cannot name a local action of its caller,
+  # so on whuppi/ci itself these steps run main's release tool, not the pull
+  # request's; the pull request's own release.sh is tested by
+  # tool/ci/release_gate_test.sh.
   changelog-check:
     name: Changelog Versions
     if: inputs.changelog-check
@@ -134,12 +134,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: github.repository != 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
           path: .whuppi-ci
           persist-credentials: false
+      - name: On whuppi/ci the scripts are the pull request's own
+        if: github.repository == 'whuppi/ci'
+        shell: bash
+        run: ln -s . .whuppi-ci
       - name: zizmor (security, auditor persona, zero findings)
         shell: bash
         env:
@@ -158,25 +163,13 @@ jobs:
         if: inputs.shell-lint
         shell: bash
         run: bash .whuppi-ci/tool/lint_shell.sh
-      # A stamped gate is a COPY — edited only at the canonical in whuppi/ci and
-      # re-stamped, never in the consumer. Fail a PR whose copy drifted from the
-      # pinned canonical (.whuppi-ci is checked out at the version this repo
-      # pins). The manifest names exactly which tool/ files must byte-match.
-      # Skipped on whuppi/ci itself — the canonical can't drift from itself.
+      # A stamped gate is a COPY — edited only at the canonical in whuppi/ci
+      # and re-stamped, never in the consumer. Fail a PR whose copy drifted
+      # from the pinned canonical (.whuppi-ci is checked out at the version
+      # this repo pins). The manifest names exactly which tool/ files must
+      # byte-match. Skipped on whuppi/ci itself — the canonical can't drift
+      # from itself.
       - name: stamped gates match whuppi/ci canonical
         if: github.repository != 'whuppi/ci'
         shell: bash
-        run: |
-          manifest=.whuppi-ci/tool/stamped-files.txt
-          [ -f "$manifest" ] || { echo "no stamped-files manifest — skipping"; exit 0; }
-          rc=0
-          while IFS= read -r f; do
-            case "$f" in ''|\#*) continue ;; esac
-            [ -f "tool/$f" ] || continue   # a consumer may not carry every gate
-            if ! diff -q ".whuppi-ci/tool/$f" "tool/$f" >/dev/null 2>&1; then
-              echo "::error file=tool/$f::tool/$f drifted from whuppi/ci — do not edit a stamped copy; edit the canonical + re-stamp"
-              rc=1
-            fi
-          done < "$manifest"
-          [ "$rc" -eq 0 ] && echo "✓ stamped gates match whuppi/ci"
-          exit "$rc"
+        run: bash .whuppi-ci/tool/ci/check_stamped_gates.sh

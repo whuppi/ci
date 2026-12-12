@@ -1,7 +1,9 @@
-# whuppi/ci's own PR gate. Lints this repo's workflows + composite actions +
-# shell, checks the PR title, verifies the pinned assets are still reachable,
-# and guards the stamping rule: internal refs on main must say @main (a stamped
-# version tag leaking into main would freeze internals at an old release).
+# whuppi/ci's own gate. Proves this repo's composite actions and tool scripts,
+# verifies the pinned assets are still reachable, and guards the stamping rule:
+# internal refs on main must say @main (a stamped version tag leaking into main
+# would freeze internals at an old release). The pull request's title,
+# promotion chain, changelog versions, workflow lint and shell lint run
+# through self-pr-checks.yml, the same gate a package uses.
 name: Self Check
 
 on:
@@ -48,24 +50,11 @@ jobs:
           variables: ${{ toJSON(vars) }}
           labels: macos-15
 
-  conventional-commit:
-    name: "static: Conventional commit"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check PR title
-        shell: bash
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: make check-title
-
-  workflow-lint:
-    name: "static: Workflow lint"
+  repository-rules:
+    name: "static: Repository rules and tool tests"
+    # The checks that are not the pr-checks gate: this repository's own rules
+    # for an action, the zizmor audit of the composite actions (the gate scans
+    # .github/), and the offline tests of the tool scripts under a pinned SDK.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -74,23 +63,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: zizmor (security — workflows + composite actions)
+      - name: zizmor (security — the composite actions)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           source tool/versions.env
-          pipx run "zizmor==$ZIZMOR_VERSION" --persona=auditor .github/ actions/
-      - name: actionlint (workflow correctness)
-        shell: bash
-        run: |
-          source tool/versions.env
-          go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
-          PATH="$(go env GOPATH)/bin:$PATH"
-          actionlint -color
-      - name: shell lint (portability)
-        shell: bash
-        run: bash tool/lint_shell.sh
+          pipx run "zizmor==$ZIZMOR_VERSION" --persona=auditor actions/
       - name: this repository's rules for an action
         shell: bash
         run: bash tool/ci/lint_actions.sh

@@ -39,7 +39,12 @@ jobs:
     needs: pick
     runs-on: ${{ fromJSON(needs.pick.outputs.runners)['macos-15'] }}
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Where this runs
         shell: bash
         env:
@@ -54,18 +59,4 @@ jobs:
       - name: The Mac and its network are not (own Mac only)
         if: needs.pick.outputs.own != ''
         shell: bash
-        run: |
-          set -u
-          gateway=$(route -n get default | awk '/gateway/{print $2}')
-          fail=0
-          while read -r host port; do
-            if nc -z -G 4 "$host" "$port" 2>/dev/null; then echo "REACHABLE: $host:$port"; fail=1; else echo "blocked:   $host:$port"; fi
-          done <<TARGETS
-          $gateway 22
-          $gateway 1234
-          $gateway 5000
-          192.168.0.1 80
-          192.168.1.1 80
-          10.0.0.1 80
-          TARGETS
-          exit "$fail"
+        run: bash tool/ci/probe_mac_network.sh
