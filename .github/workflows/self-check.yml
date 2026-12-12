@@ -670,9 +670,12 @@ jobs:
           PODS_CACHE_STAGE: before
           PODS_CACHE_HIT: ${{ steps.pods.outputs.cache-hit }}
         run: make check-pods-cache
+      # CocoaPods' own command, which a macOS build runs in the same folder:
+      # Flutter's build prints none of CocoaPods' lines, so its log cannot say
+      # whether a pod was downloaded.
       - name: The pod install a macOS build does, with the restored folder in place
         shell: bash
-        run: cd example && fvm flutter build macos --config-only 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
+        run: cd example/macos && pod install 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
       - name: The install worked in the restored folder and brought nothing new
         shell: bash
         env:

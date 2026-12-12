@@ -46,9 +46,15 @@ SERIAL=emulator-5554
 API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
 BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
 SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
-# The phone's memory. It is part of the AVD cache keys in action.yml (ram2048):
-# change both together, or a cached snapshot of the old phone is resumed.
+# The phone's memory. It is part of the AVD cache keys in action.yml (ram2048,
+# ram3072 on a named image): change both together, or a cached snapshot of the
+# old phone is resumed. An image a row names carries Google's apps, whose work
+# after the boot takes the package service down on 2048 MB (measured on API
+# 37.0 google_apis: "Can't find service: package" after the phone settled, and
+# an install ended by "Broken pipe"); 3072 MB boots 37.0 as fast.
 RAM=2048M
+RAM_NAMED_IMAGE=3072M
+if [ -n "${INPUTS_IMAGE:-}" ]; then RAM="$RAM_NAMED_IMAGE"; fi
 ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -201,6 +207,14 @@ settle() {
   log "settled after $((SECONDS - start))s more"
 }
 
+# What the phone itself saw when a step on it failed: a crash of its system or
+# of an app.
+crash_log() {
+  echo "::group::the phone's crash log"
+  adb_ logcat -b crash -d 2>/dev/null | tail -60 || true
+  echo "::endgroup::"
+}
+
 prepare() {
   adb_ shell input keyevent 82 || return 1
   adb_ shell settings put global window_animation_scale 0.0 || return 1
@@ -244,12 +258,13 @@ case "$cmd" in
     fi
     prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
-      bash "$INSTALL_FIREFOX" || { stop; exit 1; }
+      bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
     fi
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
     PATH="$SDK/platform-tools:$PATH" bash "$WATCHDOG" "$2"
     status=$?
+    if [ "$status" != 0 ] && alive; then crash_log; fi
     if ! alive; then
       echo "::error::android-emulator: the emulator process exited while the command ran; its last output:" >&2
       tail -80 "$TMP/emulator-stdout.log"

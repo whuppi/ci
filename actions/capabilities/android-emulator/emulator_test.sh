@@ -193,6 +193,7 @@ fresh
 run 0 run 'true' -- INPUTS_IMAGE=google_apis
 has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-30;google_apis;x86_64"
 grep -Fx 'disk.dataPartition.size=4096M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "a named image's phone has no room for an APK"
+grep -Fx 'hw.ramSize=3072M' "$dir/home/.android/avd/test.avd/config.ini" >/dev/null || fail "a named image's phone has not the memory its AVD key names"
 fresh
 run 1 run 'true' -- INPUTS_API_LEVEL=27 INPUTS_IMAGE=google_apis
 has "$dir/out" "::error::android-emulator: no x86_64 system image tagged google_apis for API level 27"

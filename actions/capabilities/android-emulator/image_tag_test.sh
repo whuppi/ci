@@ -69,10 +69,12 @@ ok "the SDK key of API 30 (the default level), 34 and 36 is the text it was with
 # The image of a row that names a tag is part of the AVD key too (the revision
 # number alone does not tell two tags apart); no tag adds nothing.
 img_part="\${{ inputs.image && format('-{0}', inputs.image) || '' }}"
-avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}'"$img_part"'-settled-swiftshader-ram2048'
+ram_part="ram\${{ inputs.image && '3072' || '2048' }}"
+avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}'"$img_part"'-settled-swiftshader-'"$ram_part"
 [ "$(grep -cF -- "key: $avd" "$here/action.yml")" = 2 ] || fail "action.yml: the ghcr AVD key changed"
 [ "$(grep -cF -- "key: avd-$avd" "$here/action.yml")" = 2 ] || fail "action.yml: the gha AVD key changed"
 grep -Fx 'RAM=2048M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram2048)"
+grep -Fx 'RAM_NAMED_IMAGE=3072M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: a named image's memory is not the one the AVD keys name (ram3072)"
 ok "the AVD keys carry no tag and name the phone's memory"
 
 # Every line of levels.txt is a level, a tag image_tag.sh may print and a class
