@@ -12,15 +12,19 @@ outside whuppi" has the short version.
 | What | Status | Notes |
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
-| Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; owner-guarded privileged jobs, so they run for whuppi repositories only |
+| Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; its privileged jobs never run in a fork; it assigns no one unless the caller passes `assignee` |
 | Resolved-issue lifecycle | DONE | `auto-close.yml`; pass `maintainers-mention`, its default names a whuppi maintainer |
-| Label sync to the stamped `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; whuppi repositories only |
-| One auto-retry of failed runs | DONE | `retry.yml`; whuppi repositories only |
+| Label sync to the stamped `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; never in a fork |
+| One auto-retry of failed runs | DONE | `retry.yml`; never in a fork |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry |
 | Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
 | A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary shipper authors its own workflow around the same `release-tool` steps (pdf_manipulator is the reference) |
+| No logic in a workflow | DONE | Every `run:` block of every workflow is a short call of a script in `tool/ci/` with its test; rule 1 of `tool/ci/lint_actions.sh` reads every workflow. `upgrade-check.yml` makes each upgrade pull request through `actions/upgrade-pr` |
+| This repository's pull requests through `pr-checks.yml` | DONE | `self-pr-checks.yml`; on this repository the reusable workflow reads the pull request's own scripts. Its changelog steps run `main`'s release tool, since a reusable workflow cannot name a local action of its caller; the pull request's own is tested by `tool/ci/release_gate_test.sh` |
+| Usable by any owner | DONE | Privileged jobs never run in a fork, no person is a default, `tool/stamp.sh` copies the stamped files, and the Mac runner (`mac-runner/`) names no owner and needs `--org`. A fork that releases itself is not promised: the internal references name `whuppi/ci` on purpose |
+| Everything a Linux floor needs, inside `linux-vm` | DONE | Chrome, the floor Chrome, Firefox, the floor SDK, a virtual display, FAT, exFAT through the FUSE driver of the 5.4 kernel's users, and Rust built in the machine. Java, the emulator, a prebuilt artifact, the Gradle, Xcode and CocoaPods caches, Safari and the iOS simulator stay refused: they are Android, iOS and macOS work, and the machine states a Linux floor |
 
 ## Composite actions
 
@@ -57,8 +61,8 @@ outside whuppi" has the short version.
 | The makers' tables behind a support lock, fetched by pin | DONE | `tool/support_matrix/lock.sh` (stamped): Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by self-check |
 | Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
-| Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + whuppi's private stamp-hooks script; another owner copies the files by hand |
-| Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version |
+| Canonical git hooks + commit-types, stamped to consumers | DONE | `hooks/` + whuppi's private stamp-hooks script; another owner copies the hooks by hand (the `tool/` files have `tool/stamp.sh`) |
+| Stamped gates, drift-guarded to consumers | DONE | `tool/*.sh` in `stamped-files.txt` (`analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape`); pr-checks fails a consumer whose stamped copy drifts from the pinned version; `tool/stamp.sh` (stamped, it stamps itself) copies them from the tag a package pins, and `--check` shows the drift |
 | A package's support model, computed and generated | DONE | `tool/support_matrix/` (stamped): cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support_matrix/README.md` |
 | A floor is computed, never typed | DONE | The support tool takes a range's floor from the package's own calls and from what the compiled program needs (`needs`), and refuses a maker's `Latest N`. `tool/sdk_floor.sh` (stamped) finds a package's SDK floor by running its gate with each older Dart release |
 | Floor builds as rows | DONE | Chrome older than Chrome for Testing from the Chromium snapshots (`CHROME_FLOOR_POSITION` and per-platform positions), Firefox from Mozilla's archive, and the package's floor SDK beside the pinned one (`fvm-floor`). Rows of this repository: `check-chrome-floor`, `check-firefox-floor`, `check-sdk-floor` |
@@ -76,12 +80,9 @@ outside whuppi" has the short version.
 
 | What | Status | Notes |
 |---|---|---|
-| The other capabilities inside `linux-vm` | PLANNED | A row in the machine may ask for Chrome, Firefox, a virtual display, a FAT volume, exFAT and Rust. Java, an emulator, a prebuilt artifact and the Gradle cache remain refused because they are host or non-Linux capabilities |
 | Chrome inside `linux-vm` | DONE | `guest_setup.sh` installs the pinned browser and the row names Ubuntu 20.04's browser libraries in `linux-packages` |
 | Rust inside `linux-vm` | DONE | `guest_setup.sh` installs hash-verified rustup-init and the caller's toolchain; the Rust row builds and runs a hello crate in the guest without cargo caches |
 | exFAT inside `linux-vm` | DONE | `fat-volume` uses the kernel driver when available and falls back to Ubuntu 20.04's `exfat-fuse` and `exfat-utils` on kernel 5.4 |
-| The reusable workflows hold no logic | PLANNED | `upgrade-check.yml` repeats the two steps of an upgrade pull request four times as shell in YAML, and `pr-checks.yml`, `release.yml`, `triage.yml` and `auto-close.yml` hold shell blocks too. `actions/upgrade-pr` is the action for the first; it moves there once this repository's own daily upgrade has run it. Rule 1 of `tool/ci/lint_actions.sh` reads `self-*.yml` today and takes the other workflows as each is moved |
-| This repository's pull requests through `pr-checks.yml` | PLANNED | `self-check.yml` keeps its own title and lint jobs: `pr-checks.yml` reads its types from a second checkout of `main`, so a pull request here would be checked against the old list, and its two release-lane jobs do not fit one branch that releases on merge. The title check is one script, `tool/ci/check_title.sh`; `pr-checks.yml` takes it when the reusable workflows are moved |
 | A floor SDK inside `linux-vm` | DONE | `fvm-floor` runs the floor phase in the guest against the copied SDK cache, and exports `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER` from the guest |
 | A capability's results for a make target | PLANNED | `rust`, `prebuilt`, `registry-cache`, `ios-simulator` and `android-emulator` hand their results (a revision, a cache hit, a device) to the workflow as step outputs alone, so a make target cannot read them and their checks are jobs, not rows. Each needs its result in the environment or in a file `actions/run` gives the target |
 | The iOS parts as generated rows | PLANNED | The job that boots a part of `runtimes.txt` is written by hand, with its parts read from the table; a skipped run shows its name unfilled. The parts become rows when the support tool can take a list from a table |

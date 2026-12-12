@@ -23,8 +23,9 @@ All pull requests target `main`. This repository has no dev/prod chain: consumer
 
 ```
 your branch ──PR──► main
-                     ↓ CI: self-check (title, workflow lint, action YAML,
-                     ↓      pin availability, internal-refs-are-@main)
+                     ↓ CI: self-pr-checks (title, workflow lint, changelog),
+                     ↓     self-check (action YAML, action rules, tool tests,
+                     ↓      pin availability, internal-refs-are-@main, rows)
                      ↓ PR title: Conventional Commits (feat: / fix: / etc.)
                      ↓ squash-merge when green
                      ↓ a release reaches consumers only when the maintainer
