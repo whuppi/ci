@@ -17,9 +17,10 @@
 #   removal   a runtime the machine listed before is never removed (a listed
 #             17.0.1 answers 17.0); one this walk fetched is: a download by its
 #             disk image's id, a package by its folder, as root
-#   reclaim   a folder an install leaves under the asset root is removed after
-#             the delete, and an install that leaves none asks the machine
-#             nothing; the other reclaim cases are in reclaim_assets_test.sh
+#   reclaim   what an install and its first boot leave under the asset root and
+#             the dyld root is removed after the delete, and an install that
+#             leaves none asks the machine nothing; the other reclaim cases are
+#             in reclaim_assets_test.sh
 #   failure   a version that fails to install, boots on the wrong runtime or has
 #             the wrong Safari still has its device and fetched runtime removed,
 #             and the next version runs; the exit is 1
@@ -81,7 +82,10 @@ case " ${FAIL_INSTALL:-} " in *" $INPUTS_RUNTIME "*) echo "install failed" >&2; 
 jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true}] end' \
   "$STATE/runtimes.json" > "$STATE/runtimes.new"
 mv "$STATE/runtimes.new" "$STATE/runtimes.json"
-if [ -e "$STATE/install_asset" ]; then mkdir -p "$IOS_SIMULATOR_ASSET_ROOT/$INPUTS_RUNTIME-new.asset/AssetData"; fi
+if [ -e "$STATE/install_asset" ]; then
+  mkdir -p "$IOS_SIMULATOR_ASSET_ROOT/$INPUTS_RUNTIME-new.asset/AssetData"
+  mkdir -p "$IOS_SIMULATOR_DYLD_ROOT/HOST-$INPUTS_RUNTIME/$INPUTS_RUNTIME-rt"
+fi
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
 STUB
 
@@ -123,8 +127,8 @@ table="$dir/runtimes.txt"
 prep() {
   local s="$dir/state-$1"
   mkdir -p "$s"
-  rm -rf "${dir:?}/assets"
-  mkdir -p "$dir/assets"
+  rm -rf "${dir:?}/assets" "${dir:?}/dyld"
+  mkdir -p "$dir/assets" "$dir/dyld"
   : > "$s/calls"
   echo none > "$s/current"
   printf '%s\n' ${2:-} | jq -R -s '{runtimes: [split("\n")[] | select(length > 0) | {
@@ -143,7 +147,7 @@ run() {
   env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
-    IOS_SIMULATOR_ASSET_ROOT="$dir/assets" \
+    IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
     IOS_SIMULATOR_VERSION_LIMIT=2 RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
@@ -251,6 +255,8 @@ run rec2 '18.6'
 want_status 0 "a version whose install left a folder"
 has_call "csrutil status" || fail "the machine was not asked about protection: $(cat "$STATE/calls")"
 has_call "root rm -rf $dir/assets/18.6-new.asset" || fail "the new folder was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6/18.6-rt" || fail "the dyld cache folder of the first boot was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6" || fail "the empty host folder of the dyld cache was not removed: $(cat "$STATE/calls")"
 [ ! -e "$dir/assets/18.6-new.asset" ] || fail "the new folder is still there"
 ok "a folder the install left is removed as root after the machine says protection is off, and is gone"
 

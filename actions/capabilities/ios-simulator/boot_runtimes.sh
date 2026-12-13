@@ -24,17 +24,16 @@
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
 #                  the version in `xcrun simctl runtime list -j`. On iOS 18.0
-#                  and later can leave the runtime's asset about 8 GB under
-#                  /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime
-#                  (newer Xcodes say so in the answer; Xcode 16.4 on the hosted
-#                  image prints nothing, so the answer is not read). The removal
-#                  below lists the `<hash>.asset` folders under that root before
-#                  each install and, after the delete, deletes, as root, each new
-#                  one the install left and checks it is gone. Apple's own note
-#                  says the folder is removed only when System Integrity
-#                  Protection is off, and GitHub's hosted images run with it
-#                  off; a machine that says otherwise is refused by name, and a
-#                  folder that was there before the install is never touched.
+#                  and later leave the runtime's asset (about 8 GB) under the asset
+#                  root, and the first boot writes a dyld cache folder under the
+#                  dyld root (about 3 GB). Both roots are in reclaim_roots.txt.
+#                  The removal below lists each root's folders before each
+#                  install and, after the delete, removes, as root, each new one
+#                  the install and boot left, and checks it is gone. The asset
+#                  root is under /System: System Integrity Protection must be off
+#                  there, as on GitHub's hosted images, and a machine that says
+#                  otherwise is refused by name. A folder that was there before
+#                  the install is never touched.
 #        package   the folder "iOS <version>.simruntime" under
 #                  /Library/Developer/CoreSimulator/Profiles/Runtimes, removed
 #                  as root
@@ -58,9 +57,10 @@
 #                                and empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_RUNTIMES_DIR   folder of package runtimes (default
 #                                /Library/Developer/CoreSimulator/Profiles/Runtimes)
-#   IOS_SIMULATOR_ASSET_ROOT     folder Apple keeps an unreclaimed runtime
-#                                asset in (default
-#                                /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime)
+#   IOS_SIMULATOR_ASSET_ROOT     the asset root of reclaim_roots.txt (default:
+#                                its path there)
+#   IOS_SIMULATOR_DYLD_ROOT      the dyld cache root of reclaim_roots.txt (default:
+#                                its path there)
 #   IOS_SIMULATOR_PLISTBUDDY     the plist reader (default /usr/libexec/PlistBuddy)
 #   IOS_SIMULATOR_TMP            folder of the work folder (default RUNNER_TEMP,
 #                                else TMPDIR, else /tmp)
@@ -82,7 +82,7 @@ plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
 short_limit="${IOS_SIMULATOR_LIMIT:-120}"
 version_limit="${IOS_SIMULATOR_VERSION_LIMIT:-1500}"
-asset_root="${IOS_SIMULATOR_ASSET_ROOT:-/System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime}"
+roots_table="$here/reclaim_roots.txt"
 
 list="${RUNTIMES:-}"
 if [ -z "$list" ]; then
@@ -132,13 +132,15 @@ listed() {
 # install's results belong to one version, and the row's env file must not end
 # up naming a device this script has already shut down and deleted.
 install_and_prove() {
-  local v="$1" how model line udid runtimes id booted mm safari sv res
+  local v="$1" how model line udid runtimes id booted mm safari sv res name root depth
   line="$(line_of "$v")"
   how="${line%%$'\t'*}"
   model="${line#*$'\t'}"
   res="$work/result-$v"
   : > "$res"
-  assets_of "$asset_root" > "$work/assets-before-$v"
+  reclaim_roots "$roots_table" | while IFS=$'\t' read -r name root depth _ _; do
+    folders_of "$root" "$depth" > "$work/before-$name-$v"
+  done
   if listed "$v"; then
     echo "iOS $v: already listed by the machine"
     echo listed > "$work/got-$v"
@@ -179,7 +181,7 @@ install_and_prove() {
 # and takes away a runtime this walk fetched. Runs whatever the install made
 # of the version, so a failure leaves no device and no runtime behind.
 remove_one() {
-  local v="$1" got udid ids listing id deleted bad=0
+  local v="$1" got udid ids listing id deleted name root depth pattern protected bad=0
   got="$(cat "$work/got-$v" 2>/dev/null || echo download)"
   udid="$(cat "$work/udid-$v" 2>/dev/null || true)"
   if [ -n "$udid" ]; then
@@ -204,7 +206,9 @@ remove_one() {
           deleted="$(bounded "$short_limit" xcrun simctl runtime delete "$id" 2>&1)" ||
             { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; continue; }
           printf '%s\n' "$deleted"
-          reclaim_new_assets "$v" "$asset_root" "$work" "$short_limit" "$as_root" || bad=1
+          while IFS=$'\t' read -r name root depth pattern protected; do
+            reclaim_new "$v" "$root" "$depth" "$pattern" "$protected" "$work" "$name" "$short_limit" "$as_root" || bad=1
+          done < <(reclaim_roots "$roots_table")
         done
         [ "$bad" = 0 ] && echo "iOS $v: runtime removed"
         ;;
