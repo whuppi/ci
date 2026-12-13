@@ -28,6 +28,10 @@
 #             and the next version runs; the exit is 1
 #   limit     a version that hangs is ended at the walk's limit and the next
 #             version runs
+#   boot      a device is booted with simctl boot and polled until it lists as
+#             Booted: one Booted after a few polls passes, with Safari read from
+#             the runtime's runtimeRoot; one that never lists as Booted fails
+#             its version by name, and the walk goes on
 #   summary   the table of results on standard output and as markdown in the
 #             step summary file named by GITHUB_STEP_SUMMARY; nothing is written
 #             when it is unset
@@ -65,11 +69,20 @@ case "$1 $2" in
   "simctl list")
     v="$(cat "$STATE/current")"
     [ ! -e "$STATE/device_version" ] || v="$(cat "$STATE/device_version")"
-    jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" '{devices: {($r): [{udid: $u}]}}' ;;
-  "simctl bootstatus")
+    # A boot makes the device Booted at the boot_after-th listing after it; a
+    # never_boots folder keeps it Shutdown for good.
+    state=Shutdown
+    if [ -e "$STATE/boot_requested" ]; then
+      n=$(( $(cat "$STATE/polls") + 1 ))
+      echo "$n" > "$STATE/polls"
+      if [ "$n" -ge "$(cat "$STATE/boot_after")" ] && [ ! -e "$STATE/never_boots" ]; then state=Booted; fi
+    fi
+    jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" --arg s "$state" '{devices: {($r): [{udid: $u, state: $s}]}}' ;;
+  "simctl boot")
+    echo 0 > "$STATE/polls"
+    : > "$STATE/boot_requested"
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi ;;
-  "simctl shutdown" | "simctl delete") ;;
-  "simctl get_app_container") echo "$STATE/safari" ;;
+  "simctl shutdown" | "simctl delete") rm -f "$STATE/boot_requested" ;;
   *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -79,15 +92,19 @@ cat > "$dir/bin/install" <<'STUB'
 echo "install $INPUTS_RUNTIME $INPUTS_MODEL" >> "$STATE/calls"
 echo "$INPUTS_RUNTIME" > "$STATE/current"
 case " ${FAIL_INSTALL:-} " in *" $INPUTS_RUNTIME "*) echo "install failed" >&2; exit 1 ;; esac
-jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true}] end' \
+jq --arg v "$INPUTS_RUNTIME" --arg root "$STATE/root/$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true, runtimeRoot: $root}] end' \
   "$STATE/runtimes.json" > "$STATE/runtimes.new"
 mv "$STATE/runtimes.new" "$STATE/runtimes.json"
+mkdir -p "$STATE/root/$INPUTS_RUNTIME/Applications/MobileSafari.app"
+: > "$STATE/root/$INPUTS_RUNTIME/Applications/MobileSafari.app/Info.plist"
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
 STUB
 
 cat > "$dir/bin/plist" <<'STUB'
 #!/usr/bin/env bash
 echo "plist $*" >> "$STATE/calls"
+for last; do :; done
+[ -f "$last" ] || { echo "plist: no file $last" >&2; exit 1; }
 if [ -e "$STATE/safari_version" ]; then cat "$STATE/safari_version"; else cut -d. -f1,2 "$STATE/current"; fi
 STUB
 
@@ -125,9 +142,14 @@ prep() {
   mkdir -p "$s"
   : > "$s/calls"
   echo none > "$s/current"
-  printf '%s\n' ${2:-} | jq -R -s '{runtimes: [split("\n")[] | select(length > 0) | {
+  echo 1 > "$s/boot_after"
+  for v in ${2:-}; do
+    mkdir -p "$s/root/$v/Applications/MobileSafari.app"
+    : > "$s/root/$v/Applications/MobileSafari.app/Info.plist"
+  done
+  printf '%s\n' ${2:-} | jq -R -s --arg s "$s" '{runtimes: [split("\n")[] | select(length > 0) | {
     identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + gsub("\\."; "-")),
-    version: ., platform: "iOS", isAvailable: true}]}' > "$s/runtimes.json"
+    version: ., platform: "iOS", isAvailable: true, runtimeRoot: ($s + "/root/" + .)}]}' > "$s/runtimes.json"
   jq -n '[("16.0", "17.0", "17.0.1", "18.6", "26.4")] | map({key: ("IMG-" + .), value: {version: .}}) | from_entries' > "$s/images.json"
 }
 
@@ -185,7 +207,7 @@ want_status 0 "one fetched package version"
 order=(
   "xcrun simctl list runtimes -j"
   "install 15.5 iPhone 13"
-  "xcrun simctl bootstatus UDID-15.5 -b"
+  "xcrun simctl boot UDID-15.5"
   "xcrun simctl shutdown UDID-15.5"
   "xcrun simctl delete UDID-15.5"
   "root rm -rf $dir/runtimes/iOS 15.5.simruntime"
@@ -197,7 +219,7 @@ for step in "${order[@]}"; do
   [ "$n" -gt "$prev" ] || fail "'$step' ran out of order: $(cat "$STATE/calls")"
   prev="$n"
 done
-has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
+has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/root/15.5/Applications/MobileSafari.app/Info.plist" || fail "Safari's version was not read from runtimeRoot: $(cat "$STATE/calls")"
 grep -F "Filesystem" "$out" > /dev/null || fail "the free disk is not printed: $out"
 grep -F '::group::iOS 15.5' "$out" > /dev/null && grep -F '::endgroup::' "$out" > /dev/null || fail "the version has no log group: $out"
 grep -E '^15\.5 +ok +[0-9]+ +[0-9]+$' "$out" > /dev/null || fail "the table row lacks the free disk: $out"
@@ -333,6 +355,33 @@ rm -f "$dir/summary.md"
 run sum2 '15.5'
 [ ! -e "$dir/summary.md" ] || fail "a step summary was written with GITHUB_STEP_SUMMARY unset"
 ok "the table goes to standard output and as markdown to the step summary, and nowhere else"
+
+# --- the boot: Booted is proven by polling, not by the first-boot migration --
+
+# A device that lists as Booted at the third listing after the boot: the version
+# passes, the device is booted with simctl boot and never with bootstatus, and
+# Safari is read from the runtime's own files under runtimeRoot.
+prep poll
+echo 3 > "$dir/state-poll/boot_after"
+run poll '17.0' IOS_SIMULATOR_VERSION_LIMIT=30
+want_status 0 "a device that is Booted after a few polls"
+[ "$(grep -c -x -F 'xcrun simctl list devices -j' "$STATE/calls")" -ge 3 ] || fail "the device was not polled until it was Booted: $(cat "$STATE/calls")"
+has_call "xcrun simctl boot UDID-17.0" || fail "the device was not booted with simctl boot: $(cat "$STATE/calls")"
+if grep -F "bootstatus" "$STATE/calls" > /dev/null; then fail "bootstatus was called: $(cat "$STATE/calls")"; fi
+has_call "plist -c Print :CFBundleShortVersionString $dir/state-poll/root/17.0/Applications/MobileSafari.app/Info.plist" || fail "Safari was not read from runtimeRoot: $(cat "$STATE/calls")"
+ok "a device that reaches Booted after a few polls passes: simctl boot, no bootstatus, Safari read from runtimeRoot"
+
+# A device that never lists as Booted: the version fails naming it, its device
+# and its fetched runtime are removed, the next version runs, and the exit is 1.
+prep never
+touch "$dir/state-never/never_boots"
+run never '17.0,18.6' IOS_SIMULATOR_VERSION_LIMIT=30 IOS_SIMULATOR_LIMIT=3
+want_status 1 "a device that never reaches Booted"
+grep -F "ios-simulator: 17.0: the device did not reach Booted in 3 seconds" "$err" > /dev/null || fail "the version is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the version that never booted was not deleted: $(cat "$STATE/calls")"
+want_installed "17.0 18.6" "a device that never boots does not stop the next version"
+ok "a device that never reaches Booted fails its version, naming it, and the walk goes on"
 
 [ "$(leftovers)" = 0 ] || fail "the work folder was left behind: $(find "$dir/tmp")"
 ok "the work folder is gone after every run"
