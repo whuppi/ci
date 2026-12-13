@@ -1,12 +1,17 @@
-# Reusable auto-retry — re-runs the failed jobs of a CI / Full Test run once.
+# Reusable auto-retry — re-runs the jobs of a finished CI / Full Test run that
+# GitHub's own infrastructure dropped.
 #
-# The test matrix is large and GitHub-hosted runners blip on infra every run
-# (DNS, cache reserve, emulator boot, apt). A single transient failure
-# shouldn't need a manual re-run. The caller carries the workflow_run trigger
-# (and its hardening ignore); this fires after a run completes, and if it
-# failed on its FIRST attempt, re-runs only the failed jobs. run_attempt == 1
-# means exactly one auto-retry — a genuine failure still fails on attempt 2, so
-# real breakage is never hidden, only infra blips absorbed.
+# The test matrix is large and hosted runners blip on infra every run (DNS,
+# cache reserve, emulator boot, apt), and since 2 November 2026 the macOS arm64
+# pool is short: GitHub cancels jobs before their first step with "The job was
+# not acquired by Runner of type hosted even after multiple attempts"
+# (actions/runner-images#15291) and its own advice is to re-run them. The caller
+# carries the workflow_run trigger (and its hardening ignore); this fires after
+# a run completes and tool/ci/retry_run.sh decides from the Actions API: one
+# re-run of a first attempt's failed jobs, and re-runs of the jobs that never
+# got a machine on later attempts, up to the script's bound. A run a person
+# cancelled, or one a newer push superseded, is never re-run, so real breakage
+# is absorbed no more than once and infra blips need no person.
 name: Auto-retry
 
 on:
@@ -16,26 +21,29 @@ permissions: {}
 
 jobs:
   retry:
-    name: Re-run failed jobs
+    name: Re-run the dropped and failed jobs
     # Fork-guarded like every privileged reusable — a fork that enables
-    # Actions must never run this workflow in its own context — and only when
-    # the run failed on its first attempt.
-    if: >-
-      github.event.repository.fork != true &&
-      github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.run_attempt == 1
+    # Actions must never run this workflow in its own context. The run's
+    # conclusion and attempt are the script's reading of the API, not of the
+    # event payload.
+    if: github.event.repository.fork != true
     runs-on: ubuntu-24.04
     permissions:
-      actions: write  # gh run rerun re-runs the failed jobs of the run
+      actions: write  # gh run rerun re-runs the jobs of the run
     timeout-minutes: 5
     steps:
-      - name: Re-run failed jobs
+      # whuppi/ci itself, for the script. Stamped to the release tag by
+      # self-release.yml, as every internal ref is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Re-run the dropped and failed jobs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_NAME: ${{ github.event.workflow_run.name }}
           REPO: ${{ github.repository }}
-        run: |
-          echo "Re-running failed jobs of '$RUN_NAME' (run $RUN_ID, attempt 1)."
-          gh run rerun "$RUN_ID" --repo "$REPO" --failed
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash .whuppi-ci/tool/ci/retry_run.sh "$REPO" "$RUN_ID"

@@ -22,11 +22,14 @@ import 'package:support_matrix/src/generate.dart';
 import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/names.dart';
 import 'package:support_matrix/src/probe.dart';
 import 'package:support_matrix/src/row_keys.dart';
 import 'package:support_matrix/src/rows.dart';
+import 'package:support_matrix/src/runner_labels.dart';
 import 'package:support_matrix/src/scan_cache.dart';
 import 'package:support_matrix/src/space.dart';
+import 'package:support_matrix/src/tables.dart';
 import 'package:support_matrix/src/types.dart';
 import 'package:support_matrix/src/verdict.dart';
 
@@ -113,14 +116,23 @@ int _run(List<String> args) {
 
   final Model model;
   try {
-    model = parseModel(File(modelPath).readAsStringSync());
-    final String? rowKeys = model.rowKeys;
+    Model parsed = parseModel(File(modelPath).readAsStringSync());
+    final String? rowKeys = parsed.rowKeys;
     if (rowKeys != null) {
       readRowKeys(rowKeys);
     }
-    if (model.docLink != null) {
-      docLinkLine(model, _pubspecText(model));
+    if (parsed.docLink != null) {
+      docLinkLine(parsed, _pubspecText(parsed));
     }
+    final Expanded expanded = expandTables(parsed);
+    if (expanded.problems.isNotEmpty) {
+      _printProblems(expanded.problems);
+      stdout.writeln(
+          'support: FAIL (${expanded.problems.length} problems)');
+      return 1;
+    }
+    parsed = expanded.model;
+    model = parsed;
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return 2;
@@ -501,6 +513,8 @@ _Analysis _analyse(Model model, Lock? lock) {
   final String? rowKeysPath = model.rowKeys;
   return _Analysis(derived, generated, reports, <Problem>[
     if (rowKeysPath != null) ...checkRowKeys(model, readRowKeys(rowKeysPath)),
+    ...checkRunnerLabels(model),
+    ...checkNames(model, derived.rows),
     ...derived.problems,
     ...generated.problems,
     ...checkCalls(

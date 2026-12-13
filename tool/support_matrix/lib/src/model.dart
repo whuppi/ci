@@ -3,6 +3,7 @@ library;
 
 import 'package:yaml/yaml.dart';
 
+import 'runner_labels.dart';
 import 'types.dart';
 
 /// Parses [yamlText] into a [Model].
@@ -123,7 +124,8 @@ Model parseModel(String yamlText) {
       _map(_need(top, '', 'runners'), 'runners');
   for (final MapEntry<String, Object?> entry in runnersIn.entries) {
     _name(entry.key, 'runners.${entry.key}');
-    runners[entry.key] = _runner(entry.value, 'runners.${entry.key}', rangeNames);
+    runners[entry.key] =
+        _runner(entry.value, entry.key, 'runners.${entry.key}', rangeNames);
   }
 
   final Map<String, List<String>> paths = <String, List<String>>{};
@@ -483,7 +485,7 @@ Object? _load(String yamlText) {
   }
 }
 
-Runner _runner(Object? node, String path, Set<String> rangeNames) {
+Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{'label', 'at', 'versions'});
   final Map<String, String> versions = <String, String>{};
@@ -498,9 +500,21 @@ Runner _runner(Object? node, String path, Set<String> rangeNames) {
       versions[entry.key] = entry.value;
     }
   }
+  // A key the tool's runner table knows takes the standard label when the
+  // model gives none, and a label it does give must equal the table (a
+  // problem in `check`, so the message names the standard label).
+  final String? standard = standardRunnerLabel(key);
+  final String label;
+  if (map.containsKey('label')) {
+    label = _safe(_string(map['label'], '$path.label'), '$path.label',
+        templates: false);
+  } else if (standard != null) {
+    label = standard;
+  } else {
+    throw FormatException('$path.label: is missing');
+  }
   return Runner(
-    _safe(_string(_need(map, path, 'label'), '$path.label'), '$path.label',
-        templates: false),
+    label,
     _textMap(_need(map, path, 'at'), '$path.at'),
     versions,
   );
@@ -797,7 +811,15 @@ Factor _factor(
 ) {
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'values', 'from', 'arg', 'range', 'bases'});
+  _only(map, path, const <String>{
+    'values',
+    'values_from',
+    'from',
+    'arg',
+    'range',
+    'bases',
+    'label_base',
+  });
   FactorRange? range;
   if (map.containsKey('range')) {
     range = _factorRange(map['range'], '$path.range', rangeNames);
@@ -823,6 +845,40 @@ Factor _factor(
       throw FormatException('$path.arg: is empty');
     }
     _name(arg, '$path.arg');
+  }
+  final bool labelBase =
+      map.containsKey('label_base') ? _flag(map['label_base'], '$path.label_base') : false;
+  if (labelBase && source != FactorSource.free) {
+    throw FormatException('$path.label_base: only a factor the row chooses has a label_base');
+  }
+  if (map.containsKey('values_from')) {
+    if (source == FactorSource.check) {
+      throw FormatException('$path.values_from: a from: check factor takes its values from the checks');
+    }
+    if (source == FactorSource.runner) {
+      throw FormatException('$path.values_from: only a factor the row chooses reads a table');
+    }
+    if (map.containsKey('values')) {
+      throw FormatException('$path.values_from: a factor has values or values_from, not both');
+    }
+    Set<String> bases = const <String>{};
+    if (map.containsKey('bases')) {
+      final List<String> listed = _texts(map['bases'], '$path.bases');
+      bases = listed.toSet();
+      if (bases.length != listed.length) {
+        throw FormatException('$path.bases: has a duplicate value');
+      }
+    }
+    return Factor(
+      name,
+      <FactorValue>[],
+      source,
+      arg,
+      range: range,
+      bases: bases,
+      labelBase: labelBase,
+      table: _tableSource(map['values_from'], '$path.values_from'),
+    );
   }
 
   if (source == FactorSource.check) {
@@ -919,7 +975,8 @@ Factor _factor(
           '$path.bases: must hold the first value, "${values.first.name}"');
     }
   }
-  return Factor(name, values, source, arg, range: range, bases: bases);
+  return Factor(name, values, source, arg,
+      range: range, bases: bases, labelBase: labelBase);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the
@@ -1140,6 +1197,54 @@ int _int(Object? node, String path) {
     throw FormatException('$path: must be a whole number');
   }
   return node;
+}
+
+bool _flag(Object? node, String path) {
+  if (node is! bool) {
+    throw FormatException('$path: must be true or false');
+  }
+  return node;
+}
+
+/// Reads a factor's `values_from` map: the file, the value column, the label
+/// text, the class column and the capability texts. The tool names no column
+/// and knows no file meaning; the model maps them, and each column and
+/// `{column}` placeholder is checked against the table when it is read.
+TableSource _tableSource(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{
+    'file',
+    'value',
+    'label',
+    'class',
+    'capabilities',
+  });
+  final String file = _string(_need(map, path, 'file'), '$path.file');
+  if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
+    throw FormatException('$path.file: must be a file name');
+  }
+  return TableSource(
+    file,
+    _name(_string(_need(map, path, 'value'), '$path.value'), '$path.value'),
+    label: map.containsKey('label') ? _string(map['label'], '$path.label') : null,
+    classColumn: map.containsKey('class')
+        ? _name(_string(map['class'], '$path.class'), '$path.class')
+        : null,
+    capabilities: map.containsKey('capabilities')
+        ? _tableCapabilities(map['capabilities'], '$path.capabilities')
+        : const <String, String>{},
+  );
+}
+
+/// The `capabilities` of a `values_from`: a name to a text holding table
+/// `{column}` placeholders (and range templates), checked when the table is
+/// read rather than as safe text here.
+Map<String, String> _tableCapabilities(Object? node, String path) {
+  final Map<String, String> map = _textMap(node, path);
+  for (final String key in map.keys) {
+    _name(key, '$path.$key');
+  }
+  return map;
 }
 
 /// The word a row entry states for its class, as the class it names.

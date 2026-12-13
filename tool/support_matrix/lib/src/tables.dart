@@ -1,0 +1,305 @@
+/// Fills a model's table factors from the table files they name.
+///
+/// A table file holds one line per value, its columns tab-separated, and a
+/// machine-read header line naming the columns in order:
+/// `# columns: <name> <name> …`. The model maps the columns it needs — which
+/// names the values, which labels them, which classes them, which capabilities
+/// they set — and a column named `runner` limits its line to that runner's
+/// rows. The tool knows no capability, no file name and no column meaning.
+library;
+
+import 'dart:io';
+
+import 'types.dart';
+
+/// Reads the text of a table file.
+typedef TableText = String Function(String path);
+
+/// The model with its table factors filled, and what the tables got wrong.
+class Expanded {
+  /// Creates a result.
+  const Expanded(this.model, this.problems);
+
+  /// The model with every table factor's values read.
+  final Model model;
+
+  /// The `bad-table` problems; with any, the model is unusable.
+  final List<Problem> problems;
+}
+
+final RegExp _columnsLine = RegExp(r'^#\s*columns:(.+)$');
+final RegExp _placeholder = RegExp(r'\{([^{}]*)\}');
+final RegExp _namePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+
+/// The class of a table's class-column word, by the one home of the words,
+/// [rowClassName]; null for a word outside the four.
+RowClass? _classWord(String word) => RowClass.values
+    .where((RowClass rowClass) => rowClassName(rowClass) == word)
+    .firstOrNull;
+
+/// Fills every table factor of [model] from its file. [readFile] gives a
+/// file's text; the default reads the disk under the current folder, and a
+/// file that is not there throws, as a missing `row_keys` file does.
+///
+/// Each bad table is a `bad-table` problem naming the factor, the file and
+/// the line: a file with no `# columns:` line or no line of values, a mapped
+/// column or a `{column}` placeholder the header lacks, a line with another
+/// number of fields, a value that is not a name, a value listed twice, an
+/// unknown class word, and a filled text that is not safe text.
+Expanded expandTables(Model model, {TableText? readFile}) {
+  final List<Problem> problems = <Problem>[];
+  final TableText read = readFile ?? _readFile;
+  bool changed = false;
+  final List<World> worlds = <World>[];
+  for (final World world in model.worlds) {
+    final List<Factor> factors = <Factor>[];
+    for (final Factor factor in world.factors) {
+      if (factor.table == null) {
+        factors.add(factor);
+        continue;
+      }
+      changed = true;
+      factors.add(_fill(world, factor, read, problems));
+    }
+    worlds.add(changed
+        ? World(
+            world.name,
+            factors,
+            world.never,
+            world.independent,
+            world.allCombinations,
+            world.rules,
+            world.view,
+          )
+        : world);
+  }
+  if (!changed) {
+    return Expanded(model, problems);
+  }
+  return Expanded(
+    Model(
+      model.runners,
+      model.paths,
+      model.checks,
+      worlds,
+      model.rows,
+      model.roadmap,
+      model.generated,
+      lock: model.lock,
+      doc: model.doc,
+      docLink: model.docLink,
+      probe: model.probe,
+      rowKeys: model.rowKeys,
+      ranges: model.ranges,
+      claims: model.claims,
+      seams: model.seams,
+      source: model.source,
+      names: model.names,
+      exceptions: model.exceptions,
+      needs: model.needs,
+    ),
+    problems,
+  );
+}
+
+String _readFile(String path) {
+  final File file = File(path);
+  if (!file.existsSync()) {
+    throw FormatException('values_from: $path does not exist');
+  }
+  return file.readAsStringSync();
+}
+
+/// [text] as safe text, or null saying why it is not: no quote, backslash,
+/// hash or control character, and no brace outside {floor} and {newest} when
+/// [templates].
+String? _refuse(String text, {required bool templates}) {
+  if (text.contains('"') || text.contains(r'\') || text.contains('#')) {
+    return 'holds a ", a \\ or a #';
+  }
+  if (text.codeUnits.any((int c) => c < 0x20 || c == 0x7f)) {
+    return 'holds a control character';
+  }
+  final String rest = text.replaceAll(RegExp(r'\{(floor|newest)\}'), '');
+  if (rest != text && !templates) {
+    return 'holds a template and the factor has no range';
+  }
+  if (rest.contains('{') || rest.contains('}')) {
+    return 'holds a { or a } outside {floor} and {newest}';
+  }
+  return null;
+}
+
+/// [template] with every `{column}` replaced by [cell]'s field for it;
+/// `{floor}` and `{newest}` stay for the range stage when [hasRange].
+String _fillText(String template, Map<String, String> cell,
+        {required bool hasRange}) =>
+    template.replaceAllMapped(_placeholder, (Match hold) {
+      final String name = hold.group(1)!;
+      if (hasRange && (name == 'floor' || name == 'newest')) {
+        return hold.group(0)!;
+      }
+      return cell[name]!;
+    });
+
+/// The placeholders [template] needs from a table, leaving out the range
+/// templates when [hasRange].
+Iterable<String> _needs(String template, {required bool hasRange}) =>
+    _placeholder.allMatches(template).map((RegExpMatch h) => h.group(1)!).where(
+        (String name) => !hasRange || (name != 'floor' && name != 'newest'));
+
+Factor _fill(
+  World world,
+  Factor factor,
+  TableText read,
+  List<Problem> problems,
+) {
+  final TableSource table = factor.table!;
+  final String at = 'worlds.${world.name}.factors.${factor.name}';
+  final String path = table.file;
+  final List<String> lines = read(path).split('\n');
+  if (lines.every((String l) => l.trim().isEmpty)) {
+    problems.add(
+        Problem('bad-table', '$at.values_from.file: $path is empty'));
+    return factor;
+  }
+  List<String>? columns;
+  for (final String line in lines) {
+    final RegExpMatch? found = _columnsLine.firstMatch(line.trim());
+    if (found != null) {
+      columns = found.group(1)!.trim().split(RegExp(r'\s+'));
+      break;
+    }
+  }
+  if (columns == null || columns.isEmpty) {
+    problems.add(Problem('bad-table',
+        '$at.values_from.file: $path has no "# columns:" line'));
+    return factor;
+  }
+  final bool hasRange = factor.range != null;
+  final Set<String> columnSet = columns.toSet();
+  if (columnSet.length != columns.length) {
+    problems.add(Problem(
+        'bad-table', '$at.values_from.file: $path names one column twice'));
+    return factor;
+  }
+  for (final String mapped in <String>[
+    table.value,
+    if (table.classColumn != null) table.classColumn!,
+    if (table.label != null) ..._needs(table.label!, hasRange: hasRange),
+    for (final String text in table.capabilities.values)
+      ..._needs(text, hasRange: hasRange),
+  ]) {
+    if (!columnSet.contains(mapped)) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path names no column "$mapped"'));
+      return factor;
+    }
+  }
+
+  final int runnerColumn = columns.indexOf('runner');
+  final List<FactorValue> values = <FactorValue>[];
+  final Set<String> seen = <String>{};
+  final int start = problems.length;
+  int lineOf = 0;
+  for (final String line in lines) {
+    lineOf++;
+    if (line.trim().isEmpty || line.trim().startsWith('#')) {
+      continue;
+    }
+    final List<String> fields = line.split('\t');
+    if (fields.length != columns.length) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path line $lineOf has ${fields.length} fields, the header names ${columns.length}'));
+      continue;
+    }
+    final Map<String, String> cell = <String, String>{
+      for (int i = 0; i < columns.length; i++) columns[i]: fields[i],
+    };
+    final String name = cell[table.value]!;
+    if (!_namePattern.hasMatch(name)) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path line $lineOf: "$name" is not a name (letters, digits, . _ -, starting with a letter or digit)'));
+      continue;
+    }
+    if (!seen.add(name)) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path line $lineOf: the value "$name" is listed twice'));
+      continue;
+    }
+    RowClass? valueClass;
+    if (table.classColumn != null) {
+      final String word = cell[table.classColumn!]!;
+      if (word.trim().isNotEmpty) {
+        valueClass = _classWord(word);
+        if (valueClass == null) {
+          problems.add(Problem('bad-table',
+              '$at.values_from.file: $path line $lineOf: "$word" is not a row class, expected base, portability, pair-wise or ahead'));
+          continue;
+        }
+      }
+    }
+    final String label = table.label == null
+        ? name
+        : _fillText(table.label!, cell, hasRange: hasRange);
+    final String? labelRefusal =
+        _refuse(label, templates: hasRange);
+    if (labelRefusal != null) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path line $lineOf: the label "$label" $labelRefusal'));
+      continue;
+    }
+    final Map<String, String> caps = <String, String>{};
+    String? capRefusal;
+    for (final MapEntry<String, String> entry in table.capabilities.entries) {
+      final String filled = _fillText(entry.value, cell, hasRange: hasRange);
+      final String? why = _refuse(filled, templates: hasRange);
+      if (why != null) {
+        capRefusal = '${entry.key}: "$filled" $why';
+        break;
+      }
+      caps[entry.key] = filled;
+    }
+    if (capRefusal != null) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path line $lineOf: the capability $capRefusal'));
+      continue;
+    }
+    final String? runner =
+        runnerColumn < 0 ? null : fields[runnerColumn].trim();
+    values.add(FactorValue(
+      name,
+      label,
+      caps,
+      tableClass: valueClass,
+      tableRunner: runner == null || runner.isEmpty ? null : runner,
+    ));
+  }
+  if (values.isEmpty) {
+    if (problems.length == start) {
+      problems.add(Problem('bad-table',
+          '$at.values_from.file: $path holds no line of values'));
+    }
+    return factor;
+  }
+  for (final String base in factor.bases) {
+    if (!seen.contains(base)) {
+      problems.add(Problem('bad-table',
+          '$at.bases: "$base" is not a value of the factor'));
+    }
+  }
+  if (factor.bases.isNotEmpty && !factor.bases.contains(values.first.name)) {
+    problems.add(Problem('bad-table',
+        '$at.bases: must hold the first value, "${values.first.name}"'));
+  }
+  return Factor(
+    factor.name,
+    values,
+    factor.from,
+    factor.arg,
+    range: factor.range,
+    bases: factor.bases,
+    labelBase: factor.labelBase,
+    table: table,
+  );
+}

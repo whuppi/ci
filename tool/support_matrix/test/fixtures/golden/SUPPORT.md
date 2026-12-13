@@ -81,12 +81,12 @@ Every call the code makes outside the package, and the first version that has it
 | Row | Run it locally |
 |---|---|
 | pkg: Web (ubuntu-x64) | `make test-web` |
-| pkg: Web (macos-arm64) [P] | `make test-web` |
-| pkg: Web (win-x64) [P] | `make test-web` |
+| pkg: Web (macos-arm64) [portability] | `make test-web` |
+| pkg: Web (windows-x64) [portability] | `make test-web` |
 | pkg: Web Firefox (ubuntu-x64) | `make test-web BROWSER=firefox` |
 | pkg: Web Safari (macos-arm64) | `make test-web BROWSER=safari` |
 | pkg: Web floor (ubuntu-x64) | `make test-web BROWSER_VERSION=floor` |
-| pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairs] | `make test-web BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm` |
+| pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pair-wise] | `make test-web BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm` |
 
 ### Rules for what does not run
 
@@ -121,7 +121,7 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/chrome/linux/floor/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/chrome/macos/newest/normal/js` | 🟩 run | pkg: Web (macos-arm64) [P] |
+| `web/test-web/chrome/macos/newest/normal/js` | 🟩 run | pkg: Web (macos-arm64) [portability] |
 | `web/test-web/chrome/macos/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/macos/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/newest/private/wasm` | 🟧 todo | rule 3 |
@@ -133,7 +133,7 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/chrome/macos/floor/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/chrome/windows/newest/normal/js` | 🟩 run | pkg: Web (win-x64) [P] |
+| `web/test-web/chrome/windows/newest/normal/js` | 🟩 run | pkg: Web (windows-x64) [portability] |
 | `web/test-web/chrome/windows/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/windows/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/windows/newest/private/wasm` | 🟧 todo | rule 3 |
@@ -178,7 +178,7 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/firefox/linux/floor/normal/js` | 🟦 pairs | every pair of its values meets in a run row |
 | `web/test-web/firefox/linux/floor/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/firefox/linux/floor/private/js` | 🟧 todo | rule 3 |
-| `web/test-web/firefox/linux/floor/private/wasm` | 🟩 run | pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairs] |
+| `web/test-web/firefox/linux/floor/private/wasm` | 🟩 run | pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pair-wise] |
 | `web/test-web/firefox/linux/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/linux/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/macos/newest/normal/js` | 🟥 **NONE** |  |
@@ -349,12 +349,12 @@ Every call the code makes outside the package, and the first version that has it
 | Row | Run it locally |
 |---|---|
 | pkg: Unit (ubuntu-x64) | `make test-unit` |
-| pkg: Unit (macos-arm64) [P] | `make test-unit` |
-| pkg: Unit (win-x64) [P] | `make test-unit` |
+| pkg: Unit (macos-arm64) [portability] | `make test-unit` |
+| pkg: Unit (windows-x64) [portability] | `make test-unit` |
 | pkg: Unit FAT (ubuntu-x64) | `make test-unit` with fat-volume: fat |
 | int: CLI example (ubuntu-x64) | `make test-example` |
 | pkg: Stress (ubuntu-x64) | `make test-stress` |
-| pkg: Unit (ubuntu-26) [ahead] | `make test-unit` |
+| pkg: Unit (ubuntu-x64) [ahead] | `make test-unit` |
 
 ### Rules for what does not run
 
@@ -375,7 +375,7 @@ Every call the code makes outside the package, and the first version that has it
 
 | Cell | Verdict | From |
 |---|---|---|
-| `native/test-unit/linux/x64/default/pinned` | 🟩 run | pkg: Unit (ubuntu-x64); pkg: Unit (ubuntu-26) [ahead] |
+| `native/test-unit/linux/x64/default/pinned` | 🟩 run | pkg: Unit (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
 | `native/test-unit/linux/x64/default/floor` | 🟥 **NONE** |  |
 | `native/test-unit/linux/x64/fat/pinned` | 🟩 run | pkg: Unit FAT (ubuntu-x64) |
 | `native/test-unit/linux/x64/fat/floor` | 🟥 **NONE** |  |
@@ -393,13 +393,13 @@ Every call the code makes outside the package, and the first version that has it
 | `native/test-unit/macos/x64/fat/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/x64/exfat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/x64/exfat/floor` | 🟥 **NONE** |  |
-| `native/test-unit/macos/arm64/default/pinned` | 🟩 run | pkg: Unit (macos-arm64) [P] |
+| `native/test-unit/macos/arm64/default/pinned` | 🟩 run | pkg: Unit (macos-arm64) [portability] |
 | `native/test-unit/macos/arm64/default/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/fat/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/exfat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/exfat/floor` | 🟥 **NONE** |  |
-| `native/test-unit/windows/x64/default/pinned` | 🟩 run | pkg: Unit (win-x64) [P] |
+| `native/test-unit/windows/x64/default/pinned` | 🟩 run | pkg: Unit (windows-x64) [portability] |
 | `native/test-unit/windows/x64/default/floor` | 🟥 **NONE** |  |
 | `native/test-unit/windows/x64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/windows/x64/fat/floor` | 🟥 **NONE** |  |

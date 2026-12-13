@@ -36,14 +36,13 @@ check-unpack-zip:
 	@bash tool/ci/check_unpack_zip.sh
 check-phone-browser:
 	@bash tool/ci/check_phone_browser.sh
-# The iOS simulator row: the device the capability booted is checked, then the
-# base runtime of macos-15 is booted after it, as the job did. IOS_SIMULATOR_UDID,
+# The iOS simulator row: the device the capability booted is checked. IOS_SIMULATOR_UDID,
 # IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach this target from the
-# capability's results, and the base boot removes a runtime it fetched as root
-# (IOS_SIMULATOR_AS_ROOT is the override boot_runtimes.sh names).
+# capability's results. The other runtimes of the table, 15.5 among them, are
+# booted by the part rows below, each by a fresh Mac; the table holds no base
+# line since 15.5 became one of them.
 check-ios-simulator:
 	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
-	@INPUTS_IMAGE=macos-15 INPUTS_CLASSES=base bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # One part of runtimes.txt, booted in turn on one Mac: the rows of the model's
 # `part` factor pass PART, and every runtime of that part belongs to the
 # pair-wise class. The part list in tool/support.yaml is checked against

@@ -18,7 +18,8 @@
 #            and 26.4, 26.4.1 and 26.5 download and boot on it too (measured,
 #            with Safari 26.4, 26.4 and 26.5).
 #   class    the class of the run that boots it, as actions/matrix-filter names
-#            them: base for 15.5, pair-wise for every other line.
+#            them: pair-wise for every line since 15.5 left the base boot; a
+#            base line would be one booted outside the part rows, and none is.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.
 #   part     a whole number: what one fresh Mac boots in a run of every
@@ -58,7 +59,7 @@
 # installs them by hand.
 15.2	package	macos-15	pair-wise	iPhone 13	1
 15.4	package	macos-15	pair-wise	iPhone 13	1
-15.5	package	macos-15	base	iPhone 13	1
+15.5	package	macos-15	pair-wise	iPhone 13	1
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
 # (the index has none).
 16.0	download	macos-15	pair-wise	iPhone 14	1

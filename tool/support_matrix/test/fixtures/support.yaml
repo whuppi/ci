@@ -6,10 +6,10 @@ doc: docs/SUPPORT.md
 probe: test/support_probe.g.dart
 
 runners:
-  ubuntu-24.04:        { label: ubuntu-x64,  at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }
-  macos-15:            { label: macos-arm64, at: { where: macos,   system: macos,   cpu: arm64, host: macos },   versions: { dart-macos: "15" } }
-  windows-2025-vs2026: { label: win-x64,     at: { where: windows, system: windows, cpu: x64,   host: windows } }
-  ubuntu-26.04:        { label: ubuntu-26,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "26.04" } }
+  ubuntu-24.04:        { label: ubuntu-x64,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "24.04" } }
+  macos-15:            { label: macos-arm64,  at: { where: macos,   system: macos,   cpu: arm64, host: macos },   versions: { dart-macos: "15" } }
+  windows-2025-vs2026: { label: windows-x64,  at: { where: windows, system: windows, cpu: x64,   host: windows } }
+  ubuntu-26.04:        { label: ubuntu-x64,   at: { where: linux,   system: linux,   cpu: x64,   host: linux },   versions: { ubuntu: "26.04" } }
 
 ranges:          # each named range and where its numbers come from
   android:    { flutter: Android, tracks: native/android }

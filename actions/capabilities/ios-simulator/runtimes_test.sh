@@ -2,7 +2,8 @@
 # Tests: runtimes.txt
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts: its
 # lines are well formed and in order, every line is for macos-15 and has a class
-# (base or pair-wise), a model and a part, exactly one line is base, no line is
+# (base or pair-wise), a model and a part, no line is base (nothing boots base
+# lines since 15.5 joined the part rows), no line is
 # of a version the table excludes (`# excluded version:`), no part holds more
 # than two lines that leave disk behind (a `download` line of 18.0 or later that
 # the image does not carry, named by `# on the image:`), and every package line
@@ -59,8 +60,8 @@ while IFS= read -r line; do
   fi
   prev="$version"
 done <<< "$lines"
-[ "$bases" = 1 ] || fail "exactly one line must be class base, found $bases"
-ok "every line has a version, how, macos-15, class, model and part, exactly one is base, and the versions are unique and in order"
+[ "$bases" = 0 ] || fail "no line may be class base now that check-ios-simulator boots no base runtime, found $bases"
+ok "every line has a version, how, macos-15, class, model and part, no line is base, and the versions are unique and in order"
 
 # --- the excluded versions --------------------------------------------------
 
