@@ -543,15 +543,9 @@ jobs:
         shell: bash
         run: cp actions/make-target/fixtures/row-package/.fvmrc actions/make-target/fixtures/row-package/pubspec.yaml .
       - uses: ./actions/capabilities/fvm
-      - name: A macOS app with one plugin that has a pod
+      - name: A macOS app with one plugin that has a pod, and the pods a macOS build installs
         shell: bash
-        run: |
-          fvm flutter config --no-enable-swift-package-manager
-          fvm flutter create --platforms=macos --project-name selfcheck_pods example
-          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
-      - name: The pods a macOS build installs
-        shell: bash
-        run: cd example && fvm flutter build macos --config-only 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
+        run: bash tool/ci/pods_example.sh install "$RUNNER_TEMP/pods-install.log"
       - name: Restore (a miss on a key's first run), then save from the post step
         uses: ./actions/capabilities/pods-cache
         with:
@@ -579,12 +573,7 @@ jobs:
       # bring it back.
       - name: The same app, installed once and wiped
         shell: bash
-        run: |
-          fvm flutter config --no-enable-swift-package-manager
-          fvm flutter create --platforms=macos --project-name selfcheck_pods example
-          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
-          (cd example && fvm flutter build macos --config-only > /dev/null)
-          rm -rf "$GITHUB_WORKSPACE/example/macos/Pods"
+        run: bash tool/ci/pods_example.sh wiped
       - name: Restore
         id: pods
         uses: ./actions/capabilities/pods-cache
