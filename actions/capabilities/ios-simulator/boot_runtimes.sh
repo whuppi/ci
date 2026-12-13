@@ -26,17 +26,17 @@
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
 #                  the version in `xcrun simctl runtime list -j`. On iOS 18.0
-#                  and later that delete answers "Removed the runtime, but did
-#                  not reclaim its MobileAsset: <path>" and leaves the runtime's
-#                  asset about 8 GB under
-#                  /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime;
-#                  the removal below reads that path from the answer and deletes
-#                  the `.asset` folder it lies in, as root. Apple's own note
+#                  and later can leave the runtime's asset about 8 GB under
+#                  /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime
+#                  (newer Xcodes say so in the answer; Xcode 16.4 on the hosted
+#                  image prints nothing, so the answer is not read). The removal
+#                  below lists the `<hash>.asset` folders under that root before
+#                  each install and, after the delete, deletes, as root, each new
+#                  one the install left and checks it is gone. Apple's own note
 #                  says the folder is removed only when System Integrity
 #                  Protection is off, and GitHub's hosted images run with it
 #                  off; a machine that says otherwise is refused by name, and a
-#                  path outside that folder is refused before anything is
-#                  deleted.
+#                  folder that was there before the install is never touched.
 #        package   the folder "iOS <version>.simruntime" under
 #                  /Library/Developer/CoreSimulator/Profiles/Runtimes, removed
 #                  as root
@@ -79,6 +79,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/reclaim_assets.sh"
 
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 install_script="${IOS_SIMULATOR_INSTALL:-$here/install_runtime.sh}"
@@ -166,6 +167,7 @@ install_and_prove() {
   model="${line#*$'\t'}"
   res="$work/result-$v"
   : > "$res"
+  assets_of "$asset_root" > "$work/assets-before-$v"
   if listed "$v"; then
     echo "iOS $v: already listed by the machine"
     echo listed > "$work/got-$v"
@@ -204,48 +206,11 @@ install_and_prove() {
   esac
 }
 
-# reclaim_asset <version> <path>: deletes the runtime asset Apple's delete
-# could not reclaim. The path is an AssetData folder inside a `<hash>.asset`
-# folder directly under $asset_root; another path is refused by name. The write
-# needs root and runs only when System Integrity Protection says it is off,
-# which GitHub's hosted images do and no one's word stands for here: the
-# machine is asked.
-reclaim_asset() {
-  local v="$1" path="$2" asset rest sip ok=1
-  path="${path%/}"
-  asset="${path%/*}"
-  case "$asset" in
-    "$asset_root"/*) rest="${asset#"$asset_root"/}" ;;
-    *) rest="$asset" ;;
-  esac
-  case "$rest" in
-    *.asset) ;;
-    *) ok=0 ;;
-  esac
-  case "$rest" in
-    */* | '' | *[!A-Za-z0-9._-]*) ok=0 ;;
-  esac
-  if [ "$ok" != 1 ]; then
-    echo "::error::ios-simulator: $v: the asset path '$path' is not one folder named <hash>.asset under $asset_root; nothing was removed" >&2
-    return 1
-  fi
-  sip="$(csrutil status 2>/dev/null || true)"
-  case "$sip" in
-    *"System Integrity Protection status: disabled"*) ;;
-    *)
-      echo "::error::ios-simulator: $v: '$asset' can only be removed with System Integrity Protection off and this machine says: $sip" >&2
-      return 1
-      ;;
-  esac
-  echo "removing the asset Apple left: $asset"
-  bounded "$short_limit" $as_root rm -rf "${asset:?reclaim_asset: no asset folder to remove}"
-}
-
 # remove_one <version> <install status>: shuts the device down and deletes it,
 # and takes away a runtime this walk fetched. Runs whatever the install made
 # of the version, so a failure leaves no device and no runtime behind.
 remove_one() {
-  local v="$1" got udid ids listing id deleted left bad=0
+  local v="$1" got udid ids listing id deleted bad=0
   got="$(cat "$work/got-$v" 2>/dev/null || echo download)"
   udid="$(cat "$work/udid-$v" 2>/dev/null || true)"
   if [ -n "$udid" ]; then
@@ -270,10 +235,7 @@ remove_one() {
           deleted="$(bounded "$short_limit" xcrun simctl runtime delete "$id" 2>&1)" ||
             { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; continue; }
           printf '%s\n' "$deleted"
-          left="$(sed -n 's/.*did not reclaim its MobileAsset: //p' <<< "$deleted" | sed -n 1p)"
-          if [ -n "$left" ]; then
-            reclaim_asset "$v" "$left" || bad=1
-          fi
+          reclaim_new_assets "$v" "$asset_root" "$work" "$short_limit" "$as_root" || bad=1
         done
         [ "$bad" = 0 ] && echo "iOS $v: runtime removed"
         ;;

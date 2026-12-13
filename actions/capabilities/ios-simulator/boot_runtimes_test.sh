@@ -17,12 +17,9 @@
 #   removal   a runtime the machine listed before is never removed (a listed
 #             17.0.1 answers 17.0); one this walk fetched is: a download by its
 #             disk image's id, a package by its folder, as root
-#   reclaim   the delete that says "did not reclaim its MobileAsset: <path>"
-#             is followed by the removal of that path's `<hash>.asset` folder,
-#             as root and only after the machine is asked; a delete that
-#             reclaimed is not, a path outside the asset root is refused by
-#             name, and a machine whose System Integrity Protection is on is
-#             refused
+#   reclaim   a folder an install leaves under the asset root is removed after
+#             the delete, and an install that leaves none asks the machine
+#             nothing; the other reclaim cases are in reclaim_assets_test.sh
 #   failure   a version that fails to install, boots on the wrong runtime or has
 #             the wrong Safari still has its device and fetched runtime removed,
 #             and the next version runs; the exit is 1
@@ -53,7 +50,8 @@ ok() { echo "ok: $1"; }
 # State lives in $STATE (a folder per case): `calls` is the log, `runtimes.json`
 # is what `simctl list runtimes -j` prints (the install adds the version it
 # fetches), `images.json` what `simctl runtime list -j` prints, and
-# `delete_out` — when it exists — is what `simctl runtime delete` answers.
+# `install_asset` — when it exists — makes the install leave a new asset folder
+# under the asset root.
 
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
@@ -61,9 +59,7 @@ echo "xcrun $*" >> "$STATE/calls"
 case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
-  "simctl runtime delete")
-    [ ! -e "$STATE/delete_out" ] || cat "$STATE/delete_out"
-    exit 0 ;;
+  "simctl runtime delete") exit 0 ;;
 esac
 case "$1 $2" in
   "simctl list")
@@ -97,6 +93,7 @@ jq --arg v "$INPUTS_RUNTIME" --arg root "$STATE/root/$INPUTS_RUNTIME" 'if any(.r
 mv "$STATE/runtimes.new" "$STATE/runtimes.json"
 mkdir -p "$STATE/root/$INPUTS_RUNTIME/Applications/MobileSafari.app"
 : > "$STATE/root/$INPUTS_RUNTIME/Applications/MobileSafari.app/Info.plist"
+if [ -e "$STATE/install_asset" ]; then mkdir -p "$IOS_SIMULATOR_ASSET_ROOT/$INPUTS_RUNTIME-new.asset/AssetData"; fi
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
 STUB
 
@@ -140,6 +137,8 @@ table="$dir/runtimes.txt"
 prep() {
   local s="$dir/state-$1"
   mkdir -p "$s"
+  rm -rf "${dir:?}/assets"
+  mkdir -p "$dir/assets"
   : > "$s/calls"
   echo none > "$s/current"
   echo 1 > "$s/boot_after"
@@ -252,53 +251,27 @@ ok "a listed runtime (17.0 by a listed 17.0.1 too) is never removed; a fetched o
 
 # --- reclaiming the asset a delete leaves behind ----------------------------
 
-# reclaimed: the delete answered without the MobileAsset line, so nothing else
-# is asked of the machine and no asset folder is touched.
+# nothing new under the asset root after the install: nothing is removed, the
+# machine is not asked about protection, and a folder that was there stays.
 prep rec1
 mkdir -p "$dir/assets/AAA1.asset/AssetData"
-printf 'Removed the runtime\n' > "$dir/state-rec1/delete_out"
 run rec1 '18.6'
-want_status 0 "a delete that reclaimed"
+want_status 0 "a version whose install left no folder"
 has_call "xcrun simctl runtime delete IMG-18.6" || fail "the runtime was not deleted: $(cat "$STATE/calls")"
-if grep -F "csrutil" "$STATE/calls" > /dev/null; then fail "the machine was asked about protection without being told to reclaim"; fi
-[ -d "$dir/assets/AAA1.asset" ] || fail "an asset folder was removed although the delete reclaimed"
-ok "a delete that reclaimed its MobileAsset removes no asset folder"
+if has_call "csrutil status"; then fail "the machine was asked about protection with nothing to remove"; fi
+[ -d "$dir/assets/AAA1.asset" ] || fail "a folder that was there before the install was removed"
+ok "a version whose install left no asset folder asks the machine nothing and removes nothing"
 
-# not reclaimed: the answer names the path; the folder beside it goes, as root,
-# after the machine is asked and answers that protection is off.
+# a folder the install left: the delete prints nothing (Xcode 16.4), the machine
+# is asked about protection, the folder goes as root, and it is gone.
 prep rec2
-mkdir -p "$dir/assets/BBB2.asset/AssetData"
-printf 'Removed the runtime, but did not reclaim its MobileAsset: %s/BBB2.asset/AssetData/\n' "$dir/assets" > "$dir/state-rec2/delete_out"
+touch "$dir/state-rec2/install_asset"
 run rec2 '18.6'
-want_status 0 "a delete that did not reclaim"
+want_status 0 "a version whose install left a folder"
 has_call "csrutil status" || fail "the machine was not asked about protection: $(cat "$STATE/calls")"
-has_call "root rm -rf $dir/assets/BBB2.asset" || fail "the asset folder was not removed as root: $(cat "$STATE/calls")"
-[ ! -e "$dir/assets/BBB2.asset" ] || fail "the asset folder is still there"
-ok "the delete that leaves its asset is followed by the removal of the named folder, as root and only after the machine says protection is off"
-
-# a path outside the asset root is refused with the path named, and the walk
-# records the version as not removed.
-prep rec3
-mkdir -p "$dir/elsewhere/CCC3.asset/AssetData"
-printf 'Removed the runtime, but did not reclaim its MobileAsset: %s/CCC3.asset/AssetData/\n' "$dir/elsewhere" > "$dir/state-rec3/delete_out"
-run rec3 '18.6'
-want_status 1 "an asset path outside the root"
-grep -F "not one folder named <hash>.asset under $dir/assets" "$err" > /dev/null || fail "the outside path was not refused by name: $err"
-if grep -F "CCC3" "$STATE/calls" | grep -F "rm -rf" > /dev/null; then fail "a folder outside the root was removed: $(cat "$STATE/calls")"; fi
-[ -d "$dir/elsewhere/CCC3.asset" ] || fail "the refused folder is gone"
-grep -E '^18\.6 +ok, not removed' "$out" > /dev/null || fail "the refusal is not in the table: $out"
-ok "an asset path outside the runtime-asset folder is refused by name and recorded"
-
-# protection on: the folder stays, the refusal says what was asked.
-prep rec4
-mkdir -p "$dir/assets/DDD4.asset/AssetData"
-printf 'Removed the runtime, but did not reclaim its MobileAsset: %s/DDD4.asset/AssetData/\n' "$dir/assets" > "$dir/state-rec4/delete_out"
-printf 'System Integrity Protection status: enabled.\n' > "$dir/state-rec4/sip"
-run rec4 '18.6'
-want_status 1 "a machine with protection on"
-grep -F "can only be removed with System Integrity Protection off" "$err" > /dev/null || fail "the enabled machine was not refused: $err"
-[ -d "$dir/assets/DDD4.asset" ] || fail "the folder was removed with protection on"
-ok "a machine whose System Integrity Protection is on is refused with a clear line"
+has_call "root rm -rf $dir/assets/18.6-new.asset" || fail "the new folder was not removed as root: $(cat "$STATE/calls")"
+[ ! -e "$dir/assets/18.6-new.asset" ] || fail "the new folder is still there"
+ok "a folder the install left is removed as root after the machine says protection is off, and is gone"
 
 # --- failures ---------------------------------------------------------------
 
