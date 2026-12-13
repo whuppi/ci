@@ -590,22 +590,21 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   if (model.generated.isNotEmpty) {
-    bool scarceRunner(String runner) => model.runners[runner]?.scarce != null;
     for (final RowClass rowClass in RowClass.values) {
       for (final bool oneAtATime in <bool>[false, true]) {
         final String name = oneAtATime
             ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
             : 'matrix-${rowClassName(rowClass)}';
         final bool hasRows = analysis.derived.rows.any((RunRow row) =>
-            row.rowClass == rowClass &&
-            scarceRunner(row.runner) == oneAtATime);
-        final String which = oneAtATime ? ' on a scarce runner' : '';
+            row.rowClass == rowClass && row.piled == oneAtATime);
+        final String what =
+            oneAtATime ? 'pile rows of the class' : 'rows of the class';
         if (hasRows && !matrixBlocks.contains(name)) {
           problems.add(Problem('bad-matrix-block',
-              '$name: the model has rows of the class$which and no generated file carries the block; add its marker lines to the workflow'));
+              '$name: the model has $what and no generated file carries the block; add its marker lines to the workflow'));
         } else if (!hasRows && matrixBlocks.contains(name)) {
           problems.add(Problem('bad-matrix-block',
-              '$name: no row of this model has the class$which; take the block out of the workflow'));
+              '$name: no row of this model belongs in it; take the block out of the workflow'));
         }
       }
     }

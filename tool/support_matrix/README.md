@@ -49,7 +49,7 @@ rows:
   - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
 ```
 
-The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), and, for a model with a runner marked `scarce`, a `matrix-<class>-one-at-a-time` block per class with rows on a scarce runner; `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), and, for a model with pile rows, a `matrix-<class>-one-at-a-time` block per class with pile rows (a pile row sits in that block on any runner); `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
 
 ```yaml
 # support:begin matrix-base
@@ -432,7 +432,7 @@ The standard label for each runner key the tool knows sits in the data file `too
 | `label` | safe text | yes for a key outside the table, no for one inside it | The short name in row names, such as `ubuntu-x64`. No templates. A label for a key of the table that is not the table's is `runner-label`, and the message names the standard label. Two runners of one label are `duplicate-runner-label`, unless the table gives them both that label (the images of one machine class share it on purpose). |
 | `at` | map from factor name to value | yes | The value this runner has for each factor that comes `from: runner`. |
 | `versions` | map from range name to dotted number | no | The version of the system the runner has, in each range. A range name that does not exist: `runners.x.versions.y: there is no range "y"`. |
-| `scarce` | text | no | One line stating why the machines of this runner are scarce, with its source. A scarce runner's rows are generated into the `matrix-<class>-one-at-a-time` block of their class, whose job holds `strategy.max-parallel: 1`, and a `*` row over a table factor on a scarce runner must pile or state `each` (`scarce-unpiled`). Errors: `is empty; state the reason and its source`, `must be one line without a ", a \\ or a control character`. |
+| `scarce` | text | no | One line stating why the machines of this runner are scarce, with its source. A pile row (`piles`, below) is generated into the `matrix-<class>-one-at-a-time` block of its class, whose job holds `strategy.max-parallel: 1`; the other rows of a scarce runner stay in their class's own block, and a `*` row over a table factor on a scarce runner must pile or state `each` (`scarce-unpiled`). Errors: `is empty; state the reason and its source`, `must be one line without a ", a \\ or a control character`. |
 
 A row whose runner is newer than the newest number of a range it has a version in gets the row class `ahead`.
 
@@ -640,7 +640,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
-| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` or `matrix-<class>-one-at-a-time` block with no rows of that class (on a plentiful runner for the first, on a scarce one for the second), or no generated file carries the block of a class that has such rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
+| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` or `matrix-<class>-one-at-a-time` block with no rows of that class (the first holds the rows that are not pile rows, the second the pile rows), or no generated file carries the block of a class that has such rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `bad-kind` | A check's `kind` is not lower-case letters, digits and hyphens, which lint rule 15 of the shared CI sorts job names by. | Write the kind in that shape. | `src/names.dart` |
 | `bad-label` | A check, value or runner label is empty, starts or ends with a space, or holds `(`, `)`, `[`, `]` or `": "`: the row-name formula's own characters. | Rewrite the label without them. | `src/names.dart` |

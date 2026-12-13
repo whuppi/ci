@@ -44,8 +44,8 @@ check-ios-simulator:
 	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
 # One pile of runtimes.txt, walked in order on one Mac: the rows of the model's
 # `runtime` factor pass RUNTIMES, and every pile belongs to the pair-wise class.
-# A scarce runner (macos-15) runs these rows one machine at a time, in the
-# matrix-<class>-one-at-a-time blocks.
+# A pile row runs one machine at a time, in the matrix-<class>-one-at-a-time
+# blocks.
 check-ios-runtimes:
 	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # A floor build: the major is read from the pin file the row's package gives

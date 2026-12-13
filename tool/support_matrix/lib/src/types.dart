@@ -731,6 +731,7 @@ class RunRow {
     this.capabilities,
     this.timeout,
     this.cells,
+    this.piled,
   );
 
   /// The row's name.
@@ -758,6 +759,11 @@ class RunRow {
 
   /// The ids of the cells the row sits on, in table order.
   final List<String> cells;
+
+  /// Whether the row is a pile row (one value of a table's `piles` column).
+  /// A pile row runs in its class's `matrix-<class>-one-at-a-time` block,
+  /// whatever its runner; every other row runs in `matrix-<class>`.
+  final bool piled;
 }
 
 /// A finding that fails the gate.

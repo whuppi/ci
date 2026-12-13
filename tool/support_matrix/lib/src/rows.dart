@@ -277,7 +277,8 @@ Derived deriveRows(Model model, [Lock? lock]) {
                 if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
             ];
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
-          capabilities, spec.timeout ?? check.timeout, cellIds));
+          capabilities, spec.timeout ?? check.timeout, cellIds,
+          plan.cells != null));
     }
   }
 

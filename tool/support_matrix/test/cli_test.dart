@@ -116,8 +116,8 @@ void main() {
           gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
       expect(result.exitCode, 1);
       expect(result.stderr, contains(
-          'ERROR bad-matrix-block: matrix-ahead: no row of this model has the '
-          'class; take the block out of the workflow'));
+          'ERROR bad-matrix-block: matrix-ahead: no row of this model belongs in it; '
+          'take the block out of the workflow'));
     });
 
     test('on a clean model it prints ok and exits 0', () {

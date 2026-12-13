@@ -31,8 +31,8 @@
 # since 2 November 2026: a job may wait long or be cancelled before its first
 # step (actions/runner-images#15291, community discussion 211885), and
 # tool/support.yaml marks macos-15 scarce for that reason. A scarce runner
-# therefore walks its table values in piles, one pile per major, and its rows
-# run one machine at a time.
+# therefore walks its table values in piles, one pile per major, and its pile
+# rows run one machine at a time.
 #
 # Why a pile fits on one Mac. `xcrun simctl runtime delete` for iOS 18.0 and
 # later answers "Removed the runtime, but did not reclaim its MobileAsset:

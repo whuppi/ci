@@ -88,7 +88,7 @@
 #  19. max-parallel belongs to a one-at-a-time job — in a workflow job, a
 #        `strategy.max-parallel` key is a finding unless the job holds a
 #        `matrix-<class>-one-at-a-time` generated block, and such a job must
-#        hold `max-parallel: 1`: the one-machine bound of a scarce runner is
+#        hold `max-parallel: 1`: the one-machine bound of a pile of rows is
 #        the job's shape, set once, never a row's number.
 #  20. generic code names no capability or system — no word naming a
 #        capability folder (read from actions/capabilities/ at run time) or a
@@ -697,7 +697,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   hits="$(awk '
     function report() {
       if (mpl && !oa)
-        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a scarce runner only"
+        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a pile row only"
       else if (oa && !mpl)
         print oaline "\t" job ": a one-at-a-time block with no max-parallel: 1; the job may take more than one machine at once"
       else if (oa && mv != "1")

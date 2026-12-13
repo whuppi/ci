@@ -25,13 +25,13 @@ class Generated {
 const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**'];
 
 /// Generates the blocks `matrix-<class>` for every row class, `matrix-<class>`
-/// `-one-at-a-time` for the rows of runners the model marks scarce, `fast`,
-/// `paths`, `make-check` and, for a model with claims, `readme`.
+/// `-one-at-a-time` for the pile rows, `fast`, `paths`, `make-check` and, for a
+/// model with claims, `readme`.
 ///
-/// Each `matrix-<class>` block holds the rows of that class on a plentiful
-/// runner, and each `matrix-<class>-one-at-a-time` block the rows of that
-/// class on a scarce runner: those jobs hold `strategy.max-parallel: 1`, so
-/// one machine of a scarce runner works at a time. A block with no rows is
+/// Each `matrix-<class>` block holds the rows of that class that are not pile
+/// rows, whatever their runner. Each `matrix-<class>-one-at-a-time` block holds
+/// the pile rows of that class: those jobs hold `strategy.max-parallel: 1`, so
+/// one machine works at a time through a pile. A block with no rows is
 /// empty, and `check` refuses a model whose workflow carries a block for an
 /// empty class or lacks one for a class with rows (`bad-matrix-block`), since
 /// GitHub fails a matrix with no values.
@@ -62,8 +62,7 @@ Generated generateBlocks(
     },
   };
   for (final RunRow row in rows) {
-    final bool scarce = model.runners[row.runner]?.scarce != null;
-    final String name = scarce
+    final String name = row.piled
         ? '${rowClassName(row.rowClass)}-one-at-a-time'
         : rowClassName(row.rowClass);
     matrix[name]!.add('- { ${<String>[
