@@ -5,9 +5,10 @@
 # reads it through reclaim_roots.
 #
 # The depth is the layout CoreSimulator writes. asset: one <hash>.asset folder
-# per runtime, directly under the root. dyld: one folder per host OS build, and
-# under it one folder per runtime, which the first boot writes. A layout that
-# differs leaves its folder in place.
+# per runtime, directly under the root. dyld: one folder per host OS build, an
+# inc folder under it, and under that one folder per runtime, which the first
+# boot writes (on GitHub's macos-15: 24H241/inc/com.apple.CoreSimulator.SimRuntime.iOS-18-4.22E238).
+# A layout that differs leaves its folder in place, and the walk names it.
 #
 # The asset root sits under /System, where System Integrity Protection guards it;
 # the dyld cache root sits under /Library and needs no SIP check.
@@ -15,4 +16,4 @@
 # The environment variable IOS_SIMULATOR_<NAME>_ROOT, when it is set, replaces a
 # root's path: the tests' way to a root of their own.
 asset /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime 1 .asset sip
-dyld /Library/Developer/CoreSimulator/Caches/dyld 2 any none
+dyld /Library/Developer/CoreSimulator/Caches/dyld 3 any none

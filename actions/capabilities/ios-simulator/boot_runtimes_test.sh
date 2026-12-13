@@ -84,7 +84,7 @@ jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .r
 mv "$STATE/runtimes.new" "$STATE/runtimes.json"
 if [ -e "$STATE/install_asset" ]; then
   mkdir -p "$IOS_SIMULATOR_ASSET_ROOT/$INPUTS_RUNTIME-new.asset/AssetData"
-  mkdir -p "$IOS_SIMULATOR_DYLD_ROOT/HOST-$INPUTS_RUNTIME/$INPUTS_RUNTIME-rt"
+  mkdir -p "$IOS_SIMULATOR_DYLD_ROOT/HOST-$INPUTS_RUNTIME/inc/$INPUTS_RUNTIME-rt"
 fi
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
 STUB
@@ -255,7 +255,8 @@ run rec2 '18.6'
 want_status 0 "a version whose install left a folder"
 has_call "csrutil status" || fail "the machine was not asked about protection: $(cat "$STATE/calls")"
 has_call "root rm -rf $dir/assets/18.6-new.asset" || fail "the new folder was not removed as root: $(cat "$STATE/calls")"
-has_call "root rm -rf $dir/dyld/HOST-18.6/18.6-rt" || fail "the dyld cache folder of the first boot was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6/inc/18.6-rt" || fail "the dyld cache folder of the first boot was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6/inc" || fail "the empty inc folder of the dyld cache was not removed: $(cat "$STATE/calls")"
 has_call "root rm -rf $dir/dyld/HOST-18.6" || fail "the empty host folder of the dyld cache was not removed: $(cat "$STATE/calls")"
 [ ! -e "$dir/assets/18.6-new.asset" ] || fail "the new folder is still there"
 ok "a folder the install left is removed as root after the machine says protection is off, and is gone"

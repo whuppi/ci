@@ -90,7 +90,9 @@ reclaim_folder() {
 # the folders listed after the removal and not before the install (the list from
 # before is in the work folder, as before-<name>-<version>). A new folder of the
 # root's depth is removed. A new folder shallower than that is removed when it is
-# empty now, since the removal may have emptied it. Anything there before stays.
+# empty now, since the removal may have emptied it; the deepest goes first, so a
+# chain of folders the install made empties from the bottom. Anything there
+# before stays.
 reclaim_new() {
   local v="$1" root="$2" depth="$3" ending="$4" protected="$5" work="$6" name="$7" limit="$8" as_cmd="$9"
   local folder new bad=0 d
@@ -112,6 +114,6 @@ reclaim_new() {
     [ "$d" -lt "$depth" ] || continue
     [ -d "$folder" ] && [ -z "$(ls -A "$folder")" ] || continue
     reclaim_folder "$v" "$root" "$d" any none "$limit" "$as_cmd" "$folder" || bad=1
-  done <<< "$new"
+  done <<< "$(sort -r <<< "$new")"
   return "$bad"
 }
