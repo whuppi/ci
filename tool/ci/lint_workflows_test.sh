@@ -202,26 +202,26 @@ fresh
 } > "$d/.github/workflows/commented.yml"
 fails "lines: control flow after a six-line header is reported on its own line" "$d" "commented.yml:16: run: block has control flow"
 
-# --- no typed matrix row -------------------------------------------------
+# --- no typed row -------------------------------------------------
 
 fresh
 printf 'name: typed\non:\n  workflow_dispatch:\njobs:\n  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Typed (ubuntu-x64)", runner: ubuntu-24.04 }\n          # support:begin matrix\n          - { name: "capability: Generated (macos-arm64)", runner: macos-15 }\n          # support:end matrix\n' > "$d/.github/workflows/typed.yml"
-fails "typed rows: a named row outside the markers fails at its line" "$d" ".github/workflows/typed.yml:9: a matrix row is typed outside the markers"
+fails "typed rows: a named row outside the markers fails at its line" "$d" ".github/workflows/typed.yml:9: a row is typed outside the markers"
 
 fresh
 printf 'name: typed\non:\n  workflow_dispatch:\njobs:\n  r:\n    strategy:\n      matrix:\n        include:\n          - { os: ubuntu-24.04, label: ubuntu-x64 }\n' > "$d/.github/workflows/typed.yml"
-fails "typed rows: a row with no name key outside any marker fails" "$d" "a matrix row is typed outside the markers"
+fails "typed rows: a row with no name key outside any marker fails" "$d" "a row is typed outside the markers"
 
 fresh
 printf 'name: typed\non:\n  workflow_dispatch:\njobs:\n  r:\n    strategy:\n      matrix:\n        include:\n          # support:begin fast\n          - { name: "capability: Fast (ubuntu-x64)", runner: ubuntu-24.04 }\n          # support:end fast\n          - { name: "capability: Beside (macos-arm64)", runner: macos-15 }\n' > "$d/.github/workflows/typed.yml"
-fails "typed rows: a row beside a block named fast fails" "$d" "a matrix row is typed outside the markers"
+fails "typed rows: a row beside a block named fast fails" "$d" "a row is typed outside the markers"
 
 fresh
 passes "typed rows: rows only inside the markers pass" "$d"
 
 fresh
 printf 'name: plain\non:\n  pull_request:\njobs:\n  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Plain (ubuntu-x64)", runner: ubuntu-24.04 }\n' > "$d/.github/workflows/plain.yml"
-fails "typed rows: a workflow with no marker block takes no typed row either" "$d" "a matrix row is typed outside the markers"
+fails "typed rows: a workflow with no marker block takes no typed row either" "$d" "a row is typed outside the markers"
 
 # --- a runner word is a generated row's ----------------------------------
 

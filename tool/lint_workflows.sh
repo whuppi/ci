@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the composite actions and the workflows of a repository for logic in YAML, one form for job names, a runner word that a generated row gives, and no matrix row typed by hand. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
+# Checks the composite actions and the workflows of a repository for logic in YAML, one form for job names, a runner word that a generated row gives, and no row typed by hand. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
 #
 #   1. no logic in YAML — a run: block of a composite action (any action.yml or
 #        action.yaml that git lists) and of a workflow has no control flow (if,
@@ -10,7 +10,7 @@
 #        (${{ matrix.name }}) or as <kind>: <what>, with a kind of lower-case
 #        letters, digits and hyphens. Every workflow with a trigger other than
 #        workflow_call alone is read; a job with a job-level uses: has no steps.
-#   3. no typed matrix row — a strategy.matrix.include row outside a
+#   3. no typed row — a strategy.matrix.include row outside a
 #        "# support:begin" and "# support:end" pair is a finding, whatever its
 #        keys: a generated matrix is written from tool/support.yaml, never by hand.
 #   4. a runner word is a generated row's — a job name that ends in (<word>) has
@@ -166,7 +166,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "every job with steps has one name form"
 
-# ── 3. no typed matrix row ────────────────────────────────────────────
+# ── 3. no typed row ────────────────────────────────────────────
 begin "no strategy.matrix.include row outside the markers of a generated matrix"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   # Blank the marker blocks line for line, so every other line keeps its number
@@ -182,10 +182,10 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   rm -f "$tmp"
   while IFS=$'\t' read -r rline rtext; do
     [ -n "$rline" ] || continue
-    finding "$f" "$(line_of "$f" "$rline" "$rtext")" "a matrix row is typed outside the markers of a generated matrix; add the row to tool/support.yaml"
+    finding "$f" "$(line_of "$f" "$rline" "$rtext")" "a row is typed outside the markers of a generated matrix; add the row to tool/support.yaml"
   done <<<"$rows"
 done
-end_section "no matrix row is typed outside the markers"
+end_section "no row is typed outside the markers"
 
 # The tails of the generated rows: the (<word>) at the end of each name inside
 # a marker block, one per line.
