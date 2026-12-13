@@ -24,14 +24,20 @@ class Generated {
 /// The paths every path filter lists besides the model's own globs.
 const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**'];
 
-/// Generates the blocks `matrix-<class>` for every row class, `fast`,
+/// Generates the blocks `matrix-<class>` for every row class, `matrix-<class>`
+/// `-one-at-a-time` for the rows of runners the model marks scarce, `fast`,
 /// `paths`, `make-check` and, for a model with claims, `readme`.
 ///
-/// Each `matrix-<class>` block holds the rows of that class; a class with no
-/// rows yields an empty block, and `check` refuses a model whose workflow
-/// carries a block for such a class or lacks one for a class with rows
-/// (`bad-matrix-block`), since GitHub fails a matrix with no values.
+/// Each `matrix-<class>` block holds the rows of that class on a plentiful
+/// runner, and each `matrix-<class>-one-at-a-time` block the rows of that
+/// class on a scarce runner: those jobs hold `strategy.max-parallel: 1`, so
+/// one machine of a scarce runner works at a time. A block with no rows is
+/// empty, and `check` refuses a model whose workflow carries a block for an
+/// empty class or lacks one for a class with rows (`bad-matrix-block`), since
+/// GitHub fails a matrix with no values.
 ///
+/// A row of a check that states no timeout gets no `timeout:` key, and its
+/// job runs under the platform's own default.
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
@@ -50,18 +56,24 @@ Generated generateBlocks(
   ];
 
   final Map<String, List<String>> matrix = <String, List<String>>{
-    for (final RowClass rowClass in RowClass.values)
+    for (final RowClass rowClass in RowClass.values) ...<String, List<String>>{
       rowClassName(rowClass): <String>[],
+      '${rowClassName(rowClass)}-one-at-a-time': <String>[],
+    },
   };
   for (final RunRow row in rows) {
-    matrix[rowClassName(row.rowClass)]!.add('- { ${<String>[
+    final bool scarce = model.runners[row.runner]?.scarce != null;
+    final String name = scarce
+        ? '${rowClassName(row.rowClass)}-one-at-a-time'
+        : rowClassName(row.rowClass);
+    matrix[name]!.add('- { ${<String>[
       'name: "${row.name}"',
       'runner: ${row.runner}',
       'make: ${row.check}',
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
       for (final MapEntry<String, String> c in row.capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      'timeout: ${row.timeout}',
+      if (row.timeout != null) 'timeout: ${row.timeout}',
       'class: ${rowClassName(row.rowClass)}',
     ].join(', ')} }');
   }
@@ -79,7 +91,7 @@ Generated generateBlocks(
       'paths: "${check.paths.join(' ')}"',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      'timeout: ${check.timeout}',
+      if (check.timeout != null) 'timeout: ${check.timeout}',
     ].join(', ')} }');
   }
 
@@ -118,8 +130,7 @@ Generated generateBlocks(
   }
 
   return Generated(<String, String>{
-    for (final RowClass rowClass in RowClass.values)
-      'matrix-${rowClassName(rowClass)}': _lines(matrix[rowClassName(rowClass)]!),
+    for (final String block in matrix.keys) 'matrix-$block': _lines(matrix[block]!),
     'fast': _lines(fast),
     'paths': _lines(paths),
     'make-check': 'check: ${inCheck.map((Check c) => c.name).join(' ')}\n',

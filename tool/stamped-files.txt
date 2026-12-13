@@ -33,6 +33,9 @@ support_matrix/lib/src/model.dart
 support_matrix/lib/src/space.dart
 support_matrix/lib/src/rows.dart
 support_matrix/lib/src/row_keys.dart
+support_matrix/lib/src/names.dart
+support_matrix/lib/src/tables.dart
+support_matrix/lib/src/runner_labels.dart
 support_matrix/lib/src/coverage.dart
 support_matrix/lib/src/verdict.dart
 support_matrix/lib/src/generate.dart
@@ -45,4 +48,5 @@ support_matrix/lib/src/scan_cache.dart
 support_matrix/bin/scan.dart
 support_matrix/lock.sh
 support_matrix/data/native_symbols.yaml
+support_matrix/data/runner_labels.txt
 support_matrix/README.md

@@ -77,7 +77,7 @@ void main() {
       expect(row.name, 'pkg: T k2 (one)');
       expect(row.args, <String>['KIND=k2']);
       expect(row.capabilities, isEmpty);
-      expect(row.cell, 'w/t/here/k2/f1');
+      expect(row.cells, <String>['w/t/here/k2/f1']);
     });
 
     test('a row two values from the base is pairWise', () {

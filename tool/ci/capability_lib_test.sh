@@ -4,8 +4,14 @@
 # sudo, run_env_file names the run's env file only when RUNNER_TEMP is there,
 # write_result appends key=value lines to the file RESULT_FILE names and does
 # nothing without it, a value of several lines gets the delimiter form and no
-# environment line, and a capability's result is exported into the run's env
-# file by the name of its folder and key.
+# environment line, a capability's result is exported into the run's env file by
+# the name of its folder and key, bounded runs a command to its status and ends
+# it with its tree at the limit, walk_entries reads a comma list and refuses a
+# malformed entry, and walk_values walks a list: a group per value, install then
+# remove, the time limit from WALK_VALUE_LIMIT only when the caller set one,
+# going on after a failure, one error line per failed value, the free disk after
+# each value in the table of results on standard output and as markdown, and the
+# exit status.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -158,5 +164,169 @@ env -i PATH="$PATH" LIB="$lib_copy" RUNNER_TEMP="$dir/locked" RESULT_FILE="$dir/
 grep -F "run-env.sh took no line, so the make target will not see version" "$dir/log" > /dev/null || fail "the unwritable env file was not named: $(cat "$dir/log")"
 chmod 755 "$dir/locked"
 ok "an env file that cannot be written is named on the log, and the script ends well"
+
+# ── bounded ──
+[ "$(bounded 5 true; echo $?)" = 0 ] || fail "bounded of a passing command did not pass"
+code=0
+bounded 5 false || code=$?
+[ "$code" = 1 ] || fail "bounded lost the command's status ($code)"
+code=0
+out="$(BOUNDED_SUBJECT=demo bounded 1 sleep 30 2>&1)" || code=$?
+[ "$code" = 124 ] || fail "a command past its limit returned $code, want 124"
+grep -F "demo: 'sleep 30' did not end in 1 seconds" <<< "$out" > /dev/null ||
+  fail "the end of the bounded command did not name the subject: $out"
+ok "bounded runs a command to its status, ends it at the limit, and names the subject"
+
+# ── walk_entries ──
+
+got="$(walk_entries 'a,b2,c-1' | tr '\n' ';')"
+[ "$got" = "a;b2;c-1;" ] || fail "walk_entries gave '$got'"
+ok "walk_entries reads a comma list of values"
+
+walk_entries 'ok,bad name' > /dev/null 2> "$dir/err" && fail "a value with a space was accepted"
+grep -F 'is not a value' "$dir/err" > /dev/null || fail "the bad value was not named: $(cat "$dir/err")"
+[ "$(grep -c . "$dir/err")" = 1 ] || fail "the good value was refused too: $(cat "$dir/err")"
+walk_entries 'ok,x:1' > /dev/null 2> "$dir/err" && fail "an entry with a figure was accepted"
+grep -F 'is not a value' "$dir/err" > /dev/null || fail "the figure entry was not named: $(cat "$dir/err")"
+ok "walk_entries names an entry it cannot read and fails"
+
+# ── walk_values ──
+# The free space is scripted, so the table's disk column is proven without a
+# disk to fill: the runner script below redefines walk_free_gb to read the next
+# number of $WALK_STATE/free on every call.
+runner="$dir/walk_runner.sh"
+cat > "$runner" <<'RUNNER'
+set -uo pipefail
+# shellcheck source=/dev/null
+source "$LIB"
+# The counter lives in a file: walk_free_gb is called inside a command
+# substitution, so a shell variable would restart at every call.
+walk_free_gb() {
+  local n
+  n=$(cat "$WALK_STATE/step")
+  n=$((n + 1))
+  printf '%s' "$n" > "$WALK_STATE/step"
+  sed -n "${n}p" "$WALK_STATE/free"
+}
+thing_install() {
+  echo "install $1" >> "$WALK_STATE/calls"
+  case "$1" in
+    slow) sleep 30 ;;
+    bad) echo "install fails" >&2; return 1 ;;
+  esac
+  sleep 1
+}
+thing_remove() {
+  echo "remove $1 $2" >> "$WALK_STATE/calls"
+  [ "$1" != stuck ]
+}
+walk_values "${LIST:-}" thing_install thing_remove
+RUNNER
+
+# walk_case <name> <free sequence> <list> [VAR=value ...]: runs the walker
+# through the script above; sets $status, $walk_state, $out, $err.
+walk_case() {
+  local name="$1" frees="$2" list="$3"
+  shift 3
+  walk_state="$dir/walk-$name"
+  mkdir -p "$walk_state"
+  : > "$walk_state/calls"
+  printf '0' > "$walk_state/step"
+  printf '%s\n' $frees > "$walk_state/free"
+  status=0
+  env LIB="$lib" WALK_STATE="$walk_state" LIST="$list" WALK_SUBJECT=thing \
+    "$@" \
+    bash "$runner" > "$walk_state/out" 2> "$walk_state/err" || status=$?
+  out="$walk_state/out"
+  err="$walk_state/err"
+}
+
+walk_case simple "10 9" 'a,b'
+[ "$(cut -d' ' -f1-2 "$walk_state/calls" | tr '\n' ' ')" = "install a remove a install b remove b " ] ||
+  { cat "$walk_state/calls"; fail "the values did not run in order"; }
+grep -F '::group::thing a' "$out" > /dev/null || fail "a value has no log group"
+grep -E '^a +ok +[0-9]+ +10$' "$out" > /dev/null || { cat "$out"; fail "the table holds no row for a"; }
+grep -E '^b +ok +[0-9]+ +9$' "$out" > /dev/null || { cat "$out"; fail "the table holds no row for b"; }
+[ "$status" = 0 ] || fail "a clean walk exited $status"
+ok "walk_values runs each value in a group, install then remove, states the free disk after each, and ends 0"
+
+# The caller's own names stay its own: a global the install step reads keeps the
+# caller's value, whatever names the walker uses inside.
+cat > "$dir/walk-names.sh" <<'NAMES'
+set -euo pipefail
+source "$LIB"
+limit=caller-limit value=caller-value result=caller-result
+walk_free_gb() { echo 10; }
+step_in() { echo "$limit $value $result" >> "$NAMES_OUT"; }
+step_out() { :; }
+walk_values 'a' step_in step_out > /dev/null
+NAMES
+: > "$dir/walk-names.out"
+env LIB="$lib" NAMES_OUT="$dir/walk-names.out" bash "$dir/walk-names.sh" || fail "the names walk exited non-zero"
+[ "$(cat "$dir/walk-names.out")" = "caller-limit caller-value caller-result" ] ||
+  { cat "$dir/walk-names.out"; fail "the walker hid the caller's own names"; }
+ok "the walker's names never hide a name of the caller's install or remove step"
+
+walk_case failing "10 10 10 10" 'bad,b'
+[ "$(grep -c '^install ' "$walk_state/calls")" = 2 ] ||
+  { cat "$walk_state/calls"; fail "a failing value stopped the next one"; }
+grep -F 'thing bad: failed' "$err" > /dev/null ||
+  { cat "$err"; fail "the failing value was not named by one error line"; }
+grep -E '^bad +failed' "$out" > /dev/null || fail "the failure is not in the table"
+[ "$status" = 1 ] || fail "a walk with a failure exited $status, want 1"
+ok "a value that fails is named and recorded, the next still runs, and the exit is 1"
+
+walk_case limit "10 10 10 10" 'slow,b' WALK_VALUE_LIMIT=2
+[ "$status" = 1 ] || fail "a value that hung exited $status, want 1"
+grep -E '^slow +timed out after 2s' "$out" > /dev/null ||
+  { cat "$out"; fail "the hung value is not recorded as timed out"; }
+grep -F 'did not end in 2 seconds' "$err" > /dev/null ||
+  { cat "$err"; fail "the end of the hung command was not said"; }
+[ "$(grep -c '^install b' "$walk_state/calls")" = 1 ] || fail "the value after a hung one did not run"
+ok "with WALK_VALUE_LIMIT a value that runs out of its time is ended and the walk goes on"
+
+walk_case nolimit "10 10 10" 'a,b'
+[ "$status" = 0 ] || { cat "$err"; fail "a walk without WALK_VALUE_LIMIT failed: $status"; }
+[ "$(grep -c '^install ' "$walk_state/calls")" = 2 ] || fail "both values did not run"
+ok "without WALK_VALUE_LIMIT the walk sets no clock"
+
+walk_case badlimit "10" 'a' WALK_VALUE_LIMIT=x
+[ "$status" = 2 ] || fail "a limit that is no number exited $status, want 2"
+grep -F 'WALK_VALUE_LIMIT is "x", not a number' "$err" > /dev/null ||
+  { cat "$err"; fail "the bad limit was not named"; }
+[ ! -s "$walk_state/calls" ] || fail "a bad limit still walked a value"
+ok "a WALK_VALUE_LIMIT that is no number is one clear error that runs nothing"
+
+walk_case stuck "10 10 10" 'stuck'
+grep -E '^stuck +ok, not removed' "$out" > /dev/null ||
+  { cat "$out"; fail "a value that was not removed is not recorded"; }
+[ "$status" = 1 ] || fail "a value that stayed behind exited $status, want 1"
+ok "a value the remove step could not take away is recorded and fails the walk"
+
+walk_case empty "10" ''
+grep -F "names no value" "$out" > /dev/null || { cat "$out"; fail "an empty list said nothing"; }
+[ "$status" = 0 ] || fail "an empty list exited $status, want 0"
+ok "a list with no value says so and ends well"
+
+walk_case nolist "10" 'not a list'
+[ "$status" = 2 ] || fail "a malformed list exited $status, want 2"
+[ ! -s "$walk_state/calls" ] || fail "a malformed list still walked a value"
+ok "a malformed list stops the walk before anything runs"
+
+walk_case markdown "10 10 10" 'a' GITHUB_STEP_SUMMARY="$dir/summary.md"
+grep -F '### Values walked on one machine' "$dir/summary.md" > /dev/null ||
+  { cat "$dir/summary.md"; fail "the step summary has no heading"; }
+grep -E '^[|] a [|] ok [|] [0-9]+ [|] 10 [|]$' "$dir/summary.md" > /dev/null ||
+  fail "the step summary holds no row for a: $(cat "$dir/summary.md")"
+ok "the table goes to the step summary as markdown when the file is named"
+
+rm -f "$dir/summary.md"
+walk_case titlemark "10 10" 'a' WALK_TITLE="Things walked once" GITHUB_STEP_SUMMARY="$dir/summary.md"
+grep -F '### Things walked once' "$dir/summary.md" > /dev/null ||
+  fail "WALK_TITLE did not name the heading: $(cat "$dir/summary.md")"
+rm -f "$dir/summary.md"
+walk_case nomarkdown "10 10" 'a'
+[ ! -e "$dir/summary.md" ] || fail "a step summary was written with GITHUB_STEP_SUMMARY unset"
+ok "nothing goes to a step summary that was not asked for, and WALK_TITLE names the heading"
 
 echo "capability_lib_test: all cases pass"

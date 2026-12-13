@@ -46,6 +46,14 @@
 #           of one of the first two fails; a gate named by the first step's id
 #           fails too; the row resolver's switch keys, a gate that is not among
 #           the first two steps, and one ungated step pass
+#   rule 19 max-parallel: 1 on a job with a one-at-a-time block passes; the key
+#           on a plain job, its absence on a one-at-a-time job, and any other
+#           value there fail
+#   rule 20 a machine or capability word in a file of the generic scope fails
+#           at its line — in the tool's lib and bin, the capability library,
+#           the retry script, and the lint itself past its exempt list line;
+#           words in a capability's own folder pass, and folder names read from
+#           the tree at run time are known without being typed
 #   rule 14 line 2 that is code, a directive or the file's own name fails; a
 #           sentence passes
 #   all     every finding of every rule is printed in one run; without yq the
@@ -102,7 +110,18 @@ build() {
   done
   printf '#!/usr/bin/env bash\n# Checks a row.\nfor key in java; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm.sh"
   printf '#!/usr/bin/env bash\n# Proves it.\necho "check_row_for_vm_test: all cases pass"\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm_test.sh"
-  mkdir -p "$dir/tool/ci" "$dir/.github/workflows"
+  mkdir -p "$dir/tool/ci" "$dir/.github/workflows" "$dir/tool/support_matrix/data"
+  {
+    printf '# Fixture labels.\n'
+    printf 'ubuntu-24.04\tubuntu-x64\n'
+    printf 'macos-15\tmacos-arm64\n'
+    printf 'windows-2025-vs2026\twindows-x64\n'
+  } > "$dir/tool/support_matrix/data/runner_labels.txt"
+  {
+    printf '# Fixture rule data.\n'
+    printf 'row-check-script\tactions/capabilities/linux-vm/check_row_for_vm.sh\n'
+    printf 'runner-labels\ttool/support_matrix/data/runner_labels.txt\n'
+  } > "$dir/tool/ci/lint_data.txt"
   printf '# Keys.\n\n# Row fields: no capability reads them.\nname\n\n# Read keys: each is an input.\njava\nmake\n' > "$dir/tool/row_keys.txt"
   {
     printf 'jobs:\n  a:\n    steps:\n'
@@ -567,6 +586,102 @@ finds "rule 14: a directive on line 2 fails" "$d" "tool/ci/lib.sh:2: line 2 begi
 fresh
 printf '# shellcheck shell=bash\n# The helpers every script shares.\n' > "$d/tool/ci/lib.sh"
 lacks "rule 14: a sentence on line 2, after a directive on line 1, passes" "$d" "tool/ci/lib.sh:2"
+
+# --- rule 19: max-parallel belongs to a one-at-a-time job ----------------
+
+fresh
+{
+  printf '  j:\n'
+  printf '    strategy:\n'
+  printf '      max-parallel: 1\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          # support:begin matrix-base-one-at-a-time\n'
+  printf '          # support:end matrix-base-one-at-a-time\n'
+} >> "$d/.github/workflows/self-check.yml"
+passes "rule 19: max-parallel: 1 on a one-at-a-time job passes" "$d"
+
+fresh
+{
+  printf '  j:\n'
+  printf '    strategy:\n'
+  printf '      max-parallel: 1\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          # support:begin matrix-base\n'
+  printf '          # support:end matrix-base\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 19: max-parallel on a plain job fails" "$d" "max-parallel on a job that holds no one-at-a-time matrix block"
+
+fresh
+{
+  printf '  j:\n'
+  printf '    strategy:\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          # support:begin matrix-pair-wise-one-at-a-time\n'
+  printf '          # support:end matrix-pair-wise-one-at-a-time\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 19: a one-at-a-time block with no max-parallel fails" "$d" "a one-at-a-time block with no max-parallel: 1"
+
+fresh
+{
+  printf '  j:\n'
+  printf '    strategy:\n'
+  printf '      max-parallel: 2\n'
+  printf '      matrix:\n'
+  printf '        include:\n'
+  printf '          # support:begin matrix-base-one-at-a-time\n'
+  printf '          # support:end matrix-base-one-at-a-time\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 19: max-parallel: 2 on a one-at-a-time job fails at its line" "$d" "a one-at-a-time job holds max-parallel: 1, found 2"
+
+# --- rule 20: generic code names no capability or system ------------------
+
+# generic_word <path>: a file of the generic scope naming a capability and a
+# system, with line 2 a proper sentence.
+generic_word() {
+  mkdir -p "$(dirname "$d/$1")"
+  printf '#!/usr/bin/env bash\n# Does a thing on macos and uses xcrun.\n' > "$d/$1"
+}
+
+fresh
+generic_word tool/ci/capability_lib.sh
+fails "rule 20: a word in the capability library fails" "$d" "tool/ci/capability_lib.sh:2: names the word \"macos\""
+
+fresh
+mkdir -p "$d/tool/support_matrix/lib/src" "$d/tool/support_matrix/bin"
+printf '/// Reads macos models.\nlibrary;\n' > "$d/tool/support_matrix/lib/src/a.dart"
+printf '/// Runs an android gate.\nvoid main() {}\n' > "$d/tool/support_matrix/bin/a.dart"
+lint "$d"
+[ "$code" -eq 1 ] || fail "rule 20: words in lib and bin passed: $code"
+case "$out" in *'tool/support_matrix/lib/src/a.dart:1: names the word "macos"'*) ;; *) fail "rule 20: the lib word missing: $out" ;; esac
+case "$out" in *'tool/support_matrix/bin/a.dart:1: names the word "android"'*) ;; *) fail "rule 20: the bin word missing: $out" ;; esac
+ok "rule 20: words in the tool's lib and bin fail at their lines"
+
+fresh
+generic_word tool/ci/retry_run.sh
+lint "$d"
+case "$out" in *'tool/ci/retry_run.sh:2: names the word'*) ;; *) fail "rule 20: the retry word missing: $out" ;; esac
+ok "rule 20: a word in the retry script fails"
+
+fresh
+# The lint file itself: its own list line is exempt, a planted word is not.
+mkdir -p "$d/tool/ci"
+cp "$lint" "$d/tool/ci/lint_actions.sh"
+printf 'tool/ci/lint_actions.sh\tone section for each rule, each independent of the others\n' > "$d/tool/ci/long_scripts.txt"
+lacks "rule 20: the lint of itself, unplanted, names no word" "$d" "lint_actions.sh:1: names the word"
+printf '# it runs macos jobs.\n' >> "$d/tool/ci/lint_actions.sh"
+fails "rule 20: a word planted in the lint file fails, past its own list" "$d" "tool/ci/lint_actions.sh:$(wc -l < "$d/tool/ci/lint_actions.sh" | tr -d ' '): names the word \"macos\""
+
+fresh
+# The folder list is read at run time: a capability of the fixture's tree is
+# known to the rule, and the same word in the capability's own folder is not a
+# finding.
+printf '#!/usr/bin/env bash\n# Does x. Talks about chrome and linux-vm.\necho x\n' > "$d/actions/capabilities/cap/x_cap.sh"
+lacks "rule 20: words in a capability's own folder pass" "$d" "x_cap.sh:2: names the word"
+printf '#!/usr/bin/env bash\n# Does a thing with cap and linux-vm.\n' > "$d/tool/ci/capability_lib.sh"
+fails "rule 20: a folder word of the tree is known without being typed" "$d" "names the word \"cap\""
 
 # --- all rules at once, and the tools ------------------------------------
 

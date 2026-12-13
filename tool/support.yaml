@@ -9,7 +9,7 @@ generated: [.github/workflows/self-check.yml]
 runners:
   ubuntu-24.04:        { label: ubuntu-x64,   at: { system: linux } }
   ubuntu-24.04-arm:    { label: ubuntu-arm64, at: { system: linux } }
-  macos-15:            { label: macos-arm64,  at: { system: macos } }
+  macos-15:            { label: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
   windows-2025-vs2026: { label: windows-x64,  at: { system: windows } }
 
 paths:
@@ -43,7 +43,7 @@ checks:
   check-row:            { kind: action, label: make-target, world: row, paths: [make-target, linux-vm], timeout: 30 }
   check-android-emulator: { kind: capability, label: Android emulator, world: android, paths: [android-emulator, hw-accel], capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
   check-ios-simulator:  { kind: capability, label: "iOS simulator, newest runtime", world: simulators, paths: [ios-simulator], capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator, on macOS only" }
-  check-ios-parts:      { kind: capability, label: iOS runtime part, world: parts, paths: [ios-simulator], timeout: 150, in_check: "one Mac boots one part of the runtime table, on macOS only" }
+  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], in_check: "one Mac walks one pile of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -129,10 +129,11 @@ worlds:
           ubuntu-20.04: { label: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04 } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
-  # Every Android level the android-emulator capability accepts. levels.txt holds
-  # the table and each level's row class; the model reads it, so a new level
-  # reaches the rows by a line of the table alone. A level is a row of its own:
-  # one machine boots one phone, so a level that fails names itself.
+  # Every Android level the android-emulator capability accepts, one runner
+  # each. levels.txt holds the table and each level's row class; the model
+  # reads it, so a new level reaches the rows by a line of the table alone.
+  # Ubuntu is plentiful, so the star gives one row per level and every level
+  # gets its own machine: a level that fails names itself.
   android:
     view: [system]
     factors:
@@ -145,26 +146,35 @@ worlds:
           label: "API {level}"
           class: class
           capabilities: { api-level: "{level}" }
-  # The iOS simulator of a row: the newest runtime the machine lists. Every other
-  # runtime of the table is booted by a part row, 15.5 among them.
+  # The iOS simulator of a row: the newest runtime the machine lists. Every
+  # older runtime of the table, 15.5 among them, is walked by a pile row of
+  # the `runtimes` world below.
   simulators:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [macos] }
-  # One part of runtimes.txt on one fresh Mac. The parts are the table's column,
-  # and actions/capabilities/ios-simulator/parts_rows_test.sh fails when this
-  # list and what list_parts.sh prints for macos-15 differ. A part row states its
-  # class: walking a part of the table belongs to a pair-wise run, and a factor
-  # of its own never reaches that class on its own.
-  parts:
+  # The iOS runtime table walked in piles, one row per major: macos-15 is
+  # scarce, so its values do not each take a machine. A row names its pile
+  # (`iOS runtimes {major}`), sits on every version of the pile, hands them to
+  # `make check-ios-runtimes` as one comma-joined RUNTIMES word, and runs in
+  # its class's one-at-a-time job, where the workflow holds the machine to one
+  # at a time. The piles are the table's `major` column; runtimes_test.sh
+  # holds that column true, and the tool refuses a split or mixed pile
+  # (`pile-gap`, `pile-mixed-class`).
+  runtimes:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [macos] }
-      part:
-        arg: PART
-        values: ["1", "2", "3", "4", "5"]
+      runtime:
+        arg: RUNTIMES
+        values_from:
+          file: actions/capabilities/ios-simulator/runtimes.txt
+          value: version
+          class: class
+          piles: major
+          pile_label: "iOS runtimes {major}"
 
 rows:
   - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }
@@ -210,11 +220,8 @@ rows:
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
-  # booted by the part rows below.
+  # walked by the pile row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
-  # One part of runtimes.txt per fresh Mac, on a run that walks the table.
-  - { cell: parts/check-ios-parts/macos/1,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/2,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/3,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/4,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/5,                  runner: macos-15, class: pair-wise }
+  # The runtime table walked in piles on the scarce Mac: one row per major,
+  # each in its class's one-at-a-time job.
+  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15 }

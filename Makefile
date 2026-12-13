@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-parts
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
@@ -39,17 +39,15 @@ check-phone-browser:
 # The iOS simulator row: the device the capability booted is checked. IOS_SIMULATOR_UDID,
 # IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach this target from the
 # capability's results. The other runtimes of the table, 15.5 among them, are
-# booted by the part rows below, each by a fresh Mac; the table holds no base
-# line since 15.5 became one of them.
+# walked by the pile rows below, each pile by one fresh Mac.
 check-ios-simulator:
 	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
-# One part of runtimes.txt, booted in turn on one Mac: the rows of the model's
-# `part` factor pass PART, and every runtime of that part belongs to the
-# pair-wise class. The part list in tool/support.yaml is checked against
-# list_parts.sh by actions/capabilities/ios-simulator/parts_rows_test.sh.
-PART ?= 1
-check-ios-parts:
-	@INPUTS_IMAGE=macos-15 INPUTS_CLASSES=pair-wise INPUTS_PART="$(PART)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
+# One pile of runtimes.txt, walked in order on one Mac: the rows of the model's
+# `runtime` factor pass RUNTIMES, and every pile belongs to the pair-wise class.
+# A scarce runner (macos-15) runs these rows one machine at a time, in the
+# matrix-<class>-one-at-a-time blocks.
+check-ios-runtimes:
+	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # A floor build: the major is read from the pin file the row's package gives
 # (CHROME_FLOOR_PINS, FIREFOX_FLOOR_PINS), so the check asks for the build the
 # capability installed from that file.

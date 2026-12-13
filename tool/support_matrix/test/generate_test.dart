@@ -21,9 +21,13 @@ void main() {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
         'matrix-base',
+        'matrix-base-one-at-a-time',
         'matrix-portability',
+        'matrix-portability-one-at-a-time',
         'matrix-pair-wise',
+        'matrix-pair-wise-one-at-a-time',
         'matrix-ahead',
+        'matrix-ahead-one-at-a-time',
         'fast',
         'paths',
         'make-check',
@@ -75,6 +79,36 @@ void main() {
     expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
     expect(generated.blocks['matrix-pair-wise'], '');
     expect(generated.blocks['matrix-ahead'], '');
+  });
+
+  test('rows of a scarce runner sit in the one-at-a-time block of their class', () {
+    final Generated generated = generateOf(smallModel(
+      runners: '''
+  m1: { label: here, at: { where: here } }
+  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+      rows: <String>[
+        smallRow('a1', 'b1', 'c1'),
+        smallRow('a2', 'b1', 'c1', runner: 'm2'),
+      ],
+    ));
+    expect(generated.problems, isEmpty);
+    expect(generated.blocks['matrix-base'],
+        contains('runner: m1, make: t, timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
+    expect(generated.blocks['matrix-base-one-at-a-time'],
+        contains('runner: m2, make: t, args: "A=a2", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-portability'], '');
+    expect(generated.blocks['matrix-portability-one-at-a-time'], '');
+  });
+
+  test('a row of a check that states no timeout carries no timeout key', () {
+    final Generated generated = generateOf(smallModel(
+      checks: '  t: { kind: pkg, label: T, world: w }',
+      rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }'],
+    ));
+    expect(generated.problems, isEmpty);
+    expect(generated.blocks['matrix-base'], isNot(contains('timeout:')));
+    expect(generated.blocks['matrix-base'], endsWith('class: base }\n'));
   });
 
   test('a path set that lists a fixed path does not list it twice', () {

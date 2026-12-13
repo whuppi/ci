@@ -398,36 +398,58 @@ None.
 
 </details>
 
-## World: parts
+## World: runtimes
 
-5 combinations, 5 exist: run 5.
+27 combinations, 27 exist: run 27.
 
-### `make check-ios-parts`: each target, normal and with one thing changed
+### `make check-ios-runtimes`: each target, normal and with one thing changed
 
-| system | normal | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|
-| macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+| system | normal | 15.4 | 15.5 | 16.0 | 16.1 | 16.2 | 16.4 | 17.0 | 17.0.1 | 17.2 | 17.4 | 17.5 | 18.0 | 18.1 | 18.2 | 18.3.1 | 18.4 | 18.5 | 18.6 | 26.0 | 26.0.1 | 26.1 | 26.2 | 26.3.1 | 26.4 | 26.4.1 | 26.5 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
 
 ### Rows that run
 
 | Row | Run it locally |
 |---|---|
-| capability: iOS runtime part (macos-arm64) [pair-wise] | `make check-ios-parts` |
-| capability: iOS runtime part 2 (macos-arm64) [pair-wise] | `make check-ios-parts PART=2` |
-| capability: iOS runtime part 3 (macos-arm64) [pair-wise] | `make check-ios-parts PART=3` |
-| capability: iOS runtime part 4 (macos-arm64) [pair-wise] | `make check-ios-parts PART=4` |
-| capability: iOS runtime part 5 (macos-arm64) [pair-wise] | `make check-ios-parts PART=5` |
+| capability: iOS runtimes 15 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=15.2,15.4,15.5` |
+| capability: iOS runtimes 16 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=16.0,16.1,16.2,16.4` |
+| capability: iOS runtimes 17 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=17.0,17.0.1,17.2,17.4,17.5` |
+| capability: iOS runtimes 18 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6` |
+| capability: iOS runtimes 26 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5` |
 
 <details>
-<summary>All 5 cells of parts</summary>
+<summary>All 27 cells of runtimes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `parts/check-ios-parts/macos/1` | 🟩 run | capability: iOS runtime part (macos-arm64) [pair-wise] |
-| `parts/check-ios-parts/macos/2` | 🟩 run | capability: iOS runtime part 2 (macos-arm64) [pair-wise] |
-| `parts/check-ios-parts/macos/3` | 🟩 run | capability: iOS runtime part 3 (macos-arm64) [pair-wise] |
-| `parts/check-ios-parts/macos/4` | 🟩 run | capability: iOS runtime part 4 (macos-arm64) [pair-wise] |
-| `parts/check-ios-parts/macos/5` | 🟩 run | capability: iOS runtime part 5 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/15.2` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/15.4` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/15.5` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/16.0` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/16.1` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/16.2` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/16.4` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/17.0` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/17.0.1` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/17.2` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/17.4` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/17.5` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.0` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.2` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.3.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.4` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.5` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/18.6` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.0` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.0.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.2` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
 
 </details>
 

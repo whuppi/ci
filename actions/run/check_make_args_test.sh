@@ -93,5 +93,6 @@ runner() { # name, text, expected stub output (printf %b form)
 }
 runner "the runner passes no extra word for empty args" "" "[test-web]"
 runner "the runner passes each pair as its own word" "BROWSER=firefox VARIANT=private" "[test-web]\n[BROWSER=firefox]\n[VARIANT=private]"
+runner "a comma-joined pile reaches make as one word" "RUNTIMES=15.2,15.4,15.5" "[test-web]\n[RUNTIMES=15.2,15.4,15.5]"
 
 echo "check_make_args_test: all cases pass"
