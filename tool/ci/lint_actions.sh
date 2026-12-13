@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Eighteen rules,
+# Checks this repository's own rules for how an action is built. Twenty rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
-# one run shows everything that is wrong.
+# one run shows everything that is wrong. Paths and words that name a machine
+# or a capability sit in this file's code only in rule 20's own word list; the
+# other rules read their paths from tool/ci/lint_data.txt at run time, and
+# rule 20 proves the point for every other file.
 #
 #   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
 #        of this repository (.github/workflows/*), has at most 8 lines
@@ -19,8 +22,8 @@
 #        runs every *_test.sh it finds, so a test is never left out of a list.
 #   4. every row key is decided for the machine — each key of the second part
 #        of tool/row_keys.txt (the read keys) is in exactly one of the lists
-#        that actions/capabilities/linux-vm/check_row_for_vm.sh holds, each written as
-#        a `for key in <keys>; do` line.
+#        the script named by the lint data file's row-check-script line holds,
+#        each written as a `for key in <keys>; do` line.
 #   5. every capability is proven or excused — each folder under
 #        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
 #        (as ./actions/capabilities/<name> or ./ci/actions/capabilities/<name>,
@@ -37,8 +40,9 @@
 #        actions/run, the first steps.row.outputs.<key> that the `if:` of a step
 #        reads, when the step uses actions/capabilities/<folder>, is <folder>;
 #        and a key of tool/row_keys.txt with the default false is a folder
-#        name or starts with a folder name and a hyphen (rust-ghcr-target).
-#        A key with another default is a value key and is not checked.
+#        name or starts with a folder name and a hyphen (the folder name with
+#        its own qualifier). A key with another default is a value key and is
+#        not checked.
 #   8. no two scripts share a name — a *.sh that is not a test has a name no
 #        other script under actions/ or tool/ has.
 #   9. every input and output is described — each input and output of an
@@ -70,9 +74,9 @@
 #        list outside the marker blocks that carries a `name:` key is a finding:
 #        the list is generated, so the row belongs in tool/support.yaml.
 #  17. the runner word is a runner label — a hand-written `capability:` or
-#        `action:` job name that ends in `(<word>)` has <word> one of
-#        ubuntu-x64, ubuntu-arm64, macos-arm64, windows-x64, or
-#        `${{ matrix.<key> }}` with every value of <key> in the job's own
+#        `action:` job name that ends in `(<word>)` has <word> one of the
+#        labels in the file named by the lint data file's runner-labels line,
+#        or `${{ matrix.<key> }}` with every value of <key> in the job's own
 #        include list one of those labels.
 #  18. a job that is given a machine has work — in a workflow job of three or
 #        more steps, when every step after the first two carries an `if` that
@@ -81,6 +85,18 @@
 #        a job-level `if` or take its matrix from a job's output. Steps gated
 #        on the resolved row (`steps.row.outputs.<key>`) run a capability per
 #        row value and are not the fault.
+#  19. max-parallel belongs to a one-at-a-time job — in a workflow job, a
+#        `strategy.max-parallel` key is a finding unless the job holds a
+#        `matrix-<class>-one-at-a-time` generated block, and such a job must
+#        hold `max-parallel: 1`: the one-machine bound of a pile of rows is
+#        the job's shape, set once, never a row's number.
+#  20. generic code names no capability or system — no word naming a
+#        capability folder (read from actions/capabilities/ at run time) or a
+#        system (this rule's own word list) appears, whole and case-blind and
+#        in comments too, in the support tool's lib and bin, in
+#        tool/ci/capability_lib.sh, in tool/ci/retry_run.sh, or in this file
+#        outside the word list line itself. Such a name belongs in a model, in
+#        a data file a rule reads, or in the capability's own folder.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rules 1, 16 and 18 need yq and
@@ -208,35 +224,50 @@ done
 end_section "every test is beside its script or names it, and closes"
 
 # ── 4. every row key is decided for the machine ───────────────────────
-begin "every read key of tool/row_keys.txt is decided in check_row_for_vm.sh"
+begin "every read key of tool/row_keys.txt is decided in the row check script"
 keys_file=tool/row_keys.txt
-check_file=actions/capabilities/linux-vm/check_row_for_vm.sh
+data_file=tool/ci/lint_data.txt
+data_value() {  # name: the value of a line of the data file
+  [ -f "$data_file" ] || return 0
+  awk -F'\t' -v k="$1" '$0 !~ /^#/ && $1 == k { print $2; exit }' "$data_file"
+}
 if [ ! -f "$keys_file" ]; then
   finding "$keys_file" 1 "missing"
-elif [ ! -f "$check_file" ]; then
-  finding "$check_file" 1 "missing"
+elif [ ! -f "$data_file" ]; then
+  finding "$data_file" 1 "missing; the rules read their machine-facing names from it"
 else
-  lists=()
-  while IFS= read -r l; do lists+=("$l"); done < <(sed -n -E 's/^[[:space:]]*for key in (.*); do[[:space:]]*$/\1/p' "$check_file")
-  # The second part is the second run of key lines that follows a comment.
-  while IFS=$'\t' read -r lineno key; do
-    [ -n "$key" ] || continue
-    holders=0
-    i=0
-    while [ "$i" -lt "${#lists[@]}" ]; do
-      case " ${lists[$i]} " in *" $key "*) holders=$((holders + 1)) ;; esac
-      i=$((i + 1))
-    done
-    if [ "$holders" -eq 0 ]; then
-      finding "$keys_file" "$lineno" "key $key is in none of the lists of $check_file"
-    elif [ "$holders" -gt 1 ]; then
-      finding "$keys_file" "$lineno" "key $key is in $holders lists of $check_file, it must be in exactly one"
-    fi
-  done < <(awk '
-    /^[[:space:]]*#/ { comment = 1; next }
-    /^[[:space:]]*$/ { next }
-    { if (comment) { part++; comment = 0 } if (part == 2) print NR "\t" $1 }
-  ' "$keys_file")
+  check_file="$(data_value row-check-script)"
+  if [ -z "$check_file" ]; then
+    finding "$data_file" 1 "no row-check-script line"
+    check_file=
+  fi
+fi
+if [ -n "${check_file:-}" ]; then
+  if [ ! -f "$check_file" ]; then
+    finding "$check_file" 1 "missing"
+  else
+    lists=()
+    while IFS= read -r l; do lists+=("$l"); done < <(sed -n -E 's/^[[:space:]]*for key in (.*); do[[:space:]]*$/\1/p' "$check_file")
+    # The second part is the second run of key lines that follows a comment.
+    while IFS=$'\t' read -r lineno key; do
+      [ -n "$key" ] || continue
+      holders=0
+      i=0
+      while [ "$i" -lt "${#lists[@]}" ]; do
+        case " ${lists[$i]} " in *" $key "*) holders=$((holders + 1)) ;; esac
+        i=$((i + 1))
+      done
+      if [ "$holders" -eq 0 ]; then
+        finding "$keys_file" "$lineno" "key $key is in none of the lists of $check_file"
+      elif [ "$holders" -gt 1 ]; then
+        finding "$keys_file" "$lineno" "key $key is in $holders lists of $check_file, it must be in exactly one"
+      fi
+    done < <(awk '
+      /^[[:space:]]*#/ { comment = 1; next }
+      /^[[:space:]]*$/ { next }
+      { if (comment) { part++; comment = 0 } if (part == 2) print NR "\t" $1 }
+    ' "$keys_file")
+  fi
 fi
 end_section "every read key is in exactly one list"
 
@@ -531,7 +562,17 @@ end_section "no row typed outside the markers"
 
 # ── 17. the runner word of a job name is a runner label ───────────────
 begin "every hand-written capability and action job names its runner with a runner label"
-runner_labels="ubuntu-x64 ubuntu-arm64 macos-arm64 windows-x64"
+runner_labels=""
+labels_file="$(data_value runner-labels)"
+if [ -z "$labels_file" ]; then
+  finding "$data_file" 1 "no runner-labels line"
+elif [ ! -f "$labels_file" ]; then
+  finding "$labels_file" 1 "missing"
+else
+  runner_labels="$(awk -F'\t' '$0 !~ /^#/ && NF >= 2 { printf "%s ", $2 }' "$labels_file" | sed 's/[[:space:]]*$//')"
+  [ -n "$runner_labels" ] || finding "$labels_file" 1 "names no label"
+fi
+if [ -n "$runner_labels" ]; then
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
   n=0
@@ -596,6 +637,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     esac
   done <"$f"
 done
+fi
 end_section "every runner word is a runner label"
 
 # ── 18. a job that is given a machine has work ─────────────────────
@@ -647,6 +689,71 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   flush_job
 done
 end_section "no job gates its whole work on its own early step"
+
+# ── 19. max-parallel belongs to a one-at-a-time job ──────────────────
+begin "max-parallel appears only on a job holding a one-at-a-time block, and holds 1 there"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
+  hits="$(awk '
+    function report() {
+      if (mpl && !oa)
+        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a pile row only"
+      else if (oa && !mpl)
+        print oaline "\t" job ": a one-at-a-time block with no max-parallel: 1; the job may take more than one machine at once"
+      else if (oa && mv != "1")
+        print mlline "\t" job ": a one-at-a-time job holds max-parallel: 1, found " mv
+    }
+    /^  [A-Za-z0-9_.-]+:/ {
+      if (job != "") report()
+      job = $0; sub(/^  /, "", job); sub(/:.*$/, "", job)
+      oa = 0; oaline = 0; mpl = 0; mlline = 0; mv = ""
+      next
+    }
+    job != "" && /support:begin matrix-[A-Za-z0-9_-]*one-at-a-time/ {
+      if (!oa) { oa = 1; oaline = NR }
+    }
+    job != "" && /^      max-parallel:/ {
+      mpl = 1; mlline = NR; mv = $0
+      sub(/^      max-parallel:[[:space:]]*/, "", mv)
+      sub(/[[:space:]]*$/, "", mv)
+    }
+    END { if (job != "") report() }
+  ' "$f")"
+  while IFS=$'\t' read -r hline hwhat; do
+    [ -n "$hline" ] || continue
+    finding "$f" "$hline" "$hwhat"
+  done <<<"$hits"
+done
+end_section "max-parallel only on one-at-a-time jobs, always at 1"
+
+# ── 20. generic code names no capability or system ──────────────────
+begin "generic code names no capability and no system"
+agnostic_words="ios iphone macos android windows linux ubuntu simctl xcode xcrun"
+cap_words=""
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/capabilities/*/action.yml) rest="${f#actions/capabilities/}"; cap_words="$cap_words ${rest%%/*}" ;; esac
+done
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in
+    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh) ;;
+    *) continue ;;
+  esac
+  low="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the words"; continue; }
+  # Underscores break words so an override variable names its system as loudly
+  # as prose does; the line defining this rule's own list is exempt.
+  awk -v exempt="$f" '
+    exempt ~ /lint_actions\.sh$/ && /^agnostic_words=/ { print ""; next }
+    { print }
+  ' "$f" | tr 'A-Z_' 'a-z ' > "$low"
+  for word in $cap_words $agnostic_words; do
+    while IFS= read -r hit; do
+      [ -n "$hit" ] || continue
+      finding "$f" "${hit%%:*}" "names the word \"$word\"; generic code does not know a capability or a system — such a name belongs in a model, in a data file a rule reads, or in the capability's own folder"
+    done < <(grep -nE "(^|[^a-z0-9])${word}([^a-z0-9]|$)" "$low" || true)
+  done
+  rm -f "$low"
+done
+end_section "generic code names no capability and no system"
 
 echo ""
 if [ "$status" -eq 0 ]; then

@@ -1,0 +1,13 @@
+# The standard label of each runner key a model may use, so one machine says
+# its name the same way in every model's row names: `<key><TAB><label>` per
+# line, read by `lib/src/runner_labels.dart`. A key outside this table needs a
+# `label` of its own in the model. Two keys of one machine class share one
+# label by design (the images of one maker are all the same silicon); a label
+# two keys do not share here is a mistake in a model, and lint rule 17 of this
+# repository reads the labels from here too.
+ubuntu-24.04	ubuntu-x64
+ubuntu-24.04-arm	ubuntu-arm64
+macos-15	macos-arm64
+macos-26	macos-arm64
+windows-2025-vs2026	windows-x64
+ubuntu-26.04	ubuntu-x64

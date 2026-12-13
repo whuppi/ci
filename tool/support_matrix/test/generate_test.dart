@@ -11,6 +11,19 @@ Generated generateOf(String yaml) {
   return generateBlocks(model, deriveRows(model).rows);
 }
 
+/// A base row of the check `t` on [runner], with argument `A=[value]`, as a
+/// table's row would be made; [piled] says whether it is a pile row.
+RunRow smallRunRow(String value, String runner, {required bool piled}) => RunRow(
+    'check: row $value ($runner)',
+    RowClass.base,
+    runner,
+    't',
+    <String>['A=$value'],
+    const <String, String>{},
+    5,
+    <String>['w/t/$value/b1/c1'],
+    piled);
+
 void main() {
   group('the fixture blocks equal the golden files', () {
     final Model model = fixtureModel();
@@ -21,9 +34,13 @@ void main() {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
         'matrix-base',
+        'matrix-base-one-at-a-time',
         'matrix-portability',
+        'matrix-portability-one-at-a-time',
         'matrix-pair-wise',
+        'matrix-pair-wise-one-at-a-time',
         'matrix-ahead',
+        'matrix-ahead-one-at-a-time',
         'fast',
         'paths',
         'make-check',
@@ -75,6 +92,64 @@ void main() {
     expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
     expect(generated.blocks['matrix-pair-wise'], '');
     expect(generated.blocks['matrix-ahead'], '');
+  });
+
+  test('a row that is not a pile row sits in its class block, also on a scarce runner', () {
+    final Model model = parseModel(smallModel(
+      runners: '''
+  m1: { label: here, at: { where: here } }
+  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+    ));
+    final Generated generated = generateBlocks(model, <RunRow>[
+      smallRunRow('a1', 'm1', piled: false),
+      smallRunRow('a2', 'm2', piled: false),
+    ]);
+    expect(generated.problems, isEmpty);
+    expect(generated.blocks['matrix-base'],
+        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-base'],
+        contains('runner: m2, make: t, args: "A=a2", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-base-one-at-a-time'], '');
+    expect(generated.blocks['matrix-portability-one-at-a-time'], '');
+  });
+
+  test('a pile row sits in the one-at-a-time block of its class, on a scarce runner', () {
+    final Model model = parseModel(smallModel(
+      runners: '''
+  m1: { label: here, at: { where: here } }
+  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+    ));
+    final Generated generated = generateBlocks(model, <RunRow>[
+      smallRunRow('a1', 'm2', piled: true),
+    ]);
+    expect(generated.problems, isEmpty);
+    expect(generated.blocks['matrix-base-one-at-a-time'],
+        contains('runner: m2, make: t, args: "A=a1", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-base'], '');
+  });
+
+  test('a pile row sits in the one-at-a-time block whatever its runner', () {
+    final Model model = parseModel(smallModel(
+      runners: '''
+  m1: { label: here, at: { where: here } }
+  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+    ));
+    final Generated generated = generateBlocks(model, <RunRow>[
+      smallRunRow('a1', 'm1', piled: true),
+    ]);
+    expect(generated.blocks['matrix-base-one-at-a-time'],
+        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-base'], '');
+  });
+
+  test('a row of a check that states no timeout carries no timeout key', () {
+    final Generated generated = generateOf(smallModel(
+      checks: '  t: { kind: pkg, label: T, world: w }',
+      rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }'],
+    ));
+    expect(generated.problems, isEmpty);
+    expect(generated.blocks['matrix-base'], isNot(contains('timeout:')));
+    expect(generated.blocks['matrix-base'], endsWith('class: base }\n'));
   });
 
   test('a path set that lists a fixed path does not list it twice', () {

@@ -1,0 +1,7 @@
+# The per-rule data of tool/ci/lint_actions.sh, one line per name:
+# `<name><TAB><value>`. Paths and words that name a machine or a capability
+# cannot sit in the lint's own code (its rule 20 refuses a generic script that
+# names one), so the rule reads them from here at run time. A rule whose line
+# is missing says so against this file.
+row-check-script	actions/capabilities/linux-vm/check_row_for_vm.sh
+runner-labels	tool/support_matrix/data/runner_labels.txt

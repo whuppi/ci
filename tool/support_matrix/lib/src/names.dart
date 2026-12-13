@@ -73,7 +73,7 @@ List<Problem> checkNames(Model model, List<RunRow> rows) {
   for (final RunRow row in rows) {
     if (row.name.length > _nameLimit) {
       problems.add(Problem('long-name',
-          'row ${row.cell} on ${row.runner}: the name "${row.name}" is ${row.name.length} characters, over $_nameLimit'));
+          'row ${row.cells.join(',')} on ${row.runner}: the name "${row.name}" is ${row.name.length} characters, over $_nameLimit'));
     }
   }
   return problems;

@@ -115,8 +115,11 @@ int _run(List<String> args) {
   }
 
   final Model model;
+  final Map<String, String> runnerLabels;
   try {
-    Model parsed = parseModel(File(modelPath).readAsStringSync());
+    runnerLabels = readRunnerLabels();
+    Model parsed =
+        parseModel(File(modelPath).readAsStringSync(), runnerLabels: runnerLabels);
     final String? rowKeys = parsed.rowKeys;
     if (rowKeys != null) {
       readRowKeys(rowKeys);
@@ -143,9 +146,9 @@ int _run(List<String> args) {
 
   switch (command) {
     case 'check':
-      return _check(model, useCache);
+      return _check(model, runnerLabels, useCache);
     case 'write':
-      return _write(model);
+      return _write(model, runnerLabels);
     case 'rows':
       return _rows(model);
     case 'block':
@@ -155,7 +158,7 @@ int _run(List<String> args) {
     case 'lock':
       return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
     case 'doc':
-      return _doc(model);
+      return _doc(model, runnerLabels);
     case 'probe':
       return _probe(model);
     default:
@@ -497,7 +500,8 @@ class _Analysis {
 }
 
 /// Derives the rows, generates the blocks and judges every world of [model].
-_Analysis _analyse(Model model, Lock? lock) {
+/// [runnerLabels] is the standard-label table read with the model.
+_Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   String? roadmapText;
   final String? roadmapPath = model.roadmap;
   if (roadmapPath != null && File(roadmapPath).existsSync()) {
@@ -513,7 +517,7 @@ _Analysis _analyse(Model model, Lock? lock) {
   final String? rowKeysPath = model.rowKeys;
   return _Analysis(derived, generated, reports, <Problem>[
     if (rowKeysPath != null) ...checkRowKeys(model, readRowKeys(rowKeysPath)),
-    ...checkRunnerLabels(model),
+    ...checkRunnerLabels(model, runnerLabels),
     ...checkNames(model, derived.rows),
     ...derived.problems,
     ...generated.problems,
@@ -535,7 +539,7 @@ String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
       analysis.problems,
     );
 
-int _check(Model model, bool useCache) {
+int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
   if (loaded.$2.isNotEmpty) {
     _printProblems(loaded.$2);
@@ -558,7 +562,7 @@ int _check(Model model, bool useCache) {
           '${model.lock}: the calls differ from what the seam folders and the needs hold; run lock'));
     }
   }
-  final _Analysis analysis = _analyse(model, lock);
+  final _Analysis analysis = _analyse(model, lock, runnerLabels);
   final Generated generated = analysis.generated;
   for (final WorldReport report in analysis.reports) {
     stdout.writeln(_summary(report));
@@ -587,15 +591,21 @@ int _check(Model model, bool useCache) {
   }
   if (model.generated.isNotEmpty) {
     for (final RowClass rowClass in RowClass.values) {
-      final String name = 'matrix-${rowClassName(rowClass)}';
-      final bool hasRows =
-          analysis.derived.rows.any((RunRow row) => row.rowClass == rowClass);
-      if (hasRows && !matrixBlocks.contains(name)) {
-        problems.add(Problem('bad-matrix-block',
-            '$name: the model has rows of the class and no generated file carries the block; add its marker lines to the workflow'));
-      } else if (!hasRows && matrixBlocks.contains(name)) {
-        problems.add(Problem('bad-matrix-block',
-            '$name: no row of this model has the class; take the block out of the workflow'));
+      for (final bool oneAtATime in <bool>[false, true]) {
+        final String name = oneAtATime
+            ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
+            : 'matrix-${rowClassName(rowClass)}';
+        final bool hasRows = analysis.derived.rows.any((RunRow row) =>
+            row.rowClass == rowClass && row.piled == oneAtATime);
+        final String what =
+            oneAtATime ? 'pile rows of the class' : 'rows of the class';
+        if (hasRows && !matrixBlocks.contains(name)) {
+          problems.add(Problem('bad-matrix-block',
+              '$name: the model has $what and no generated file carries the block; add its marker lines to the workflow'));
+        } else if (!hasRows && matrixBlocks.contains(name)) {
+          problems.add(Problem('bad-matrix-block',
+              '$name: no row of this model belongs in it; take the block out of the workflow'));
+        }
       }
     }
   }
@@ -667,13 +677,14 @@ int _probe(Model model) {
   return 0;
 }
 
-int _doc(Model model) {
+int _doc(Model model, Map<String, String> runnerLabels) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
   if (loaded.$2.isNotEmpty) {
     _printProblems(loaded.$2);
     return 2;
   }
-  stdout.write(_docText(model, loaded.$1, _analyse(model, loaded.$1)));
+  stdout.write(_docText(
+      model, loaded.$1, _analyse(model, loaded.$1, runnerLabels)));
   return 0;
 }
 
@@ -693,14 +704,14 @@ void _printProblems(List<Problem> problems) {
   }
 }
 
-int _write(Model model) {
+int _write(Model model, Map<String, String> runnerLabels) {
   final (Lock?, List<Problem>) loaded = _loadLock(model);
   if (loaded.$2.isNotEmpty) {
     _printProblems(loaded.$2);
     stdout.writeln('support: nothing written (${loaded.$2.length} problems)');
     return 1;
   }
-  final _Analysis analysis = _analyse(model, loaded.$1);
+  final _Analysis analysis = _analyse(model, loaded.$1, runnerLabels);
   final List<Problem> problems = <Problem>[
     ...analysis.derived.problems,
     ...analysis.generated.problems,
@@ -766,8 +777,8 @@ int _rows(Model model) {
       row.check,
       row.args.isEmpty ? '-' : row.args.join(' '),
       row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
-      '${row.timeout}',
-      row.cell,
+      '${row.timeout ?? '-'}',
+      row.cells.join(','),
     ].join(' | '));
   }
   _printProblems(derived.problems);

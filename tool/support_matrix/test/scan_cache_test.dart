@@ -183,6 +183,7 @@ void main() {
         File('$here/$name').copySync('${tool.path}/$name');
       }
       copyTree(Directory('$here/lib'), Directory('${tool.path}/lib'));
+      copyTree(Directory('$here/data'), Directory('${tool.path}/data'));
       Directory('${tool.path}/.dart_tool').createSync();
       File('$here/.dart_tool/package_config.json')
           .copySync('${tool.path}/.dart_tool/package_config.json');

@@ -1,24 +1,37 @@
 #!/usr/bin/env bash
+# Tests: boot_runtimes.sh
 # Proves boot_runtimes.sh offline. Nothing is downloaded, installed or booted:
-# stubs stand in for xcrun, install_runtime.sh, the plist reader and the command
-# that runs as root, and every call is logged. Covers:
-#   selection  the lines taken for each image and class set; no line for the
-#              image and classes prints that and exits 0; an image that is not
-#              macos-15 or macos-26 is refused
-#   parts      INPUTS_PART takes the lines of that part only, with and without
-#              classes and with IOS_SIMULATOR_ONLY; empty takes every part
-#   order      the commands of one version, in order, with the line's model
-#   removal    a runtime the machine listed before is never removed (a listed
-#              17.0.1 answers 17.0); one that was fetched is: a download by its
-#              disk image's id, a package by its folder, as root
-#   failure    a version that fails to install, boots on the wrong runtime or
-#              has the wrong Safari is recorded, still has its device and
-#              fetched runtime removed, and the next version runs; the exit is 1
-#   limit      a version that hangs is ended with what it started at its limit,
-#              and the next version runs
-#   summary    the table on standard output and the markdown in the step
-#              summary file; nothing is written when it is unset
-#   cleanup    the work folder is gone after every run
+# stubs stand in for xcrun, install_runtime.sh, the plist reader, the command
+# that checks System Integrity Protection and the command that runs as root,
+# and every call is logged. The walk itself — the group, the time limit, going
+# on after a failure, the error line, the table and the exit status — belongs
+# to walk_values and is proven in tool/ci/capability_lib_test.sh; what is
+# proven here is what this script decides:
+#   list      an empty RUNTIMES is refused; a version that is not a line of
+#             the table is refused before anything runs, with the versions it
+#             does hold
+#   model     the install of a version gets the model of its line, spaces and
+#             brackets included, and its `how` decides what removal does
+#   order     one version's commands run in order, inside a group, with the
+#             free disk printed
+#   removal   a runtime the machine listed before is never removed (a listed
+#             17.0.1 answers 17.0); one this walk fetched is: a download by its
+#             disk image's id, a package by its folder, as root
+#   reclaim   what an install and its first boot leave under the asset root and
+#             the dyld root is removed after the delete, and an install that
+#             leaves none asks the machine nothing; the other reclaim cases are
+#             in reclaim_assets_test.sh
+#   failure   a version that fails to install, boots on the wrong runtime or has
+#             the wrong Safari still has its device and fetched runtime removed,
+#             and the next version runs; the exit is 1
+#   limit     a version that hangs is ended at the walk's limit and the next
+#             version runs
+#   boot      the first boot is waited for with bootstatus -b; a device that
+#             fails to boot fails its version by name, and the walk goes on
+#   summary   the table of results on standard output and as markdown in the
+#             step summary file named by GITHUB_STEP_SUMMARY; nothing is written
+#             when it is unset
+#   cleanup   the work folder is gone after every run
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -26,8 +39,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/boot_runtimes.sh"
 
 dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/bin" "$dir/tmp" "$dir/runtimes"
+trap 'rm -rf "${dir:?}"' EXIT
+mkdir -p "$dir/bin" "$dir/tmp" "$dir/runtimes" "$dir/assets"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -35,7 +48,9 @@ ok() { echo "ok: $1"; }
 # --- the stubs -------------------------------------------------------------
 # State lives in $STATE (a folder per case): `calls` is the log, `runtimes.json`
 # is what `simctl list runtimes -j` prints (the install adds the version it
-# fetches), `images.json` what `simctl runtime list -j` prints.
+# fetches), `images.json` what `simctl runtime list -j` prints, and
+# `install_asset` — when it exists — makes the install leave a new asset folder
+# under the asset root.
 
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
@@ -51,7 +66,8 @@ case "$1 $2" in
     [ ! -e "$STATE/device_version" ] || v="$(cat "$STATE/device_version")"
     jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" '{devices: {($r): [{udid: $u}]}}' ;;
   "simctl bootstatus")
-    if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi ;;
+    if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
+    if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
   "simctl shutdown" | "simctl delete") ;;
   "simctl get_app_container") echo "$STATE/safari" ;;
   *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
@@ -66,6 +82,10 @@ case " ${FAIL_INSTALL:-} " in *" $INPUTS_RUNTIME "*) echo "install failed" >&2; 
 jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true}] end' \
   "$STATE/runtimes.json" > "$STATE/runtimes.new"
 mv "$STATE/runtimes.new" "$STATE/runtimes.json"
+if [ -e "$STATE/install_asset" ]; then
+  mkdir -p "$IOS_SIMULATOR_ASSET_ROOT/$INPUTS_RUNTIME-new.asset/AssetData"
+  mkdir -p "$IOS_SIMULATOR_DYLD_ROOT/HOST-$INPUTS_RUNTIME/inc/$INPUTS_RUNTIME-rt"
+fi
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
 STUB
 
@@ -80,21 +100,26 @@ cat > "$dir/bin/asroot" <<'STUB'
 echo "root $*" >> "$STATE/calls"
 exec "$@"
 STUB
+
+cat > "$dir/bin/csrutil" <<'STUB'
+#!/usr/bin/env bash
+echo "csrutil $*" >> "$STATE/calls"
+if [ -e "$STATE/sip" ]; then cat "$STATE/sip"; else echo "System Integrity Protection status: disabled."; fi
+STUB
 chmod +x "$dir/bin"/*
 
-# A table of every kind of line: base, package, download, a point release beside
-# its release, the second image and several parts. Fields are tab separated.
+# A table in the shape runtimes.txt has: the machine-read columns line, then
+# version, how, runner, class, model and major, tab separated.
 table="$dir/runtimes.txt"
 {
   echo "# a test table"
-  echo "# excluded version: 15.0"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 base 'iPhone 13' 1
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 pair-wise 'iPhone 14' 1
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 pair-wise 'iPhone 15' 2
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 pair-wise 'iPhone 15' 2
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 pair-wise 'iPhone SE (3rd generation)' 3
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 pair-wise 'iPhone 17' 1
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.5 download macos-26 pair-wise 'iPhone 17' 2
+  echo "# columns: version how runner class model major"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 pair-wise 'iPhone 13' 15
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 pair-wise 'iPhone 14' 16
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 pair-wise 'iPhone 15' 17
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 pair-wise 'iPhone 15' 17
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 pair-wise 'iPhone SE (3rd generation)' 18
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 pair-wise 'iPhone 17' 26
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
@@ -102,27 +127,32 @@ table="$dir/runtimes.txt"
 prep() {
   local s="$dir/state-$1"
   mkdir -p "$s"
+  rm -rf "${dir:?}/assets" "${dir:?}/dyld"
+  mkdir -p "$dir/assets" "$dir/dyld"
   : > "$s/calls"
   echo none > "$s/current"
   printf '%s\n' ${2:-} | jq -R -s '{runtimes: [split("\n")[] | select(length > 0) | {
     identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + gsub("\\."; "-")),
     version: ., platform: "iOS", isAvailable: true}]}' > "$s/runtimes.json"
-  jq -n '[("16.0", "17.0", "17.0.1", "18.6", "26.4", "26.5")] | map({key: ("IMG-" + .), value: {version: .}}) | from_entries' > "$s/images.json"
+  jq -n '[("16.0", "17.0", "17.0.1", "18.6", "26.4")] | map({key: ("IMG-" + .), value: {version: .}}) | from_entries' > "$s/images.json"
 }
 
-# run <state-name> <image> <classes> [VAR=value ...]: runs the script with the
-# stubs; sets $status and $STATE.
+# run <state-name> <list> [VAR=value ...]: runs the script with the stubs;
+# sets $status, $STATE, $out, $err.
 run() {
   STATE="$dir/state-$1"
-  local image="$2" classes="$3"
-  shift 3
+  local list="$2"
+  shift 2
   status=0
   env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
+    IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
-    INPUTS_IMAGE="$image" INPUTS_CLASSES="$classes" "$@" \
+    IOS_SIMULATOR_VERSION_LIMIT=2 RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
+  out="$STATE/out"
+  err="$STATE/err"
 }
 
 installed() { grep -E '^install ' "$STATE/calls" | cut -d' ' -f2 | tr '\n' ' ' | sed 's/ $//' || true; }
@@ -132,81 +162,31 @@ leftovers() { find "$dir/tmp" -mindepth 1 | wc -l | tr -d ' '; }
 want_installed() {
   local got
   got="$(installed)"
-  [ "$got" = "$1" ] || { cat "$STATE/err" >&2; fail "$2: installed '$got', want '$1'"; }
+  [ "$got" = "$1" ] || { cat "$err"; fail "installed '$got', want '$1'"; }
 }
-want_status() { [ "$status" = "$1" ] || { cat "$STATE/err" >&2; fail "$2: exit $status, want $1: $(cat "$STATE/out")"; }; }
+want_status() { [ "$status" = "$1" ] || { cat "$err"; cat "$out" >&2; fail "exit $status, want $1"; }; }
 
-# --- selection --------------------------------------------------------------
+# --- the list ---------------------------------------------------------------
 
-prep sel1 "15.5 16.0 17.0 17.0.1 18.6 26.4 26.5"
-run sel1 macos-15 base
-want_status 0 "base on macos-15"
-want_installed "15.5" "base on macos-15"
-prep sel2 "15.5 16.0 17.0 17.0.1 18.6 26.4 26.5"
-run sel2 macos-15 "base pair-wise"
-want_status 0 "base and pair-wise on macos-15"
-want_installed "15.5 16.0 17.0 17.0.1 18.6" "base and pair-wise on macos-15"
-prep sel3 "26.4 26.5"
-run sel3 macos-26 pair-wise
-want_status 0 "pair-wise on macos-26"
-want_installed "26.4 26.5" "pair-wise on macos-26"
-prep sel4
-run sel4 macos-26 base
-want_status 0 "no line for macos-26 and base"
-want_installed "" "no line for macos-26 and base"
-grep -F "nothing to boot" "$STATE/out" > /dev/null || fail "no line for the image and classes is not said: $(cat "$STATE/out")"
-prep sel5
-run sel5 macos-15 ""
-want_status 0 "no classes"
-want_installed "" "no classes"
-prep sel6
-run sel6 macos-14 base
-want_status 1 "an image that is not accepted"
-want_installed "" "an image that is not accepted"
-grep -F "expected macos-15 or macos-26" "$STATE/err" > /dev/null || fail "the refusal does not say what is accepted: $(cat "$STATE/err")"
-ok "the lines taken for each image and classes; nothing to boot exits 0; a bad image is refused"
+prep empty
+run empty ''
+want_status 1 "an empty list"
+grep -F "RUNTIMES names no version" "$err" > /dev/null || fail "the empty list said nothing useful: $err"
+ok "an empty RUNTIMES is refused"
 
-# --- the parts --------------------------------------------------------------
+prep notable
+run notable '99.1'
+want_status 1 "a version the table lacks"
+grep -F "99.1 is not a line of runtimes.txt" "$err" > /dev/null || fail "the missing line was not named: $err"
+grep -F "15.5 16.0 17.0 17.0.1 18.6 26.4" "$err" > /dev/null || fail "the accepted versions were not listed: $err"
+want_installed "" "a version the table lacks"
+ok "a version that is not a line of the table is refused before anything runs"
 
-prep pt1 "15.5 16.0 17.0 17.0.1 18.6"
-run pt1 macos-15 "base pair-wise" INPUTS_PART=1
-want_status 0 "part 1"
-want_installed "15.5 16.0" "part 1 with both classes"
-prep pt2
-run pt2 macos-15 "pair-wise" INPUTS_PART=1
-want_status 0 "part 1, pair-wise"
-want_installed "16.0" "part 1 with the class pair-wise"
-prep pt3
-run pt3 macos-15 "base pair-wise" INPUTS_PART=2
-want_installed "17.0 17.0.1" "part 2"
-prep pt4
-run pt4 macos-15 "base" INPUTS_PART=2
-want_status 0 "part 2, base"
-want_installed "" "part 2 holds no base line"
-grep -F "nothing to boot" "$STATE/out" > /dev/null || fail "a part with no line for the classes is not said: $(cat "$STATE/out")"
-prep pt5
-run pt5 macos-15 "base pair-wise" INPUTS_PART=3 IOS_SIMULATOR_ONLY="17.0 18.6"
-want_installed "18.6" "part 3 with IOS_SIMULATOR_ONLY"
-prep pt6
-run pt6 macos-15 "base pair-wise" INPUTS_PART=1 IOS_SIMULATOR_ONLY="18.6"
-want_status 0 "part 1 with a version of part 3"
-want_installed "" "part 1 with a version of part 3"
-prep pt7
-run pt7 macos-26 "pair-wise" INPUTS_PART=2
-want_installed "26.5" "part 2 on macos-26"
-prep pt8
-run pt8 macos-15 "base pair-wise" INPUTS_PART=9
-want_status 0 "a part no line has"
-want_installed "" "a part no line has"
-prep pt9
-run pt9 macos-15 "base pair-wise" INPUTS_PART=
-want_installed "15.5 16.0 17.0 17.0.1 18.6" "an empty part"
-ok "INPUTS_PART takes the lines of one part, with and without classes and IOS_SIMULATOR_ONLY; empty takes every part"
+# --- the order of one version, with the model of its line -------------------
 
-# --- the order of one version, with the line's model -----------------------
-
-prep ord2
-run ord2 macos-15 base
+mkdir -p "$dir/runtimes/iOS 15.5.simruntime"
+prep ord
+run ord '15.5'
 want_status 0 "one fetched package version"
 order=(
   "xcrun simctl list runtimes -j"
@@ -223,28 +203,29 @@ for step in "${order[@]}"; do
   [ "$n" -gt "$prev" ] || fail "'$step' ran out of order: $(cat "$STATE/calls")"
   prev="$n"
 done
-has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord2/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
-grep -F "Filesystem" "$STATE/out" > /dev/null || fail "the free disk is not printed: $(cat "$STATE/out")"
-grep -F '::group::iOS 15.5' "$STATE/out" > /dev/null && grep -F '::endgroup::' "$STATE/out" > /dev/null || fail "the version has no log group: $(cat "$STATE/out")"
-prep ord3 "16.0"
-run ord3 macos-15 "pair-wise"
+has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
+grep -F "Filesystem" "$out" > /dev/null || fail "the free disk is not printed: $out"
+grep -F '::group::iOS 15.5' "$out" > /dev/null && grep -F '::endgroup::' "$out" > /dev/null || fail "the version has no log group: $out"
+grep -E '^15\.5 +ok +[0-9]+ +[0-9]+$' "$out" > /dev/null || fail "the table row lacks the free disk: $out"
+prep ord2 "16.0"
+run ord2 '16.0,18.6'
 has_call "install 16.0 iPhone 14" || fail "the model of the line is not passed: $(cat "$STATE/calls")"
 has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces and brackets is not passed whole: $(cat "$STATE/calls")"
-ok "one version's commands run in order with the line's model, inside a group, with the disk printed"
+want_status 0 "two fetched downloads"
+ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
 
 # --- removal ----------------------------------------------------------------
 
-mkdir -p "$dir/runtimes/iOS 15.5.simruntime"
 prep rm1 "15.5 16.0 17.0.1 18.6"
-run rm1 macos-15 "base pair-wise"
+mkdir -p "$dir/runtimes/iOS 15.5.simruntime"
+run rm1 '15.5,16.0,17.0,17.0.1,18.6'
 want_status 0 "listed and fetched runtimes"
 [ -d "$dir/runtimes/iOS 15.5.simruntime" ] || fail "a package runtime that was listed before was removed"
 has_call "xcrun simctl runtime delete IMG-16.0" && fail "a listed download runtime was removed: $(cat "$STATE/calls")"
 has_call "xcrun simctl runtime delete IMG-17.0" && fail "17.0, answered by a listed 17.0.1, was removed: $(cat "$STATE/calls")"
 has_call "xcrun simctl runtime delete IMG-17.0.1" && fail "a listed 17.0.1 was removed: $(cat "$STATE/calls")"
-has_call "xcrun simctl runtime list -j" && fail "the disk images were listed with nothing to remove: $(cat "$STATE/calls")"
 prep rm2
-run rm2 macos-15 "base pair-wise"
+run rm2 '15.5,16.0,17.0,17.0.1,18.6'
 want_status 0 "fetched runtimes"
 [ ! -e "$dir/runtimes/iOS 15.5.simruntime" ] || fail "a fetched package runtime was not removed"
 for v in 16.0 17.0 17.0.1 18.6; do
@@ -253,61 +234,104 @@ done
 has_call "root rm -rf $dir/runtimes/iOS 15.5.simruntime" || fail "the package runtime was not removed as root: $(cat "$STATE/calls")"
 ok "a listed runtime (17.0 by a listed 17.0.1 too) is never removed; a fetched one is, a download by its image id and a package by its folder as root"
 
+# --- reclaiming the asset a delete leaves behind ----------------------------
+
+# nothing new under the asset root after the install: nothing is removed, the
+# machine is not asked about protection, and a folder that was there stays.
+prep rec1
+mkdir -p "$dir/assets/AAA1.asset/AssetData"
+run rec1 '18.6'
+want_status 0 "a version whose install left no folder"
+has_call "xcrun simctl runtime delete IMG-18.6" || fail "the runtime was not deleted: $(cat "$STATE/calls")"
+if has_call "csrutil status"; then fail "the machine was asked about protection with nothing to remove"; fi
+[ -d "$dir/assets/AAA1.asset" ] || fail "a folder that was there before the install was removed"
+ok "a version whose install left no asset folder asks the machine nothing and removes nothing"
+
+# a folder the install left: the delete prints nothing (Xcode 16.4), the machine
+# is asked about protection, the folder goes as root, and it is gone.
+prep rec2
+touch "$dir/state-rec2/install_asset"
+run rec2 '18.6'
+want_status 0 "a version whose install left a folder"
+has_call "csrutil status" || fail "the machine was not asked about protection: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/assets/18.6-new.asset" || fail "the new folder was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6/inc/18.6-rt" || fail "the dyld cache folder of the first boot was not removed as root: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6/inc" || fail "the empty inc folder of the dyld cache was not removed: $(cat "$STATE/calls")"
+has_call "root rm -rf $dir/dyld/HOST-18.6" || fail "the empty host folder of the dyld cache was not removed: $(cat "$STATE/calls")"
+[ ! -e "$dir/assets/18.6-new.asset" ] || fail "the new folder is still there"
+ok "a folder the install left is removed as root after the machine says protection is off, and is gone"
+
 # --- failures ---------------------------------------------------------------
 
 prep f1
-run f1 macos-15 "pair-wise" FAIL_INSTALL=16.0
+run f1 '16.0,17.0' FAIL_INSTALL=16.0
 want_status 1 "a failing install"
-want_installed "16.0 17.0 17.0.1 18.6" "a failing install does not stop the next"
-grep -E '^16\.0 +download +failed ' "$STATE/out" > /dev/null || fail "16.0 is not recorded as failed: $(cat "$STATE/out")"
-grep -E '^17\.0 +download +ok ' "$STATE/out" > /dev/null || fail "17.0 is not recorded as ok: $(cat "$STATE/out")"
+want_installed "16.0 17.0" "a failing install does not stop the next"
+grep -E '^16\.0 +failed' "$out" > /dev/null || fail "16.0 is not recorded as failed: $out"
+grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 is not recorded as ok: $out"
+has_call "xcrun simctl runtime delete IMG-16.0" || fail "the runtime of a failed version was not removed: $(cat "$STATE/calls")"
 prep f2 "18.5"
 echo 18.5 > "$dir/state-f2/device_version"
-run f2 macos-15 "pair-wise"
+run f2 '16.0,17.0'
 want_status 1 "a device on another runtime"
-grep -F "does not begin with 16.0" "$STATE/out" > /dev/null || fail "the wrong runtime is not named: $(cat "$STATE/out")"
-want_installed "16.0 17.0 17.0.1 18.6" "a device on another runtime does not stop the next"
+grep -F "does not begin with 16.0" "$err" > /dev/null || fail "the wrong runtime is not named: $err"
+want_installed "16.0 17.0" "a device on another runtime does not stop the next"
 has_call "xcrun simctl delete UDID-16.0" || fail "the device of a failed version was not deleted: $(cat "$STATE/calls")"
-has_call "xcrun simctl runtime delete IMG-16.0" || fail "the runtime of a failed version was not removed: $(cat "$STATE/calls")"
 prep f3
 echo 99.9 > "$dir/state-f3/safari_version"
-run f3 macos-15 "base"
+run f3 '15.5,16.0'
 want_status 1 "a wrong Safari"
-grep -F "Safari '99.9' does not begin with 15.5" "$STATE/out" > /dev/null || fail "the wrong Safari is not named: $(cat "$STATE/out")"
-grep -E '^15\.5 +package +failed ' "$STATE/out" > /dev/null || fail "15.5 is not recorded as failed: $(cat "$STATE/out")"
+grep -F "Safari '99.9' does not begin with 15.5" "$err" > /dev/null || fail "the wrong Safari is not named: $err"
+grep -E '^15\.5 +failed' "$out" > /dev/null || fail "15.5 is not recorded as failed: $out"
 ok "a failing install, a device on another runtime and a wrong Safari fail their version only, with the device and runtime still removed; the exit is 1"
 
-# --- the limit --------------------------------------------------------------
+# --- the time limit of one version ------------------------------------------
 
-prep lim
+prep slow
 SECONDS=0
-run lim macos-15 "pair-wise" HANG_BOOT=16.0 IOS_SIMULATOR_VERSION_LIMIT=2
+run slow '16.0,17.0' HANG_BOOT=16.0
 want_status 1 "a version that hangs"
 [ "$SECONDS" -lt 25 ] || fail "the hanging version was not ended at its limit ($SECONDS seconds)"
-want_installed "16.0 17.0 17.0.1 18.6" "a version that hangs does not stop the next"
-grep -E '^16\.0 +download +timed out after 2s' "$STATE/out" > /dev/null || fail "the timeout is not recorded: $(cat "$STATE/out")"
+want_installed "16.0 17.0" "a version that hangs does not stop the next"
+grep -E '^16\.0 +timed out after 2s' "$out" > /dev/null || fail "the timeout is not recorded: $out"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then fail "the hung command $pid still runs"; fi
 has_call "xcrun simctl delete UDID-16.0" || fail "the device of the hung version was not deleted: $(cat "$STATE/calls")"
-ok "a version that hangs is ended with what it started at its limit and the next version runs"
+ok "a version that hangs is ended at the walk's limit for one version and the next version runs"
 
 # --- the summary ------------------------------------------------------------
 
 prep sum "17.0"
 rm -f "$dir/summary.md"
-run sum macos-15 "pair-wise" GITHUB_STEP_SUMMARY="$dir/summary.md" FAIL_INSTALL=16.0
-grep -E '^version +from +result +seconds$' "$STATE/out" > /dev/null || fail "no table header: $(cat "$STATE/out")"
-grep -E '^17\.0 +listed +ok +[0-9]+$' "$STATE/out" > /dev/null || fail "17.0 (listed) has no row: $(cat "$STATE/out")"
-grep -E '^18\.6 +download +ok +[0-9]+$' "$STATE/out" > /dev/null || fail "18.6 has no row: $(cat "$STATE/out")"
-grep -F '### iOS runtimes booted on macos-15' "$dir/summary.md" > /dev/null || fail "no heading in the step summary: $(cat "$dir/summary.md")"
-grep -E '^[|] 16\.0 [|] download [|] failed [|] [0-9]+ [|]$' "$dir/summary.md" > /dev/null || fail "16.0 has no markdown row: $(cat "$dir/summary.md")"
-grep -E '^[|] 17\.0 [|] listed [|] ok [|] [0-9]+ [|]$' "$dir/summary.md" > /dev/null || fail "17.0 has no markdown row: $(cat "$dir/summary.md")"
+run sum '16.0,17.0,18.6' GITHUB_STEP_SUMMARY="$dir/summary.md" FAIL_INSTALL=16.0
+grep -E "^iOS +result +seconds +free_gb$" "$out" > /dev/null || fail "no table header: $out"
+grep -E '^17\.0 +ok ' "$out" > /dev/null || fail "17.0 has no row: $out"
+grep -E '^18\.6 +ok ' "$out" > /dev/null || fail "18.6 has no row: $out"
+grep -F '### iOS runtimes booted on one Mac' "$dir/summary.md" > /dev/null || fail "no heading in the step summary: $(cat "$dir/summary.md")"
+grep -E '^[|] 16\.0 [|] failed [|] [0-9]+ [|] [0-9]+ [|]$' "$dir/summary.md" > /dev/null || fail "16.0 has no markdown row: $(cat "$dir/summary.md")"
+grep -E '^[|] 18\.6 [|] ok [|] [0-9]+ [|] [0-9]+ [|]$' "$dir/summary.md" > /dev/null || fail "18.6 has no markdown row: $(cat "$dir/summary.md")"
 grep -F '| --- |' "$dir/summary.md" > /dev/null || fail "no markdown rule line: $(cat "$dir/summary.md")"
 prep sum2
 rm -f "$dir/summary.md"
-run sum2 macos-15 "base"
+run sum2 '15.5'
 [ ! -e "$dir/summary.md" ] || fail "a step summary was written with GITHUB_STEP_SUMMARY unset"
 ok "the table goes to standard output and as markdown to the step summary, and nowhere else"
+
+# --- a device that fails to boot fails its version by name -------------------
+
+# The first boot is waited for with bootstatus -b, data migration included. A
+# device whose boot fails fails its version by name, its device is removed, and
+# the next version runs.
+prep boot
+echo 17.0 > "$dir/state-boot/boot_fails"
+run boot '17.0,18.6'
+want_status 1 "a device that fails to boot"
+has_call "xcrun simctl bootstatus UDID-17.0 -b" || fail "the device was not waited for with bootstatus: $(cat "$STATE/calls")"
+grep -F "ios-simulator: 17.0: the device did not boot" "$err" > /dev/null || fail "the version is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the version that did not boot was not deleted: $(cat "$STATE/calls")"
+want_installed "17.0 18.6" "a device that fails to boot does not stop the next version"
+ok "a device that fails to boot fails its version, naming it, and the walk goes on"
 
 [ "$(leftovers)" = 0 ] || fail "the work folder was left behind: $(find "$dir/tmp")"
 ok "the work folder is gone after every run"

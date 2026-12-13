@@ -49,7 +49,7 @@ rows:
   - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
 ```
 
-The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), and, for a model with pile rows, a `matrix-<class>-one-at-a-time` block per class with pile rows (a pile row sits in that block on any runner); `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
 
 ```yaml
 # support:begin matrix-base
@@ -122,7 +122,7 @@ Makefile
 
 ### rows
 
-`rows` prints one line per CI row, in the order of `rows` in the model, with these columns joined by ` | `: name, row class, runner key, check, arguments (`-` when none), capabilities (`-` when none), timeout in minutes, cell id. It exits 1 when deriving the rows raised a problem, and 0 otherwise.
+`rows` prints one line per CI row, in the order of `rows` in the model, with these columns joined by ` | `: name, row class, runner key, check, arguments (`-` when none), capabilities (`-` when none), timeout in minutes (`-` when neither the row nor the check states one), and the ids of the cells the row sits on (a pile row lists its cells joined by commas). It exits 1 when deriving the rows raised a problem, and 0 otherwise.
 
 ```text
 pkg: Unit (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | - | 20 | native/test-unit/linux/pinned
@@ -136,7 +136,7 @@ The row class is one of `base`, `portability`, `pair-wise` and `ahead`; section 
 
 ### block NAME
 
-`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
+`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, each with a `-one-at-a-time` variant, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
 
 ```text
 $ dart run tool/support_matrix/bin/support_matrix.dart block fast
@@ -425,13 +425,14 @@ exceptions:
 
 Required. A map from a runner key, the value of `runs-on`, to the machine it stands for.
 
-The tool holds one standard label for each runner key it knows, in `lib/src/runner_labels.dart`, so one machine names itself the same in every model's row names: `ubuntu-24.04` is `ubuntu-x64`, `ubuntu-24.04-arm` is `ubuntu-arm64`, `macos-15` and `macos-26` are `macos-arm64`, `windows-2025-vs2026` is `windows-x64`, `ubuntu-26.04` is `ubuntu-x64`. A key the table knows takes that label when the model gives none; a key it does not know needs a `label` of its own.
+The standard label for each runner key the tool knows sits in the data file `tool/support_matrix/data/runner_labels.txt` (`<key><TAB><label>` lines), so one machine says its name the same way in every model's row names: a key the file knows takes that label when the model gives none, and a label the model does give must equal it. A key the file does not know needs a `label` of its own. `lib/src/runner_labels.dart` reads the file; the action lint of this repository reads it too.
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
 | `label` | safe text | yes for a key outside the table, no for one inside it | The short name in row names, such as `ubuntu-x64`. No templates. A label for a key of the table that is not the table's is `runner-label`, and the message names the standard label. Two runners of one label are `duplicate-runner-label`, unless the table gives them both that label (the images of one machine class share it on purpose). |
 | `at` | map from factor name to value | yes | The value this runner has for each factor that comes `from: runner`. |
 | `versions` | map from range name to dotted number | no | The version of the system the runner has, in each range. A range name that does not exist: `runners.x.versions.y: there is no range "y"`. |
+| `scarce` | text | no | One line stating why the machines of this runner are scarce, with its source. A pile row (`piles`, below) is generated into the `matrix-<class>-one-at-a-time` block of its class, whose job holds `strategy.max-parallel: 1`; the other rows of a scarce runner stay in their class's own block, and a `*` row over a table factor on a scarce runner must pile or state `each` (`scarce-unpiled`). Errors: `is empty; state the reason and its source`, `must be one line without a ", a \\ or a control character`. |
 
 A row whose runner is newer than the newest number of a range it has a version in gets the row class `ahead`.
 
@@ -462,7 +463,7 @@ Any other check has these keys:
 |---|---|---|---|
 | `kind` | safe text | yes | The word that starts the name of its rows, such as `pkg`. A kind that is not lower-case letters, digits and hyphens is `bad-kind`. |
 | `label` | safe text | yes | The title in the names of its rows. An empty label, one padded with spaces, or one holding `(`, `)`, `[`, `]` or `": "` — the row-name formula's own characters — is `bad-label`. |
-| `timeout` | whole number | yes | The CI timeout in minutes. A row takes it unless the row states its own. |
+| `timeout` | whole number | no | The CI timeout in minutes. A row takes it unless the row states its own. A check that states none, and a row that states none, leave the generated `timeout:` key out; a job whose whole block states none then states no `timeout-minutes` of its own and runs under the platform's default, which is what keeps the number's home in one place. |
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
 | `paths` | list of path-set names | no | The path sets that make the check run. A name that does not exist: `there is no path set "x"`. |
@@ -499,7 +500,18 @@ A world that no check names is refused: `worlds.w: no check names this world`.
 | `from` | `check` or `runner` | no | `check`: the values are the names of the checks that name this world, in the order of `checks`. `runner`: the value is a property of the runner. Without `from` the factor is a free choice of the row. Another word: `must be "check" or "runner", got "x"`. |
 | `arg` | name | no | The `make` argument a free value is passed in, as `ARG=value`. A factor has `from` or `arg`, never both: `a factor has either from or arg`. Not blank. |
 | `values` | list of names, or map from name to value info | required unless `from: check` or `values_from` | The choices. The first is the base choice. With `from: check` the key is refused: `a from: check factor takes its values from the checks`. With `values_from` the key is refused: `a factor has values or values_from, not both`. Errors: `needs at least one value`, `has a duplicate value`. |
-| `values_from` | a table map | no | Read the values from a table file instead of listing them: `{ file: <path>, value: <column>, label: "<text with {column}>", class: <column>, capabilities: { <key>: "<text with {column}>" } }`. Only a factor the row chooses reads a table. `file` is the path of the table, read from the folder the tool runs in; its first machine-read line names the tab-separated columns: `# columns: <name> <name> …`. `value` is the column of value names, `label` the text for each value in row names with each `{column}` filled from the line, `class` the column of row classes and `capabilities` the row keys with the same `{column}` filling. The tool knows no file name and no column meaning: the model maps them, and every column and placeholder is checked against the table's header. A column named `runner` limits each line to the rows of that runner key. The first line of the table is the base choice, and every value names itself in row names without a `label_base`. Each bad table is a `bad-table` problem. |
+| `values_from` | a table map | no | Read the values from a table file instead of listing them: `{ file: <path>, value: <column>, label: "<text with {column}>", class: <column>, capabilities: { <key>: "<text with {column}>" }, piles: <column>, pile_label: "<text with {column}>", each: "<why>", piled_why: "<why>" }`. Only a factor the row chooses reads a table. `file` is the path of the table, read from the folder the tool runs in; its first machine-read line names the tab-separated columns: `# columns: <name> <name> …`. `value` is the column of value names, `label` the text for each value in row names with each `{column}` filled from the line, `class` the column of row classes and `capabilities` the row keys with the same `{column}` filling. The tool knows no file name and no column meaning: the model maps them, and every column and placeholder is checked against the table's header. A column named `runner` limits each line to the rows of that runner key. The first line of the table is the base choice, and every value names itself in row names without a `label_base`. Each bad table is a `bad-table` problem. |
+
+**Piles.** A `*` row over a table factor on a plentiful runner is one row per line, as above. On a runner the model marks `scarce`, one row per value would draw one scarce machine per value, so the table may group its lines into piles:
+
+| Key | Type | Meaning and errors |
+|---|---|---|
+| `piles` | column name | The column whose distinct values name the piles. A `*` row on a scarce runner then yields one row per pile, in the table's order: the row sits on every cell of its pile (`RunRow` holds the list of cells, and every cell of the pile gets the verdict `run` with the row's name) and hands the pile's values to the check through the factor's own `arg`, comma-joined into one word (e.g. `RUNTIMES=15.2,15.4,15.5`). A piling factor must be the last of its world and have an `arg`: `a piling factor must be the last, the \`*\` cell walks it`, `is missing, a pile hands its values to the check through the factor's own arg`. |
+| `pile_label` | text with `{<piles>}` | The row title of a pile, such as `"iOS runtimes {major}"`; required with `piles`. Every other `{…}` is refused: `must fill the pile column as "{<piles>}"`. |
+| `each` | one line | The written reason each value stays a row of its own even on a scarce runner; a `*` row over a piling factor and `each` cannot both stand: `a factor piles or lists each, not both`. |
+| `piled_why` | one line | The written reason a pile forms on a runner the model does not mark `scarce`. Without it, piling there is `piles-not-scarce`. |
+
+The table loader reads a pile column too: its lines must be adjacent (`pile-gap`), each line's pile value a name and not empty (`bad-table`), and all lines of one pile must carry the same class (`pile-mixed-class`). A `*` row over a table factor that neither piles nor states `each`, on a scarce runner, is `scarce-unpiled`.
 | `range` | range name, or a map with `by` and `of` | no | The range `{floor}` and `{newest}` resolve in. Refused with `from: check`. |
 | `bases` | list of value names | no | The values that are each a base choice of their own, for a factor the row chooses. It must hold the first value. Default: the first value alone. A row's class counts only the factors whose value is no base. Errors: `"x" is not a value of the factor`, `must hold the first value`, `has a duplicate value`, `only a factor the row chooses has bases`. For a `values_from` factor they are checked against the table's values, and each finding is `bad-table`. |
 | `label_base` | `true` or `false` | no | Name the base value's label in row names too: the row on the base choice reads `Phone browser Safari on an iPhone` rather than `Phone browser`. The first value stays the base for the class computation. Only a factor the row chooses has a `label_base`. A `values_from` factor names its values without this key. |
@@ -584,7 +596,7 @@ A list of the CI rows, in the order of the generated `matrix-<class>` blocks. Ea
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
-| `cell` | text | yes | The id of the cell the row sits on. It may end in `*` at a table factor: `android/check-android-emulator/linux/*` is one row per value of the table, each classed by the table's class column and skipped when the table's runner column names another runner. |
+| `cell` | text | yes | The id of the cell the row sits on. It may end in `*` at a table factor: `android/check-android-emulator/linux/*` is one row per value of the table, each classed by the table's class column and skipped when the table's runner column names another runner; on a table that `piles` and a runner the model marks `scarce`, it is one row per pile instead, each sitting on every cell of the pile (section 4, "Piles"). |
 | `runner` | text | yes | A key of `runners`. |
 | `timeout` | whole number | no | The row's timeout in minutes. Absent: the check's. Not a number: `rows[0].timeout: must be a whole number`. |
 | `class` | `base`, `portability`, `pair-wise`, `ahead` | no | Places the row in a rarer run than the class it computes to, and marks its name with that class. It never places it in a commoner one, and it never names the class the row already has: `rows[0].class: "base" runs the row in every run "pair-wise" runs in and more; a stated class is for a rarer run only`, `rows[0].class: "pair-wise" is the class the row computes to; take the key out` (`bad-row-class`). Any other text: `rows[0].class: "x" is not a row class, expected base, portability, pair-wise or ahead`. A table factor's class column states the same thing per line; there, naming the class the row computes to is no error. |
@@ -597,7 +609,7 @@ rows:
 
 The tool derives the rest of a row from its cell:
 
-- **Name**: `<kind>: <title> (<runner label>)<mark>`. The title is the check's label, then the label of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. A factor with `label_base` names its base value too, and a table factor always names its values. The mark is empty, ` [portability]`, ` [pair-wise]` or ` [ahead]`.
+- **Name**: `<kind>: <title> (<runner label>)<mark>`. The title is the check's label, then the label of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. A factor with `label_base` names its base value too, and a table factor always names its values. A pile row's title is its `pile_label` with the pile filled in, with no check label, so `capability: iOS runtimes 18 (macos-arm64) [pair-wise]`. The mark is empty, ` [portability]`, ` [pair-wise]` or ` [ahead]`.
 - **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when an earlier row has the same check and the same free values, on another runner. Otherwise `base` when at most one free factor is off its base choice, and `pair-wise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. An entry may state a `class`, which then marks the row's name and appears in the matrix line; it must be rarer than the computed class, never commoner and never the same one.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
 - **Capabilities**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `capability-conflict`.
@@ -628,12 +640,12 @@ Every problem name the tool can report. A row whose second column starts with `l
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
-| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` block for a class no row of the model has, or no generated file carries the block of a class that has rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
+| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` or `matrix-<class>-one-at-a-time` block with no rows of that class (the first holds the rows that are not pile rows, the second the pile rows), or no generated file carries the block of a class that has such rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `bad-kind` | A check's `kind` is not lower-case letters, digits and hyphens, which lint rule 15 of the shared CI sorts job names by. | Write the kind in that shape. | `src/names.dart` |
 | `bad-label` | A check, value or runner label is empty, starts or ends with a space, or holds `(`, `)`, `[`, `]` or `": "`: the row-name formula's own characters. | Rewrite the label without them. | `src/names.dart` |
 | `bad-row-class` | A row states a `class` that places it in a commoner run than the one it computes to, or names that class again; or a table's class column says the same for its line. | State a rarer class, take the key out, or fix the table line. | `src/rows.dart` |
-| `bad-table` | A `values_from` table has no `# columns:` line, holds no line of values or no column the model maps, gives a line another number of fields, names a value twice, names a value that is not a name, gives a class word outside the four, or fills a label or capability text that is not safe text. | Fix the table file or the mapping. | `src/tables.dart` |
+| `bad-table` | A `values_from` table has no `# columns:` line, holds no line of values or no column the model maps, gives a line another number of fields, names a value twice, names a value that is not a name, gives a class word outside the four, gives a pile-column value that is empty or not a name, or fills a label or capability text that is not safe text. | Fix the table file or the mapping. | `src/tables.dart` |
 | `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
 | `call-above-floor` | A scanned call has its first version after the floor of a flutter or stated range that tracks it, or has none (`never`), also in a computed range. | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
@@ -658,8 +670,12 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `no-such-cell` | A row names an id that is no combination, or a cell a `never` entry removes. | Fix the id; the message says why. | `src/rows.dart` |
 | `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
 | `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
+| `pile-gap` | A pile's lines in a `values_from` table are not adjacent: the lines carrying one value of the pile column are split by lines of another pile. A row walks its pile in the table's order, so a split pile means the machine comes back to it after moving on. | Move the lines together in the table file. | `src/tables.dart` |
+| `pile-mixed-class` | The lines of one pile carry different classes. One pile is one row and the row takes one class. | Give the pile's lines one class in the class column. | `src/tables.dart` |
+| `piles-not-scarce` | A `*` row over a piling table runs on a runner the model does not mark `scarce`, without a `piled_why`. Piling answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `piled_why` with the reason, or take `piles` out. | `src/rows.dart` |
 | `runner-label` | A runner key the tool's runner table knows carries a label that is not the table's. | Use the label the message names, or take the `label` out. | `src/runner_labels.dart` |
 | `runner-mismatch` | A row's runner has another value for a runner factor than its cell. | Use the right runner, or fix the cell. | `src/rows.dart` |
+| `scarce-unpiled` | A `*` row over a table factor runs on a runner the model marks `scarce`, and the table says neither `piles` nor `each`: one row per value would draw a scarce machine per value. | Pile the table, state `each` with the reason, or move the row to a plentiful runner. | `src/rows.dart` |
 | `stale-block` | A block in a generated file differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
 | `stale-floor` | The `floor` of a computed range is not above what the calls already need. | Delete the `floor` and its `why`. | `src/calls.dart` |

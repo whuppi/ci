@@ -149,7 +149,7 @@ The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `ca
 
 ## How this repository proves itself
 
-It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
+It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class, and one more block per class for the rows of a runner the model marks scarce) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
 
 A check is a script beside its capability and a make target, so a developer runs `make check-firefox` on a machine that has Firefox. On a runner a row runs through this repository's own `make-target`, in a small package beside the checkout (`tool/ci/self_package.sh`). `make-target` sets the machine up from the row's keys, then runs the check, the way a package's row runs a test.
 
@@ -159,6 +159,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | a pull request with the label `test-pair-wise` or `test-all` | also the pair-wise rows, once the base rows succeeded |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
+| any run, for the pile rows (one per pile of a table's `piles` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a pile. The other rows of a scarce runner run in their class's job as before |
 
 A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh` holds the workflows `self-*.yml` to that, and rule 15 holds every job name to the form `<kind>: <what>`.
 

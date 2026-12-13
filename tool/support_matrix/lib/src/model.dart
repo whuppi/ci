@@ -3,14 +3,18 @@ library;
 
 import 'package:yaml/yaml.dart';
 
-import 'runner_labels.dart';
 import 'types.dart';
 
 /// Parses [yamlText] into a [Model].
 ///
+/// [runnerLabels] is the table of standard runner labels, read from the tool's
+/// data file by the caller; a runner key the table knows takes that label
+/// when the model gives none.
+///
 /// Throws a [FormatException] whose message starts with the path of the
 /// offending key, such as `worlds.web.factors.browser.from: ...`.
-Model parseModel(String yamlText) {
+Model parseModel(String yamlText,
+    {Map<String, String> runnerLabels = const <String, String>{}}) {
   final Object? root = _load(yamlText);
   final Map<String, Object?> top = _map(root, '');
   _only(top, '', const <String>{
@@ -124,8 +128,8 @@ Model parseModel(String yamlText) {
       _map(_need(top, '', 'runners'), 'runners');
   for (final MapEntry<String, Object?> entry in runnersIn.entries) {
     _name(entry.key, 'runners.${entry.key}');
-    runners[entry.key] =
-        _runner(entry.value, entry.key, 'runners.${entry.key}', rangeNames);
+    runners[entry.key] = _runner(
+        entry.value, entry.key, 'runners.${entry.key}', rangeNames, runnerLabels);
   }
 
   final Map<String, List<String>> paths = <String, List<String>>{};
@@ -485,9 +489,15 @@ Object? _load(String yamlText) {
   }
 }
 
-Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
+Runner _runner(
+  Object? node,
+  String key,
+  String path,
+  Set<String> rangeNames,
+  Map<String, String> runnerLabels,
+) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'label', 'at', 'versions'});
+  _only(map, path, const <String>{'label', 'at', 'versions', 'scarce'});
   final Map<String, String> versions = <String, String>{};
   if (map.containsKey('versions')) {
     final Map<String, String> given = _textMap(map['versions'], '$path.versions');
@@ -500,10 +510,24 @@ Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
       versions[entry.key] = entry.value;
     }
   }
+  String? scarce;
+  if (map.containsKey('scarce')) {
+    scarce = _string(map['scarce'], '$path.scarce');
+    if (scarce.trim().isEmpty) {
+      throw FormatException('$path.scarce: is empty; state the reason and its source');
+    }
+    if (scarce != scarce.trim() ||
+        _hasControl(scarce) ||
+        scarce.contains('"') ||
+        scarce.contains(r'\')) {
+      throw FormatException(
+          '$path.scarce: must be one line without a ", a \\ or a control character');
+    }
+  }
   // A key the tool's runner table knows takes the standard label when the
   // model gives none, and a label it does give must equal the table (a
   // problem in `check`, so the message names the standard label).
-  final String? standard = standardRunnerLabel(key);
+  final String? standard = runnerLabels[key];
   final String label;
   if (map.containsKey('label')) {
     label = _safe(_string(map['label'], '$path.label'), '$path.label',
@@ -517,6 +541,7 @@ Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
     label,
     _textMap(_need(map, path, 'at'), '$path.at'),
     versions,
+    scarce,
   );
 }
 
@@ -591,7 +616,7 @@ Check _check(
     label: _safe(_string(_need(map, path, 'label'), '$path.label'),
         '$path.label',
         templates: false),
-    timeout: _int(_need(map, path, 'timeout'), '$path.timeout'),
+    timeout: map.containsKey('timeout') ? _int(map['timeout'], '$path.timeout') : null,
     world: world,
     at: at,
     paths: paths,
@@ -642,6 +667,10 @@ World _world(
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
     _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
+    if (factor.table?.piles != null && factor != factors.last) {
+      throw FormatException(
+          '$path.factors.${factor.name}.piles: a piling factor must be the last, the `*` cell walks it');
+    }
   }
   final int checkFactors =
       factors.where((Factor f) => f.from == FactorSource.check).length;
@@ -869,6 +898,11 @@ Factor _factor(
         throw FormatException('$path.bases: has a duplicate value');
       }
     }
+    final TableSource table = _tableSource(map['values_from'], '$path.values_from');
+    if (table.piles != null && arg == null) {
+      throw FormatException(
+          '$path.arg: is missing, a pile hands its values to the check through the factor\'s own arg');
+    }
     return Factor(
       name,
       <FactorValue>[],
@@ -877,7 +911,7 @@ Factor _factor(
       range: range,
       bases: bases,
       labelBase: labelBase,
-      table: _tableSource(map['values_from'], '$path.values_from'),
+      table: table,
     );
   }
 
@@ -1207,9 +1241,11 @@ bool _flag(Object? node, String path) {
 }
 
 /// Reads a factor's `values_from` map: the file, the value column, the label
-/// text, the class column and the capability texts. The tool names no column
-/// and knows no file meaning; the model maps them, and each column and
-/// `{column}` placeholder is checked against the table when it is read.
+/// text, the class column, the capability texts and the pile keys. The tool
+/// names no column and knows no file meaning; the model maps them, and each
+/// column and `{column}` placeholder is checked against the table when it is
+/// read. A factor that piles names the column whose distinct values are its
+/// piles, and a `pile_label` text whose every placeholder is that column.
 TableSource _tableSource(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{
@@ -1218,10 +1254,43 @@ TableSource _tableSource(Object? node, String path) {
     'label',
     'class',
     'capabilities',
+    'piles',
+    'pile_label',
+    'each',
+    'piled_why',
   });
   final String file = _string(_need(map, path, 'file'), '$path.file');
   if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
     throw FormatException('$path.file: must be a file name');
+  }
+  final String? piles = map.containsKey('piles')
+      ? _name(_string(map['piles'], '$path.piles'), '$path.piles')
+      : null;
+  final String? pileLabel = map.containsKey('pile_label')
+      ? _string(map['pile_label'], '$path.pile_label')
+      : null;
+  final String? each =
+      map.containsKey('each') ? _reason(map['each'], '$path.each') : null;
+  final String? piledWhy = map.containsKey('piled_why')
+      ? _reason(map['piled_why'], '$path.piled_why')
+      : null;
+  if (piles == null) {
+    if (pileLabel != null) {
+      throw FormatException('$path.pile_label: only a piling factor has one');
+    }
+    if (piledWhy != null) {
+      throw FormatException('$path.piled_why: only a piling factor has one');
+    }
+  } else {
+    if (pileLabel == null) {
+      throw FormatException(
+          '$path.pile_label: is missing, a pile names its row');
+    }
+    if (each != null) {
+      throw FormatException(
+          '$path.each: a factor piles or lists each, not both');
+    }
+    _checkPileLabel(pileLabel, piles, '$path.pile_label');
   }
   return TableSource(
     file,
@@ -1233,6 +1302,10 @@ TableSource _tableSource(Object? node, String path) {
     capabilities: map.containsKey('capabilities')
         ? _tableCapabilities(map['capabilities'], '$path.capabilities')
         : const <String, String>{},
+    piles: piles,
+    pileLabel: pileLabel,
+    each: each,
+    piledWhy: piledWhy,
   );
 }
 
@@ -1245,6 +1318,31 @@ Map<String, String> _tableCapabilities(Object? node, String path) {
     _name(key, '$path.$key');
   }
   return map;
+}
+
+/// [node] as a written reason: one line that is not empty and holds no `"`,
+/// no `\` and no control character.
+String _reason(Object? node, String path) {
+  final String text = _string(node, path);
+  if (text.trim().isEmpty ||
+      text != text.trim() ||
+      _hasControl(text) ||
+      text.contains('"') ||
+      text.contains(r'\')) {
+    throw FormatException(
+        '$path: must be one line without a ", a \\ or a control character');
+  }
+  return text;
+}
+
+/// Throws unless [label] fills the pile column [piles] as `{$piles}` and is
+/// otherwise safe text: a pile's title goes into the generated rows.
+void _checkPileLabel(String label, String piles, String at) {
+  final String rest = label.replaceAll('{$piles}', '');
+  if (rest == label) {
+    throw FormatException('$at: must fill the pile column as "{$piles}"');
+  }
+  _safe(rest, at, templates: false);
 }
 
 /// The word a row entry states for its class, as the class it names.

@@ -409,13 +409,12 @@ void main() {
         'checks.u.label',
       );
     });
-    test('a check without timeout', () {
-      expectPath(
-        smallModel(checks: '''
+    test('a check without timeout is legal and its rows carry none', () {
+      final Model model = parseModel(smallModel(checks: '''
   t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { kind: pkg, label: U }'''),
-        'checks.u.timeout',
-      );
+  u: { kind: pkg, label: U }'''));
+      expect(model.checks['t']!.timeout, 5);
+      expect(model.checks['u']!.timeout, isNull);
     });
     test('a check with a timeout that is not a number', () {
       expectPath(

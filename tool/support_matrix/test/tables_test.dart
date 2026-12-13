@@ -7,8 +7,9 @@ import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
 /// A model whose world `w` has one free factor `level` reading a table.
-/// [map] is the `values_from` body, [factorExtra] further factor keys and
-/// [rows] the entries of the top-level `rows:` list.
+/// [map] is the `values_from` body, [factorExtra] further factor keys,
+/// [runners] the `runners:` body and [rows] the entries of the top-level
+/// `rows:` list.
 String tableModel({
   String map = '''
           file: levels.txt
@@ -17,12 +18,14 @@ String tableModel({
           class: class
           capabilities: { api-level: "{level}" }''',
   String factorExtra = '',
+  String runners = '''
+  u1: { label: here, at: { where: linux } }
+  u2: { label: there, at: { where: linux } }''',
   List<String> rows = const <String>[],
 }) {
   return '''
 runners:
-  u1: { label: here, at: { where: linux } }
-  u2: { label: there, at: { where: linux } }
+$runners
 checks:
   t: { kind: capability, label: Phone, world: w, timeout: 5 }
 worlds:
@@ -48,16 +51,26 @@ const String levelsText = '''
 30	aosp_atd	base
 ''';
 
-/// Parses [yaml] and reads its tables from the fixed text.
-Expanded filled(String yaml) =>
-    expandTables(parseModel(yaml), readFile: (String path) => levelsText);
+/// A table whose `pile` column groups three lines into two piles, the `b`
+/// lines split by an `a` line when the order is crossed.
+const String pilesText = '''
+# columns: level tag class pile
+15.2	default	pair-wise	15
+15.4	default	pair-wise	15
+16.0	default	pair-wise	16
+''';
+
+/// Parses [yaml] and reads its tables from [text], the levels table by default.
+Expanded filled(String yaml, [String? text]) =>
+    expandTables(parseModel(yaml), readFile: (String path) => text ?? levelsText);
 
 List<String> kinds(List<Problem> problems) =>
     problems.map((Problem p) => p.kind).toList();
 
 List<String> rowLines(Model model) => deriveRows(model)
     .rows
-    .map((RunRow r) => '${r.name} | ${rowClassName(r.rowClass)} | ${r.cell}')
+    .map((RunRow r) =>
+        '${r.name} | ${rowClassName(r.rowClass)} | ${r.cells.join(',')}')
     .toList();
 
 void main() {
@@ -315,6 +328,233 @@ void main() {
           rowLines(result.model).single, contains('w/t/linux/22'));
       expect(rowLines(result.model).single,
           'capability: Phone API 22 (here) [pair-wise] | pair-wise | w/t/linux/22');
+    });
+  });
+
+  group('a table that piles', () {
+    const String pileMap = '''
+          file: levels.txt
+          value: level
+          class: class
+          piles: pile
+          pile_label: "Runtimes {pile}"''';
+    const String scarceRunners =
+        '  u1: { label: here, at: { where: linux }, scarce: "the machines run out" }\n'
+        '  u2: { label: there, at: { where: linux } }';
+
+    test('yields one row per pile, on every cell, passing the values joined', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          pilesText);
+      expect(result.problems, isEmpty);
+      final Derived derived = deriveRows(result.model);
+      expect(derived.problems, isEmpty);
+      expect(rowLines(result.model), <String>[
+        'capability: Runtimes 15 (here) [pair-wise] | pair-wise | w/t/linux/15.2,w/t/linux/15.4',
+        'capability: Runtimes 16 (here) [pair-wise] | pair-wise | w/t/linux/16.0',
+      ]);
+      expect(derived.rows.first.args, <String>['LEVELS=15.2,15.4']);
+      expect(derived.rows.last.args, <String>['LEVELS=16.0']);
+      final Placement placed =
+          placeRuns(result.model.worlds.single, derived.rows);
+      expect(placed.rowsByCellId['w/t/linux/15.2'],
+          <String>['capability: Runtimes 15 (here) [pair-wise]']);
+      expect(placed.rowsByCellId['w/t/linux/15.4'],
+          <String>['capability: Runtimes 15 (here) [pair-wise]']);
+    });
+
+    test('a star on a scarce runner that neither piles nor says each is scarce-unpiled', () {
+      final Expanded result = filled(tableModel(
+          runners: scarceRunners,
+          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']));
+      final Derived derived = deriveRows(result.model);
+      expect(kinds(derived.problems), contains('scarce-unpiled'));
+      expect(derived.problems.first.message,
+          contains('the runner is scarce (the machines run out)'));
+      expect(derived.problems.first.message, contains('says piles or each'));
+    });
+
+    test('each on a scarce runner is one row per value and no problem', () {
+      final Expanded result = filled(tableModel(
+          map: '''
+          file: levels.txt
+          value: level
+          class: class
+          each: "one phone boots one machine"''',
+          runners: scarceRunners,
+          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']));
+      final Derived derived = deriveRows(result.model);
+      expect(derived.problems, isEmpty);
+      expect(derived.rows, hasLength(3));
+    });
+
+    test('piles on a runner that is not scarce is piles-not-scarce', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          pilesText);
+      final Derived derived = deriveRows(result.model);
+      expect(kinds(derived.problems), contains('piles-not-scarce'));
+      expect(derived.problems.first.message, contains('piled_why'));
+    });
+
+    test('piled_why lets a pile form on a runner the model does not mark scarce', () {
+      final Expanded result = filled(
+          tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          class: class
+          piles: pile
+          pile_label: "Runtimes {pile}"
+          piled_why: "the walks share one work folder"''',
+              factorExtra: '        arg: LEVELS',
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          pilesText);
+      expect(result.problems, isEmpty);
+      expect(deriveRows(result.model).problems, isEmpty);
+    });
+
+    test('a pile split by another pile in the table is pile-gap', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          '''
+# columns: level tag class pile
+15.2	default	pair-wise	15
+16.0	default	pair-wise	16
+15.4	default	pair-wise	15
+''');
+      expect(kinds(result.problems), <String>['pile-gap']);
+      expect(result.problems.single.message, contains('the pile "15"'));
+      expect(result.problems.single.message, contains('are not adjacent'));
+    });
+
+    test('a line whose pile value is empty is bad-table', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          '''
+# columns: level tag class pile
+15.2	default	pair-wise	15
+15.4	default	pair-wise	
+''');
+      expect(kinds(result.problems), contains('bad-table'));
+      expect(result.problems.first.message, contains('has an empty pile'));
+    });
+
+    test('a pile value that is not a name is bad-table', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          '''
+# columns: level tag class pile
+15.2	default	pair-wise	one two
+''');
+      expect(kinds(result.problems), contains('bad-table'));
+      expect(result.problems.first.message, contains('"one two" is not a name'));
+    });
+
+    test('a pile whose lines carry different classes is pile-mixed-class', () {
+      final Expanded result = filled(
+          tableModel(
+              map: pileMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+          '''
+# columns: level tag class pile
+15.2	default	base	15
+15.4	default	pair-wise	15
+''');
+      expect(kinds(result.problems), <String>['pile-mixed-class']);
+      expect(result.problems.single.message, contains('the pile "15"'));
+      expect(
+          result.problems.single.message, contains('base and pair-wise'));
+    });
+
+    test('piles, pile_label, each and piled_why are checked at parse', () {
+      expect(
+          () => parseModel(tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          piles: pile''',
+              factorExtra: '        arg: LEVELS')),
+          throwsFormatException);
+      expect(
+          () => parseModel(tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          piles: pile
+          pile_label: "Rows of {other}"''',
+              factorExtra: '        arg: LEVELS')),
+          throwsFormatException);
+      expect(
+          () => parseModel(tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          piles: pile
+          pile_label: "Runtimes {pile}"
+          each: "both at once"''',
+              factorExtra: '        arg: LEVELS')),
+          throwsFormatException);
+      expect(
+          () => parseModel(tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          piles: pile''',
+              factorExtra: '')),
+          throwsFormatException);
+      expect(
+          () => parseModel(tableModel(
+              map: '''
+          file: levels.txt
+          value: level
+          piled_why: "no pile"''')),
+          throwsFormatException);
+    });
+
+    test('a piling factor must be the last of the world', () {
+      expect(
+          () => parseModel('''
+runners:
+  u1: { label: here, at: { where: linux } }
+checks:
+  t: { kind: capability, label: Phone, world: w, timeout: 5 }
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      level:
+        arg: LEVELS
+        values_from: { file: levels.txt, value: level, piles: pile, pile_label: "P {pile}" }
+      last: { values: [a] }
+rows: []
+'''),
+          throwsA(isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            contains('piles: a piling factor must be the last'),
+          )));
     });
   });
 }

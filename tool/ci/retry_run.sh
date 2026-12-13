@@ -5,10 +5,9 @@
 #
 # A hosted job can be cancelled before its first step when GitHub never
 # acquires a machine for it ("The job was not acquired by Runner of type
-# hosted even after multiple attempts"; the macOS arm64 shortage since 2
-# November 2026, actions/runner-images#15291), on any runner. GitHub's own
-# advice is to re-run such a job. This reads the run and its jobs from the
-# Actions API and acts:
+# hosted even after multiple attempts", a shortage of a hosted runner class),
+# on any runner. GitHub's own advice is to re-run such a job. This reads the
+# run and its jobs from the Actions API and acts:
 #
 #   - a run whose conclusion is not failure is left alone: a run a person
 #     cancelled, or one superseded by a newer push, ends cancelled as a whole,
@@ -18,7 +17,7 @@
 #   - attempt 1: gh run rerun --failed re-runs the failed jobs, including
 #     dependencies — once, as before. The re-run of a failed run includes jobs
 #     cancelled before acquisition (seen on this repository's own run
-#     48999569542, whose two cancelled macOS jobs ran and passed on attempt 2).
+#     48999569542, whose two cancelled jobs ran and passed on attempt 2).
 #   - attempts 2..RETRY_MAX_ATTEMPTS: only jobs that ended cancelled with no
 #     runner and no steps, and whose annotations say neither that a person
 #     cancelled them nor that a higher-priority waiting request did, are

@@ -364,7 +364,7 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
   out.writeln();
   final List<List<String>> body = <List<String>>[];
   for (final RunRow row in rows) {
-    if (!row.cell.startsWith('${world.name}/')) {
+    if (!row.cells.any((String id) => id.startsWith('${world.name}/'))) {
       continue;
     }
     final String command = <String>['make ${row.check}', ...row.args].join(' ');

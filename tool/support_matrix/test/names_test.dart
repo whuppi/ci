@@ -7,11 +7,14 @@ import 'package:support_matrix/src/runner_labels.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
+/// The runner-label table the checks read, from the tool's data file.
+final Map<String, String> standardLabels = readRunnerLabels('data/runner_labels.txt');
+
 /// [yaml] run through the checks that read the model alone.
 List<Problem> modelProblems(String yaml) {
-  final Model model = parseModel(yaml);
+  final Model model = parseModel(yaml, runnerLabels: standardLabels);
   return <Problem>[
-    ...checkRunnerLabels(model),
+    ...checkRunnerLabels(model, standardLabels),
     ...checkNames(model, const <RunRow>[]),
   ];
 }
@@ -22,20 +25,23 @@ List<String> kinds(List<Problem> problems) =>
 void main() {
   group('runner labels', () {
     test('the table holds the standard label of each key it knows', () {
-      expect(runnerLabels['ubuntu-24.04'], 'ubuntu-x64');
-      expect(runnerLabels['ubuntu-24.04-arm'], 'ubuntu-arm64');
-      expect(runnerLabels['macos-15'], 'macos-arm64');
-      expect(runnerLabels['macos-26'], 'macos-arm64');
-      expect(runnerLabels['windows-2025-vs2026'], 'windows-x64');
-      expect(runnerLabels['ubuntu-26.04'], 'ubuntu-x64');
+      expect(standardLabels['ubuntu-24.04'], 'ubuntu-x64');
+      expect(standardLabels['ubuntu-24.04-arm'], 'ubuntu-arm64');
+      expect(standardLabels['macos-15'], 'macos-arm64');
+      expect(standardLabels['macos-26'], 'macos-arm64');
+      expect(standardLabels['windows-2025-vs2026'], 'windows-x64');
+      expect(standardLabels['ubuntu-26.04'], 'ubuntu-x64');
     });
 
     test('a key of the table needs no label and takes the standard one', () {
-      final Model model = parseModel(smallModel(
-        runners: '  macos-15: { at: { where: here } }',
-      ));
+      final Model model = parseModel(
+        smallModel(
+          runners: '  macos-15: { at: { where: here } }',
+        ),
+        runnerLabels: standardLabels,
+      );
       expect(model.runners['macos-15']!.label, 'macos-arm64');
-      expect(kinds(checkRunnerLabels(model)), isEmpty);
+      expect(kinds(checkRunnerLabels(model, standardLabels)), isEmpty);
     });
 
     test('a label that is not the table\'s is a runner-label naming it', () {

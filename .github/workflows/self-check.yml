@@ -330,6 +330,48 @@ jobs:
         with:
           row: ${{ toJSON(matrix) }}
 
+  # The pile rows: the rows a table's `piles` column makes, one per pile, each
+  # walking its pile's values on one machine. A pile row runs in this job
+  # whatever its runner, and the bound is the job's shape, never a row's
+  # number: macos-15 waits for machines (see the scarce line in
+  # tool/support.yaml), so this queue takes one at a time.
+  rows-pair-wise-one-at-a-time:
+    name: ${{ matrix.name }}
+    needs: [pick-runners, classes, rows-base]
+    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'pair-wise') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          # support:begin matrix-pair-wise-one-at-a-time
+          - { name: "capability: iOS runtimes 15 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2,15.4,15.5", class: pair-wise }
+          - { name: "capability: iOS runtimes 16 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", class: pair-wise }
+          - { name: "capability: iOS runtimes 17 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", class: pair-wise }
+          - { name: "capability: iOS runtimes 18 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", class: pair-wise }
+          - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5", class: pair-wise }
+          # support:end matrix-pair-wise-one-at-a-time
+    # Every row of this block is a pile row and its check states no timeout,
+    # so this job states none: the platform's own default holds. A row of this
+    # class and runner that ever does state a timeout needs a job reading
+    # `timeout-minutes: ${{ matrix.timeout }}` again, or actionlint and the
+    # platform disagree about where the number lives.
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/make-target
+        with:
+          row: ${{ toJSON(matrix) }}
+
   rows-portability:
     name: ${{ matrix.name }}
     needs: [pick-runners, classes]
@@ -394,11 +436,6 @@ jobs:
           - { name: "capability: Android emulator API 34 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 35 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 36 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout: 25, class: pair-wise }
-          - { name: "capability: iOS runtime part (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 2 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=2", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 3 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=3", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 4 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=4", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 5 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=5", timeout: 150, class: pair-wise }
           # support:end matrix-pair-wise
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
