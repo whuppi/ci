@@ -17,11 +17,9 @@
 #   2. runs install_runtime.sh for it with the model of its line in
 #      runtimes.txt (the table beside this script), the script the
 #      ios-simulator action runs
-#   3. boots the device and polls the machine until it lists the device as
-#      Booted, then fails the version unless the device's runtime version begins
-#      with the version and Safari's CFBundleShortVersionString, read from the
-#      runtime's own files (`runtimeRoot` in `simctl list runtimes -j`), begins
-#      with the same major and minor
+#   3. boots the device, then fails the version unless the device's runtime
+#      version begins with the version and Safari's CFBundleShortVersionString
+#      begins with the same major and minor
 #   4. shuts the device down and deletes it
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
@@ -42,14 +40,9 @@
 #                  as root
 #   6. prints the free disk
 #
-# What a version proves is that the runtime installs, a device of it reaches
-# Booted, and Safari is that version. The walk does not wait for the first-boot
-# data migration (com.apple.-0LaunchServicesMigrator): on GitHub's Macs it took
-# 90 to 230 seconds per version and over five minutes on iOS 18 (about half of
-# each version's time, run of PR 118), and a device can shut itself down after
-# it (iOS 17.5 there; actions/runner-images#15334). None of the three proofs
-# needs the migration to finish, so `simctl boot` starts the device and the
-# walk polls `simctl list devices -j` until its state is Booted.
+# The walk waits for the full first boot (`bootstatus -b`), data migration
+# included, because a package's tests use a fully booted device. On GitHub's
+# Macs that takes about 1.5 to 5 minutes per version.
 #
 # A version that is not a line of the table is refused before anything runs:
 # the table is the one list of what the capability accepts.
@@ -132,28 +125,6 @@ listed() {
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
 }
 
-# device_state <udid>: the state the machine lists for the device, or "missing".
-device_state() {
-  xcrun simctl list devices -j | jq -r --arg u "$1" '[.devices[][] | select(.udid == $u) | .state] | first // "missing"'
-}
-
-# wait_booted <udid>: returns once the machine lists the device as Booted.
-wait_booted() {
-  until [ "$(device_state "$1")" = Booted ]; do
-    sleep 1
-  done
-}
-
-# boot_device <version> <udid>: boots the device and waits for it to list as
-# Booted, within short_limit. A boot of a device that is already booted is no
-# error: the wait decides. The wait does not include the first-boot data
-# migration (see the header).
-boot_device() {
-  bounded "$short_limit" xcrun simctl boot "$2" > /dev/null 2>&1 || true
-  bounded "$short_limit" wait_booted "$2" ||
-    { echo "::error::ios-simulator: $1: the device did not reach Booted in $short_limit seconds" >&2; return 1; }
-}
-
 # install_and_prove <version>: fetches the runtime the machine lacks, boots the
 # device of the table's model for it, and proves the runtime and Safari are the
 # version asked for. Runs under walk_values' time limit, so it speaks by its
@@ -161,7 +132,7 @@ boot_device() {
 # install's results belong to one version, and the row's env file must not end
 # up naming a device this script has already shut down and deleted.
 install_and_prove() {
-  local v="$1" how model line udid runtimes id booted mm root sv res
+  local v="$1" how model line udid runtimes id booted mm safari sv res
   line="$(line_of "$v")"
   how="${line%%$'\t'*}"
   model="${line#*$'\t'}"
@@ -179,9 +150,9 @@ install_and_prove() {
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
-  boot_device "$v" "$udid" || return 1
+  xcrun simctl bootstatus "$udid" -b || { echo "::error::ios-simulator: $v: the device did not boot" >&2; return 1; }
   runtimes="$(xcrun simctl list runtimes -j)"
-  id="$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+  id="$(xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
   booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   echo "booted runtime $booted"
   case "$booted" in
@@ -192,10 +163,8 @@ install_and_prove() {
       ;;
   esac
   mm="$(cut -d. -f1,2 <<< "$v")"
-  root="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .runtimeRoot' <<< "$runtimes")"
-  [ -n "$root" ] && [ "$root" != null ] ||
-    { echo "::error::ios-simulator: $v: the machine gives no runtimeRoot for $id" >&2; return 1; }
-  sv="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$root/Applications/MobileSafari.app/Info.plist")"
+  safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)"
+  sv="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
   echo "Safari $sv"
   case "$sv" in
     "$mm" | "$mm".*) ;;
