@@ -14,7 +14,7 @@ Everything in a consumer repository answers one question, and the answer decides
  SHARED          stamped .sh                     referenced @v
  (whuppi/ci       analyze_core, lint_shell,       reusable workflows,
   is the truth)   platforms_gate                  make-target, capabilities,
-                  copied into each repo →          release-tool, matrix-filter
+                  copied into each repo →          release-tool, run-classes
                   CAN drift; needs a guard         uses: whuppi/ci/…@v; can't drift
 
  SPECIFIC        owned tool/*.sh + Makefile       owned .github/workflows +
@@ -84,7 +84,7 @@ What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP
 
 `make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 
-A full-test row gates itself with the `matrix-filter` action (a portability toggle and a name filter produce a `match` output that every later step checks), so a skipped row completes green without setting up anything.
+A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work.
 
 ### How a capability is written
 
@@ -149,15 +149,16 @@ The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `ca
 
 ## How this repository proves itself
 
-It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes three lists of `self-check.yml` from it (the path sets, the quick list and the rows) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
+It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
 
 A check is a script beside its capability and a make target, so a developer runs `make check-firefox` on a machine that has Firefox. On a runner a row runs through this repository's own `make-target`, in a small package beside the checkout (`tool/ci/self_package.sh`). `make-target` sets the machine up from the row's keys, then runs the check, the way a package's row runs a test.
 
 | When | What runs |
 |---|---|
-| every push of a pull request | the static checks, and each check whose paths the push touched, once, on Linux |
-| a pull request with the label `test-full`, the weekly run, a manual run | every row, on every system |
-| the first of each month, or a pull request with `test-pair-wise` | also every Android level and every iOS runtime |
+| every push of a pull request | the static checks, and every base and portability row, on every system |
+| a pull request with the label `test-pair-wise` or `test-all` | also the pair-wise rows, once the base rows succeeded |
+| the weekly run | every base and portability row, on the runner images of the week |
+| the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 
 A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh` holds the workflows `self-*.yml` to that, and rule 15 holds every job name to the form `<kind>: <what>`.
 

@@ -13,10 +13,11 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
   # Weekly: the same checks on the runner images of the week. Monthly: also
-  # every Android level and every iOS runtime the phone capabilities accept (the
-  # classes of the run decide, per row, through matrix-filter). A level or a
-  # runtime never changes; the runner images and the makers' download channels do,
-  # slowly.
+  # every Android level and every iOS runtime the phone capabilities accept.
+  # A level or a runtime never changes; the runner images and the makers'
+  # download channels do, slowly. The classes job answers which row classes a
+  # run takes, and a rows job of a class the run does not take is never given
+  # a machine.
   schedule:
     - cron: '17 4 * * 1'
     - cron: '17 3 1 * *'
@@ -50,6 +51,38 @@ jobs:
         with:
           variables: ${{ toJSON(vars) }}
           labels: macos-15
+
+  # Which row classes this run takes part in, decided once before any row
+  # asks for a machine: a plain pull request and the weekly run take base and
+  # portability, a manual run, the monthly schedule and a pull request to the
+  # production branch take every class, and the pull request's test-pair-wise,
+  # test-ahead and test-all labels add theirs. The last step proves the action
+  # on this run's real event: what the runner hands over as a pull request's
+  # labels is only known here.
+  classes:
+    name: "run: Row classes"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      classes: ${{ steps.decide.outputs.classes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: decide
+        uses: ./actions/run-classes
+        with:
+          event: ${{ github.event_name }}
+          schedule: ${{ github.event.schedule }}
+          base-ref: ${{ github.base_ref }}
+          labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      - name: The classes begin with base and portability
+        shell: bash
+        env:
+          RUN_CLASSES_CLASSES: ${{ steps.decide.outputs.classes }}
+        run: bash actions/run-classes/check_classes.sh
 
   repository-rules:
     name: "static: Repository rules and tool tests"
@@ -235,189 +268,36 @@ jobs:
       - name: A silent first mirror is left
         shell: bash
         run: bash actions/capabilities/linux-packages/leave_silent_mirror.sh
-  # Which path sets of tool/support.yaml this pull request touched. The list
-  # between the markers is generated (`make support`).
-  changes:
-    name: "run: Changed paths"
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read  # paths-filter lists the pull request's files
-    outputs:
-      sets: ${{ steps.filter.outputs.changes }}
-    steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        with:
-          filters: |
-            # support:begin paths
-            firefox:
-              - 'actions/capabilities/firefox/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            chrome:
-              - 'actions/capabilities/chrome/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            safari:
-              - 'actions/capabilities/safari/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            linux-packages:
-              - 'actions/capabilities/linux-packages/**'
-              - 'tool/ci/apt_install.sh'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            hw-accel:
-              - 'actions/capabilities/hw-accel/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            phone-browser:
-              - 'tool/phone_browser.sh'
-              - 'tool/ci/check_phone_browser.sh'
-              - 'tool/ci/fixtures/phone-browser/**'
-              - 'actions/capabilities/ios-simulator/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            sdk-floor:
-              - 'actions/capabilities/fvm/**'
-              - 'actions/make-target/fixtures/row-package/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            fat-volume:
-              - 'actions/capabilities/fat-volume/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            rust:
-              - 'actions/capabilities/rust/**'
-              - 'tool/ci/fixtures/rust-hello/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            linux-vm:
-              - 'actions/capabilities/linux-vm/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            android-emulator:
-              - 'actions/capabilities/android-emulator/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            ios-simulator:
-              - 'actions/capabilities/ios-simulator/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            make-target:
-              - 'actions/make-target/**'
-              - 'actions/setup/**'
-              - 'actions/run/**'
-              - 'actions/capabilities/fvm/**'
-              - 'actions/capabilities/java/**'
-              - 'actions/capabilities/headless-display/**'
-              - 'actions/capabilities/free-disk-space/**'
-              - 'Makefile'
-              - '.github/**'
-              - 'tool/**'
-            # support:end paths
-
-  # Every push of a pull request: each check whose paths it touched, once, on
-  # Linux, run the way a package runs a row, through this pull request's own
-  # make-target. The list between the markers is generated.
-  quick:
-    name: "quick: ${{ matrix.name }}"
-    needs: changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.timeout }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # support:begin fast
-          - { name: "Firefox", make: check-firefox, paths: "firefox linux-vm", firefox: true, timeout: 30 }
-          - { name: "Chrome", make: check-chrome, paths: "chrome", chrome: true, timeout: 15 }
-          - { name: "Linux packages", make: check-linux-packages, paths: "linux-packages", linux-packages: "ninja-build libgtk-3-dev", timeout: 10 }
-          - { name: "Hardware acceleration", make: check-hw-accel, paths: "hw-accel", hw-accel: true, timeout: 10 }
-          - { name: "SDK floor", make: check-sdk-floor, paths: "sdk-floor", fvm-floor: true, timeout: 20 }
-          - { name: "FAT volume", make: check-fat-volume, paths: "fat-volume", fat-volume: "fat", timeout: 15 }
-          - { name: "make-target", make: check-row, paths: "make-target linux-vm", headless-display: true, free-disk-space: true, java: true, timeout: 30 }
-          # support:end fast
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: ci
-      - name: Did the pull request touch this check's paths
-        id: touched
-        shell: bash
-        env:
-          PATHS_TOUCHED_SETS: ${{ needs.changes.outputs.sets }}
-          PATHS_TOUCHED_WANTED: ${{ matrix.paths }}
-        run: RESULT_FILE="$GITHUB_OUTPUT" bash ci/tool/ci/paths_touched.sh
-      - name: Use this checkout's own actions, from a package beside it
-        if: steps.touched.outputs.touched == 'true'
-        shell: bash
-        run: bash ci/tool/ci/self_package.sh ci
-      - uses: ./ci/actions/make-target
-        if: steps.touched.outputs.touched == 'true'
-        with:
-          row: ${{ toJSON(matrix) }}
-          row-extra-keys: paths
-
   # Every row of tool/support.yaml: each check on each system it serves, the way
-  # a package runs a row. The job runs on every event, and each row asks the
-  # matrix-filter action whether the run's classes include its own: a plain pull
-  # request and the weekly run take base and portability, the monthly run takes
-  # every class, and a pull request with test-pair-wise, test-ahead or test-all
-  # adds its classes on top. A row that does not run is a job that ends green
-  # without setting anything up. The list between the markers is generated.
-  rows:
+  # a package runs a row. One job per class, each gated whole on the classes
+  # job's answer, so a row outside the run never gets a machine and a machine
+  # is only ever asked for work. Every pull request and the weekly run take
+  # base and portability; the rarer classes come with a label, the monthly
+  # schedule or a manual run, and they wait for the base rows: on a pull
+  # request a failed base stops them, on any other run they go on whatever it
+  # concluded. The lists between the markers are generated.
+  rows-base:
     name: ${{ matrix.name }}
-    needs: pick-runners
+    needs: [pick-runners, classes]
+    if: contains(fromJSON(needs.classes.outputs.classes), 'base')
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix
+          # support:begin matrix-base
           - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout: 30, class: base }
-          - { name: "capability: Firefox (macos-arm64) [portability]", runner: macos-15, make: check-firefox, firefox: true, timeout: 30, class: portability }
-          - { name: "capability: Firefox (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 30, class: portability }
           - { name: "capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 30, class: base }
           - { name: "capability: Chrome (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout: 15, class: base }
-          - { name: "capability: Chrome (macos-arm64) [portability]", runner: macos-15, make: check-chrome, chrome: true, timeout: 15, class: portability }
-          - { name: "capability: Chrome (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout: 15, class: portability }
           - { name: "capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome, args: "WHERE=ubuntu-20.04", chrome: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 15, class: base }
           - { name: "capability: Safari (macos-arm64)", runner: macos-15, make: check-safari, safari: true, timeout: 10, class: base }
           - { name: "capability: Linux packages (ubuntu-x64)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: "ninja-build libgtk-3-dev", timeout: 10, class: base }
           - { name: "capability: Hardware acceleration (ubuntu-x64)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout: 10, class: base }
           - { name: "capability: SDK floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: base }
           - { name: "capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-sdk-floor, args: "WHERE=ubuntu-20.04", fvm-floor: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
-          - { name: "capability: SDK floor (macos-arm64) [portability]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
-          - { name: "capability: SDK floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: Unpack zip (windows-x64)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout: 10, class: base }
           - { name: "capability: FAT volume (ubuntu-x64)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: base }
           - { name: "capability: FAT volume exFAT (ubuntu-x64)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: base }
-          - { name: "capability: FAT volume (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
-          - { name: "capability: FAT volume (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
           - { name: "capability: Chrome floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout: 15, class: base }
-          - { name: "capability: Chrome floor (macos-arm64) [portability]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
-          - { name: "capability: Chrome floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
-          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout: 15, class: pair-wise }
           - { name: "capability: Firefox floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout: 15, class: base }
           - { name: "capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
           - { name: "capability: Phone browser Safari on an iPhone (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
@@ -425,34 +305,14 @@ jobs:
           - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout: 45, class: base }
           - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout: 45, class: base }
           - { name: "action: make-target (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
-          - { name: "action: make-target (ubuntu-arm64) [portability]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
-          - { name: "action: make-target (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
-          - { name: "action: make-target (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 30, class: base }
           - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout: 25, class: base }
-          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 24 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout: 25, class: base }
-          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout: 25, class: base }
           - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout: 25, class: base }
-          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout: 25, class: pair-wise }
-          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout: 25, class: base }
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout: 60, class: base }
-          - { name: "capability: iOS runtime part (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 2 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=2", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 3 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=3", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 4 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=4", timeout: 150, class: pair-wise }
-          - { name: "capability: iOS runtime part 5 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=5", timeout: 150, class: pair-wise }
-          # support:end matrix
+          # support:end matrix-base
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
@@ -462,22 +322,97 @@ jobs:
         with:
           persist-credentials: false
           path: ci
-      # Which runs a row takes part in. The weekly run boots the base rows only,
-      # as it did; a manual run takes every class, since the person starting it
-      # asked for the whole gate; anything else is the action's own rule (base and
-      # portability, with a pull request's test- labels adding their classes).
-      - name: Does this run include the row's class
-        id: gate
-        uses: ./ci/actions/matrix-filter
-        with:
-          row: ${{ toJSON(matrix) }}
-          classes: ${{ github.event.schedule == '17 4 * * 1' && 'base portability' || github.event_name == 'workflow_dispatch' && 'base portability pair-wise ahead' || '' }}
       - name: Use this checkout's own actions, from a package beside it
-        if: steps.gate.outputs.match == 'true'
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
-        if: steps.gate.outputs.match == 'true'
+        uses: ./ci/actions/make-target
+        with:
+          row: ${{ toJSON(matrix) }}
+
+  rows-portability:
+    name: ${{ matrix.name }}
+    needs: [pick-runners, classes]
+    if: contains(fromJSON(needs.classes.outputs.classes), 'portability')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-portability
+          - { name: "capability: Firefox (macos-arm64) [portability]", runner: macos-15, make: check-firefox, firefox: true, timeout: 30, class: portability }
+          - { name: "capability: Firefox (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout: 30, class: portability }
+          - { name: "capability: Chrome (macos-arm64) [portability]", runner: macos-15, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "capability: Chrome (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "capability: SDK floor (macos-arm64) [portability]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
+          - { name: "capability: SDK floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
+          - { name: "capability: FAT volume (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
+          - { name: "capability: Chrome floor (macos-arm64) [portability]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
+          - { name: "capability: Chrome floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
+          - { name: "action: make-target (ubuntu-arm64) [portability]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
+          - { name: "action: make-target (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
+          - { name: "action: make-target (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
+          # support:end matrix-portability
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/make-target
+        with:
+          row: ${{ toJSON(matrix) }}
+
+  rows-pair-wise:
+    name: ${{ matrix.name }}
+    needs: [pick-runners, classes, rows-base]
+    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'pair-wise') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-pair-wise
+          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout: 15, class: pair-wise }
+          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout: 25, class: pair-wise }
+          - { name: "capability: iOS runtime part (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 2 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=2", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 3 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=3", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 4 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=4", timeout: 150, class: pair-wise }
+          - { name: "capability: iOS runtime part 5 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-parts, args: "PART=5", timeout: 150, class: pair-wise }
+          # support:end matrix-pair-wise
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
         uses: ./ci/actions/make-target
         with:
           row: ${{ toJSON(matrix) }}
@@ -557,31 +492,6 @@ jobs:
           PREBUILT_FILE: out/artifact.txt
           PREBUILT_CONTENT: built
         run: bash ci/actions/capabilities/prebuilt/check_prebuilt.sh
-  # matrix-filter on a real event: the row is read, and with no classes given
-  # the run's classes are decided from this event. What the runner hands over
-  # as a pull request's labels is only known here. It is not a row: a row is
-  # proved by the action running make-target, and this proves the action that
-  # every row's gate is, with a row of its own and no capability behind it.
-  matrix-filter:
-    name: "action: Matrix filter, a run's classes (ubuntu-x64)"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./actions/matrix-filter
-        id: mf
-        with:
-          row: '{"name":"report","class":"base"}'
-      - name: A base row runs, and the classes begin with base and portability
-        shell: bash
-        env:
-          MATRIX_FILTER_MATCH: ${{ steps.mf.outputs.match }}
-          MATRIX_FILTER_CLASSES: ${{ steps.mf.outputs.classes }}
-        run: bash actions/matrix-filter/check_classes.sh
   # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
   # writes its archive from a step's post phase, after the job's last step, so the
   # save that job two reads cannot happen inside job one: this is a pair of jobs and

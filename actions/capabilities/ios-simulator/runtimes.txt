@@ -17,8 +17,8 @@
 #            its Xcodes 16.0 to 16.4 and 26.0.1 to 26.3 run iOS 15.2 to 26.3,
 #            and 26.4, 26.4.1 and 26.5 download and boot on it too (measured,
 #            with Safari 26.4, 26.4 and 26.5).
-#   class    the class of the run that boots it, as actions/matrix-filter names
-#            them: pair-wise for every line since 15.5 left the base boot; a
+#   class    the class of the run that boots it, named as the row classes
+#            are: pair-wise for every line since 15.5 left the base boot; a
 #            base line would be one booted outside the part rows, and none is.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.

@@ -4,8 +4,8 @@
 # One hosted Mac per runtime queues for longer than the work takes, so one Mac
 # goes through a part of the runtimes of its image in turn. It takes every line
 # of runtimes.txt (the table beside this script) whose runner is INPUTS_IMAGE
-# (macos-15 or macos-26), whose class is among INPUTS_CLASSES (words, as the
-# `classes` output of actions/matrix-filter gives them) and whose part is
+# (macos-15 or macos-26), whose class is among INPUTS_CLASSES (words, one per
+# class, named as the row classes are) and whose part is
 # INPUTS_PART (empty: every part), in the table's order. For each line, inside
 # a log group:
 #

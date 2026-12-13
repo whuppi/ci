@@ -10,7 +10,7 @@ whuppi wrote this for its own packages and publishes it as it is. The actions, t
 
 | Part | For a repository of another owner |
 |---|---|
-| `actions/make-target`, `setup`, `run`, `matrix-filter`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
+| `actions/make-target`, `setup`, `run`, `run-classes`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
 | `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
 | The files a package carries in `tool/` (`tool/stamped-files.txt`) | `tool/stamp.sh` copies them from the release tag your workflows pin; `pr-checks.yml` fails a pull request whose copy differs from that tag. |
@@ -94,7 +94,7 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 | `actions/make-target` | takes a row, runs `setup`, then `run` | a consumer |
 | `actions/setup` | sets up every capability the row names | a consumer that needs steps of its own between `setup` and `run`; `make-target` |
 | `actions/run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `make-target` |
-| `actions/matrix-filter` | decides whether a full-test row runs, and which classes a run includes | a consumer |
+| `actions/run-classes` | decides which row classes a run takes, as a JSON array a job-level `if` reads | a consumer |
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
 | `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |

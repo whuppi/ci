@@ -13,7 +13,7 @@ All paths in this page are relative to the folder where you run the tool, which 
 This model has one world, `native`. It is the file `tool/support.yaml`, 34 lines:
 
 ```yaml
-generated: [ci.yml, Makefile]
+generated: [full-test.yml, ci.yml, Makefile]
 
 runners:
   ubuntu-24.04: { label: ubuntu-x64,  at: { system: linux } }
@@ -49,7 +49,14 @@ rows:
   - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
 ```
 
-The two generated files need marker lines. `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+
+```yaml
+# support:begin matrix-base
+# support:end matrix-base
+# support:begin matrix-portability
+# support:end matrix-portability
+```
 
 ```yaml
 # support:begin paths
@@ -108,6 +115,7 @@ That was a hand edit of one line inside the block `fast`. The scanner failing ma
 
 ```text
 $ dart run tool/support_matrix/bin/support_matrix.dart write
+full-test.yml
 ci.yml
 Makefile
 ```
@@ -128,7 +136,7 @@ The row class is one of `base`, `portability`, `pair-wise` and `ahead`; section 
 
 ### block NAME
 
-`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix`, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
+`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
 
 ```text
 $ dart run tool/support_matrix/bin/support_matrix.dart block fast
@@ -572,7 +580,7 @@ verdicts:
 
 ### rows
 
-A list of the CI rows, in the order of the generated `matrix` block. Each entry is a map.
+A list of the CI rows, in the order of the generated `matrix-<class>` blocks. Each entry is a map.
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
@@ -620,6 +628,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
+| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` block for a class no row of the model has, or no generated file carries the block of a class that has rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `bad-kind` | A check's `kind` is not lower-case letters, digits and hyphens, which lint rule 15 of the shared CI sorts job names by. | Write the kind in that shape. | `src/names.dart` |
 | `bad-label` | A check, value or runner label is empty, starts or ends with a space, or holds `(`, `)`, `[`, `]` or `": "`: the row-name formula's own characters. | Rewrite the label without them. | `src/names.dart` |
@@ -660,7 +669,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
 | `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
-| `unknown-block` | A marker names a block the tool does not generate. | Use `matrix`, `fast`, `paths`, `make-check` or `readme`. | `src/files.dart` |
+| `unknown-block` | A marker names a block the tool does not generate. | Use `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, `fast`, `paths`, `make-check` or `readme`. | `src/files.dart` |
 | `unknown-capability` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
 | `unknown-card` | `lock`: a range's `flutter` card is not in Flutter's file. | Fix the name. | `src/lock.dart` |
 | `unknown-runner` | A row names a runner not in `runners`. | Fix the key. | `src/rows.dart` |
@@ -784,7 +793,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 
 | Block | Holds |
 |---|---|
-| `matrix` | One line for each row: `- { name: "...", runner: ..., make: ..., args: "...", <capabilities>, timeout: N, class: base }`. `args` is left out when the row has none. |
+| `matrix-<class>` | One block for each row class: `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`. Each holds one line for each row of its class: `- { name: "...", runner: ..., make: ..., args: "...", <capabilities>, timeout: N, class: <class> }`. `args` is left out when the row has none. A class with no rows has no block: `check` flags either way (`bad-matrix-block`). |
 | `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
 | `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
 | `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
@@ -792,7 +801,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 
 A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
 
-The files are named by the model's `generated` key. The model of the tool's fixture puts `matrix` in `full-test.yml`, `paths` and `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
+The files are named by the model's `generated` key. The model of the tool's fixture puts the four `matrix-<class>` blocks in `full-test.yml`, `paths` and `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
 
 The **document** (`doc`) is a whole file written by the tool, with a banner comment on its first line. It holds, in order: the table of problem counts; for a model with claims and a lock, the table of supported versions (target, architectures, supported, floor, newest, source: a link named by the target to the address of a stated range, Flutter's file at the lock's `ref`, or `the package's own calls` for a computed range, with the engine argument when it has `engine_of`); for a model with seams and a lock, a table of browser calls and one of system calls; then, for each world, a summary, one grid for each check, the rows that run with the command that runs each, the rules with the number of cells each judged, the cells that cannot exist, and a folded list of every cell; at the end, a table of what each verdict word means. The grids have one row for each combination of the `view` factors and one column for the base choice and one for each other value of the remaining factors. A hand edit is `stale-doc`.
 

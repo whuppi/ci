@@ -42,6 +42,10 @@
 #           passes, and one whose name reads ${{ matrix.key }} passes when every
 #           row value of that key is a label; a bare runner word that is none, a
 #           value that is none, and a matrix with no rows fail
+#   rule 18 a job whose steps after the first two are all gated on an output
+#           of one of the first two fails; a gate named by the first step's id
+#           fails too; the row resolver's switch keys, a gate that is not among
+#           the first two steps, and one ungated step pass
 #   rule 14 line 2 that is code, a directive or the file's own name fails; a
 #           sentence passes
 #   all     every finding of every rule is printed in one run; without yq the
@@ -579,7 +583,7 @@ lint "$d"
 for want in 'action.yml:9: run: block has control flow' 'cap/y.sh:1: no y_test.sh' 'new_test.sh:1: no new.sh beside it' 'key extra is in none' 'capabilities/other:1: no job' "the job name 'Other gate'" "the runner word 'ubuntu'" 'a row of this list is generated'; do
   case "$out" in *"$want"*) ;; *) fail "all rules: '$want' missing from the single run: $out" ;; esac
 done
-ok "all seventeen rules print their findings in one run"
+ok "every rule including 18 prints its findings in one run"
 
 fresh
 # --- rule 15: a job name has one form ------------------------------------
@@ -670,6 +674,76 @@ fails "rule 17: a matrix value that is not a label fails at its row" "$d" "the r
 fresh
 printf '  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n' >> "$d/.github/workflows/self-check.yml"
 fails "rule 17: a matrix word with no rows fails" "$d" "the name ends in a matrix value but the job's include list has no row"
+
+# --- rule 18: a job that is given a machine has work -------------------
+
+fresh
+{
+  printf '  g:\n'
+  printf '    steps:\n'
+  printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
+  printf '      - id: gate\n'
+  printf '        run: echo decide\n'
+  printf '      - if: steps.gate.outputs.match == %s\n' "'true'"
+  printf '        run: make a\n'
+  printf '      - if: steps.gate.outputs.match == %s\n' "'true'"
+  printf '        run: make b\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 18: every step after the first two gated on the second step fails" "$d" "g: every step after the first two is gated on steps.gate.outputs — a job decides whether it runs before it is given a machine: gate it with a job-level if or give it a matrix from a job's output"
+
+fresh
+{
+  printf '  g:\n'
+  printf '    steps:\n'
+  printf '      - id: first\n'
+  printf '        uses: actions/checkout@0000000000000000000000000000000000000000\n'
+  printf '      - run: echo x\n'
+  printf '      - if: steps.first.outputs.ready == %s\n' "'true'"
+  printf '        run: make a\n'
+} >> "$d/.github/workflows/self-check.yml"
+fails "rule 18: the first step's id gates too" "$d" "g: every step after the first two is gated on steps.first.outputs"
+
+fresh
+{
+  printf '  g:\n'
+  printf '    steps:\n'
+  printf '      - id: row\n'
+  printf '        run: echo resolve\n'
+  printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
+  printf '      - if: steps.row.outputs.java == %s\n' "'true'"
+  printf '        run: make a\n'
+  printf '      - if: steps.row.outputs.chrome == %s\n' "'true'"
+  printf '        run: make b\n'
+} >> "$d/.github/workflows/self-check.yml"
+passes "rule 18: the row resolver's switch keys are work, not a gate" "$d"
+
+fresh
+{
+  printf '  g:\n'
+  printf '    steps:\n'
+  printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
+  printf '      - run: echo work\n'
+  printf '      - id: moved\n'
+  printf '        run: echo move\n'
+  printf '      - if: steps.moved.outputs.changed == %s\n' "'true'"
+  printf '        run: make a\n'
+  printf '      - if: steps.moved.outputs.changed == %s\n' "'true'"
+  printf '        run: make b\n'
+} >> "$d/.github/workflows/self-check.yml"
+passes "rule 18: the result of work the job did, from a step past the first two, is no gate" "$d"
+
+fresh
+{
+  printf '  g:\n'
+  printf '    steps:\n'
+  printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
+  printf '      - id: gate\n'
+  printf '        run: echo decide\n'
+  printf '      - if: steps.gate.outputs.match == %s\n' "'true'"
+  printf '        run: make a\n'
+  printf '      - run: make report\n'
+} >> "$d/.github/workflows/self-check.yml"
+passes "rule 18: one ungated step among the rest is work" "$d"
 
 mkdir "$work/nobin"
 code=0

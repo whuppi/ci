@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Seventeen rules,
+# Checks this repository's own rules for how an action is built. Eighteen rules,
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong.
@@ -61,12 +61,12 @@
 #        own name.
 #  15. a job name has one form — each job `name:` of every
 #        .github/workflows/self-*.yml is `${{ matrix.name }}` (a generated
-#        row's own name), `quick: ${{ matrix.name }}`, the `<kind>: <what>`
-#        form the support tool gives a generated row with kind one of static,
-#        capability, action, run or quick, or one of the names a gate (branch
+#        row's own name), the `<kind>: <what>` form the support tool gives a
+#        generated row with kind one of static, capability, action or run, or
+#        one of the names a gate (branch
 #        protection, a status-check reader) finds by name, listed in the rule.
 #  16. no typed row in a generated matrix — in a workflow with a
-#        `# support:begin matrix` block, an entry of a `strategy.matrix.include`
+#        `# support:begin matrix-<class>` block, an entry of a `strategy.matrix.include`
 #        list outside the marker blocks that carries a `name:` key is a finding:
 #        the list is generated, so the row belongs in tool/support.yaml.
 #  17. the runner word is a runner label — a hand-written `capability:` or
@@ -74,11 +74,18 @@
 #        ubuntu-x64, ubuntu-arm64, macos-arm64, windows-x64, or
 #        `${{ matrix.<key> }}` with every value of <key> in the job's own
 #        include list one of those labels.
+#  18. a job that is given a machine has work — in a workflow job of three or
+#        more steps, when every step after the first two carries an `if` that
+#        reads an output of one of the first two steps, the job decides
+#        whether it runs after the runner already started; it must gate with
+#        a job-level `if` or take its matrix from a job's output. Steps gated
+#        on the resolved row (`steps.row.outputs.<key>`) run a capability per
+#        row value and are not the fault.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
-# script that is not added yet is linted too. Rules 1 and 16 need yq and the
-# lint refuses to run without it, since a run: block's extent and a row's keys
-# are never read by pattern.
+# script that is not added yet is linted too. Rules 1, 16 and 18 need yq and
+# the lint refuses to run without it, since a run: block's extent and a row's
+# keys are never read by pattern.
 #
 # Usage: lint_actions.sh [root]    (default: the git top level)
 set -uo pipefail
@@ -493,8 +500,8 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     case " $gate_named " in *" $jname "*) continue ;; esac
     case "$jname" in
       '${{ matrix.name }}') ;;
-      "static: "?* | "capability: "?* | "action: "?* | "run: "?* | "quick: "?*) ;;
-      *) finding "$f" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, run, quick" ;;
+      "static: "?* | "capability: "?* | "action: "?* | "run: "?*) ;;
+      *) finding "$f" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, run" ;;
     esac
   done <"$f"
 done
@@ -590,6 +597,56 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   done <"$f"
 done
 end_section "every runner word is a runner label"
+
+# ── 18. a job that is given a machine has work ─────────────────────
+begin "no job decides after the first two steps whether it runs"
+# One line per step: job, index, id, if, line.
+# The row resolver's outputs drive which capability each step runs: work,
+# not a decision whether the job runs; that step's id is never a gate.
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
+  rows=$(yq '(.jobs // {}) | to_entries[] | . as $j
+    | ($j.value.steps // []) | to_entries[]
+    | $j.key + "\t" + ((.key + 1) | tostring) + "\t" + (.value.id // "-") + "\t"
+      + (((.value.if // "-") | sub("\n"; " ")) | sub("\t"; " ")) + "\t"
+      + ((.value | line) | tostring)' "$f" 2>/dev/null) || continue
+  [ -n "$rows" ] || continue
+  jobname=""; ids=(); conds=(); slines=()
+  flush_job() {
+    local n=${#ids[@]} i ref
+    [ "$n" -ge 3 ] || return 0
+    local gates="" g
+    for g in "${ids[0]}" "${ids[1]}"; do
+      case "$g" in "-" | row | *[!a-zA-Z0-9_-]*) continue ;; esac
+      gates="$gates $g"
+    done
+    [ -n "${gates// /}" ] || return 0
+    local clean=1 gated=0 first_line="" gate_ref=""
+    i=2
+    while [ "$i" -lt "$n" ]; do
+      ref=""
+      for g in $gates; do
+        case "${conds[i]}" in *"steps.$g.outputs."*) ref="$g"; break ;; esac
+      done
+      if [ -z "$ref" ]; then clean=0; break; fi
+      gated=$((gated + 1))
+      if [ -z "$first_line" ]; then first_line="${slines[i]}"; gate_ref="$ref"; fi
+      i=$((i + 1))
+    done
+    [ "$clean" = 1 ] && [ "$gated" -gt 0 ] || return 0
+    finding "$f" "$first_line" "$jobname: every step after the first two is gated on steps.$gate_ref.outputs — a job decides whether it runs before it is given a machine: gate it with a job-level if or give it a matrix from a job's output"
+  }
+  while IFS=$'\t' read -r j _ sid sif sline; do
+    [ -n "$j" ] || continue
+    if [ "$j" != "$jobname" ]; then
+      flush_job
+      jobname="$j"; ids=(); conds=(); slines=()
+    fi
+    ids+=("$sid"); conds+=("$sif"); slines+=("$sline")
+  done <<<"$rows"
+  flush_job
+done
+end_section "no job gates its whole work on its own early step"
 
 echo ""
 if [ "$status" -eq 0 ]; then

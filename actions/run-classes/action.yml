@@ -1,0 +1,51 @@
+name: Run classes
+description: >
+  Decide the row classes a run takes part in: base and portability for a plain
+  pull request and the weekly schedule, all four for a manual run, a monthly
+  schedule and a pull request to the production branch, and a pull request's
+  test-pair-wise, test-ahead and test-all labels add pair-wise and ahead. The
+  answer is the classes output, a JSON array such as ["base","portability"],
+  so a workflow gates each rows job with a job-level if and a job of a class
+  the run does not take is never given a machine.
+
+inputs:
+  event:
+    description: "The event name (github.event_name)"
+    required: false
+    default: ''
+  schedule:
+    description: "A schedule run's cron string (github.event.schedule); empty for any other event"
+    required: false
+    default: ''
+  base-ref:
+    description: "A pull request's target branch"
+    required: false
+    default: ''
+  labels:
+    description: "The pull request's label names as a JSON array of text (github.event.pull_request.labels)"
+    required: false
+    default: ''
+  prod-branch:
+    description: "The production branch: a pull request to it runs every class"
+    required: false
+    default: 'prod'
+
+outputs:
+  classes:
+    description: "The classes this run takes part in, as a JSON array of text"
+    value: ${{ steps.classes.outputs.classes }}
+
+runs:
+  using: composite
+  steps:
+    - id: classes
+      shell: bash
+      env:
+        EVENT: ${{ inputs.event }}
+        SCHEDULE: ${{ inputs.schedule }}
+        BASE_REF: ${{ inputs.base-ref }}
+        LABELS: ${{ inputs.labels }}
+        INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
+      run: |
+        out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
+        echo "classes=$out" >> "$GITHUB_OUTPUT"

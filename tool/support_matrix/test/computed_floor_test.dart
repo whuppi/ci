@@ -298,7 +298,7 @@ claims:
       final Generated generated =
           generateBlocks(model, deriveRows(model, lock).rows, lock);
       expect(generated.problems, isEmpty);
-      expect(generated.blocks['matrix'],
+      expect(generated.blocks['matrix-base'],
           contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout: 5'));
       expect(generated.blocks['fast'], contains('make: t, paths: "", chrome: true, timeout: 5'));
     });

@@ -61,7 +61,7 @@ void main() {
       final RunRow row = deriveRows(model, lockOf(model)).rows.single;
       expect(row.rowClass, RowClass.ahead);
       expect(row.name, 'pkg: T (new) [ahead]');
-      expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['matrix'],
+      expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['matrix-ahead'],
           endsWith('timeout: 5, class: ahead }\n'));
     });
 
