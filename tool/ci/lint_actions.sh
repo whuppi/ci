@@ -3,8 +3,9 @@
 # each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong. Paths and words that name a machine
-# or a capability never sit in this file's code: rules read them from
-# tool/ci/lint_data.txt at run time, and rule 20 proves the point.
+# or a capability sit in this file's code only in rule 20's own word list; the
+# other rules read their paths from tool/ci/lint_data.txt at run time, and
+# rule 20 proves the point for every other file.
 #
 #   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
 #        of this repository (.github/workflows/*), has at most 8 lines
