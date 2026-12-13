@@ -4,6 +4,7 @@ library;
 
 import 'calls.dart';
 import 'lock.dart';
+import 'rows.dart';
 import 'types.dart';
 import 'verdict.dart';
 
@@ -51,6 +52,7 @@ String renderDoc(
   out.writeln('# Support: what is promised, and what proves it');
   out.writeln();
   _problems(out, problems);
+  _scarce(out, model, rows);
   if (model.claims.isNotEmpty && lock != null) {
     _versions(out, model, lock);
   }
@@ -118,6 +120,37 @@ void _problems(StringBuffer out, List<Problem> problems) {
     for (final String kind in counts.keys.toList()..sort())
       <String>[_cell(kind), _cell('${counts[kind]}')],
   ]);
+}
+
+/// Writes the table of what each scarce runner is asked for, class by class, or
+/// says the model calls no runner scarce.
+void _scarce(StringBuffer out, Model model, List<RunRow> rows) {
+  final List<ScarceJobs> counts = scarceJobs(model, rows);
+  if (counts.isEmpty) {
+    return;
+  }
+  out.writeln('## Scarce runners');
+  out.writeln();
+  out.writeln('A runner the model calls scarce may wait long for a machine or '
+      'never get one, so the model spends as few jobs on it as it can. This is '
+      'what each class asks of one.');
+  out.writeln();
+  _table(
+    out,
+    <String>['Runner', 'Why', ...[
+      for (final RowClass rowClass in RowClass.values) rowClassName(rowClass),
+    ], 'Jobs'],
+    <List<String>>[
+      for (final ScarceJobs jobs in counts)
+        <String>[
+          _cell(jobs.runner, code: true),
+          _cell(jobs.reason),
+          for (final RowClass rowClass in RowClass.values)
+            _cell('${jobs.byClass[rowClass] ?? 0}'),
+          _cell('${jobs.byClass.values.fold<int>(0, (int a, int b) => a + b)}'),
+        ],
+    ],
+  );
 }
 
 /// Writes the table of what the README promises, one line per claim.

@@ -55,9 +55,10 @@
 # folder removed, also when a step fails.
 #
 # Every command that can wait for ever on a broken machine (mount, expand,
-# flatten, install, download, device creation) runs under bounded(): the command
-# is started in the background and the script ends it when its time limit runs
-# out. macOS ships no timeout command, so this is the bash 3.2 way.
+# flatten, install, download, device creation) runs under bounded() of
+# tool/ci/capability_lib.sh: the command is started in the background and ends
+# when its time limit runs out. macOS ships no timeout command, so the library
+# holds that one bash 3.2 definition for every script here.
 #
 # INPUTS_RUNTIME is the runtime wanted; INPUTS_MODEL the device model ('iPhone
 # 13': the model must exist in that iOS).
@@ -89,6 +90,9 @@ CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 
 as_root="$(as_root IOS_SIMULATOR)"
+# The library defines bounded(); its line that names a killed command says who.
+BOUNDED_SUBJECT=ios-simulator
+export BOUNDED_SUBJECT
 fetch="${IOS_SIMULATOR_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
 limit="${IOS_SIMULATOR_LIMIT:-120}"
@@ -100,30 +104,6 @@ model="${INPUTS_MODEL:-}"
 die() {
   echo "::error::ios-simulator: $*" >&2
   exit 1
-}
-
-# bounded <seconds> <command> [args...]: runs the command, ends it with TERM
-# (then KILL) when the seconds run out, and returns 124 then. The command's
-# output and status are the caller's.
-bounded() {
-  local secs="$1" pid deadline status=0
-  shift
-  "$@" &
-  pid=$!
-  deadline=$((SECONDS + secs))
-  while kill -0 "$pid" 2>/dev/null; do
-    if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "::error::ios-simulator: '$*' did not end in $secs seconds" >&2
-      kill "$pid" 2>/dev/null || true
-      sleep 2
-      kill -9 "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      return 124
-    fi
-    sleep 0.2
-  done
-  wait "$pid" || status=$?
-  return "$status"
 }
 
 # The input decides the mode before any command runs: newest, or the `how` of

@@ -563,6 +563,12 @@ int _check(Model model, bool useCache) {
   for (final WorldReport report in analysis.reports) {
     stdout.writeln(_summary(report));
   }
+  for (final Machine machine in analysis.derived.machines) {
+    stdout.writeln('support: ${machine.line}');
+  }
+  for (final ScarceJobs jobs in scarceJobs(model, analysis.derived.rows)) {
+    stdout.writeln('support: ${jobs.line}');
+  }
   problems.addAll(analysis.problems);
   final Set<String> matrixBlocks = <String>{};
   for (final String path in model.generated) {

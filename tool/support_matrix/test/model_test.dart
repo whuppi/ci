@@ -39,7 +39,8 @@ void main() {
       expect(model.worlds.map((World w) => w.name),
           <String>['web', 'app', 'native']);
       expect(model.rows, hasLength(16));
-      expect(model.rows.first.cell, 'web/test-web/chrome/linux/newest/normal/js');
+      expect(model.rows.first.cells.first,
+          'web/test-web/chrome/linux/newest/normal/js');
       expect(model.rows[2].timeout, 40);
     });
 

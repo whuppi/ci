@@ -33,8 +33,9 @@
 #   rule 13 a path in backticks that does not exist fails; a file, a folder, a
 #           glob and a path with a line in the elsewhere file pass
 #   rule 15 a job name of a known kind and a generated row's own name pass, in
-#           every self-*.yml; a name with no kind and one with another kind fail,
-#           in a self- file other than self-check.yml too
+#           every self-*.yml, and so does a matrix name with a fallback of a known
+#           kind; a name with no kind, one with another kind, and one whose
+#           fallback has no kind fail, in a self- file other than self-check.yml too
 #   rule 16 a hand-written row of a workflow whose matrix is generated fails at
 #           its line; the same row inside the markers passes; a workflow with no
 #           generated matrix takes no typed-row finding
@@ -607,6 +608,14 @@ fails "rule 15: a name with no kind fails" "$d" "the job name 'other, a round tr
 fresh
 printf '  b:\n    name: "thing: Other"\n' >> "$d/.github/workflows/self-check.yml"
 fails "rule 15: a kind that is not in the list fails" "$d" "the job name 'thing: Other' is not <kind>: <what>"
+
+fresh
+printf '  b:\n    name: "${{ matrix.name || '"'"'run: pair-wise rows (not in this run)'"'"' }}"\n' >> "$d/.github/workflows/self-check.yml"
+passes "rule 15: a matrix name with a fallback of a known kind passes" "$d"
+
+fresh
+printf '  b:\n    name: "${{ matrix.name || '"'"'pair-wise rows only'"'"' }}"\n' >> "$d/.github/workflows/self-check.yml"
+fails "rule 15: a matrix name whose fallback has no kind fails" "$d" "the fallback 'pair-wise rows only' of a matrix job name is not <kind>: <what>"
 
 # --- rule 16: no typed row in a generated matrix --------------------------
 

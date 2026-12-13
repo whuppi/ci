@@ -157,6 +157,17 @@ Model parseModel(String yamlText) {
         paths.keys.toSet(),
       ),
   };
+  for (final Check check in checks.values) {
+    final int? margin = check.walkMargin;
+    if (margin == null) {
+      continue;
+    }
+    final String? world = check.world;
+    if (world == null || !worldsIn.containsKey(world)) {
+      throw FormatException(
+          'checks.${check.name}.walk_margin_minutes: the check has no world to pack');
+    }
+  }
 
   final List<World> worlds = <World>[
     for (final MapEntry<String, Object?> entry in worldsIn.entries)
@@ -171,7 +182,9 @@ Model parseModel(String yamlText) {
       final Map<String, Object?> item = _map(items[i], at);
       _only(item, at, const <String>{'cell', 'runner', 'timeout', 'class'});
       rows.add(RowSpec(
-        _string(_need(item, at, 'cell'), '$at.cell'),
+        <String>[
+          _string(_need(item, at, 'cell'), '$at.cell'),
+        ],
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
         item.containsKey('class')
@@ -487,7 +500,13 @@ Object? _load(String yamlText) {
 
 Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'label', 'at', 'versions'});
+  _only(map, path, const <String>{
+    'label',
+    'at',
+    'versions',
+    'capacity',
+    'scarce',
+  });
   final Map<String, String> versions = <String, String>{};
   if (map.containsKey('versions')) {
     final Map<String, String> given = _textMap(map['versions'], '$path.versions');
@@ -498,6 +517,34 @@ Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
         throw FormatException('$at: "${entry.value}" is not a dotted number');
       }
       versions[entry.key] = entry.value;
+    }
+  }
+  // Cost name to what a walk on this machine may fill of it, in that unit: the
+  // limit beside the cost column of the table it bounds.
+  final Map<String, int> capacity = <String, int>{};
+  if (map.containsKey('capacity')) {
+    final Map<String, Object?> given = _map(map['capacity'], '$path.capacity');
+    for (final MapEntry<String, Object?> entry in given.entries) {
+      final String at = '$path.capacity.${entry.key}';
+      _name(entry.key, at);
+      final int whole = _int(entry.value, at);
+      if (whole <= 0) {
+        throw FormatException('$at: must be a whole number above zero');
+      }
+      capacity[entry.key] = whole;
+    }
+  }
+  // The reason a job here may wait long or never get a machine, with its
+  // source: text for the document and `check`, never written into a matrix, so
+  // an issue reference of the form actions/runner-images#15291 is allowed.
+  String? scarce;
+  if (map.containsKey('scarce')) {
+    scarce = _string(map['scarce'], '$path.scarce');
+    if (scarce.trim().isEmpty || scarce != scarce.trim()) {
+      throw FormatException('$path.scarce: must be a reason and its source, without padding');
+    }
+    if (_hasControl(scarce)) {
+      throw FormatException('$path.scarce: may not hold a control character');
     }
   }
   // A key the tool's runner table knows takes the standard label when the
@@ -517,6 +564,8 @@ Runner _runner(Object? node, String key, String path, Set<String> rangeNames) {
     label,
     _textMap(_need(map, path, 'at'), '$path.at'),
     versions,
+    capacity,
+    scarce,
   );
 }
 
@@ -561,6 +610,7 @@ Check _check(
     'paths',
     'capabilities',
     'in_check',
+    'walk_margin_minutes',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -600,6 +650,9 @@ Check _check(
         : <String, String>{},
     inCheck:
         map.containsKey('in_check') ? _string(map['in_check'], '$path.in_check') : null,
+    walkMargin: map.containsKey('walk_margin_minutes')
+        ? _whole(map['walk_margin_minutes'], '$path.walk_margin_minutes')
+        : null,
   );
 }
 
@@ -819,7 +872,20 @@ Factor _factor(
     'range',
     'bases',
     'label_base',
+    'pack',
+    'each',
   });
+  final bool pack = map.containsKey('pack') ? _flag(map['pack'], '$path.pack') : false;
+  final String? each = map.containsKey('each')
+      ? _safe(_string(map['each'], '$path.each'), '$path.each',
+          templates: false)
+      : null;
+  if (each != null && each.trim().isEmpty) {
+    throw FormatException('$path.each: is empty; the reason a row walks one value, or take the key out');
+  }
+  if (pack && each != null) {
+    throw FormatException('$path.each: a factor packs or walks one value per row, not both');
+  }
   FactorRange? range;
   if (map.containsKey('range')) {
     range = _factorRange(map['range'], '$path.range', rangeNames);
@@ -877,8 +943,14 @@ Factor _factor(
       range: range,
       bases: bases,
       labelBase: labelBase,
+      pack: pack,
+      each: each,
       table: _tableSource(map['values_from'], '$path.values_from'),
     );
+  }
+  if (pack || each != null) {
+    throw FormatException(
+        '$path.pack: only a factor that reads a table packs or lists an each');
   }
 
   if (source == FactorSource.check) {
@@ -1199,6 +1271,15 @@ int _int(Object? node, String path) {
   return node;
 }
 
+/// A whole number above zero: a margin, a capacity, a count of minutes.
+int _whole(Object? node, String path) {
+  final int value = _int(node, path);
+  if (value <= 0) {
+    throw FormatException('$path: must be above zero');
+  }
+  return value;
+}
+
 bool _flag(Object? node, String path) {
   if (node is! bool) {
     throw FormatException('$path: must be true or false');
@@ -1217,11 +1298,23 @@ TableSource _tableSource(Object? node, String path) {
     'value',
     'label',
     'class',
+    'cost',
     'capabilities',
   });
   final String file = _string(_need(map, path, 'file'), '$path.file');
   if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
     throw FormatException('$path.file: must be a file name');
+  }
+  final List<String> cost = <String>[];
+  if (map.containsKey('cost')) {
+    for (final String column in _texts(map['cost'], '$path.cost')) {
+      final String at = '$path.cost[${cost.length}]';
+      _name(column, at);
+      if (cost.contains(column)) {
+        throw FormatException('$at: "$column" is named twice');
+      }
+      cost.add(column);
+    }
   }
   return TableSource(
     file,
@@ -1230,6 +1323,7 @@ TableSource _tableSource(Object? node, String path) {
     classColumn: map.containsKey('class')
         ? _name(_string(map['class'], '$path.class'), '$path.class')
         : null,
+    cost: cost,
     capabilities: map.containsKey('capabilities')
         ? _tableCapabilities(map['capabilities'], '$path.capabilities')
         : const <String, String>{},

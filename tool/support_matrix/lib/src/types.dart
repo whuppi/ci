@@ -4,7 +4,13 @@ library;
 /// A machine a CI row runs on.
 class Runner {
   /// Creates a runner.
-  const Runner(this.label, this.at, [this.versions = const <String, String>{}]);
+  const Runner(
+    this.label,
+    this.at, [
+    this.versions = const <String, String>{},
+    this.capacity = const <String, int>{},
+    this.scarce,
+  ]);
 
   /// The short name used in row names.
   final String label;
@@ -14,6 +20,14 @@ class Runner {
 
   /// Range name to the dotted version number this runner has in it.
   final Map<String, String> versions;
+
+  /// Cost name to the greatest sum of that cost a walk on this machine may
+  /// fill, in the cost's own unit; empty when the machine states no capacity.
+  final Map<String, int> capacity;
+
+  /// Why a job on this runner may wait long or never get a machine, with its
+  /// source; null when the runner is not scarce.
+  final String? scarce;
 }
 
 /// A `make` target the gate knows about.
@@ -30,6 +44,7 @@ class Check {
     required this.paths,
     required this.capabilities,
     required this.inCheck,
+    this.walkMargin,
   });
 
   /// The `make` target.
@@ -63,6 +78,10 @@ class Check {
   /// Why `make check` leaves the check out, or null when it is in.
   final String? inCheck;
 
+  /// The minutes the walk of a packed factor leaves of [timeout] for the row's
+  /// own work; null when the check packs nothing and states no margin.
+  final int? walkMargin;
+
   /// Whether the check runs on a developer's own machine only.
   bool get isLocal => local != null;
 }
@@ -78,6 +97,7 @@ class FactorValue {
     this.capabilitiesOf = const <String, Map<String, String>>{},
     this.tableClass,
     this.tableRunner,
+    this.costs = const <String, int>{},
   });
 
   /// The value's name.
@@ -104,6 +124,10 @@ class FactorValue {
   /// The runner key the table's runner column limits this value to, when it
   /// names one; null leaves the value open to every runner.
   final String? tableRunner;
+
+  /// Cost name to what this value costs a machine in that unit, read from the
+  /// table's `cost` columns; empty when the table states no costs.
+  final Map<String, int> costs;
 
   /// The capability keys a row on this value needs, where [valueOf] gives the
   /// row's value for a factor name.
@@ -149,11 +173,16 @@ class FactorRange {
 /// What a factor reads from a table file in place of listed values.
 class TableSource {
   /// Creates a table mapping: [value] is the column of value names, [label]
-  /// the label text with `{column}` placeholders (the value's name when
-  /// absent), [classColumn] the column of row classes and [capabilities]
-  /// capability texts with `{column}` placeholders.
-  const TableSource(this.file, this.value,
-      {this.label, this.classColumn, this.capabilities = const <String, String>{}});
+  /// the label text with `{column}` templates (the value's name when absent),
+  /// [classColumn] the column of row classes, [cost] the columns of costs in
+  /// real units and [capabilities] capability texts with `{column}`
+  /// placeholders.
+  const TableSource(this.file, this.value, {
+    this.label,
+    this.classColumn,
+    this.cost = const <String>[],
+    this.capabilities = const <String, String>{},
+  });
 
   /// The path of the table file.
   final String file;
@@ -167,8 +196,66 @@ class TableSource {
   /// The column whose text is each value's row class, when the table gives one.
   final String? classColumn;
 
+  /// The columns whose numbers are each value's costs, in the order a packed
+  /// row writes them into its argument.
+  final List<String> cost;
+
   /// Capability key to its text with `{column}` placeholders.
   final Map<String, String> capabilities;
+}
+
+/// Cost name for the minutes one value runs: the limit comes from the check's
+/// `timeout` less its `walk_margin_minutes`.
+const String minutesCost = 'minutes';
+
+/// Cost name for the gigabytes one value leaves behind: the limit comes from the
+/// runner's `capacity` of the same name.
+const String diskCost = 'disk_gb';
+
+/// The make argument that carries a packed row's disk limit, so the script that
+/// walks a pack can measure the machine against the number it was packed on.
+const String capacityArgument = 'CAPACITY_GB';
+
+/// The values one row walks on one machine, with what they cost together.
+class Pack {  /// Creates a pack.
+  const Pack(this.factor, this.values, this.name, this.costs, this.costNames,
+      this.limits);
+
+  /// The packed factor's name.
+  final String factor;
+
+  /// The values, in table order.
+  final List<FactorValue> values;
+
+  /// The computed label: the labels of the runs of table-adjacent values, a run
+  /// of three or more as `A to B`, joined by `, `.
+  final String name;
+
+  /// Cost name to the sum of that cost over the pack.
+  final Map<String, int> costs;
+
+  /// The cost names, in the order the table lists them: the order the values
+  /// write into the row's argument.
+  final List<String> costNames;
+
+  /// Cost name to the limit each sum stays under.
+  final Map<String, int> limits;
+
+  /// The minutes the pack runs and the disk it leaves, for the lines that count
+  /// machines and the report of a pack.
+  int get minutes => costs[minutesCost] ?? 0;
+
+  /// The gigabytes the pack leaves behind.
+  int get diskGb => costs[diskCost] ?? 0;
+
+  /// The pack as one word for the factor's `make` argument: every value's name,
+  /// then its cost in the order the table's `cost` columns are named.
+  String get argumentText => values
+      .map((FactorValue value) => <String>[
+            value.name,
+            for (final String cost in costNames) '${value.costs[cost]}',
+          ].join(':'))
+      .join(',');
 }
 
 /// One axis of a world; its first value is the base choice.
@@ -178,6 +265,8 @@ class Factor {
       {this.range,
       this.bases = const <String>{},
       this.labelBase = false,
+      this.pack = false,
+      this.each,
       this.table});
 
   /// The factor's name.
@@ -202,6 +291,14 @@ class Factor {
   /// Whether the base value's label stands in row names too; a factor that
   /// [table] names values on its own without this key.
   final bool labelBase;
+
+  /// Whether a `*` row over this factor's table walks each pack of values as
+  /// one row, under the limits the model states; false lists one row per value.
+  final bool pack;
+
+  /// Why a `*` row over this factor's table walks one value per row on a
+  /// runner that is scarce, where a pack would have been the rarer shape.
+  final String? each;
 
   /// The table the values come from, when the model reads one; the table
   /// loader fills the values before any other stage sees the model.
@@ -354,16 +451,23 @@ class World {
       factors.firstWhere((Factor f) => f.from == FactorSource.check);
 }
 
-/// A row the model asks for: a cell, the runner it runs on and its timeout.
+/// A row the model asks for: the cells it sits on, the runner it runs on and
+/// its timeout. A row that walks a pack states its [Pack]; the pack's cells are
+/// then the entries' cell with each value of the pack in place of `*`.
 class RowSpec {
   /// Creates a row spec. [stated] may come from the entry or, for a cell
   /// ending in `*`, from a table value's class column; [statedFromTable]
   /// says which, and a table class equal to the computed one is no error.
-  const RowSpec(this.cell, this.runner,
-      [this.timeout, this.stated, this.statedFromTable = false]);
+  const RowSpec(this.cells, this.runner,
+      [this.timeout,
+      this.stated,
+      this.statedFromTable = false,
+      this.pack,
+      this.id]);
 
-  /// The id of the cell the row sits on.
-  final String cell;
+  /// The ids of the cells the row sits on: one for an ordinary entry, every
+  /// value of the pack for one a packed `*` row opened.
+  final List<String> cells;
 
   /// The key of the runner in the model's `runners`.
   final String runner;
@@ -378,6 +482,17 @@ class RowSpec {
 
   /// Whether [stated] is a table value's class rather than the entry's key.
   final bool statedFromTable;
+
+  /// The pack this row walks, when a packed table factor opened it.
+  final Pack? pack;
+
+  /// The id the messages name this row by: the entry's cell, or a packed row's
+  /// head with the pack's computed name.
+  final String? id;
+
+  /// The cell id, or the pack name in its place, for a message that points at
+  /// one row.
+  String get where => id ?? cells.first;
 }
 
 /// Where the numbers of a named range come from.
@@ -691,7 +806,8 @@ class RunRow {
     this.args,
     this.capabilities,
     this.timeout,
-    this.cell,
+    this.cells,
+    this.pack,
   );
 
   /// The row's name.
@@ -715,8 +831,15 @@ class RunRow {
   /// The timeout in minutes.
   final int timeout;
 
-  /// The id of the cell the row sits on.
-  final String cell;
+  /// The ids of the cells the row sits on: one, or every value of its pack.
+  final List<String> cells;
+
+  /// The pack this row walks, or null for a row of one value.
+  final Pack? pack;
+
+  /// The id of the first cell the row sits on, for the messages that name a
+  /// row by one place.
+  String get cell => cells.first;
 }
 
 /// A finding that fails the gate.

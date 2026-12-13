@@ -61,10 +61,14 @@
 #        own name.
 #  15. a job name has one form — each job `name:` of every
 #        .github/workflows/self-*.yml is `${{ matrix.name }}` (a generated
-#        row's own name), the `<kind>: <what>` form the support tool gives a
-#        generated row with kind one of static, capability, action or run, or
-#        one of the names a gate (branch
+#        row's own name), that with a fallback for the whole job skipped by its
+#        class — `${{ matrix.name || '<kind>: <what>' }}` — the `<kind>: <what>`
+#        form the support tool gives a generated row with kind one of static,
+#        capability, action or run, or one of the names a gate (branch
 #        protection, a status-check reader) finds by name, listed in the rule.
+#        A skipped matrix job has no `matrix` context, so a row job names itself
+#        through the expression and says which class did not run through the
+#        fallback; the fallback text is checked in the same form as a written name.
 #  16. no typed row in a generated matrix — in a workflow with a
 #        `# support:begin matrix-<class>` block, an entry of a `strategy.matrix.include`
 #        list outside the marker blocks that carries a `name:` key is a finding:
@@ -488,6 +492,10 @@ begin "every job name of the self-*.yml workflows has one form"
 # allowed as they are, one per word list below. None exists in this repository
 # today; a name a gate starts to read by name is added here.
 gate_named=""
+# A matrix job whose whole class is skipped has no matrix context, so GitHub
+# shows the name as written; the fallback after `||` is what such a job reads.
+mf_head="\${{ matrix.name || '"
+mf_tail="' }}"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in .github/workflows/self-*.yml) ;; *) continue ;; esac
   n=0
@@ -500,6 +508,16 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     case " $gate_named " in *" $jname "*) continue ;; esac
     case "$jname" in
       '${{ matrix.name }}') ;;
+      "$mf_head"*)
+        inner="${jname#"$mf_head"}"
+        inner="${inner%"$mf_tail"}"
+        case "$inner" in
+          "static: "?* | "capability: "?* | "action: "?* | "run: "?*) ;;
+          *)
+            finding "$f" "$n" "the fallback '$inner' of a matrix job name is not <kind>: <what>, with kind one of static, capability, action, run"
+            ;;
+        esac
+        ;;
       "static: "?* | "capability: "?* | "action: "?* | "run: "?*) ;;
       *) finding "$f" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, run" ;;
     esac

@@ -1,12 +1,13 @@
 # The iOS runtimes the ios-simulator capability accepts, one per line, and the
 # one list of them. install_runtime.sh reads it, a version that is not here is
-# refused with these versions, and boot_runtimes.sh, which the ios-simulator
-# jobs of .github/workflows/self-check.yml run, boots the lines of a runner
-# image in turn, one part per fresh Mac. A new iOS reaches the jobs only by a
-# change of this file.
-# Blank lines and lines that start with # are skipped.
-#
-# Format: <version><TAB><how><TAB><runner><TAB><class><TAB><model><TAB><part>
+# refused with these versions, and boot_runtimes.sh, which the
+# `check-ios-runtimes` rows of .github/workflows/self-check.yml run, walks the
+# versions a row names, one after the other on one Mac. A new iOS reaches the
+# jobs only by a change of this file.
+# Blank lines and lines that start with # are skipped; the tool reads the
+# columns line below.
+# columns: version how runner class model minutes disk_gb
+# Format: <version><TAB><how><TAB><runner><TAB><class><TAB><model><TAB><minutes><TAB><disk_gb>
 #   version  as Apple's index writes it (15.5, 17.0.1, 18.3.1).
 #   how      package: Apple's public package, pinned and hash-verified; the pin
 #            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
@@ -19,18 +20,47 @@
 #            with Safari 26.4, 26.4 and 26.5).
 #   class    the class of the run that boots it, named as the row classes
 #            are: pair-wise for every line since 15.5 left the base boot; a
-#            base line would be one booted outside the part rows, and none is.
+#            base line would be one booted outside the packed rows, and none is.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.
-#   part     a whole number: what one fresh Mac boots in a run of every
-#            runtime. `xcrun simctl runtime delete` gives back the disk of a
-#            16 or 17 runtime, but for 18.0 and later it removes the entry and
-#            leaves 9 to 15 GB used (the runtime's asset sits in
+#   minutes  what one version costs a Mac: the whole minutes from its log group
+#            to its removal, rounded up, measured on the run named below.
+#            tool/ci/capability_lib.sh's walk_values times every walk against it
+#            and fails a version that passes it twice over, so the row's pack
+#            and this column cannot quietly drift apart.
+#   disk_gb  the gigabytes of free space the version takes out of the Mac and
+#            does not give back: the fall in available space from the version
+#            before it to the end of its own removal. Negative when the delete
+#            gave back more than the fetch took: `xcrun simctl runtime delete`
+#            returns the disk of a 16 or 17 runtime, while for 18.0 and later it
+#            removes the entry and leaves 9 to 15 GB used (the runtime's asset
+#            sits in
 #            /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime,
-#            which System Integrity Protection guards). A Mac starts with about
-#            41 GB free, so no part holds more than two lines that leave disk
-#            behind: a `download` line of 18.0 or later that the image does
-#            not carry (the line below names what it carries).
+#            which System Integrity Protection guards). A version that gives its
+#            disk back costs 0 here, whatever the noise of one run.
+#
+# Why the walk packs, and how far. GitHub has been short of hosted macOS arm64
+# machines since 2 November 2026: a job may wait long or be cancelled before
+# its first step (actions/runner-images#15291, community discussion 211885). One
+# row per runtime would be 27 draws from that queue. A row therefore walks a
+# pack of runtimes on one Mac, and `runners.macos-15.capacity: { disk_gb: 24 }`
+# in tool/support.yaml is what a pack may fill: a Mac starts a walk with about
+# 40 GB free (measured), and 16 of them stay for what an install holds at once
+# (a runtime's own download, the expanded package, the device) and for the
+# row's other work. `check-ios-runtimes`'s timeout of 150 minutes less the
+# model's stated walk margin of 30 is the other limit. The tool's packer puts
+# the values into packs from those two numbers; `make support` prints how many
+# machines the pack comes to, and the run's own measurements keep this table
+# true.
+#
+# The seconds and the disk of every line come from run 48688037550 of this
+# repository (2026-12-11, hosted macos-15), read from the five rows' step
+# summaries. 15.5 was not in that run: it carries 15.4's cost. The first version
+# of each part has no earlier reading to compare with, so its disk figure is
+# the rule above, not a measurement: 15.2 and 17.0 cost 0 for giving their disk
+# back, and 18.2, 18.4 and 26.4 carry the figure their neighbours in this file
+# show. Those five lines are estimates until the walker measures them; every
+# other figure is measured.
 #
 # on the image: 18.5 18.6 26.0 26.0.1 26.1 26.2
 #
@@ -57,38 +87,38 @@
 #
 # iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
 # installs them by hand.
-15.2	package	macos-15	pair-wise	iPhone 13	1
-15.4	package	macos-15	pair-wise	iPhone 13	1
-15.5	package	macos-15	pair-wise	iPhone 13	1
+15.2	package	macos-15	pair-wise	iPhone 13	9	0
+15.4	package	macos-15	pair-wise	iPhone 13	9	1
+15.5	package	macos-15	pair-wise	iPhone 13	9	1
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
 # (the index has none).
-16.0	download	macos-15	pair-wise	iPhone 14	1
-16.1	download	macos-15	pair-wise	iPhone 14	1
-16.2	download	macos-15	pair-wise	iPhone 14	1
-16.4	download	macos-15	pair-wise	iPhone 14	1
-17.0	download	macos-15	pair-wise	iPhone 15	2
-17.0.1	download	macos-15	pair-wise	iPhone 15	2
-17.2	download	macos-15	pair-wise	iPhone 15	2
-17.4	download	macos-15	pair-wise	iPhone 15	2
-17.5	download	macos-15	pair-wise	iPhone 15	2
+16.0	download	macos-15	pair-wise	iPhone 14	4	6
+16.1	download	macos-15	pair-wise	iPhone 14	5	1
+16.2	download	macos-15	pair-wise	iPhone 14	5	-3
+16.4	download	macos-15	pair-wise	iPhone 14	5	-3
+17.0	download	macos-15	pair-wise	iPhone 15	11	0
+17.0.1	download	macos-15	pair-wise	iPhone 15	8	-1
+17.2	download	macos-15	pair-wise	iPhone 15	7	4
+17.4	download	macos-15	pair-wise	iPhone 15	7	-2
+17.5	download	macos-15	pair-wise	iPhone 15	8	1
 # iOS 18: 18.0 to 18.5 map to the SDKs iphoneos18.0 to 18.5 (Xcodes 16.0 to 16.4),
 # 18.3.1 to iphoneos18.2, 18.6 to iphoneos18.5. 18.5 and 18.6 are on the image.
-18.0	download	macos-15	pair-wise	iPhone 16	2
-18.1	download	macos-15	pair-wise	iPhone 16	2
-18.2	download	macos-15	pair-wise	iPhone 16	3
-18.3.1	download	macos-15	pair-wise	iPhone 16	3
-18.4	download	macos-15	pair-wise	iPhone 16	4
-18.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	3
-18.6	download	macos-15	pair-wise	iPhone SE (3rd generation)	3
+18.0	download	macos-15	pair-wise	iPhone 16	10	5
+18.1	download	macos-15	pair-wise	iPhone 16	15	10
+18.2	download	macos-15	pair-wise	iPhone 16	15	10
+18.3.1	download	macos-15	pair-wise	iPhone 16	15	9
+18.4	download	macos-15	pair-wise	iPhone 16	13	9
+18.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	4	-3
+18.6	download	macos-15	pair-wise	iPhone SE (3rd generation)	3	0
 # iOS 26: 26.0, 26.0.1 and 26.1 map to the SDKs iphoneos26.0 and 26.1, 26.2 and
 # 26.3.1 to iphoneos26.2 (Xcode 26.3). The macos-15 image lists 26.0.1 (which
 # answers 26.0), 26.1 and 26.2, so those need no download there; 26.3.1 does.
 # 26.4, 26.4.1 and 26.5 map to iphoneos26.4 and 26.5.
-26.0	download	macos-15	pair-wise	iPhone SE (3rd generation)	3
-26.0.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	3
-26.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	4
-26.2	download	macos-15	pair-wise	iPhone SE (3rd generation)	4
-26.3.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	4
-26.4	download	macos-15	pair-wise	iPhone SE (3rd generation)	5
-26.4.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	5
-26.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	1
+26.0	download	macos-15	pair-wise	iPhone SE (3rd generation)	4	1
+26.0.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	2	-2
+26.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	4	-2
+26.2	download	macos-15	pair-wise	iPhone SE (3rd generation)	3	-1
+26.3.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	17	14
+26.4	download	macos-15	pair-wise	iPhone SE (3rd generation)	22	14
+26.4.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	15	-4
+26.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	16	21

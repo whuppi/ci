@@ -28,6 +28,7 @@ class Expanded {
 }
 
 final RegExp _columnsLine = RegExp(r'^#\s*columns:(.+)$');
+final RegExp _costPattern = RegExp(r'^-?[0-9]+$');
 final RegExp _placeholder = RegExp(r'\{([^{}]*)\}');
 final RegExp _namePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
 
@@ -186,6 +187,7 @@ Factor _fill(
   for (final String mapped in <String>[
     table.value,
     if (table.classColumn != null) table.classColumn!,
+    ...table.cost,
     if (table.label != null) ..._needs(table.label!, hasRange: hasRange),
     for (final String text in table.capabilities.values)
       ..._needs(text, hasRange: hasRange),
@@ -239,6 +241,21 @@ Factor _fill(
         }
       }
     }
+    final Map<String, int> costs = <String, int>{};
+    bool costsUsable = true;
+    for (final String cost in table.cost) {
+      final String text = cell[cost]!;
+      if (!_costPattern.hasMatch(text)) {
+        problems.add(Problem('bad-table',
+            '$at.values_from.file: $path line $lineOf: the cost "$text" of $cost is not a whole number'));
+        costsUsable = false;
+        break;
+      }
+      costs[cost] = int.parse(text);
+    }
+    if (!costsUsable) {
+      continue;
+    }
     final String label = table.label == null
         ? name
         : _fillText(table.label!, cell, hasRange: hasRange);
@@ -273,6 +290,7 @@ Factor _fill(
       caps,
       tableClass: valueClass,
       tableRunner: runner == null || runner.isEmpty ? null : runner,
+      costs: costs,
     ));
   }
   if (values.isEmpty) {
@@ -300,6 +318,8 @@ Factor _fill(
     range: factor.range,
     bases: factor.bases,
     labelBase: factor.labelBase,
+    pack: factor.pack,
+    each: factor.each,
     table: table,
   );
 }

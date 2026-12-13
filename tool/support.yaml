@@ -9,7 +9,15 @@ generated: [.github/workflows/self-check.yml]
 runners:
   ubuntu-24.04:        { label: ubuntu-x64,   at: { system: linux } }
   ubuntu-24.04-arm:    { label: ubuntu-arm64, at: { system: linux } }
-  macos-15:            { label: macos-arm64,  at: { system: macos } }
+  # A hosted macos-15 starts a runtime walk with about 40 GB free, and one
+  # install holds about 16 of them at once, so a pack may fill 24 GB. See
+  # actions/capabilities/ios-simulator/runtimes.txt for the costs and the
+  # shortage that makes the walk pack at all.
+  macos-15:
+    label: macos-arm64
+    at: { system: macos }
+    capacity: { disk_gb: 24 }
+    scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885"
   windows-2025-vs2026: { label: windows-x64,  at: { system: windows } }
 
 paths:
@@ -43,7 +51,7 @@ checks:
   check-row:            { kind: action, label: make-target, world: row, paths: [make-target, linux-vm], timeout: 30 }
   check-android-emulator: { kind: capability, label: Android emulator, world: android, paths: [android-emulator, hw-accel], capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
   check-ios-simulator:  { kind: capability, label: "iOS simulator, newest runtime", world: simulators, paths: [ios-simulator], capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator, on macOS only" }
-  check-ios-parts:      { kind: capability, label: iOS runtime part, world: parts, paths: [ios-simulator], timeout: 150, in_check: "one Mac boots one part of the runtime table, on macOS only" }
+  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], timeout: 150, walk_margin_minutes: 30, in_check: "one Mac walks one pack of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -146,25 +154,33 @@ worlds:
           class: class
           capabilities: { api-level: "{level}" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every other
-  # runtime of the table is booted by a part row, 15.5 among them.
+  # runtime of the table is walked by a packed row of the `runtimes` world.
   simulators:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [macos] }
-  # One part of runtimes.txt on one fresh Mac. The parts are the table's column,
-  # and actions/capabilities/ios-simulator/parts_rows_test.sh fails when this
-  # list and what list_parts.sh prints for macos-15 differ. A part row states its
-  # class: walking a part of the table belongs to a pair-wise run, and a factor
-  # of its own never reaches that class on its own.
-  parts:
+  # The runtimes of runtimes.txt, packed onto as few Macs as its costs allow.
+  # One GitHub-hosted macos-15 job may wait long or never get a machine, so a
+  # row walks a pack of runtimes on one Mac instead of one runtime on one Mac:
+  # `pack: true` and the table's `minutes` and `disk_gb` columns, bounded by
+  # `runners.macos-15.capacity` and by `checks.check-ios-runtimes`'s timeout less
+  # its walk margin. `make support` prints the machines the pack comes to. The
+  # pack's rows take their class from the table's class column, so no entry
+  # states one: walking a pack of the table is pair-wise work.
+  runtimes:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [macos] }
-      part:
-        arg: PART
-        values: ["1", "2", "3", "4", "5"]
+      runtime:
+        arg: RUNTIMES
+        pack: true
+        values_from:
+          file: actions/capabilities/ios-simulator/runtimes.txt
+          value: version
+          class: class
+          cost: [minutes, disk_gb]
 
 rows:
   - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }
@@ -209,12 +225,9 @@ rows:
   # its pair-wise levels only on a run that includes that class. The `*` cell is
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
-  # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
-  # booted by the part rows below.
+  # The newest runtime the Mac lists. The other runtimes of the table are walked
+  # by the packed rows below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
-  # One part of runtimes.txt per fresh Mac, on a run that walks the table.
-  - { cell: parts/check-ios-parts/macos/1,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/2,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/3,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/4,                  runner: macos-15, class: pair-wise }
-  - { cell: parts/check-ios-parts/macos/5,                  runner: macos-15, class: pair-wise }
+  # The runtimes of the table, packed onto as few Macs as their costs allow, on
+  # a run that walks the table. One row per pack, named by its range.
+  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15 }
