@@ -98,7 +98,8 @@ lint-shell:
 	bash tool/lint_shell.sh
 
 # Workflow + composite-action YAML parse, then actionlint + zizmor if present,
-# then this repository's own rules for an action (tool/ci/lint_actions.sh).
+# then the shape of the workflows and actions (tool/lint_workflows.sh), then
+# this repository's own rules for an action (tool/ci/lint_actions.sh).
 # Each external tool degrades to a note when missing — CI enforces the full set.
 lint-actions:
 	@files=$$(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml'); \
@@ -111,6 +112,7 @@ lint-actions:
 	fi
 	@if command -v actionlint >/dev/null 2>&1; then actionlint -color && echo "actionlint: OK"; else echo "actionlint not installed — CI enforces it"; fi
 	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
+	@bash tool/lint_workflows.sh
 	@bash tool/ci/lint_actions.sh
 
 # HEAD every pinned asset — flags a pruned pin before it breaks a build.

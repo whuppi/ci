@@ -1,0 +1,14 @@
+name: judge-needs
+description: Fails the calling job when a job it needs failed or was cancelled; passes when each needed job succeeded or was skipped.
+inputs:
+  needs:
+    description: The needs context of the calling job, passed as toJSON(needs). Every job it names is judged.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Judge the needed jobs
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: bash "$GITHUB_ACTION_PATH/judge.sh"

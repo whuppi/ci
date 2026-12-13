@@ -8,6 +8,7 @@
 # (legitimately per-repo). Only files that must byte-match the canonical.
 analyze_core.sh
 lint_shell.sh
+lint_workflows.sh
 platforms_gate.sh
 pins.sh
 fetch_verified.sh
@@ -33,6 +34,9 @@ support_matrix/lib/src/model.dart
 support_matrix/lib/src/space.dart
 support_matrix/lib/src/rows.dart
 support_matrix/lib/src/row_keys.dart
+support_matrix/lib/src/names.dart
+support_matrix/lib/src/tables.dart
+support_matrix/lib/src/runner_labels.dart
 support_matrix/lib/src/names.dart
 support_matrix/lib/src/tables.dart
 support_matrix/lib/src/runner_labels.dart

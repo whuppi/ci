@@ -161,7 +161,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 | any run, for the pile rows (one per pile of a table's `piles` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a pile. The other rows of a scarce runner run in their class's job as before |
 
-A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. Rule 1 of `tool/ci/lint_actions.sh` holds the workflows `self-*.yml` to that, and rule 15 holds every job name to the form `<kind>: <what>`.
+A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. `tool/lint_workflows.sh` holds the workflows to that, and holds every job name to the form `<kind>: <what>`.
 
 Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `self-check.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `make-target`.
 

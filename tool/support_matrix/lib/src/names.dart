@@ -9,7 +9,7 @@ library;
 
 import 'types.dart';
 
-/// A kind starts a row name and lint rule 15 of this repository sorts jobs
+/// A kind starts a row name and the workflow lint of this repository sorts jobs
 /// by it: lower-case letters, digits and hyphens.
 final RegExp _kindPattern = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
 
