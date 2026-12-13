@@ -1,0 +1,1 @@
+- { name: "pkg: Unit (ubuntu-x64) [ahead]", runner: ubuntu-26.04, make: test-unit, timeout: 20, class: ahead }

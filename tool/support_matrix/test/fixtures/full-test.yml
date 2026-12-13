@@ -1,16 +1,68 @@
 name: Full Test
 on: { workflow_dispatch: {} }
 jobs:
-  matrix:
+  classes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+      - uses: ./actions/run-classes
+        id: decide
+    outputs:
+      classes: ${{ steps.decide.outputs.classes }}
+  rows-base:
     name: ${{ matrix.name }}
+    needs: classes
+    if: contains(fromJSON(needs.classes.outputs.classes), 'base')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix
+          # support:begin matrix-base
           - { name: "an old row", runner: ubuntu-24.04, make: test-unit, timeout: 20, class: base }
-          # support:end matrix
+          # support:end matrix-base
+    steps:
+      - run: make ${{ matrix.make }} ${{ matrix.args }}
+  rows-portability:
+    name: ${{ matrix.name }}
+    needs: classes
+    if: contains(fromJSON(needs.classes.outputs.classes), 'portability')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-portability
+          # support:end matrix-portability
+    steps:
+      - run: make ${{ matrix.make }} ${{ matrix.args }}
+  rows-pair-wise:
+    name: ${{ matrix.name }}
+    needs: classes
+    if: contains(fromJSON(needs.classes.outputs.classes), 'pair-wise')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-pair-wise
+          # support:end matrix-pair-wise
+    steps:
+      - run: make ${{ matrix.make }} ${{ matrix.args }}
+  rows-ahead:
+    name: ${{ matrix.name }}
+    needs: classes
+    if: contains(fromJSON(needs.classes.outputs.classes), 'ahead')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-ahead
+          # support:end matrix-ahead
     steps:
       - run: make ${{ matrix.make }} ${{ matrix.args }}

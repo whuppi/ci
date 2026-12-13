@@ -14,7 +14,7 @@
 #          Google publishes one, so every level that has had it keeps its cache
 #          keys; default (AOSP, no Google apps) below that. google_apis has no
 #          level that the two lack, so it is never chosen.
-#   class  the row class of actions/matrix-filter that boots the level: base for
+#   class  the row class whose job boots the level: base for
 #          21 (the lowest), 24, 29 (the last without ATD), 30 (the lowest ATD)
 #          and 37.0 (the newest); pair-wise for every other.
 #

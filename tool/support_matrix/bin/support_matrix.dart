@@ -564,11 +564,16 @@ int _check(Model model, bool useCache) {
     stdout.writeln(_summary(report));
   }
   problems.addAll(analysis.problems);
+  final Set<String> matrixBlocks = <String>{};
   for (final String path in model.generated) {
     final String? text = readGenerated(path, problems);
     if (text == null) {
       continue;
     }
+    matrixBlocks.addAll(<String>{
+      for (final String name in blocksIn(text).keys)
+        if (name.startsWith('matrix-')) name,
+    });
     final String after = rewrite(text, generated.blocks, problems, path);
     if (after != text) {
       final Map<String, String> was = blocksIn(text);
@@ -578,6 +583,20 @@ int _check(Model model, bool useCache) {
           if (was[name] != now[name]) name,
       ];
       problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
+    }
+  }
+  if (model.generated.isNotEmpty) {
+    for (final RowClass rowClass in RowClass.values) {
+      final String name = 'matrix-${rowClassName(rowClass)}';
+      final bool hasRows =
+          analysis.derived.rows.any((RunRow row) => row.rowClass == rowClass);
+      if (hasRows && !matrixBlocks.contains(name)) {
+        problems.add(Problem('bad-matrix-block',
+            '$name: the model has rows of the class and no generated file carries the block; add its marker lines to the workflow'));
+      } else if (!hasRows && matrixBlocks.contains(name)) {
+        problems.add(Problem('bad-matrix-block',
+            '$name: no row of this model has the class; take the block out of the workflow'));
+      }
     }
   }
   final String? docPath = model.doc;

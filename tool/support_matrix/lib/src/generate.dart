@@ -24,8 +24,13 @@ class Generated {
 /// The paths every path filter lists besides the model's own globs.
 const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**'];
 
-/// Generates the blocks `matrix`, `fast`, `paths`, `make-check` and, for a
-/// model with claims, `readme`.
+/// Generates the blocks `matrix-<class>` for every row class, `fast`,
+/// `paths`, `make-check` and, for a model with claims, `readme`.
+///
+/// Each `matrix-<class>` block holds the rows of that class; a class with no
+/// rows yields an empty block, and `check` refuses a model whose workflow
+/// carries a block for such a class or lacks one for a class with rows
+/// (`bad-matrix-block`), since GitHub fails a matrix with no values.
 ///
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
@@ -44,19 +49,22 @@ Generated generateBlocks(
       if (!check.isLocal && check.inCheck == null) check,
   ];
 
-  final List<String> matrix = <String>[
-    for (final RunRow row in rows)
-      '- { ${<String>[
-        'name: "${row.name}"',
-        'runner: ${row.runner}',
-        'make: ${row.check}',
-        if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
-        for (final MapEntry<String, String> c in row.capabilities.entries)
-          '${c.key}: ${_scalar(c.value)}',
-        'timeout: ${row.timeout}',
-        'class: ${rowClassName(row.rowClass)}',
-      ].join(', ')} }',
-  ];
+  final Map<String, List<String>> matrix = <String, List<String>>{
+    for (final RowClass rowClass in RowClass.values)
+      rowClassName(rowClass): <String>[],
+  };
+  for (final RunRow row in rows) {
+    matrix[rowClassName(row.rowClass)]!.add('- { ${<String>[
+      'name: "${row.name}"',
+      'runner: ${row.runner}',
+      'make: ${row.check}',
+      if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
+      for (final MapEntry<String, String> c in row.capabilities.entries)
+        '${c.key}: ${_scalar(c.value)}',
+      'timeout: ${row.timeout}',
+      'class: ${rowClassName(row.rowClass)}',
+    ].join(', ')} }');
+  }
 
   final List<String> fast = <String>[];
   for (final Check check in inCheck) {
@@ -110,7 +118,8 @@ Generated generateBlocks(
   }
 
   return Generated(<String, String>{
-    'matrix': _lines(matrix),
+    for (final RowClass rowClass in RowClass.values)
+      'matrix-${rowClassName(rowClass)}': _lines(matrix[rowClassName(rowClass)]!),
     'fast': _lines(fast),
     'paths': _lines(paths),
     'make-check': 'check: ${inCheck.map((Check c) => c.name).join(' ')}\n',

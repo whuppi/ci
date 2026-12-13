@@ -19,12 +19,23 @@ void main() {
 
     test('no problem', () {
       expect(generated.problems, isEmpty);
-      expect(generated.blocks.keys,
-          <String>['matrix', 'fast', 'paths', 'make-check', 'readme']);
+      expect(generated.blocks.keys, <String>[
+        'matrix-base',
+        'matrix-portability',
+        'matrix-pair-wise',
+        'matrix-ahead',
+        'fast',
+        'paths',
+        'make-check',
+        'readme',
+      ]);
     });
 
     for (final String name in <String>[
-      'matrix',
+      'matrix-base',
+      'matrix-portability',
+      'matrix-pair-wise',
+      'matrix-ahead',
       'fast',
       'paths',
       'make-check',
@@ -40,10 +51,30 @@ void main() {
     final Generated generated = generateOf(smallModel(
       rows: <String>[smallRow('a1', 'b1', 'c1'), smallRow('a2', 'b1', 'c1')],
     ));
-    final List<String> lines = generated.blocks['matrix']!.trimRight().split('\n');
+    final List<String> lines =
+        generated.blocks['matrix-base']!.trimRight().split('\n');
     expect(lines.first, isNot(contains('args:')));
     expect(lines.last, contains('args: "A=a2"'));
     expect(lines.first, endsWith('timeout: 5, class: base }'));
+  });
+
+  test('rows sit in the block of their class, and a class without rows has no lines', () {
+    final Generated generated = generateOf(smallModel(
+      runners: '''
+  m1: { label: here, at: { where: here } }
+  m2: { label: there, at: { where: here } }''',
+      rows: <String>[
+        smallRow('a1', 'b1', 'c1'),
+        smallRow('a1', 'b1', 'c1', runner: 'm2'),
+      ],
+    ));
+    expect(generated.blocks['matrix-base'],
+        contains('runner: m1, make: t, timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-portability'],
+        contains('runner: m2, make: t, timeout: 5, class: portability }'));
+    expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
+    expect(generated.blocks['matrix-pair-wise'], '');
+    expect(generated.blocks['matrix-ahead'], '');
   });
 
   test('a path set that lists a fixed path does not list it twice', () {

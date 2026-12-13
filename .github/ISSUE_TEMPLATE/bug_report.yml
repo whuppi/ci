@@ -16,7 +16,7 @@ body:
       label: Which piece?
       options:
         - A reusable workflow (pr-checks, triage, auto-close, labels, retry, upgrade-check, release)
-        - A composite action (make-target, a capability, release-tool, matrix-filter, debug-ssh)
+        - A composite action (make-target, a capability, release-tool, run-classes, debug-ssh)
         - The tool supply chain (versions.env, fetch_verified.sh)
         - Something else / not sure
     validations:

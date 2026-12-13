@@ -91,6 +91,35 @@ void main() {
           <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
     });
 
+    test('a missing matrix block is bad-matrix-block', () {
+      final Directory dir = fixtureCopy();
+      final File wf = File('${dir.path}/full-test.yml');
+      wf.writeAsStringSync(wf.readAsStringSync().replaceAll(
+          '''          # support:begin matrix-ahead
+          # support:end matrix-ahead
+''', ''));
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-matrix-block: matrix-ahead: the model has rows of the class '
+          'and no generated file carries the block; add its marker lines to the workflow'));
+    });
+
+    test('a matrix block for a class without rows is bad-matrix-block', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          '  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout: 20 }\n',
+          ''));
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-matrix-block: matrix-ahead: no row of this model has the '
+          'class; take the block out of the workflow'));
+    });
+
     test('on a clean model it prints ok and exits 0', () {
       final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -251,13 +280,17 @@ More text a person wrote.
       expect(rows.exitCode, 0, reason: '${rows.stderr}');
       expect(lines(rows.stdout).first,
           'pkg: Web (ubuntu-x64) | base | ubuntu-24.04 | test-web | - | chrome: true | 45 | web/test-web/chrome/linux/newest/normal/js');
-      final ProcessResult block = gate(<String>[...fixtureArgs('block'), 'matrix'], cwd: dir.path);
+      final ProcessResult block =
+          gate(<String>[...fixtureArgs('block'), 'matrix-base'], cwd: dir.path);
       expect(block.exitCode, 0, reason: '${block.stderr}');
       expect(lines(block.stdout).first, contains('timeout: 45'));
     });
 
     for (final String name in <String>[
-      'matrix',
+      'matrix-base',
+      'matrix-portability',
+      'matrix-pair-wise',
+      'matrix-ahead',
       'fast',
       'paths',
       'make-check',
@@ -272,6 +305,10 @@ More text a person wrote.
 
     test('block of an unknown name exits 2', () {
       expect(gate(<String>[...fixtureArgs('block'), 'nope']).exitCode, 2);
+    });
+
+    test('block matrix prints nothing: the block is split by class', () {
+      expect(gate(<String>[...fixtureArgs('block'), 'matrix']).exitCode, 2);
     });
   });
 

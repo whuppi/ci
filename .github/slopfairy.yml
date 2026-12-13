@@ -53,7 +53,7 @@ personality:
 
     Key facts:
     - Reusable workflows + composite actions (make-target + capabilities,
-      release-tool, matrix-filter, debug-ssh), consumed cross-repo and pinned to
+      release-tool, run-classes, debug-ssh), consumed cross-repo and pinned to
       an exact tag by each consumer.
     - Pinned, sha256-verified tool supply chain (tool/versions.env) with a daily
       upgrade job (self-upgrade.yml).
