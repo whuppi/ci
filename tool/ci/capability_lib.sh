@@ -54,7 +54,7 @@
 #                        walks a list of values on one machine, one after the
 #                        other: for each, <install_fn> then <remove_fn>, inside
 #                        a log group of its own. The list is what a row that
-#                        piles passes its factor's argument as: values separated
+#                        walks passes its factor's argument as: values separated
 #                        by commas. The two functions are the calling script's;
 #                        each takes the value, and <remove_fn> takes also what
 #                        <install_fn> printed on its last line (an empty word
@@ -117,7 +117,7 @@ walk_free_gb() {
 }
 
 # walk_entries <list>: one line per value of a walk list. A list is what a row
-# that piles passes its factor's argument: values separated by commas, each a
+# that walks passes its factor's argument: values separated by commas, each a
 # name (letters, digits, . _ + -). A malformed entry is named and the status
 # is 1.
 walk_entries() {

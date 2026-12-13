@@ -12,8 +12,8 @@ Generated generateOf(String yaml) {
 }
 
 /// A base row of the check `t` on [runner], with argument `A=[value]`, as a
-/// table's row would be made; [piled] says whether it is a pile row.
-RunRow smallRunRow(String value, String runner, {required bool piled}) => RunRow(
+/// table's row would be made; [walked] says whether it is a walk row.
+RunRow smallRunRow(String value, String runner, {required bool walked}) => RunRow(
     'check: row $value ($runner)',
     RowClass.base,
     runner,
@@ -22,7 +22,7 @@ RunRow smallRunRow(String value, String runner, {required bool piled}) => RunRow
     const <String, String>{},
     5,
     <String>['w/t/$value/b1/c1'],
-    piled);
+    walked);
 
 void main() {
   group('the fixture blocks equal the golden files', () {
@@ -94,15 +94,15 @@ void main() {
     expect(generated.blocks['matrix-ahead'], '');
   });
 
-  test('a row that is not a pile row sits in its class block, also on a scarce runner', () {
+  test('a row that is not a walk row sits in its class block, also on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { label: here, at: { where: here } }
   m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm1', piled: false),
-      smallRunRow('a2', 'm2', piled: false),
+      smallRunRow('a1', 'm1', walked: false),
+      smallRunRow('a2', 'm2', walked: false),
     ]);
     expect(generated.problems, isEmpty);
     expect(generated.blocks['matrix-base'],
@@ -113,14 +113,14 @@ void main() {
     expect(generated.blocks['matrix-portability-one-at-a-time'], '');
   });
 
-  test('a pile row sits in the one-at-a-time block of its class, on a scarce runner', () {
+  test('a walk row sits in the one-at-a-time block of its class, on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { label: here, at: { where: here } }
   m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm2', piled: true),
+      smallRunRow('a1', 'm2', walked: true),
     ]);
     expect(generated.problems, isEmpty);
     expect(generated.blocks['matrix-base-one-at-a-time'],
@@ -128,14 +128,14 @@ void main() {
     expect(generated.blocks['matrix-base'], '');
   });
 
-  test('a pile row sits in the one-at-a-time block whatever its runner', () {
+  test('a walk row sits in the one-at-a-time block whatever its runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { label: here, at: { where: here } }
   m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm1', piled: true),
+      smallRunRow('a1', 'm1', walked: true),
     ]);
     expect(generated.blocks['matrix-base-one-at-a-time'],
         contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));

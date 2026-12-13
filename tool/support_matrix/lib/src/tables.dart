@@ -23,7 +23,7 @@ class Expanded {
   /// The model with every table factor's values read.
   final Model model;
 
-  /// The `bad-table`, `pile-gap` and `pile-mixed-class` problems; with any,
+  /// The `bad-table`, `walk-gap` and `walk-mixed-class` problems; with any,
   /// the model is unusable.
   final List<Problem> problems;
 }
@@ -46,12 +46,12 @@ RowClass? _classWord(String word) => RowClass.values
 /// the line: a file with no `# columns:` line or no line of values, a mapped
 /// column or a `{column}` placeholder the header lacks, a line with another
 /// number of fields, a value that is not a name, a value listed twice, an
-/// unknown class word, a line whose pile-column value is empty, and a filled
-/// text that is not safe text. A pile whose lines are not adjacent in the
-/// table is a `pile-gap` problem: a row walks its pile in the table's order,
-/// and a line of another pile between two of its own means the walk would
-/// come back to the pile after the machine has moved on. A pile whose lines
-/// carry different classes is a `pile-mixed-class` problem: one pile is one
+/// unknown class word, a line whose walk-column value is empty, and a filled
+/// text that is not safe text. A walk whose lines are not adjacent in the
+/// table is a `walk-gap` problem: a row runs its walk in the table's order,
+/// and a line of another walk between two of its own means the walk would
+/// come back to the walk after the machine has moved on. A walk whose lines
+/// carry different classes is a `walk-mixed-class` problem: one walk is one
 /// row and the row takes one class.
 Expanded expandTables(Model model, {TableText? readFile}) {
   final List<Problem> problems = <Problem>[];
@@ -193,7 +193,7 @@ Factor _fill(
   for (final String mapped in <String>[
     table.value,
     if (table.classColumn != null) table.classColumn!,
-    if (table.piles != null) table.piles!,
+    if (table.walks != null) table.walks!,
     if (table.label != null) ..._needs(table.label!, hasRange: hasRange),
     for (final String text in table.capabilities.values)
       ..._needs(text, hasRange: hasRange),
@@ -208,8 +208,8 @@ Factor _fill(
   final int runnerColumn = columns.indexOf('runner');
   final List<FactorValue> values = <FactorValue>[];
   final Set<String> seen = <String>{};
-  final Map<String, List<int>> pileLines = <String, List<int>>{};
-  final Map<String, Set<String>> pileClasses = <String, Set<String>>{};
+  final Map<String, List<int>> walkLines = <String, List<int>>{};
+  final Map<String, Set<String>> walkClasses = <String, Set<String>>{};
   final int start = problems.length;
   int lineOf = 0;
   for (final String line in lines) {
@@ -277,23 +277,23 @@ Factor _fill(
     }
     final String? runner =
         runnerColumn < 0 ? null : fields[runnerColumn].trim();
-    String? pile;
-    if (table.piles != null) {
-      pile = cell[table.piles]!.trim();
-      if (pile.isEmpty) {
+    String? walk;
+    if (table.walks != null) {
+      walk = cell[table.walks]!.trim();
+      if (walk.isEmpty) {
         problems.add(Problem('bad-table',
-            '$at.values_from.file: $path line $lineOf: the value "$name" has an empty pile'));
+            '$at.values_from.file: $path line $lineOf: the value "$name" has an empty walk'));
         continue;
       }
-      if (!_namePattern.hasMatch(pile)) {
+      if (!_namePattern.hasMatch(walk)) {
         problems.add(Problem('bad-table',
-            '$at.values_from.file: $path line $lineOf: the pile "$pile" is not a name (letters, digits, . _ -, starting with a letter or digit)'));
+            '$at.values_from.file: $path line $lineOf: the walk "$walk" is not a name (letters, digits, . _ -, starting with a letter or digit)'));
         continue;
       }
-      pileLines.putIfAbsent(pile, () => <int>[]).add(lineOf);
+      walkLines.putIfAbsent(walk, () => <int>[]).add(lineOf);
       if (table.classColumn != null) {
-        pileClasses
-            .putIfAbsent(pile, () => <String>{})
+        walkClasses
+            .putIfAbsent(walk, () => <String>{})
             .add(cell[table.classColumn]!.trim());
       }
     }
@@ -303,7 +303,7 @@ Factor _fill(
       caps,
       tableClass: valueClass,
       tableRunner: runner == null || runner.isEmpty ? null : runner,
-      tablePile: pile,
+      tableWalk: walk,
     ));
   }
   if (values.isEmpty) {
@@ -313,17 +313,17 @@ Factor _fill(
     }
     return factor;
   }
-  for (final MapEntry<String, List<int>> entry in pileLines.entries) {
+  for (final MapEntry<String, List<int>> entry in walkLines.entries) {
     final List<int> linesOf = entry.value;
     if (linesOf.last - linesOf.first + 1 != linesOf.length) {
-      problems.add(Problem('pile-gap',
-          '$at.values_from.file: $path the ${linesOf.length} lines of the pile "${entry.key}" are not adjacent in the table (the first sits at line ${linesOf.first}, the last at line ${linesOf.last})'));
+      problems.add(Problem('walk-gap',
+          '$at.values_from.file: $path the ${linesOf.length} lines of the walk "${entry.key}" are not adjacent in the table (the first sits at line ${linesOf.first}, the last at line ${linesOf.last})'));
     }
   }
-  for (final MapEntry<String, Set<String>> entry in pileClasses.entries) {
+  for (final MapEntry<String, Set<String>> entry in walkClasses.entries) {
     if (entry.value.length > 1) {
-      problems.add(Problem('pile-mixed-class',
-          '$at.values_from.file: $path the lines of the pile "${entry.key}" carry the classes ${entry.value.join(' and ')}; one pile is one row and takes one class'));
+      problems.add(Problem('walk-mixed-class',
+          '$at.values_from.file: $path the lines of the walk "${entry.key}" carry the classes ${entry.value.join(' and ')}; one walk is one row and takes one class'));
     }
   }
   for (final String base in factor.bases) {

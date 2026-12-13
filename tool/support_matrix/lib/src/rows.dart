@@ -32,28 +32,28 @@ String? refineCapability(String? had, String value) {
   return null;
 }
 
-/// One row a `*` spec stands for: the spec, and, for a pile, the ids of every
-/// cell the row sits on, the title the pile's label gives it, and the one
-/// argument word that hands the pile's values to the check.
+/// One row a `*` spec stands for: the spec, and, for a walk, the ids of every
+/// cell the row sits on, the title the walk's label gives it, and the one
+/// argument word that hands the walk's values to the check.
 class _Plan {
   const _Plan(this.spec)
       : cells = null,
         title = null,
         argWord = null;
 
-  /// A pile plan: one row over [cells], titled [title], passing [argWord].
-  const _Plan.pile(this.spec, this.cells, this.title, this.argWord);
+  /// A walk plan: one row over [cells], titled [title], passing [argWord].
+  const _Plan.walk(this.spec, this.cells, this.title, this.argWord);
 
   /// The row's spec.
   final RowSpec spec;
 
-  /// The cells the pile row sits on, in table order; null for one cell.
+  /// The cells the walk row sits on, in table order; null for one cell.
   final List<String>? cells;
 
-  /// The pile's row title; null when the labels come from the cell.
+  /// The walk's row title; null when the labels come from the cell.
   final String? title;
 
-  /// `ARG=value,value,…` for the pile; null when the row passes none.
+  /// `ARG=value,value,…` for the walk; null when the row passes none.
   final String? argWord;
 }
 
@@ -62,14 +62,14 @@ class _Plan {
 /// A spec with a problem yields no row. A spec whose cell ends in `*` is one
 /// row per value of the table factor it ends at, each classed by the table's
 /// class column and left out when the table names another row's runner. On a
-/// table that piles, it is instead one row per pile: the row sits on every
-/// cell of its pile, takes its title from the pile's label, and hands the
-/// pile's values to the check through the factor's own argument, joined by
+/// table that walks, it is instead one row per walk: the row sits on every
+/// cell of its walk, takes its title from the walk's label, and hands the
+/// walk's values to the check through the factor's own argument, joined by
 /// commas.
 ///
-/// A `*` row over a table factor on a scarce runner that neither piles nor
-/// states `each` is a `scarce-unpiled` problem, and piling on a runner the
-/// model does not mark scarce without a `piled_why` is `piles-not-scarce`.
+/// A `*` row over a table factor on a scarce runner that neither walks nor
+/// states `each` is a `scarce-unwalked` problem, and walking on a runner the
+/// model does not mark scarce without a `walk_why` is `walk-not-scarce`.
 /// A check that has a world, is not local and has no row is a
 /// `check-not-run` problem. A template needing a number the range [lock]
 /// lacks is a `no-number` problem. A row on a runner newer than its range's
@@ -206,9 +206,9 @@ Derived deriveRows(Model model, [Lock? lock]) {
       ].join('\u0000');
       // A factor may name several base choices (`bases`): a row on one of
       // them is not away from base in that factor, so a floor of the second
-      // browser is one step from a base. A pile row is classed on its first
-      // cell; the table loader refuses a pile whose lines carry different
-      // classes (`pile-mixed-class`), so one class stands for the pile.
+      // browser is one step from a base. A walk row is classed on its first
+      // cell; the table loader refuses a walk whose lines carry different
+      // classes (`walk-mixed-class`), so one class stands for the walk.
       final int counted = chosen
           .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
           .length;
@@ -218,7 +218,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
               ? RowClass.portability
               : (counted <= 1 ? RowClass.base : RowClass.pairWise));
       // A row may state its class to place it in a rarer run than it computes
-      // to: a check that walks one pile of a table belongs to a pair-wise run
+      // to: a check that runs one walk of a table belongs to a pair-wise run
       // whatever number of factors its cell is away on. A stated class never
       // places a row in a commoner run than the computed one. A row entry
       // never names the class it already has; a class column of a table does,
@@ -293,11 +293,11 @@ Derived deriveRows(Model model, [Lock? lock]) {
 
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
 /// which is one row per value of the table factor it ends at — or, on a
-/// table that piles, one row per pile, sitting on every cell of the pile in
+/// table that walks, one row per walk, sitting on every cell of the walk in
 /// the table's order. Each line's class column states that row's class; a
 /// column of `runner` limits the value to one runner key. A `*` row over a
-/// table factor on a scarce runner that says neither `piles` nor `each`, and
-/// piling on a runner that is not scarce without a `piled_why`, are problems.
+/// table factor on a scarce runner that says neither `walks` nor `each`, and
+/// walking on a runner that is not scarce without a `walk_why`, are problems.
 List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (!spec.cell.endsWith('/*')) {
     return <_Plan>[_Plan(spec)];
@@ -321,15 +321,15 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   final TableSource source = table.table!;
   final Runner? runner = model.runners[spec.runner];
   if (runner != null) {
-    if (runner.scarce != null && source.piles == null && source.each == null) {
-      problems.add(Problem('scarce-unpiled',
-          '$who: the runner is scarce (${runner.scarce}); a "*" row over a table on a scarce runner says piles or each'));
+    if (runner.scarce != null && source.walks == null && source.each == null) {
+      problems.add(Problem('scarce-unwalked',
+          '$who: the runner is scarce (${runner.scarce}); a "*" row over a table on a scarce runner says walks or each'));
     }
     if (runner.scarce == null &&
-        source.piles != null &&
-        source.piledWhy == null) {
-      problems.add(Problem('piles-not-scarce',
-          '$who: the factor piles on ${spec.runner}, which is not scarce; state the reason as piled_why, or give the values rows of their own'));
+        source.walks != null &&
+        source.walkWhy == null) {
+      problems.add(Problem('walk-not-scarce',
+          '$who: the factor walks on ${spec.runner}, which is not scarce; state the reason as walk_why, or give the values rows of their own'));
     }
   }
   final String head = spec.cell.substring(0, spec.cell.length - 1);
@@ -343,7 +343,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
           value.tableRunner == spec.runner)
         value,
   ];
-  if (source.piles == null) {
+  if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
         _Plan(RowSpec(
@@ -355,20 +355,20 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
         )),
     ];
   }
-  // One row per distinct value of the pile column, in table order, within the
-  // row's runner and class: the table loader has refused a pile whose lines
-  // carry different classes (`pile-mixed-class`), so the class part of the
+  // One row per distinct value of the walk column, in table order, within the
+  // row's runner and class: the table loader has refused a walk whose lines
+  // carry different classes (`walk-mixed-class`), so the class part of the
   // key only separates a table class from the entry's stated one. Lines of
-  // one pile that the runner filter drops leave the pile as the rest of the
+  // one walk that the runner filter drops leave the walk as the rest of the
   // table sees it.
   final List<String> order = <String>[];
   final Map<String, List<FactorValue>> groups = <String, List<FactorValue>>{};
   for (final FactorValue value in lines) {
-    final String pile = value.tablePile!;
+    final String walk = value.tableWalk!;
     final String classWord = value.tableClass == null
         ? (spec.stated == null ? '-' : rowClassName(spec.stated!))
         : rowClassName(value.tableClass!);
-    final String group = '$pile\u0000$classWord';
+    final String group = '$walk\u0000$classWord';
     if (!groups.containsKey(group)) {
       order.add(group);
       groups[group] = <FactorValue>[];
@@ -378,9 +378,9 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   final List<_Plan> plans = <_Plan>[];
   for (final String group in order) {
     final List<FactorValue> members = groups[group]!;
-    final String pile = members.first.tablePile!;
+    final String walk = members.first.tableWalk!;
     final RowClass? stated = members.first.tableClass ?? spec.stated;
-    plans.add(_Plan.pile(
+    plans.add(_Plan.walk(
       RowSpec(
         '$head${members.first.name}',
         spec.runner,
@@ -389,7 +389,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
         members.first.tableClass != null,
       ),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
-      source.pileLabel!.replaceAll('{${source.piles}}', pile),
+      source.walkLabel!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',
     ));
   }
@@ -424,8 +424,8 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   return (null, 'the id is no combination of ${world.name}');
 }
 
-/// Puts the rows of [world] on their cells. A pile row sits on every cell of
-/// its pile.
+/// Puts the rows of [world] on their cells. A walk row sits on every cell of
+/// its walk.
 Placement placeRuns(World world, List<RunRow> rows) {
   final Map<String, List<String>> byCell = <String, List<String>>{};
   final String start = '${world.name}/';

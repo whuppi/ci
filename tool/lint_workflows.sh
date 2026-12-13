@@ -311,7 +311,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   hits="$(awk '
     function report() {
       if (mpl && !oa)
-        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a pile row only"
+        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a walk row only"
       else if (oa && !mpl)
         print oaline "\t" job ": a one-at-a-time block with no max-parallel: 1; the job may take more than one machine at once"
       else if (oa && mv != "1")

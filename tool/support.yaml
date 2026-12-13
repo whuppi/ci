@@ -43,7 +43,7 @@ checks:
   check-row:            { kind: action, label: make-target, world: row, paths: [make-target, linux-vm], timeout: 30 }
   check-android-emulator: { kind: capability, label: Android emulator, world: android, paths: [android-emulator, hw-accel], capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
   check-ios-simulator:  { kind: capability, label: "iOS simulator, newest runtime", world: simulators, paths: [ios-simulator], capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator, on macOS only" }
-  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], in_check: "one Mac walks one pile of the runtime table, on macOS only" }
+  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], in_check: "one Mac runs one walk of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -147,21 +147,21 @@ worlds:
           class: class
           capabilities: { api-level: "{level}" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
-  # older runtime of the table, 15.5 among them, is walked by a pile row of
+  # older runtime of the table, 15.5 among them, is walked by a walk row of
   # the `runtimes` world below.
   simulators:
     view: [system]
     factors:
       check:  { from: check }
       system: { from: runner, values: [macos] }
-  # The iOS runtime table walked in piles, one row per major: macos-15 is
-  # scarce, so its values do not each take a machine. A row names its pile
-  # (`iOS runtimes {major}`), sits on every version of the pile, hands them to
+  # The iOS runtime table walked in walks, one row per major: macos-15 is
+  # scarce, so its values do not each take a machine. A row names its walk
+  # (`iOS runtimes {major}`), sits on every version of the walk, hands them to
   # `make check-ios-runtimes` as one comma-joined RUNTIMES word, and runs in
   # its class's one-at-a-time job, where the workflow holds the machine to one
-  # at a time. The piles are the table's `major` column; runtimes_test.sh
-  # holds that column true, and the tool refuses a split or mixed pile
-  # (`pile-gap`, `pile-mixed-class`).
+  # at a time. The walks are the table's `major` column; runtimes_test.sh
+  # holds that column true, and the tool refuses a split or mixed walk
+  # (`walk-gap`, `walk-mixed-class`).
   runtimes:
     view: [system]
     factors:
@@ -173,8 +173,8 @@ worlds:
           file: actions/capabilities/ios-simulator/runtimes.txt
           value: version
           class: class
-          piles: major
-          pile_label: "iOS runtimes {major}"
+          walk_by: major
+          walk_label: "iOS runtimes {major}"
 
 rows:
   - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }
@@ -220,8 +220,8 @@ rows:
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
-  # walked by the pile row below.
+  # run by the walk row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
-  # The runtime table walked in piles on the scarce Mac: one row per major,
+  # The runtime table walked in walks on the scarce Mac: one row per major,
   # each in its class's one-at-a-time job.
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15 }

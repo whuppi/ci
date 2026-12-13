@@ -159,7 +159,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | a pull request with the label `test-pair-wise` or `test-all` | also the pair-wise rows, once the base rows succeeded |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
-| any run, for the pile rows (one per pile of a table's `piles` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a pile. The other rows of a scarce runner run in their class's job as before |
+| any run, for the walk rows (one per walk of a table's `walks` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
 
 A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. `tool/lint_workflows.sh` holds the workflows to that, and holds every job name to the form `<kind>: <what>`.
 

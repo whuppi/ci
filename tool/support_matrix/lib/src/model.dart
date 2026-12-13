@@ -667,9 +667,9 @@ World _world(
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
     _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
-    if (factor.table?.piles != null && factor != factors.last) {
+    if (factor.table?.walks != null && factor != factors.last) {
       throw FormatException(
-          '$path.factors.${factor.name}.piles: a piling factor must be the last, the `*` cell walks it');
+          '$path.factors.${factor.name}.walk_by: a walking factor must be the last, the `*` cell walks it');
     }
   }
   final int checkFactors =
@@ -899,9 +899,9 @@ Factor _factor(
       }
     }
     final TableSource table = _tableSource(map['values_from'], '$path.values_from');
-    if (table.piles != null && arg == null) {
+    if (table.walks != null && arg == null) {
       throw FormatException(
-          '$path.arg: is missing, a pile hands its values to the check through the factor\'s own arg');
+          '$path.arg: is missing, a walk hands its values to the check through the factor\'s own arg');
     }
     return Factor(
       name,
@@ -1241,11 +1241,11 @@ bool _flag(Object? node, String path) {
 }
 
 /// Reads a factor's `values_from` map: the file, the value column, the label
-/// text, the class column, the capability texts and the pile keys. The tool
+/// text, the class column, the capability texts and the walk keys. The tool
 /// names no column and knows no file meaning; the model maps them, and each
 /// column and `{column}` placeholder is checked against the table when it is
-/// read. A factor that piles names the column whose distinct values are its
-/// piles, and a `pile_label` text whose every placeholder is that column.
+/// read. A factor that walks names the column whose distinct values are its
+/// walks, and a `walk_label` text whose every placeholder is that column.
 TableSource _tableSource(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{
@@ -1254,43 +1254,43 @@ TableSource _tableSource(Object? node, String path) {
     'label',
     'class',
     'capabilities',
-    'piles',
-    'pile_label',
+    'walk_by',
+    'walk_label',
     'each',
-    'piled_why',
+    'walk_why',
   });
   final String file = _string(_need(map, path, 'file'), '$path.file');
   if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
     throw FormatException('$path.file: must be a file name');
   }
-  final String? piles = map.containsKey('piles')
-      ? _name(_string(map['piles'], '$path.piles'), '$path.piles')
+  final String? walks = map.containsKey('walk_by')
+      ? _name(_string(map['walk_by'], '$path.walk_by'), '$path.walk_by')
       : null;
-  final String? pileLabel = map.containsKey('pile_label')
-      ? _string(map['pile_label'], '$path.pile_label')
+  final String? walkLabel = map.containsKey('walk_label')
+      ? _string(map['walk_label'], '$path.walk_label')
       : null;
   final String? each =
       map.containsKey('each') ? _reason(map['each'], '$path.each') : null;
-  final String? piledWhy = map.containsKey('piled_why')
-      ? _reason(map['piled_why'], '$path.piled_why')
+  final String? walkWhy = map.containsKey('walk_why')
+      ? _reason(map['walk_why'], '$path.walk_why')
       : null;
-  if (piles == null) {
-    if (pileLabel != null) {
-      throw FormatException('$path.pile_label: only a piling factor has one');
+  if (walks == null) {
+    if (walkLabel != null) {
+      throw FormatException('$path.walk_label: only a walking factor has one');
     }
-    if (piledWhy != null) {
-      throw FormatException('$path.piled_why: only a piling factor has one');
+    if (walkWhy != null) {
+      throw FormatException('$path.walk_why: only a walking factor has one');
     }
   } else {
-    if (pileLabel == null) {
+    if (walkLabel == null) {
       throw FormatException(
-          '$path.pile_label: is missing, a pile names its row');
+          '$path.walk_label: is missing, a walk names its row');
     }
     if (each != null) {
       throw FormatException(
-          '$path.each: a factor piles or lists each, not both');
+          '$path.each: a factor walks or lists each, not both');
     }
-    _checkPileLabel(pileLabel, piles, '$path.pile_label');
+    _checkWalkLabel(walkLabel, walks, '$path.walk_label');
   }
   return TableSource(
     file,
@@ -1302,10 +1302,10 @@ TableSource _tableSource(Object? node, String path) {
     capabilities: map.containsKey('capabilities')
         ? _tableCapabilities(map['capabilities'], '$path.capabilities')
         : const <String, String>{},
-    piles: piles,
-    pileLabel: pileLabel,
+    walks: walks,
+    walkLabel: walkLabel,
     each: each,
-    piledWhy: piledWhy,
+    walkWhy: walkWhy,
   );
 }
 
@@ -1335,12 +1335,12 @@ String _reason(Object? node, String path) {
   return text;
 }
 
-/// Throws unless [label] fills the pile column [piles] as `{$piles}` and is
-/// otherwise safe text: a pile's title goes into the generated rows.
-void _checkPileLabel(String label, String piles, String at) {
-  final String rest = label.replaceAll('{$piles}', '');
+/// Throws unless [label] fills the walk column [walks] as `{$walks}` and is
+/// otherwise safe text: a walk's title goes into the generated rows.
+void _checkWalkLabel(String label, String walks, String at) {
+  final String rest = label.replaceAll('{$walks}', '');
   if (rest == label) {
-    throw FormatException('$at: must fill the pile column as "{$piles}"');
+    throw FormatException('$at: must fill the walk column as "{$walks}"');
   }
   _safe(rest, at, templates: false);
 }

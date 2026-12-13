@@ -39,12 +39,12 @@ check-phone-browser:
 # The iOS simulator row: the device the capability booted is checked. IOS_SIMULATOR_UDID,
 # IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach this target from the
 # capability's results. The other runtimes of the table, 15.5 among them, are
-# walked by the pile rows below, each pile by one fresh Mac.
+# run by the walk rows below, each walk on one fresh Mac.
 check-ios-simulator:
 	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
-# One pile of runtimes.txt, walked in order on one Mac: the rows of the model's
-# `runtime` factor pass RUNTIMES, and every pile belongs to the pair-wise class.
-# A pile row runs one machine at a time, in the matrix-<class>-one-at-a-time
+# One walk of runtimes.txt, run in order on one Mac: the rows of the model's
+# `runtime` factor pass RUNTIMES, and every walk belongs to the pair-wise class.
+# A walk row runs one machine at a time, in the matrix-<class>-one-at-a-time
 # blocks.
 check-ios-runtimes:
 	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh

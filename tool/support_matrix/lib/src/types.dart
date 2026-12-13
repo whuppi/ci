@@ -18,7 +18,7 @@ class Runner {
 
   /// Why the machines of this runner are scarce, with its source, when the
   /// model says so; null leaves the runner plentiful. A scarce runner walks
-  /// its table values in piles and runs its rows one machine at a time.
+  /// its table values in walks and runs its rows one machine at a time.
   final String? scarce;
 }
 
@@ -85,7 +85,7 @@ class FactorValue {
     this.capabilitiesOf = const <String, Map<String, String>>{},
     this.tableClass,
     this.tableRunner,
-    this.tablePile,
+    this.tableWalk,
   });
 
   /// The value's name.
@@ -113,9 +113,9 @@ class FactorValue {
   /// names one; null leaves the value open to every runner.
   final String? tableRunner;
 
-  /// The text of the table's pile column for this value, when the model names
-  /// a pile column; the table loader fills it, and one pile shares one row.
-  final String? tablePile;
+  /// The text of the table's walk column for this value, when the model names
+  /// a walk column; the table loader fills it, and one walk shares one row.
+  final String? tableWalk;
 
   /// The capability keys a row on this value needs, where [valueOf] gives the
   /// row's value for a factor name.
@@ -163,19 +163,19 @@ class TableSource {
   /// Creates a table mapping: [value] is the column of value names, [label]
   /// the label text with `{column}` placeholders (the value's name when
   /// absent), [classColumn] the column of row classes and [capabilities]
-  /// capability texts with `{column}` placeholders. [piles] is the column a
-  /// scarce runner walks in piles, [pileLabel] the row title of a pile,
+  /// capability texts with `{column}` placeholders. [walks] is the column a
+  /// scarce runner walks in walks, [walkLabel] the row title of a walk,
   /// [each] the reason one value is one row even on a scarce runner, and
-  /// [piledWhy] the reason a pile forms on a runner the model does not
+  /// [walkWhy] the reason a walk forms on a runner the model does not
   /// mark scarce.
   const TableSource(this.file, this.value,
       {this.label,
       this.classColumn,
       this.capabilities = const <String, String>{},
-      this.piles,
-      this.pileLabel,
+      this.walks,
+      this.walkLabel,
       this.each,
-      this.piledWhy});
+      this.walkWhy});
 
   /// The path of the table file.
   final String file;
@@ -192,20 +192,20 @@ class TableSource {
   /// Capability key to its text with `{column}` placeholders.
   final Map<String, String> capabilities;
 
-  /// The column whose distinct values name the piles a scarce runner walks,
-  /// one row per pile; null when the factor lists no piles.
-  final String? piles;
+  /// The column whose distinct values name the walks a scarce runner runs,
+  /// one row per walk; null when the factor lists no walks.
+  final String? walks;
 
-  /// The title a pile row carries, text holding `{<piles>}`.
-  final String? pileLabel;
+  /// The title a walk row carries, text holding `{<walks>}`.
+  final String? walkLabel;
 
   /// The written reason one value of this table is one row of its own even
-  /// on a scarce runner; null when the model piles or the runner is plentiful.
+  /// on a scarce runner; null when the model walks or the runner is plentiful.
   final String? each;
 
-  /// The written reason a pile forms on a runner the model does not mark
+  /// The written reason a walk forms on a runner the model does not mark
   /// scarce; null when none.
-  final String? piledWhy;
+  final String? walkWhy;
 }
 
 /// One axis of a world; its first value is the base choice.
@@ -718,8 +718,8 @@ String rowClassName(RowClass rowClass) => switch (rowClass) {
     };
 
 /// One CI row, derived from a [RowSpec]. A row normally sits on one cell; a
-/// pile row walks one value of a table's pile column at a time and sits on
-/// every cell of its pile, so it holds a list of cell ids.
+/// walk row runs one value of a table's walk column at a time and sits on
+/// every cell of its walk, so it holds a list of cell ids.
 class RunRow {
   /// Creates a row.
   const RunRow(
@@ -731,7 +731,7 @@ class RunRow {
     this.capabilities,
     this.timeout,
     this.cells,
-    this.piled,
+    this.walked,
   );
 
   /// The row's name.
@@ -746,7 +746,7 @@ class RunRow {
   /// The make target.
   final String check;
 
-  /// The `NAME=value` pairs, in factor order. A pile row hands its factor's
+  /// The `NAME=value` pairs, in factor order. A walk row hands its factor's
   /// values to the check as one comma-joined word.
   final List<String> args;
 
@@ -760,10 +760,10 @@ class RunRow {
   /// The ids of the cells the row sits on, in table order.
   final List<String> cells;
 
-  /// Whether the row is a pile row (one value of a table's `piles` column).
-  /// A pile row runs in its class's `matrix-<class>-one-at-a-time` block,
+  /// Whether the row is a walk row (one value of a table's `walks` column).
+  /// A walk row runs in its class's `matrix-<class>-one-at-a-time` block,
   /// whatever its runner; every other row runs in `matrix-<class>`.
-  final bool piled;
+  final bool walked;
 }
 
 /// A finding that fails the gate.
