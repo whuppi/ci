@@ -6,11 +6,6 @@ doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [.github/workflows/self-check.yml]
 
-# No row's make target reads these (checked: the capability and make-target
-# scripts name none of them), so a pull request that changes only them takes
-# no row class.
-inert: ['*.md', 'docs/*', 'LICENSE', '.github/ISSUE_TEMPLATE/*', '.github/PULL_REQUEST_TEMPLATE.md']
-
 runners:
   ubuntu-24.04:        { label: ubuntu-x64,   at: { system: linux } }
   ubuntu-24.04-arm:    { label: ubuntu-arm64, at: { system: linux } }

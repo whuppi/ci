@@ -84,7 +84,7 @@ What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP
 
 `make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 
-A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work. A pull request whose every changed file matches the support model's `inert` globs takes no class at all, so no rows job gets a machine; every other event and change decides its classes as before, and a missing glob costs rows, never coverage.
+A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work.
 
 ### How a capability is written
 

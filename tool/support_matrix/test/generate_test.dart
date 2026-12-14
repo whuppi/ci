@@ -172,16 +172,6 @@ code:
         '- { name: "Lint", make: lint, paths: "code", timeout: 5 }\n');
   });
 
-  test('inert writes the key and one glob per line, indented for the block scalar', () {
-    final Generated generated = generateOf('${smallModel()}inert: ["*.md", "docs/*"]\n');
-    expect(generated.blocks['inert'], 'inert: |\n  *.md\n  docs/*\n');
-  });
-
-  test('a model without inert has no inert block', () {
-    final Generated generated = generateOf(smallModel());
-    expect(generated.blocks.containsKey('inert'), isFalse);
-  });
-
   test('no-base-cell when the base cell does not exist, and the check has no fast line', () {
     final Generated generated = generateOf(smallModel(extra: '''
     never:
