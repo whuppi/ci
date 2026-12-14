@@ -54,4 +54,49 @@ run 124 ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
 grep -F "row make test-x: '$dir/hang.sh' did not end in" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "no line naming the target"; }
 ok "a command that outlasts the row's time ends with 124 and a line naming the target"
 
+# target.sh logs its arguments, and hangs only when its last one names the row's
+# target (test-x, bare or quoted), never the hung target (test-hung).
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/calls"\ncase "${!#}" in *test-x*) sleep 30 ;; esac\n' "$dir" > "$dir/target.sh"
+chmod +x "$dir/target.sh"
+
+rm -f "$dir/calls"
+run 124 ROW_HUNG=test-hung ROW_TIMEOUT=0.1 RUN_HUNG_LIMIT=1 INPUTS_ENV_FILE="$dir/fresh.sh" -- "$dir/target.sh" test-x
+[ "$(cat "$dir/calls")" = "$(printf 'test-x\ntest-hung')" ] || { cat "$dir/calls" >&2; fail "the hung run did not take the target's place"; }
+grep -F "::group::row hung test-hung" "$dir/out" >/dev/null || fail "no hung group"
+ok "a command that outlasts its limit runs the hung target once, with the target swapped, and ends 124"
+
+rm -f "$dir/calls"
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/fresh.sh"
+run 124 ROW_HUNG=test-hung ROW_TIMEOUT=0.1 RUN_HUNG_LIMIT=1 INPUTS_ENV_FILE="$dir/fresh.sh" -- "$dir/target.sh" 'make-run.sh "test-x"'
+[ "$(cat "$dir/calls")" = "$(printf 'make-run.sh "test-x"\nmake-run.sh "test-hung"')" ] || { cat "$dir/calls" >&2; fail "the quoted hung run did not take the target's place"; }
+ok "a quoted target ending is swapped for the quoted hung target, in the same form"
+
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+rm -f "$dir/calls"
+run 124 ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/target.sh" test-x
+[ "$(wc -l < "$dir/calls")" -eq 1 ] || fail "without ROW_HUNG more than the target ran"
+ok "without ROW_HUNG nothing runs after the target"
+
+rm -f "$dir/calls"
+run 1 ROW_HUNG=test-hung -- "$dir/target.sh" other
+grep -F "does not end with the row's target test-x" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "no wrong-target message"; }
+[ ! -e "$dir/calls" ] || fail "the command ran with the wrong last argument"
+run 1 ROW_HUNG=test-hung -- "$dir/target.sh" 'make-run.sh "other"'
+grep -F "(make-run.sh \"other\")" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "no message naming the quoted argument"; }
+run 1 ROW_HUNG=test-hung -- "$dir/target.sh" 'prefixtest-x'
+[ ! -e "$dir/calls" ] || fail "the command ran with a target not after a space"
+ok "a last argument that does not end with the row's target, bare or quoted, is refused before it runs, naming it"
+
+rm -f "$dir/calls"
+run 1 ROW_HUNG=test-hung ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/target.sh" test-x
+grep -F "the hung target's 120-second reserve is kept back" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "no reserve message"; }
+[ ! -e "$dir/calls" ] || fail "the command ran with no time left"
+ok "the hung reserve comes off the row's time, and no time left is refused, naming it"
+
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/fresh.sh"
+start=$SECONDS
+run 124 ROW_HUNG=test-hung ROW_TIMEOUT=0.1 RUN_HUNG_LIMIT=1 INPUTS_ENV_FILE="$dir/fresh.sh" -- "$dir/hang.sh" test-x
+[ $((SECONDS - start)) -lt 15 ] || fail "a hung command that hangs ran past RUN_HUNG_LIMIT"
+ok "a hung command that hangs too ends at RUN_HUNG_LIMIT"
+
 echo "row_limit_test: all cases pass"

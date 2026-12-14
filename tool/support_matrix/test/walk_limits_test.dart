@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 
+import 'package:support_matrix/src/generate.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/script_limits.dart';
@@ -171,4 +172,126 @@ rows: []
           throwsFormatException);
     });
   });
+
+  group('a check with inner_limit adds one expiry of its bound, times slow', () {
+    test('a runner at slow 6 and inner_limit 120 adds 12 minutes', () {
+      final RunRow row = deriveRows(parseModel(slowModel(runner: ', slow: 6'))).rows.single;
+      expect(row.timeout, 17);
+      expect(row.args, <String>['SLOW=6']);
+    });
+
+    test('a factor value at slow 2 multiplies into the runner\'s 6', () {
+      final Derived derived = deriveRows(parseModel(
+          slowModel(runner: ', slow: 6', fs: ' slow: 2 ')));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.single.timeout, 29);
+      expect(derived.rows.single.args, <String>['SLOW=12']);
+    });
+
+    test('a row\'s stated timeout takes the same sum', () {
+      final Derived derived = deriveRows(parseModel(slowModel(
+          runner: ', slow: 6',
+          row: '{ cell: w/t/here/k1/f1, runner: r1, timeout: 7 }')));
+      expect(derived.rows.single.timeout, 19);
+    });
+
+    test('a runner with no slow is no-slow, and its row runs at 1', () {
+      final Derived derived = deriveRows(parseModel(slowModel()));
+      expect(derived.problems.map((Problem p) => p.kind), <String>['no-slow']);
+      expect(derived.problems.single.message, contains('r1'));
+      expect(derived.rows.single.timeout, 7);
+      expect(derived.rows.single.args, <String>['SLOW=1']);
+    });
+
+    test('a check with no inner_limit keeps its timeout and passes no SLOW', () {
+      final Derived derived = deriveRows(parseModel(slowModel(
+          runner: ', slow: 6',
+          check: 't: { kind: pkg, label: T, world: w, timeout: 5 }')));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.single.timeout, 5);
+      expect(derived.rows.single.args, isEmpty);
+    });
+
+    test('hung names the target on the row, and a check without one has none', () {
+      expect(
+        deriveRows(parseModel(slowModel(
+                runner: ', slow: 6',
+                check: 't: { kind: pkg, label: T, world: w, timeout: 5, inner_limit: 120, hung: test-hung }')))
+            .rows
+            .single
+            .hung,
+        'test-hung',
+      );
+      expect(
+        deriveRows(parseModel(slowModel(runner: ', slow: 6'))).rows.single.hung,
+        isNull,
+      );
+    });
+
+    test('the generated row carries hung', () {
+      final Model model = parseModel(slowModel(
+          runner: ', slow: 6',
+          check: 't: { kind: pkg, label: T, world: w, timeout: 5, inner_limit: 120, hung: test-hung }'));
+      final Generated generated = generateBlocks(model, deriveRows(model).rows);
+      expect(generated.blocks['matrix-base'].toString(), contains('hung: test-hung'));
+    });
+
+    test('a row whose sum is over the ceiling is timeout-over-ceiling', () {
+      final Derived derived = deriveRows(parseModel(slowModel(
+          runner: ', slow: 6, ceiling: 100',
+          check: 't: { kind: pkg, label: T, world: w, timeout: 90, inner_limit: 120 }')));
+      expect(derived.problems.map((Problem p) => p.kind),
+          <String>['timeout-over-ceiling']);
+      expect(derived.problems.single.message, contains('102 minutes'));
+    });
+
+    test('slow must be a whole number above 0, on a runner and on a value', () {
+      expect(() => parseModel(slowModel(runner: ', slow: 0')), throwsFormatException);
+      expect(() => parseModel(slowModel(runner: ', slow: 1.5')), throwsFormatException);
+      expect(() => parseModel(slowModel(fs: ' slow: 0 ')), throwsFormatException);
+    });
+
+    test('inner_limit is a whole number of seconds above 0', () {
+      expect(
+        () => parseModel(slowModel(
+            check: 't: { kind: pkg, label: T, world: w, timeout: 5, inner_limit: 0 }')),
+        throwsFormatException,
+      );
+    });
+
+    test('hung without inner_limit is refused', () {
+      expect(
+        () => parseModel(slowModel(
+            check: 't: { kind: pkg, label: T, world: w, timeout: 5, hung: test-hung }')),
+        throwsFormatException,
+      );
+    });
+  });
 }
+
+/// One check `t` of one base row on runner `r1`, with the runner's extra keys
+/// [runner], the value `f1`'s keys [fs], the check's line [check] and the row
+/// line [row].
+String slowModel({
+  String runner = '',
+  String fs = '',
+  String check = 't: { kind: pkg, label: T, world: w, timeout: 5, inner_limit: 120 }',
+  String row = '{ cell: w/t/here/k1/f1, runner: r1 }',
+}) =>
+    '''
+runners:
+  r1: { label: one, at: { where: here }$runner }
+checks:
+  $check
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      where: { from: runner, values: [here] }
+      kind: { arg: KIND, values: [k1] }
+      fs:
+        values:
+          f1: {$fs}
+rows:
+  - $row
+''';

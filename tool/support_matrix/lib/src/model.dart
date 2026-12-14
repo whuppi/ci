@@ -497,7 +497,8 @@ Runner _runner(
   Map<String, String> runnerLabels,
 ) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'label', 'at', 'versions', 'scarce', 'ceiling'});
+  _only(map, path,
+      const <String>{'label', 'at', 'versions', 'scarce', 'ceiling', 'slow'});
   int? ceiling;
   if (map.containsKey('ceiling')) {
     ceiling = _int(map['ceiling'], '$path.ceiling');
@@ -505,6 +506,7 @@ Runner _runner(
       throw FormatException('$path.ceiling: must be a whole number of minutes above 0');
     }
   }
+  final int? slow = _slow(map, path);
   final Map<String, String> versions = <String, String>{};
   if (map.containsKey('versions')) {
     final Map<String, String> given = _textMap(map['versions'], '$path.versions');
@@ -550,7 +552,21 @@ Runner _runner(
     versions,
     scarce,
     ceiling,
+    slow,
   );
+}
+
+/// Reads a `slow` key of a runner or a factor value: a whole number above 0,
+/// or null when the node states none.
+int? _slow(Map<String, Object?> map, String path) {
+  if (!map.containsKey('slow')) {
+    return null;
+  }
+  final Object? node = map['slow'];
+  if (node is! int || node < 1) {
+    throw FormatException('$path.slow: must be a whole number above 0');
+  }
+  return node;
 }
 
 Check _check(
@@ -594,6 +610,8 @@ Check _check(
     'paths',
     'capabilities',
     'in_check',
+    'inner_limit',
+    'hung',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -601,6 +619,20 @@ Check _check(
     if (!worldNames.contains(world)) {
       throw FormatException('$path.world: there is no world "$world"');
     }
+  }
+  int? innerLimit;
+  if (map.containsKey('inner_limit')) {
+    innerLimit = _int(map['inner_limit'], '$path.inner_limit');
+    if (innerLimit < 1) {
+      throw FormatException('$path.inner_limit: must be a whole number of seconds above 0');
+    }
+  }
+  String? hung;
+  if (map.containsKey('hung')) {
+    if (innerLimit == null) {
+      throw FormatException('$path.hung: only a check with inner_limit has one');
+    }
+    hung = _name(_string(map['hung'], '$path.hung'), '$path.hung');
   }
   final Map<String, String> at = map.containsKey('at')
       ? _textMap(map['at'], '$path.at')
@@ -633,6 +665,8 @@ Check _check(
         : <String, String>{},
     inCheck:
         map.containsKey('in_check') ? _string(map['in_check'], '$path.in_check') : null,
+    innerLimit: innerLimit,
+    hung: hung,
   );
 }
 
@@ -952,8 +986,9 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'label', 'capabilities'});
+      _only(info, at, const <String>{'label', 'capabilities', 'slow'});
       _name(entry.key, at);
+      final int? slow = _slow(info, at);
       final String label = info.containsKey('label')
           ? _safe(_string(info['label'], '$at.label'), '$at.label',
               templates: range != null)
@@ -973,6 +1008,7 @@ Factor _factor(
               of.key: _capabilities(
                   of.value, '$capsAt.of.${of.key}', range != null),
           },
+          slow: slow,
         ));
       } else {
         values.add(FactorValue(
@@ -981,6 +1017,7 @@ Factor _factor(
           info.containsKey('capabilities')
               ? _capabilities(caps, '$at.capabilities', range != null)
               : const <String, String>{},
+          slow: slow,
         ));
       }
     }
