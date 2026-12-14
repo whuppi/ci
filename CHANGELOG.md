@@ -127,6 +127,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 8.0.3
+
+- Fixed the stamped support tool not compiling in a package (`tables.dart` imports `script_limits.dart`, which was not stamped) — the file is in `tool/stamped-files.txt`, the list names no file twice, and a test refuses a stamped Dart file whose import is not stamped
+
 ## 8.0.2
 
 - Fixed a capability's results never reaching the make target on a Windows runner (a floor row stopped at "SDK=floor needs FVM_FLOOR_DART") — `write_result` reads the capability's folder from a path with backslashes too

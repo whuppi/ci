@@ -163,4 +163,21 @@ status=0
 grep -F 'pass STAMP_REF=<tag>' "$dir/err" > /dev/null || fail "the bare package gets no direction: $(cat "$dir/err")"
 ok "the manifest stamps itself; a package with no pin is told to pass STAMP_REF"
 
+# The manifest of this repository: no line twice, and every Dart file that a
+# stamped Dart file of the support tool imports is stamped too, so the tool
+# a package carries compiles.
+manifest="$here/../stamped-files.txt"
+dup="$(grep -v '^#' "$manifest" | grep . | sort | uniq -d)"
+[ -z "$dup" ] || fail "tool/stamped-files.txt lists a file twice: $dup"
+missing=""
+for f in $(grep -E '^support_matrix/(bin|lib)/.*\.dart$' "$manifest"); do
+  for imp in $(sed -n "s/^import '\([^:']*\.dart\)';/\1/p" "$here/../$f"); do
+    rel="$(dirname "$f")/$imp"
+    rel="$(printf '%s' "$rel" | sed -e 's#/\./#/#g' -e 's#[^/]*/\.\./##g')"
+    grep -qxF "$rel" "$manifest" || missing="$missing ${f} imports ${rel};"
+  done
+done
+[ -z "$missing" ] || fail "a stamped Dart file imports a file tool/stamped-files.txt does not list:$missing"
+ok "tool/stamped-files.txt lists no file twice, and every import of a stamped Dart file is stamped"
+
 echo "stamp_test: all cases pass"
