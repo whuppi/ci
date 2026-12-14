@@ -49,7 +49,17 @@ WorldReport judge(
   for (final Cell cell in cells) {
     final List<String>? onCell = placement.rowsByCellId[cell.id];
     if (onCell != null) {
-      verdicts.add(Verdict(cell, Proof.run, null, onCell, null));
+      // A row on a cell that an argued rule with `by` judges samples that
+      // rule: the rule is used, so it is not stale.
+      final int? first = _firstHolding(world, cell);
+      final bool sampled = first != null &&
+          world.rules[first].proof == Proof.argued &&
+          world.rules[first].by.isNotEmpty;
+      if (first != null && sampled) {
+        used.add(first);
+      }
+      verdicts.add(Verdict(cell, Proof.run, null, onCell, null,
+          sampled: sampled));
       continue;
     }
     final String? file = fileOf(cell);
@@ -236,6 +246,16 @@ String _pairText(Cell cell, (int, int) pair) {
   final Factor f = cell.world.factors[pair.$1];
   final Factor g = cell.world.factors[pair.$2];
   return '${f.name}=${cell.values[pair.$1]} with ${g.name}=${cell.values[pair.$2]}';
+}
+
+/// The index of the first rule of [world] that holds on [cell], or null.
+int? _firstHolding(World world, Cell cell) {
+  for (int i = 0; i < world.rules.length; i++) {
+    if (world.rules[i].at.holds(cell)) {
+      return i;
+    }
+  }
+  return null;
 }
 
 Cell _swap(Cell cell, Map<String, String> by) {

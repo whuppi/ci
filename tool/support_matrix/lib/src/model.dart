@@ -162,14 +162,15 @@ Model parseModel(String yamlText,
     for (int i = 0; i < items.length; i++) {
       final String at = 'rows[$i]';
       final Map<String, Object?> item = _map(items[i], at);
-      _only(item, at, const <String>{'cell', 'runner', 'timeout', 'class'});
+      if (item.containsKey('class')) {
+        throw FormatException(
+            '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
+      }
+      _only(item, at, const <String>{'cell', 'runner', 'timeout'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
-        item.containsKey('class')
-            ? _rowClass(item['class'], '$at.class')
-            : null,
       ));
     }
   }
@@ -1362,6 +1363,10 @@ TableSource _tableSource(Object? node, String path) {
       throw FormatException(
           '$path.walk_label: is missing, a walk names its row');
     }
+    if (!map.containsKey('label')) {
+      throw FormatException(
+          '$path.label: is missing, a walking table names the row of its first and last value');
+    }
     if (each != null) {
       throw FormatException(
           '$path.each: a factor walks or lists each, not both');
@@ -1439,20 +1444,6 @@ void _checkWalkLabel(String label, String walks, String at) {
     throw FormatException('$at: must fill the walk column as "{$walks}"');
   }
   _safe(rest, at, templates: false);
-}
-
-/// The word a row entry states for its class, as the class it names.
-RowClass _rowClass(Object? node, String path) {
-  final String word = _string(node, path);
-  return switch (word) {
-    'base' => RowClass.base,
-    'portability' => RowClass.portability,
-    'pair-wise' => RowClass.pairWise,
-    'ahead' => RowClass.ahead,
-    _ => throw FormatException(
-          '$path: "$word" is not a row class, expected base, portability, pair-wise or ahead',
-        ),
-  };
 }
 
 /// A scalar read as its text, so `3.11` and `true` can be factor values.

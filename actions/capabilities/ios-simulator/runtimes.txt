@@ -6,8 +6,8 @@
 # a change of this file.
 # Blank lines and lines that start with # are skipped; the support tool reads
 # the columns line below.
-# columns: version how runner class model major
-# Format: <version><TAB><how><TAB><runner><TAB><class><TAB><model><TAB><major>
+# columns: version how runner model major
+# Format: <version><TAB><how><TAB><runner><TAB><model><TAB><major>
 #   version  as Apple's index writes it (15.5, 17.0.1, 18.3.1).
 #   how      package: Apple's public package, pinned and hash-verified; the pin
 #            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
@@ -18,9 +18,6 @@
 #            its Xcodes 16.0 to 16.4 and 26.0.1 to 26.3 run iOS 15.2 to 26.3,
 #            and 26.4, 26.4.1 and 26.5 download and boot on it too (measured,
 #            with Safari 26.4, 26.4 and 26.5).
-#   class    the class of the run that boots it, named as the row classes
-#            are: pair-wise for every line since 15.5 left the base boot; a
-#            base line would be one booted outside the walk rows, and none is.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.
 #   major    the version's first number: the column the rows walk by. One
@@ -70,38 +67,38 @@
 #
 # iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
 # installs them by hand.
-15.2	package	macos-15	pair-wise	iPhone 13	15
-15.4	package	macos-15	pair-wise	iPhone 13	15
-15.5	package	macos-15	pair-wise	iPhone 13	15
+15.2	package	macos-15	iPhone 13	15
+15.4	package	macos-15	iPhone 13	15
+15.5	package	macos-15	iPhone 13	15
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
 # (the index has none).
-16.0	download	macos-15	pair-wise	iPhone 14	16
-16.1	download	macos-15	pair-wise	iPhone 14	16
-16.2	download	macos-15	pair-wise	iPhone 14	16
-16.4	download	macos-15	pair-wise	iPhone 14	16
-17.0	download	macos-15	pair-wise	iPhone 15	17
-17.0.1	download	macos-15	pair-wise	iPhone 15	17
-17.2	download	macos-15	pair-wise	iPhone 15	17
-17.4	download	macos-15	pair-wise	iPhone 15	17
-17.5	download	macos-15	pair-wise	iPhone 15	17
+16.0	download	macos-15	iPhone 14	16
+16.1	download	macos-15	iPhone 14	16
+16.2	download	macos-15	iPhone 14	16
+16.4	download	macos-15	iPhone 14	16
+17.0	download	macos-15	iPhone 15	17
+17.0.1	download	macos-15	iPhone 15	17
+17.2	download	macos-15	iPhone 15	17
+17.4	download	macos-15	iPhone 15	17
+17.5	download	macos-15	iPhone 15	17
 # iOS 18: 18.0 to 18.5 map to the SDKs iphoneos18.0 to 18.5 (Xcodes 16.0 to 16.4),
 # 18.3.1 to iphoneos18.2, 18.6 to iphoneos18.5. 18.5 and 18.6 are on the image.
-18.0	download	macos-15	pair-wise	iPhone 16	18
-18.1	download	macos-15	pair-wise	iPhone 16	18
-18.2	download	macos-15	pair-wise	iPhone 16	18
-18.3.1	download	macos-15	pair-wise	iPhone 16	18
-18.4	download	macos-15	pair-wise	iPhone 16	18
-18.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	18
-18.6	download	macos-15	pair-wise	iPhone SE (3rd generation)	18
+18.0	download	macos-15	iPhone 16	18
+18.1	download	macos-15	iPhone 16	18
+18.2	download	macos-15	iPhone 16	18
+18.3.1	download	macos-15	iPhone 16	18
+18.4	download	macos-15	iPhone 16	18
+18.5	download	macos-15	iPhone SE (3rd generation)	18
+18.6	download	macos-15	iPhone SE (3rd generation)	18
 # iOS 26: 26.0, 26.0.1 and 26.1 map to the SDKs iphoneos26.0 and 26.1, 26.2 and
 # 26.3.1 to iphoneos26.2 (Xcode 26.3). The macos-15 image lists 26.0.1 (which
 # answers 26.0), 26.1 and 26.2, so those need no download there; 26.3.1 does.
 # 26.4, 26.4.1 and 26.5 map to iphoneos26.4 and 26.5.
-26.0	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.0.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.2	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.3.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.4	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.4.1	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
-26.5	download	macos-15	pair-wise	iPhone SE (3rd generation)	26
+26.0	download	macos-15	iPhone SE (3rd generation)	26
+26.0.1	download	macos-15	iPhone SE (3rd generation)	26
+26.1	download	macos-15	iPhone SE (3rd generation)	26
+26.2	download	macos-15	iPhone SE (3rd generation)	26
+26.3.1	download	macos-15	iPhone SE (3rd generation)	26
+26.4	download	macos-15	iPhone SE (3rd generation)	26
+26.4.1	download	macos-15	iPhone SE (3rd generation)	26
+26.5	download	macos-15	iPhone SE (3rd generation)	26

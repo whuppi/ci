@@ -11,6 +11,8 @@ runners:
   ubuntu-24.04-arm:    { label: ubuntu-arm64, at: { system: linux } }
   macos-15:            { label: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
   windows-2025-vs2026: { label: windows-x64,  at: { system: windows } }
+  macos-15-intel:      { label: macos-x64,    at: { system: macos }, slow: 6 }
+  windows-11-arm:      { label: windows-arm64, at: { system: windows }, slow: 6 }
 
 # No row's make target reads these (checked: the capability, make-target and
 # setup scripts name none of them), so the rows never see them.
@@ -162,7 +164,7 @@ worlds:
         values_from:
           file: actions/capabilities/ios-simulator/runtimes.txt
           value: version
-          class: class
+          label: "iOS {version}"
           walk_by: major
           walk_label: "iOS runtimes {major}"
           walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
@@ -206,6 +208,12 @@ rows:
   - { cell: row/check-row/macos/host,                       runner: macos-15 }
   - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
   - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }
+  - { cell: row/check-row/macos/host,                       runner: macos-15-intel }
+  - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15-intel }
+  - { cell: capabilities/check-chrome/macos/host,           runner: macos-15-intel }
+  - { cell: row/check-row/windows/host,                     runner: windows-11-arm }
+  - { cell: capabilities/check-sdk-floor/windows/host,      runner: windows-11-arm }
+  - { cell: capabilities/check-chrome/windows/host,         runner: windows-11-arm }
   # Every Android level, one runner each, in place of the job that walked the
   # table on one machine: the base levels of levels.txt run on every pull request,
   # its pair-wise levels only on a run that includes that class. The `*` cell is

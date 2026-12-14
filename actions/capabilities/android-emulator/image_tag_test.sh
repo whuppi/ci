@@ -75,23 +75,24 @@ avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.em
 grep -Fx 'RAM=2048M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram2048)"
 ok "the AVD keys carry no tag and name the phone's memory"
 
-# Every line of levels.txt is a level, a tag image_tag.sh may print and a class
-# the row filter knows, in three tab-separated fields, with no level twice.
+# Every line of levels.txt is a level, a tag image_tag.sh may print, a class
+# the table types (base) or blank (the support tool computes it), and a why,
+# in four tab-separated fields, with no level twice.
 seen=" "
 count=0
-while IFS=$'\t' read -r l t c extra; do
+while IFS=$'\t' read -r l t c why extra; do
   case "$l" in '' | '#'*) continue ;; esac
-  [ -z "$extra" ] || fail "levels.txt: more than three fields for $l"
+  [ -z "$extra" ] || fail "levels.txt: more than four fields for $l"
   case "$l" in [0-9][0-9] | [0-9][0-9].[0-9]) ;; *) fail "levels.txt: not a level: $l" ;; esac
   case "$t" in aosp_atd | default) ;; *) fail "levels.txt: unknown tag for $l: $t" ;; esac
-  case "$c" in base | pair-wise) ;; *) fail "levels.txt: unknown class for $l: $c" ;; esac
+  case "$c" in '' | base) ;; *) fail "levels.txt: a class the table types is base or blank, not $c, for $l" ;; esac
   case "$seen" in *" $l "*) fail "levels.txt: $l is listed twice" ;; esac
   seen="$seen$l "
   want "$l" "$t"
   count=$((count + 1))
 done < "$here/levels.txt"
 [ "$count" = 17 ] || fail "levels.txt has $count levels, expected 17"
-ok "every line of levels.txt has a known tag and class, and image_tag.sh gives its tag"
+ok "every line of levels.txt has a known tag and a known or blank class, and image_tag.sh gives its tag"
 
 # A tag named by a row: the level's own tag and every tag of images.txt are
 # printed; an empty second argument is none; a tag the level lacks, and a level

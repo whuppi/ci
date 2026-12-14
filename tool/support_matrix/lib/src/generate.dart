@@ -53,10 +53,12 @@ Generated generateBlocks(
       if (!check.isLocal && check.inCheck == null) check,
   ];
 
+  // A walk is never base, so base has no one-at-a-time block.
   final Map<String, List<String>> matrix = <String, List<String>>{
     for (final RowClass rowClass in RowClass.values) ...<String, List<String>>{
       rowClassName(rowClass): <String>[],
-      '${rowClassName(rowClass)}-one-at-a-time': <String>[],
+      if (rowClass != RowClass.base)
+        '${rowClassName(rowClass)}-one-at-a-time': <String>[],
     },
   };
   for (final RunRow row in rows) {

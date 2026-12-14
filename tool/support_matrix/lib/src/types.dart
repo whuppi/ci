@@ -98,6 +98,7 @@ class FactorValue {
     this.capabilitiesBy,
     this.capabilitiesOf = const <String, Map<String, String>>{},
     this.tableClass,
+    this.tableWhy,
     this.tableRunner,
     this.tableWalk,
     this.slow,
@@ -124,9 +125,13 @@ class FactorValue {
   final Map<String, Map<String, String>> capabilitiesOf;
 
   /// The row class the table's class column gives this value, when a table
-  /// factor read one; it places the row like a stated class, and naming the
-  /// computed class is no error.
+  /// factor read one. It may only make the row commoner than the table's
+  /// computed class, and then [tableWhy] says why.
   final RowClass? tableClass;
+
+  /// The text of the table's `why` column for this value: the reason a typed
+  /// [tableClass] is commoner than the computed one.
+  final String? tableWhy;
 
   /// The runner key the table's runner column limits this value to, when it
   /// names one; null leaves the value open to every runner.
@@ -471,12 +476,10 @@ class World {
 }
 
 /// A row the model asks for: a cell, the runner it runs on and its timeout.
+/// Its class is computed; a table's class column is the only typed class.
 class RowSpec {
-  /// Creates a row spec. [stated] may come from the entry or, for a cell
-  /// ending in `*`, from a table value's class column; [statedFromTable]
-  /// says which, and a table class equal to the computed one is no error.
-  const RowSpec(this.cell, this.runner,
-      [this.timeout, this.stated, this.statedFromTable = false]);
+  /// Creates a row spec.
+  const RowSpec(this.cell, this.runner, [this.timeout]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -486,14 +489,6 @@ class RowSpec {
 
   /// The timeout in minutes, or null to take the check's.
   final int? timeout;
-
-  /// The class the entry or the table states, or null when the row takes its
-  /// computed one. A stated class only places the row in a rarer run than it
-  /// computes to.
-  final RowClass? stated;
-
-  /// Whether [stated] is a table value's class rather than the entry's key.
-  final bool statedFromTable;
 }
 
 /// Where the numbers of a named range come from.
@@ -775,26 +770,32 @@ enum RowClass {
 
   /// Runs on a runner whose version is newer than the newest supported one.
   ahead,
+
+  /// Sits on a cell that an argued rule with `by` judges: it tests the
+  /// assumption the argument makes, so it runs rarely.
+  sample,
 }
 
 /// How many runs a class takes part in, from the class that takes part in
 /// every run to the one that takes part in the fewest: base and portability
-/// belong to a plain run, pair-wise and ahead only to a run that names them.
-/// Two classes of the same number run in the same sets of runs.
+/// belong to a plain run, pair-wise, ahead and sample only to a run that names
+/// them. Two classes of the same number run in the same sets of runs.
 int rowClassRarity(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 0,
       RowClass.portability => 1,
       RowClass.pairWise => 2,
       RowClass.ahead => 2,
+      RowClass.sample => 2,
     };
 
-/// The class as written in the matrix and in a row entry: `base`,
-/// `portability`, `pair-wise` or `ahead`.
+/// The class as written in the matrix and in a table's class column: `base`,
+/// `portability`, `pair-wise`, `ahead` or `sample`.
 String rowClassName(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 'base',
       RowClass.portability => 'portability',
       RowClass.pairWise => 'pair-wise',
       RowClass.ahead => 'ahead',
+      RowClass.sample => 'sample',
     };
 
 /// One CI row, derived from a [RowSpec]. A row normally sits on one cell; a
@@ -878,9 +879,10 @@ class Placement {
 
 /// The verdict of one cell; a null [proof] means no verdict.
 class Verdict {
-  /// Creates a verdict.
+  /// Creates a verdict. [sampled] is set on a run cell whose argued rule with
+  /// `by` a row tests.
   const Verdict(this.cell, this.proof, this.rule, this.rows, this.by,
-      {this.unseen = const <String>[]});
+      {this.unseen = const <String>[], this.sampled = false});
 
   /// The cell judged.
   final Cell cell;
@@ -900,6 +902,9 @@ class Verdict {
   /// The value pairs the verdict assumes do not interact, each as
   /// `<f>=<value> with <g>=<value>`; empty when no `by` is named.
   final List<String> unseen;
+
+  /// Whether a row on this run cell samples an argued rule with `by`.
+  final bool sampled;
 }
 
 /// One shipped file of a world's artefact table and the run rows that load it.

@@ -634,6 +634,15 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
   if (model.generated.isNotEmpty) {
     for (final RowClass rowClass in RowClass.values) {
       for (final bool oneAtATime in <bool>[false, true]) {
+        // A walk is never base: its block cannot exist, so a marker for it is
+        // refused rather than left empty.
+        if (oneAtATime && rowClass == RowClass.base) {
+          if (matrixBlocks.contains('matrix-base-one-at-a-time')) {
+            problems.add(Problem('bad-matrix-block',
+                'matrix-base-one-at-a-time: a walk is never base; the ends of a walking table are rows of their own. Take the block out of the workflow'));
+          }
+          continue;
+        }
         final String name = oneAtATime
             ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
             : 'matrix-${rowClassName(rowClass)}';

@@ -483,6 +483,8 @@ String _from(Verdict verdict) {
   final int? rule = verdict.rule;
   return switch (verdict.proof) {
     null => '',
+    Proof.run when verdict.sampled =>
+      'argued, sampled by ${verdict.rows.join('; ')}',
     Proof.run => verdict.rows.join('; '),
     Proof.covered => 'every pair of its values meets in a run row',
     _ => rule == null ? '' : 'rule ${rule + 1}',

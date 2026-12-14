@@ -24,8 +24,7 @@ class Expanded {
   /// The model with every table factor's values read.
   final Model model;
 
-  /// The `bad-table`, `walk-gap` and `walk-mixed-class` problems; with any,
-  /// the model is unusable.
+  /// The `bad-table` and `walk-gap` problems; with any, the model is unusable.
   final List<Problem> problems;
 }
 
@@ -33,11 +32,11 @@ final RegExp _columnsLine = RegExp(r'^#\s*columns:(.+)$');
 final RegExp _placeholder = RegExp(r'\{([^{}]*)\}');
 final RegExp _namePattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
 
-/// The class of a table's class-column word, by the one home of the words,
-/// [rowClassName]; null for a word outside the four.
-RowClass? _classWord(String word) => RowClass.values
-    .where((RowClass rowClass) => rowClassName(rowClass) == word)
-    .firstOrNull;
+/// The class a table's class column may type, which is `base` alone: a line
+/// typed `base` is commoner than the walk or the line between the ends it
+/// would otherwise sit in. Every other class is computed, never typed.
+RowClass? _classWord(String word) =>
+    word == rowClassName(RowClass.base) ? RowClass.base : null;
 
 /// Fills every table factor of [model] from its file. [readFile] gives a
 /// file's text; the default reads the disk under the current folder, and a
@@ -51,9 +50,11 @@ RowClass? _classWord(String word) => RowClass.values
 /// text that is not safe text. A walk whose lines are not adjacent in the
 /// table is a `walk-gap` problem: a row runs its walk in the table's order,
 /// and a line of another walk between two of its own means the walk would
-/// come back to the walk after the machine has moved on. A walk whose lines
-/// carry different classes is a `walk-mixed-class` problem: one walk is one
-/// row and the row takes one class.
+/// come back to the walk after the machine has moved on. A table types only
+/// `base`, and `pair-wise` is never written, since a walk is pair-wise already
+/// and a line between the ends is computed; a `bad-table` problem names each.
+/// A walking table's first and last line and a line typed `base` leave their
+/// walks as rows of their own (`rows.dart`).
 Expanded expandTables(Model model, {TableText? readFile}) {
   final List<Problem> problems = <Problem>[];
   final TableText read = readFile ?? _readFile;
@@ -210,7 +211,6 @@ Factor _fill(
   final List<FactorValue> values = <FactorValue>[];
   final Set<String> seen = <String>{};
   final Map<String, List<int>> walkLines = <String, List<int>>{};
-  final Map<String, Set<String>> walkClasses = <String, Set<String>>{};
   final int start = problems.length;
   int lineOf = 0;
   for (final String line in lines) {
@@ -243,13 +243,20 @@ Factor _fill(
       final String word = cell[table.classColumn!]!;
       if (word.trim().isNotEmpty) {
         valueClass = _classWord(word);
+        if (word == rowClassName(RowClass.pairWise)) {
+          problems.add(Problem('bad-table',
+              '$at.values_from.file: $path line $lineOf: pair-wise is not written in a table: a walk is pair-wise already, and a line between the ends is computed'));
+          continue;
+        }
         if (valueClass == null) {
           problems.add(Problem('bad-table',
-              '$at.values_from.file: $path line $lineOf: "$word" is not a row class, expected base, portability, pair-wise or ahead'));
+              '$at.values_from.file: $path line $lineOf: "$word" is not a class a table types; only base, or blank for the computed class'));
           continue;
         }
       }
     }
+    final String? why = cell['why']?.trim();
+    final String? tableWhy = why == null || why.isEmpty ? null : why;
     final String label = table.label == null
         ? name
         : _fillText(table.label!, cell, hasRange: hasRange);
@@ -292,17 +299,13 @@ Factor _fill(
         continue;
       }
       walkLines.putIfAbsent(walk, () => <int>[]).add(lineOf);
-      if (table.classColumn != null) {
-        walkClasses
-            .putIfAbsent(walk, () => <String>{})
-            .add(cell[table.classColumn]!.trim());
-      }
     }
     values.add(FactorValue(
       name,
       label,
       caps,
       tableClass: valueClass,
+      tableWhy: tableWhy,
       tableRunner: runner == null || runner.isEmpty ? null : runner,
       tableWalk: walk,
     ));
@@ -319,12 +322,6 @@ Factor _fill(
     if (linesOf.last - linesOf.first + 1 != linesOf.length) {
       problems.add(Problem('walk-gap',
           '$at.values_from.file: $path the ${linesOf.length} lines of the walk "${entry.key}" are not adjacent in the table (the first sits at line ${linesOf.first}, the last at line ${linesOf.last})'));
-    }
-  }
-  for (final MapEntry<String, Set<String>> entry in walkClasses.entries) {
-    if (entry.value.length > 1) {
-      problems.add(Problem('walk-mixed-class',
-          '$at.values_from.file: $path the lines of the walk "${entry.key}" carry the classes ${entry.value.join(' and ')}; one walk is one row and takes one class'));
     }
   }
   for (final String base in factor.bases) {

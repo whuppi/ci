@@ -172,6 +172,22 @@ void main() {
           'and no generated file carries the block; add its marker lines to the workflow'));
     });
 
+    test('a base one-at-a-time block is refused: a walk is never base', () {
+      final Directory dir = fixtureCopy();
+      final File wf = File('${dir.path}/full-test.yml');
+      wf.writeAsStringSync(wf.readAsStringSync().replaceFirst(
+          '          # support:begin matrix-base\n',
+          '          # support:begin matrix-base-one-at-a-time\n'
+          '          # support:end matrix-base-one-at-a-time\n'
+          '          # support:begin matrix-base\n'));
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-matrix-block: matrix-base-one-at-a-time: a walk is never base; '
+          'the ends of a walking table are rows of their own. Take the block out of the workflow'));
+    });
+
     test('a matrix block for a class without rows is bad-matrix-block', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');

@@ -120,6 +120,17 @@ void main() {
       expect(verdictOf(result, 'w/t/a1/b1/c1').rule, isNull);
     });
 
+    test('a row on an argued cell with by samples the rule: not stale, and sampled', () {
+      final WorldReport result = report('''
+    verdicts:
+      - { at: { a: a1, b: b1, c: c1 }, proof: argued, why: one, by: { c: c2 } }
+      - { at: { a: [a1, a2] }, proof: argued, why: three }''', rows: threeRows);
+      expect(result.problems, isEmpty);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').proof, Proof.run);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').sampled, isTrue);
+      expect(verdictOf(result, 'w/t/a1/b2/c2').sampled, isFalse);
+    });
+
     test('the first rule that holds wins', () {
       final WorldReport result = report('''
     verdicts:

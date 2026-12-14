@@ -2,9 +2,8 @@
 # Tests: runtimes.txt
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts:
 # its lines are well formed and in order, every line is for macos-15 and has a
-# class (base or pair-wise), a model and a major, no line is base (nothing
-# boots base lines since 15.5 joined the walk rows, and the row of the newest
-# runtime names its version by the machine, not by a line), every major's
+# model and a major (the support tool computes every line's class: a walk is
+# pair-wise, and the first and last version are rows of their own), every major's
 # lines are adjacent in the table (one walk is one row and walks its versions
 # in order), every line's major is its version's first number, no line is of a
 # version the table excludes (`# excluded version:`), and every package line
@@ -30,16 +29,14 @@ lines="$(awk '$0 !~ /^#/ && NF { print }' "$table")"
 [ -n "$lines" ] || fail "runtimes.txt has no line"
 prev=""
 seen=" "
-bases=0
 while IFS= read -r line; do
   fields="$(awk -F'\t' '{ print NF }' <<< "$line")"
-  [ "$fields" = 6 ] || fail "not six tab-separated fields: $line"
+  [ "$fields" = 5 ] || fail "not five tab-separated fields: $line"
   version="$(cut -f1 <<< "$line")"
   how="$(cut -f2 <<< "$line")"
   runner="$(cut -f3 <<< "$line")"
-  class="$(cut -f4 <<< "$line")"
-  model="$(cut -f5 <<< "$line")"
-  major="$(cut -f6 <<< "$line")"
+  model="$(cut -f4 <<< "$line")"
+  major="$(cut -f5 <<< "$line")"
   case "$version" in
     [0-9]*.[0-9]* | [0-9]*.[0-9]*.[0-9]*) ;;
     *) fail "not a version: $line" ;;
@@ -47,8 +44,6 @@ while IFS= read -r line; do
   case "$version" in *[!0-9.]*) fail "not a version: $line" ;; esac
   case "$how" in package | download) ;; *) fail "how is neither package nor download: $line" ;; esac
   [ "$runner" = macos-15 ] || fail "runner is not macos-15: $line"
-  case "$class" in base | pair-wise) ;; *) fail "class is neither base nor pair-wise: $line" ;; esac
-  [ "$class" = base ] && bases=$((bases + 1))
   [ -n "$model" ] || fail "no model: $line"
   [ "$major" = "${version%%.*}" ] || fail "major is not the version's first number ($major for $version): $line"
   case "$seen" in *" $version "*) fail "version listed twice: $version" ;; esac
@@ -59,15 +54,15 @@ while IFS= read -r line; do
   fi
   prev="$version"
 done <<< "$lines"
-[ "$bases" = 0 ] || fail "no line may be class base now that every older runtime is in a walk, found $bases"
-ok "every line has a version, how, macos-15, class, model and major, 15.5 and the rest are pair-wise with no base line, and the versions are unique and in order"
+ok "every line has a version, how, macos-15, model and major, and the versions are unique and in order"
 
 # --- the majors, which are the walks ----------------------------------------
 
 blocks=0
 blocks_seen=" "
 prev_major=""
-while IFS=$'\t' read -r _ _ _ _ _ major; do
+while IFS= read -r line; do
+  major="$(cut -f5 <<< "$line")"
   if [ "$major" != "$prev_major" ]; then
     case "$blocks_seen " in *" $major "*) fail "major $major is listed, left, and came back: a walk's lines must be adjacent";; esac
     blocks_seen="$blocks_seen$major "
