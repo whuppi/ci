@@ -196,15 +196,18 @@ get_changelog_versions() {
 }
 
 # List the headings of a changelog, read from stdin, that are NOT held.
-# A heading is held while a `<!-- release: hold -->` line sits anywhere in
-# its entry: the heading and its bullets may reach the branch, merge after
-# merge, and no release starts until a push removes that line. The line
-# holds only when the directive is all it carries: a bullet that mentions
-# the directive in its text holds nothing.
+# A heading is held while a `<!-- release: hold -->` line, or one that gives
+# its reason as `<!-- release: hold: <reason> -->`, sits anywhere in its
+# entry: the heading and its bullets may reach the branch, merge after merge,
+# and no release starts until a push removes that line. The line holds only
+# when the directive is all it carries: a bullet that mentions the directive
+# in its text holds nothing. tool/check_changelog_shape.sh refuses any other
+# line that opens with `<!-- release:`, so a hold the gate cannot read never
+# reaches a merge.
 releasable_versions() {
   awk '
     /^## / { if (v != "" && !held) print v; v = $2; held = 0; next }
-    /^[[:space:]]*<!--[[:space:]]*release:[[:space:]]*hold[[:space:]]*-->[[:space:]]*$/ { if (v != "") held = 1 }
+    /^[[:space:]]*<!--[[:space:]]*release:[[:space:]]*hold([[:space:]]*:[[:space:]]*[^[:space:]>][^>]*)?[[:space:]]*-->[[:space:]]*$/ { if (v != "") held = 1 }
     END { if (v != "" && !held) print v }
   '
 }
