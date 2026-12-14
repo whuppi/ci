@@ -19,7 +19,7 @@
 # not found, 1 when it ends or never listens, else the command's own code.
 #
 # Env:
-#   WEB_DRIVER_WAIT   seconds to wait for the port (default 30)
+#   WEB_DRIVER_LIMIT   seconds to wait for the port (default 30)
 #   WEB_DRIVER_LOG    file for the driver's output (default /dev/null)
 #   GECKOWEBDRIVER    folder that holds geckodriver when it is not on PATH
 #                     (GitHub's runner images set it)
@@ -82,7 +82,7 @@ esac
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 
-wait_seconds="${WEB_DRIVER_WAIT:-30}"
+wait_seconds="${WEB_DRIVER_LIMIT:-30}"
 tries=$((wait_seconds * 5))
 listening=0
 while [ "$tries" -gt 0 ]; do

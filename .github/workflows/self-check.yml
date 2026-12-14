@@ -326,17 +326,13 @@ jobs:
       matrix:
         include:
           # support:begin matrix-pair-wise-one-at-a-time
-          - { name: "capability: iOS runtimes 15 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2,15.4,15.5", class: pair-wise }
-          - { name: "capability: iOS runtimes 16 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", class: pair-wise }
-          - { name: "capability: iOS runtimes 17 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", class: pair-wise }
-          - { name: "capability: iOS runtimes 18 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", class: pair-wise }
-          - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5", class: pair-wise }
+          - { name: "capability: iOS runtimes 15 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2,15.4,15.5", timeout: 110, class: pair-wise }
+          - { name: "capability: iOS runtimes 16 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout: 140, class: pair-wise }
+          - { name: "capability: iOS runtimes 17 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout: 170, class: pair-wise }
+          - { name: "capability: iOS runtimes 18 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout: 230, class: pair-wise }
+          - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5", timeout: 260, class: pair-wise }
           # support:end matrix-pair-wise-one-at-a-time
-    # Every row of this block is a walk row and its check states no timeout,
-    # so this job states none: the platform's own default holds. A row of this
-    # class and runner that ever does state a timeout needs a job reading
-    # `timeout-minutes: ${{ matrix.timeout }}` again, or actionlint and the
-    # platform disagree about where the number lives.
+    timeout-minutes: ${{ matrix.timeout }}
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     permissions:
       contents: read

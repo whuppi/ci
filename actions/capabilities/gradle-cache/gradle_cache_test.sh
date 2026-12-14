@@ -27,14 +27,17 @@ echo "gradlew $*" >> "$ORDER_LOG"
 STUB
 printf '#!/usr/bin/env bash\necho "${UNAME_S:-Linux}"\n' > "$dir/bin/uname"
 # pgrep and powershell.exe answer with the PIDs in PIDS while fewer than
-# BUSY_CALLS calls were made; then nothing (pgrep exits 1 on no match, as the
-# real one does). powershell.exe ends its lines with CRLF.
+# BUSY_CALLS calls were made, or always when BUSY_CALLS is forever; then nothing
+# (pgrep exits 1 on no match, as the real one does). A count is for a case that
+# ends by daemons leaving: the stubbed sleep returns at once, so a limit case
+# needs forever, which keeps the wait busy until its own limit. powershell.exe
+# ends its lines with CRLF.
 cat > "$dir/bin/pgrep" <<'STUB'
 #!/usr/bin/env bash
 echo "pgrep $*" >> "$ORDER_LOG"
 n=$(wc -l < "$ORDER_LOG.polls" | tr -d ' ')
 echo poll >> "$ORDER_LOG.polls"
-if [ "$n" -lt "${BUSY_CALLS:-0}" ]; then printf '%s\n' $PIDS; exit 0; fi
+if [ "${BUSY_CALLS:-0}" = forever ] || [ "$n" -lt "${BUSY_CALLS:-0}" ]; then printf '%s\n' $PIDS; exit 0; fi
 exit 1
 STUB
 cat > "$dir/bin/powershell.exe" <<'STUB'
@@ -42,7 +45,7 @@ cat > "$dir/bin/powershell.exe" <<'STUB'
 echo "powershell.exe $1" >> "$ORDER_LOG"
 n=$(wc -l < "$ORDER_LOG.polls" | tr -d ' ')
 echo poll >> "$ORDER_LOG.polls"
-if [ "$n" -lt "${BUSY_CALLS:-0}" ]; then for p in $PIDS; do printf '%s\r\n' "$p"; done; fi
+if [ "${BUSY_CALLS:-0}" = forever ] || [ "$n" -lt "${BUSY_CALLS:-0}" ]; then for p in $PIDS; do printf '%s\r\n' "$p"; done; fi
 exit 0
 STUB
 for name in taskkill sleep; do
@@ -103,22 +106,23 @@ hasnt "$dir/order" "sleep"
 ok "stop: gradlew --stop first, and nothing to wait for or kill when no daemon is left"
 
 run 0 stop PIDS="9000111 9000222" BUSY_CALLS=3
-has "$dir/out" "waiting for Gradle processes to exit: 9000111 9000222 "
-[ "$(count "$dir/order" '^sleep 1$')" = 3 ] || { cat "$dir/order" >&2; fail "stop: expected 3 waits of 1 second"; }
 has "$dir/out" "no Gradle or Kotlin daemon left"
+hasnt "$dir/out" "still running"
 hasnt "$dir/order" "kill"
-ok "stop: daemons that exit in time end the wait after three polls, and none is killed"
+ok "stop: daemons that exit before the limit end the wait, and none is killed"
 
-run 0 stop PIDS="9000111 9000222" BUSY_CALLS=100 GRADLE_CACHE_WAIT_SECONDS=4
+started=$SECONDS
+run 0 stop PIDS="9000111 9000222" BUSY_CALLS=forever GRADLE_CACHE_STOP_LIMIT=4
+[ $((SECONDS - started)) -ge 3 ] || fail "stop: the wait ended after $((SECONDS - started)) s, before its 4 s limit"
+has "$dir/out" "gradle-cache: 'no_gradle_daemon' did not succeed in 4 seconds"
 has "$dir/out" "still running after 4 s, killing: 9000111 9000222 "
 has "$dir/order" "kill -9 9000111"
 has "$dir/order" "kill -9 9000222"
-[ "$(count "$dir/order" '^sleep 1$')" = 4 ] || fail "stop: expected 4 waits"
 [ "$(count "$dir/order" '^sleep 2$')" = 1 ] || fail "stop: expected 2 seconds of sleep after the kills"
 hasnt "$dir/order" "taskkill"
-ok "stop: daemons still there after the wait are killed with kill -9, then two seconds pass"
+ok "stop: daemons still there at the limit are named, killed with kill -9, then two seconds pass"
 
-run 0 stop UNAME_S=MINGW64_NT-10.0 PIDS="9000333 9000444" BUSY_CALLS=100 GRADLE_CACHE_WAIT_SECONDS=2
+run 0 stop UNAME_S=MINGW64_NT-10.0 PIDS="9000333 9000444" BUSY_CALLS=forever GRADLE_CACHE_STOP_LIMIT=2
 has "$dir/order" "powershell.exe -NoProfile"
 hasnt "$dir/order" "pgrep"
 has "$dir/out" "still running after 2 s, killing: 9000333 9000444 "

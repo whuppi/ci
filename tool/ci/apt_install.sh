@@ -16,18 +16,21 @@
 # Run by the capabilities that install an Ubuntu package (linux-packages,
 # headless-display, debug-ssh); tool/ci/apt_install_test.sh proves it offline.
 #
-# The limits can be changed for a test: APT_UPDATE_LIMIT, APT_DOWNLOAD_LIMIT
-# (seconds), APT_MIRRORS (the mirror list's path).
+# The limits are declared in the block below and can be changed for a test;
+# APT_MIRRORS names the mirror list's path.
 #
 # Usage: tool/ci/apt_install.sh <package>...
+: "${APT_UPDATE_LIMIT:=90}"     # seconds the package index update may take
+: "${APT_DOWNLOAD_LIMIT:=120}"  # seconds the package download may take
+: "${APT_LOCK_LIMIT:=60}"       # seconds dpkg waits for another process to release its lock
 set -euo pipefail
+# shellcheck source=wait_lib.sh
+source "${BASH_SOURCE[0]%/*}/wait_lib.sh"
 
 [ $# -gt 0 ] || { echo "usage: $0 <package>..." >&2; exit 2; }
 
-update_limit="${APT_UPDATE_LIMIT:-90}"
-download_limit="${APT_DOWNLOAD_LIMIT:-120}"
 mirrors="${APT_MIRRORS:-/etc/apt/apt-mirrors.txt}"
-lock=(-o DPkg::Lock::Timeout=60)
+lock=(-o "DPkg::Lock::Timeout=$APT_LOCK_LIMIT")
 
 # Removes the line with the lowest "priority:N" (the first line when no line
 # has one). Returns 1 when the list is missing or has one mirror left.
@@ -54,17 +57,17 @@ for attempt in 1 2 3; do
   # and it fails by itself when a source it needs has no index. An index that
   # ran past its limit is the slow mirror, and ends the attempt as before.
   index=0
-  sudo timeout -k 10 "$update_limit" apt-get "${lock[@]}" update || index=$?
+  bounded "$APT_UPDATE_LIMIT" sudo apt-get "${lock[@]}" update || index=$?
   if [ "$index" != 0 ] && [ "$index" != 124 ] && [ "$index" != 137 ]; then
     echo "apt: the index of a source failed (exit $index); going on, the packages may not come from it"
     index=0
   fi
   if [ "$index" = 0 ] &&
-     sudo timeout -k 10 "$download_limit" apt-get "${lock[@]}" install -y --download-only "$@"; then
+     bounded "$APT_DOWNLOAD_LIMIT" sudo apt-get "${lock[@]}" install -y --download-only "$@"; then
     sudo apt-get "${lock[@]}" install -y --no-download "$@"
     exit 0
   fi
-  echo "apt: attempt $attempt failed or ran past its limit (index ${update_limit}s, download ${download_limit}s)"
+  echo "apt: attempt $attempt failed or ran past its limit (index ${APT_UPDATE_LIMIT}s, download ${APT_DOWNLOAD_LIMIT}s)"
   drop_first_mirror || echo "apt: no other mirror to move to; trying the same one again"
 done
 

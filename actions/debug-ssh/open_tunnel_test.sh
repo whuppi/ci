@@ -76,7 +76,7 @@ run() {
   env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" BORE_ARGS="$dir/bore-args" \
     GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
     DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
-    DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" DEBUG_SSH_WAIT_TRIES=5 PATH="$dir/bin:$PATH" "$@" \
+    DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
@@ -154,10 +154,10 @@ ok "Windows: the service is added when starting it fails"
 # --- every system --------------------------------------------------------
 
 for os in Linux macOS Windows; do
-  run 1 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=0.1
+  run 1 "$os" BORE_SILENT=1 DEBUG_SSH_PORT_LIMIT=0.1
   has "$dir/out" "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
-  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=0.1 INPUTS_OPTIONAL=true
+  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_PORT_LIMIT=0.1 INPUTS_OPTIONAL=true
   has "$dir/out" "::warning::bore tunnel failed — continuing without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
 done

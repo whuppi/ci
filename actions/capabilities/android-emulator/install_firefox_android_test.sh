@@ -26,7 +26,7 @@ cat > "$dir/adb" <<'STUB'
 echo "$*" >> "$CALLS"
 case "$*" in
   *"getprop ro.product.cpu.abi"*) printf '%s\r\n' "$STUB_ABI" ;;
-  *" install "*) exit "${STUB_INSTALL_EXIT:-0}" ;;
+  *" install "*) [ -z "${STUB_INSTALL_HANG:-}" ] || sleep 30; exit "${STUB_INSTALL_EXIT:-0}" ;;
   *"pm list packages"*) [ -n "${STUB_NO_PACKAGE:-}" ] || printf 'package:org.mozilla.firefox\r\n' ;;
 esac
 STUB
@@ -79,6 +79,13 @@ ok "a download that fails verification installs nothing and is an error"
 run 1 STUB_ABI=x86_64 STUB_INSTALL_EXIT=3
 grep -F "adb install of Firefox failed (exit 3)" "$dir/err" > /dev/null || { cat "$dir/err" >&2; fail "a failed install: no error with its code"; }
 ok "a failed install is an error with its code"
+
+SECONDS=0
+run 1 STUB_ABI=x86_64 STUB_INSTALL_HANG=1 ANDROID_EMULATOR_FIREFOX_LIMIT=0.3
+[ "$SECONDS" -lt 20 ] || fail "a hung install was not ended at its limit ($SECONDS s)"
+grep -F "did not end in 0.3 seconds" "$dir/err" > /dev/null || { cat "$dir/err" >&2; fail "a hung install: the limit is not named"; }
+grep -F "adb install of Firefox failed (exit 124)" "$dir/err" > /dev/null || { cat "$dir/err" >&2; fail "a hung install: no error with exit 124"; }
+ok "an install that never ends is ended at ANDROID_EMULATOR_FIREFOX_LIMIT and is an error"
 
 run 1 STUB_ABI=x86_64 STUB_NO_PACKAGE=1
 grep -F "without the package org.mozilla.firefox" "$dir/err" > /dev/null || { cat "$dir/err" >&2; fail "no package after the install: no error"; }

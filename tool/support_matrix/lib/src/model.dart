@@ -497,7 +497,14 @@ Runner _runner(
   Map<String, String> runnerLabels,
 ) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'label', 'at', 'versions', 'scarce'});
+  _only(map, path, const <String>{'label', 'at', 'versions', 'scarce', 'ceiling'});
+  int? ceiling;
+  if (map.containsKey('ceiling')) {
+    ceiling = _int(map['ceiling'], '$path.ceiling');
+    if (ceiling < 1) {
+      throw FormatException('$path.ceiling: must be a whole number of minutes above 0');
+    }
+  }
   final Map<String, String> versions = <String, String>{};
   if (map.containsKey('versions')) {
     final Map<String, String> given = _textMap(map['versions'], '$path.versions');
@@ -542,6 +549,7 @@ Runner _runner(
     _textMap(_need(map, path, 'at'), '$path.at'),
     versions,
     scarce,
+    ceiling,
   );
 }
 
@@ -616,7 +624,7 @@ Check _check(
     label: _safe(_string(_need(map, path, 'label'), '$path.label'),
         '$path.label',
         templates: false),
-    timeout: map.containsKey('timeout') ? _int(map['timeout'], '$path.timeout') : null,
+    timeout: _int(_need(map, path, 'timeout'), '$path.timeout'),
     world: world,
     at: at,
     paths: paths,
@@ -1258,10 +1266,17 @@ TableSource _tableSource(Object? node, String path) {
     'walk_label',
     'each',
     'walk_why',
+    'walk_limits',
   });
   final String file = _string(_need(map, path, 'file'), '$path.file');
   if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
     throw FormatException('$path.file: must be a file name');
+  }
+  final WalkLimits? walkLimits = map.containsKey('walk_limits')
+      ? _walkLimits(map['walk_limits'], '$path.walk_limits')
+      : null;
+  if (walkLimits != null && !map.containsKey('walk_by')) {
+    throw FormatException('$path.walk_limits: only a walking factor has one');
   }
   final String? walks = map.containsKey('walk_by')
       ? _name(_string(map['walk_by'], '$path.walk_by'), '$path.walk_by')
@@ -1306,7 +1321,27 @@ TableSource _tableSource(Object? node, String path) {
     walkLabel: walkLabel,
     each: each,
     walkWhy: walkWhy,
+    walkLimits: walkLimits,
   );
+}
+
+/// Reads a walking factor's `walk_limits`: the script that declares the
+/// limits and the names of the limit variables one value runs under.
+WalkLimits _walkLimits(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'file', 'each'});
+  final String file = _string(_need(map, path, 'file'), '$path.file');
+  if (file.trim().isEmpty || _hasControl(file) || file != file.trim()) {
+    throw FormatException('$path.file: must be a file name');
+  }
+  final List<String> each = _texts(_need(map, path, 'each'), '$path.each');
+  if (each.isEmpty) {
+    throw FormatException('$path.each: is empty');
+  }
+  for (int i = 0; i < each.length; i++) {
+    _name(each[i], '$path.each[$i]');
+  }
+  return WalkLimits(file, each);
 }
 
 /// The `capabilities` of a `values_from`: a name to a text holding table

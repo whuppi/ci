@@ -76,14 +76,16 @@
 #   IOS_SIMULATOR_TABLE       the table of runtimes (default runtimes.txt beside this script)
 #   IOS_SIMULATOR_TMP         folder of the work folder (default RUNNER_TEMP,
 #                             else TMPDIR, else /tmp)
-#   IOS_SIMULATOR_LIMIT       seconds a short command may run (default 120)
-#   IOS_SIMULATOR_LIMIT_LONG  seconds mount, expand, flatten, install and the
-#                             download may run (default 900)
+#   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
+#   IOS_SIMULATOR_INSTALL_LIMIT  seconds mount, expand, flatten, install and the
+#                                download may run (default 900)
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
+: "${IOS_SIMULATOR_INSTALL_LIMIT:=900}"   # seconds mount, expand, flatten, install and the download may run
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/ios_simulator_limits.sh"
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 source "$here/../../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
@@ -92,8 +94,6 @@ source "$CI_ROOT/tool/versions.env"
 as_root="$(as_root IOS_SIMULATOR)"
 fetch="${IOS_SIMULATOR_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
-limit="${IOS_SIMULATOR_LIMIT:-120}"
-limit_long="${IOS_SIMULATOR_LIMIT_LONG:-900}"
 
 runtime="${INPUTS_RUNTIME:-}"
 model="${INPUTS_MODEL:-}"
@@ -128,7 +128,7 @@ work=""
 mnt=""
 cleanup() {
   if [ -n "$mnt" ]; then
-    bounded "$limit" hdiutil detach "$mnt" -force >/dev/null 2>&1 || true
+    bounded "$IOS_SIMULATOR_COMMAND_LIMIT" hdiutil detach "$mnt" -force >/dev/null 2>&1 || true
   fi
   if [ -n "$work" ]; then
     rm -rf "${work:?}"
@@ -148,7 +148,7 @@ listed_id=""
 listed_version=""
 list_runtime() {
   local wanted="$1" line
-  runtimes_json="$(bounded "$limit" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
+  runtimes_json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
   line="$(jq -r --arg want "$wanted" '
     [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
       | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
@@ -171,15 +171,15 @@ install_package() {
 
   mnt="$work/mnt"
   mkdir -p "$mnt"
-  bounded "$limit_long" hdiutil attach -nobrowse -mountpoint "$mnt" "$dmg" >/dev/null || die "hdiutil attach failed"
+  bounded "$IOS_SIMULATOR_INSTALL_LIMIT" hdiutil attach -nobrowse -mountpoint "$mnt" "$dmg" >/dev/null || die "hdiutil attach failed"
   for f in "$mnt"/*.pkg; do
     [ -e "$f" ] || continue
     pkg="$f"
     count=$((count + 1))
   done
   [ "$count" -eq 1 ] || die "the disk image holds $count packages, expected one"
-  bounded "$limit_long" pkgutil --expand "$pkg" "$expanded" || die "pkgutil --expand failed"
-  bounded "$limit" hdiutil detach "$mnt" >/dev/null || die "hdiutil detach failed"
+  bounded "$IOS_SIMULATOR_INSTALL_LIMIT" pkgutil --expand "$pkg" "$expanded" || die "pkgutil --expand failed"
+  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" hdiutil detach "$mnt" >/dev/null || die "hdiutil detach failed"
   mnt=""
   rm -f "$dmg"
 
@@ -191,10 +191,10 @@ install_package() {
     *"install-location=\"$location\""*) ;;
     *) die "the package's PackageInfo has no <pkg-info line to give an install location" ;;
   esac
-  bounded "$limit_long" pkgutil --flatten "$expanded" "$flat" || die "pkgutil --flatten failed"
+  bounded "$IOS_SIMULATOR_INSTALL_LIMIT" pkgutil --flatten "$expanded" "$flat" || die "pkgutil --flatten failed"
   rm -rf "${expanded:?}"
   # $as_root is a command prefix, empty or a word list, never quoted.
-  bounded "$limit_long" $as_root installer -pkg "$flat" -target / || die "installer failed"
+  bounded "$IOS_SIMULATOR_INSTALL_LIMIT" $as_root installer -pkg "$flat" -target / || die "installer failed"
   rm -f "$flat"
 }
 
@@ -207,7 +207,7 @@ run_download() {
 # `simctl list runtimes` starts the simulator service, which Apple's download
 # needs as the first simulator command of a job.
 start_service() {
-  bounded "$limit" xcrun simctl list runtimes > /dev/null || die "xcrun simctl list runtimes failed"
+  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes > /dev/null || die "xcrun simctl list runtimes failed"
 }
 
 download_runtime() {
@@ -217,7 +217,7 @@ download_runtime() {
     start_service
     echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime"
     status=0
-    bounded "$limit_long" run_download || status=$?
+    bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download || status=$?
     if [ "$status" -eq 0 ]; then
       # xcodebuild writes its progress with carriage returns, thousands to a line.
       tr '\r' '\n' < "$work/download.log" | tail -n 3
@@ -251,7 +251,7 @@ else
     # The plain list names a runtime that is there and not usable, with the
     # reason; the question above only sees the usable ones.
     echo "what the machine lists after the install:"
-    all="$(bounded "$limit" xcrun simctl list runtimes 2>&1 || true)"
+    all="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes 2>&1 || true)"
     echo "$all"
     said="$(grep -F "iOS $runtime" <<< "$all" | tr '\n' ' ' || true)"
     die "iOS $runtime is not listed as available after the install; the machine says: ${said:-nothing of that version}"
@@ -261,13 +261,13 @@ fi
 
 # The device of an earlier run is reused.
 name="ci-$listed_version"
-devices="$(bounded "$limit" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
+devices="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
 udid="$(jq -r --arg id "$listed_id" --arg name "$name" \
   '.devices[$id] // [] | map(select(.name == $name)) | first // empty | .udid' <<< "$devices")"
 if [ -n "$udid" ]; then
   echo "device $name: $udid (already there)"
 else
-  if ! udid="$(bounded "$limit" xcrun simctl create "$name" "$model" "$listed_id")"; then
+  if ! udid="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$model" "$listed_id")"; then
     echo "::error::ios-simulator: no device '$model' on iOS $listed_version. Device types of this runtime:" >&2
     jq -r --arg id "$listed_id" '.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[].name' <<< "$runtimes_json" >&2 || true
     exit 1

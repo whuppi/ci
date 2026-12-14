@@ -66,9 +66,12 @@ run() {
   shift 2
   rm -rf "${dir:?}/home" "${dir:?}/killed"; mkdir -p "$dir/home"; : > "$dir/log"
   if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
+  # The row's time, from setup's start clock taken now: the command runs under it.
+  printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
   env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
     INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
-    ANDROID_EMULATOR_BOOT_SECONDS=0.3 ANDROID_EMULATOR_RETRY_PAUSE=0 ANDROID_EMULATOR_SERVICE_TRIES=0.3 "$@" \
+    ROW_MAKE=test-x ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
+    ANDROID_EMULATOR_RETRY_PAUSE=0 "$@" \
     bash "$here/windows_emulator.sh" "$phase" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; }
 }
@@ -134,7 +137,7 @@ has "$dir/log" "emulator -port 5554 -avd test -no-snapshot -no-window -noaudio -
 ok "run, cold-boot: the snapshot is ignored even on a cache hit"
 
 # The first boot hangs: stopped, killed, booted once more with no snapshot.
-run 0 run BOOT_MODE=after-kill
+run 0 run BOOT_MODE=after-kill ANDROID_EMULATOR_BOOT_LIMIT=0.3
 has "$dir/out" "::warning::the emulator did not boot in 0.3s; booting once more, cold"
 has "$dir/log" "adb -s emulator-5554 emu kill"
 has "$dir/log" "taskkill //F //IM qemu-system-x86_64.exe"
@@ -146,13 +149,13 @@ has "$dir/out" "script-ran"
 ok "run, a hung first boot: the emulator is killed and booted once more, cold, and the command runs"
 
 # Both boots hang.
-run 1 run BOOT_MODE=never
+run 1 run BOOT_MODE=never ANDROID_EMULATOR_BOOT_LIMIT=0.3
 has "$dir/out" "::error::android-emulator: Emulator boot timeout, twice"
 hasnt "$dir/out" "script-ran"
 ok "run, two hung boots: the error, and the command never runs"
 
 # A service that never publishes only warns.
-run 0 run NO_SERVICES=1
+run 0 run NO_SERVICES=1 ANDROID_EMULATOR_SERVICE_LIMIT=0.3
 has "$dir/out" "::warning::service 'input' never published"
 has "$dir/out" "::warning::service 'settings' never published"
 has "$dir/out" "script-ran"
@@ -163,6 +166,10 @@ run 0 run INPUTS_SCRIPT='printf "%s\n" "a b"'
 has "$dir/out" "a b"
 run 5 run INPUTS_SCRIPT='exit 5'
 ok "run: the command is parsed by bash -c, and its status is the script's"
+
+run 124 run INPUTS_SCRIPT='sleep 30' ROW_TIMEOUT=0.1
+grep -F "row make test-x: 'bash -c sleep 30' did not end in" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "run: no line naming the target that never ends"; }
+ok "run: a command that never ends is ended with 124 and a line naming the target"
 
 # No avdmanager.
 avd_present=0

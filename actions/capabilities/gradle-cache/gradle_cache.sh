@@ -21,12 +21,15 @@
 # Overrides for the offline test (gradle_cache_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   GRADLE_CACHE_ANDROID_DIR     the folder of gradlew (default example/android)
-#   GRADLE_CACHE_WAIT_SECONDS    how long the stop waits for the daemons (default 60)
+#   GRADLE_CACHE_STOP_LIMIT      how long the stop waits for the daemons (block below, default 60)
+#   GRADLE_CACHE_STOP_PAUSE      seconds between two looks at the daemons (block below, default 1)
 #
 # The platform comes from uname, and the process list from pgrep or from
 # powershell.exe, which a test replaces by stubs on PATH.
 #
 # Usage: gradle_cache.sh remember | read | stop
+: "${GRADLE_CACHE_STOP_LIMIT:=60}"   # seconds the stop waits for the daemons to exit
+: "${GRADLE_CACHE_STOP_PAUSE:=1}"    # seconds between two looks at the daemons
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,7 +38,6 @@ source "$here/../../../tool/ci/capability_lib.sh"
 phase="${1:?usage: gradle_cache.sh remember | read | stop}"
 
 android_dir="${GRADLE_CACHE_ANDROID_DIR:-example/android}"
-wait_seconds="${GRADLE_CACHE_WAIT_SECONDS:-60}"
 
 remember_hit() {
   printf '%s' "${HIT:-false}" > "$RUNNER_TEMP/gradle-cache.hit"
@@ -58,15 +60,16 @@ stop_daemons() {
       *) pgrep -f 'GradleDaemon|KotlinCompileDaemon' | tr '\n' ' ' ;;
     esac
   }
-  pids=""
-  for _ in $(seq 1 "$wait_seconds"); do
-    pids=$(gradle_pids || true)
-    [ -n "${pids// /}" ] || break
-    echo "waiting for Gradle processes to exit: $pids"
-    sleep 1
-  done
+  # no_gradle_daemon: 0 when no daemon is left, 1 while one is.
+  no_gradle_daemon() {
+    local left
+    left="$(gradle_pids || true)"
+    [ -z "${left// /}" ]
+  }
+  WAIT_SUBJECT=gradle-cache wait_until "$GRADLE_CACHE_STOP_LIMIT" "$GRADLE_CACHE_STOP_PAUSE" no_gradle_daemon || true
+  pids=$(gradle_pids || true)
   if [ -n "${pids// /}" ]; then
-    echo "still running after $wait_seconds s, killing: $pids"
+    echo "still running after $GRADLE_CACHE_STOP_LIMIT s, killing: $pids"
     for pid in $pids; do
       case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*) taskkill //F //PID "$pid" >/dev/null 2>&1 || true ;;

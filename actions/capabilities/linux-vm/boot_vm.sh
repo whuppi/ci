@@ -36,10 +36,12 @@
 #   LINUX_VM_KVM          the kvm device (default /dev/kvm)
 #   LINUX_VM_FETCH        the download script (default tool/fetch_verified.sh)
 #   LINUX_VM_APT_INSTALL          the package script (default tool/ci/apt_install.sh)
-#   LINUX_VM_SSH_WAIT     seconds to wait for ssh (default 300)
-#   LINUX_VM_SSH_INTERVAL seconds between two tries (default 5)
+#   LINUX_VM_SSH_LIMIT    seconds to wait for ssh (block below, default 300)
+#   LINUX_VM_SSH_PAUSE    seconds between two tries (block below, default 5)
 #
 # Usage: boot_vm.sh
+: "${LINUX_VM_SSH_LIMIT:=300}"   # seconds the guest may take to answer ssh
+: "${LINUX_VM_SSH_PAUSE:=5}"     # seconds between two tries of ssh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -55,8 +57,6 @@ port="${LINUX_VM_PORT:-2222}"
 kvm="${LINUX_VM_KVM:-/dev/kvm}"
 fetch="${LINUX_VM_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 apt="${LINUX_VM_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
-ssh_wait="${LINUX_VM_SSH_WAIT:-300}"
-ssh_interval="${LINUX_VM_SSH_INTERVAL:-5}"
 
 case "$image_name" in
   ubuntu-20.04)
@@ -139,15 +139,17 @@ qemu-system-x86_64 \
   -device virtio-net-pci,netdev=net0
 
 # The first connection records the guest's host key; run_in_vm.sh then insists on it.
-deadline=$((SECONDS + ssh_wait))
-until ssh -F "$dir/ssh_config" -o StrictHostKeyChecking=accept-new linux-vm true >/dev/null 2>&1; do
-  if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "::error::linux-vm: ssh did not answer within $ssh_wait seconds; the end of the console log:" >&2
-    tail -n 50 "$dir/console.log" >&2 || true
-    exit 1
-  fi
-  sleep "$ssh_interval"
-done
+# ssh answers 255 while the guest refuses connections: that is not yet, so the
+# probe maps every failure to 1, and wait_until keeps looking.
+ssh_answers() {
+  ssh -F "$dir/ssh_config" -o StrictHostKeyChecking=accept-new linux-vm true >/dev/null 2>&1 || return 1
+}
+
+if ! WAIT_SUBJECT=linux-vm wait_until "$LINUX_VM_SSH_LIMIT" "$LINUX_VM_SSH_PAUSE" ssh_answers; then
+  echo "::error::linux-vm: ssh did not answer within $LINUX_VM_SSH_LIMIT seconds; the end of the console log:" >&2
+  tail -n 50 "$dir/console.log" >&2 || true
+  exit 1
+fi
 
 echo "linux-vm: up"
 ssh -F "$dir/ssh_config" linux-vm 'uname -r; ldd --version | sed -n 1p'

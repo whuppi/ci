@@ -10,6 +10,7 @@
 #   clock_nap <interval> <deadline>
 #                                 the seconds to sleep before the next look: the
 #                                 interval, or the time left when that is shorter
+#   clock_left <deadline>         the seconds from now to a deadline, never below 0
 #   bounded <seconds> <command> [args…]
 #                                 runs the command (a function too) with a time
 #                                 limit: started in the background and ended with
@@ -25,6 +26,16 @@
 #                                 The command's output and status are the caller's.
 #                                 The line that names the end uses BOUNDED_SUBJECT,
 #                                 or the word `bounded` when that is unset.
+#   wait_until <limit> <pause> <command…>
+#                                 runs the command (its output discarded) and reads
+#                                 its status: 0 is done and returns 0; 1 is not yet,
+#                                 and it looks again after <pause> seconds; any other
+#                                 status returns at once, as it is, with no line
+#                                 printed (the command prints its own). When <limit>
+#                                 seconds pass while the status is still 1, prints
+#                                 `::error::<WAIT_SUBJECT or wait>: '<command>' did
+#                                 not succeed in N seconds` and returns 124. Both
+#                                 limits are seconds and may be fractions.
 #   follow_file <file> <pid>      prints the bytes that <file> gains while <pid>
 #                                 runs, in order, and returns once <pid> has ended,
 #                                 after the last of them. The writer writes the
@@ -42,6 +53,10 @@ clock_past() {
 
 clock_nap() {
   awk -v i="$1" -v d="$2" -v n="$(clock_at)" 'BEGIN { r = d - n; if (r < 0) r = 0; printf "%.3f\n", (i < r ? i : r) }'
+}
+
+clock_left() {
+  awk -v d="$1" -v n="$(clock_at)" 'BEGIN { r = d - n; if (r < 0) r = 0; printf "%.3f\n", r }'
 }
 
 # The process and everything it started, deepest last.
@@ -93,6 +108,25 @@ bounded() {
   done
   wait "$pid" || status=$?
   return "$status"
+}
+
+# wait_until <limit> <pause> <command…>: see the header.
+wait_until() {
+  local secs="$1" pause="$2" cmd deadline status
+  shift 2
+  cmd="$*"
+  deadline="$(clock_at "$secs")"
+  while :; do
+    status=0
+    "$@" > /dev/null 2>&1 || status=$?
+    [ "$status" = 0 ] && return 0
+    [ "$status" = 1 ] || return "$status"
+    if clock_past "$(clock_at)" "$deadline"; then
+      echo "::error::${WAIT_SUBJECT:-wait}: '$cmd' did not succeed in $secs seconds" >&2
+      return 124
+    fi
+    sleep "$(clock_nap "$pause" "$deadline")"
+  done
 }
 
 # follow_file <file> <pid>: see the header. A process that outlives the writer

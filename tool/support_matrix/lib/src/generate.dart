@@ -36,8 +36,8 @@ const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**']
 /// empty class or lacks one for a class with rows (`bad-matrix-block`), since
 /// GitHub fails a matrix with no values.
 ///
-/// A row of a check that states no timeout gets no `timeout:` key, and its
-/// job runs under the platform's own default.
+/// Every row and every fast line carries its `timeout:` in minutes, the limit
+/// its job runs under.
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
@@ -72,7 +72,7 @@ Generated generateBlocks(
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
       for (final MapEntry<String, String> c in row.capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      if (row.timeout != null) 'timeout: ${row.timeout}',
+      'timeout: ${row.timeout}',
       'class: ${rowClassName(row.rowClass)}',
     ].join(', ')} }');
   }
@@ -90,7 +90,7 @@ Generated generateBlocks(
       'paths: "${check.paths.join(' ')}"',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      if (check.timeout != null) 'timeout: ${check.timeout}',
+      'timeout: ${check.timeout}',
     ].join(', ')} }');
   }
 

@@ -64,8 +64,12 @@
 #   CHROME_AS_ROOT    the command that runs a write as root on Linux and
 #                     macOS; set and empty runs it as the caller (default sudo)
 #   CHROME_FETCH      the download script (default tool/fetch_verified.sh)
+#   CHROME_INSTALL_LOCK_LIMIT  seconds to wait for another job's install (block below, default 600)
+#   CHROME_INSTALL_LOCK_PAUSE  seconds between two looks at the lock (block below, default 2)
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> [INPUTS_FLOOR=<major>] install_chrome.sh
+: "${CHROME_INSTALL_LOCK_LIMIT:=600}"   # seconds to wait for another Chrome install to release the lock
+: "${CHROME_INSTALL_LOCK_PAUSE:=2}"     # seconds between two looks at the lock
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -166,11 +170,10 @@ install_macos() {
   # installs at a time, and one that finds the pinned build in place
   # leaves it alone, since another job may be running it.
   lock="$root/tmp/whuppi-chrome-install.lock"
-  local waited=0
-  until mkdir "$lock" 2>/dev/null; do
-    if [ "$waited" -ge 600 ]; then echo "another Chrome install held $lock for 10 minutes" >&2; exit 1; fi
-    sleep 2; waited=$((waited + 2))
-  done
+  if ! WAIT_SUBJECT=chrome wait_until "$CHROME_INSTALL_LOCK_LIMIT" "$CHROME_INSTALL_LOCK_PAUSE" mkdir "$lock"; then
+    echo "another Chrome install held $lock for ${CHROME_INSTALL_LOCK_LIMIT} seconds" >&2
+    exit 1
+  fi
   # A plain variable, not a local one: the exit trap reads it after this
   # function has returned.
   trap 'rmdir "$lock"' EXIT

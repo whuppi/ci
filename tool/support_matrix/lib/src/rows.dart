@@ -39,10 +39,17 @@ class _Plan {
   const _Plan(this.spec)
       : cells = null,
         title = null,
-        argWord = null;
+        argWord = null,
+        walkSeconds = null;
 
-  /// A walk plan: one row over [cells], titled [title], passing [argWord].
-  const _Plan.walk(this.spec, this.cells, this.title, this.argWord);
+  /// A walk plan: one row over [cells], titled [title], passing [argWord],
+  /// whose values may take [walkSeconds] each.
+  const _Plan.walk(
+      this.spec, this.cells, this.title, this.argWord, this.walkSeconds);
+
+  /// The seconds each value of the walk may take; null when the walk names no
+  /// limits.
+  final int? walkSeconds;
 
   /// The row's spec.
   final RowSpec spec;
@@ -59,7 +66,8 @@ class _Plan {
 
 /// Derives each spec's class, name, arguments and capability keys.
 ///
-/// A spec with a problem yields no row. A spec whose cell ends in `*` is one
+/// A spec with a problem yields no row, except a row over its runner's ceiling,
+/// which keeps its row so its check still has one. A spec whose cell ends in `*` is one
 /// row per value of the table factor it ends at, each classed by the table's
 /// class column and left out when the table names another row's runner. On a
 /// table that walks, it is instead one row per walk: the row sits on every
@@ -276,9 +284,14 @@ Derived deriveRows(Model model, [Lock? lock]) {
               for (final Factor factor in away)
                 if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
             ];
+      final int timeout = _rowTimeout(spec, check, plan);
+      final int ceiling = runner.ceiling ?? _hostedCeiling;
+      if (timeout > ceiling) {
+        problems.add(Problem('timeout-over-ceiling',
+            '$who: the job takes $timeout minutes, over the runner\'s $ceiling; split the walk'));
+      }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
-          capabilities, spec.timeout ?? check.timeout, cellIds,
-          plan.cells != null));
+          capabilities, timeout, cellIds, plan.cells != null));
     }
   }
 
@@ -289,6 +302,24 @@ Derived deriveRows(Model model, [Lock? lock]) {
     }
   }
   return Derived(rows, problems);
+}
+
+/// The longest job a hosted runner takes, in minutes.
+const int _hostedCeiling = 360;
+
+/// A row's job timeout in minutes: its own when it states one, else its
+/// check's. A walk row takes its check's minutes outside the walk plus, for
+/// each of its values, the seconds that value may take, rounded up to the
+/// minute once for the whole walk.
+int _rowTimeout(RowSpec spec, Check check, _Plan plan) {
+  if (spec.timeout != null) {
+    return spec.timeout!;
+  }
+  final int? seconds = plan.walkSeconds;
+  if (plan.cells == null || seconds == null) {
+    return check.timeout;
+  }
+  return check.timeout + (plan.cells!.length * seconds + 59) ~/ 60;
 }
 
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
@@ -391,6 +422,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
       <String>[for (final FactorValue v in members) '$head${v.name}'],
       source.walkLabel!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',
+      source.walkSeconds,
     ));
   }
   return plans;

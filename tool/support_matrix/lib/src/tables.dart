@@ -10,6 +10,7 @@ library;
 
 import 'dart:io';
 
+import 'script_limits.dart';
 import 'types.dart';
 
 /// Reads the text of a table file.
@@ -344,6 +345,41 @@ Factor _fill(
     range: factor.range,
     bases: factor.bases,
     labelBase: factor.labelBase,
-    table: table,
+    table: table.walks == null
+        ? table
+        : _withWalkSeconds(at, table, read, problems) ?? table,
   );
+}
+
+/// [table] with the seconds one walked value may take, the sum of its
+/// `walk_limits` as the script declares them; null, with a `walk-no-limits`
+/// problem, when the walk names no limits or the script declares one of them
+/// not at all. A walk row then takes its check's minutes alone and the
+/// problem stops the gate.
+TableSource? _withWalkSeconds(
+  String at,
+  TableSource table,
+  TableText read,
+  List<Problem> problems,
+) {
+  final WalkLimits? limits = table.walkLimits;
+  if (limits == null) {
+    problems.add(Problem('walk-no-limits',
+        '$at.values_from: a walking factor names its limits as walk_limits'));
+    return null;
+  }
+  final String script = read(limits.file);
+  int total = 0;
+  bool complete = true;
+  for (final String name in limits.each) {
+    final int? seconds = scriptLimit(script, name);
+    if (seconds == null) {
+      problems.add(Problem('walk-no-limits',
+          '$at.values_from.walk_limits: ${limits.file} declares no limit line for $name'));
+      complete = false;
+    } else {
+      total += seconds;
+    }
+  }
+  return complete ? table.withWalkSeconds(total) : null;
 }

@@ -15,7 +15,7 @@ make check     # the full local gate
 
 ## Before you open a pull request
 
-Run `make check`. It runs the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan, BSD-coreutils scan, workflow-shell check, `versions.env` single writer, no inline suppressions, pipes read to the end), the workflow and action YAML parse, actionlint, zizmor, the action rules and every offline test. It must pass. Fix the cause of a finding; do not suppress it.
+Run `make check`. It runs the changelog shape check, the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan, BSD-coreutils scan, workflow-shell check, `versions.env` single writer, no inline suppressions, pipes read to the end, a total time limit on every fetch), the workflow and action YAML parse, actionlint, zizmor, the workflow rules (`tool/lint_workflows.sh`), the action rules (`tool/ci/lint_actions.sh`), the support model's check and every offline test. It must pass. Fix the cause of a finding; do not suppress it.
 
 ## How a pull request moves
 
@@ -41,6 +41,8 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 - **Untrusted event data flows through `env:`**, never interpolated as `${{ }}` inside a `run:` block.
 - **Third-party actions are SHA-pinned** with a version comment. Only `whuppi/ci/*` refs may use a tag or branch (the zizmor `ref-pin` policy).
 - **`tool/versions.env` is written only by `set_kv`** in `tool/ci/upgrade.sh`. It is a sourced file, so an unvalidated write would run code.
+- **A workflow holds no logic.** A `run:` block calls a tested script, a job with steps is named `<kind>: <what>`, and a row is generated from `tool/support.yaml`, never typed (`tool/lint_workflows.sh`).
+- **Every wait has a limit.** A job with steps states `timeout-minutes`, a check of `tool/support.yaml` states `timeout`, a script declares each wait's limit once in the block at its top with a test that lets it expire, `bounded` is the one way to end a command, and every `curl` has `--max-time`. `docs/ARCHITECTURE.md`, "Time limits", has the levels.
 
 ## Where a change goes
 

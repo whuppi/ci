@@ -8,7 +8,7 @@
 # When the app prints the line before the stream has attached, the tool stays
 # at "Waiting for VM Service port to be available..." until the job's limit,
 # though the app is running. This script runs the command, and when that line
-# is the last output for IOS_LAUNCH_BOUND seconds, it ends the command and the
+# is the last output for IOS_SIMULATOR_LAUNCH_LIMIT seconds, it ends the command and the
 # app and starts the command again. A command that ends by itself, with any
 # exit code, is never started again.
 #
@@ -24,11 +24,15 @@
 # with -v on CI.
 #
 # Settings, read from the environment:
-#   IOS_LAUNCH_BOUND     seconds the launch line may stay the last line (default 120)
-#   IOS_LAUNCH_RESTARTS  how many times the command is started again (default 2)
-#   IOS_LAUNCH_POLL      seconds between looks at the output (default 5; the test sets 0.1)
+#   IOS_SIMULATOR_LAUNCH_LIMIT  seconds the launch line may stay the last line (default 120)
+#   IOS_SIMULATOR_LAUNCH_PAUSE  seconds between looks at the output (default 5; the test sets 0.1)
+#   IOS_LAUNCH_RESTARTS         how many times the command is started again (default 2)
 #
 # Usage: launch_watchdog.sh <command> [args...]
+: "${IOS_SIMULATOR_LAUNCH_LIMIT:=120}"          # seconds the launch line may stay the last line
+: "${IOS_SIMULATOR_LAUNCH_PAUSE:=5}"            # seconds between looks at the output
+: "${IOS_SIMULATOR_LAUNCH_STOP_LIMIT:=10}"      # seconds a launch gets after TERM before KILL
+: "${IOS_SIMULATOR_LAUNCH_STOP_PAUSE:=0.1}"     # seconds between looks for the launch to end
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <command> [args...]" >&2; exit 2; }
@@ -36,9 +40,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 MARK='Waiting for VM Service port to be available'
-bound="${IOS_LAUNCH_BOUND:-120}"
 restarts="${IOS_LAUNCH_RESTARTS:-2}"
-poll="${IOS_LAUNCH_POLL:-5}"
 total=$((restarts + 1))
 
 log=""
@@ -58,13 +60,14 @@ end_app() {
   fi
 }
 
-# Ends the process group of $1: TERM, up to 10 seconds of grace, then KILL.
+# Ends the process group of $1: TERM, up to IOS_SIMULATOR_LAUNCH_STOP_LIMIT
+# seconds of grace, then KILL.
 end_group() {
-  local pid="$1"
+  local pid="$1" deadline
   kill -TERM -- "-$pid" 2>/dev/null || true
-  for _ in $(seq 1 100); do
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 0.1
+  deadline="$(clock_at "$IOS_SIMULATOR_LAUNCH_STOP_LIMIT")"
+  while kill -0 "$pid" 2>/dev/null && ! clock_past "$(clock_at)" "$deadline"; do
+    sleep "$(clock_nap "$IOS_SIMULATOR_LAUNCH_STOP_PAUSE" "$deadline")"
   done
   kill -KILL -- "-$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
@@ -87,17 +90,17 @@ while [ "$attempt" -le "$total" ]; do
   seen=-1
   hung=0
   while kill -0 "$pid" 2>/dev/null; do
-    sleep "$poll"
+    sleep "$IOS_SIMULATOR_LAUNCH_PAUSE"
     lines="$(wc -l < "$log")"
     lines=$((lines + 0))
     last="$(awk 'NF { last = $0 } END { print last }' "$log")"
     if [ "$lines" -eq "$seen" ] && [ "${last#*"$MARK"}" != "$last" ]; then
-      still="$(awk -v a="$still" -v b="$poll" 'BEGIN { print a + b }')"
+      still="$(awk -v a="$still" -v b="$IOS_SIMULATOR_LAUNCH_PAUSE" 'BEGIN { print a + b }')"
     else
       still=0
     fi
     seen="$lines"
-    if awk -v a="$still" -v b="$bound" 'BEGIN { exit !(a >= b) }'; then
+    if awk -v a="$still" -v b="$IOS_SIMULATOR_LAUNCH_LIMIT" 'BEGIN { exit !(a >= b) }'; then
       hung=1
       break
     fi

@@ -16,7 +16,7 @@ hold() { # hold <minutes> [VAR=value...]: output in $dir/out
   local minutes="$1"
   shift
   env INPUTS_HOLD_MINUTES="$minutes" GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 DEBUG_SSH_STOP_FILE="$dir/stop" \
-    DEBUG_SSH_HOLD_POLL=1 "$@" bash "$here/hold_runner.sh" > "$dir/out" 2>&1
+    DEBUG_SSH_HOLD_PAUSE=1 "$@" bash "$here/hold_runner.sh" > "$dir/out" 2>&1
 }
 
 # The stop file ends the hold at once, however many minutes are left.

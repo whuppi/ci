@@ -22,6 +22,7 @@ echo "ok: actions/run and the emulator capability agree on API $theirs"
 pinned="$(cat <<'TABLE'
 make	
 args	
+timeout	
 api-level	
 free-disk-space	false
 fvm-floor	false

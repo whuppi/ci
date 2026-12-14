@@ -14,6 +14,9 @@
 #     and its queued jobs are cancelled with it. Such a job looks exactly like
 #     a not-acquired one by shape (no runner, no steps), so the run's own
 #     conclusion is the guard, and the annotations are the second.
+#   - a job cancelled at its timeout-minutes (its annotations name the limit)
+#     is a failed job everywhere below, and a run that ended cancelled because
+#     of one is retried like a failed run.
 #   - attempt 1: gh run rerun --failed re-runs the failed jobs, including
 #     dependencies — once, as before. The re-run of a failed run includes jobs
 #     cancelled before acquisition (seen on this repository's own run
@@ -41,13 +44,28 @@ run="${2:?}"
 printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "retry_run: bad repo '$repo'" >&2; exit 2; }
 printf '%s' "$run" | grep -E '^[0-9]+$' >/dev/null || { echo "retry_run: bad run id '$run'" >&2; exit 2; }
 GH="${GH:-gh}"
+# shellcheck source=job_timeout_lib.sh
+source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
 RETRY_MAX_ATTEMPTS="${RETRY_MAX_ATTEMPTS:-4}"
 printf '%s' "$RETRY_MAX_ATTEMPTS" | grep -E '^[0-9]+$' >/dev/null || { echo "retry_run: bad RETRY_MAX_ATTEMPTS '$RETRY_MAX_ATTEMPTS'" >&2; exit 2; }
 
 state=$($GH api "repos/$repo/actions/runs/$run" --jq '[(.conclusion // ""), (.run_attempt // 1 | tostring)] | @tsv')
 conclusion="${state%%$'\t'*}"
 attempt="${state#*$'\t'}"
-if [ "$conclusion" != "failure" ]; then
+timed=""
+if [ "$conclusion" = "cancelled" ]; then
+  # a job that ran past its timeout-minutes ends cancelled, so a cancelled run
+  # with such a job is a failure to retry; any other cancel is left alone
+  ids=$($GH api "repos/$repo/actions/runs/$run/jobs?per_page=100" --paginate \
+    --jq '.jobs[] | select(.conclusion == "cancelled") | ((.database_id // .id) | tostring)')
+  for id in $ids; do
+    if job_timed_out "$id" >/dev/null; then
+      timed=1
+      break
+    fi
+  done
+fi
+if [ "$conclusion" != "failure" ] && [ -z "$timed" ]; then
   echo "retry_run: run $run ended '$conclusion'; a cancelled or green run is never re-run"
   exit 0
 fi
@@ -62,6 +80,11 @@ while IFS=$'\t' read -r id concl norunner steps; do
   [ -n "$id" ] || continue
   printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || continue
   if [ "$concl" = "failure" ]; then
+    failed=1
+    continue
+  fi
+  # a job that ran and was cancelled at its limit is a failure, never a dropped job
+  if [ "$steps" != "0" ] && job_timed_out "$id" >/dev/null; then
     failed=1
     continue
   fi

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: install_runtime.sh ios_simulator_limits.sh
 # Proves install_runtime.sh offline. Nothing is downloaded, mounted or
 # installed: stubs stand in for xcrun, xcodebuild, hdiutil, pkgutil, installer,
 # the download script and the command that runs as root, and every call is
@@ -20,8 +21,8 @@
 #              every run
 #   device     created once and reused; an unknown model lists the runtime's
 #              device types and creates nothing
-#   limit      a mount or a download that never ends is ended when its limit
-#              runs out
+#   limit      a mount, a download or a short command that never ends is ended
+#              when its limit runs out
 #   result     the udid, runtime and version lines of RESULT_FILE
 # Run by `make test-tools`.
 set -euo pipefail
@@ -48,6 +49,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
+if [ "${XCRUN_HANG:-}" = 1 ] && [ "$1 $2 $3 ${4:-}" = "simctl list runtimes -j" ]; then sleep 30; fi
 if [ "$1 $2 $3" = "simctl list runtimes" ]; then
   if [ "${4:-}" = "-j" ]; then cat "$STATE/runtimes.json"; else echo "== Runtimes =="; fi
 elif [ "$1 $2 $3 ${4:-}" = "simctl list devices -j" ]; then
@@ -270,6 +272,15 @@ grep -F "iOS 17.5 is not listed as available after the install" "$STATE/err" > /
 [ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made on a runtime that is not listed"
 ok "a download that leaves the runtime unlisted is an error and makes no device"
 
+# --- the command limit: a listing that never ends is ended -----------------
+
+prep hang "17.5"
+run hang XCRUN_HANG=1 IOS_SIMULATOR_COMMAND_LIMIT=0.2 INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+[ "$status" = 1 ] || fail "a listing that never ended exited $status, expected 1"
+grep -F "did not end in 0.2 seconds" "$STATE/err" > /dev/null || fail "the listing that was ended is not named: $(cat "$STATE/err")"
+[ "$(count 'xcrun simctl create')" = 0 ] || fail "a device was made after a listing that never ended"
+ok "a short command that never ends is ended at IOS_SIMULATOR_COMMAND_LIMIT, named, and makes no device"
+
 # --- the 15.5 package -------------------------------------------------------
 
 prep fresh "17.5" "17.5 15.5"
@@ -391,7 +402,7 @@ ok "a model the runtime does not have lists its device types and creates nothing
 
 prep hang "17.5" "17.5 15.5"
 started=$SECONDS
-run hang HANG_ATTACH=1 IOS_SIMULATOR_LIMIT_LONG=0.3
+run hang HANG_ATTACH=1 IOS_SIMULATOR_INSTALL_LIMIT=0.3
 [ "$status" = 1 ] || fail "a hung mount exited $status, expected 1"
 [ $((SECONDS - started)) -lt 20 ] || fail "a hung mount was not ended by its limit"
 grep -F "did not end in 0.3 seconds" "$STATE/err" > /dev/null || fail "no limit message: $(cat "$STATE/err")"
@@ -400,7 +411,7 @@ if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fail "th
 
 prep hangdl "18.5" "18.5 17.5"
 started=$SECONDS
-run hangdl INPUTS_RUNTIME=17.5 XCB_MODE=hang IOS_SIMULATOR_LIMIT_LONG=0.3
+run hangdl INPUTS_RUNTIME=17.5 XCB_MODE=hang IOS_SIMULATOR_INSTALL_LIMIT=0.3
 [ "$status" = 1 ] || fail "a hung download exited $status, expected 1"
 [ $((SECONDS - started)) -lt 20 ] || fail "a hung download was not ended by its limit"
 grep -F "did not end in 0.3 seconds" "$STATE/err" > /dev/null || fail "no limit message for the download: $(cat "$STATE/err")"

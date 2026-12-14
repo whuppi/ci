@@ -13,16 +13,19 @@
 #   ANDROID_EMULATOR_ADB               the adb program (default $ANDROID_HOME/platform-tools/adb)
 #   ANDROID_EMULATOR_SERIAL            the emulator's serial (default emulator-5554)
 #   ANDROID_EMULATOR_FETCH_VERIFIED    the download program (default tool/fetch_verified.sh)
-#   ANDROID_EMULATOR_FIREFOX_SECONDS   the longest the install may take (default 600)
+#   ANDROID_EMULATOR_FIREFOX_LIMIT     the longest the install may take (block below, default 600)
 #
 # Exits 1 with an error line when the ABI is not one that is pinned, the
 # download or its hash fails, or the install does not leave the package.
+: "${ANDROID_EMULATOR_FIREFOX_LIMIT:=600}"   # seconds the adb install may take
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../.." && pwd)"
 # shellcheck source=/dev/null  # runtime path; not followed at lint time
 source "$root/tool/versions.env"
+# shellcheck source=/dev/null  # runtime path; not followed at lint time
+source "$root/tool/ci/capability_lib.sh"
 
 adb="${ANDROID_EMULATOR_ADB:-${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb}"
 serial="${ANDROID_EMULATOR_SERIAL:-emulator-5554}"
@@ -46,7 +49,7 @@ bash "$fetch" "$url" "$sha" "$tmp/firefox.apk" || die "Firefox $FIREFOX_ANDROID_
 
 # A device that does not answer can keep the install for ever, so it has a limit.
 status=0
-perl -e 'alarm shift; exec @ARGV' "${ANDROID_EMULATOR_FIREFOX_SECONDS:-600}" \
+BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
   "$adb" -s "$serial" install "$tmp/firefox.apk" || status=$?
 [ "$status" = 0 ] || die "adb install of Firefox failed (exit $status)"
 

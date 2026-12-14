@@ -42,7 +42,7 @@
 #   bounded, clock_at, clock_past, clock_nap, follow_file
 #                        the waiting and timing helpers: sourced from
 #                        tool/ci/wait_lib.sh, which documents each one
-#   walk_values <list> <install_fn> <remove_fn>
+#   walk_values <list> <install_fn> <remove_fn> <value_limit> <remove_limit>
 #                        walks a list of values on one machine, one after the
 #                        other: for each, <install_fn> then <remove_fn>, inside
 #                        a log group of its own. The list is what a row that
@@ -50,10 +50,11 @@
 #                        by commas. The two functions are the calling script's;
 #                        each takes the value, and <remove_fn> takes also what
 #                        <install_fn> printed on its last line (an empty word
-#                        when it failed). A time limit in seconds (a fraction
-#                        allowed) applies to each value only when WALK_VALUE_LIMIT
-#                        names one; with it
-#                        unset the walk sets no clock. A value that fails, or
+#                        when it failed). <value_limit> is the time limit in
+#                        seconds (a fraction allowed) for each value, and
+#                        <remove_limit> the one for each remove step; both are
+#                        required and must be above zero. A remove step that runs
+#                        out of its time is recorded "not removed". A value that fails, or
 #                        that runs out of its time, is recorded and the next one
 #                        still runs; an error line names it. The table of results
 #                        (value, result, seconds, and the free disk after the
@@ -103,15 +104,16 @@ walk_entries() {
   return "$status"
 }
 
-# walk_values <list> <install_fn> <remove_fn>: walks the values of one list on
-# this machine, one after the other, and reports. See the header of this file.
+# walk_values <list> <install_fn> <remove_fn> <value_limit> <remove_limit>: walks
+# the values of one list on this machine, one after the other, and reports. See
+# the header of this file.
 walk_values() {
   # Every name here starts with _walk_: the install and remove steps are the
   # caller's functions, and bash shows them this function's locals, so a plain
   # name (limit, install) would hide the caller's own.
   local _walk_list="$1" _walk_install="$2" _walk_remove="$3"
+  local _walk_limit="$4" _walk_remove_limit="$5"
   local _walk_subject="${WALK_SUBJECT:-value}"
-  local _walk_limit="${WALK_VALUE_LIMIT:-}"
   local _walk_rows="" _walk_failed=0 _walk_entries
   local _walk_value _walk_status _walk_result _walk_note _walk_start _walk_seconds _walk_free
 
@@ -121,8 +123,12 @@ walk_values() {
       return 2
       ;;
   esac
-  if [ -n "$_walk_limit" ] && ! grep -Eq '^[0-9]+([.][0-9]+)?$' <<< "$_walk_limit"; then
-    echo "::error::walk: WALK_VALUE_LIMIT is \"$_walk_limit\", not a number of seconds" >&2
+  if ! grep -Eq '^[0-9]+([.][0-9]+)?$' <<< "$_walk_limit" || ! awk -v l="$_walk_limit" 'BEGIN { exit !(l > 0) }'; then
+    echo "::error::walk: the value limit is \"$_walk_limit\", not a number of seconds above 0" >&2
+    return 2
+  fi
+  if ! grep -Eq '^[0-9]+([.][0-9]+)?$' <<< "$_walk_remove_limit" || ! awk -v l="$_walk_remove_limit" 'BEGIN { exit !(l > 0) }'; then
+    echo "::error::walk: the remove limit is \"$_walk_remove_limit\", not a number of seconds above 0" >&2
     return 2
   fi
   _walk_entries="$(walk_entries "$_walk_list")" || return 2
@@ -136,11 +142,7 @@ walk_values() {
     echo "::group::$_walk_subject $_walk_value"
     _walk_start=$SECONDS
     _walk_status=0
-    if [ -n "$_walk_limit" ] && awk -v l="$_walk_limit" 'BEGIN { exit !(l > 0) }'; then
-      bounded "$_walk_limit" "$_walk_install" "$_walk_value" || _walk_status=$?
-    else
-      "$_walk_install" "$_walk_value" || _walk_status=$?
-    fi
+    bounded "$_walk_limit" "$_walk_install" "$_walk_value" || _walk_status=$?
     _walk_result=ok
     case "$_walk_status" in
       0) ;;
@@ -148,7 +150,7 @@ walk_values() {
       *) _walk_result=failed ;;
     esac
     _walk_note=""
-    "$_walk_remove" "$_walk_value" "$_walk_status" || _walk_note="not removed"
+    bounded "$_walk_remove_limit" "$_walk_remove" "$_walk_value" "$_walk_status" || _walk_note="not removed"
     _walk_seconds=$((SECONDS - _walk_start))
     _walk_free="$(walk_free_gb)"
     [ -n "$_walk_note" ] && _walk_result="$_walk_result, $_walk_note"

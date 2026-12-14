@@ -7,7 +7,7 @@
 # Shell portability + correctness gate — the "zizmor for shell". It lints the
 # git repo at the CURRENT directory, so it runs both ways: `make check` in
 # whuppi/ci (linting itself) and the reusable pr-checks workflow (cd'd into the
-# consumer checkout, linting the consumer). Seven checks:
+# consumer checkout, linting the consumer). Eight checks:
 #   1. shellcheck     — correctness, quoting, broad portability.
 #   2. bash 4.0+ scan — catches macOS-bash-3.2 breaks. macOS is frozen on bash
 #        3.2, so a bash 4.0+ feature under `shell: bash` there is a fatal "bad
@@ -43,6 +43,9 @@
 #        ten. So a pipe feeds a reader that reads to the end: `sed -n 1p` for
 #        the first line, a plain grep sent to /dev/null for a match test, or
 #        no pipe at all (a here-string).
+#   8. a fetch has a total limit — a curl command that sets no --max-time can
+#        hang on a stalled transfer until the job's own limit ends the step.
+#        A continued command (a trailing backslash) is read as one line.
 #
 # Both scans are plain grep: never paste a flagged construct verbatim into a
 # comment (grep can't tell code from comment) — name it, as this header does.
@@ -229,6 +232,40 @@ if [ -z "$early" ]; then
 else
   echo "  early-exit reader after a pipe (SIGPIPE under pipefail; use sed -n 1p, a plain grep to /dev/null, or a here-string):" >&2
   printf '%s\n' "$early" | sed 's/^/    /' >&2
+  status=1
+fi
+
+# ── 8. a fetch has a total limit (--max-time) ─────────────────────────
+# Each curl command is read as one logical line: a line ending in a backslash
+# joins the next, so a flag on a continued line counts. A command is a curl
+# at the start of a command, after a separator, or inside a substitution, so
+# a word that names curl as an argument or in a string is not one.
+echo "── every curl fetch sets a total limit (--max-time) ──"
+fetch_files=(/dev/null)
+while IFS= read -r f; do
+  # This file and its test hold the commands the rule looks for, as text.
+  case "$f" in tool/lint_shell.sh | tool/lint_shell_test.sh) continue ;; esac
+  fetch_files+=("$f")
+done < <(git ls-files -co --exclude-standard '*.sh')
+nomax=$(awk '
+  FNR == 1 { pending = 0 }
+  {
+    if (!pending) { start = FNR; joined = ""; pending = 1 }
+    cont = ($0 ~ /\\[ \t]*$/)
+    line = $0
+    sub(/\\[ \t]*$/, "", line)
+    joined = joined " " line
+    if (cont) next
+    pending = 0
+    if (joined ~ /^[ \t]*#/) next
+    if (joined ~ /(^[ \t]*|[;&|({!][ \t]*|[ \t](then|do|else|exec)[ \t]+)curl[ \t]/ && joined !~ /--max-time/) print FILENAME ":" start ": " substr(joined, 2)
+  }
+' "${fetch_files[@]}")
+if [ -z "$nomax" ]; then
+  echo "  clean — every curl command sets --max-time"
+else
+  echo "  a curl fetch with no total limit (a stalled transfer hangs the step; set --max-time to the time the fetch needs):" >&2
+  printf '%s\n' "$nomax" | sed 's/^/    /' >&2
   status=1
 fi
 

@@ -21,11 +21,13 @@ Run these after every code change. A failing test or analyzer error means the ta
 ```bash
 # Setup
 make hooks        # activate git hooks (once after cloning)
-make check        # shell portability gate + workflow/action YAML parse + actionlint + zizmor
+make check        # changelog shape, shell lint, workflow and action rules, support model, every offline test
 
 # Individual gates
 make lint-shell   # shellcheck + bash-3.2 + BSD-portability scans (tool/lint_shell.sh)
-make lint-actions # YAML parse + actionlint + zizmor (auditor persona)
+make lint-actions # YAML parse + actionlint + zizmor + workflow rules + action rules
+make support      # the support model's check; make support-write regenerates its blocks
+make test-tools   # every *_test.sh, the Mac runner's tests and the support tool's Dart tests
 make pins-check   # HEAD every pinned asset — flags a pruned pin before it breaks a build
 ```
 
@@ -52,7 +54,7 @@ make pins-check   # HEAD every pinned asset — flags a pruned pin before it bre
 
 **The canonical git hooks live in `hooks/`** and are stamped into consumer repos by the workspace — edit them here, restamp everywhere. Same for `tool/commit-types.txt`.
 
-**Docs:** `docs/ARCHITECTURE.md` (consumption, stamping, release model, first-push runbook), `docs/UPDATING.md` (maintenance recipes), `docs/CAPABILITY_ROADMAP.md` (shared vs consumer-side, planned), `docs/MIGRATION.md` (consumer onboarding + majors).
+**Docs:** `docs/ARCHITECTURE.md` (where things live, consumption, the file and ref stamps, time limits, setting up), `docs/UPDATING.md` (who bumps what, release mechanics, adding a capability), `docs/CAPABILITY_ROADMAP.md` (shared vs consumer-side, planned), `docs/SUPPORT.md` (generated: what is supported and how each claim is proven). A release's migration steps are the arrow lines of its `CHANGELOG.md` entry.
 
 ---
 

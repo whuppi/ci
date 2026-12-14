@@ -45,6 +45,7 @@ case "$mode" in
   quiet-elsewhere)
     echo "test 0: Waiting for test harness or tests to finish"; sleep 0.8; echo "done"; exit 0 ;;
   hang-no-launch-line) echo "$wait_line"; hang ;;
+  stubborn) echo "$launch"; echo "$wait_line"; trap '' TERM; hang ;;
 esac
 STUB
 chmod +x "$dir/bin/xcrun" "$dir/fake.sh"
@@ -53,8 +54,11 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 run() { # run <expected exit> <mode> [command...]; output in $dir/out, calls in $dir/calls
   local want="$1" mode="$2" got=0
   : > "$dir/calls"; : > "$dir/count"; : > "$dir/pids"
+  # A case that waits for a hang sets WATCH_LIMIT, a short bound; every other case
+  # runs with the script's own default.
+  if [ -n "${WATCH_LIMIT:-}" ]; then export IOS_SIMULATOR_LAUNCH_LIMIT="$WATCH_LIMIT"; else unset IOS_SIMULATOR_LAUNCH_LIMIT; fi
   PATH="$dir/bin:$PATH" CALLS="$dir/calls" COUNT="$dir/count" PIDS="$dir/pids" \
-    IOS_LAUNCH_POLL=0.1 IOS_LAUNCH_BOUND=0.5 \
+    IOS_SIMULATOR_LAUNCH_PAUSE=0.1 \
     bash "$here/launch_watchdog.sh" "$dir/fake.sh" "$mode" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$mode: exit $got, expected $want"; }
 }
@@ -79,7 +83,7 @@ run 3 fail3
 [ "$(starts)" = 1 ] || fail "fail3: one start expected"
 
 # 3. A hang once: ended, the app ended, started again, passes.
-run 0 hang-then-pass
+WATCH_LIMIT=0.5 run 0 hang-then-pass
 [ "$(starts)" = 2 ] || fail "hang-then-pass: two starts expected"
 [ "$(grep -c '::warning::' "$dir/out")" = 1 ] || fail "hang-then-pass: one warning expected"
 has "start 1 of 3" || fail "hang-then-pass: the warning must say start 1 of 3"
@@ -89,7 +93,7 @@ has "All tests passed!" || fail "hang-then-pass: the second start's output is mi
 sleepers_gone || fail "hang-then-pass: the first start's sleep is still alive"
 
 # 4. Every start hangs: exit 1 after the last one.
-IOS_LAUNCH_RESTARTS=1 run 1 hang-always
+WATCH_LIMIT=0.5 IOS_LAUNCH_RESTARTS=1 run 1 hang-always
 [ "$(starts)" = 2 ] || fail "hang-always: two starts expected"
 has "::error::ios-simulator: .*2 starts" || fail "hang-always: the error line is missing"
 sleepers_gone || fail "hang-always: a sleep is still alive"
@@ -105,10 +109,16 @@ run 0 quiet-elsewhere
 ! has "::warning::" || fail "quiet: no warning expected"
 
 # 7. A hang whose log has no launch line: no xcrun call, and it says so.
-IOS_LAUNCH_RESTARTS=0 run 1 hang-no-launch-line
+WATCH_LIMIT=0.5 IOS_LAUNCH_RESTARTS=0 run 1 hang-no-launch-line
 [ ! -s "$dir/calls" ] || fail "no launch line: xcrun must not be called"
 has "no simctl launch line found" || fail "no launch line: the note is missing"
 sleepers_gone || fail "no launch line: a sleep is still alive"
+
+# 7b. A command that ignores TERM is killed when its stop limit runs out.
+SECONDS=0
+WATCH_LIMIT=0.5 IOS_SIMULATOR_LAUNCH_STOP_LIMIT=0.5 IOS_LAUNCH_RESTARTS=0 run 1 stubborn
+[ "$SECONDS" -lt 15 ] || fail "stubborn: the command was not killed at its stop limit ($SECONDS s)"
+sleepers_gone || fail "stubborn: a sleep is still alive"
 
 # 8. No command named.
 got=0

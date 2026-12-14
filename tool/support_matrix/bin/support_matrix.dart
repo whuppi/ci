@@ -578,6 +578,10 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       for (final String name in blocksIn(text).keys)
         if (name.startsWith('matrix-')) name,
     });
+    for (final String name in matrixBlocksWithoutTimeout(text)) {
+      problems.add(Problem('no-timeout-key',
+          '$path: the job of block $name does not set timeout-minutes from matrix.timeout'));
+    }
     final String after = rewrite(text, generated.blocks, problems, path);
     if (after != text) {
       final Map<String, String> was = blocksIn(text);
@@ -777,7 +781,7 @@ int _rows(Model model) {
       row.check,
       row.args.isEmpty ? '-' : row.args.join(' '),
       row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
-      '${row.timeout ?? '-'}',
+      '${row.timeout}',
       row.cells.join(','),
     ].join(' | '));
   }
