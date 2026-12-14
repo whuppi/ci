@@ -7,10 +7,11 @@
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #
-# Runs pana (pinned to PANA_VERSION, the exact analyzer pub.dev runs) on a lean
-# snapshot of the working tree and fails if the package no longer resolves to
-# every expected platform — catching a regression like an unconditional
-# dart:io/ffi import in a shared file silently dropping web, before it ships.
+# The package claims its platforms in the top-level `platforms:` block of its
+# pubspec.yaml. pana trusts a declared block, so the gate runs pana on a
+# snapshot of the working tree WITHOUT that block: pana then infers the
+# platforms from the code, and the gate fails naming every claimed platform the
+# code does not support. The working tree is never changed.
 #
 # PANA_VERSION tracks pub.dev's LATEST via each repo's upgrade job, so the
 # gate runs the same pana pub.dev runs — otherwise it drifts from the verdict
@@ -18,27 +19,58 @@
 # can't satisfy pana's floor, so `activate` fails loudly rather than silently
 # resolving an OLDER pana (a false green that hides the regression).
 #
-# Env (all REQUIRED, no fallback — the caller passes them; a missing one fails
+# Env (REQUIRED, no fallback — the caller passes them; a missing one fails
 # loud, never guesses):
 #   DART                 SDK command — a STABLE sdk
 #   PANA_VERSION         the environment's value, else the caller's
 #                        tool/versions.env (a pin is a default)
-#   EXPECTED_PLATFORMS   space-separated, e.g. android ios linux macos windows web
-# Run from the package root. Needs jq + rsync (both preinstalled on CI runners).
+#   PLATFORMS_PANA_LIMIT seconds pana may run (default 900)
+# The claimed platforms come from pubspec.yaml, not from the environment.
+# Run from the package root. Needs jq, rsync and python3 (all on CI runners).
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 : "${DART:?platforms_gate: DART must be set by the caller, e.g. fvm dart}"
-: "${EXPECTED_PLATFORMS:?platforms_gate: EXPECTED_PLATFORMS must be set by the caller, e.g. android ios linux macos windows web}"
+: "${PLATFORMS_PANA_LIMIT:=900}"   # pana resolves and analyses the snapshot
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PKG_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PKG_ROOT"
+# shellcheck source=ci/wait_lib.sh
+. "$SCRIPT_DIR/ci/wait_lib.sh"
 
 command -v jq >/dev/null 2>&1 || {
   echo "platforms_gate: jq not found (needed to parse pana output)" >&2
   exit 2
 }
+
+# The claim: the keys of the top-level platforms: block, e.g. "  web:".
+claimed_platforms() {
+  python3 - "$1" <<'PY'
+import re, sys
+inside, names = False, []
+for line in open(sys.argv[1]).read().split("\n"):
+    if re.match(r"^platforms:\s*(#.*)?$", line):
+        inside = True
+    elif re.match(r"^\S", line):
+        inside = False
+    elif inside:
+        m = re.match(r"^  ([a-z][a-z0-9_]*):\s*(#.*)?$", line)
+        if m:
+            names.append(m.group(1))
+print(" ".join(names))
+PY
+}
+
+[ -f pubspec.yaml ] || {
+  echo "platforms_gate: no pubspec.yaml in $PKG_ROOT" >&2
+  exit 2
+}
+claimed="$(claimed_platforms pubspec.yaml)"
+if [ -z "$claimed" ]; then
+  echo "platforms_gate: FAIL — pubspec.yaml declares no platforms:; list the platforms the package supports there"
+  exit 1
+fi
 
 # PANA_VERSION comes from the caller's own tool/versions.env, stamped next to
 # this script. Pinned so the gate runs the same pana pub.dev runs.
@@ -69,7 +101,94 @@ rsync -a \
   --exclude='/example/build' \
   ./ "$snap/"
 
-( cd "$snap" && $DART pub global run pana --json . ) > "$out" 2>/dev/null || true
+# In the SNAPSHOT only: the platforms: block is removed (pana would trust it),
+# and path dependencies are made absolute, because pana strips
+# dependency_overrides before it resolves. A dependency_overrides entry that is
+# a path override turns the same-named dependency into that path; a path
+# dependency with a relative path is resolved against the package root.
+# flutter: plugin: platforms: is not the top-level block and stays.
+rewrite_snapshot() {
+  python3 - "$1" "$2" <<'PY'
+import os, re, sys
+path, root = sys.argv[1], sys.argv[2]
+lines = open(path).read().split("\n")
+
+def top_level(lines):
+    keys = []
+    for i, line in enumerate(lines):
+        if re.match(r"^[A-Za-z_]", line):
+            keys.append((line.split(":")[0], i))
+    spans = {}
+    for k, (name, start) in enumerate(keys):
+        end = keys[k + 1][1] if k + 1 < len(keys) else len(lines)
+        spans[name] = (start, end)
+    return spans
+
+def entries(lines, start, end):
+    found = []
+    i = start + 1
+    while i < end:
+        m = re.match(r"^  ([A-Za-z0-9_]+):", lines[i])
+        if not m:
+            i += 1
+            continue
+        j = i + 1
+        while j < end and lines[j].startswith("    "):
+            j += 1
+        found.append((m.group(1), i, j))
+        i = j
+    return found
+
+def absolute(p):
+    return p if p.startswith("/") else os.path.normpath(os.path.join(root, p))
+
+spans = top_level(lines)
+edits = []
+overrides = {}
+if "dependency_overrides" in spans:
+    for name, h, j in entries(lines, *spans["dependency_overrides"]):
+        body = lines[h + 1:j]
+        if lines[h] == "  " + name + ":" and len(body) == 1 and re.match(r"^    path: \S", body[0]):
+            overrides[name] = absolute(body[0][len("    path: "):].strip())
+            edits.append((h + 1, j, ["    path: " + overrides[name]]))
+seen = set()
+for section in ("dependencies", "dev_dependencies"):
+    if section not in spans:
+        continue
+    for name, h, j in entries(lines, *spans[section]):
+        seen.add(name)
+        if name in overrides:
+            edits.append((h, j, ["  " + name + ":", "    path: " + overrides[name]]))
+            continue
+        for k in range(h + 1, j):
+            m = re.match(r"^    path: (\S.*)$", lines[k])
+            if m and not m.group(1).startswith("/"):
+                edits.append((k, k + 1, ["    path: " + absolute(m.group(1).strip())]))
+for name in overrides:
+    if name not in seen:
+        sys.stderr.write("platforms_gate: FAIL — dependency_overrides path '%s' has no matching dependency in dependencies: or dev_dependencies:\n" % name)
+        sys.exit(1)
+if "platforms" in spans and re.match(r"^platforms:\s*(#.*)?$", lines[spans["platforms"][0]]):
+    start, end = spans["platforms"]
+    edits.append((start, end, []))
+for start, end, new in sorted(edits, key=lambda e: e[0], reverse=True):
+    lines[start:end] = new
+open(path, "w").write("\n".join(lines))
+PY
+}
+rewrite_snapshot "$snap/pubspec.yaml" "$PKG_ROOT"
+
+pana_run() {
+  ( cd "$snap" && $DART pub global run pana --json . ) > "$out" 2>/dev/null || true
+}
+
+# pana's run ends at its limit: a hung run is a named failure, not a stalled CI job.
+pana_status=0
+BOUNDED_SUBJECT=platforms_gate bounded "$PLATFORMS_PANA_LIMIT" pana_run || pana_status=$?
+if [ "$pana_status" = 124 ]; then
+  echo "platforms_gate: FAIL — pana did not finish in $PLATFORMS_PANA_LIMIT seconds (PLATFORMS_PANA_LIMIT)"
+  exit 1
+fi
 
 if ! jq -e '.tags' "$out" >/dev/null 2>&1; then
   echo "platforms_gate: pana produced no tags — run '$DART pub global run pana .' to see why"
@@ -79,11 +198,7 @@ fi
 pana_used="$(jq -r '.runtimeInfo.panaVersion // "?"' "$out")"
 
 missing=""
-# EXPECTED_PLATFORMS is a space-separated list; split it explicitly (the
-# array-or-nothing expansion keeps an empty list safe under set -u on bash 3.2).
-read -ra expected_platforms <<< "$EXPECTED_PLATFORMS"
-set -- ${expected_platforms[@]+"${expected_platforms[@]}"}
-for platform in "$@"; do
+for platform in $claimed; do
   if ! jq -e --arg t "platform:$platform" '.tags | index($t)' "$out" >/dev/null 2>&1; then
     missing="$missing $platform"
   fi
@@ -93,7 +208,9 @@ if [ -n "$missing" ]; then
   echo "platforms_gate: FAIL (pana $pana_used) — package no longer supports:$missing"
   echo "  pana detected:"
   jq -r '.tags[] | select(startswith("platform:"))' "$out" | sed 's/^/    /'
+  echo "  pana's explanation:"
+  jq -r '.report.sections[]? | select(.id == "platform") | .summary' "$out" | sed 's/^/    /'
   exit 1
 fi
 
-echo "platforms_gate: OK (pana $pana_used) — all expected supported ($EXPECTED_PLATFORMS)"
+echo "platforms_gate: OK (pana $pana_used) — every claimed platform is inferred from the code ($claimed)"

@@ -80,6 +80,9 @@ if command -v jq >/dev/null 2>&1; then
   pkg="$dir/pkg"
   mkdir -p "$pkg/tool" "$dir/stubbin"
   cp "$tool/platforms_gate.sh" "$tool/pins.sh" "$pkg/tool/"
+  mkdir -p "$pkg/tool/ci"
+  cp "$tool/ci/wait_lib.sh" "$pkg/tool/ci/"
+  printf 'name: fixture\nplatforms:\n  linux:\n' > "$pkg/pubspec.yaml"
   # The fixture stands for a consumer's pin file; its name is held in a
   # variable so lint_shell.sh's single-writer scan (the real file) does not
   # read this write as a second writer.
@@ -91,7 +94,7 @@ echo "$*" >> "$CALLS"
 STUB
   chmod +x "$dir/stubbin/dart"
   gate() {
-    CALLS="$dir/calls" DART="$dir/stubbin/dart" EXPECTED_PLATFORMS=linux \
+    CALLS="$dir/calls" DART="$dir/stubbin/dart" \
       bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1 || true
   }
 
@@ -102,7 +105,7 @@ STUB
   echo "ok: the gate activates the environment's PANA_VERSION over the file's"
 
   : > "$dir/calls"
-  env -u PANA_VERSION CALLS="$dir/calls" DART="$dir/stubbin/dart" EXPECTED_PLATFORMS=linux \
+  env -u PANA_VERSION CALLS="$dir/calls" DART="$dir/stubbin/dart" \
     bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1 || true
   grep -qx "pub global activate pana 9.9.9" "$dir/calls" \
     || fail "gate without env: calls were '$(cat "$dir/calls")'"

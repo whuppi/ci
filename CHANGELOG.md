@@ -131,7 +131,10 @@ CONTENT RULES (never change)
 ## 9.0.0
 <!-- release: hold: the rest of #130 joins this release -->
 
+- **Breaking:** tool/platforms_gate.sh reads the claimed platforms from the pubspec's platforms: block and checks them against pana's inference from a copy without it → declare platforms: in pubspec.yaml and remove EXPECTED_PLATFORMS from the Makefile's platforms target
 - Fixed a hold line the release gate could not read releasing its heading — a hold may give its reason as `<!-- release: hold: <reason> -->`, and the changelog shape check refuses any other line that opens with `<!-- release:`
+- Added path dependencies in the gate's copy, so a package with path overrides needs no edited copy
+- Added tool/ci/wait_lib.sh to the stamped files, so a stamped script ends a command at its limit the same way
 
 ## 8.1.0
 
