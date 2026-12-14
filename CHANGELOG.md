@@ -128,6 +128,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 9.0.1
+
+- Fixed the stamped support tool not compiling in a package (`unread.dart` was not stamped) — the stamp test now also follows the tool's `package:support_matrix/` imports
+
 ## 9.0.0
 
 - **Breaking:** tool/platforms_gate.sh reads the claimed platforms from the pubspec's platforms: block and checks them against pana's inference from a copy without it → declare platforms: in pubspec.yaml and remove EXPECTED_PLATFORMS from the Makefile's platforms target
