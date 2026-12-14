@@ -25,7 +25,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 - The stamp: first time, from a checkout of this repository anywhere, `STAMP_REF=<tag> bash <checkout>/tool/stamp.sh` run from the package root. Afterwards the package carries `tool/stamp.sh` and re-stamps with `bash tool/stamp.sh` (a package that wants `make stamp` adds the two-line target to its own Makefile); `bash tool/stamp.sh --check` says what drifted without copying.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
-- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-full`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `resolved` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
+- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-full`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `fix-released` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
 
@@ -154,7 +154,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 |---|---|---|---|
 | `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
-| `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
+| `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
 | `retry.yml` | re-runs a failed run's failed jobs once (a job that passed its `timeout-minutes` counts as failed), and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed, and a report of each job's limit beside its slowest successful run | `schedule`, `workflow_dispatch` | works |
@@ -164,6 +164,8 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) | works, not in a fork |
 | `registry-cache-prune.yml` | delete old versions of the ghcr cache package (`registry-cache` retention) | `schedule`, `workflow_dispatch` | works, not in a fork |
 | `mac-runner-selftest.yml` | prove the organization's own Mac runner: the pick, a job in a throwaway VM, its network limits (`mac-runner/README.md`) | `workflow_dispatch` | runs in this repository only |
+
+**Auto-close (`auto-close.yml`).** `fix-released` says that a stable release carries the fix. The arm job takes the label off unless a comment by a maintainer or a bot names that release's version; a reporter's comment does not count, a prerelease does not count, and neither does a draft. A prerelease gets a comment only, never the label: that comment is posted from outside this repository. The window is two inputs, `days-before-reminder` (default 4) and `days-after-reminder` (default 3), seven days in all, and every notice states it. A reply whose line begins `keep open` reopens the issue if the sweep closed it, pulls the label and sets `kept-open`, which a maintainer clears by hand. A maintainer's own `keep open` is ignored.
 
 ### Tools
 

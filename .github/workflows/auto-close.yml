@@ -1,14 +1,26 @@
-# Reusable resolved-issue lifecycle — one feature, three triggers (the caller
+# Reusable fix-released lifecycle — one feature, three triggers (the caller
 # carries them):
-#   arm       (issues:labeled)   — `resolved` added → post the opt-out notice
-#                                  that starts the grace-window countdown.
-#   keep-open (issue_comment)    — a non-maintainer replies `keep open` → pull
-#                                  `resolved` and ping the maintainers.
-#   sweep     (schedule)         — daily: remind `resolved` issues, then close
-#                                  after the grace window (via actions/stale).
+#   arm       (issues:labeled)   — `fix-released` added → the label stays only
+#                                  when a maintainer's or a bot's comment names a
+#                                  stable release; then the opt-out notice starts
+#                                  the countdown.
+#   keep-open (issue_comment)    — a reply whose line begins `keep open` → pull
+#                                  `fix-released`, reopen the issue if the sweep
+#                                  closed it, set `kept-open`, ping the maintainers.
+#   sweep     (schedule)         — daily: remind `fix-released` issues, then close
+#                                  them after the grace window (via actions/stale).
+# A prerelease never gets the label. The comment that names it is posted from
+# outside this repository, so the rule is written down here and in the README,
+# and arm enforces it: it takes the label off unless a stable release is named.
+# The grace window is the two inputs below: days-before-reminder plus
+# days-after-reminder, 7 in all by default (actions/stale's own close default).
+# actions/stale counts idle days from the issue's last update, so any comment
+# restarts the count. The notices say so: "closes after N days without a reply".
 # Base-repo issue events only — no fork-PR write, so no privileged trigger.
-# The opt-out work is tool/ci/keep_open_issue.sh, taken from the checkout of
-# whuppi/ci at .whuppi-ci.
+# The opt-out work is tool/ci/keep_open_issue.sh and the arm check is
+# tool/ci/fix_released_arm.sh, both taken from the checkout of whuppi/ci at
+# .whuppi-ci. A maintainer's `keep open` is ignored by design: keep-open runs
+# only for other commenters, and a maintainer clears `kept-open` by hand.
 name: Auto-close
 
 on:
@@ -29,44 +41,64 @@ on:
         type: string
         required: false
         default: ''
+      days-before-reminder:
+        # Idle days before the reminder. The one place the window's first half
+        # is set: every notice reads it.
+        type: number
+        required: false
+        default: 4
+      days-after-reminder:
+        # Days after the reminder before the close. The window is this plus
+        # days-before-reminder: the arm notice states their sum.
+        type: number
+        required: false
+        default: 3
 
 permissions: {}
 
 jobs:
-  # ── Arm: `resolved` added → post the opt-out notice ──────────────
+  # ── Arm: `fix-released` added → hold it to a stable release, then notice ──
   arm:
     name: Arm auto-close
-    if: github.event_name == 'issues' && github.event.label.name == 'resolved'
+    if: github.event_name == 'issues' && github.event.label.name == 'fix-released'
     runs-on: ${{ inputs.runner }}
     permissions:
-      issues: write  # posts the grace-window notice on the issue
+      contents: read  # the whuppi/ci checkout holds the script; the releases are read
+      issues: write  # comments on the issue, and takes the label off when no stable release names it
     timeout-minutes: 5
     steps:
-      - name: Post opt-out notice
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Check the stable release, post the opt-out notice
+        # The notice text and the window's sum live in the script with its test.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NUM: ${{ github.event.issue.number }}
           REPO: ${{ github.repository }}
-          MSG: 'Marked resolved, auto-closing in 7 days. Still need it open? Reply `keep open: your reason` (example: keep open: still crashes on Android 14).'
-        run: |
-          gh issue comment "$NUM" --repo "$REPO" --body "$MSG"
+          DAYS_BEFORE_REMINDER: ${{ inputs.days-before-reminder }}
+          DAYS_AFTER_REMINDER: ${{ inputs.days-after-reminder }}
+        run: bash .whuppi-ci/tool/ci/fix_released_arm.sh
 
-  # ── Keep-open: a non-maintainer `keep open` reply pulls `resolved` ─
+  # ── Keep-open: a non-maintainer `keep open` line pulls `fix-released` ──
   keep-open:
     name: Keep open on opt-out
+    # No issue-state condition: a reply on an issue the sweep closed reopens it.
     if: >
       github.event_name == 'issue_comment' &&
-      github.event.issue.state == 'open' &&
       github.event.issue.pull_request == null &&
-      contains(github.event.issue.labels.*.name, 'resolved') &&
+      contains(github.event.issue.labels.*.name, 'fix-released') &&
       github.event.comment.author_association != 'OWNER' &&
       github.event.comment.author_association != 'MEMBER' &&
       github.event.comment.author_association != 'COLLABORATOR'
     runs-on: ${{ inputs.runner }}
     permissions:
       contents: read    # the whuppi/ci checkout holds the script
-      issues: write  # removes labels and posts a comment on the issue
+      issues: write  # removes and adds labels, reopens, and posts a comment on the issue
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,8 +109,8 @@ jobs:
           persist-credentials: false
       - name: Keep issue open on opt-out
         # Comment body via env var, never interpolated into the script
-        # (injection-safe); the defanging of the reflected reason and the
-        # mention rules live in the script with their test.
+        # (injection-safe); the line rule, the defanging of the reflected reason
+        # and the mention rules live in the script with their test.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -86,24 +118,25 @@ jobs:
           WHO: ${{ github.event.comment.user.login }}
           NUM: ${{ github.event.issue.number }}
           REPO: ${{ github.repository }}
+          STATE: ${{ github.event.issue.state }}
           MAINTAINERS: ${{ inputs.maintainers-mention }}
         run: bash .whuppi-ci/tool/ci/keep_open_issue.sh
 
-  # ── Sweep: daily, close `resolved` issues after the grace window ──
+  # ── Sweep: daily, close `fix-released` issues after the grace window ──
   sweep:
-    name: Close resolved issues
+    name: Close fix-released issues
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.runner }}
     permissions:
       issues: write  # actions/stale labels, comments on, and closes issues
     timeout-minutes: 10
     steps:
-      - name: Sweep resolved issues
+      - name: Sweep fix-released issues
         uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
-          only-labels: 'resolved'
-          days-before-issue-stale: 4
-          days-before-issue-close: 3
+          only-labels: 'fix-released'
+          days-before-issue-stale: ${{ inputs.days-before-reminder }}
+          days-before-issue-close: ${{ inputs.days-after-reminder }}
           days-before-pr-stale: -1
           days-before-pr-close: -1
           stale-issue-label: 'bot-closing-soon'
@@ -111,8 +144,9 @@ jobs:
           remove-stale-when-updated: false
           operations-per-run: 60
           stale-issue-message: >
-            Closing in 3 days. If it still affects you, reply
+            Closes after ${{ inputs.days-after-reminder }} days without a reply.
+            If it still affects you, reply with a line that begins
             `keep open: your reason` and it stays open.
           close-issue-message: >
-            Auto-closing: marked resolved with no objection in the grace
-            window. Comment any time and it will be looked at.
+            Closed: marked fix-released with no reply in the window. Reply with
+            a line that begins `keep open: your reason` and it reopens.

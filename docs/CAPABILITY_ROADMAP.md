@@ -13,7 +13,7 @@ outside whuppi" has the short version.
 |---|---|---|
 | PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
 | Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; its privileged jobs never run in a fork; it assigns no one unless the caller passes `assignee` |
-| Resolved-issue lifecycle | DONE | `auto-close.yml`; it mentions no one unless the caller passes `maintainers-mention` |
+| Fix-released lifecycle | DONE | `auto-close.yml`; `fix-released` stays only when a maintainer's or a bot's comment names a stable release, the window is the `days-before-reminder` and `days-after-reminder` inputs (4 and 3), a `keep open` line reopens and sets `kept-open`; it mentions no one unless the caller passes `maintainers-mention` |
 | Label sync to the stamped `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; never in a fork |
 | One auto-retry of failed runs | DONE | `retry.yml`; never in a fork. A failed job is run once more, a job that passed its `timeout-minutes` counts as failed (its annotation says so), and a job GitHub never gave a machine is run again up to four attempts |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one `ci-absorbed-failure` issue per repo; never part of the privileged retry. The same run prints `tool/ci/timeout_report.sh`: each job's limit beside its slowest successful run |

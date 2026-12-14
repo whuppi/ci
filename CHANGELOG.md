@@ -134,12 +134,18 @@ CONTENT RULES (never change)
 
 - **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job
 - **Breaking:** `pr-checks.yml` fails a repository whose target branch has no ruleset requiring the checks its tree computes → print the ruleset with `bash tool/ci/print_ruleset.sh <package root> dev prod` from a checkout of whuppi/ci at the pinned tag, then apply it with `gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json`
+- **Breaking:** the `resolved` label is `fix-released`, set only after a maintainer's or a bot's comment names a stable release's version (a prerelease or a draft does not count) → run `labels.yml` to create `fix-released` and `kept-open`, then relabel each open `resolved` issue as `fix-released` and remove `resolved`
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
 - Added the `Required checks` job of `pr-checks.yml`, which compares a branch's required checks with the gate jobs and the `pr-checks.yml` jobs of the tree, in both directions
 - Added `tool/ci/required_checks.sh`, the names a repository's pull requests must pass, computed from its tree
 - Added the `prod-branch`, `dev-branch` and `hotfix-prefix` inputs of `pr-checks.yml`, which the promotion check reads, `prod-branch` also read by `actions/run-classes`, so a renamed production branch changes both at once
+- Added the grace window as two inputs, `days-before-reminder` (default 4) and `days-after-reminder` (default 3), seven days in all; every notice states it
+- Added `kept-open`: a `keep open` reply leaves it on the issue until a maintainer clears it
+- Added a reply on an issue the sweep closed: the same `keep open` reply reopens it
+- Fixed `keep open` pulling `fix-released` when the words sat anywhere in a reply, now counted only when a line begins with them
+- Fixed the close notice promising that `keep open` keeps an issue open after the sweep had closed it
 
 ## 9.0.3
 
