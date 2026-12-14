@@ -16,10 +16,10 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# run <classes>: sets $status; output in $dir/out, $dir/err.
+# run <classes> [inert]: sets $status; output in $dir/out, $dir/err.
 run() {
   status=0
-  RUN_CLASSES_CLASSES="$1" \
+  RUN_CLASSES_CLASSES="$1" RUN_CLASSES_INERT="${2:-false}" \
     bash "$here/check_classes.sh" > "$dir/out" 2> "$dir/err" || status=$?
 }
 
@@ -72,5 +72,26 @@ ok "a number in the array fails"
 run ""
 expect_error "an empty output" "the classes are not a JSON array of text"
 ok "an empty output fails"
+
+run '[]' true
+[ "$status" = 0 ] || fail "an inert run's empty array exited $status: $(cat "$dir/err")"
+grep -F "the run is inert, so it takes no class" "$dir/out" > /dev/null || fail "the inert run is not said: $(cat "$dir/out")"
+ok "an empty array passes when the run is inert"
+
+run '[]' false
+expect_error "an empty array that is not inert" "must begin with base, the action said '[]'"
+ok "an empty array fails when the run is not inert"
+
+run '[]'
+expect_error "an empty array with no inert flag" "must begin with base, the action said '[]'"
+ok "an empty array fails when no inert flag is given"
+
+run '["base","portability"]' true
+expect_error "an inert run with classes" "the run is inert, so its classes must be []"
+ok "classes fail when the run is said to be inert"
+
+run '[]' yes
+expect_error "an inert flag that is not true or false" "the inert flag must be true or false, the action said 'yes'"
+ok "an inert flag that is not true or false fails"
 
 echo "check_classes_test: all cases pass"

@@ -569,6 +569,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
   }
   problems.addAll(analysis.problems);
   final Set<String> matrixBlocks = <String>{};
+  bool inertBlock = false;
   for (final String path in model.generated) {
     final String? text = readGenerated(path, problems);
     if (text == null) {
@@ -578,6 +579,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       for (final String name in blocksIn(text).keys)
         if (name.startsWith('matrix-')) name,
     });
+    inertBlock = inertBlock || blocksIn(text).containsKey('inert');
     for (final String name in matrixBlocksWithoutTimeout(text)) {
       problems.add(Problem('no-timeout-key',
           '$path: the job of block $name does not set timeout-minutes from matrix.timeout'));
@@ -594,6 +596,13 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   if (model.generated.isNotEmpty) {
+    if (model.inert != null && !inertBlock) {
+      problems.add(Problem('bad-inert-block',
+          'inert: the model has an inert list and no generated file carries the block; add its marker lines to the workflow'));
+    } else if (model.inert == null && inertBlock) {
+      problems.add(Problem('bad-inert-block',
+          'inert: the model has no inert list; take the block out of the workflow'));
+    }
     for (final RowClass rowClass in RowClass.values) {
       for (final bool oneAtATime in <bool>[false, true]) {
         final String name = oneAtATime

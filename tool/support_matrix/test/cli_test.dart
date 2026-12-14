@@ -106,6 +106,31 @@ void main() {
           'and no generated file carries the block; add its marker lines to the workflow'));
     });
 
+    test('an inert list with no inert block in any generated file is bad-inert-block', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync('${model.readAsStringSync()}inert: ["*.md"]\n');
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-inert-block: inert: the model has an inert list and no generated '
+          'file carries the block; add its marker lines to the workflow'));
+    });
+
+    test('an inert block in a generated file with no inert list is bad-inert-block', () {
+      final Directory dir = fixtureCopy();
+      final File wf = File('${dir.path}/full-test.yml');
+      wf.writeAsStringSync(
+          '${wf.readAsStringSync()}# support:begin inert\n# support:end inert\n');
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-inert-block: inert: the model has no inert list; '
+          'take the block out of the workflow'));
+    });
+
     test('a matrix block for a class without rows is bad-matrix-block', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
