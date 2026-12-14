@@ -86,6 +86,7 @@ while IFS=$'\t' read -r l t c why extra; do
   case "$l" in [0-9][0-9] | [0-9][0-9].[0-9]) ;; *) fail "levels.txt: not a level: $l" ;; esac
   case "$t" in aosp_atd | default) ;; *) fail "levels.txt: unknown tag for $l: $t" ;; esac
   case "$c" in '' | base) ;; *) fail "levels.txt: a class the table types is base or blank, not $c, for $l" ;; esac
+  [ "$c" != base ] || [ -n "$why" ] || fail "levels.txt: $l is typed base with no why; a typed class states its reason"
   case "$seen" in *" $l "*) fail "levels.txt: $l is listed twice" ;; esac
   seen="$seen$l "
   want "$l" "$t"
