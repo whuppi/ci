@@ -18,6 +18,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 mkdir -p "$dir/bin" "$dir/repo/.github"
+: > "$dir/issues"
 # the stub answers the label list from $FIX; FAIL_ON=<method> makes that API
 # call fail, FAIL_LIST=1 makes the list fail.
 cat > "$dir/bin/gh" <<'STUB'
@@ -25,6 +26,7 @@ cat > "$dir/bin/gh" <<'STUB'
 echo "gh $*" >> "$CALLS"
 if [ "$1" = api ] && [ "$2" = --paginate ]; then
   [ "${FAIL_LIST:-0}" = 1 ] && exit 1
+  case "$3" in *"/issues?"*) cat "$ISSUES"; exit 0 ;; esac
   cat "$FIX"
   exit 0
 fi
@@ -63,7 +65,7 @@ run() {  # calls land in $dir/calls; output in $dir/out; status in $status
   : > "$dir/calls"
   : > "$dir/out"
   status=0
-  (cd "$dir/repo" && env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FIX="$dir/existing" \
+  (cd "$dir/repo" && env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FIX="$dir/existing" ISSUES="$dir/issues" \
     SYNC_LABELS_SHARED=tool_labels.json SYNC_LABELS_EXTRA=labels.extra.json \
     SYNC_LABELS_KINDS=kinds.json \
     REPO=o/r GH_TOKEN=x bash "$here/sync_labels.sh") > "$dir/out" 2>&1 || status=$?
@@ -187,6 +189,31 @@ run
 grep -F "two labels rename ledger-old" "$dir/out" > /dev/null || fail "no duplicate-rename message: $(cat "$dir/out")"
 [ ! -s "$dir/calls" ] || fail "a call was made before the duplicate-rename refusal: $(cat "$dir/calls")"
 ok "two labels renaming one name are refused before any call"
+
+set_shared "$(renamed ledger-new key 'the ledger' ledger-old)"
+set_existing ledger-old ledger-new
+printf '5\n9\n' > "$dir/issues"
+run
+[ "$status" = 0 ] || fail "a rename into an existing name exited $status: $(cat "$dir/out")"
+called "gh api --paginate repos/o/r/issues?labels=ledger-old&state=all&per_page=100 --jq .[].number"
+called "gh api -X POST repos/o/r/issues/5/labels -f labels[]=ledger-new --silent"
+called "gh api -X DELETE repos/o/r/issues/5/labels/ledger-old --silent"
+called "gh api -X POST repos/o/r/issues/9/labels -f labels[]=ledger-new --silent"
+called "gh api -X DELETE repos/o/r/issues/9/labels/ledger-old --silent"
+called "gh api -X DELETE repos/o/r/labels/ledger-old --silent"
+not_called "new_name="
+not_called "gh api -X DELETE repos/o/r/issues/5/labels/ledger-new"
+grep -F "moved    #5 from ledger-old to ledger-new" "$dir/out" > /dev/null || fail "no line for issue 5: $(cat "$dir/out")"
+grep -F "moved    #9 from ledger-old to ledger-new" "$dir/out" > /dev/null || fail "no line for issue 9: $(cat "$dir/out")"
+grep -F "moved 2 issues and pull requests from ledger-old to ledger-new" "$dir/out" > /dev/null || fail "no total: $(cat "$dir/out")"
+ok "when both names exist, every issue and pull request of the old label moves to the new one, each printed, before the old label is deleted"
+
+printf '' > "$dir/issues"
+run
+[ "$status" = 0 ] || fail "a rename into an existing name with no issues exited $status"
+grep -F "moved 0 issues and pull requests from ledger-old to ledger-new" "$dir/out" > /dev/null || fail "no zero total: $(cat "$dir/out")"
+called "gh api -X DELETE repos/o/r/labels/ledger-old --silent"
+ok "an old label with no issues moves none and is still deleted"
 
 set_shared "$(lab bug class 'a defect')"
 set_extra "$(lab local stage 'a repository label')" "$(lab domain class 'out of order')"

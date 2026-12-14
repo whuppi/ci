@@ -19,5 +19,5 @@
   { "name": "test-sample",           "kind": "request", "target": "pull-request", "setter": "person",  "adds": ["sample"], "description": "Runs the base and portability rows and the sample rows. Taken off on a push" },
   { "name": "hosted-runners",        "kind": "state",   "target": "pull-request", "setter": "person",  "runners": "hosted", "role": "hosted", "description": "This pull request's rows run on GitHub-hosted runners only. A person removes it" },
   { "name": "fix-released",          "kind": "stage",   "target": "issue",        "setter": "person",  "role": "fixed-stage", "renamed_from": "resolved", "description": "The fix is in a stable release and the reporter has a window to say otherwise" },
-  { "name": "kept-open",             "kind": "stage",   "target": "issue",        "setter": "person",  "description": "The reporter objected to closing. A maintainer removes it after reading" }
+  { "name": "kept-open",             "kind": "stage",   "target": "issue",        "setter": "person",  "role": "kept-stage", "description": "The reporter objected to closing. A maintainer removes it after reading" }
 ]

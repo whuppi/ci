@@ -9,7 +9,9 @@
 # kind uses, then each of them lightened by half toward white, taken in the
 # order of the classes in the manifest. A label with a renamed_from is renamed
 # in place when its old name exists and its new one does not, so it keeps its
-# issues and pull requests. Missing labels are created, changed ones recoloured
+# issues and pull requests; when both names exist, the old label's issues and
+# pull requests move to the new one, each printed, and the old one is deleted.
+# Missing labels are created, changed ones recoloured
 # and redescribed, and any label the manifests do not list is deleted. A label
 # the table refuses stops the sync before any call. A failed API call aborts
 # the run: a sync that half-applies must be loud.
@@ -107,17 +109,38 @@ fi
 # Names GitHub currently has (paginated; our set fits one page).
 existing="$(gh api --paginate "repos/$REPO/labels" --jq '.[].name')"
 
+# move_labelled <old> <new>: every issue and pull request that carries old takes
+# new instead, and each one moved is printed. The old label is then deleted by
+# the deletion below, so no issue loses its label silently.
+move_labelled() {
+  local numbers n count=0
+  numbers="$(gh api --paginate "repos/$REPO/issues?labels=$1&state=all&per_page=100" --jq '.[].number')" \
+    || { echo "::error::sync-labels: the issues of $1 could not be listed" >&2; exit 1; }
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    gh api -X POST "repos/$REPO/issues/$n/labels" -f "labels[]=$2" --silent
+    gh api -X DELETE "repos/$REPO/issues/$n/labels/$1" --silent
+    echo "moved    #$n from $1 to $2"
+    count=$((count + 1))
+  done <<< "$numbers"
+  echo "moved $count issues and pull requests from $1 to $2"
+}
+
 # A renamed label is renamed in place, so it keeps its issues and pull requests.
-# A renamed_from that names no label GitHub has is a no-op; when the new name
-# already exists the old one is left to the deletion below.
+# A renamed_from that names no label GitHub has is a no-op. When the new name
+# already exists too, the old label's issues and pull requests move to the new
+# one first, and the old label is deleted below.
 while IFS=$'\t' read -r old new; do
   [ -n "$old" ] || continue
-  if printf '%s\n' "$existing" | grep -xF "$old" > /dev/null \
-     && ! printf '%s\n' "$existing" | grep -xF "$new" > /dev/null; then
-    gh api -X PATCH "repos/$REPO/labels/$old" -f new_name="$new" --silent
-    echo "renamed  $old to $new"
-    existing="$(printf '%s\n' "$existing" | grep -vxF "$old" || true)
+  if printf '%s\n' "$existing" | grep -xF "$old" > /dev/null; then
+    if printf '%s\n' "$existing" | grep -xF "$new" > /dev/null; then
+      move_labelled "$old" "$new"
+    else
+      gh api -X PATCH "repos/$REPO/labels/$old" -f new_name="$new" --silent
+      echo "renamed  $old to $new"
+      existing="$(printf '%s\n' "$existing" | grep -vxF "$old" || true)
 $new"
+    fi
   fi
 done <<< "$renames"
 

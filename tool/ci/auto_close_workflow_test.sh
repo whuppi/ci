@@ -42,4 +42,9 @@ grep -F 'bash .whuppi-ci/tool/ci/fix_released_arm.sh' "$wf" > /dev/null || fail 
 grep -F 'bash .whuppi-ci/tool/ci/keep_open_issue.sh' "$wf" > /dev/null || fail "the keep-open job does not run its checked script"
 ok "both jobs run the script their test proves"
 
+grep -F 'bash .whuppi-ci/tool/ci/lifecycle_names.sh >> "$GITHUB_OUTPUT"' "$wf" > /dev/null || fail "the names job does not read the table by role"
+grep -F 'needs.names.outputs.fixed' "$wf" > /dev/null || fail "no job takes the fixed-stage label from the names job"
+grep -F 'needs.names.outputs.stale' "$wf" > /dev/null || fail "the sweep takes the closing mark from the names job"
+ok "the label names come from the table, read once by the names job"
+
 echo "auto_close_workflow_test: all cases pass"

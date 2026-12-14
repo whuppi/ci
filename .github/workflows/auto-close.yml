@@ -57,10 +57,33 @@ on:
 permissions: {}
 
 jobs:
-  # ── Arm: `fix-released` added → hold it to a stable release, then notice ──
+  # ── Names: the three labels this lifecycle sets, read from the table by role ──
+  names:
+    name: Read the label names
+    runs-on: ${{ inputs.runner }}
+    permissions:
+      contents: read  # the whuppi/ci checkout holds the table
+    timeout-minutes: 5
+    outputs:
+      fixed: ${{ steps.names.outputs.fixed }}
+      kept: ${{ steps.names.outputs.kept }}
+      stale: ${{ steps.names.outputs.stale }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - id: names
+        shell: bash
+        run: bash .whuppi-ci/tool/ci/lifecycle_names.sh >> "$GITHUB_OUTPUT"
+
+  # ── Arm: the fixed-stage label added → hold it to a stable release, then notice ──
   arm:
     name: Arm auto-close
-    if: github.event_name == 'issues' && github.event.label.name == 'fix-released'
+    needs: names
+    if: github.event_name == 'issues' && github.event.label.name == needs.names.outputs.fixed
     runs-on: ${{ inputs.runner }}
     permissions:
       contents: read  # the whuppi/ci checkout holds the script; the releases are read
@@ -87,11 +110,12 @@ jobs:
   # ── Keep-open: a non-maintainer `keep open` line pulls `fix-released` ──
   keep-open:
     name: Keep open on opt-out
+    needs: names
     # No issue-state condition: a reply on an issue the sweep closed reopens it.
     if: >
       github.event_name == 'issue_comment' &&
       github.event.issue.pull_request == null &&
-      contains(github.event.issue.labels.*.name, 'fix-released') &&
+      contains(github.event.issue.labels.*.name, needs.names.outputs.fixed) &&
       github.event.comment.author_association != 'OWNER' &&
       github.event.comment.author_association != 'MEMBER' &&
       github.event.comment.author_association != 'COLLABORATOR'
@@ -122,24 +146,25 @@ jobs:
           MAINTAINERS: ${{ inputs.maintainers-mention }}
         run: bash .whuppi-ci/tool/ci/keep_open_issue.sh
 
-  # ── Sweep: daily, close `fix-released` issues after the grace window ──
+  # ── Sweep: daily, close the fixed-stage issues after the grace window ──
   sweep:
-    name: Close fix-released issues
+    name: Close fixed issues
+    needs: names
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.runner }}
     permissions:
       issues: write  # actions/stale labels, comments on, and closes issues
     timeout-minutes: 10
     steps:
-      - name: Sweep fix-released issues
+      - name: Sweep fixed issues
         uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
-          only-labels: 'fix-released'
+          only-labels: ${{ needs.names.outputs.fixed }}
           days-before-issue-stale: ${{ inputs.days-before-reminder }}
           days-before-issue-close: ${{ inputs.days-after-reminder }}
           days-before-pr-stale: -1
           days-before-pr-close: -1
-          stale-issue-label: 'bot-closing-soon'
+          stale-issue-label: ${{ needs.names.outputs.stale }}
           close-issue-reason: 'completed'
           remove-stale-when-updated: false
           operations-per-run: 60

@@ -26,6 +26,12 @@
 # Usage: REPO=o/r NUM=5 STATE=open BODY='keep open: still crashes' WHO=usr MAINTAINERS='@o/team' keep_open_issue.sh
 set -euo pipefail
 
+# The three labels come from the table by their roles, so each is written once.
+labels="${BASH_SOURCE[0]%/*}/../labels.json"
+fixed=$(jq -r '.[] | select(.role == "fixed-stage") | .name' "$labels")
+kept=$(jq -r '.[] | select(.role == "kept-stage") | .name' "$labels")
+stale=$(jq -r '.[] | select(.role == "closing-mark") | .name' "$labels")
+
 first=$(grep -inE -m1 '^[[:space:]]*keep open' <<< "${BODY:-}" | cut -d: -f1 || true)
 [ -n "$first" ] || exit 0
 
@@ -43,10 +49,10 @@ reason=$(tail -n +"$first" <<< "$BODY" \
 if [ "${STATE:-open}" = closed ]; then
   gh issue reopen "$NUM" --repo "$REPO"
 fi
-gh issue edit "$NUM" --repo "$REPO" --remove-label fix-released
-gh issue edit "$NUM" --repo "$REPO" --add-label kept-open
+gh issue edit "$NUM" --repo "$REPO" --remove-label "$fixed"
+gh issue edit "$NUM" --repo "$REPO" --add-label "$kept"
 # may also carry the stale marker if it opted out during the close window
-gh issue edit "$NUM" --repo "$REPO" --remove-label bot-closing-soon 2> /dev/null || true
+gh issue edit "$NUM" --repo "$REPO" --remove-label "$stale" 2> /dev/null || true
 if [ -n "${MAINTAINERS:-}" ]; then
   body=$(printf '%s kept open by @%s.\nReason: %s' "$MAINTAINERS" "$WHO" "$reason")
 else

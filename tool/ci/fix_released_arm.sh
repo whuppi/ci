@@ -24,6 +24,8 @@
 # Usage: REPO=o/r NUM=5 DAYS_BEFORE_REMINDER=4 DAYS_AFTER_REMINDER=3 fix_released_arm.sh
 set -euo pipefail
 
+fixed=$(jq -r '.[] | select(.role == "fixed-stage") | .name' "${BASH_SOURCE[0]%/*}/../labels.json")
+
 for days in "${DAYS_BEFORE_REMINDER:-}" "${DAYS_AFTER_REMINDER:-}"; do
   case "$days" in
     '' | *[!0-9]*) echo "fix_released_arm: a window input is not a whole number: '$days'" >&2; exit 2 ;;
@@ -51,7 +53,7 @@ while IFS= read -r tag; do
 done <<< "$stable"
 
 if [ -z "$named" ]; then
-  gh issue edit "$NUM" --repo "$REPO" --remove-label fix-released
+  gh issue edit "$NUM" --repo "$REPO" --remove-label "$fixed"
   gh issue comment "$NUM" --repo "$REPO" --body 'Taken off fix-released: say which stable release carries the fix, by its version (a prerelease does not count), then set the label again.'
   exit 0
 fi
