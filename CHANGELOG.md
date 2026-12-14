@@ -128,7 +128,6 @@ CONTENT RULES (never change)
 -->
 
 ## 7.0.1
-<!-- release: hold -->
 
 - Fixed a push that brings back a released heading starting a release of it again — the release gate skips every heading whose version is already a tag
 - Fixed the daily pin upgrade proposing Cargo's version as Rust's (`RUST_VERSION="0.101.0"`) — it reads Rust's own entry, and no version watcher writes a version lower than its pin
