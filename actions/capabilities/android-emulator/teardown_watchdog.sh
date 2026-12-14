@@ -42,16 +42,15 @@ if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_RE
 OUT="$TMP/emulator-cmd.log"
 : > "$OUT"
 
-# Run the command in the background, appending to a log (plain redirect
-# keeps $! = the command and $? = its real exit code, unlike a tee pipe).
-# Append-mode so the watchdog below shares this log without clobbering:
-# both writers seek to EOF atomically, and the command writes a final
-# tally AFTER the watchdog's kill line. A separate tail streams the log
-# live to the console so CI output is unchanged.
+# The command appends to the log file (plain redirect, so $? is its own exit
+# code), and follow_file prints the file to the console while the run goes on.
+# Append mode lets the watchdog below share this log without clobbering: both
+# writers seek to EOF atomically, and the command writes a final tally AFTER
+# the watchdog's kill line. Job control gives the command its own process group.
+set -m
 bash -c "$1" >> "$OUT" 2>&1 &
 CMD_PID=$!
-tail -f "$OUT" 2>/dev/null &
-TAIL_PID=$!
+set +m
 
 # Teardown watchdog. On CPU-starved CI emulators (macOS-Intel
 # SwiftShader) flutter test's teardown hangs and never exits:
@@ -132,9 +131,10 @@ kill_stuck_dds() {
   done
   DDS_IDLE_PREV="$idle"
 }
-# Append the watchdog's "WATCHDOG:" kill lines to the same log (EOF-atomic,
-# no clobber). They stream live via the tail, and the reconciler reads
-# them from $OUT to tell a watchdog-severed suite teardown from a real one.
+# The watchdog's "WATCHDOG:" kill lines go to the same log (EOF-atomic, no
+# clobber), where follow_file prints them, and the reconciler reads them from
+# $OUT to tell a watchdog-severed suite teardown from a real one.
+set -m
 (
   while kill -0 $CMD_PID 2>/dev/null; do
     sleep "$TICK"
@@ -144,16 +144,20 @@ kill_stuck_dds() {
   done
 ) >> "$OUT" 2>&1 &
 WATCHDOG_PID=$!
+set +m
+# The watchdog is the last writer of the log: it stops only when it is killed
+# below, after the command has ended, so the follower follows it.
+follow_file "$OUT" "$WATCHDOG_PID" &
+FOLLOW_PID=$!
 
 wait $CMD_PID 2>/dev/null
 EXIT=$?
 
-kill $WATCHDOG_PID 2>/dev/null || true
+# The watchdog's group (its subshell and the sleep it runs) ends with the kill.
+# follow_file returns once the watchdog has ended, after the last line either wrote.
+kill -- -"$WATCHDOG_PID" 2>/dev/null || true
 wait $WATCHDOG_PID 2>/dev/null || true
-# Flush the tail, then stop it.
-sleep 1
-kill $TAIL_PID 2>/dev/null || true
-wait $TAIL_PID 2>/dev/null || true
+wait $FOLLOW_PID 2>/dev/null || true
 
 # The watchdog kill -9s a DDS that dispose() hung on at teardown, which
 # dirties the exit code even on a clean pass AND marks those tests

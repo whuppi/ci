@@ -39,17 +39,9 @@
 #                        must tell the two apart reads them from the step outputs
 #                        of the workflow, as it does for a value that has several
 #                        lines.
-#   bounded <seconds> <command> [args…]
-#                        runs the command (a function too) with a time limit:
-#                        started in the background and ended with TERM and then
-#                        KILL — the command and everything it started — when the
-#                        seconds run out, returning 124 then. A runner's bash
-#                        3.2 holds no timeout command of its own, so this is that
-#                        shell's way, and the one definition every script of this
-#                        repository uses.
-#                        The command's output and status are the caller's. The
-#                        line that names the end uses BOUNDED_SUBJECT, or the
-#                        word `bounded` when that is unset.
+#   bounded, clock_at, clock_past, clock_nap, follow_file
+#                        the waiting and timing helpers: sourced from
+#                        tool/ci/wait_lib.sh, which documents each one
 #   walk_values <list> <install_fn> <remove_fn>
 #                        walks a list of values on one machine, one after the
 #                        other: for each, <install_fn> then <remove_fn>, inside
@@ -58,8 +50,9 @@
 #                        by commas. The two functions are the calling script's;
 #                        each takes the value, and <remove_fn> takes also what
 #                        <install_fn> printed on its last line (an empty word
-#                        when it failed). A time limit in seconds applies to each
-#                        value only when WALK_VALUE_LIMIT names one; with it
+#                        when it failed). A time limit in seconds (a fraction
+#                        allowed) applies to each value only when WALK_VALUE_LIMIT
+#                        names one; with it
 #                        unset the walk sets no clock. A value that fails, or
 #                        that runs out of its time, is recorded and the next one
 #                        still runs; an error line names it. The table of results
@@ -73,40 +66,10 @@
 #   walk_entries <list>  prints one value per line of a walk list, refusing a
 #                        malformed entry with the name of that entry.
 
+source "${BASH_SOURCE[0]%/*}/wait_lib.sh"
+
 ci_root() {
   (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-}
-
-# The process and everything it started, deepest last.
-_bounded_tree() {
-  local kid
-  echo "$1"
-  for kid in $(pgrep -P "$1" 2>/dev/null || true); do
-    _bounded_tree "$kid"
-  done
-}
-
-bounded() {
-  local secs="$1" cmd pid deadline status=0 all p
-  shift
-  cmd="$*"
-  "$@" &
-  pid=$!
-  deadline=$((SECONDS + secs))
-  while kill -0 "$pid" 2>/dev/null; do
-    if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "::error::${BOUNDED_SUBJECT:-bounded}: '$cmd' did not end in $secs seconds" >&2
-      all="$(_bounded_tree "$pid")"
-      for p in $all; do kill "$p" 2>/dev/null || true; done
-      sleep 2
-      for p in $all; do kill -9 "$p" 2>/dev/null || true; done
-      wait "$pid" 2>/dev/null || true
-      return 124
-    fi
-    sleep 0.2
-  done
-  wait "$pid" || status=$?
-  return "$status"
 }
 
 # The free space of the root volume, in whole gigabytes: a walk prints it after
@@ -158,7 +121,7 @@ walk_values() {
       return 2
       ;;
   esac
-  if [ -n "$_walk_limit" ] && [ "${_walk_limit//[0-9]/}" != "" ]; then
+  if [ -n "$_walk_limit" ] && ! grep -Eq '^[0-9]+([.][0-9]+)?$' <<< "$_walk_limit"; then
     echo "::error::walk: WALK_VALUE_LIMIT is \"$_walk_limit\", not a number of seconds" >&2
     return 2
   fi
@@ -173,7 +136,7 @@ walk_values() {
     echo "::group::$_walk_subject $_walk_value"
     _walk_start=$SECONDS
     _walk_status=0
-    if [ -n "$_walk_limit" ] && [ "$_walk_limit" -gt 0 ]; then
+    if [ -n "$_walk_limit" ] && awk -v l="$_walk_limit" 'BEGIN { exit !(l > 0) }'; then
       bounded "$_walk_limit" "$_walk_install" "$_walk_value" || _walk_status=$?
     else
       "$_walk_install" "$_walk_value" || _walk_status=$?

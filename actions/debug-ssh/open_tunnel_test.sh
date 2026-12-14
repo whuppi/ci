@@ -154,10 +154,10 @@ ok "Windows: the service is added when starting it fails"
 # --- every system --------------------------------------------------------
 
 for os in Linux macOS Windows; do
-  run 1 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=1
+  run 1 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=0.1
   has "$dir/out" "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
-  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=1 INPUTS_OPTIONAL=true
+  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_WAIT_TRIES=0.1 INPUTS_OPTIONAL=true
   has "$dir/out" "::warning::bore tunnel failed — continuing without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
 done

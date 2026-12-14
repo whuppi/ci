@@ -61,7 +61,7 @@ echo "emulator boot log line"
 rm -f "$STATE/kill"
 [ -z "${EMU_DIES:-}" ] || exit 3
 [ -z "${EMU_PARTIAL:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/partial"
-until [ -f "$STATE/kill" ]; do sleep 1; done
+until [ -f "$STATE/kill" ]; do sleep 0.1; done
 [ -z "${EMU_SAVE:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/default_boot"
 STUB
 cat > "$sdk/cmdline-tools/$clt/bin/avdmanager" <<'STUB'
@@ -75,7 +75,7 @@ STUB
 cat > "$dir/watchdog.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
-if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 1; fi
+if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 0.1; fi
 exit "${CMD_EXIT:-0}"
 STUB
 chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/$clt/bin/avdmanager" "$dir/watchdog.sh"
@@ -93,7 +93,7 @@ run() {
   while [ "$1" != -- ]; do args+=("$1"); shift; done
   shift
   env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
-    ANDROID_EMULATOR_BOOT_SECONDS=2 ANDROID_EMULATOR_SETTLE_SECONDS=2 ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
+    ANDROID_EMULATOR_BOOT_SECONDS=0.3 ANDROID_EMULATOR_SETTLE_SECONDS=0.3 ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want for: ${args[*]-}"; }
@@ -102,7 +102,8 @@ run() {
 # --- snapshot ------------------------------------------------------------
 
 fresh
-run 0 snapshot -- EMU_SAVE=1
+run 0 snapshot -- EMU_SAVE=1 BOOTANIM=none
+has "$dir/out" "emulator.sh: settled after"
 has "$dir/log" "avdmanager create avd --force -n test --abi x86_64 --package system-images;android-30;aosp_atd;x86_64"
 has "$dir/log" "emulator -port 5554 -avd test -gpu swiftshader_indirect -no-window -noaudio -no-boot-anim"
 has "$dir/log" "adb -s emulator-5554 emu kill"
@@ -132,25 +133,23 @@ ok "snapshot: an emulator that never settles is an error, shows its log and leav
 # stub saying so. A device whose settings command gives no answer does not.
 fresh
 run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1
-has "$dir/out" "emulator.sh: the settings command did not answer in 2s"
+has "$dir/out" "emulator.sh: the settings command did not answer in 0.3s"
 ok "snapshot: a device with no settings service settles, and one whose settings command gives no answer does not"
 
 # Level 37.0 has no boot animation service when started with -no-boot-anim:
-# an empty property is "over"; one that says running is not.
-fresh
-run 0 snapshot -- EMU_SAVE=1 BOOTANIM=none
-has "$dir/out" "emulator.sh: settled after"
+# an empty property is "over" (the success case above, BOOTANIM=none); one that
+# says running is not.
 fresh
 run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1
-has "$dir/out" "emulator.sh: the package manager did not answer in 2s"
+has "$dir/out" "emulator.sh: the package manager did not answer in 0.3s"
 ok "snapshot: a device with no boot animation service settles, and one whose animation still runs does not"
 
 # An adb call that never returns is ended, so the boot limit is still a limit.
 fresh
 start=$SECONDS
-run 1 snapshot -- ADB_HANGS=1 ANDROID_EMULATOR_ADB_SECONDS=1 EMU_PARTIAL=1
+run 1 snapshot -- ADB_HANGS=1 ANDROID_EMULATOR_ADB_SECONDS=0.3 EMU_PARTIAL=1
 [ $((SECONDS - start)) -lt 20 ] || fail "snapshot: a hanging adb held the script for $((SECONDS - start))s"
-has "$dir/out" "emulator.sh: no boot_completed in 2s"
+has "$dir/out" "emulator.sh: no boot_completed in 0.3s"
 ok "snapshot: an adb call that hangs is ended after its seconds, and the wait for the boot ends at its limit"
 
 # --- run -----------------------------------------------------------------

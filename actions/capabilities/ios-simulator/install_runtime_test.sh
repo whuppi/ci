@@ -391,19 +391,19 @@ ok "a model the runtime does not have lists its device types and creates nothing
 
 prep hang "17.5" "17.5 15.5"
 started=$SECONDS
-run hang HANG_ATTACH=1 IOS_SIMULATOR_LIMIT_LONG=1
+run hang HANG_ATTACH=1 IOS_SIMULATOR_LIMIT_LONG=0.3
 [ "$status" = 1 ] || fail "a hung mount exited $status, expected 1"
 [ $((SECONDS - started)) -lt 20 ] || fail "a hung mount was not ended by its limit"
-grep -F "did not end in 1 seconds" "$STATE/err" > /dev/null || fail "no limit message: $(cat "$STATE/err")"
+grep -F "did not end in 0.3 seconds" "$STATE/err" > /dev/null || fail "no limit message: $(cat "$STATE/err")"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fail "the hung command is still running"; fi
 
 prep hangdl "18.5" "18.5 17.5"
 started=$SECONDS
-run hangdl INPUTS_RUNTIME=17.5 XCB_MODE=hang IOS_SIMULATOR_LIMIT_LONG=1
+run hangdl INPUTS_RUNTIME=17.5 XCB_MODE=hang IOS_SIMULATOR_LIMIT_LONG=0.3
 [ "$status" = 1 ] || fail "a hung download exited $status, expected 1"
 [ $((SECONDS - started)) -lt 20 ] || fail "a hung download was not ended by its limit"
-grep -F "did not end in 1 seconds" "$STATE/err" > /dev/null || fail "no limit message for the download: $(cat "$STATE/err")"
+grep -F "did not end in 0.3 seconds" "$STATE/err" > /dev/null || fail "no limit message for the download: $(cat "$STATE/err")"
 [ "$(count xcodebuild)" = 1 ] || fail "a download that timed out was tried again"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fail "the hung download is still running"; fi

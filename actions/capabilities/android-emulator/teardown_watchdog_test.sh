@@ -70,7 +70,7 @@ run() {
   local want="$1" cmd="$2" got=0
   shift 2
   rm -rf "$dir/tmp" "$dir/log" "$dir/log.console"; mkdir -p "$dir/tmp"; : > "$dir/log"
-  env ANDROID_EMULATOR_TMP="$dir/tmp" ANDROID_EMULATOR_WATCHDOG_TICK=1 ANDROID_EMULATOR_RECONCILE="$dir/reconcile.sh" \
+  env ANDROID_EMULATOR_TMP="$dir/tmp" ANDROID_EMULATOR_WATCHDOG_TICK=0.1 ANDROID_EMULATOR_RECONCILE="$dir/reconcile.sh" \
     INPUTS_REPORT_JSON=test-results/int-android.json GITHUB_WORKSPACE="$dir/ws" \
     STUB="$dir/stub" LOG="$dir/log" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/teardown_watchdog.sh" "$cmd" > "$dir/out" 2>&1 || got=$?
@@ -103,7 +103,7 @@ got=0
 mkdir -p "$dir/tmp2"
 env -u INPUTS_REPORT_JSON ANDROID_EMULATOR_TMP="$dir/tmp2" bash "$here/teardown_watchdog.sh" "touch '$dir/ran'; sleep 1" > "$dir/out" 2>&1 || got=$?
 [ "$got" != 0 ] || fail "no report path: the script did not fail"
-sleep 2
+sleep 0.5
 [ ! -e "$dir/ran" ] || fail "no report path: the command was started"
 has "$dir/out" "INPUTS_REPORT_JSON is not set"
 ok "a missing report path stops the script before the command starts"
@@ -143,8 +143,10 @@ echo "$(cat "$dir/adb.pid")" > "$dir/stub/pgrep.force-stop"
 echo "$(cat "$dir/other.pid")" > "$dir/stub/pgrep.uninstall"
 echo "adb -s emulator-5554 shell am force-stop dev.example" > "$dir/stub/ps.$(cat "$dir/adb.pid").args"
 echo "some-other-tool uninstall dev.example" > "$dir/stub/ps.$(cat "$dir/other.pid").args"
-run 0 'sleep 3'
+run 0 'sleep 0.8'
 has "$dir/tmp/emulator-cmd.log" "=== WATCHDOG: killing stuck force-stop (PID $(cat "$dir/adb.pid")) to unblock teardown ==="
+has "$dir/out" "=== WATCHDOG: killing stuck force-stop (PID $(cat "$dir/adb.pid")) to unblock teardown ==="
+[ "$(grep -c 'WATCHDOG' "$dir/out")" = "$(grep -c 'WATCHDOG' "$dir/tmp/emulator-cmd.log")" ] || fail "a WATCHDOG line of the log is not on the console"
 hasnt "$dir/tmp/emulator-cmd.log" "killing stuck uninstall"
 if alive adb; then fail "the stuck adb force-stop is still alive"; fi
 alive other || fail "a process that is not adb was killed"
@@ -164,7 +166,7 @@ sleeper dvm
 sleeper dds
 
 dds_stub 0.0
-run 0 'sleep 6'
+run 0 'sleep 0.8'
 has "$dir/tmp/emulator-cmd.log" "=== WATCHDOG: stuck DDS at teardown (PID $(cat "$dir/dds.pid"), cpu=0.0%)."
 has "$dir/tmp/emulator-cmd.log" "dartvm has no live child and DDS is idle = dispose() hung on DDS. Killing. ==="
 if alive dds; then fail "the idle DDS of a childless dartvm is still alive"; fi
@@ -173,13 +175,13 @@ ok "an idle DDS under a dartvm with no live child is killed on the second quiet 
 
 sleeper dds
 dds_stub 0.0
-run 0 'for i in 1 2 3 4 5 6; do echo "output $i"; sleep 1; done'
+run 0 'for i in 1 2 3 4 5 6; do echo "output $i"; sleep 0.2; done'
 alive dds || fail "the DDS was killed while the log kept growing"
 hasnt "$dir/tmp/emulator-cmd.log" "stuck DDS"
 ok "a DDS is left alone while the log keeps growing"
 
 dds_stub 5.0
-run 0 'sleep 6'
+run 0 'sleep 0.8'
 alive dds || fail "a busy DDS was killed"
 hasnt "$dir/tmp/emulator-cmd.log" "stuck DDS"
 ok "a DDS using CPU is left alone"
@@ -189,7 +191,7 @@ sleeper kid
 echo "$(cat "$dir/kid.pid")" > "$dir/stub/pgrep-P.$(cat "$dir/dvm.pid")"
 echo S > "$dir/stub/ps.$(cat "$dir/kid.pid").stat"
 echo "adb -s emulator-5554 logcat" > "$dir/stub/ps.$(cat "$dir/kid.pid").args"
-run 0 'sleep 6'
+run 0 'sleep 0.8'
 alive dds || fail "the DDS was killed although dartvm has a live child"
 hasnt "$dir/tmp/emulator-cmd.log" "stuck DDS"
 ok "a DDS is left alone while dartvm has a live child"

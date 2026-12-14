@@ -47,7 +47,8 @@ admin_keys_ps='
 # system's name for the summary and the login the system's sshd uses.
 report() {
   local os="$1" login="$2"
-  for _ in $(seq 1 "$wait_tries"); do grep -q 'bore\.pub:[0-9]' "$tmp/bore.log" 2>/dev/null && break; sleep 1; done
+  looks="$(awk -v w="$wait_tries" 'BEGIN { printf "%d", w * 10 }')"
+  for _ in $(seq 1 "$looks"); do grep -q 'bore\.pub:[0-9]' "$tmp/bore.log" 2>/dev/null && break; sleep 0.1; done
 
   BORE_PORT=$(grep -o 'bore\.pub:[0-9]*' "$tmp/bore.log" | cut -d: -f2 | sed -n 1p || true)
   if [ -z "$BORE_PORT" ]; then

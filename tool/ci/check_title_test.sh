@@ -46,7 +46,7 @@ ok "a missing types file fails"
 # over the file of the repository that holds the script; without one the
 # script's own repository answers.
 mkdir -p "$dir/ci/tool/ci" "$dir/ws/tool"
-cp "$here/check_title.sh" "$here/capability_lib.sh" "$dir/ci/tool/ci/"
+cp "$here/check_title.sh" "$here/capability_lib.sh" "$here/wait_lib.sh" "$dir/ci/tool/ci/"
 printf 'feat\nfix\n' > "$dir/ci/tool/commit-types.txt"
 printf 'chore\n' > "$dir/ws/tool/commit-types.txt"
 status=0

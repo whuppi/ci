@@ -31,6 +31,7 @@
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 boot_seconds="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
 retry_pause="${ANDROID_EMULATOR_RETRY_PAUSE:-5}"
 service_tries="${ANDROID_EMULATOR_SERVICE_TRIES:-60}"
@@ -97,13 +98,14 @@ run() {
   boot() {
     "$SDK/emulator/emulator" -port 5554 -avd test \
       $1 -no-window -noaudio -no-boot-anim &
-    local elapsed=0
-    while [ $elapsed -lt "$boot_seconds" ]; do
+    local start=$SECONDS deadline
+    deadline="$(clock_at "$boot_seconds")"
+    while ! clock_past "$(clock_at)" "$deadline"; do
       if [ "$($ADB shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]; then
-        echo "Emulator booted in ${elapsed}s."
+        echo "Emulator booted in $((SECONDS - start))s."
         return 0
       fi
-      sleep 2; elapsed=$((elapsed + 2))
+      sleep "$(clock_nap 2 "$deadline")"
     done
     return 1
   }
@@ -125,11 +127,11 @@ run() {
   # "Can't find service" and aborts the job (reactivecircus#432).
   # Wait for each service to actually exist first.
   wait_for_service() {
-    local svc="$1" tries=0
+    local svc="$1" deadline
+    deadline="$(clock_at "$service_tries")"
     until $ADB shell service check "$svc" 2>/dev/null | grep "Service $svc:" >/dev/null; do
-      tries=$((tries + 1))
-      [ "$tries" -gt "$service_tries" ] && echo "::warning::service '$svc' never published" && return 0
-      sleep 1
+      clock_past "$(clock_at)" "$deadline" && echo "::warning::service '$svc' never published" && return 0
+      sleep "$(clock_nap 1 "$deadline")"
     done
   }
 
