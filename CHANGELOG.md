@@ -128,6 +128,15 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 10.0.0
+
+<!-- release: hold: the rest of #142 joins this release -->
+
+- **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job
+- Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
+- Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
+- Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
+
 ## 9.0.3
 
 - Fixed a package's static checks losing the files they read — a static check's quick line carries `unread: keep`, and `actions/setup` deletes the unread files only for a row whose `unread` is `drop`, the default

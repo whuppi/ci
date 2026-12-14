@@ -67,11 +67,11 @@ A reusable workflow is called from a thin stub that owns the triggers and the `c
 name: PR Checks
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled]
     branches: [dev, prod]
 permissions: {}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 jobs:
   checks:
@@ -102,7 +102,7 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
 | `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
-| `actions/judge-needs` | fails a gate job when a job it needs failed or was cancelled, naming each one | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` |
+| `actions/judge-needs` | judges a gate job's needed jobs against the run's row classes and names each one that fails: a failed or cancelled job, a job of a taken class that did not succeed, a job of a class not taken that was not skipped, or a classes job that did not succeed | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `classes: ${{ needs.classes.outputs.classes }}`; the gate needs the `classes` job |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
 
 ### Capabilities

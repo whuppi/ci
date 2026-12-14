@@ -86,6 +86,8 @@ What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP
 
 A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work. The files no row reads are the model's `unread` list: every row's copy of the repository deletes them right after checkout (`actions/setup/drop_unread.sh`), so a row that reads one fails on its next run and a wrong list cannot go unnoticed. A pull request whose every changed file is unread takes no class, so a docs-only change gives rows no machine. Checks of such files are static checks, which are not rows and always run.
 
+The gate judges the classes the run took. `gate: Self Check` in `self-check.yml` is the one required check of this repository: it needs every other job, and `actions/judge-needs` reads the classes answer with them. A job keyed `rows-<class>` (or `rows-<class>-one-at-a-time`) must succeed when its class was taken and be skipped when it was not, and a classes job that did not succeed fails the gate. `tool/lint_workflows.sh` holds the gate's shape: a workflow with rows jobs has exactly one gate, and a workflow that calls `run-classes` has one weekly and one monthly schedule.
+
 ### How a capability is written
 
 Capabilities are independent actions under `actions/capabilities/`, each setting up one thing (a JDK, a pinned Chrome, an emulator). A capability's logic is a script beside its `action.yml` (`install_firefox.sh`, `boot_vm.sh`, `make_volume.sh`), with a test that runs offline on stubs and fakes. The YAML passes inputs and writes the fixed lines that only YAML may write.

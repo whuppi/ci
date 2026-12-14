@@ -7,8 +7,9 @@
 name: Self Check
 
 on:
-  # labeled: a label that adds row classes (test-pair-wise, test-ahead,
-  # test-all) starts the run that includes them.
+  # labeled: a test label (test-pair-wise, test-ahead, test-all) adds its row
+  # classes; any other label starts a run that takes the same classes and
+  # cancels nothing (see concurrency).
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -25,8 +26,11 @@ on:
 
 permissions: {}
 
+# A label that is not a test label changes no row, so its run takes its own
+# group (the run id): it neither cancels the run in progress nor is replaced by
+# a push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -603,3 +607,26 @@ jobs:
           PODS_CACHE_TARGET: macos
           PODS_CACHE_STAGE: after
         run: make check-pods-cache
+
+  # The one required check of this repository. It judges every job above
+  # against the classes answer: a job of a class the run took must succeed, a
+  # job of a class it did not take must be skipped, and any other failure fails
+  # it. A job added to this workflow goes in its needs; the workflow lint
+  # refuses a gate that misses one.
+  gate:
+    name: "gate: Self Check"
+    needs: [pick-runners, classes, repository-rules, action-yaml-parse, internal-refs-are-main, pin-availability, registry-cache-ubuntu-x64, registry-cache-macos-arm64, registry-cache-windows-x64, apt-install, rows-base, rows-pair-wise-one-at-a-time, rows-portability, rows-pair-wise, rust-prebuilt, pods-cache-save, pods-cache-restore]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge the needed jobs
+        uses: ./actions/judge-needs
+        with:
+          needs: ${{ toJSON(needs) }}
+          classes: ${{ needs.classes.outputs.classes }}
