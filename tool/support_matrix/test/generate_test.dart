@@ -163,6 +163,29 @@ worlds: {}
     expect(generated.blocks.containsKey('paths'), isFalse);
   });
 
+  test('a fast line of a check with inner_limit carries SLOW and one expiry of the bound', () {
+    final Generated generated = generateOf('''
+runners:
+  m1: { label: here, at: { where: here }, slow: 6 }
+checks:
+  unit: { kind: static, label: Unit, timeout: 20, inner_limit: 60 }
+worlds: {}
+''');
+    expect(generated.blocks['fast'],
+        '- { name: "Unit", make: unit, args: "SLOW=6", timeout: 26 }\n');
+  });
+
+  test('a fast line of a check with inner_limit on a first runner with no slow is no-slow', () {
+    final Generated generated = generateOf('''
+runners:
+  m1: { label: here, at: { where: here } }
+checks:
+  unit: { kind: static, label: Unit, timeout: 20, inner_limit: 60 }
+worlds: {}
+''');
+    expect(generated.problems.map((Problem p) => p.kind), contains('no-slow'));
+  });
+
   test('unread writes the key and one pattern per line, indented for the block scalar', () {
     final Generated generated = generateOf('${smallModel()}unread: ["*.md", "docs/"]\n');
     expect(generated.blocks['unread'], 'unread: |\n  *.md\n  docs/\n');

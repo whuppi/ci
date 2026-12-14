@@ -83,12 +83,25 @@ Generated generateBlocks(
     if (capabilities == null) {
       continue;
     }
+    // A quick line runs on the first runner, so a check with an inner bound
+    // takes that runner's slow and one full expiry of the bound, as a row does.
+    final int? inner = check.innerLimit;
+    final Runner? first =
+        model.runners.values.isEmpty ? null : model.runners.values.first;
+    final int slow = first?.slow ?? 1;
+    if (inner != null && first != null && first.slow == null) {
+      problems.add(Problem('no-slow',
+          '${check.name}: the check states inner_limit and the first runner, where its quick line runs, states no slow'));
+    }
+    final int timeout =
+        inner == null ? check.timeout : check.timeout + (inner * slow + 59) ~/ 60;
     fast.add('- { ${<String>[
       'name: "${check.label}"',
       'make: ${check.name}',
+      if (inner != null) 'args: "SLOW=$slow"',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      'timeout: ${check.timeout}',
+      'timeout: $timeout',
     ].join(', ')} }');
   }
 
