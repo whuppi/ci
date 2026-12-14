@@ -127,6 +127,14 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 8.1.0
+<!-- release: hold (the rest of #130 joins this release) -->
+
+- Added `slow` on a runner and on a factor value: how many times slower than a desk its rows run, multiplied along a row's cell and passed to a check's target as `SLOW=<n>`
+- Added `inner_limit` on a check: the longest single wait its own guards allow at a desk, so a row's timeout gains one full expiry of that bound times `slow`
+- Added `hung` on a check: a make target that `actions/run` runs once after a row's target is ended at its limit, to name what never finished
+- Added `no-slow`: a check with `inner_limit` on a runner that states no `slow` is a problem
+
 ## 8.0.3
 
 - Fixed the stamped support tool not compiling in a package (`tables.dart` imports `script_limits.dart`, which was not stamped) — the file is in `tool/stamped-files.txt`, the list names no file twice, and a test refuses a stamped Dart file whose import is not stamped

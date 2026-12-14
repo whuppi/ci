@@ -23,6 +23,7 @@ pinned="$(cat <<'TABLE'
 make	
 args	
 timeout	
+hung	
 api-level	
 free-disk-space	false
 fvm-floor	false

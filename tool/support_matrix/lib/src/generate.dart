@@ -73,6 +73,7 @@ Generated generateBlocks(
       for (final MapEntry<String, String> c in row.capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
       'timeout: ${row.timeout}',
+      if (row.hung != null) 'hung: ${row.hung}',
       'class: ${rowClassName(row.rowClass)}',
     ].join(', ')} }');
   }

@@ -110,7 +110,7 @@ A hang is caught by the code that knows what it waits for, and it names the thin
 
 | Level | What it bounds | Where the number lives | Unit |
 |---|---|---|---|
-| test | one Dart test | the package's `dart_test.yaml` and `t(N)` | seconds at a desk, × 30 on CI |
+| test | one Dart test | the package's `dart_test.yaml` and `t(N)` | seconds at a desk, × the row's `slow` (passed as `SLOW`) |
 | wait | one command or poll in a script | the script's limit block | seconds |
 | value | one value of a walk | the walking script's limit block | seconds |
 | row | the row's make target | the check's `timeout` in `tool/support.yaml` | minutes |
@@ -119,6 +119,7 @@ A hang is caught by the code that knows what it waits for, and it names the thin
 - **The limit block.** A script declares each limit once, right after its header: `: "${ANDROID_EMULATOR_BOOT_LIMIT:=600}"   # the emulator reports boot_completed`. A name ends in `_LIMIT` (a wait's length) or `_PAUSE` (the gap between two looks). Under `actions/` the name starts with the folder's name. A name two scripts of one folder read lives in `<folder>_limits.sh` beside them (`android_emulator_limits.sh`). A test sets the same variable to a fraction of a second, so production and test run one path. `bounded` ends a command, and `wait_until` repeats a look until it succeeds, until a probe says stop, or until the limit, in `tool/ci/wait_lib.sh`.
 - **The row and the job.** `timeout` is required on every check. `actions/run` runs the make target under `bounded` for the timeout less what setup used and a reserve, on the runner, in the emulator and in `linux-vm`. A hung target is a failed step that names it (`row make <target>: … did not end in N seconds`). GitHub's `timeout-minutes` with the same number is the backstop for checkout, setup and post steps. A job that reaches it reports `cancelled` with the annotation "has exceeded the maximum execution time", and `tool/ci/job_timeout_lib.sh` turns that into a failure for the retry and both ledgers.
 - **A walk.** A walking check names its two per-value limits (`walk_limits`), and the support tool computes the row's timeout from them and the number of values. A timeout above the runner's ceiling (360 minutes hosted) is a `timeout-over-ceiling` problem: split the walk.
+- **A check that runs tests.** It states `inner_limit`, the longest single wait its own guards allow at a desk. Its row's limit is the healthy timeout plus one full expiry of that bound times the row's `slow`, so a test that hangs inside the healthy window is ended by its own bound first. Its `hung` target is run once after the row's target is ended at its limit, to name what never finished.
 - **The numbers are set by hand**, each from a measurement. `tool/ci/timeout_report.sh`, run weekly by `absorbed-failures.yml`, prints each job's limit beside its slowest successful run and judges nothing.
 - **The walls:** the support tool refuses a check without `timeout`; `tool/lint_workflows.sh` refuses a job with steps and no `timeout-minutes`; `tool/ci/lint_actions.sh` refuses a limit outside its block, a name declared twice or never read, a limit no test lets expire, and any other way to end a command; `tool/lint_shell.sh` refuses a `curl` without `--max-time`.
 

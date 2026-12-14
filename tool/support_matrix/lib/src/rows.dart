@@ -81,7 +81,8 @@ class _Plan {
 /// A check that has a world, is not local and has no row is a
 /// `check-not-run` problem. A template needing a number the range [lock]
 /// lacks is a `no-number` problem. A row on a runner newer than its range's
-/// newest version is `ahead`.
+/// newest version is `ahead`. A check with `inner_limit` on a runner that
+/// states no `slow` is a `no-slow` problem, and its row runs at a slow of 1.
 Derived deriveRows(Model model, [Lock? lock]) {
   final List<RunRow> rows = <RunRow>[];
   final List<Problem> problems = <Problem>[];
@@ -284,14 +285,23 @@ Derived deriveRows(Model model, [Lock? lock]) {
               for (final Factor factor in away)
                 if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
             ];
-      final int timeout = _rowTimeout(spec, check, plan);
+      if (check.innerLimit != null && runner.slow == null) {
+        problems.add(Problem('no-slow',
+            '$who: the check states inner_limit and the runner ${spec.runner} states no slow'));
+      }
+      final int slow = _rowSlow(cell, runner);
+      if (check.innerLimit != null) {
+        args.add('SLOW=$slow');
+      }
+      final int timeout = _rowTimeout(spec, check, plan, slow);
       final int ceiling = runner.ceiling ?? _hostedCeiling;
       if (timeout > ceiling) {
         problems.add(Problem('timeout-over-ceiling',
             '$who: the job takes $timeout minutes, over the runner\'s $ceiling; split the walk'));
       }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
-          capabilities, timeout, cellIds, plan.cells != null));
+          capabilities, timeout, cellIds, plan.cells != null,
+          hung: check.hung));
     }
   }
 
@@ -307,11 +317,35 @@ Derived deriveRows(Model model, [Lock? lock]) {
 /// The longest job a hosted runner takes, in minutes.
 const int _hostedCeiling = 360;
 
-/// A row's job timeout in minutes: its own when it states one, else its
-/// check's. A walk row takes its check's minutes outside the walk plus, for
-/// each of its values, the seconds that value may take, rounded up to the
+/// A row's job timeout in minutes: its healthy timeout plus one full expiry of
+/// its check's inner bound, scaled by the row's [slow] factor and rounded up
+/// to the minute. A check with no inner bound has the healthy timeout alone.
+int _rowTimeout(RowSpec spec, Check check, _Plan plan, int slow) {
+  final int healthy = _healthyTimeout(spec, check, plan);
+  final int? inner = check.innerLimit;
+  if (inner == null) {
+    return healthy;
+  }
+  return healthy + (inner * slow + 59) ~/ 60;
+}
+
+/// The factor a row's bounds are multiplied by: its runner's `slow` times the
+/// `slow` of every factor value on its cell that states one, a missing one
+/// counting 1. A walk row's cells differ only in the walked value, which comes
+/// from a table and carries no `slow`, so the first cell stands for all.
+int _rowSlow(Cell cell, Runner runner) {
+  int slow = runner.slow ?? 1;
+  for (final Factor factor in cell.world.factors) {
+    slow *= factor.valueNamed(cell.value(factor.name)).slow ?? 1;
+  }
+  return slow;
+}
+
+/// A row's healthy job timeout in minutes: its own when it states one, else
+/// its check's. A walk row takes its check's minutes outside the walk plus,
+/// for each of its values, the seconds that value may take, rounded up to the
 /// minute once for the whole walk.
-int _rowTimeout(RowSpec spec, Check check, _Plan plan) {
+int _healthyTimeout(RowSpec spec, Check check, _Plan plan) {
   if (spec.timeout != null) {
     return spec.timeout!;
   }
