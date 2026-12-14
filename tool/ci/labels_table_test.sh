@@ -15,7 +15,7 @@ root="$here/../.."
 labels="$root/tool/labels.json"
 kinds="$root/tool/labels_kinds.json"
 classes_sh="$root/actions/run-classes/classes.sh"
-model="$root/tool/support_matrix/lib/src/model.dart"
+types="$root/tool/support_matrix/lib/src/types.dart"
 sync_sh="$here/sync_labels.sh"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
@@ -60,7 +60,10 @@ jq -e --slurpfile k "$kinds" '
   || fail "a rarer class has no request label that adds it"
 ok "every class no pull request takes has a request that adds it"
 
-tool_classes="$(grep -oE "'[a-z-]+' => RowClass" "$model" | sed -E "s/^'([a-z-]+)'.*/\1/" | sort | tr '\n' ' ')"
+# The support tool names each class in rowClassName (types.dart); an empty
+# read fails loudly instead of comparing nothing.
+tool_classes="$(grep -oE "RowClass\.[A-Za-z]+ => '[a-z-]+'" "$types" | sed -E "s/.*'([a-z-]+)'/\1/" | sort | tr '\n' ' ' || true)"
+[ -n "$tool_classes" ] || fail "no class names read from rowClassName in $types"
 table_classes="$(jq -r '.classes[].name' "$kinds" | sort | tr '\n' ' ')"
 [ "$tool_classes" = "$table_classes" ] \
   || fail "the classes of tool/labels_kinds.json ($table_classes) are not the support tool's RowClass ($tool_classes)"
