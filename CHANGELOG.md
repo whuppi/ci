@@ -128,6 +128,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 9.0.2
+
+- Fixed a quick check with `inner_limit` running without `SLOW` and without the extra minutes a row gets — its line takes the first runner's `slow`, and a first runner with none is `no-slow`
+
 ## 9.0.1
 
 - Fixed the stamped support tool not compiling in a package (`unread.dart` was not stamped) — the stamp test now also follows the tool's `package:support_matrix/` imports
