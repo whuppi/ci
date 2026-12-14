@@ -38,6 +38,19 @@ int problemCount(List<String> errors, String kind) {
   return count;
 }
 
+/// Makes [dir] a git repository with every file of it added, so `check` sees
+/// them as tracked.
+void gitAddAll(Directory dir) {
+  for (final List<String> args in <List<String>>[
+    <String>['init', '-q'],
+    <String>['add', '-A'],
+  ]) {
+    final ProcessResult result =
+        Process.runSync('git', args, workingDirectory: dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  }
+}
+
 /// A temporary copy of the fixtures, deleted when the test ends.
 Directory fixtureCopy() {
   final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
@@ -89,6 +102,59 @@ void main() {
       expect(errors, contains('ERROR no-verdict: and 84 more'));
       expect(staleFiles(result),
           <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
+    });
+
+    test('write creates tool/unread.txt from the unread list, and check finds it stale without a git repository', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync("${model.readAsStringSync()}unread: ['*.md']\n");
+      final ProcessResult written = gate(fixtureArgs('write'), cwd: dir.path);
+      expect(written.exitCode, 0, reason: '${written.stderr}');
+      expect(File('${dir.path}/tool/unread.txt').readAsStringSync(),
+          '# Written by make support-write from tool/support.yaml; do not edit.\n*.md\n');
+      final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(checked.exitCode, 1);
+      expect(checked.stderr, contains('ERROR unread-matches-nothing: "*.md": git could not list the tracked files'));
+      expect(checked.stderr, isNot(contains('stale-unread')));
+    });
+
+    test('a tool/unread.txt with no unread list in the model is stale', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/tool/unread.txt')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('*.md\n');
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR stale-unread: tool/unread.txt: the model has no unread list; delete the file'));
+    });
+
+    test('a pattern that matches a workflow is unread-matches-workflow', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync("${model.readAsStringSync()}unread: ['.github/workflows/*.yml']\n");
+      File('${dir.path}/.github/workflows/x.yml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('on: push\n');
+      gitAddAll(dir);
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('ERROR unread-matches-workflow: '
+          '".github/workflows/*.yml" matches .github/workflows/x.yml, which a row reads'));
+    });
+
+    test('a pattern that matches an action definition is unread-matches-workflow', () {
+      final Directory dir = fixtureCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync('${model.readAsStringSync()}unread: [\'actions/*\']\n');
+      File('${dir.path}/actions/demo/action.yml')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('runs:\n  using: composite\n');
+      gitAddAll(dir);
+      final ProcessResult result = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR unread-matches-workflow: "actions/*" matches actions/demo/action.yml, which a row reads'));
     });
 
     test('a missing matrix block is bad-matrix-block', () {
@@ -274,7 +340,7 @@ More text a person wrote.
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('paths: [code], timeout: 30 }', 'paths: [code], timeout: 45 }')
+          .replaceFirst('world: web, timeout: 30 }', 'world: web, timeout: 45 }')
           .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ubuntu-24.04 }'));
       final ProcessResult rows = gate(fixtureArgs('rows'), cwd: dir.path);
       expect(rows.exitCode, 0, reason: '${rows.stderr}');
@@ -292,7 +358,6 @@ More text a person wrote.
       'matrix-pair-wise',
       'matrix-ahead',
       'fast',
-      'paths',
       'make-check',
       'readme',
     ]) {

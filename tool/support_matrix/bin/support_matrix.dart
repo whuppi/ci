@@ -31,6 +31,7 @@ import 'package:support_matrix/src/scan_cache.dart';
 import 'package:support_matrix/src/space.dart';
 import 'package:support_matrix/src/tables.dart';
 import 'package:support_matrix/src/types.dart';
+import 'package:support_matrix/src/unread.dart';
 import 'package:support_matrix/src/verdict.dart';
 
 const String _usage =
@@ -623,6 +624,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
           '$docPath: differs from what the model yields; run write'));
     }
   }
+  problems.addAll(_unreadProblems(model.unread));
   final String? probePath = model.probe;
   if (probePath != null) {
     final (String?, Problem?) probe = _probeText(model, lock);
@@ -679,6 +681,60 @@ int _probe(Model model) {
   }
   stdout.write(probe.$1);
   return 0;
+}
+
+/// Whether a row reads the tracked file [path] for certain: a workflow, or the
+/// definition of an action (a row runs the composite actions of this tree).
+bool _readByRows(String path) {
+  final String name = path.split('/').last;
+  return path.startsWith('.github/workflows/') ||
+      name == 'action.yml' ||
+      name == 'action.yaml';
+}
+
+/// The problems of the `unread` list: [unreadPath] must be the file the model
+/// yields (absent when the model has no list), and every pattern must match a
+/// tracked file by git's own rules.
+List<Problem> _unreadProblems(List<String>? unread) {
+  final List<Problem> problems = <Problem>[];
+  final bool exists = File(unreadPath).existsSync();
+  if (unread == null) {
+    if (exists) {
+      problems.add(Problem('stale-unread',
+          '$unreadPath: the model has no unread list; delete the file'));
+    }
+    return problems;
+  }
+  if (!exists || File(unreadPath).readAsStringSync() != unreadText(unread)) {
+    problems.add(Problem('stale-unread',
+        '$unreadPath: differs from what the model yields; run write'));
+  }
+  final Directory dir = Directory.systemTemp.createTempSync('unread-patterns-');
+  try {
+    for (final String pattern in unread) {
+      final File one = File('${dir.path}/one.txt')
+        ..writeAsStringSync('$pattern\n');
+      final List<String> tracked;
+      try {
+        tracked = trackedMatches(one.path);
+      } on StateError catch (error) {
+        problems.add(Problem('unread-matches-nothing',
+            '"$pattern": git could not list the tracked files: ${error.message}'));
+        continue;
+      }
+      final Iterable<String> read = tracked.where(_readByRows);
+      if (read.isNotEmpty) {
+        problems.add(Problem('unread-matches-workflow',
+            '"$pattern" matches ${read.first}, which a row reads'));
+      } else if (tracked.isEmpty) {
+        problems.add(Problem('unread-matches-nothing',
+            '"$pattern" matches no tracked file'));
+      }
+    }
+  } finally {
+    dir.deleteSync(recursive: true);
+  }
+  return problems;
 }
 
 int _doc(Model model, Map<String, String> runnerLabels) {
@@ -752,6 +808,11 @@ int _write(Model model, Map<String, String> runnerLabels) {
       }
     }
   }
+  final List<String>? unread = model.unread;
+  final bool unreadStale = unread == null
+      ? File(unreadPath).existsSync()
+      : !File(unreadPath).existsSync() ||
+          File(unreadPath).readAsStringSync() != unreadText(unread);
   if (problems.isNotEmpty) {
     _printProblems(problems);
     stdout.writeln('support: nothing written (${problems.length} problems)');
@@ -762,6 +823,14 @@ int _write(Model model, Map<String, String> runnerLabels) {
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(entry.value);
     stdout.writeln(entry.key);
+  }
+  if (unread != null && unreadStale) {
+    File(unreadPath).parent.createSync(recursive: true);
+    File(unreadPath).writeAsStringSync(unreadText(unread));
+    stdout.writeln(unreadPath);
+  } else if (unread == null && unreadStale) {
+    File(unreadPath).deleteSync();
+    stdout.writeln(unreadPath);
   }
   return 0;
 }

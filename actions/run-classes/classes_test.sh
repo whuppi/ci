@@ -68,4 +68,93 @@ check "labels that are null mean no labels on a schedule" "$all" EVENT=schedule 
 check "bad labels are an error on a push too" error EVENT=push LABELS='[1]'
 said "the labels error says what is wrong" "labels are not a JSON array of text" EVENT=pull_request LABELS='[1]'
 
+# Unread: a stub gh applies the real --jq filter to pulls.json and records
+# each call, so a case shows whether the listing ran.
+dir="$(mktemp -d)"
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/bin"
+cat > "$dir/bin/gh" <<EOF
+#!/usr/bin/env bash
+echo called >> "$dir/calls"
+case "\$(cat "$dir/mode")" in
+  fail) echo "gh: boom" >&2; exit 1 ;;
+  hang) sleep 5 ;;
+esac
+filter=""
+while [ "\$#" -gt 0 ]; do
+  if [ "\$1" = --jq ]; then filter="\$2"; fi
+  shift
+done
+jq -r "\$filter" < "$dir/pulls.json"
+EOF
+chmod +x "$dir/bin/gh"
+PATH="$dir/bin:$PATH"
+
+# pulls <json> <mode>: the stub's pull request files and mode; forgets calls.
+pulls() {
+  echo "$1" > "$dir/pulls.json"
+  echo "$2" > "$dir/mode"
+  : > "$dir/calls"
+}
+
+# gh_called <name> <yes|no>: whether the stub gh ran since the last pulls call.
+gh_called() {
+  local got=no
+  if [ -s "$dir/calls" ]; then got=yes; fi
+  if [ "$got" = "$2" ]; then echo "ok: $1"; else echo "FAIL: $1: gh called $got, expected $2" >&2; exit 1; fi
+}
+
+unread=(UNREAD=$'*.md\nLICENSE' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test)
+
+pulls '[{"filename":"README.md"},{"filename":"LICENSE"}]' ok
+check "every changed file unread gives no class" "[]" "${unread[@]}" EVENT=pull_request BASE_REF=dev
+gh_called "the listing ran for an unread pull request" yes
+said "the notice counts the unread files" "::notice::run classes: every changed file is unread (2 files), so no row runs" "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"docs/a/b.md"}]' ok
+check "a pattern without a slash matches at any depth" "[]" UNREAD='*.md' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"docs/a.md"},{"filename":"docs/b/c.txt"}]' ok
+check "a folder pattern matches every file under it" "[]" UNREAD='docs/' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"keep.md"},{"filename":"other.md"}]' ok
+check "a ! pattern keeps a file the pattern above removes" '["base","portability"]' UNREAD=$'*.md\n!keep.md' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"README.md"},{"filename":"actions/x.sh"}]' ok
+check "one file not unread keeps today's classes" '["base","portability"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev
+gh_called "the listing ran when one file is not unread" yes
+
+pulls '[{"filename":"docs/new.md","previous_filename":"src/old.dart"}]' ok
+check "a renamed file whose old name is not unread keeps today's classes" '["base","portability"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"a.md","previous_filename":"b.md"}]' ok
+check "a renamed file whose both names are unread gives no class" "[]" "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
+pulls '[]' ok
+check "a pull request with no files is not unread" '["base","portability"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"README.md"}]' ok
+check "no UNREAD keeps today's classes" '["base","portability"]' EVENT=pull_request BASE_REF=dev PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test
+gh_called "no UNREAD never lists the files" no
+
+pulls '[{"filename":"README.md"}]' ok
+check "a push with UNREAD keeps today's classes" '["base","portability"]' "${unread[@]}" EVENT=push
+gh_called "a push never lists the files" no
+
+pulls '[{"filename":"README.md"}]' fail
+check "a failed listing is an error, never unread" error "${unread[@]}" EVENT=pull_request BASE_REF=dev
+gh_called "the failed listing ran" yes
+
+pulls '[{"filename":"axb"}]' ok
+check "a dot in a pattern is a dot, not any character" '["base","portability"]' UNREAD='a.b' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"ab.md"}]' ok
+check "? matches one character" "[]" UNREAD='a?.md' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"a(c).md"}]' ok
+check "a parenthesis in a pattern is literal" "[]" UNREAD='a(c).md' PULL_NUMBER=7 REPOSITORY=whuppi/ci GH_TOKEN=test EVENT=pull_request BASE_REF=dev
+
+pulls '[{"filename":"README.md"}]' hang
+check "a listing that never ends is ended at the limit" error RUN_CLASSES_FILES_LIMIT=1 "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
 echo "classes_test: all cases pass"

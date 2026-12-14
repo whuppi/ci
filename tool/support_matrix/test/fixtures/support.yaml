@@ -43,18 +43,15 @@ claims:          # the README's table, one line per target
   - { target: "macOS, in an app", range: macos }
   - { target: "macOS, as a Dart tool", range: dart-macos }
 
-paths:
-  code: [lib/**, test/**, example/**, pubspec.yaml, Makefile]
-
 checks:
   lint-shell:   { kind: static, label: Shell lint, timeout: 10 }
-  analyze:      { kind: static, label: Analyze, paths: [code], timeout: 15 }
+  analyze:      { kind: static, label: Analyze, timeout: 15 }
   test-guards:  { kind: guard, label: Guards, timeout: 10 }
-  test-unit:    { kind: pkg, label: Unit, world: native, paths: [code], timeout: 20 }
-  test-web:     { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
-  test-example: { kind: int, label: CLI example, world: native, paths: [code], timeout: 15 }
-  test-stress:  { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
-  test-example-android: { kind: int, label: Android, world: app, paths: [code], timeout: 40, capabilities: { android-emulator: true } }
+  test-unit:    { kind: pkg, label: Unit, world: native, timeout: 20 }
+  test-web:     { kind: pkg, label: Web, world: web, timeout: 30 }
+  test-example: { kind: int, label: CLI example, world: native, timeout: 15 }
+  test-stress:  { kind: pkg, label: Stress, world: native, timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-example-android: { kind: int, label: Android, world: app, timeout: 40, capabilities: { android-emulator: true } }
   test-example-device: { local: "needs a phone the developer plugs in" }
 
 worlds:

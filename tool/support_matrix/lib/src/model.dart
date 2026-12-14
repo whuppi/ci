@@ -17,6 +17,10 @@ Model parseModel(String yamlText,
     {Map<String, String> runnerLabels = const <String, String>{}}) {
   final Object? root = _load(yamlText);
   final Map<String, Object?> top = _map(root, '');
+  if (top.containsKey('paths')) {
+    throw const FormatException(
+        'paths: replaced by unread:, the files no row reads; remove paths and list them there');
+  }
   _only(top, '', const <String>{
     'roadmap',
     'generated',
@@ -33,7 +37,7 @@ Model parseModel(String yamlText,
     'needs',
     'exceptions',
     'runners',
-    'paths',
+    'unread',
     'checks',
     'worlds',
     'rows',
@@ -132,22 +136,8 @@ Model parseModel(String yamlText,
         entry.value, entry.key, 'runners.${entry.key}', rangeNames, runnerLabels);
   }
 
-  final Map<String, List<String>> paths = <String, List<String>>{};
-  if (top.containsKey('paths')) {
-    final Map<String, Object?> pathsIn = _map(top['paths'], 'paths');
-    for (final MapEntry<String, Object?> entry in pathsIn.entries) {
-      final String at = 'paths.${entry.key}';
-      _name(entry.key, at);
-      final List<String> globs = _texts(entry.value, at);
-      for (int i = 0; i < globs.length; i++) {
-        if (globs[i].contains("'") || _hasControl(globs[i])) {
-          throw FormatException(
-              "$at[$i]: a glob may not hold a ' or a control character");
-        }
-      }
-      paths[entry.key] = globs;
-    }
-  }
+  final List<String>? unread =
+      top.containsKey('unread') ? _unreadPatterns(top['unread']) : null;
 
   final Map<String, Object?> worldsIn = _map(_need(top, '', 'worlds'), 'worlds');
   final Map<String, Object?> checksIn = _map(_need(top, '', 'checks'), 'checks');
@@ -158,7 +148,6 @@ Model parseModel(String yamlText,
         entry.value,
         'checks.${entry.key}',
         worldsIn.keys.toSet(),
-        paths.keys.toSet(),
       ),
   };
 
@@ -198,7 +187,6 @@ Model parseModel(String yamlText,
   };
   return Model(
     runners,
-    paths,
     checks,
     worlds,
     rows,
@@ -220,7 +208,23 @@ Model parseModel(String yamlText,
     exceptions: top.containsKey('exceptions')
         ? _exceptions(top['exceptions'], variants)
         : const <CallException>[],
+    unread: unread,
   );
+}
+
+/// The patterns of the `unread` key: non-empty text, none holding a control
+/// character. What they match is checked by `check`, against the tracked files.
+List<String> _unreadPatterns(Object? node) {
+  final List<Object?> items = _list(node, 'unread');
+  final List<String> patterns = <String>[];
+  for (int i = 0; i < items.length; i++) {
+    final Object? item = items[i];
+    if (item is! String || item.isEmpty || _hasControl(item)) {
+      throw FormatException('unread[$i]: must be a non-empty pattern');
+    }
+    patterns.add(item);
+  }
+  return patterns;
 }
 
 Seams _seams(Object? node) {
@@ -574,10 +578,13 @@ Check _check(
   Object? node,
   String path,
   Set<String> worldNames,
-  Set<String> pathNames,
 ) {
   _name(name, path);
   final Map<String, Object?> map = _map(node, path);
+  if (map.containsKey('paths')) {
+    throw FormatException(
+        '$path.paths: replaced by unread:, the files no row reads; remove paths and list them there');
+  }
   if (map.containsKey('local')) {
     for (final String key in map.keys) {
       if (key != 'local') {
@@ -596,7 +603,6 @@ Check _check(
       timeout: 0,
       world: null,
       at: const <String, String>{},
-      paths: const <String>[],
       capabilities: const <String, String>{},
       inCheck: null,
     );
@@ -607,7 +613,6 @@ Check _check(
     'timeout',
     'world',
     'at',
-    'paths',
     'capabilities',
     'in_check',
     'inner_limit',
@@ -640,14 +645,6 @@ Check _check(
   if (at.isNotEmpty && world == null) {
     throw FormatException('$path.at: the check has no world');
   }
-  final List<String> paths = map.containsKey('paths')
-      ? _texts(map['paths'], '$path.paths')
-      : <String>[];
-  for (int i = 0; i < paths.length; i++) {
-    if (!pathNames.contains(paths[i])) {
-      throw FormatException('$path.paths[$i]: there is no path set "${paths[i]}"');
-    }
-  }
   return Check(
     name: name,
     local: null,
@@ -659,7 +656,6 @@ Check _check(
     timeout: _int(_need(map, path, 'timeout'), '$path.timeout'),
     world: world,
     at: at,
-    paths: paths,
     capabilities: map.containsKey('capabilities')
         ? _capabilities(map['capabilities'], '$path.capabilities', false)
         : <String, String>{},

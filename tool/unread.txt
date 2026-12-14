@@ -1,0 +1,4 @@
+# Written by make support-write from tool/support.yaml; do not edit.
+*.md
+docs/
+LICENSE

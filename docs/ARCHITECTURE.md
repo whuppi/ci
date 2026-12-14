@@ -84,7 +84,7 @@ What `setup` learns and the make target needs travels in one file, `$RUNNER_TEMP
 
 `make-target` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 
-A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work.
+A run asks for its row classes once, before any row's machine, with the `run-classes` action: the answer gates each rows job at job level, so rows of a class the run does not take are never given a machine and every job that starts has work. The files no row reads are the model's `unread` list: every row's copy of the repository deletes them right after checkout (`actions/setup/drop_unread.sh`), so a row that reads one fails on its next run and a wrong list cannot go unnoticed. A pull request whose every changed file is unread takes no class, so a docs-only change gives rows no machine. Checks of such files are static checks, which are not rows and always run.
 
 ### How a capability is written
 

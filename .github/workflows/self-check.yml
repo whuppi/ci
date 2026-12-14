@@ -78,10 +78,18 @@ jobs:
           schedule: ${{ github.event.schedule }}
           base-ref: ${{ github.base_ref }}
           labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          pull-number: ${{ github.event.pull_request.number }}
+          # support:begin unread
+          unread: |
+            *.md
+            docs/
+            LICENSE
+          # support:end unread
       - name: The classes begin with base and portability
         shell: bash
         env:
           RUN_CLASSES_CLASSES: ${{ steps.decide.outputs.classes }}
+          RUN_CLASSES_UNREAD: ${{ steps.decide.outputs.unread }}
         run: bash actions/run-classes/check_classes.sh
 
   repository-rules:

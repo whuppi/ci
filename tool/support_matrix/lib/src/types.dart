@@ -41,7 +41,6 @@ class Check {
     required this.timeout,
     required this.world,
     required this.at,
-    required this.paths,
     required this.capabilities,
     required this.inCheck,
     this.innerLimit,
@@ -78,9 +77,6 @@ class Check {
   /// Factor name to the one value the check runs at; empty when it runs
   /// everywhere in its world.
   final Map<String, String> at;
-
-  /// Names from the model's `paths` that make the check run.
-  final List<String> paths;
 
   /// Capability keys the check needs, as text.
   final Map<String, String> capabilities;
@@ -632,7 +628,6 @@ class Model {
   /// Creates a model.
   const Model(
     this.runners,
-    this.paths,
     this.checks,
     this.worlds,
     this.rows,
@@ -650,7 +645,12 @@ class Model {
     this.names = const <String, String>{},
     this.exceptions = const <CallException>[],
     this.needs = const <Need>[],
+    this.unread,
   });
+
+  /// The gitignore patterns naming the files no row reads, when the model
+  /// names any.
+  final List<String>? unread;
 
   /// What the compiled program calls that the seam folders do not show.
   final List<Need> needs;
@@ -670,9 +670,6 @@ class Model {
 
   /// Runner key to the runner, in file order.
   final Map<String, Runner> runners;
-
-  /// Path-set name to its globs, in file order.
-  final Map<String, List<String>> paths;
 
   /// Check name to the check, in file order.
   final Map<String, Check> checks;
