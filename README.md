@@ -100,6 +100,7 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
 | `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
+| `actions/judge-needs` | fails a gate job when a job it needs failed or was cancelled, naming each one | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
 
 ### Capabilities

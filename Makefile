@@ -39,12 +39,12 @@ check-phone-browser:
 # The iOS simulator row: the device the capability booted is checked. IOS_SIMULATOR_UDID,
 # IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach this target from the
 # capability's results. The other runtimes of the table, 15.5 among them, are
-# walked by the pile rows below, each pile by one fresh Mac.
+# run by the walk rows below, each walk on one fresh Mac.
 check-ios-simulator:
 	@bash actions/capabilities/ios-simulator/check_ios_simulator.sh
-# One pile of runtimes.txt, walked in order on one Mac: the rows of the model's
-# `runtime` factor pass RUNTIMES, and every pile belongs to the pair-wise class.
-# A pile row runs one machine at a time, in the matrix-<class>-one-at-a-time
+# One walk of runtimes.txt, run in order on one Mac: the rows of the model's
+# `runtime` factor pass RUNTIMES, and every walk belongs to the pair-wise class.
+# A walk row runs one machine at a time, in the matrix-<class>-one-at-a-time
 # blocks.
 check-ios-runtimes:
 	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
@@ -98,7 +98,8 @@ lint-shell:
 	bash tool/lint_shell.sh
 
 # Workflow + composite-action YAML parse, then actionlint + zizmor if present,
-# then this repository's own rules for an action (tool/ci/lint_actions.sh).
+# then the shape of the workflows and actions (tool/lint_workflows.sh), then
+# this repository's own rules for an action (tool/ci/lint_actions.sh).
 # Each external tool degrades to a note when missing — CI enforces the full set.
 lint-actions:
 	@files=$$(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml'); \
@@ -111,6 +112,7 @@ lint-actions:
 	fi
 	@if command -v actionlint >/dev/null 2>&1; then actionlint -color && echo "actionlint: OK"; else echo "actionlint not installed — CI enforces it"; fi
 	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
+	@bash tool/lint_workflows.sh
 	@bash tool/ci/lint_actions.sh
 
 # HEAD every pinned asset — flags a pruned pin before it breaks a build.

@@ -1,30 +1,26 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Twenty rules,
-# each a section that prints a "clean" line or every finding as
+# Checks this repository's own rules for how an action is built. Fourteen
+# rules, each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
-# one run shows everything that is wrong. Paths and words that name a machine
-# or a capability sit in this file's code only in rule 20's own word list; the
-# other rules read their paths from tool/ci/lint_data.txt at run time, and
-# rule 20 proves the point for every other file.
+# one run shows everything that is wrong. The rules of the workflows and their
+# logic are in tool/lint_workflows.sh, run beside this one. Paths and words that
+# name a machine or a capability sit in this file's code only in the word list
+# of the generic-code rule; the other rules read their paths from
+# tool/ci/lint_data.txt at run time, and that rule proves the point for every
+# other file.
 #
-#   1. no logic in YAML   — a run: block of an action.yml, and of a workflow
-#        of this repository (.github/workflows/*), has at most 8 lines
-#        that are not blank or comments, no line that begins with if, for,
-#        while, until, case or function, no function definition, and no
-#        GitHub expression in its text (values pass through env:). Logic
-#        lives in a script beside the action that has a test.
-#   2. every script has a test — each *.sh under actions/ has <name>_test.sh
+#   1. every script has a test — each *.sh under actions/ has <name>_test.sh
 #        beside it, or its name is written in the header of a *_test.sh beside
 #        it as `Tests: a.sh b.sh`.
-#   3. every test is beside its script — each *_test.sh has <name>.sh beside
+#   2. every test is beside its script — each *_test.sh has <name>.sh beside
 #        it, or `# Tests: <path of the script>` as its line 2, and ends with the
 #        line `echo "<file name without .sh>: all cases pass"`. `make test-tools`
 #        runs every *_test.sh it finds, so a test is never left out of a list.
-#   4. every row key is decided for the machine — each key of the second part
+#   3. every row key is decided for the machine — each key of the second part
 #        of tool/row_keys.txt (the read keys) is in exactly one of the lists
 #        the script named by the lint data file's row-check-script line holds,
 #        each written as a `for key in <keys>; do` line.
-#   5. every capability is proven or excused — each folder under
+#   4. every capability is proven or excused — each folder under
 #        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
 #        (as ./actions/capabilities/<name> or ./ci/actions/capabilities/<name>,
 #        or as a row key inside a row: value or in a generated row, a line
@@ -32,76 +28,50 @@
 #        `<name><TAB><reason>` in tool/ci/unproven_capabilities.txt. A line for
 #        a capability that a job proves, and a line with no reason, are findings.
 #
-#   6. every action folder has an action.yml — each folder directly under
+#   5. every action folder has an action.yml — each folder directly under
 #        actions/ (except capabilities) and under actions/capabilities/ holds
 #        an action.yml; a folder of scripts alone is a place that belongs
 #        beside the action that uses it, or in tool/ci/.
-#   7. a switch key is its capability's folder name — in actions/setup and
+#   6. a switch key is its capability's folder name — in actions/setup and
 #        actions/run, the first steps.row.outputs.<key> that the `if:` of a step
 #        reads, when the step uses actions/capabilities/<folder>, is <folder>;
 #        and a key of tool/row_keys.txt with the default false is a folder
 #        name or starts with a folder name and a hyphen (the folder name with
 #        its own qualifier). A key with another default is a value key and is
 #        not checked.
-#   8. no two scripts share a name — a *.sh that is not a test has a name no
+#   7. no two scripts share a name — a *.sh that is not a test has a name no
 #        other script under actions/ or tool/ has.
-#   9. every input and output is described — each input and output of an
+#   8. every input and output is described — each input and output of an
 #        action.yml has a description, and its id is lower case (letters,
 #        digits, hyphens and underscores, starting with a letter).
-#  10. a long script has its reason — a *.sh over 300 lines has a line
+#   9. a long script has its reason — a *.sh over 300 lines has a line
 #        `<path><TAB><reason>` in tool/ci/long_scripts.txt; a line for a script
 #        that is not over 300 lines, or with no reason, is a finding.
-#  11. an override is the capability's — each variable a script under actions/
+#  10. an override is the capability's — each variable a script under actions/
 #        lists under `# Overrides for the offline test` starts with the
 #        folder's name in upper case and an underscore.
-#  12. a result goes through write_result — a script under actions/ names no
+#  11. a result goes through write_result — a script under actions/ names no
 #        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
-#  13. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
+#  12. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
 #        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
 #        docs/*.md exists, or has a line `<path><TAB><where it lives>` in
 #        tool/ci/doc_paths_elsewhere.txt (a file of a consumer).
-#  14. a script says what it does on line 2 — line 2 of a *.sh under actions/
+#  13. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
-#  15. a job name has one form — each job `name:` of every
-#        .github/workflows/self-*.yml is `${{ matrix.name }}` (a generated
-#        row's own name), the `<kind>: <what>` form the support tool gives a
-#        generated row with kind one of static, capability, action or run, or
-#        one of the names a gate (branch
-#        protection, a status-check reader) finds by name, listed in the rule.
-#  16. no typed row in a generated matrix — in a workflow with a
-#        `# support:begin matrix-<class>` block, an entry of a `strategy.matrix.include`
-#        list outside the marker blocks that carries a `name:` key is a finding:
-#        the list is generated, so the row belongs in tool/support.yaml.
-#  17. the runner word is a runner label — a hand-written `capability:` or
-#        `action:` job name that ends in `(<word>)` has <word> one of the
-#        labels in the file named by the lint data file's runner-labels line,
-#        or `${{ matrix.<key> }}` with every value of <key> in the job's own
-#        include list one of those labels.
-#  18. a job that is given a machine has work — in a workflow job of three or
-#        more steps, when every step after the first two carries an `if` that
-#        reads an output of one of the first two steps, the job decides
-#        whether it runs after the runner already started; it must gate with
-#        a job-level `if` or take its matrix from a job's output. Steps gated
-#        on the resolved row (`steps.row.outputs.<key>`) run a capability per
-#        row value and are not the fault.
-#  19. max-parallel belongs to a one-at-a-time job — in a workflow job, a
-#        `strategy.max-parallel` key is a finding unless the job holds a
-#        `matrix-<class>-one-at-a-time` generated block, and such a job must
-#        hold `max-parallel: 1`: the one-machine bound of a pile of rows is
-#        the job's shape, set once, never a row's number.
-#  20. generic code names no capability or system — no word naming a
+#  14. generic code names no capability or system — no word naming a
 #        capability folder (read from actions/capabilities/ at run time) or a
 #        system (this rule's own word list) appears, whole and case-blind and
 #        in comments too, in the support tool's lib and bin, in
-#        tool/ci/capability_lib.sh, in tool/ci/retry_run.sh, or in this file
-#        outside the word list line itself. Such a name belongs in a model, in
+#        tool/ci/capability_lib.sh, in tool/ci/retry_run.sh, in
+#        tool/lint_workflows.sh, or in this file outside the word list line
+#        itself. Such a name belongs in a model, in
 #        a data file a rule reads, or in the capability's own folder.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
-# script that is not added yet is linted too. Rules 1, 16 and 18 need yq and
-# the lint refuses to run without it, since a run: block's extent and a row's
-# keys are never read by pattern.
+# script that is not added yet is linted too. Rules 6 and 8 need yq and the
+# lint refuses to run without it, since a switch key and a described input are
+# read from the YAML, never by pattern.
 #
 # Usage: lint_actions.sh [root]    (default: the git top level)
 set -uo pipefail
@@ -148,41 +118,7 @@ while IFS= read -r f; do
   [ -f "$f" ] && all_files+=("$f")
 done < <(git ls-files --cached --others --exclude-standard)
 
-# ── 1. no logic in YAML ───────────────────────────────────────────────
-begin "no logic in YAML (run: blocks of actions/**/action.yml and of every workflow)"
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in
-    actions/*/action.yml) steps='(.runs.steps // [])[]' ;;
-    .github/workflows/*.yml | .github/workflows/*.yaml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
-    *) continue ;;
-  esac
-  # One row per run: block, "<line of the run key> <the block, base64>".
-  if ! rows=$(yq "$steps"' | select(has("run")) | ((.run | line) | tostring) + " " + (.run | @base64)' "$f" 2>&1); then
-    finding "$f" 1 "does not parse: $rows"
-    continue
-  fi
-  [ -n "$rows" ] || continue
-  while IFS= read -r row; do
-    line="${row%% *}"
-    block=$(printf '%s' "${row#* }" | base64 --decode)
-    count=$(printf '%s\n' "$block" | awk 'NF > 0 && $1 !~ /^#/ { n++ } END { print n + 0 }')
-    if [ "$count" -gt 8 ]; then
-      finding "$f" "$line" "run: block has $count lines of commands, at most 8 are allowed; move the logic into a script"
-    fi
-    if grep -E '^[[:space:]]*(if|for|while|until|case|function)[[:space:]]' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block has control flow (if, for, while, until, case or function); move it into a script"
-    fi
-    if grep -E '\(\)[[:space:]]*\{' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block defines a function; move it into a script"
-    fi
-    if grep -F '${{' >/dev/null <<<"$block"; then
-      finding "$f" "$line" "run: block has a GitHub expression in its text; pass the value through env:"
-    fi
-  done <<<"$rows"
-done
-end_section "every run: block is a short call"
-
-# ── 2. every script has a test ────────────────────────────────────────
+# ── 1. every script has a test ────────────────────────────────────────
 begin "every script under actions/ has a test"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh) ;; *) continue ;; esac
@@ -202,7 +138,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every script has a test beside it"
 
-# ── 3. every test is beside its script and closes ────────────────────
+# ── 2. every test is beside its script and closes ────────────────────
 begin "every *_test.sh is beside its script or names it on line 2, and ends with its closing line"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in *_test.sh) ;; *) continue ;; esac
@@ -223,7 +159,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every test is beside its script or names it, and closes"
 
-# ── 4. every row key is decided for the machine ───────────────────────
+# ── 3. every row key is decided for the machine ───────────────────────
 begin "every read key of tool/row_keys.txt is decided in the row check script"
 keys_file=tool/row_keys.txt
 data_file=tool/ci/lint_data.txt
@@ -271,7 +207,7 @@ if [ -n "${check_file:-}" ]; then
 fi
 end_section "every read key is in exactly one list"
 
-# ── 5. every capability is proven or excused ──────────────────────────
+# ── 4. every capability is proven or excused ──────────────────────────
 begin "every capability is proven by a job or excused with a reason"
 workflow=.github/workflows/self-check.yml
 excuses=tool/ci/unproven_capabilities.txt
@@ -279,6 +215,12 @@ used=""
 if [ -f "$workflow" ]; then
   # Comment lines prove nothing.
   used=$(grep -vE '^[[:space:]]*#' "$workflow" || true)
+  # A composite action of this repository that a self-check job calls runs the
+  # capabilities it names for that job, so its text proves them too.
+  for composite in $(sed -n -E 's#.*uses: \./\.github/actions/([A-Za-z0-9_-]+).*#\1#p' "$workflow" | sort -u); do
+    [ -f ".github/actions/$composite/action.yml" ] || continue
+    used="$used"$'\n'"$(cat ".github/actions/$composite/action.yml")"
+  done
 fi
 caps=()
 for f in ${all_files[@]+"${all_files[@]}"}; do
@@ -319,7 +261,7 @@ for cap in ${caps[@]+"${caps[@]}"}; do
 done
 end_section "every capability has a job or a reason"
 
-# ── 6. every action folder has an action.yml ─────────────────────────
+# ── 5. every action folder has an action.yml ─────────────────────────
 begin "every folder directly under actions/ and actions/capabilities/ has an action.yml"
 action_dirs=""
 for f in ${all_files[@]+"${all_files[@]}"}; do
@@ -340,7 +282,7 @@ for dir in $action_dirs; do
 done
 end_section "every action folder has an action.yml"
 
-# ── 7. a switch key is its capability's folder name ───────────────────
+# ── 6. a switch key is its capability's folder name ───────────────────
 begin "every switch key is the folder name of its capability"
 folders=""
 for f in ${all_files[@]+"${all_files[@]}"}; do
@@ -374,7 +316,7 @@ if [ -f tool/row_keys.txt ]; then
 fi
 end_section "every switch key is a folder name"
 
-# ── 8. no two scripts share a name ───────────────────────────────────
+# ── 7. no two scripts share a name ───────────────────────────────────
 begin "no two scripts under actions/ and tool/ share a name"
 names=""
 for f in ${all_files[@]+"${all_files[@]}"}; do
@@ -389,7 +331,7 @@ while IFS=$'\t' read -r dup first; do
 done <<<"$dups"
 end_section "every script has a name of its own"
 
-# ── 9. every input and output is described ────────────────────────────
+# ── 8. every input and output is described ────────────────────────────
 begin "every input and output of an action.yml has a description and a lower-case id"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*/action.yml) ;; *) continue ;; esac
@@ -405,7 +347,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every input and output is described"
 
-# ── 10. a long script has its reason ──────────────────────────────────
+# ── 9. a long script has its reason ──────────────────────────────────
 begin "every script over 300 lines has a reason in tool/ci/long_scripts.txt"
 allow=tool/ci/long_scripts.txt
 listed=""
@@ -437,7 +379,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every long script has a reason"
 
-# ── 11. an override is the capability's ───────────────────────────────
+# ── 10. an override is the capability's ───────────────────────────────
 begin "every override a script lists starts with its folder's name"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh) ;; *) continue ;; esac
@@ -453,7 +395,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every override starts with its folder's name"
 
-# ── 12. a result goes through write_result ────────────────────────────
+# ── 11. a result goes through write_result ────────────────────────────
 begin "no script under actions/ writes a result by hand"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh) ;; *) continue ;; esac
@@ -466,7 +408,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every result goes through write_result"
 
-# ── 13. a doc names paths that exist ──────────────────────────────────
+# ── 12. a doc names paths that exist ──────────────────────────────────
 begin "every path a doc names in backticks exists"
 elsewhere=tool/ci/doc_paths_elsewhere.txt
 away=""
@@ -495,7 +437,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every path a doc names exists"
 
-# ── 14. a script says what it does on line 2 ──────────────────────────
+# ── 13. a script says what it does on line 2 ──────────────────────────
 begin "line 2 of every script under actions/ and tool/ci/ says what it does"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh | tool/ci/*.sh) ;; *) continue ;; esac
@@ -513,220 +455,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every script says what it does on line 2"
 
-# ── 15. a job of a self workflow has a name in one form ───────────────
-begin "every job name of the self-*.yml workflows has one form"
-# Names a gate (branch protection, a status-check reader) finds by name are
-# allowed as they are, one per word list below. None exists in this repository
-# today; a name a gate starts to read by name is added here.
-gate_named=""
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in .github/workflows/self-*.yml) ;; *) continue ;; esac
-  n=0
-  while IFS= read -r jline || [ -n "$jline" ]; do
-    n=$((n + 1))
-    case "$jline" in "    name: "*) ;; *) continue ;; esac
-    jname="${jline#    name: }"
-    jname="${jname#\"}"
-    jname="${jname%\"}"
-    case " $gate_named " in *" $jname "*) continue ;; esac
-    case "$jname" in
-      '${{ matrix.name }}') ;;
-      "static: "?* | "capability: "?* | "action: "?* | "run: "?*) ;;
-      *) finding "$f" "$n" "the job name '$jname' is not <kind>: <what>, with kind one of static, capability, action, run" ;;
-    esac
-  done <"$f"
-done
-end_section "every job name has one form"
-
-# ── 16. no hand-written row in a generated matrix ─────────────────────
-begin "no typed row outside the markers of a generated matrix"
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
-  grep -Fq '# support:begin matrix' "$f" || continue
-  # Blank the marker blocks line for line, so every other line keeps its number
-  # and the finding's line is the file's own.
-  tmp="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the markers"; continue; }
-  awk '
-    /^[[:space:]]*# support:end/ { inblock = 0; print ""; next }
-    /^[[:space:]]*# support:begin/ { inblock = 1; print ""; next }
-    inblock { print ""; next }
-    { print }
-  ' "$f" > "$tmp"
-  rows=$(yq '(.jobs // {})[] | (.strategy.matrix.include // [])[] | select(has("name")) | ((. | line) | tostring)' "$tmp" 2>/dev/null) || rows=""
-  for rline in $rows; do
-    finding "$f" "$rline" "a row of this list is generated; add it to tool/support.yaml"
-  done
-  rm -f "$tmp"
-done
-end_section "no row typed outside the markers"
-
-# ── 17. the runner word of a job name is a runner label ───────────────
-begin "every hand-written capability and action job names its runner with a runner label"
-runner_labels=""
-labels_file="$(data_value runner-labels)"
-if [ -z "$labels_file" ]; then
-  finding "$data_file" 1 "no runner-labels line"
-elif [ ! -f "$labels_file" ]; then
-  finding "$labels_file" 1 "missing"
-else
-  runner_labels="$(awk -F'\t' '$0 !~ /^#/ && NF >= 2 { printf "%s ", $2 }' "$labels_file" | sed 's/[[:space:]]*$//')"
-  [ -n "$runner_labels" ] || finding "$labels_file" 1 "names no label"
-fi
-if [ -n "$runner_labels" ]; then
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
-  n=0
-  while IFS= read -r jline || [ -n "$jline" ]; do
-    n=$((n + 1))
-    case "$jline" in "    name: "*) ;; *) continue ;; esac
-    jname="${jline#    name: }"
-    jname="${jname#\"}"
-    jname="${jname%\"}"
-    case "$jname" in "capability: "?* | "action: "?*) ;; *) continue ;; esac
-    case "$jname" in
-      *"("*) word="${jname##*\(}" ;;
-      *) continue ;;
-    esac
-    case "$word" in
-      *")") word="${word%)}" ;;
-      *) continue ;;
-    esac
-    case "$word" in
-      '${{ matrix.'*' }}')
-        key="${word#\$\{\{ matrix.}"
-        key="${key% \}\}}"
-        rows=$(awk -v ln="$n" -v key="$key" '
-          NR <= ln { next }
-          /^  [A-Za-z0-9_.-]+:/ { exit }
-          /^          - / {
-            v = ""
-            if (index($0, key ": ") > 0) {
-              v = $0
-              sub(".*" key ": ", "", v)
-              sub("[,}].*", "", v)
-              gsub(/"/, "", v)
-              sub(/[[:space:]]+$/, "", v)
-            }
-            print NR "\t" v
-          }
-        ' "$f")
-        if [ -z "$rows" ]; then
-          finding "$f" "$n" "the name ends in a matrix value but the job's include list has no row"
-          continue
-        fi
-        while IFS=$'\t' read -r rline rval; do
-          [ -n "$rline" ] || continue
-          if [ -z "$rval" ]; then
-            finding "$f" "$rline" "the row gives no value for $key"
-            continue
-          fi
-          hit=0
-          for lab in $runner_labels; do
-            [ "$rval" = "$lab" ] && hit=1
-          done
-          [ "$hit" -eq 1 ] || finding "$f" "$rline" "the row's $key value '$rval' is not a runner label ($runner_labels)"
-        done <<<"$rows"
-        ;;
-      *)
-        hit=0
-        for lab in $runner_labels; do
-          [ "$word" = "$lab" ] && hit=1
-        done
-        [ "$hit" -eq 1 ] || finding "$f" "$n" "the runner word '$word' of the job name is not a runner label ($runner_labels)"
-        ;;
-    esac
-  done <"$f"
-done
-fi
-end_section "every runner word is a runner label"
-
-# ── 18. a job that is given a machine has work ─────────────────────
-begin "no job decides after the first two steps whether it runs"
-# One line per step: job, index, id, if, line.
-# The row resolver's outputs drive which capability each step runs: work,
-# not a decision whether the job runs; that step's id is never a gate.
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
-  rows=$(yq '(.jobs // {}) | to_entries[] | . as $j
-    | ($j.value.steps // []) | to_entries[]
-    | $j.key + "\t" + ((.key + 1) | tostring) + "\t" + (.value.id // "-") + "\t"
-      + (((.value.if // "-") | sub("\n"; " ")) | sub("\t"; " ")) + "\t"
-      + ((.value | line) | tostring)' "$f" 2>/dev/null) || continue
-  [ -n "$rows" ] || continue
-  jobname=""; ids=(); conds=(); slines=()
-  flush_job() {
-    local n=${#ids[@]} i ref
-    [ "$n" -ge 3 ] || return 0
-    local gates="" g
-    for g in "${ids[0]}" "${ids[1]}"; do
-      case "$g" in "-" | row | *[!a-zA-Z0-9_-]*) continue ;; esac
-      gates="$gates $g"
-    done
-    [ -n "${gates// /}" ] || return 0
-    local clean=1 gated=0 first_line="" gate_ref=""
-    i=2
-    while [ "$i" -lt "$n" ]; do
-      ref=""
-      for g in $gates; do
-        case "${conds[i]}" in *"steps.$g.outputs."*) ref="$g"; break ;; esac
-      done
-      if [ -z "$ref" ]; then clean=0; break; fi
-      gated=$((gated + 1))
-      if [ -z "$first_line" ]; then first_line="${slines[i]}"; gate_ref="$ref"; fi
-      i=$((i + 1))
-    done
-    [ "$clean" = 1 ] && [ "$gated" -gt 0 ] || return 0
-    finding "$f" "$first_line" "$jobname: every step after the first two is gated on steps.$gate_ref.outputs — a job decides whether it runs before it is given a machine: gate it with a job-level if or give it a matrix from a job's output"
-  }
-  while IFS=$'\t' read -r j _ sid sif sline; do
-    [ -n "$j" ] || continue
-    if [ "$j" != "$jobname" ]; then
-      flush_job
-      jobname="$j"; ids=(); conds=(); slines=()
-    fi
-    ids+=("$sid"); conds+=("$sif"); slines+=("$sline")
-  done <<<"$rows"
-  flush_job
-done
-end_section "no job gates its whole work on its own early step"
-
-# ── 19. max-parallel belongs to a one-at-a-time job ──────────────────
-begin "max-parallel appears only on a job holding a one-at-a-time block, and holds 1 there"
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in .github/workflows/*.yml | .github/workflows/*.yaml) ;; *) continue ;; esac
-  hits="$(awk '
-    function report() {
-      if (mpl && !oa)
-        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a pile row only"
-      else if (oa && !mpl)
-        print oaline "\t" job ": a one-at-a-time block with no max-parallel: 1; the job may take more than one machine at once"
-      else if (oa && mv != "1")
-        print mlline "\t" job ": a one-at-a-time job holds max-parallel: 1, found " mv
-    }
-    /^  [A-Za-z0-9_.-]+:/ {
-      if (job != "") report()
-      job = $0; sub(/^  /, "", job); sub(/:.*$/, "", job)
-      oa = 0; oaline = 0; mpl = 0; mlline = 0; mv = ""
-      next
-    }
-    job != "" && /support:begin matrix-[A-Za-z0-9_-]*one-at-a-time/ {
-      if (!oa) { oa = 1; oaline = NR }
-    }
-    job != "" && /^      max-parallel:/ {
-      mpl = 1; mlline = NR; mv = $0
-      sub(/^      max-parallel:[[:space:]]*/, "", mv)
-      sub(/[[:space:]]*$/, "", mv)
-    }
-    END { if (job != "") report() }
-  ' "$f")"
-  while IFS=$'\t' read -r hline hwhat; do
-    [ -n "$hline" ] || continue
-    finding "$f" "$hline" "$hwhat"
-  done <<<"$hits"
-done
-end_section "max-parallel only on one-at-a-time jobs, always at 1"
-
-# ── 20. generic code names no capability or system ──────────────────
+# ── 14. generic code names no capability or system ──────────────────
 begin "generic code names no capability and no system"
 agnostic_words="ios iphone macos android windows linux ubuntu simctl xcode xcrun"
 cap_words=""
@@ -735,7 +464,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in
-    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh) ;;
+    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh | tool/lint_workflows.sh) ;;
     *) continue ;;
   esac
   low="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the words"; continue; }

@@ -3,9 +3,9 @@
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts:
 # its lines are well formed and in order, every line is for macos-15 and has a
 # class (base or pair-wise), a model and a major, no line is base (nothing
-# boots base lines since 15.5 joined the pile rows, and the row of the newest
+# boots base lines since 15.5 joined the walk rows, and the row of the newest
 # runtime names its version by the machine, not by a line), every major's
-# lines are adjacent in the table (one pile is one row and walks its versions
+# lines are adjacent in the table (one walk is one row and walks its versions
 # in order), every line's major is its version's first number, no line is of a
 # version the table excludes (`# excluded version:`), and every package line
 # has its address and its sha256 in tool/versions.env: the jobs read the
@@ -59,24 +59,24 @@ while IFS= read -r line; do
   fi
   prev="$version"
 done <<< "$lines"
-[ "$bases" = 0 ] || fail "no line may be class base now that every older runtime walks in a pile, found $bases"
+[ "$bases" = 0 ] || fail "no line may be class base now that every older runtime is in a walk, found $bases"
 ok "every line has a version, how, macos-15, class, model and major, 15.5 and the rest are pair-wise with no base line, and the versions are unique and in order"
 
-# --- the majors, which are the piles ----------------------------------------
+# --- the majors, which are the walks ----------------------------------------
 
 blocks=0
 blocks_seen=" "
 prev_major=""
 while IFS=$'\t' read -r _ _ _ _ _ major; do
   if [ "$major" != "$prev_major" ]; then
-    case "$blocks_seen " in *" $major "*) fail "major $major is listed, left, and came back: a pile's lines must be adjacent";; esac
+    case "$blocks_seen " in *" $major "*) fail "major $major is listed, left, and came back: a walk's lines must be adjacent";; esac
     blocks_seen="$blocks_seen$major "
     prev_major="$major"
     blocks=$((blocks + 1))
   fi
 done <<< "$lines"
-[ "$blocks" -gt 0 ] || fail "the table names no pile"
-ok "one major is one block of adjacent lines, $blocks blocks in all: the piles a scarce runner walks"
+[ "$blocks" -gt 0 ] || fail "the table names no walk"
+ok "one major is one block of adjacent lines, $blocks blocks in all: the walks a scarce runner runs"
 
 # --- the excluded versions --------------------------------------------------
 

@@ -596,9 +596,9 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
             ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
             : 'matrix-${rowClassName(rowClass)}';
         final bool hasRows = analysis.derived.rows.any((RunRow row) =>
-            row.rowClass == rowClass && row.piled == oneAtATime);
+            row.rowClass == rowClass && row.walked == oneAtATime);
         final String what =
-            oneAtATime ? 'pile rows of the class' : 'rows of the class';
+            oneAtATime ? 'walk rows of the class' : 'rows of the class';
         if (hasRows && !matrixBlocks.contains(name)) {
           problems.add(Problem('bad-matrix-block',
               '$name: the model has $what and no generated file carries the block; add its marker lines to the workflow'));

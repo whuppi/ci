@@ -191,19 +191,12 @@ jobs:
   # restore, verify, restore by the fallback, verify: six phases, which no
   # capability of a row sets up. And the save pushes to GHCR, which needs
   # `packages: write`, while the generated rows run with `contents: read` —
-  # granting it on that job would grant it to every row of the matrix.
-  registry-cache:
-    name: "capability: Registry cache, a round trip (${{ matrix.label }})"
+  # granting it on one job would grant it to every round trip.
+  registry-cache-ubuntu-x64:
+    name: "capability: Registry cache, a round trip (ubuntu-x64)"
     needs: pick-runners
     if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, label: ubuntu-x64 }
-          - { os: macos-15, label: macos-arm64 }
-          - { os: windows-2025-vs2026, label: windows-x64 }
-    runs-on: ${{ matrix.os == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -212,47 +205,35 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Make something to cache
-        shell: bash
-        run: bash actions/capabilities/registry-cache/make_cache_fixture.sh "$HOME/.selfcheck-cache" "$RUNNER_TEMP/expected.sha"
-      - name: Save
-        uses: ./actions/capabilities/registry-cache
+      - uses: ./.github/actions/registry-round-trip
+  registry-cache-macos-arm64:
+    name: "capability: Registry cache, a round trip (macos-arm64)"
+    needs: pick-runners
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ fromJSON(needs.pick-runners.outputs.runners)['macos-15'] }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write  # push the round-trip archive to ghcr.io/whuppi/ci/cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          phase: save
-          name: selfcheck
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          fallback: ${{ runner.os }}-${{ runner.arch }}-latest
-          path: ~/.selfcheck-cache
-      - name: Wipe
-        shell: bash
-        run: rm -rf "$HOME/.selfcheck-cache"
-      - name: Restore (exact)
-        id: exact
-        uses: ./actions/capabilities/registry-cache
+          persist-credentials: false
+      - uses: ./.github/actions/registry-round-trip
+  registry-cache-windows-x64:
+    name: "capability: Registry cache, a round trip (windows-x64)"
+    needs: pick-runners
+    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write  # push the round-trip archive to ghcr.io/whuppi/ci/cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          phase: restore
-          name: selfcheck
-          key: ${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ~/.selfcheck-cache
-      - name: Verify exact
-        shell: bash
-        env:
-          REGISTRY_CACHE_HIT: ${{ steps.exact.outputs.cache-hit }}
-        run: REGISTRY_CACHE_DIR="$HOME/.selfcheck-cache" REGISTRY_CACHE_SHA_FILE="$RUNNER_TEMP/expected.sha" bash actions/capabilities/registry-cache/check_registry_cache.sh exact
-      - name: Restore (fallback)
-        id: fb
-        uses: ./actions/capabilities/registry-cache
-        with:
-          phase: restore
-          name: selfcheck
-          key: ${{ runner.os }}-${{ runner.arch }}-no-such-key
-          fallback: ${{ runner.os }}-${{ runner.arch }}-latest
-          path: ~/.selfcheck-cache
-      - name: Verify fallback
-        shell: bash
-        env:
-          REGISTRY_CACHE_HIT: ${{ steps.fb.outputs.cache-hit }}
-        run: REGISTRY_CACHE_DIR="$HOME/.selfcheck-cache" bash actions/capabilities/registry-cache/check_registry_cache.sh fallback
+          persist-credentials: false
+      - uses: ./.github/actions/registry-round-trip
   # A mirror that answers nothing must not stop an install: the half of the
   # linux-packages capability that rewrites a system file, so not a row.
   apt-install:
@@ -330,8 +311,8 @@ jobs:
         with:
           row: ${{ toJSON(matrix) }}
 
-  # The pile rows: the rows a table's `piles` column makes, one per pile, each
-  # walking its pile's values on one machine. A pile row runs in this job
+  # The walk rows: the rows a table's `walks` column makes, one per walk, each
+  # running its walk's values in turn on one machine. A walk row runs in this job
   # whatever its runner, and the bound is the job's shape, never a row's
   # number: macos-15 waits for machines (see the scarce line in
   # tool/support.yaml), so this queue takes one at a time.
@@ -351,7 +332,7 @@ jobs:
           - { name: "capability: iOS runtimes 18 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", class: pair-wise }
           - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5", class: pair-wise }
           # support:end matrix-pair-wise-one-at-a-time
-    # Every row of this block is a pile row and its check states no timeout,
+    # Every row of this block is a walk row and its check states no timeout,
     # so this job states none: the platform's own default holds. A row of this
     # class and runner that ever does state a timeout needs a job reading
     # `timeout-minutes: ${{ matrix.timeout }}` again, or actionlint and the
@@ -562,15 +543,9 @@ jobs:
         shell: bash
         run: cp actions/make-target/fixtures/row-package/.fvmrc actions/make-target/fixtures/row-package/pubspec.yaml .
       - uses: ./actions/capabilities/fvm
-      - name: A macOS app with one plugin that has a pod
+      - name: A macOS app with one plugin that has a pod, and the pods a macOS build installs
         shell: bash
-        run: |
-          fvm flutter config --no-enable-swift-package-manager
-          fvm flutter create --platforms=macos --project-name selfcheck_pods example
-          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
-      - name: The pods a macOS build installs
-        shell: bash
-        run: cd example && fvm flutter build macos --config-only 2>&1 | tee "$RUNNER_TEMP/pods-install.log"
+        run: bash tool/ci/pods_example.sh install "$RUNNER_TEMP/pods-install.log"
       - name: Restore (a miss on a key's first run), then save from the post step
         uses: ./actions/capabilities/pods-cache
         with:
@@ -598,12 +573,7 @@ jobs:
       # bring it back.
       - name: The same app, installed once and wiped
         shell: bash
-        run: |
-          fvm flutter config --no-enable-swift-package-manager
-          fvm flutter create --platforms=macos --project-name selfcheck_pods example
-          fvm flutter pub add --directory example file_selector_macos:0.9.5+2
-          (cd example && fvm flutter build macos --config-only > /dev/null)
-          rm -rf "$GITHUB_WORKSPACE/example/macos/Pods"
+        run: bash tool/ci/pods_example.sh wiped
       - name: Restore
         id: pods
         uses: ./actions/capabilities/pods-cache

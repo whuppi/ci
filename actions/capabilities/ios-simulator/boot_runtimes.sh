@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Walks the iOS runtimes of one pile on one Mac, one after the other.
+# Runs the iOS runtimes of one walk on one Mac, one after the other.
 #
-# A scarce runner walks its table in piles: the row of a pile hands the pile's
+# A scarce runner walks its table in walks: the row of a walk hands the walk's
 # versions to this script through the factor's own argument, as one
 # comma-joined word (`RUNTIMES=15.2,15.4,15.5`), and this script boots them on
 # this one Mac in that order. Everything a walk does that is not iOS — the log
@@ -46,7 +46,7 @@
 # A version that is not a line of the table is refused before anything runs:
 # the table is the one list of what the capability accepts.
 #
-# Inputs, by environment: RUNTIMES (the pile's versions, comma-joined, as the
+# Inputs, by environment: RUNTIMES (the walk's versions, comma-joined, as the
 # row passes the factor's argument).
 #
 # Overrides for the offline test (boot_runtimes_test.sh); each default is what a
@@ -86,7 +86,7 @@ roots_table="$here/reclaim_roots.txt"
 
 list="${RUNTIMES:-}"
 if [ -z "$list" ]; then
-  echo "::error::ios-simulator: RUNTIMES names no version to walk; a row that piles passes RUNTIMES=<version>,<version>,…" >&2
+  echo "::error::ios-simulator: RUNTIMES names no version to walk; a row that walks passes RUNTIMES=<version>,<version>,…" >&2
   exit 1
 fi
 

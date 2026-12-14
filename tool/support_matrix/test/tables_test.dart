@@ -51,10 +51,10 @@ const String levelsText = '''
 30	aosp_atd	base
 ''';
 
-/// A table whose `pile` column groups three lines into two piles, the `b`
+/// A table whose `walk` column groups three lines into two walks, the `b`
 /// lines split by an `a` line when the order is crossed.
-const String pilesText = '''
-# columns: level tag class pile
+const String walkByText = '''
+# columns: level tag class walk
 15.2	default	pair-wise	15
 15.4	default	pair-wise	15
 16.0	default	pair-wise	16
@@ -331,25 +331,25 @@ void main() {
     });
   });
 
-  group('a table that piles', () {
-    const String pileMap = '''
+  group('a table that walks', () {
+    const String walkMap = '''
           file: levels.txt
           value: level
           class: class
-          piles: pile
-          pile_label: "Runtimes {pile}"''';
+          walk_by: walk
+          walk_label: "Runtimes {walk}"''';
     const String scarceRunners =
         '  u1: { label: here, at: { where: linux }, scarce: "the machines run out" }\n'
         '  u2: { label: there, at: { where: linux } }';
 
-    test('yields one row per pile, on every cell, passing the values joined', () {
+    test('yields one row per walk, on every cell, passing the values joined', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
-          pilesText);
+          walkByText);
       expect(result.problems, isEmpty);
       final Derived derived = deriveRows(result.model);
       expect(derived.problems, isEmpty);
@@ -367,15 +367,15 @@ void main() {
           <String>['capability: Runtimes 15 (here) [pair-wise]']);
     });
 
-    test('a star on a scarce runner that neither piles nor says each is scarce-unpiled', () {
+    test('a star on a scarce runner that neither walks nor says each is scarce-unwalked', () {
       final Expanded result = filled(tableModel(
           runners: scarceRunners,
           rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']));
       final Derived derived = deriveRows(result.model);
-      expect(kinds(derived.problems), contains('scarce-unpiled'));
+      expect(kinds(derived.problems), contains('scarce-unwalked'));
       expect(derived.problems.first.message,
           contains('the runner is scarce (the machines run out)'));
-      expect(derived.problems.first.message, contains('says piles or each'));
+      expect(derived.problems.first.message, contains('says walks or each'));
     });
 
     test('each on a scarce runner is one row per value and no problem', () {
@@ -392,109 +392,109 @@ void main() {
       expect(derived.rows, hasLength(3));
     });
 
-    test('piles on a runner that is not scarce is piles-not-scarce', () {
+    test('walks on a runner that is not scarce is walk-not-scarce', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
-          pilesText);
+          walkByText);
       final Derived derived = deriveRows(result.model);
-      expect(kinds(derived.problems), contains('piles-not-scarce'));
-      expect(derived.problems.first.message, contains('piled_why'));
+      expect(kinds(derived.problems), contains('walk-not-scarce'));
+      expect(derived.problems.first.message, contains('walk_why'));
     });
 
-    test('piled_why lets a pile form on a runner the model does not mark scarce', () {
+    test('walk_why lets a walk form on a runner the model does not mark scarce', () {
       final Expanded result = filled(
           tableModel(
               map: '''
           file: levels.txt
           value: level
           class: class
-          piles: pile
-          pile_label: "Runtimes {pile}"
-          piled_why: "the walks share one work folder"''',
+          walk_by: walk
+          walk_label: "Runtimes {walk}"
+          walk_why: "the walks share one work folder"''',
               factorExtra: '        arg: LEVELS',
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
-          pilesText);
+          walkByText);
       expect(result.problems, isEmpty);
       expect(deriveRows(result.model).problems, isEmpty);
     });
 
-    test('a pile split by another pile in the table is pile-gap', () {
+    test('a walk split by another walk in the table is walk-gap', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
           '''
-# columns: level tag class pile
+# columns: level tag class walk
 15.2	default	pair-wise	15
 16.0	default	pair-wise	16
 15.4	default	pair-wise	15
 ''');
-      expect(kinds(result.problems), <String>['pile-gap']);
-      expect(result.problems.single.message, contains('the pile "15"'));
+      expect(kinds(result.problems), <String>['walk-gap']);
+      expect(result.problems.single.message, contains('the walk "15"'));
       expect(result.problems.single.message, contains('are not adjacent'));
     });
 
-    test('a line whose pile value is empty is bad-table', () {
+    test('a line whose walk value is empty is bad-table', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
           '''
-# columns: level tag class pile
+# columns: level tag class walk
 15.2	default	pair-wise	15
 15.4	default	pair-wise	
 ''');
       expect(kinds(result.problems), contains('bad-table'));
-      expect(result.problems.first.message, contains('has an empty pile'));
+      expect(result.problems.first.message, contains('has an empty walk'));
     });
 
-    test('a pile value that is not a name is bad-table', () {
+    test('a walk value that is not a name is bad-table', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
           '''
-# columns: level tag class pile
+# columns: level tag class walk
 15.2	default	pair-wise	one two
 ''');
       expect(kinds(result.problems), contains('bad-table'));
       expect(result.problems.first.message, contains('"one two" is not a name'));
     });
 
-    test('a pile whose lines carry different classes is pile-mixed-class', () {
+    test('a walk whose lines carry different classes is walk-mixed-class', () {
       final Expanded result = filled(
           tableModel(
-              map: pileMap,
+              map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
           '''
-# columns: level tag class pile
+# columns: level tag class walk
 15.2	default	base	15
 15.4	default	pair-wise	15
 ''');
-      expect(kinds(result.problems), <String>['pile-mixed-class']);
-      expect(result.problems.single.message, contains('the pile "15"'));
+      expect(kinds(result.problems), <String>['walk-mixed-class']);
+      expect(result.problems.single.message, contains('the walk "15"'));
       expect(
           result.problems.single.message, contains('base and pair-wise'));
     });
 
-    test('piles, pile_label, each and piled_why are checked at parse', () {
+    test('walks, walk_label, each and walk_why are checked at parse', () {
       expect(
           () => parseModel(tableModel(
               map: '''
           file: levels.txt
           value: level
-          piles: pile''',
+          walk_by: walk''',
               factorExtra: '        arg: LEVELS')),
           throwsFormatException);
       expect(
@@ -502,8 +502,8 @@ void main() {
               map: '''
           file: levels.txt
           value: level
-          piles: pile
-          pile_label: "Rows of {other}"''',
+          walk_by: walk
+          walk_label: "Rows of {other}"''',
               factorExtra: '        arg: LEVELS')),
           throwsFormatException);
       expect(
@@ -511,8 +511,8 @@ void main() {
               map: '''
           file: levels.txt
           value: level
-          piles: pile
-          pile_label: "Runtimes {pile}"
+          walk_by: walk
+          walk_label: "Runtimes {walk}"
           each: "both at once"''',
               factorExtra: '        arg: LEVELS')),
           throwsFormatException);
@@ -521,7 +521,7 @@ void main() {
               map: '''
           file: levels.txt
           value: level
-          piles: pile''',
+          walk_by: walk''',
               factorExtra: '')),
           throwsFormatException);
       expect(
@@ -529,11 +529,11 @@ void main() {
               map: '''
           file: levels.txt
           value: level
-          piled_why: "no pile"''')),
+          walk_why: "no walk"''')),
           throwsFormatException);
     });
 
-    test('a piling factor must be the last of the world', () {
+    test('a walking factor must be the last of the world', () {
       expect(
           () => parseModel('''
 runners:
@@ -546,14 +546,14 @@ worlds:
       check: { from: check }
       level:
         arg: LEVELS
-        values_from: { file: levels.txt, value: level, piles: pile, pile_label: "P {pile}" }
+        values_from: { file: levels.txt, value: level, walk_by: walk, walk_label: "P {walk}" }
       last: { values: [a] }
 rows: []
 '''),
           throwsA(isA<FormatException>().having(
             (FormatException e) => e.message,
             'message',
-            contains('piles: a piling factor must be the last'),
+            contains('walk_by: a walking factor must be the last'),
           )));
     });
   });
