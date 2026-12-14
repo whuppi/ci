@@ -176,6 +176,12 @@ for f in $(grep -E '^support_matrix/(bin|lib)/.*\.dart$' "$manifest"); do
     rel="$(printf '%s' "$rel" | sed -e 's#/\./#/#g' -e 's#[^/]*/\.\./##g')"
     grep -qxF "$rel" "$manifest" || missing="$missing ${f} imports ${rel};"
   done
+  # The tool's own package imports, package:support_matrix/<path>, are
+  # lib/<path> of the stamped package.
+  for imp in $(sed -n "s/^import 'package:support_matrix\/\([^']*\.dart\)'.*/\1/p" "$here/../$f"); do
+    rel="support_matrix/lib/$imp"
+    grep -qxF "$rel" "$manifest" || missing="$missing ${f} imports ${rel};"
+  done
 done
 [ -z "$missing" ] || fail "a stamped Dart file imports a file tool/stamped-files.txt does not list:$missing"
 ok "tool/stamped-files.txt lists no file twice, and every import of a stamped Dart file is stamped"
