@@ -27,6 +27,12 @@ manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
 jq -s '(.[0] // []) as $shared | (.[1] // []) as $own | ($shared | map(select(.name as $n | ($own | map(.name) | index($n)) | not))) + $own' "$shared" "$extra" > "$manifest"
 
+# GitHub refuses a label description over 100 characters (HTTP 422) after the
+# labels before it were already written, so a long one stops the sync here,
+# before any call, naming the label.
+long="$(jq -r '.[] | select((.description // "") | length > 100) | .name' "$manifest")"
+[ -z "$long" ] || { echo "::error::sync-labels: a description over GitHub's 100 characters: $(echo $long)" >&2; exit 1; }
+
 # Names GitHub currently has (paginated; our set fits one page).
 existing="$(gh api --paginate "repos/$REPO/labels" --jq '.[].name')"
 

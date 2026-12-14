@@ -127,6 +127,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 8.0.1
+
+- Fixed the label sync failing with HTTP 422 on a description over GitHub's 100 characters — the sync refuses such a label before any call, naming it
+
 ## 8.0.0
 
 Breaking: every check and every job states its time, a hung row ends as a named failure, and the override variables of the time limits are renamed. The steps are the lines with an arrow.
