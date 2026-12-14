@@ -129,7 +129,6 @@ CONTENT RULES (never change)
 -->
 
 ## 9.0.0
-<!-- release: hold: the rest of #130 joins this release -->
 
 - **Breaking:** tool/platforms_gate.sh reads the claimed platforms from the pubspec's platforms: block and checks them against pana's inference from a copy without it → declare platforms: in pubspec.yaml and remove EXPECTED_PLATFORMS from the Makefile's platforms target
 - **Breaking:** tool/support.yaml's paths: sets are gone, and rows no longer skip by path → remove paths: from the model and the paths-filter job from the package's ci.yml; name the files no row reads in unread:
