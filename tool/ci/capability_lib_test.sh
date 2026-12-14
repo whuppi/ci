@@ -70,6 +70,14 @@ write_result a b
 [ ! -e "$dir/a" ] || fail "something was written without RESULT_FILE"
 ok "write_result does nothing when RESULT_FILE is unset"
 
+[ "$(capability_of 'D:\a\_actions\whuppi\ci\v8.0.1\actions\capabilities\fvm/fvm.sh')" = fvm ] ||
+  fail "a Windows path with backslashes names no capability: '$(capability_of 'D:\a\_actions\whuppi\ci\v8.0.1\actions\capabilities\fvm/fvm.sh' || true)'"
+[ "$(capability_of /home/runner/work/_actions/whuppi/ci/v8.0.1/actions/capabilities/ios-simulator/boot.sh)" = ios-simulator ] ||
+  fail "a Linux path names no capability"
+[ "$(capability_of actions/capabilities/fat-volume/make_volume.sh)" = fat-volume ] || fail "a relative path names no capability"
+if capability_of /x/tool/ci/upgrade.sh > /dev/null; then fail "a script outside actions/capabilities named a capability"; fi
+ok "capability_of reads the capability's folder from a Windows, a Linux and a relative path, and none from elsewhere"
+
 # ── the run's env file ──
 unset RESULT_FILE
 mkdir -p "$dir/temp"

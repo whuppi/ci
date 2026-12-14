@@ -127,6 +127,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 8.0.2
+
+- Fixed a capability's results never reaching the make target on a Windows runner (a floor row stopped at "SDK=floor needs FVM_FLOOR_DART") — `write_result` reads the capability's folder from a path with backslashes too
+
 ## 8.0.1
 
 - Fixed the label sync failing with HTTP 422 on a description over GitHub's 100 characters — the sync refuses such a label before any call, naming it
