@@ -128,6 +128,10 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 9.0.3
+
+- Fixed a package's static checks losing the files they read — a static check's quick line carries `unread: keep`, and `actions/setup` deletes the unread files only for a row whose `unread` is `drop`, the default
+
 ## 9.0.2
 
 - Fixed a quick check with `inner_limit` running without `SLOW` and without the extra minutes a row gets — its line takes the first runner's `slow`, and a first runner with none is `no-slow`

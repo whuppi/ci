@@ -53,11 +53,6 @@ runs:
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/start_clock.sh"
 
-    # Deletes the files no row reads (tool/unread.txt) before any later step
-    # reads the tree.
-    - shell: bash
-      run: bash "$GITHUB_ACTION_PATH/drop_unread.sh"
-
     # The step reads the row's keys and their defaults from tool/row_keys.txt.
     # Every later step reads its switches from this step's outputs.
     - id: row
@@ -66,6 +61,13 @@ runs:
       env:
         INPUTS_ROW: ${{ inputs.row }}
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
+
+    # Deletes the files no row reads (tool/unread.txt) before any later step
+    # reads the tree; a static check's row says unread: keep and reads them.
+    - shell: bash
+      env:
+        ROW_UNREAD: ${{ steps.row.outputs.unread }}
+      run: bash "$GITHUB_ACTION_PATH/drop_unread.sh"
 
     # A row that asks for the machine is checked before any capability runs:
     # a key that cannot work inside it fails here, not after the downloads.

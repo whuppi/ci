@@ -158,7 +158,7 @@ checks:
 worlds: {}
 ''');
     expect(generated.blocks['fast'],
-        '- { name: "Lint", make: lint, timeout: 5 }\n');
+        '- { name: "Lint", make: lint, unread: keep, timeout: 5 }\n');
     expect(generated.blocks.containsKey('unread'), isFalse);
     expect(generated.blocks.containsKey('paths'), isFalse);
   });
@@ -172,7 +172,19 @@ checks:
 worlds: {}
 ''');
     expect(generated.blocks['fast'],
-        '- { name: "Unit", make: unit, args: "SLOW=6", timeout: 26 }\n');
+        '- { name: "Unit", make: unit, args: "SLOW=6", unread: keep, timeout: 26 }\n');
+  });
+
+  test('a fast line of a static check keeps the unread files', () {
+    final Generated generated = generateOf('''
+runners:
+  m1: { label: here, at: { where: here } }
+checks:
+  guards: { kind: static, label: Guards, timeout: 5 }
+worlds: {}
+''');
+    expect(generated.blocks['fast'],
+        '- { name: "Guards", make: guards, unread: keep, timeout: 5 }\n');
   });
 
   test('a fast line of a check with inner_limit on a first runner with no slow is no-slow', () {

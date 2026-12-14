@@ -24,6 +24,7 @@ make
 args	
 timeout	
 hung	
+unread	drop
 api-level	
 free-disk-space	false
 fvm-floor	false
