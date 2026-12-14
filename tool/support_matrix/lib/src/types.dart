@@ -275,6 +275,7 @@ class Factor {
   /// Creates a factor.
   const Factor(this.name, this.values, this.from, this.arg,
       {this.range,
+      this.listed,
       this.bases = const <String>{},
       this.labelBase = false,
       this.table});
@@ -293,6 +294,10 @@ class Factor {
 
   /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
   final FactorRange? range;
+
+  /// The flutter card whose architectures list this factor's values, chosen
+  /// by another factor; a value the card does not list fails `by-unlisted`.
+  final FactorRange? listed;
 
   /// The values that are each a base choice of their own, when the model
   /// names more than the first; empty means the first value alone.

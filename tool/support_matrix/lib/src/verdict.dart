@@ -25,6 +25,7 @@ WorldReport judge(
   String? roadmapText, {
   RangeCheck? compareRanges,
   List<Map<String, String>>? artefacts,
+  List<String>? Function(String card)? listedWords,
 }) {
   final List<Cell> cells = existing(world);
   final Placement placement = placeRuns(world, rows);
@@ -81,6 +82,9 @@ WorldReport judge(
     }
     used.add(index);
     final Rule rule = world.rules[index];
+    if (rule.proof == Proof.upstream || rule.proof == Proof.argued) {
+      problems.addAll(_unlistedValues(world, cell, listedWords));
+    }
     if (rule.by.isEmpty) {
       verdicts.add(Verdict(cell, rule.proof, index, const <String>[], null));
       continue;
@@ -240,6 +244,36 @@ String reportSummary(WorldReport report) {
   final String tail = parts.isEmpty ? '' : ': ${parts.join(', ')}';
   return '${report.world.name}: ${report.combinations} combinations, '
       '${report.verdicts.length} exist$tail';
+}
+
+/// The `by-unlisted` problems of [cell]: for each factor with a `listed` card
+/// the cell falls in, a value that card does not list. A card [listedWords]
+/// gives no words for is skipped, as is every factor when it is not given.
+List<Problem> _unlistedValues(
+  World world,
+  Cell cell,
+  List<String>? Function(String card)? listedWords,
+) {
+  final List<Problem> found = <Problem>[];
+  if (listedWords == null) {
+    return found;
+  }
+  for (final Factor factor in world.factors) {
+    final String? card = cardNameFor(factor, cell.value);
+    if (card == null) {
+      continue;
+    }
+    final List<String>? words = listedWords(card);
+    if (words == null) {
+      continue;
+    }
+    final String value = cell.value(factor.name);
+    if (!words.contains(value.toLowerCase())) {
+      found.add(Problem('by-unlisted',
+          '${cell.id}: ${factor.name} $value is not in the card "$card", which lists ${words.join(', ')}'));
+    }
+  }
+  return found;
 }
 
 String _pairText(Cell cell, (int, int) pair) {

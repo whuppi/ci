@@ -203,6 +203,10 @@ int _usageError(String message) {
   try {
     final Lock lock = decodeLock(file.readAsStringSync());
     final Lock built = buildLock(model, lock.cards, lock.flutterRef);
+    final List<Problem> unlisted = listedLockProblems(model, lock);
+    if (unlisted.isNotEmpty) {
+      return (null, unlisted);
+    }
     final Set<String> have = lock.ranges.keys.toSet();
     final Set<String> want = built.ranges.keys.toSet();
     final bool same = have.length == want.length &&
@@ -527,6 +531,12 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
                 return found;
               },
         artefacts: _readArtefacts(world, artefactProblems),
+        listedWords: lock == null
+            ? null
+            : (String card) {
+                final RangeFacts? facts = lock.ranges[card];
+                return facts == null ? null : cardWords(facts.arch);
+              },
       ),
   ];
   final String? rowKeysPath = model.rowKeys;

@@ -155,6 +155,7 @@ Model parseModel(String yamlText,
     for (final MapEntry<String, Object?> entry in worldsIn.entries)
       _world(entry.key, entry.value, checks, rangeNames, doc != null),
   ];
+  _checkListedCards(worlds, ranges);
 
   final List<RowSpec> rows = <RowSpec>[];
   if (top.containsKey('rows')) {
@@ -706,6 +707,7 @@ World _world(
   ];
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
+    _checkListed(factor, factors, '$path.factors.${factor.name}.listed');
     _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
     if (factor.table?.walks != null && factor != factors.last) {
       throw FormatException(
@@ -913,12 +915,20 @@ Factor _factor(
     'from',
     'arg',
     'range',
+    'listed',
     'bases',
     'label_base',
   });
   FactorRange? range;
   if (map.containsKey('range')) {
     range = _factorRange(map['range'], '$path.range', rangeNames);
+  }
+  FactorRange? listed;
+  if (map.containsKey('listed')) {
+    if (map['listed'] is! YamlMap) {
+      throw FormatException('$path.listed: must be a map with by and of');
+    }
+    listed = _factorRange(map['listed'], '$path.listed', rangeNames);
   }
   if (map.containsKey('from') && map.containsKey('arg')) {
     throw FormatException('$path.arg: a factor has either from or arg');
@@ -976,6 +986,7 @@ Factor _factor(
       source,
       arg,
       range: range,
+      listed: listed,
       bases: bases,
       labelBase: labelBase,
       table: table,
@@ -988,6 +999,9 @@ Factor _factor(
     }
     if (map.containsKey('range')) {
       throw FormatException('$path.range: a from: check factor has no range');
+    }
+    if (map.containsKey('listed')) {
+      throw FormatException('$path.listed: a from: check factor has no listed');
     }
     if (map.containsKey('bases')) {
       throw FormatException('$path.bases: a from: check factor has no bases');
@@ -1080,7 +1094,7 @@ Factor _factor(
     }
   }
   return Factor(name, values, source, arg,
-      range: range, bases: bases, labelBase: labelBase);
+      range: range, listed: listed, bases: bases, labelBase: labelBase);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the
@@ -1156,6 +1170,49 @@ void _checkRange(Factor factor, List<Factor> factors, String path) {
   final Set<String> named = factor.range!.of.keys.toSet();
   if (values.length != named.length || !values.containsAll(named)) {
     throw FormatException('$path.of: must name exactly the values of "$by"');
+  }
+}
+
+/// Throws unless the `by` of [factor]'s `listed` is another factor of the
+/// world and each of its `of` keys is one of that factor's values. Unlike a
+/// range, the keys need not be every value: a value no card names has none.
+void _checkListed(Factor factor, List<Factor> factors, String path) {
+  final FactorRange? listed = factor.listed;
+  final String? by = listed?.by;
+  if (listed == null || by == null) {
+    return;
+  }
+  final List<Factor> found = <Factor>[
+    for (final Factor f in factors)
+      if (f.name == by && f != factor) f,
+  ];
+  if (found.isEmpty) {
+    throw FormatException('$path.by: the world has no other factor "$by"');
+  }
+  final Set<String> values = found.first.valueNames.toSet();
+  for (final String value in listed.of.keys) {
+    if (!values.contains(value)) {
+      throw FormatException('$path.of: "$value" is not a value of "$by"');
+    }
+  }
+}
+
+/// Throws unless every range a factor's `listed` names is a `flutter:` card,
+/// the only kind of range whose architectures a card lists.
+void _checkListedCards(List<World> worlds, Map<String, RangeSource> ranges) {
+  for (final World world in worlds) {
+    for (final Factor factor in world.factors) {
+      final FactorRange? listed = factor.listed;
+      if (listed == null) {
+        continue;
+      }
+      for (final MapEntry<String, String> entry in listed.of.entries) {
+        if (ranges[entry.value]?.flutter == null) {
+          throw FormatException(
+              'worlds.${world.name}.factors.${factor.name}.listed.of.${entry.key}: "${entry.value}" is not a range of a flutter: card');
+        }
+      }
+    }
   }
 }
 

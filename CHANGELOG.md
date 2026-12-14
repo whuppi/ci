@@ -160,6 +160,7 @@ CONTENT RULES (never change)
 - Added the `artefacts:` key: a shipped file's table is read, and a cell whose file no run cell loads is not covered (`by-other-artefact` for a `by` across two files)
 - Added the `by-leaves-pairs` problem: an argued cell's unseen pair must include a factor its `by` swaps
 - Added the `exception-unrun` problem: a detected exception whose variant no row runs
+- Added the `listed:` factor key, which names the Flutter card a value must be listed in: an upstream or argued cell whose value the card does not list is `by-unlisted`
 - Added the document's artefact and independent tables: the rows that load each file or its gap, and the cells each `independent` claim turns covered
 - Changed the Rust host cell to the `check-rust` row, which the hand-written job used to prove; the job is removed
 
