@@ -3,8 +3,10 @@
 # expected exit. Covers: dev → prod passes; a hotfix branch → prod passes;
 # another branch → prod fails; prod → dev fails; the two directions of an
 # ordinary lane pass; a branch that only begins like a hotfix one
-# (hotfixx) fails → prod; empty values are an ordinary pair and pass. Run by
-# `make test-tools`.
+# (hotfixx) fails → prod; empty values are an ordinary pair and pass; the
+# production, development and hotfix names can be set by INPUTS_PROD_BRANCH,
+# INPUTS_DEV_BRANCH and INPUTS_HOTFIX_PREFIX; and the workflows and
+# run-classes name them the same way (needs yq). Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -35,5 +37,70 @@ ok "dev and hotfix/* reach prod, prod never reaches dev, other pairs pass, and h
 
 check "" "" 0
 ok "empty values pass as an ordinary pair"
+
+# checkn <prod> <dev> <hotfix prefix> <base> <head> <expected status>: the same
+# rule with the three names set by their inputs.
+checkn() {
+  status=0
+  INPUTS_PROD_BRANCH="$1" INPUTS_DEV_BRANCH="$2" INPUTS_HOTFIX_PREFIX="$3" BASE="$4" HEAD="$5" \
+    bash "$here/check_promotion.sh" > "$dir/out" 2>&1 || status=$?
+  [ "$status" = "$6" ] || fail "'$5 → $4' with prod $1, dev $2, hotfix $3 exited $status, expected $6: $(cat "$dir/out")"
+}
+
+checkn release dev hotfix/ release dev 0
+checkn release dev hotfix/ release hotfix/crash 0
+checkn release dev hotfix/ release prod 1
+checkn release dev hotfix/ release feature 1
+grep -F "::error::release only accepts PRs from dev or hotfix/* branches. Got: feature → release" "$dir/out" > /dev/null \
+  || fail "no release error: $(cat "$dir/out")"
+checkn release dev hotfix/ dev release 1
+grep -F "::error::dev does not accept PRs from release. Got: release → dev" "$dir/out" > /dev/null \
+  || fail "no dev error for the named prod: $(cat "$dir/out")"
+checkn release dev hotfix/ prod feature 0
+ok "a named production branch takes its own rule, and prod is an ordinary branch then"
+
+checkn prod develop fix/ prod develop 0
+checkn prod develop fix/ prod fix/crash 0
+checkn prod develop fix/ prod hotfix/crash 1
+checkn prod develop fix/ develop prod 1
+grep -F "::error::develop does not accept PRs from prod. Got: prod → develop" "$dir/out" > /dev/null \
+  || fail "no develop error: $(cat "$dir/out")"
+checkn prod develop fix/ prod dev 1
+ok "a named development branch and hotfix prefix take their own rule, and the old names are ordinary"
+
+# The names are one set for the workflows, run-classes and the promotion check.
+root="$here/../.."
+default_pr() { yq -r ".on.workflow_call.inputs[\"$1\"].default" "$root/.github/workflows/pr-checks.yml"; }
+[ "$(default_pr prod-branch)" = prod ] || fail "pr-checks.yml's prod-branch default is not prod"
+[ "$(default_pr dev-branch)" = dev ] || fail "pr-checks.yml's dev-branch default is not dev"
+[ "$(default_pr hotfix-prefix)" = hotfix/ ] || fail "pr-checks.yml's hotfix-prefix default is not hotfix/"
+[ "$(yq -r '.inputs["prod-branch"].default' "$root/actions/run-classes/action.yml")" = prod ] \
+  || fail "run-classes' prod-branch default is not prod"
+ok "the reusable workflow and run-classes default to the same production branch, and the workflow to dev and hotfix/"
+
+for pair in INPUTS_PROD_BRANCH:prod-branch INPUTS_DEV_BRANCH:dev-branch INPUTS_HOTFIX_PREFIX:hotfix-prefix; do
+  var="${pair%%:*}"
+  input="${pair#*:}"
+  [ "$(yq -r ".jobs[\"promotion-check\"].steps[] | select(.name == \"Validate promotion path\") | .env.$var" "$root/.github/workflows/pr-checks.yml")" \
+    = "\${{ inputs.$input }}" ] || fail "the promotion step does not hand $var its $input input"
+done
+ok "the promotion step is handed the three inputs"
+
+grep -F 'INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}' "$root/actions/run-classes/action.yml" > /dev/null \
+  || fail "run-classes does not read the prod-branch input"
+ok "run-classes reads the prod-branch input"
+
+renamed="release"
+classes="$(env -i PATH="$PATH" EVENT=pull_request BASE_REF="$renamed" INPUTS_PROD_BRANCH="$renamed" \
+  bash "$root/actions/run-classes/classes.sh")"
+[ "$classes" = '["base","portability","pair-wise","ahead"]' ] \
+  || fail "a pull request to $renamed takes \"$classes\", not every class"
+status=0
+INPUTS_PROD_BRANCH="$renamed" BASE="$renamed" HEAD=feature bash "$here/check_promotion.sh" > "$dir/out" 2>&1 || status=$?
+[ "$status" = 1 ] || fail "feature → $renamed exits $status, expected 1: $(cat "$dir/out")"
+status=0
+INPUTS_PROD_BRANCH="$renamed" BASE="$renamed" HEAD=dev bash "$here/check_promotion.sh" > "$dir/out" 2>&1 || status=$?
+[ "$status" = 0 ] || fail "dev → $renamed exits $status, expected 0: $(cat "$dir/out")"
+ok "a renamed production branch takes every class in run-classes, and only dev or a hotfix in the promotion check"
 
 echo "check_promotion_test: all cases pass"

@@ -80,6 +80,19 @@ jobs:
     uses: whuppi/ci/.github/workflows/pr-checks.yml@vX.Y.Z
 ```
 
+### What a merge needs
+
+Every protected branch requires the same checks: each `gate: …` job of the package's pull request workflows, and each job of `pr-checks.yml` named `<caller job> / <job>`. The branches differ in one thing only, the classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/run-classes`). The same checks on every branch mean that the classes decide what a branch proves, never what it must pass.
+
+The checks live in a repository ruleset, which a pull request's own token can read. The `Required checks` job of `pr-checks.yml` compares the target branch's rules with the names the tree computes, in both directions, and fails on a line for each mismatch: a required name with no job, which would wait forever, and a computed name with no rule, which nobody must pass. Every page of the rules is read. A branch with no rules fails until the ruleset is applied. Applying it is one act, by an admin. Print the ruleset from a checkout of `whuppi/ci` at the tag you pin, for your package's tree:
+
+```sh
+bash tool/ci/print_ruleset.sh /path/to/your/package dev prod > ruleset.json
+gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
+```
+
+The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/run-classes` reads `prod-branch`, so a renamed production branch changes both at once.
+
 A package that wants a support model writes `tool/support.yaml` and runs the support tool, a Dart package in `tool/support_matrix/` (its README, sections 2 and 3, has a complete small model and the commands):
 
 ```sh
@@ -139,7 +152,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
-| `pr-checks.yml` | commit-title, promotion chain, changelog sanity, workflow and shell lint | `pull_request` | works |
+| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
