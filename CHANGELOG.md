@@ -135,6 +135,7 @@ CONTENT RULES (never change)
 - Fixed a hold line the release gate could not read releasing its heading — a hold may give its reason as `<!-- release: hold: <reason> -->`, and the changelog shape check refuses any other line that opens with `<!-- release:`
 - Added path dependencies in the gate's copy, so a package with path overrides needs no edited copy
 - Added tool/ci/wait_lib.sh to the stamped files, so a stamped script ends a command at its limit the same way
+- Added inert: a pull request whose every changed file matches the model's inert globs gives no row a machine; the gates read the skipped rows as passed ([#125](https://github.com/whuppi/ci/issues/125))
 
 ## 8.1.0
 

@@ -29,11 +29,26 @@ inputs:
     description: "The production branch: a pull request to it runs every class"
     required: false
     default: 'prod'
+  inert:
+    description: "The support model's inert globs, one a line: a pull request whose every changed file matches one takes no class. A glob matches the whole path from the repository root: `*` matches any text, `/` included; `?` one character; every other character is itself. Empty for none"
+    required: false
+    default: ''
+  pull-number:
+    description: "The pull request's number (github.event.pull_request.number), read only when inert is set"
+    required: false
+    default: ''
+  token:
+    description: "The token gh reads to list the pull request's files, read only when inert is set"
+    required: false
+    default: ${{ github.token }}
 
 outputs:
   classes:
     description: "The classes this run takes part in, as a JSON array of text"
     value: ${{ steps.classes.outputs.classes }}
+  inert:
+    description: "true when the classes are [] because every changed file is inert, otherwise false"
+    value: ${{ steps.classes.outputs.inert }}
 
 runs:
   using: composite
@@ -46,6 +61,11 @@ runs:
         BASE_REF: ${{ inputs.base-ref }}
         LABELS: ${{ inputs.labels }}
         INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
+        INERT: ${{ inputs.inert }}
+        PULL_NUMBER: ${{ inputs.pull-number }}
+        REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.token }}
       run: |
         out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
         echo "classes=$out" >> "$GITHUB_OUTPUT"
+        CLASSES="$out" bash "$GITHUB_ACTION_PATH/inert_flag.sh" >> "$GITHUB_OUTPUT"

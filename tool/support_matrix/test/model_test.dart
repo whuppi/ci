@@ -124,6 +124,16 @@ void main() {
     test('an unknown top key', () {
       expectPath('${smallModel()}zzz: 1\n', 'zzz');
     });
+    test('inert is read as a list of globs', () {
+      expect(parseModel('${smallModel()}inert: ["*.md", "docs/*"]\n').inert,
+          <String>['*.md', 'docs/*']);
+      expect(parseModel(smallModel()).inert, isNull);
+    });
+    test('inert that is not a list of globs', () {
+      expectPath('${smallModel()}inert: a\n', 'inert');
+      expectPath('${smallModel()}inert: [1]\n', 'inert');
+      expectPath('${smallModel()}inert: [""]\n', 'inert');
+    });
     test('a mistyped runners map', () {
       expectPath('runners: [a]\nchecks: {}\nworlds: {}', 'runners');
     });

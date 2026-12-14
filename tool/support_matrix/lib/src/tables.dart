@@ -105,6 +105,7 @@ Expanded expandTables(Model model, {TableText? readFile}) {
       names: model.names,
       exceptions: model.exceptions,
       needs: model.needs,
+      inert: model.inert,
     ),
     problems,
   );
