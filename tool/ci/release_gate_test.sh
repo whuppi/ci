@@ -67,6 +67,10 @@ expect "bullets under a held heading release nothing" \
   "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
   "## 2.0.0-dev.0\n$hold\n\n- Added more\n- Fixed a crash\n\n$old" \
   none
+expect "a hold that gives its reason releases nothing" \
+  "$old" \
+  "## 2.0.0-dev.0\n<!-- release: hold: the rest joins it -->\n\n- Added more\n\n$old" \
+  none
 expect "removing the hold releases the heading" \
   "## 2.0.0-dev.0\n$hold\n\n- Added more\n\n$old" \
   "## 2.0.0-dev.0\n\n- Added more\n\n$old" \

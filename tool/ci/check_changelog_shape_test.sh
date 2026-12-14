@@ -51,4 +51,24 @@ expect fail "a reporter without a link" \
 expect fail "a reporter linked to another profile" \
   "Fixed a crash ([#12]($i/12) reported by [@octo](https://github.com/someone))"
 
+# directive <pass|fail> <name> <line>: the line under the heading of a one-bullet entry.
+directive() {
+  printf '# Changelog\n\n## 1.0.0\n%s\n\n- Added a thing\n' "$3" > "$dir/CHANGELOG.md"
+  local got=pass
+  bash "$dir/tool/check_changelog_shape.sh" > "$dir/out" 2>&1 || got=fail
+  if [ "$got" = "$1" ]; then
+    echo "ok: $2"
+  else
+    echo "FAIL: $2: wanted $1, got $got" >&2
+    sed 's/^/     /' "$dir/out"
+    exit 1
+  fi
+}
+directive pass "a plain hold" '<!-- release: hold -->'
+directive pass "a hold that gives its reason" '<!-- release: hold: the rest of the release joins it -->'
+directive pass "the no-tag directive" '<!-- release: no-tag -->'
+directive fail "a hold whose reason is in brackets, which the gate does not read" '<!-- release: hold (a reason) -->'
+directive fail "a misspelt hold" '<!-- release: hodl -->'
+directive fail "a hold with an empty reason" '<!-- release: hold: -->'
+
 echo "check_changelog_shape_test: all cases pass"

@@ -162,6 +162,11 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
       if (words(lead) > 80) printf "%s:%d: the lead paragraph has %d words (limit 80, the migration sentence not counted)\n", FILENAME, head, words(lead)
       lead = ""
     }
+    /^[[:space:]]*<!--[[:space:]]*release:/ {
+      if ($0 !~ /^[[:space:]]*<!--[[:space:]]*release:[[:space:]]*hold([[:space:]]*:[[:space:]]*[^[:space:]>][^>]*)?[[:space:]]*-->[[:space:]]*$/ && $0 !~ /no-tag/)
+        printf "%s:%d: the release gate reads no directive here; a hold is <!-- release: hold --> or <!-- release: hold: <reason> --> on a line of its own\n", FILENAME, NR
+      next
+    }
     /^<!--/ && !/-->/ { incomment = 1; next }
     incomment { if (/-->/) incomment = 0; next }
     /^## / { close_lead(); head = NR; rank = 0; bullets = 0; next }

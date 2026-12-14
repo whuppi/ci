@@ -54,7 +54,8 @@ WHAT CUTS A RELEASE — a merge that ADDS a heading
   once; the publish waits for approval).
   To bring a heading before its release should start, put the
   HTML-comment directive `release: hold` on a line of its own under it,
-  written like the `release: no-tag` directive. A held heading starts
+  written like the `release: no-tag` directive; it may give its reason
+  after a colon, `release: hold: <reason>`, and no other form holds. A held heading starts
   nothing, on a merge or on a run by hand, and the pull request that
   removes the line starts the release.
   To release a heading that is already merged, has no tag and is not
@@ -127,8 +128,12 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 9.0.0
+<!-- release: hold: the rest of #130 joins this release -->
+
+- Fixed a hold line the release gate could not read releasing its heading — a hold may give its reason as `<!-- release: hold: <reason> -->`, and the changelog shape check refuses any other line that opens with `<!-- release:`
+
 ## 8.1.0
-<!-- release: hold (the rest of #130 joins this release) -->
 
 - Added `slow` on a runner and on a factor value: how many times slower than a desk its rows run, multiplied along a row's cell and passed to a check's target as `SLOW=<n>`
 - Added `inner_limit` on a check: the longest single wait its own guards allow at a desk, so a row's timeout gains one full expiry of that bound times `slow`
