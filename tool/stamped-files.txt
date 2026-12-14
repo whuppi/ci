@@ -10,6 +10,7 @@ analyze_core.sh
 lint_shell.sh
 lint_workflows.sh
 platforms_gate.sh
+ci/wait_lib.sh
 pins.sh
 fetch_verified.sh
 row_keys.txt
