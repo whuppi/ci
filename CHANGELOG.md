@@ -163,6 +163,7 @@ CONTENT RULES (never change)
 - Added the `listed:` factor key, which names the Flutter card a value must be listed in: an upstream or argued cell whose value the card does not list is `by-unlisted`
 - Added the document's artefact and independent tables: the rows that load each file or its gap, and the cells each `independent` claim turns covered
 - Changed the Rust host cell to the `check-rust` row, which the hand-written job used to prove; the job is removed
+- Changed the `java` capability's JDK to the Microsoft Build of OpenJDK, the same version, which has builds for every runner, Windows on arm64 included
 
 ## 9.0.3
 
