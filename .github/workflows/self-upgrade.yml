@@ -81,7 +81,7 @@ jobs:
         with:
           phase: prepare
           branch: chore/pins
-          label: upgrade-pins
+          label-role: pin-bump
           label-text: "Auto: pinned tool/binary bump (review the hashes)"
 
       - name: Bump pinned versions
@@ -96,7 +96,7 @@ jobs:
         with:
           phase: open
           branch: chore/pins
-          label: upgrade-pins
+          label-role: pin-bump
           existing: ${{ steps.branch.outputs.existing-pr }}
           base: main
           title: "chore: bump pinned versions"

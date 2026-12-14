@@ -16,8 +16,13 @@ inputs:
     description: "The branch of this kind of upgrade, such as chore/pins"
     required: true
   label:
-    description: "The label that marks this kind; two kinds never share one"
-    required: true
+    description: "The label that marks this kind, by name; two kinds never share one. Give this or label-role"
+    required: false
+    default: ''
+  label-role:
+    description: "The role in tool/labels.json of the label that marks this kind, for a caller of this repository; give this or label"
+    required: false
+    default: ''
   label-text:
     description: "prepare: the label's description, used when the repository lacks the label"
     required: false

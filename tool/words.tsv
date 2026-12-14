@@ -18,7 +18,7 @@
 \bmake-target (input|key)\b	the row key make, or the make target	-
 \bfleets?\b	consumers, or the package repositories	-
 \boci[- _]cache\b	registry-cache (the capability's name; write registry cache in prose)	-
-\bready-to-test\b	test-full (the label that runs the full list)	-
+\bready-to-test\b	test-base (the label that runs the base rows)	-
 \brows-(pair-wise|ahead|all)\b	test-pair-wise, test-ahead or test-all (the labels)	-
 \btool/support/	tool/support_matrix/ (the support tool's folder)	-
 \bsupport_gate\.dart\b	support_matrix.dart (tool/support_matrix/bin/support_matrix.dart)	-

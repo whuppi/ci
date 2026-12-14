@@ -52,6 +52,7 @@ case "$1 $2" in
   "issue list") [ -e "$f/issue" ] && echo 5 || true ;;
   "issue view") cat "$f/issue_body" ;;
   "issue create") echo "https://github.com/o/r/issues/7" ;;
+  "label list") [ -e "$f/nolabel" ] || echo ledger-unattended ;;
 esac
 exit 0
 EOF
@@ -91,11 +92,21 @@ no_change() { lacks "$1" "issue create" && lacks "$1" "issue edit" && lacks "$1"
 rm -f "$dir/f/issue"
 base_red
 run_script
-check "1 red newest schedule run: an issue is created" has "$log" "issue create --repo o/r --title Unattended CI runs are red --label ci-unattended-failure"
+check "1 red newest schedule run: an issue is created" has "$log" "issue create --repo o/r --title Unattended CI runs are red --label ledger-unattended"
 check "1 the body holds the job name" has "$log" '`pkg: Core`'
 check "1 the body holds the runs marker" has "$log" "<!-- runs: 201 -->"
 check "1 the body links the run" has "$log" "https://github.com/o/r/actions/runs/201"
-check "1 the label is created before the issue" has "$log" "label create ci-unattended-failure --repo o/r --description An unattended CI run ended red --color b60205"
+check "1 the label is checked before the issue" has "$log" "label list --repo o/r --limit 500 --json name --jq .[].name"
+rm -f "$dir/f/issue"
+: > "$dir/f/nolabel"
+base_red
+run_script
+rm -f "$dir/f/nolabel"
+check "1 a missing label stops the run and says to run the label sync" has "$out" "label ledger-unattended is not in o/r: run the label sync"
+check "1 a missing label makes no issue" lacks "$log" "issue create"
+rm -f "$dir/f/issue"
+base_red
+run_script
 check "1 the summary names the issue" has "$out" "1 red; issue #7"
 check "1 pull_request and workflow_dispatch runs are not in the body" lacks "$log" "runs/203"
 check "2 a job with no runner and no steps is listed as no runner" has "$log" '`pkg: Web (macos-arm64)`: no runner ([job](https://github.com/o/r/actions/runs/201/job/9001))'

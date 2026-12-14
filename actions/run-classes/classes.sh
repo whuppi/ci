@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The classes a run takes part in, printed as a JSON array of text, in the
-# order base portability pair-wise ahead, none twice. Inputs come in the
-# environment:
+# order the classes are listed in tool/labels_kinds.json (base portability
+# pair-wise ahead), none twice. Inputs come in the environment:
 #   EVENT        the event name (github.event_name)
 #   SCHEDULE     a schedule run's cron string (github.event.schedule), empty for
 #                any other event
@@ -15,25 +15,28 @@
 #   GH_TOKEN     read by gh when UNREAD is set
 #   RUN_CLASSES_FILES_LIMIT  the seconds the pull request's file listing may
 #                take (default 60)
-# The rule, in this order:
-#   workflow_dispatch: all four. A person starting the run asked for the
+# The classes and the request labels come from tool/labels_kinds.json and
+# tool/labels.json: a request label's `adds` names the classes it starts, and
+# "every class" names all of them. The rule, in this order:
+#   workflow_dispatch: all classes. A person starting the run asked for the
 #     whole gate.
 #   schedule: a cron that names a weekday but no day of the month (a weekly
-#     run) takes base and portability; any other schedule (a monthly run, one
-#     the cron of this repository does not know) takes all four.
-#   a pull_request whose BASE_REF is INPUTS_PROD_BRANCH: all four.
-#   any other event: base portability.
-#   then, on a pull_request, each label adds its class: test-pair-wise adds
-#   pair-wise, test-ahead adds ahead, test-all adds both.
+#     run) takes the classes every pull request takes; any other schedule (a
+#     monthly run, one the cron of this repository does not know) takes all.
+#   a pull_request whose BASE_REF is INPUTS_PROD_BRANCH: all classes.
+#   any other event: the classes every pull request takes.
+#   then, on a pull_request, each request label adds its classes alone. A
+#     label that adds nothing new says so in a notice; a request label on any
+#     other event is ignored and says so.
 #   then, on a pull_request or pull_request_target with UNREAD set, when every
-#   changed file (and every renamed file's old name) matches an UNREAD
-#   pattern, no class at all: the answer is [] and a notice says so. A pull
-#   request with no files is not unread, and a failed listing exits 1.
-# LABELS that is not a JSON array of text exits 1. Needs jq when LABELS is
-# not empty.
+#     changed file (and every renamed file's old name) matches an UNREAD
+#     pattern: with no request label, no class at all, the answer is [] and a
+#     notice says so; with a request label, the rows run and the notice names
+#     the label. A pull request with no files is not unread, and a failed
+#     listing exits 1.
+# LABELS that is not a JSON array of text exits 1. Needs jq.
 set -euo pipefail
 
-known="base portability pair-wise ahead"
 event="${EVENT:-}"
 schedule="${SCHEDULE:-}"
 prod="${INPUTS_PROD_BRANCH:-prod}"
@@ -43,6 +46,12 @@ unread="${UNREAD:-}"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/../../tool/ci/wait_lib.sh"
+table="$here/../../tool/labels.json"
+kinds="$here/../../tool/labels_kinds.json"
+
+known="$(jq -r '.classes[].name' "$kinds" | tr '\n' ' ')"
+known="${known% }"
+always="$(jq -r '.classes[] | select(.taken_by == "every pull request") | .name' "$kinds" | tr '\n' ' ')"
 
 if [ "$labels" = null ]; then labels=""; fi
 if [ -n "$labels" ]; then
@@ -52,24 +61,24 @@ if [ -n "$labels" ]; then
   fi
 fi
 
-has_base=false
-has_portability=false
-has_pair_wise=false
-has_ahead=false
+chosen=""
 
-# add <class>: put a class in the set.
+# add <class>: put a class in the set, once.
 add() {
-  case "$1" in
-    base) has_base=true ;;
-    portability) has_portability=true ;;
-    pair-wise) has_pair_wise=true ;;
-    ahead) has_ahead=true ;;
+  case " $chosen " in
+    *" $1 "*) ;;
+    *) chosen="$chosen $1" ;;
   esac
 }
 
-all_four() {
+all_classes() {
   local c
   for c in $known; do add "$c"; done
+}
+
+always_classes() {
+  local c
+  for c in $always; do add "$c"; done
 }
 
 # pull_files: the names of the pull request's files, one a line, a renamed
@@ -103,10 +112,10 @@ every_file_unread() {
 }
 
 if [ "$event" = workflow_dispatch ]; then
-  all_four
+  all_classes
 elif [ "$event" = schedule ]; then
   # A cron of five fields naming a weekday but no day of the month is the
-  # weekly run: the base and portability rows on the images of the week.
+  # weekly run: the classes every pull request takes, on the images of the week.
   weekly=false
   read -r _f1 _f2 _f3 _f4 _f5 _rest <<EOF
 $schedule
@@ -115,25 +124,36 @@ EOF
     weekly=true
   fi
   if [ "$weekly" = true ]; then
-    add base
-    add portability
+    always_classes
   else
-    all_four
+    all_classes
   fi
 elif { [ "$event" = pull_request ] && [ "${BASE_REF:-}" = "$prod" ]; }; then
-  all_four
+  all_classes
 else
-  add base
-  add portability
+  always_classes
 fi
 
-if [ "$event" = pull_request ] && [ -n "$labels" ]; then
+# requested: the request labels that started rows, in the order given.
+requested=""
+if [ -n "$labels" ]; then
   while IFS= read -r label; do
-    case "$label" in
-      test-pair-wise) add pair-wise ;;
-      test-ahead) add ahead ;;
-      test-all) add pair-wise; add ahead ;;
-    esac
+    adds="$(jq -c --arg n "$label" 'map(select(.kind == "request" and .name == $n)) | .[0].adds // empty' "$table")"
+    [ -n "$adds" ] || continue
+    if [ "$event" != pull_request ]; then
+      echo "::notice::run classes: label $label changes no rows on this run: only a pull request's labels choose rows" >&2
+      continue
+    fi
+    requested="$requested $label"
+    before="$chosen"
+    if [ "$adds" = '"every class"' ]; then
+      all_classes
+    else
+      for c in $(jq -r '.[]' <<< "$adds"); do add "$c"; done
+    fi
+    if [ "$chosen" = "$before" ]; then
+      echo "::notice::run classes: label $label changes no rows on this run: every class it asks for already runs" >&2
+    fi
   done < <(jq -r '.[]' <<< "$labels")
 fi
 
@@ -144,16 +164,20 @@ if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -
   }
   if every_file_unread "$names"; then
     count="$(grep -c . <<< "$names" || true)"
-    echo "::notice::run classes: every changed file is unread ($count files), so no row runs" >&2
-    echo '[]'
-    exit 0
+    if [ -z "$requested" ]; then
+      echo "::notice::run classes: every changed file is unread ($count files), so no row runs" >&2
+      echo '[]'
+      exit 0
+    fi
+    echo "::notice::run classes: every changed file is unread ($count files); rows run because of$requested" >&2
   fi
 fi
 
 out=""
-if [ "$has_base" = true ]; then out="$out base"; fi
-if [ "$has_portability" = true ]; then out="$out portability"; fi
-if [ "$has_pair_wise" = true ]; then out="$out pair-wise"; fi
-if [ "$has_ahead" = true ]; then out="$out ahead"; fi
+for c in $known; do
+  case " $chosen " in
+    *" $c "*) out="$out $c" ;;
+  esac
+done
 out="${out# }"
 jq -cn --arg list "$out" 'if $list == "" then [] else $list | split(" ") end'

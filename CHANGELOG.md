@@ -135,6 +135,11 @@ CONTENT RULES (never change)
 - **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job
 - **Breaking:** `pr-checks.yml` fails a repository whose target branch has no ruleset requiring the checks its tree computes → print the ruleset with `bash tool/ci/print_ruleset.sh <package root> dev prod` from a checkout of whuppi/ci at the pinned tag, then apply it with `gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json`
 - **Breaking:** the `resolved` label is `fix-released`, set only after a maintainer's or a bot's comment names a stable release's version (a prerelease or a draft does not count) → run `labels.yml` to create `fix-released` and `kept-open`, then relabel each open `resolved` issue as `fix-released` and remove `resolved`
+- **Breaking:** the request label `test-full` is `test-base`, which the sync renames in place and which overrides the unread skip → a package's own docs and workflows write `test-base` where they wrote `test-full`
+- **Breaking:** `needs-info` and `wont-fix` are removed from the shared labels, since nothing reads them → take them off a package's open issues before the sync
+- **Breaking:** `resolved` is renamed `fix-released`, and the ledger keys `ci-unattended-failure` and `ci-absorbed-failure` are renamed `ledger-unattended` and `ledger-absorbed`; the sync renames each in place → a package's docs and its own references name the new labels
+- **Breaking:** every label of `tool/labels.json` and of a package's `.github/labels.extra.json` takes `kind`, `target`, `setter` and `description`, and carries no `color`, since a class's colour is computed → add the three fields and delete each `color`
+- **Breaking:** a caller of triage adds `edited` to its pull-request types, so a retitle moves `bug` or `feature`, and an `issues` trigger for `labeled`, so the guard takes a label off an issue → add both to the caller's stub
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -146,6 +151,10 @@ CONTENT RULES (never change)
 - Added a reply on an issue the sweep closed: the same `keep open` reply reopens it
 - Fixed `keep open` pulling `fix-released` when the words sat anywhere in a reply, now counted only when a line begins with them
 - Fixed the close notice promising that `keep open` keeps an issue open after the sweep had closed it
+- Added: a `renamed_from` renames a label in place, so it keeps its issues and pull requests, and the sync refuses two labels that rename one name
+- Added: `test-sample` and the `sample` class, and a label typed by name in a script or a workflow fails the action lint
+- Added: triage takes a label off where it cannot act, with one comment that says what the label is for, and `release` follows the branch pair
+- Changed: `upgrade-pr` takes the table's label by `label-role`, and `resolve-runners` takes the table's hosted label when no label is named
 
 ## 9.0.3
 

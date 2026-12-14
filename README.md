@@ -25,7 +25,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 - The stamp: first time, from a checkout of this repository anywhere, `STAMP_REF=<tag> bash <checkout>/tool/stamp.sh` run from the package root. Afterwards the package carries `tool/stamp.sh` and re-stamps with `bash tool/stamp.sh` (a package that wants `make stamp` adds the two-line target to its own Makefile); `bash tool/stamp.sh --check` says what drifted without copying.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
-- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-full`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `fix-released` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
+- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
 

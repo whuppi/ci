@@ -11,7 +11,7 @@ description: >
   machine's labels; every other label resolves to itself, so a repository
   without the variables, or a machine that is off, behaves as if this step
   were not there. Only a pull request's run may use an own machine, and one
-  that carries the `hosted-runners` label does not, nor one whose head branch
+  that carries the hosted label does not, nor one whose head branch
   lives in another repository than the workflow's (a fork). The output is one JSON object keyed by hosted label; a job
   looks its own label up in it (mac-runner/README.md shows the line).
 
@@ -38,9 +38,9 @@ inputs:
     required: false
     default: ''
   hosted-label:
-    description: "A pull request with this label runs on hosted runners only"
+    description: "A pull request with this label runs on hosted runners only; empty takes the hosted label of tool/labels.json"
     required: false
-    default: 'hosted-runners'
+    default: ''
   max-age:
     description: "Seconds after which a heartbeat counts as stale"
     required: false

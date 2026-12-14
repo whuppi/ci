@@ -23,7 +23,7 @@ said() {
   if grep -qF -- "$text" <<< "$out"; then echo "ok: $name"; else echo "FAIL: $name: no \"$text\" in: $out" >&2; exit 1; fi
 }
 
-all='["base","portability","pair-wise","ahead"]'
+all='["base","portability","pair-wise","ahead","sample"]'
 common='["base","portability"]'
 
 # One case per line of the rule.
@@ -46,10 +46,24 @@ check "no environment at all" "$common"
 check "label test-pair-wise" '["base","portability","pair-wise"]' EVENT=pull_request BASE_REF=dev LABELS='["test-pair-wise"]'
 check "label test-ahead" '["base","portability","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead"]'
 check "label test-all" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all"]'
-check "both labels together" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-ahead","test-pair-wise"]'
+check "label test-sample" '["base","portability","sample"]' EVENT=pull_request BASE_REF=dev LABELS='["test-sample"]'
+check "both labels together" '["base","portability","pair-wise","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead","test-pair-wise"]'
 check "test-all with another label" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all","test-ahead"]'
-check "other labels add nothing" "$common" EVENT=pull_request BASE_REF=dev LABELS='["bug","test-full"]'
+check "other labels add nothing" "$common" EVENT=pull_request BASE_REF=dev LABELS='["bug","test-base"]'
+check "label test-base adds the base rows only" "$common" EVENT=pull_request BASE_REF=dev LABELS='["test-base"]'
 check "labels on a pull request to prod add nothing twice" "$all" EVENT=pull_request BASE_REF=prod LABELS='["test-all"]'
+said "a label that changes no rows on prod says so" "::notice::run classes: label test-pair-wise changes no rows on this run" EVENT=pull_request BASE_REF=prod LABELS='["test-pair-wise"]'
+said "a label on a push says it changes no rows" "label test-all changes no rows on this run: only a pull request's labels choose rows" EVENT=push LABELS='["test-all"]'
+said "a label on a manual run says it changes no rows" "label test-pair-wise changes no rows on this run" EVENT=workflow_dispatch LABELS='["test-pair-wise"]'
+lacks_said() {
+  local name="$1" text="$2" out
+  shift 2
+  out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>&1 || true)"
+  if grep -qF -- "$text" <<< "$out"; then echo "FAIL: $name: \"$text\" in: $out" >&2; exit 1; fi
+  echo "ok: $name"
+}
+lacks_said "a label that adds rows says it changes no rows nothing" "changes no rows" EVENT=pull_request BASE_REF=dev LABELS='["test-pair-wise"]'
+said "test-base on a plain pull request changes no rows, its base is already taken" "label test-base changes no rows on this run" EVENT=pull_request BASE_REF=dev LABELS='["test-base"]'
 check "an empty array" "$common" EVENT=pull_request BASE_REF=dev LABELS='[]'
 check "empty labels" "$common" EVENT=pull_request BASE_REF=dev LABELS=
 check "a label on a push is ignored" "$common" EVENT=push LABELS='["test-all"]'
@@ -140,6 +154,11 @@ gh_called "no UNREAD never lists the files" no
 pulls '[{"filename":"README.md"}]' ok
 check "a push with UNREAD keeps today's classes" '["base","portability"]' "${unread[@]}" EVENT=push
 gh_called "a push never lists the files" no
+
+pulls '[{"filename":"README.md"},{"filename":"LICENSE"}]' ok
+check "a request label overrides the unread skip" '["base","portability","pair-wise"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-pair-wise"]'
+said "the notice names the request label that ran the rows" "::notice::run classes: every changed file is unread (2 files); rows run because of test-pair-wise" "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-pair-wise"]'
+check "test-base on an unread pull request runs the base rows" '["base","portability"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-base"]'
 
 pulls '[{"filename":"README.md"}]' fail
 check "a failed listing is an error, never unread" error "${unread[@]}" EVENT=pull_request BASE_REF=dev

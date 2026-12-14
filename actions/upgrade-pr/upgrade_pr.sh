@@ -42,17 +42,27 @@ die() {
 }
 
 phase="${1:-}"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 branch="${INPUTS_BRANCH:-}"
 label="${INPUTS_LABEL:-}"
 [ -n "$branch" ] || die "INPUTS_BRANCH is not set"
-[ -n "$label" ] || die "INPUTS_LABEL is not set"
+# A caller in this repository names the label by its role in tool/labels.json,
+# so the name is written once; a caller elsewhere names the label itself.
+if [ -n "${INPUTS_LABEL_ROLE:-}" ]; then
+  label="$(jq -r --arg r "$INPUTS_LABEL_ROLE" '.[] | select(.role == $r) | .name' "$here/../../tool/labels.json")"
+  [ -n "$label" ] || die "no label of tool/labels.json has the role $INPUTS_LABEL_ROLE"
+fi
+[ -n "$label" ] || die "INPUTS_LABEL or INPUTS_LABEL_ROLE is not set"
 
 prepare() {
   local existing
   git config user.name "github-actions[bot]"
   git config user.email "github-actions[bot]@users.noreply.github.com"
   gh auth setup-git
-  gh label create "$label" --description "${INPUTS_LABEL_TEXT:-An automatic upgrade}" --color 1d76db 2> /dev/null || true
+  # The label is the table's: the label sync makes it, and a missing one stops
+  # here, since a pull request opened with an unknown label would be grey.
+  gh label list --limit 500 --json name --jq '.[].name' 2> /dev/null | grep -xF -- "$label" > /dev/null \
+    || die "label $label is not in the repository: run the label sync"
   existing="$(gh pr list --label "$label" --state open --json number --jq '.[0].number // empty')" || die "the open pull requests could not be listed"
   if [ -n "$existing" ]; then
     echo "upgrade-pr: pull request $existing is open; $branch starts again from the base"

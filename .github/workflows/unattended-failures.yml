@@ -2,7 +2,7 @@
 # development branch, can end red with no one to see it; retry.yml re-runs a red
 # first attempt once, and a second red attempt is a mark on a page nobody opens.
 # This reads the Actions API and keeps one open issue (label
-# ci-unattended-failure) while the newest unattended run of any named workflow is
+# the unattended ledger's label) while the newest unattended run of any named workflow is
 # red, and closes it when each is green again. The work is
 # tool/ci/unattended_failures.sh.
 #

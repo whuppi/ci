@@ -8,7 +8,7 @@
 # once, and a second red attempt is a mark on a page nobody opens. For each named
 # workflow this reads the completed runs on <branch> of the last 14 days, keeps
 # the schedule and push runs, and takes the newest run of each event as that
-# pair's state. It keeps one open issue labelled ci-unattended-failure: created
+# pair's state. It keeps one open issue labelled with the unattended ledger's label (role unattended-ledger): created
 # or edited while any pair is red, closed (with a comment) when none is.
 #
 # A red first attempt updated less than 30 minutes ago may still be re-run by
@@ -32,7 +32,7 @@ printf '%s' "$branch" | grep -E '^[A-Za-z0-9._/-]+$' >/dev/null || { echo "unatt
 GH="${GH:-gh}"
 # shellcheck source=job_timeout_lib.sh
 source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
-LABEL=ci-unattended-failure
+LABEL="$(jq -r '.[] | select(.role == "unattended-ledger") | .name' "${BASH_SOURCE[0]%/*}/../labels.json")"
 TITLE="Unattended CI runs are red"
 
 since=$(jq -rn '(now - 14 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
@@ -133,7 +133,10 @@ fi
 
 if [ "$red_count" -gt 0 ]; then
   if [ -z "$issue" ]; then
-    $GH label create "$LABEL" --repo "$repo" --description "An unattended CI run ended red" --color b60205 >/dev/null 2>&1 || true
+    # GitHub creates an unknown label on an issue, grey and undescribed, so the
+    # label must already be in the repository: the label sync makes it.
+    $GH label list --repo "$repo" --limit 500 --json name --jq '.[].name' | grep -xF -- "$LABEL" >/dev/null \
+      || { echo "unattended_failures: label $LABEL is not in $repo: run the label sync" >&2; exit 1; }
     issue=$($GH issue create --repo "$repo" --title "$TITLE" --label "$LABEL" --body "$body" | sed -n 's#.*/issues/\([0-9][0-9]*\)$#\1#p')
   else
     old=$($GH issue view "$issue" --repo "$repo" --json body --jq .body | sed -n 's/.*<!-- runs: \([0-9,]*\) -->.*/\1/p' | sed -n 1p)

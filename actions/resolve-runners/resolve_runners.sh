@@ -9,6 +9,9 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../tool/ci/capability_lib.sh"
+# The hosted label is the table's label of the hosted role unless a caller names one.
+hosted_label="${INPUTS_HOSTED_LABEL:-}"
+[ -n "$hosted_label" ] || hosted_label="$(jq -r '.[] | select(.role == "hosted") | .name' "$here/../../tool/labels.json")"
 
 now="${NOW:-$(date +%s)}"
 variables="${INPUTS_VARIABLES:-}"
@@ -36,7 +39,7 @@ own_allowed="${INPUTS_OWN:-}"
 if [ -z "$own_allowed" ]; then
   own_allowed=false
   if [ "${EVENT:-}" = pull_request ] \
-     && ! jq -e --arg l "${INPUTS_HOSTED_LABEL:-hosted-runners}" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
+     && ! jq -e --arg l "$hosted_label" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
     # A pull request from another repository runs that repository's code, so
     # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is
     # another repository too.
