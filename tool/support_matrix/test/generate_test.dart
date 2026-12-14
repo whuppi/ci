@@ -42,7 +42,6 @@ void main() {
         'matrix-ahead',
         'matrix-ahead-one-at-a-time',
         'fast',
-        'paths',
         'make-check',
         'readme',
       ]);
@@ -54,7 +53,6 @@ void main() {
       'matrix-pair-wise',
       'matrix-ahead',
       'fast',
-      'paths',
       'make-check',
       'readme',
     ]) {
@@ -151,25 +149,23 @@ void main() {
     expect(generated.blocks['matrix-base'], endsWith(', timeout: 7, class: base }\n'));
   });
 
-  test('a path set that lists a fixed path does not list it twice', () {
+  test('a fast line carries no paths field, and a model without unread has no unread block', () {
     final Generated generated = generateOf('''
 runners:
   m1: { label: here, at: { where: here } }
-paths:
-  code: [lib/**, Makefile]
 checks:
-  lint: { kind: static, label: Lint, paths: [code], timeout: 5 }
+  lint: { kind: static, label: Lint, timeout: 5 }
 worlds: {}
 ''');
-    expect(generated.blocks['paths'], '''
-code:
-  - 'lib/**'
-  - 'Makefile'
-  - '.github/**'
-  - 'tool/**'
-''');
     expect(generated.blocks['fast'],
-        '- { name: "Lint", make: lint, paths: "code", timeout: 5 }\n');
+        '- { name: "Lint", make: lint, timeout: 5 }\n');
+    expect(generated.blocks.containsKey('unread'), isFalse);
+    expect(generated.blocks.containsKey('paths'), isFalse);
+  });
+
+  test('unread writes the key and one pattern per line, indented for the block scalar', () {
+    final Generated generated = generateOf('${smallModel()}unread: ["*.md", "docs/"]\n');
+    expect(generated.blocks['unread'], 'unread: |\n  *.md\n  docs/\n');
   });
 
   test('no-base-cell when the base cell does not exist, and the check has no fast line', () {

@@ -6,7 +6,8 @@
 # actions/make-target/fixtures/row-package (its Makefile hands `check-%` to the
 # repository's Makefile); this script copies it into the current folder and
 # rewrites the checkout's internal refs to local paths (local_refs.sh), so the
-# actions that run are the pull request's own and not those of main.
+# actions that run are the pull request's own and not those of main; and it
+# deletes from the checkout the files its tool/unread.txt names.
 #
 # Usage: self_package.sh <checkout dir, relative to the current folder>
 set -euo pipefail
@@ -20,4 +21,7 @@ bash "$checkout/tool/ci/local_refs.sh" "$checkout" "$checkout"
 mkdir -p tool
 cp "$fixture/.fvmrc" "$fixture/pubspec.yaml" "$fixture/Makefile" .
 cp "$fixture/tool/versions.env" tool/
+# The row reads this checkout, so it loses the files the checkout's own
+# tool/unread.txt names, as a consumer's row loses its unread files.
+bash "$checkout/actions/setup/drop_unread.sh" "$checkout"
 echo "self-package: the package of $fixture is in $(pwd)"

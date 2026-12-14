@@ -1,8 +1,0 @@
-code:
-  - 'lib/**'
-  - 'test/**'
-  - 'example/**'
-  - 'pubspec.yaml'
-  - 'Makefile'
-  - '.github/**'
-  - 'tool/**'

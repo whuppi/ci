@@ -53,6 +53,11 @@ runs:
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/start_clock.sh"
 
+    # Deletes the files no row reads (tool/unread.txt) before any later step
+    # reads the tree.
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/drop_unread.sh"
+
     # The step reads the row's keys and their defaults from tool/row_keys.txt.
     # Every later step reads its switches from this step's outputs.
     - id: row

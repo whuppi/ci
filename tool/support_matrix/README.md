@@ -19,13 +19,12 @@ runners:
   ubuntu-24.04: { label: ubuntu-x64,  at: { system: linux } }
   macos-15:     { label: macos-arm64, at: { system: macos } }
 
-paths:
-  code: [lib/**, test/**, pubspec.yaml]
+unread: ['docs/']
 
 checks:
   lint-shell:  { kind: static, label: Shell lint, timeout: 10 }
-  test-unit:   { kind: pkg, label: Unit, world: native, paths: [code], timeout: 20 }
-  test-stress: { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "it takes an hour" }
+  test-unit:   { kind: pkg, label: Unit, world: native, timeout: 20 }
+  test-stress: { kind: pkg, label: Stress, world: native, timeout: 60, in_check: "it takes an hour" }
   test-device: { local: "needs a phone the developer plugs in" }
 
 worlds:
@@ -49,7 +48,7 @@ rows:
   - { cell: native/test-stress/linux/pinned,  runner: ubuntu-24.04 }
 ```
 
-The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), and, for a model with walk rows, a `matrix-<class>-one-at-a-time` block per class with walk rows (a walk row sits in that block on any runner); `ci.yml` has the two blocks `paths` and `fast`, and `Makefile` has the block `make-check`:
+The three generated files need marker lines. `full-test.yml` has one `matrix-<class>` block for each class its rows fall in (`matrix-base` and `matrix-portability` for this model), and, for a model with walk rows, a `matrix-<class>-one-at-a-time` block per class with walk rows (a walk row sits in that block on any runner); `ci.yml` has the block `fast`, and `Makefile` has the block `make-check`:
 
 ```yaml
 # support:begin matrix-base
@@ -59,8 +58,6 @@ The three generated files need marker lines. `full-test.yml` has one `matrix-<cl
 ```
 
 ```yaml
-# support:begin paths
-# support:end paths
 # support:begin fast
 # support:end fast
 ```
@@ -136,12 +133,12 @@ The row class is one of `base`, `portability`, `pair-wise` and `ahead`; section 
 
 ### block NAME
 
-`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, each with a `-one-at-a-time` variant, `fast`, `paths`, `make-check` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
+`block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, each with a `-one-at-a-time` variant, `fast`, `make-check`, `unread` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
 
 ```text
 $ dart run tool/support_matrix/bin/support_matrix.dart block fast
-- { name: "Shell lint", make: lint-shell, paths: "", timeout: 10 }
-- { name: "Unit", make: test-unit, paths: "code", timeout: 20 }
+- { name: "Shell lint", make: lint-shell, timeout: 10 }
+- { name: "Unit", make: test-unit, timeout: 20 }
 ```
 
 ### suggest WORLD
@@ -224,7 +221,7 @@ Four kinds of text have a fixed shape:
 
 | Kind | Rule |
 |---|---|
-| name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, path-set names, check names, world names, factor names, value names, row keys and `arg` are names. |
+| name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, check names, world names, factor names, value names, row keys and `arg` are names. |
 | dotted number | Digits and dots, such as `15` or `15.6`. |
 | safe text | No `"`, no `\`, no `#`, no control character, and no `{` or `}` except the templates `{floor}` and `{newest}`. The tool writes this text into generated files. |
 | template | `{floor}` or `{newest}` in a safe text. Only a value label or a value capability of a factor with a `range` can hold one; elsewhere the message is `a template needs a range on the factor`. |
@@ -444,14 +441,24 @@ runners:
   self-hosted-mac:  { label: mac-lab, at: { where: macos, system: macos, cpu: arm64, host: macos }, versions: { dart-macos: "15" } }
 ```
 
-### paths
+### unread
 
-A map from a path-set name to a list of globs. A check lists path-set names in its `paths`; the generated `paths` block writes each set as a path filter. A glob cannot hold a `'` or a control character: `paths.code[0]: a glob may not hold a ' or a control character`.
+A list of gitignore patterns naming the files no row reads. Git decides what a pattern matches (`git check-ignore --no-index` and `git ls-files -c -i --exclude-from`), so the meaning is git's own: a pattern without a slash matches a name at any depth, `docs/` every file under a folder, a leading `!` keeps a file an earlier pattern removed. Each pattern is non-empty text with no control character (`unread[0]: must be a non-empty pattern`).
+
+What the list does, in every row's copy of the repository, right after checkout: `actions/setup/drop_unread.sh` deletes every tracked file the list matches, before any step reads the tree. A row that starts reading one of them fails on its next run with "file not found", so a list that is wrong fails loudly, never silently. A folder the list names is empty to a row that loops over it. A check that verifies the content of those files is a static check: static checks are not rows, and always run.
+
+Two more rules, checked by `check`:
+
+- A pattern may not match a tracked file under `.github/workflows/`, or a tracked file named `action.yml` or `action.yaml` anywhere: `"x" matches .github/workflows/ci.yml, which a row reads` (`unread-matches-workflow`). A row runs the workflows' jobs and the composite actions of the tree, so their files are never deleted. `check` runs `git ls-files -c -i --exclude-from` on each pattern alone.
+- A pattern must match a tracked file: `"x" matches no tracked file` (`unread-matches-nothing`), so a stale pattern is found by `make support`.
+
+`write` puts the list in `tool/unread.txt`, read by the deletion step, and in the `unread` block of the classes job, read by `run-classes`. `check` reports `stale-unread` when either differs from the model, or when the file exists with no `unread` key.
 
 ```yaml
-paths:
-  code: [lib/**, test/**, example/**, pubspec.yaml, Makefile]
+unread: ['*.md', 'docs/', 'LICENSE']
 ```
+
+A model that still has `paths` is refused: `paths: replaced by unread:, the files no row reads; remove paths and list them there`. A check with `paths` is refused the same way (`checks.x.paths: ...`).
 
 ### checks
 
@@ -470,15 +477,14 @@ Any other check has these keys:
 | `hung` | make target name | no; only with `inner_limit` | The target that names what never finished. When a row's target is ended at its limit, `actions/run` runs this target once with the row's own limit reduced by `RUN_HUNG_LIMIT`, and the row's status stays the timeout. The row's generated entry carries `hung: <target>`. Errors: `only a check with inner_limit has one`. |
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
-| `paths` | list of path-set names | no | The path sets that make the check run. A name that does not exist: `there is no path set "x"`. |
 | `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
 | `in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
 
 ```yaml
 checks:
   lint-shell:  { kind: static, label: Shell lint, timeout: 10 }
-  test-web:    { kind: pkg, label: Web, world: web, paths: [code], timeout: 30 }
-  test-stress: { kind: pkg, label: Stress, world: native, paths: [code], timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-web:    { kind: pkg, label: Web, world: web, timeout: 30 }
+  test-stress: { kind: pkg, label: Stress, world: native, timeout: 60, in_check: "an hour of two processes on one folder; Full Test runs it" }
   test-example-device: { local: "needs a phone the developer plugs in" }
 ```
 
@@ -696,7 +702,10 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
 | `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
-| `unknown-block` | A marker names a block the tool does not generate. | Use `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, `fast`, `paths`, `make-check` or `readme`. | `src/files.dart` |
+| `unknown-block` | A marker names a block the tool does not generate. | Use `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`, `fast`, `make-check`, `unread` or `readme`. | `src/files.dart` |
+| `stale-unread` | `check`: `tool/unread.txt` differs from the model's `unread` list, or exists when the model has none. | Run `write`. | `support_matrix.dart` |
+| `unread-matches-nothing` | `check`: a pattern of `unread` matches no tracked file, by `git ls-files -c -i --exclude-from`. | Take the pattern out, or fix it. | `support_matrix.dart` |
+| `unread-matches-workflow` | `check`: a pattern of `unread` matches a tracked file under `.github/workflows/`, or a tracked `action.yml` or `action.yaml`. | Take the pattern out; a row reads those files. | `support_matrix.dart` |
 | `unknown-capability` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
 | `unknown-card` | `lock`: a range's `flutter` card is not in Flutter's file. | Fix the name. | `src/lock.dart` |
 | `unknown-runner` | A row names a runner not in `runners`. | Fix the key. | `src/rows.dart` |
@@ -821,14 +830,14 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 | Block | Holds |
 |---|---|
 | `matrix-<class>` | One block for each row class: `matrix-base`, `matrix-portability`, `matrix-pair-wise`, `matrix-ahead`. Each holds one line for each row of its class: `- { name: "...", runner: ..., make: ..., args: "...", <capabilities>, timeout: N, class: <class> }`. `args` is left out when the row has none. A class with no rows has no block: `check` flags either way (`bad-matrix-block`). |
-| `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., paths: "code", <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
-| `paths` | Each path set as `name:` and one `- 'glob'` line for each glob, then `Makefile`, `.github/**` and `tool/**` when the set does not list them. |
+| `fast` | One line for each check that is not local and has no `in_check`: `- { name: "...", make: ..., <capabilities>, timeout: N }`. The capabilities are those of the check's base cell, with the first runner for runner factors and the first value for the others. |
+| `unread` | Only for a model with an `unread` list: `unread: |`, then each pattern indented two spaces, as the block scalar the classes action's `unread` input reads. |
 | `make-check` | One line, `check:` and the names of the same checks as `fast`, in the order of `checks`. |
 | `readme` | The support table, one line for each claim, only for a model with claims: `| Target | Architectures | Supported versions |`. A `\|` in a cell is escaped. With `doc_link`, a blank line and one more line follow the table: `Every cell, its proof and its command: [docs/SUPPORT.md](<repository>/blob/v<version>/docs/SUPPORT.md)`, where `<version>` is the pubspec's `version:` as written (`release.sh` tags the changelog's version as `v<version>`) and the path is the `doc` path. A version bump without `write` is `stale-block`. A release changes the version in its tag's tree only, and `tool/ci/stamp_doc_link.sh` of the shared CI moves the link with it there. |
 
 A marker for another name is `unknown-block`. A begin line with no end line is `unclosed-block`. A file in `generated` with no begin line, or that does not exist, is `missing-block`.
 
-The files are named by the model's `generated` key. The model of the tool's fixture puts the four `matrix-<class>` blocks in `full-test.yml`, `paths` and `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
+The files are named by the model's `generated` key. The model of the tool's fixture puts the four `matrix-<class>` blocks in `full-test.yml`, `fast` in `ci.yml`, `make-check` in `Makefile` and `readme` in `README.md`.
 
 The **document** (`doc`) is a whole file written by the tool, with a banner comment on its first line. It holds, in order: the table of problem counts; for a model with claims and a lock, the table of supported versions (target, architectures, supported, floor, newest, source: a link named by the target to the address of a stated range, Flutter's file at the lock's `ref`, or `the package's own calls` for a computed range, with the engine argument when it has `engine_of`); for a model with seams and a lock, a table of browser calls and one of system calls; then, for each world, a summary, one grid for each check, the rows that run with the command that runs each, the rules with the number of cells each judged, the cells that cannot exist, and a folded list of every cell; at the end, a table of what each verdict word means. The grids have one row for each combination of the `view` factors and one column for the base choice and one for each other value of the remaining factors. A hand edit is `stale-doc`.
 

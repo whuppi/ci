@@ -132,9 +132,11 @@ CONTENT RULES (never change)
 <!-- release: hold: the rest of #130 joins this release -->
 
 - **Breaking:** tool/platforms_gate.sh reads the claimed platforms from the pubspec's platforms: block and checks them against pana's inference from a copy without it → declare platforms: in pubspec.yaml and remove EXPECTED_PLATFORMS from the Makefile's platforms target
+- **Breaking:** tool/support.yaml's paths: sets are gone, and rows no longer skip by path → remove paths: from the model and the paths-filter job from the package's ci.yml; name the files no row reads in unread:
 - Fixed a hold line the release gate could not read releasing its heading — a hold may give its reason as `<!-- release: hold: <reason> -->`, and the changelog shape check refuses any other line that opens with `<!-- release:`
 - Added path dependencies in the gate's copy, so a package with path overrides needs no edited copy
 - Added tool/ci/wait_lib.sh to the stamped files, so a stamped script ends a command at its limit the same way
+- Added unread: files no row reads are deleted from every row's copy before it runs, so a row that reads one fails, and a pull request that changes only them gives rows no machine ([#125](https://github.com/whuppi/ci/issues/125))
 
 ## 8.1.0
 

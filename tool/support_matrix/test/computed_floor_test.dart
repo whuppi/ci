@@ -300,7 +300,7 @@ claims:
       expect(generated.problems, isEmpty);
       expect(generated.blocks['matrix-base'],
           contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout: 5'));
-      expect(generated.blocks['fast'], contains('make: t, paths: "", chrome: true, timeout: 5'));
+      expect(generated.blocks['fast'], contains('make: t, chrome: true, timeout: 5'));
     });
 
     test('cell prints the build', () {

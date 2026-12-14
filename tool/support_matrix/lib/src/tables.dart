@@ -87,7 +87,6 @@ Expanded expandTables(Model model, {TableText? readFile}) {
   return Expanded(
     Model(
       model.runners,
-      model.paths,
       model.checks,
       worlds,
       model.rows,
@@ -105,6 +104,7 @@ Expanded expandTables(Model model, {TableText? readFile}) {
       names: model.names,
       exceptions: model.exceptions,
       needs: model.needs,
+      unread: model.unread,
     ),
     problems,
   );

@@ -289,7 +289,6 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
               checks:
                   "  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { $bad: x } }"),
           'checks.t.capabilities.bad name');
-      expectPath(ranged(top: "paths:\n  $bad: [lib]\n"), 'paths.bad name');
       expectPath('ranges:\n  $bad: { flutter: A }\n${smallModel()}', 'ranges.bad name');
       expectPath(
           smallModel()
@@ -341,10 +340,9 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       expectAccepted(ranged(top: 'claims:\n  - { target: "macOS, in an app", range: r }\n'));
     });
 
-    test('a glob may not hold a quote or a control character', () {
-      expectPath(ranged(top: "paths:\n  code: [\"it's\"]\n"), 'paths.code[0]');
-      expectPath(ranged(top: 'paths:\n  code: ["a\\x01b"]\n'), 'paths.code[0]');
-      expectAccepted(ranged(top: 'paths:\n  code: ["lib/**", "a b/*.dart"]\n'));
+    test('an unread pattern may not hold a control character', () {
+      expectPath(ranged(top: 'unread:\n  - "a\\x01b"\n'), 'unread[0]');
+      expectAccepted(ranged(top: 'unread:\n  - "lib/**"\n'));
     });
   });
 

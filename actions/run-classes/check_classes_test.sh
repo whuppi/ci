@@ -2,10 +2,12 @@
 # Proves check_classes.sh offline, with the output given by hand.
 #
 # The check decides one thing: the run's classes are a JSON array of text
-# whose first two classes are base and portability. Covers: the two classes
-# alone and with more after them pass; an array that lacks portability, begins
-# with another class, holds a longer word than portability, is not JSON, is
-# not an array, holds a number, is empty or is unset fails.
+# whose first two classes are base and portability, or, when the action said
+# unread: true, the empty array. Covers: the two classes alone and with more
+# after them pass; an array that lacks portability, begins with another
+# class, holds a longer word, is not JSON, is not an array, holds a number,
+# is empty or is unset fails; an empty array passes only with the unread flag
+# true; classes with the flag true fail; a flag that is not true or false fails.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -16,10 +18,10 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# run <classes>: sets $status; output in $dir/out, $dir/err.
+# run <classes> [unread]: sets $status; output in $dir/out, $dir/err.
 run() {
   status=0
-  RUN_CLASSES_CLASSES="$1" \
+  RUN_CLASSES_CLASSES="$1" RUN_CLASSES_UNREAD="${2:-false}" \
     bash "$here/check_classes.sh" > "$dir/out" 2> "$dir/err" || status=$?
 }
 
@@ -72,5 +74,26 @@ ok "a number in the array fails"
 run ""
 expect_error "an empty output" "the classes are not a JSON array of text"
 ok "an empty output fails"
+
+run '[]' true
+[ "$status" = 0 ] || fail "an unread run's empty array exited $status: $(cat "$dir/err")"
+grep -F "the run is unread, so it takes no class" "$dir/out" > /dev/null || fail "the unread run is not said: $(cat "$dir/out")"
+ok "an empty array passes when the run is unread"
+
+run '[]' false
+expect_error "an empty array that is not unread" "must begin with base, the action said '[]'"
+ok "an empty array fails when the run is not unread"
+
+run '[]'
+expect_error "an empty array with no unread flag" "must begin with base, the action said '[]'"
+ok "an empty array fails when no unread flag is given"
+
+run '["base","portability"]' true
+expect_error "an unread run with classes" "the run is unread, so its classes must be []"
+ok "classes fail when the run is said to be unread"
+
+run '[]' yes
+expect_error "an unread flag that is not true or false" "the unread flag must be true or false, the action said 'yes'"
+ok "an unread flag that is not true or false fails"
 
 echo "check_classes_test: all cases pass"

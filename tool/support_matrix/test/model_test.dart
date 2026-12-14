@@ -22,7 +22,7 @@ void main() {
   group('parseModel reads the fixture', () {
     final Model model = fixtureModel();
 
-    test('runners, paths, generated, roadmap and worlds in file order', () {
+    test('runners, generated, roadmap and worlds in file order', () {
       expect(model.roadmap, 'docs/CAPABILITY_ROADMAP.md');
       expect(model.generated,
           <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
@@ -35,7 +35,6 @@ void main() {
       });
       expect(model.runners['macos-15']!.versions, <String, String>{'dart-macos': '15'});
       expect(model.runners['windows-2025-vs2026']!.versions, isEmpty);
-      expect(model.paths['code'], hasLength(5));
       expect(model.worlds.map((World w) => w.name),
           <String>['web', 'app', 'native']);
       expect(model.rows, hasLength(16));
@@ -55,7 +54,6 @@ void main() {
         'test-example-android',
         'test-example-device',
       ]);
-      expect(model.checks['analyze']!.paths, <String>['code']);
       expect(model.checks['test-web']!.world, 'web');
       expect(model.checks['test-stress']!.inCheck, contains('Full Test'));
       expect(model.checks['test-example-device']!.isLocal, isTrue);
@@ -123,6 +121,23 @@ void main() {
     });
     test('an unknown top key', () {
       expectPath('${smallModel()}zzz: 1\n', 'zzz');
+    });
+    test('unread is read as a list of patterns', () {
+      expect(parseModel('${smallModel()}unread: ["*.md", "docs/"]\n').unread,
+          <String>['*.md', 'docs/']);
+      expect(parseModel(smallModel()).unread, isNull);
+    });
+    test('unread that is not a list of non-empty patterns', () {
+      expectPath('${smallModel()}unread: a\n', 'unread');
+      expectPath('${smallModel()}unread: [1]\n', 'unread[0]');
+      expectPath('${smallModel()}unread: [""]\n', 'unread[0]');
+    });
+    test('unread patterns are kept as written; check matches them against the tracked files', () {
+      expect(parseModel('${smallModel()}unread: [".github/workflows/*.yml"]\n').unread,
+          <String>['.github/workflows/*.yml']);
+    });
+    test('a model with paths is refused, and unread is named as its replacement', () {
+      expectPath('paths:\n  code: [lib]\n${smallModel()}', 'paths: replaced by unread:');
     });
     test('a mistyped runners map', () {
       expectPath('runners: [a]\nchecks: {}\nworlds: {}', 'runners');
@@ -361,12 +376,12 @@ void main() {
         'checks.u.world',
       );
     });
-    test('a check naming a path set that does not exist', () {
+    test('a check with paths is refused, and unread is named as its replacement', () {
       expectPath(
         smallModel(
             checks:
                 '  t: { kind: pkg, label: T, world: w, timeout: 5, paths: [code] }'),
-        'checks.t.paths[0]',
+        'checks.t.paths',
       );
     });
     test('a check\'s at naming a factor its world lacks', () {

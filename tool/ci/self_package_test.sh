@@ -15,9 +15,10 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-mkdir -p "$dir/work/ci/actions/make-target/fixtures" "$dir/work/ci/actions/demo" "$dir/work/ci/tool/ci"
+mkdir -p "$dir/work/ci/actions/make-target/fixtures" "$dir/work/ci/actions/demo" "$dir/work/ci/actions/setup" "$dir/work/ci/tool/ci"
 cp -R "$root/actions/make-target/fixtures/row-package" "$dir/work/ci/actions/make-target/fixtures/"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/work/ci/tool/ci/"
+cp "$root/actions/setup/drop_unread.sh" "$dir/work/ci/actions/setup/"
 printf 'runs:\n  using: composite\n  steps:\n    - uses: whuppi/ci/actions/setup@main\n' > "$dir/work/ci/actions/demo/action.yml"
 
 (cd "$dir/work" && bash ci/tool/ci/self_package.sh ci > "$dir/out" 2> "$dir/err") || fail "exited $?: $(cat "$dir/err")"
@@ -35,5 +36,20 @@ status=0
 [ "$status" = 1 ] || fail "a checkout with no fixture exited $status, expected 1"
 grep -F "::error::self-package: no fixture package in ci" "$dir/err" > /dev/null || fail "no message: $(cat "$dir/err")"
 ok "a checkout with no fixture fails with a message"
+
+# The checkout loses the files its tool/unread.txt names: the row reads it.
+mkdir -p "$dir/unread/ci/actions/make-target/fixtures" "$dir/unread/ci/actions/setup" "$dir/unread/ci/tool/ci" "$dir/unread/ci/docs"
+cp -R "$root/actions/make-target/fixtures/row-package" "$dir/unread/ci/actions/make-target/fixtures/"
+cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/unread/ci/tool/ci/"
+cp "$root/actions/setup/drop_unread.sh" "$dir/unread/ci/actions/setup/"
+echo '# doc' > "$dir/unread/ci/docs/a.md"
+mkdir -p "$dir/unread/ci/actions/demo"
+printf 'runs:\n  using: composite\n  steps:\n    - uses: whuppi/ci/actions/setup@main\n' > "$dir/unread/ci/actions/demo/action.yml"
+printf '*.md\n' > "$dir/unread/ci/tool/unread.txt"
+(cd "$dir/unread/ci" && git init -q && git add -A)
+(cd "$dir/unread" && bash ci/tool/ci/self_package.sh ci > "$dir/out2" 2> "$dir/err2") || fail "unread checkout exited $?: $(cat "$dir/err2")"
+[ ! -e "$dir/unread/ci/docs/a.md" ] || fail "the checkout kept docs/a.md, which tool/unread.txt names"
+[ -f "$dir/unread/ci/tool/unread.txt" ] || fail "the checkout lost tool/unread.txt"
+ok "the checkout loses the files its tool/unread.txt names"
 
 echo "self_package_test: all cases pass"

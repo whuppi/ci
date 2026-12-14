@@ -21,12 +21,10 @@ class Generated {
   final List<Problem> problems;
 }
 
-/// The paths every path filter lists besides the model's own globs.
-const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**'];
-
 /// Generates the blocks `matrix-<class>` for every row class, `matrix-<class>`
-/// `-one-at-a-time` for the walk rows, `fast`, `paths`, `make-check` and, for a
-/// model with claims, `readme`.
+/// `-one-at-a-time` for the walk rows, `fast`, `make-check` and, for a model
+/// with claims, `readme`; and `unread`, the `unread:` key of the classes
+/// action's `with:`, for a model with an `unread` list.
 ///
 /// Each `matrix-<class>` block holds the rows of that class that are not walk
 /// rows, whatever their runner. Each `matrix-<class>-one-at-a-time` block holds
@@ -88,23 +86,10 @@ Generated generateBlocks(
     fast.add('- { ${<String>[
       'name: "${check.label}"',
       'make: ${check.name}',
-      'paths: "${check.paths.join(' ')}"',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
       'timeout: ${check.timeout}',
     ].join(', ')} }');
-  }
-
-  final List<String> paths = <String>[];
-  for (final MapEntry<String, List<String>> entry in model.paths.entries) {
-    paths.add('${entry.key}:');
-    for (final String glob in <String>[
-      ...entry.value,
-      for (final String extra in _alwaysListed)
-        if (!entry.value.contains(extra)) extra,
-    ]) {
-      paths.add("  - '$glob'");
-    }
   }
 
   final List<String> readme = <String>[];
@@ -132,9 +117,13 @@ Generated generateBlocks(
   return Generated(<String, String>{
     for (final String block in matrix.keys) 'matrix-$block': _lines(matrix[block]!),
     'fast': _lines(fast),
-    'paths': _lines(paths),
     'make-check': 'check: ${inCheck.map((Check c) => c.name).join(' ')}\n',
     if (readme.isNotEmpty) 'readme': _lines(readme),
+    if (model.unread != null)
+      'unread': _lines(<String>[
+        'unread: |',
+        for (final String pattern in model.unread!) '  $pattern',
+      ]),
   }, problems);
 }
 
