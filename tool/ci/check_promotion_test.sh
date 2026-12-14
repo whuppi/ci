@@ -93,8 +93,10 @@ ok "run-classes reads the prod-branch input"
 renamed="release"
 classes="$(env -i PATH="$PATH" EVENT=pull_request BASE_REF="$renamed" INPUTS_PROD_BRANCH="$renamed" \
   bash "$root/actions/run-classes/classes.sh")"
-[ "$classes" = '["base","portability","pair-wise","ahead"]' ] \
-  || fail "a pull request to $renamed takes \"$classes\", not every class"
+# Every class, read from the class list's one home, so a new class needs no edit here.
+every="$(jq -c '[.classes[].name]' "$root/tool/labels_kinds.json")"
+[ "$classes" = "$every" ] \
+  || fail "a pull request to $renamed takes \"$classes\", not every class ($every)"
 status=0
 INPUTS_PROD_BRANCH="$renamed" BASE="$renamed" HEAD=feature bash "$here/check_promotion.sh" > "$dir/out" 2>&1 || status=$?
 [ "$status" = 1 ] || fail "feature → $renamed exits $status, expected 1: $(cat "$dir/out")"
