@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v8.1.0
           path: .whuppi-ci
           persist-credentials: false
       - name: Label by conventional commit title
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v8.1.0
           path: .whuppi-ci
           persist-credentials: false
       - name: Assign the caller's maintainer
@@ -120,7 +120,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v8.1.0
           path: .whuppi-ci
           persist-credentials: false
       - name: Remove the labels + notify
