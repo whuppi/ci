@@ -91,4 +91,16 @@ status=0
 grep -F "REPO is not set" "$dir/out" > /dev/null || fail "no message: $(cat "$dir/out")"
 ok "an unset REPO fails before any call"
 
+set_shared "$(lab bug aa0000 'a defect')" "$(lab long 00aa00 "$(printf 'x%.0s' $(seq 1 101))")"
+set_existing bug
+run
+[ "$status" = 1 ] || fail "a description of 101 characters exited $status, expected 1"
+grep -F "over GitHub's 100 characters: long" "$dir/out" > /dev/null || fail "the long label is not named: $(cat "$dir/out")"
+[ ! -s "$dir/calls" ] || fail "a call was made before the refusal: $(cat "$dir/calls")"
+ok "a description over 100 characters stops the sync before any call, naming the label"
+
+[ -z "$(jq -r '.[] | select((.description // "") | length > 100) | .name' "$here/../labels.json")" ] ||
+  fail "tool/labels.json holds a description over 100 characters"
+ok "every description of tool/labels.json fits GitHub's 100 characters"
+
 echo "sync_labels_test: all cases pass"
