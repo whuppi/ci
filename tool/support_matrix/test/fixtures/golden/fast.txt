@@ -1,5 +1,5 @@
-- { name: "Shell lint", make: lint-shell, timeout: 10 }
-- { name: "Analyze", make: analyze, timeout: 15 }
+- { name: "Shell lint", make: lint-shell, unread: keep, timeout: 10 }
+- { name: "Analyze", make: analyze, unread: keep, timeout: 15 }
 - { name: "Guards", make: test-guards, timeout: 10 }
 - { name: "Unit", make: test-unit, timeout: 20 }
 - { name: "Web", make: test-web, chrome: true, timeout: 30 }

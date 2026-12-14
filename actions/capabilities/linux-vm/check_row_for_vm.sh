@@ -15,7 +15,7 @@
 # (tool/ci/lint_actions.sh checks it).
 #
 # Works in the machine:
-#   make, args, timeout, hung, linux-vm, linux-packages   the target, its arguments, its limit, what names a hang, the machine
+#   make, args, timeout, hung, unread, linux-vm, linux-packages   the target, its arguments, its limit, what names a hang, the machine
 #   free-disk-space, cache-save, cache-backend   host steps, unchanged by the machine
 #   fvm-floor         the host's fvm capability installs the floor SDK into
 #                     the SDK cache, which run_row_in_vm.sh copies into the
@@ -47,7 +47,7 @@
 set -euo pipefail
 
 works=""
-for key in make args timeout hung linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
+for key in make args timeout hung unread linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

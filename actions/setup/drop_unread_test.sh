@@ -81,4 +81,22 @@ err="$(cd "$dir" && bash "$script" "$dir/plain" 2>&1 > /dev/null)" || status=$?
 grep -F "::error::unread: $dir/plain holds tool/unread.txt but is not a git work tree" <<< "$err" > /dev/null || fail "no message naming the folder: $err"
 ok "a folder with a list that is no repository fails the step, and is named"
 
+# A static check's row says unread: keep: nothing is removed, and it says so.
+mkdir -p "$dir/keep/tool"
+echo a > "$dir/keep/README.md"
+printf '*.md\n' > "$dir/keep/tool/unread.txt"
+(cd "$dir/keep" && git init -q && git add -A)
+out="$(cd "$dir/keep" && ROW_UNREAD=keep bash "$script")"
+[ -f "$dir/keep/README.md" ] || fail "a static check's row lost README.md"
+grep -F "::notice::unread: kept, this is a static check" <<< "$out" > /dev/null || fail "no kept notice: $out"
+ok "unread: keep removes nothing and says so"
+
+# An unknown value fails before anything is removed.
+status=0
+err="$(cd "$dir/keep" && ROW_UNREAD=maybe bash "$script" 2>&1 >/dev/null)" || status=$?
+[ "$status" != 0 ] || fail "an unknown unread value did not fail"
+[ -f "$dir/keep/README.md" ] || fail "an unknown value removed a file"
+grep -F "not drop or keep" <<< "$err" > /dev/null || fail "no message for the unknown value: $err"
+ok "an unknown unread value fails and removes nothing"
+
 echo "drop_unread_test: all cases pass"

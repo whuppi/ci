@@ -16,11 +16,14 @@ portability
 # Read keys: each becomes an output of tool/ci/resolve_row.sh. make is the
 # make target and args the make arguments; every other key is read under its
 # own name; timeout is the row's limit in minutes, which actions/run enforces;
-# hung is the make target that names what never finished when the row is ended.
+# hung is the make target that names what never finished when the row is ended;
+# unread is drop (the files of tool/unread.txt are deleted before the row runs)
+# or keep (a static check, which reads them).
 make
 args
 timeout
 hung
+unread	drop
 api-level
 free-disk-space	false
 fvm-floor	false

@@ -99,6 +99,7 @@ Generated generateBlocks(
       'name: "${check.label}"',
       'make: ${check.name}',
       if (inner != null) 'args: "SLOW=$slow"',
+      if (check.kind == 'static') 'unread: keep',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
       'timeout: $timeout',
