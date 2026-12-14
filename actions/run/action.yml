@@ -97,7 +97,9 @@ runs:
       env:
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
         ROW_MAKE: ${{ steps.row.outputs.make }}
+        ROW_TIMEOUT: ${{ steps.row.outputs.timeout }}
         INPUTS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
 
     # Virtual machine path — the SAME script, run inside the machine setup
     # booted; run_row_in_vm.sh copies the SDK and the folder in and test-results/ back.
@@ -108,6 +110,7 @@ runs:
       run: LINUX_VM_DIR="$INPUTS_LINUX_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/linux-vm/run_row_in_vm.sh" "$ROW_MAKE"
       env:
         ROW_MAKE: ${{ steps.row.outputs.make }}
+        ROW_TIMEOUT: ${{ steps.row.outputs.timeout }}
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
         ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
         ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
@@ -122,8 +125,13 @@ runs:
 
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
+    # The row's time for the command the emulator runs on the host: row_limit.sh reads these.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
       if: steps.row.outputs.android-emulator == 'true'
+      env:
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        ROW_TIMEOUT: ${{ steps.row.outputs.timeout }}
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
       with:
         script: /tmp/make-run.sh "${{ steps.row.outputs.make }}"
         api-level: ${{ steps.row.outputs.api-level || '30' }}

@@ -28,9 +28,14 @@ cat > "$dir/f/jobs101" <<'EOF'
  {"id":9003,"name":"ok row","conclusion":"success","steps":[]}]}
 EOF
 echo '{"jobs":[{"id":9101,"name":"pkg: Web (macos-arm64)","conclusion":"failure","steps":[]}]}' > "$dir/f/jobs102"
-echo '{"jobs":[{"id":9301,"name":"cancelled row","conclusion":"cancelled","runner_name":"GitHub Actions 3","steps":[]}]}' > "$dir/f/jobs104"
+cat > "$dir/f/jobs104" <<'EOF'
+{"jobs":[{"id":9301,"name":"cancelled row","conclusion":"cancelled","runner_name":"GitHub Actions 3","steps":[]},
+ {"id":9302,"name":"timed out row","conclusion":"cancelled","runner_name":"GitHub Actions 4","steps":[{"name":"make","conclusion":"cancelled"}]}]}
+EOF
 echo '{"jobs":[{"id":9501,"name":"capability: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}' > "$dir/f/jobs105a1"
 echo '{"jobs":[{"id":9502,"name":"capability: Safari (macos-arm64)","conclusion":"cancelled","runner_name":null,"steps":[]}]}' > "$dir/f/jobs105a2"
+echo '[{"annotation_level":"failure","message":"The job was canceled by a user"}]' > "$dir/f/ann9301"
+echo '[{"annotation_level":"failure","message":"The job has exceeded the maximum execution time of 10m0s"}]' > "$dir/f/ann9302"
 
 cat > "$dir/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -44,6 +49,7 @@ if [ "$1" = api ]; then
     */workflows/7/runs*) file=runs ;;
     */runs/105/attempts/*/jobs*) a=${path#*/attempts/}; file=jobs105a${a%%/*} ;;
     */runs/*/attempts/1/jobs*) id=${path#*/runs/}; file=jobs${id%%/*} ;;
+    */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
   esac
   jq -r "$expr" "$f/$file"
   exit 0
@@ -78,7 +84,10 @@ check "a job never given a machine in attempt 1 is listed" has "$log" "runs/105/
 check "and one in attempt 2, a later attempt" has "$log" "[attempt 2](https://github.com/o/r/actions/runs/105/job/9502)"
 check "says why it is listed" has "$log" "never got a machine"
 check "a job a person cancelled on a machine is no failure" lacks "$log" "cancelled row"
-check "reports its counts" has "$out" "5 in 30 days, 4 in the window"
+check "a job cancelled at its limit is an absorbed failure" has "$log" "runs/104/job/9302"
+check "and says it timed out at its limit" has "$log" ": timed out at its limit of 10m0s"
+check "the person's cancel beside it stays no failure" lacks "$log" "runs/104/job/9301"
+check "reports its counts" has "$out" "6 in 30 days, 5 in the window"
 
 : > "$dir/log"
 echo '{"workflow_runs":[]}' > "$dir/f/runs"

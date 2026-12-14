@@ -10,7 +10,7 @@
   { "name": "upgrade-action-refs",   "color": "1D76DB", "description": "Every action ref raised, workflows and composites (auto)" },
   { "name": "ci-unattended-failure", "color": "B60205", "description": "An unattended CI run ended red (auto)" },
   { "name": "ci-absorbed-failure",   "color": "D93F0B", "description": "A CI failure the auto-retry absorbed (auto)" },
-  { "name": "test-full",             "color": "FBCA04", "description": "Runs every row of the supported range on this pull request; taken off on a push (manual)" },
+  { "name": "test-full",             "color": "FBCA04", "description": "Runs the full list (the base and portability rows) on this pull request; taken off on a push (manual)" },
   { "name": "test-pair-wise",        "color": "FBCA04", "description": "Runs the full list and the pair-wise rows on this pull request; taken off on a push (manual)" },
   { "name": "test-ahead",            "color": "FBCA04", "description": "Runs the full list and the rows ahead of the supported range; taken off on a push (manual)" },
   { "name": "test-all",              "color": "FBCA04", "description": "Runs every row of every class on this pull request; taken off on a push (manual)" },

@@ -29,28 +29,30 @@ A fork of this repository is not promised a release of its own: the internal ref
 
 ## Start
 
-A package's own workflow hands a row to `make-target`. A row is a JSON object: `make` names the make target and the other keys name the capabilities it needs. Replace `vX.Y.Z` with a release tag from the [releases page](https://github.com/whuppi/ci/releases); there is no moving major tag.
+A package's own workflow hands a row to `make-target`. A row is a JSON object: `make` names the make target, `timeout` its limit in minutes, and the other keys name the capabilities it needs. Replace `vX.Y.Z` with a release tag from the [releases page](https://github.com/whuppi/ci/releases); there is no moving major tag.
 
 ```yaml
   test-web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: whuppi/ci/actions/make-target@vX.Y.Z
         with:
-          row: '{"make":"test-web","chrome":true,"headless-display":true}'
+          row: '{"make":"test-web","timeout":20,"chrome":true,"headless-display":true}'
 ```
 
-A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`.
+A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`. `run` ends the make target at the row's `timeout`, less what setup used, as a failed step that names it; a row without `timeout` is refused. The job's own `timeout-minutes` holds the same number, as the last guard.
 
 ```yaml
     strategy:
       matrix:
         include:
-          - { name: "Web Chrome",  runner: ubuntu-24.04, make: test-web, args: "BROWSER=chrome",  chrome: true }
-          - { name: "Web Firefox", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox", firefox: true }
+          - { name: "Web Chrome",  runner: ubuntu-24.04, make: test-web, timeout: 20, args: "BROWSER=chrome",  chrome: true }
+          - { name: "Web Firefox", runner: ubuntu-24.04, make: test-web, timeout: 20, args: "BROWSER=firefox", firefox: true }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -141,8 +143,8 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
-| `retry.yml` | re-runs a failed run's failed jobs once, and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
-| `absorbed-failures.yml` | one issue that records every failure the retry absorbed | `schedule`, `workflow_dispatch` | works |
+| `retry.yml` | re-runs a failed run's failed jobs once (a job that passed its `timeout-minutes` counts as failed), and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
+| `absorbed-failures.yml` | one issue that records every failure the retry absorbed, and a report of each job's limit beside its slowest successful run | `schedule`, `workflow_dispatch` | works |
 | `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green | `schedule`, `workflow_dispatch` | works |
 | `upgrade-check.yml` | Flutter-SDK and lockfile refresh PRs | `schedule` | works |
 | `release.yml` | gate, discover, publish to pub.dev | `push` (changelog) | works |
@@ -154,7 +156,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Where | What it is |
 |---|---|
-| `tool/versions.env` | the pins of fvm, Chrome, bore, zizmor and actionlint; every binary is sha256-verified through `tool/fetch_verified.sh` before it runs |
+| `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
 | `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv`, the stamper `tool/stamp.sh` itself and the support tool `tool/support_matrix/` |
 | `tool/stamp.sh` | copies the files `tool/stamped-files.txt` lists from the release tag a package pins into its `tool/`; `--check` says what drifted without copying |
 | `hooks/`, `tool/commit-types.txt` | the git hooks and the commit types a package uses |
@@ -172,7 +174,7 @@ Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are st
 
 `main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here. This differs on purpose from whuppi's own standard for its package repositories, which is not published.
 
-`make check` runs the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the action rules and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
+`make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the workflow and action rules, the support model's check and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
 
 ## Docs
 

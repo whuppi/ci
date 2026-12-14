@@ -5,7 +5,7 @@ library;
 class Runner {
   /// Creates a runner.
   const Runner(this.label, this.at,
-      [this.versions = const <String, String>{}, this.scarce]);
+      [this.versions = const <String, String>{}, this.scarce, this.ceiling]);
 
   /// The short name used in row names.
   final String label;
@@ -20,6 +20,10 @@ class Runner {
   /// model says so; null leaves the runner plentiful. A scarce runner walks
   /// its table values in walks and runs its rows one machine at a time.
   final String? scarce;
+
+  /// The longest job in minutes this runner takes; null for the hosted
+  /// runners' 360.
+  final int? ceiling;
 }
 
 /// A `make` target the gate knows about.
@@ -50,9 +54,9 @@ class Check {
   /// The title in row names; empty for a local check.
   final String label;
 
-  /// The CI timeout in minutes; null when the check gives none, which leaves
-  /// the platform's own default; 0 for a local check.
-  final int? timeout;
+  /// The CI timeout in minutes, the outside-the-walk minutes for a walking
+  /// check; 0 for a local check, which has no job.
+  final int timeout;
 
   /// The world whose cells the check's rows sit on, when it has one.
   final String? world;
@@ -175,7 +179,9 @@ class TableSource {
       this.walks,
       this.walkLabel,
       this.each,
-      this.walkWhy});
+      this.walkWhy,
+      this.walkLimits,
+      this.walkSeconds});
 
   /// The path of the table file.
   final String file;
@@ -206,6 +212,42 @@ class TableSource {
   /// The written reason a walk forms on a runner the model does not mark
   /// scarce; null when none.
   final String? walkWhy;
+
+  /// Where a walking factor's limits are declared; null for a table that
+  /// does not walk or names none.
+  final WalkLimits? walkLimits;
+
+  /// The seconds one walked value may take, the sum of its [walkLimits]
+  /// read from the script; null until the table is read.
+  final int? walkSeconds;
+
+  /// This table with its walked seconds set to [seconds].
+  TableSource withWalkSeconds(int seconds) => TableSource(
+        file,
+        value,
+        label: label,
+        classColumn: classColumn,
+        capabilities: capabilities,
+        walks: walks,
+        walkLabel: walkLabel,
+        each: each,
+        walkWhy: walkWhy,
+        walkLimits: walkLimits,
+        walkSeconds: seconds,
+      );
+}
+
+/// The script and the names of the limits a walk's values run under: each
+/// name is declared once in the script's block of limit lines.
+class WalkLimits {
+  /// Creates the limits of a walk.
+  const WalkLimits(this.file, this.each);
+
+  /// The path of the script that declares the limits.
+  final String file;
+
+  /// The names of the limit variables one walked value runs under.
+  final List<String> each;
 }
 
 /// One axis of a world; its first value is the base choice.
@@ -753,9 +795,9 @@ class RunRow {
   /// The capability keys the row needs, as text.
   final Map<String, String> capabilities;
 
-  /// The timeout in minutes, or null when neither the row nor the check
-  /// states one and the platform's own default holds.
-  final int? timeout;
+  /// The job's timeout in minutes: the row's own, else the check's, else for
+  /// a walk row the check's minutes outside the walk plus its values' limits.
+  final int timeout;
 
   /// The ids of the cells the row sits on, in table order.
   final List<String> cells;

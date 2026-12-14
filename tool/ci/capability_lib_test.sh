@@ -7,8 +7,8 @@
 # environment line, a capability's result is exported into the run's env file by
 # the name of its folder and key, walk_entries reads a comma list and refuses a
 # malformed entry, and walk_values walks a list: a group per value, install then
-# remove, the time limit from WALK_VALUE_LIMIT only when the caller set one,
-# going on after a failure, one error line per failed value, the free disk after
+# remove, the two time limits as its arguments and refused when either is not a
+# number, going on after a failure, one error line per failed value, the free disk after
 # each value in the table of results on standard output and as markdown, and the
 # exit status.
 set -euo pipefail
@@ -205,13 +205,17 @@ thing_install() {
 }
 thing_remove() {
   echo "remove $1 $2" >> "$WALK_STATE/calls"
+  case "$1" in
+    hangrm) sleep 30 ;;
+  esac
   [ "$1" != stuck ]
 }
-walk_values "${LIST:-}" thing_install thing_remove
+walk_values "${LIST:-}" thing_install thing_remove "${VALUE_LIMIT-}" "${REMOVE_LIMIT-}"
 RUNNER
 
 # walk_case <name> <free sequence> <list> [VAR=value ...]: runs the walker
-# through the script above; sets $status, $walk_state, $out, $err.
+# through the script above; sets $status, $walk_state, $out, $err. Both limits
+# default to 600 seconds, so no value runs out of its time unless a case sets one.
 walk_case() {
   local name="$1" frees="$2" list="$3"
   shift 3
@@ -222,7 +226,7 @@ walk_case() {
   printf '%s\n' $frees > "$walk_state/free"
   status=0
   env LIB="$lib" WALK_STATE="$walk_state" LIST="$list" WALK_SUBJECT=thing \
-    "$@" \
+    VALUE_LIMIT=600 REMOVE_LIMIT=600 "$@" \
     bash "$runner" > "$walk_state/out" 2> "$walk_state/err" || status=$?
   out="$walk_state/out"
   err="$walk_state/err"
@@ -246,7 +250,7 @@ limit=caller-limit value=caller-value result=caller-result
 walk_free_gb() { echo 10; }
 step_in() { echo "$limit $value $result" >> "$NAMES_OUT"; }
 step_out() { :; }
-walk_values 'a' step_in step_out > /dev/null
+walk_values 'a' step_in step_out 600 600 > /dev/null
 NAMES
 : > "$dir/walk-names.out"
 env LIB="$lib" NAMES_OUT="$dir/walk-names.out" bash "$dir/walk-names.sh" || fail "the names walk exited non-zero"
@@ -263,32 +267,48 @@ grep -E '^bad +failed' "$out" > /dev/null || fail "the failure is not in the tab
 [ "$status" = 1 ] || fail "a walk with a failure exited $status, want 1"
 ok "a value that fails is named and recorded, the next still runs, and the exit is 1"
 
-walk_case limit "10 10 10 10" 'slow,b' WALK_VALUE_LIMIT=0.3
+walk_case limit "10 10 10 10" 'slow,b' VALUE_LIMIT=1
 [ "$status" = 1 ] || fail "a value that hung exited $status, want 1"
-grep -E '^slow +timed out after 0.3s' "$out" > /dev/null ||
+grep -E '^slow +timed out after 1s' "$out" > /dev/null ||
   { cat "$out"; fail "the hung value is not recorded as timed out"; }
-grep -F 'did not end in 0.3 seconds' "$err" > /dev/null ||
+grep -F 'did not end in 1 seconds' "$err" > /dev/null ||
   { cat "$err"; fail "the end of the hung command was not said"; }
 [ "$(grep -c '^install b' "$walk_state/calls")" = 1 ] || fail "the value after a hung one did not run"
-ok "with WALK_VALUE_LIMIT a value that runs out of its time is ended and the walk goes on"
+ok "with a value limit a value that runs out of its time is ended and the walk goes on"
 
-walk_case nolimit "10 10 10" 'a,b'
-[ "$status" = 0 ] || { cat "$err"; fail "a walk without WALK_VALUE_LIMIT failed: $status"; }
-[ "$(grep -c '^install ' "$walk_state/calls")" = 2 ] || fail "both values did not run"
-ok "without WALK_VALUE_LIMIT the walk sets no clock"
-
-walk_case badlimit "10" 'a' WALK_VALUE_LIMIT=x
+walk_case badlimit "10" 'a' VALUE_LIMIT=x
 [ "$status" = 2 ] || fail "a limit that is no number exited $status, want 2"
-grep -F 'WALK_VALUE_LIMIT is "x", not a number' "$err" > /dev/null ||
+grep -F 'the value limit is "x", not a number' "$err" > /dev/null ||
   { cat "$err"; fail "the bad limit was not named"; }
 [ ! -s "$walk_state/calls" ] || fail "a bad limit still walked a value"
-ok "a WALK_VALUE_LIMIT that is no number is one clear error that runs nothing"
+ok "a value limit that is no number is one clear error that runs nothing"
+
+walk_case nolimitarg "10" 'a' VALUE_LIMIT=
+[ "$status" = 2 ] || fail "a missing value limit exited $status, want 2"
+[ ! -s "$walk_state/calls" ] || fail "a missing value limit still walked a value"
+ok "a walk with no value limit is refused before anything runs"
 
 walk_case stuck "10 10 10" 'stuck'
 grep -E '^stuck +ok, not removed' "$out" > /dev/null ||
   { cat "$out"; fail "a value that was not removed is not recorded"; }
 [ "$status" = 1 ] || fail "a value that stayed behind exited $status, want 1"
 ok "a value the remove step could not take away is recorded and fails the walk"
+
+walk_case removelimit "10 10" 'hangrm,b' REMOVE_LIMIT=1
+grep -E '^hangrm +ok, not removed' "$out" > /dev/null ||
+  { cat "$out"; fail "a remove step that never ends is not recorded as not removed"; }
+[ "$(grep -c '^install b' "$walk_state/calls")" = 1 ] || fail "the value after a remove step that never ended did not run"
+[ "$status" = 1 ] || fail "a walk whose remove step was ended exited $status, want 1"
+grep -F 'did not end in 1 seconds' "$err" > /dev/null ||
+  { cat "$err"; fail "the end of the remove step was not said"; }
+ok "with a remove limit a remove step that never ends is ended, recorded not removed, and the walk goes on"
+
+walk_case badremovelimit "10" 'a' REMOVE_LIMIT=x
+[ "$status" = 2 ] || fail "a remove limit that is no number exited $status, want 2"
+grep -F 'the remove limit is "x", not a number' "$err" > /dev/null ||
+  { cat "$err"; fail "the bad remove limit was not named"; }
+[ ! -s "$walk_state/calls" ] || fail "a bad remove limit still walked a value"
+ok "a remove limit that is no number is one clear error that runs nothing"
 
 walk_case empty "10" ''
 grep -F "names no value" "$out" > /dev/null || { cat "$out"; fail "an empty list said nothing"; }

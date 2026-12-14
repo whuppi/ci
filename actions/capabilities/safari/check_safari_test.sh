@@ -21,12 +21,16 @@ printf '#!/usr/bin/env bash\necho "$*" > "%s/driver-args"\nexec sleep 30\n' "$di
 printf '#!/usr/bin/env bash\nprintf "%%s" "$STUB_ANSWER"\n' > "$dir/curl"
 chmod +x "$dir/safaridriver" "$dir/curl"
 
-# run <system> <answer>: sets $status; output in $dir/out, $dir/err.
+# run <system> <answer> [limit]: sets $status; output in $dir/out, $dir/err. The
+# limit is set only by the case that waits for an answer that never comes; every
+# other case runs with the script's own default.
 run() {
+  local limit=()
   rm -f "$dir/driver-args"
   status=0
-  SAFARI_SYSTEM="$1" STUB_ANSWER="$2" SAFARI_DRIVER="$dir/safaridriver" SAFARI_CURL="$dir/curl" \
-    SAFARI_PORT=4599 SAFARI_TRIES=2 \
+  [ -z "${3:-}" ] || limit=(SAFARI_ANSWER_LIMIT="$3")
+  env SAFARI_SYSTEM="$1" STUB_ANSWER="$2" SAFARI_DRIVER="$dir/safaridriver" SAFARI_CURL="$dir/curl" \
+    SAFARI_PORT=4599 SAFARI_ANSWER_PAUSE=0.1 ${limit[@]+"${limit[@]}"} \
     bash "$here/check_safari.sh" > "$dir/out" 2> "$dir/err" || status=$?
 }
 
@@ -41,7 +45,7 @@ run Darwin '{"value":{"error":"session not created","message":"Allow remote auto
 grep -F "::error::safari: safaridriver gave no session on port 4599: {\"value\":{\"error\":\"session not created\"" "$dir/err" > /dev/null || fail "the error does not say what the driver answered: $(cat "$dir/err")"
 ok "an answer without a session fails, saying what the driver answered"
 
-run Darwin ''
+run Darwin '' 0.3
 [ "$status" = 1 ] || fail "no answer exited $status, expected 1"
 grep -F "no answer" "$dir/err" > /dev/null || fail "the error does not say there was no answer: $(cat "$dir/err")"
 ok "no answer fails"

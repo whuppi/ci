@@ -24,10 +24,11 @@ cat > "$dir/f/jobs201" <<'EOF'
  {"id":9002,"name":"pkg: Core","conclusion":"failure","runner_id":31,"steps":[{"name":"checkout","conclusion":"success"},{"name":"make test","conclusion":"failure"},{"name":"later","conclusion":"failure"}]},
  {"id":9003,"name":"pkg: Slow","conclusion":"cancelled","runner_id":32,"steps":[{"name":"build","conclusion":"cancelled"}]},
  {"id":9004,"name":"x `$(touch /tmp/pwned)` @everyone <b>","conclusion":"failure","runner_id":null,"steps":[]},
- {"id":9005,"name":"pkg: Idle","conclusion":"timed_out","runner_id":33,"steps":[{"name":"wait","conclusion":"cancelled"}]},
+ {"id":9005,"name":"pkg: Idle","conclusion":"cancelled","runner_id":33,"steps":[{"name":"wait","conclusion":"cancelled"}]},
  {"id":9006,"name":"ok row","conclusion":"success","runner_id":34,"steps":[]}]}
 EOF
 echo '{"jobs":[{"id":9101,"name":"old red job","conclusion":"failure","runner_id":0,"steps":[]}]}' > "$dir/f/jobs301"
+echo '[{"annotation_level":"failure","message":"The job has exceeded the maximum execution time of 10m0s"}]' > "$dir/f/ann9005"
 echo '{"jobs":[{"id":9401,"name":"retry pending job","conclusion":"failure","runner_id":40,"steps":[{"name":"make","conclusion":"failure"}]}]}' > "$dir/f/jobs401"
 
 cat > "$dir/gh" <<'EOF'
@@ -41,6 +42,7 @@ if [ "$1" = api ]; then
     */actions/workflows) file=workflows ;;
     */workflows/7/runs*) file=runs ;;
     */runs/*/jobs*) id=${path#*/runs/}; file=jobs${id%%/*} ;;
+    */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
   esac
   jq -r "$expr" "$f/$file"
   exit 0
@@ -100,7 +102,8 @@ check "2 a job with no runner and no steps is listed as no runner" has "$log" '`
 check "2 a null runner and no steps is no runner too" has "$log" ': no runner ([job](https://github.com/o/r/actions/runs/201/job/9004))'
 check "2 a failed job names its first failed step" has "$log" '`pkg: Core`: failed at step `make test`'
 check "2 a cancelled job with steps is cancelled" has "$log" '`pkg: Slow`: cancelled'
-check "2 a timed out job is timed out" has "$log" '`pkg: Idle`: timed out'
+check "2 a cancelled job past its limit is timed out at it" has "$log" '`pkg: Idle`: timed out at its limit of 10m0s ([job]'
+check "2 a cancelled job with no timeout annotation stays cancelled" has "$log" '`pkg: Slow`: cancelled ([job]'
 check "2 a passing job is left out" lacks "$log" "ok row"
 check "3 a hostile name loses its command" lacks "$log" '$(touch'
 check "3 a hostile name loses its mention" lacks "$log" "@everyone"

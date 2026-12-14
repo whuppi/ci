@@ -186,14 +186,13 @@ hasnt "$dir/out" "already installed"
 has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/chrome-mac-arm64.zip"
 ok "macOS: another version in place is replaced"
 
-# A lock held by another job is waited for, and given up after 10 minutes.
+# A lock held by another job is waited for, and given up at its limit.
 fresh mac-lock
 mkdir "$s/tmp/whuppi-chrome-install.lock"
-run 1 macOS
-has "$dir/out" "another Chrome install held $s/tmp/whuppi-chrome-install.lock for 10 minutes"
+CHROME_INSTALL_LOCK_LIMIT=0.3 CHROME_INSTALL_LOCK_PAUSE=0.05 run 1 macOS
+has "$dir/out" "another Chrome install held $s/tmp/whuppi-chrome-install.lock for 0.3 seconds"
 [ -d "$s/tmp/whuppi-chrome-install.lock" ] || fail "macOS: the lock of another job was removed"
-[ "$(grep -c '^sleep 2$' "$dir/order")" = 300 ] || fail "macOS: expected 300 waits of 2 seconds"
-ok "macOS: a lock held by another job is waited for 10 minutes, then the script exits 1 and leaves the lock"
+ok "macOS: a lock held by another job is waited for at its limit, then the script exits 1 and leaves the lock"
 
 # --- Windows -------------------------------------------------------------
 

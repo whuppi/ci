@@ -3,7 +3,8 @@
 # path (applying --jq with real jq), fails the annotations read on request, and
 # records every rerun call. Covers: attempt 1 re-running failed jobs once,
 # attempt 1 re-running a run whose only red marks are jobs GitHub dropped, a
-# cancelled run never re-run, a person-cancelled job never re-run, a later
+# cancelled run never re-run unless a job timed out, a person-cancelled job never
+# re-run, a timed-out job a failure in a later attempt, a later
 # attempt re-running only the dropped jobs by id, a real failure of a later
 # attempt left red, the attempt bound, an unreadable annotations read falling
 # back to the shape, and bad input refused. Run by `make check`.
@@ -79,6 +80,24 @@ set_run cancelled 1
 run_case
 check "a cancelled run is left alone" lacks "$log" "rerun"
 check "and the message says why" has "$out" "a cancelled or green run is never re-run"
+
+# a cancelled run with a job cancelled at its timeout-minutes is retried as a failure
+echo '[{"annotation_level":"failure","message":"The job has exceeded the maximum execution time of 10m0s"}]' > "$dir/f/ann5005"
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5005,"name":"pkg: Idle (ubuntu-x64)","conclusion":"cancelled","runner_name":"GitHub Actions 5","steps":[{"name":"wait","conclusion":"cancelled"}]},
+ {"database_id":5003,"name":"pkg: Row (ubuntu-x64)","conclusion":"success","runner_name":"GitHub Actions 2","steps":[]}]}
+EOF
+set_run cancelled 1
+run_case
+check "a cancelled run with a timed-out job is re-run" has "$log" "run rerun 42 --repo o/r --failed"
+check "its timed-out job is never called dropped" has "$out" "jobs left without a machine: none"
+
+# a timed-out job in a later attempt is a failure: nothing is re-run by id
+set_run cancelled 2
+run_case
+check "a later attempt never re-runs a timed-out job by id" lacks "$log" "--job 5005"
+check "and a real failure keeps the run red" has "$out" "a real failure keeps the run red"
 
 # attempt 1: a person-cancelled queued job is not a dropped job
 set_run failure 1

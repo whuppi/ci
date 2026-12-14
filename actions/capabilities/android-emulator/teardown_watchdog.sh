@@ -22,19 +22,19 @@
 # Overrides for the offline test (teardown_watchdog_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   ANDROID_EMULATOR_TMP             folder of the command's log (default /tmp)
-#   ANDROID_EMULATOR_WATCHDOG_TICK   seconds between two looks for a stuck teardown
-#                            (default 30)
+#   ANDROID_EMULATOR_WATCHDOG_PAUSE  seconds between two looks for a stuck teardown
+#                            (block below, default 30)
 #   ANDROID_EMULATOR_RECONCILE       the reconciler (default tool/ci/reconcile_test_json.sh
 #                            of this checkout, three levels up from this file)
 #
 # NOT -e: the result reconciler at the end must run even when the command exits
 # non-zero.
+: "${ANDROID_EMULATOR_WATCHDOG_PAUSE:=30}"   # seconds between two looks for a stuck teardown
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
-TICK="${ANDROID_EMULATOR_WATCHDOG_TICK:-30}"
 RECONCILE="${ANDROID_EMULATOR_RECONCILE:-$(ci_root)/tool/ci/reconcile_test_json.sh}"
 RECONCILE_ON="${INPUTS_RECONCILE:-true}"
 if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"; fi
@@ -137,7 +137,7 @@ kill_stuck_dds() {
 set -m
 (
   while kill -0 $CMD_PID 2>/dev/null; do
-    sleep "$TICK"
+    sleep "$ANDROID_EMULATOR_WATCHDOG_PAUSE"
     kill_match force-stop adb
     kill_match uninstall adb
     kill_stuck_dds

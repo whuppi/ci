@@ -21,6 +21,7 @@ cat > "$dir/dart" <<'STUB'
 [ "$1" != test ] || {
   echo "phone-browser-ua: $STUB_AGENT"
   [ -n "${STUB_NO_PASS:-}" ] || echo "All tests passed!"
+  [ -z "${STUB_DART_HANG:-}" ] || sleep 30
   exit "${STUB_DART_EXIT:-0}"
 }
 exit 0
@@ -94,5 +95,11 @@ says "the suite failed on android-chrome (exit 1)"
 check 1 PHONE=fridge STUB_AGENT=x
 says "no phone named fridge; the phones are: iphone-safari, android-chrome, android-firefox"
 ok "a suite that did not pass and an unknown phone fail"
+
+SECONDS=0
+check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.chrome" STUB_VERSION=1 STUB_DART_HANG=1 PHONE_LIMIT=0.5
+[ "$SECONDS" -lt 20 ] || fail "a suite that never ended was not ended at PHONE_LIMIT ($SECONDS s)"
+says "the suite did not end on android-chrome within 0.5s"
+ok "a suite that never ends is ended at PHONE_LIMIT and the run fails naming the phone"
 
 echo "check_phone_browser_test: all cases pass"

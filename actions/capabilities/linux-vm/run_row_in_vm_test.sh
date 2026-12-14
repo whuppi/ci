@@ -23,7 +23,9 @@ trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/work" "$dir/fvm" "$dir/cache" "$dir/pub"
 : > "$dir/run.sh"
 : > "$dir/args.txt"
-: > "$dir/env.sh"
+# setup's start clock, as the env file of actions/setup holds it: the row's time counts from it.
+setup_env() { printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/env.sh"; }
+setup_env
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -31,6 +33,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/stub.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+case "$*" in *"run.sh probe"*) [ -n "${STUB_HANG:-}" ] && sleep 30 ;; esac
 case "$*" in *--sync-all*) exit "${STUB_EXIT:-0}" ;; esac
 STUB
 
@@ -45,7 +48,7 @@ run() {
   : > "$dir/calls"; : > "$dir/out"
   ( cd "$dir/work" && env -i PATH="$PATH" HOME="$dir/nohome" CALLS="$dir/calls" LINUX_VM_RUN="$dir/stub.sh" \
       LINUX_VM_DIR="$dir/state" ARGS_FILE="$dir/args.txt" RUN_SCRIPT="$dir/run.sh" INPUTS_ENV_FILE="$dir/env.sh" \
-      FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" \
+      FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 \
       ${envs[@]+"${envs[@]}"} bash "$here/run_row_in_vm.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
@@ -91,11 +94,25 @@ want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pu
 case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs" ;; esac
 ok "the folder, fvm, the SDK cache and the pub cache go with --sync-all; the script, args and env file with --sync"
 
-run 0 PUB_CACHE="$dir/nopub" INPUTS_ENV_FILE= -- probe
+run 0 PUB_CACHE="$dir/nopub" -- probe
 last="$(sed -n 3p "$dir/calls")"
-want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync $dir/run.sh --sync $dir/args.txt -- env"
-case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs without the optional paths" ;; esac
-ok "an absent pub cache and an empty env file are left out"
+want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
+case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs without the optional pub cache" ;; esac
+ok "an absent pub cache is left out"
+
+# A command that never ends: a row of 0.02 minutes, from a clock taken now. It comes
+# before the refusal below, so a plain branch with no bound fails here and not there.
+setup_env
+run 124 ROW_TIMEOUT=0.02 STUB_HANG=1 -- probe
+has "$dir/out" "row make probe: '"
+has "$dir/out" "did not end in"
+ok "a command that never ends is ended with 124 and a line naming the target"
+setup_env
+
+run 1 INPUTS_ENV_FILE= -- probe
+has "$dir/out" "setup's start clock is not in the run's env file"
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 2 ] || { cat "$dir/calls" >&2; fail "the command was synced with no start clock"; }
+ok "no env file: refused before the command is synced, since it has no start to count from"
 
 # --- the command ---------------------------------------------------------
 

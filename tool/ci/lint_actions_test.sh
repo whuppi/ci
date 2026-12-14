@@ -28,9 +28,16 @@
 #   a long script has its reason   a script over 300 lines with no line in the
 #           list fails, with a line passes; a line with no reason, for a short
 #           script or for a missing file fails
-#   an override is the capability's   an override that does not start with the
-#           folder's name fails, one that does passes; a variable outside the
-#           Overrides block is not read
+#   a limit is declared in its block   a read with no block, a default with a
+#           number outside the block, a block with no reason, a name without the
+#           folder's prefix, a name declared twice, a name no script reads, and
+#           bounded or wait_until with a literal or a lower-case first argument
+#           fail; a block in the script or in <folder>_limits.sh beside it passes; a
+#           block in a sibling script is not read by this one
+#   a command is ended by bounded   alarm and a bare timeout command, sudo
+#           included, fail; a comment that names them passes
+#   every declared limit is set by a test   a declared _LIMIT name that no
+#           *_test.sh beside it sets fails
 #   a result goes through write_result   GITHUB_OUTPUT, `>` and `>>` onto
 #           RESULT_FILE in a script fail; write_result and a comment pass
 #   a doc names paths that exist   a path in backticks that does not exist fails;
@@ -450,23 +457,114 @@ fresh
 printf 'tool/ci/gone.sh\twhy\n' > "$d/tool/ci/long_scripts.txt"
 finds "long script: a line for a missing file fails" "$d" "tool/ci/gone.sh does not exist"
 
-# --- override: an override is the capability's ------------------------------------
+# --- limits: a limit is declared in its block, once, read, and set by a test -----
+
+# limit_script <dir> <path> <body line>...: the script at <path> under <dir>
+# with a header and the body lines, and its own test, which sets CAP_FETCH_LIMIT.
+limit_script() {
+  local d="$1" f="$2" line
+  shift 2
+  mkdir -p "$d/$(dirname "$f")"
+  {
+    printf '#!/usr/bin/env bash\n# Does y.\n'
+    for line in "$@"; do printf '%s\n' "$line"; done
+  } > "$d/$f"
+  printf '#!/usr/bin/env bash\n# Proves y.\nCAP_FETCH_LIMIT=0.3\necho "%s_test: all cases pass"\n' "$(basename "$f" .sh)" > "$d/$(dirname "$f")/$(basename "$f" .sh)_test.sh"
+}
+
+BLOCK=': "${CAP_FETCH_LIMIT:=30}"   # the fetch waits this long'
 
 fresh
-printf '#!/usr/bin/env bash\n# Does y.\n#\n# Overrides for the offline test (y_test.sh); each default is what a runner uses:\n#   OTHER_ROOT   a prefix\n#   CAP_FETCH    the download script\n#\nset -e\n' > "$d/actions/capabilities/cap/y.sh"
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded "$CAP_FETCH_LIMIT" echo y'
+passes "limit: a block line in the script, read by it, passes" "$d"
+
+fresh
+limit_script "$d" actions/capabilities/cap/cap_limits.sh "$BLOCK"
+limit_script "$d" actions/capabilities/cap/y.sh 'bounded "$CAP_FETCH_LIMIT" echo y'
+passes "limit: a block in cap_limits.sh beside the script that reads it passes" "$d"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'CAP_FETCH_LIMIT="${CAP_FETCH_LIMIT:-30}"'
+finds "limit: a numeric default outside the block fails, at its line" "$d" "actions/capabilities/cap/y.sh:3: CAP_FETCH_LIMIT has a default outside the block form"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh ': "${CAP_FETCH_LIMIT:=30}"' 'bounded "$CAP_FETCH_LIMIT" echo y'
+finds "limit: a block line with no reason fails" "$d" "actions/capabilities/cap/y.sh:3: CAP_FETCH_LIMIT has a default outside the block form"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'bounded "$CAP_FETCH_LIMIT" echo y'
+finds "limit: a read with no block fails, at its line" "$d" "actions/capabilities/cap/y.sh:3: reads CAP_FETCH_LIMIT, which no block in this file or in cap_limits.sh beside it declares"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'f() {' '  local _cap_limit="$1"' '  bounded "$_cap_limit" echo y' '}'
+passes "limit: a local limit assigned only from a positional parameter passes" "$d"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'f() {' '  local limit="$1"' '  bounded "$limit" echo y' '}'
+passes "limit: a local named limit, assigned from a positional parameter, passes" "$d"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'f() {' '  local _cap_limit="$1"' '  _cap_limit="$CAP_OTHER"' '  bounded "$_cap_limit" echo y' '}'
+finds "limit: a local limit also assigned from the environment fails, at the bounded line" "$d" "actions/capabilities/cap/y.sh:6: bounded's first argument is not a limit variable"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'f() {' '  bounded "$_cap_limit" echo y' '}'
+finds "limit: a local limit that is never assigned fails" "$d" "actions/capabilities/cap/y.sh:4: bounded's first argument is not a limit variable"
+
+fresh
+limit_script "$d" actions/capabilities/cap/z.sh "$BLOCK"
+limit_script "$d" actions/capabilities/cap/y.sh 'bounded "$CAP_FETCH_LIMIT" echo y'
+finds "limit: a block in a sibling script is not read by another script of the folder" "$d" "actions/capabilities/cap/y.sh:3: reads CAP_FETCH_LIMIT, which no block in this file"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded "$CAP_FETCH_LIMIT" echo y'
+limit_script "$d" actions/capabilities/cap/cap_limits.sh "$BLOCK"
+finds "limit: a name declared in two files fails at the script's declaration" "$d" "actions/capabilities/cap/y.sh:3: CAP_FETCH_LIMIT is declared 2 times; declare it once, in one file"
+finds "limit: a name declared in two files fails at cap_limits.sh's declaration" "$d" "actions/capabilities/cap/cap_limits.sh:3: CAP_FETCH_LIMIT is declared 2 times"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh ': "${OTHER_FETCH_LIMIT:=30}"   # the fetch waits this long' 'bounded "$OTHER_FETCH_LIMIT" echo y'
+finds "limit: a name without the folder's prefix fails, at its line" "$d" "actions/capabilities/cap/y.sh:3: OTHER_FETCH_LIMIT does not start with CAP_, the folder's name in upper case"
+
+fresh
+limit_script "$d" actions/capabilities/linux-vm/y.sh ': "${LINUX_VM_SSH_LIMIT:=30}"   # the ssh wait' 'bounded "$LINUX_VM_SSH_LIMIT" echo y'
+printf '#!/usr/bin/env bash\n# Proves y.\nLINUX_VM_SSH_LIMIT=0.3\necho "y_test: all cases pass"\n' > "$d/actions/capabilities/linux-vm/y_test.sh"
+lacks "limit: a folder with a hyphen takes underscores in its prefix" "$d" "does not start with"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded 5 echo y'
+finds "limit: bounded with a literal first argument fails, at its line" "$d" "actions/capabilities/cap/y.sh:4: bounded's first argument is not a limit variable"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded "$limit" echo y'
+finds "limit: bounded with a lower-case variable fails" "$d" "bounded's first argument is not a limit variable"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'wait_until 5 1 probe'
+finds "limit: wait_until with a literal first argument fails" "$d" "wait_until's first argument is not a limit variable"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'echo y'
+finds "limit: a declared name that no script reads fails" "$d" "actions/capabilities/cap/y.sh:3: CAP_FETCH_LIMIT is declared, and no script reads it"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded "$CAP_FETCH_LIMIT" echo y'
 printf '#!/usr/bin/env bash\n# Proves y.\necho "y_test: all cases pass"\n' > "$d/actions/capabilities/cap/y_test.sh"
-finds "override: an override that does not start with the folder's name fails, at its line" "$d" "actions/capabilities/cap/y.sh:5: override OTHER_ROOT does not start with CAP_"
-lacks "override: an override that starts with the folder's name passes" "$d" "CAP_FETCH does not"
+finds "limit: a declared name that no test beside it sets fails" "$d" "actions/capabilities/cap/y.sh:3: CAP_FETCH_LIMIT is declared, and no *_test.sh beside it sets it"
+
+# --- one way to end a command: bounded is the way ------------------------------
 
 fresh
-printf '#!/usr/bin/env bash\n# Does y.\n#\n#   OTHER_ROOT   not under the Overrides heading\n#\nset -e\n' > "$d/actions/capabilities/cap/y.sh"
-printf '#!/usr/bin/env bash\n# Proves y.\necho "y_test: all cases pass"\n' > "$d/actions/capabilities/cap/y_test.sh"
-lacks "override: a variable outside the Overrides block is not read" "$d" "does not start with"
+limit_script "$d" actions/capabilities/cap/y.sh "perl -e 'alarm shift; exec @ARGV' 5 echo y"
+finds "one way: alarm ends a command, a finding at its line" "$d" "actions/capabilities/cap/y.sh:3: alarm ends a command; bounded is the one way"
 
 fresh
-printf '#!/usr/bin/env bash\n# Does y.\n# Overrides for the offline test (y_test.sh):\n#   LINUX_VM_KVM   the device\nset -e\n' > "$d/actions/capabilities/linux-vm/y.sh"
-printf '#!/usr/bin/env bash\n# Proves y.\necho "y_test: all cases pass"\n' > "$d/actions/capabilities/linux-vm/y_test.sh"
-lacks "override: a folder with a hyphen takes underscores" "$d" "does not start with"
+limit_script "$d" actions/capabilities/cap/y.sh 'sudo timeout -k 10 5 echo y'
+finds "one way: a bare timeout command, sudo included, is a finding" "$d" "actions/capabilities/cap/y.sh:3: a bare timeout command ends a command; bounded is the one way"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'bounded 5 echo y' '# alarm and timeout are not used here'
+lacks "one way: a comment that names alarm and timeout passes" "$d" "ends a command"
 
 # --- result: a result goes through write_result ---------------------------------
 

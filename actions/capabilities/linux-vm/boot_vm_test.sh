@@ -92,7 +92,7 @@ run() {
   shift
   rm -rf "$dir/state" "$dir/result"; : > "$dir/calls"; : > "$dir/out"
   env CALLS="$dir/calls" PATH="$dir/bin:$PATH" LINUX_VM_DIR="$dir/state" LINUX_VM_KVM="$dir/kvm" \
-    LINUX_VM_FETCH="$dir/fetch.sh" LINUX_VM_APT_INSTALL="$dir/apt.sh" LINUX_VM_SSH_WAIT=5 LINUX_VM_SSH_INTERVAL=0 \
+    LINUX_VM_FETCH="$dir/fetch.sh" LINUX_VM_APT_INSTALL="$dir/apt.sh" LINUX_VM_SSH_PAUSE=0 \
     RESULT_FILE="$dir/result" "$@" bash "$here/boot_vm.sh" > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }
@@ -184,7 +184,7 @@ hasnt "$dir/calls" "cloud-localds"
 [ ! -e "$dir/result" ] || fail "a result file after a failed download"
 ok "a failed download stops before the overlay and qemu"
 
-run 1 SSH_DOWN=1 LINUX_VM_SSH_WAIT=0
+run 1 SSH_DOWN=1 LINUX_VM_SSH_LIMIT=0
 has "$dir/out" "ssh did not answer within 0 seconds"
 has "$dir/out" "console line two"
 [ ! -e "$dir/result" ] || fail "a result file after ssh never answered"

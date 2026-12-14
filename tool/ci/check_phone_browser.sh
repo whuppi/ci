@@ -20,11 +20,12 @@
 #   PHONE        the platform of the fixture's dart_test.yaml (default
 #                iphone-safari; android-chrome, android-firefox)
 #   PHONE_DART   the Dart command, one or more words (default fvm dart)
-#   PHONE_LIMIT  the seconds the whole run may take (default 600)
+#   PHONE_LIMIT  the seconds the whole run may take (block below, default 600)
 #   PHONE_ADB    the adb command for an Android phone (default adb), and
 #   PHONE_DEVICE the emulator's serial (default: adb's own choice)
 #
 # Usage: check_phone_browser.sh
+: "${PHONE_LIMIT:=600}"   # seconds the whole run may take
 set -euo pipefail
 
 die() {
@@ -33,6 +34,7 @@ die() {
 }
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/wait_lib.sh"
 phone="${PHONE:-iphone-safari}"
 read -ra dart <<< "${PHONE_DART:-fvm dart}"
 
@@ -79,16 +81,15 @@ status=0
 # with nothing printed.
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-limit="${PHONE_LIMIT:-600}"
 # A pipe, not a process substitution: the shell waits for tee, so the log is
 # whole when it is read.
 set +e
-PATH="$here/..:$PATH" perl -e 'alarm shift; exec @ARGV' "$limit" \
+PATH="$here/..:$PATH" BOUNDED_SUBJECT=check-phone-browser bounded "$PHONE_LIMIT" \
   "${dart[@]}" test -p "$phone" --reporter expanded 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 set -e
 out="$(cat "$log")"
-if [ "$status" = 142 ]; then die "the suite did not end on $phone within ${limit}s"; fi
+if [ "$status" = 124 ]; then die "the suite did not end on $phone within ${PHONE_LIMIT}s"; fi
 [ "$status" = 0 ] || die "the suite failed on $phone (exit $status)"
 case "$out" in
   *"All tests passed"*) ;;

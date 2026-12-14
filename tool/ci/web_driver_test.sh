@@ -56,7 +56,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 run() { # run <PATH> <expected exit> <args>...; output in $dir/out and $dir/err
   local path="$1" want="$2"; shift 2
   local got=0
-  PATH="$path" WEB_DRIVER_WAIT="${WEB_DRIVER_WAIT:-10}" bash "$tool" "$@" > "$dir/out" 2> "$dir/err" || got=$?
+  PATH="$path" WEB_DRIVER_LIMIT="${WEB_DRIVER_LIMIT:-10}" bash "$tool" "$@" > "$dir/out" 2> "$dir/err" || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" "$dir/err" >&2; fail "exit $got, expected $want ($*)"; }
 }
 listens() { (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; }
@@ -97,7 +97,7 @@ grep -qx "web driver: geckodriver on port $port" "$dir/out" || fail "firefox: th
 echo "ok: geckodriver is found through GECKOWEBDRIVER"
 
 # 8. A driver that never listens.
-WEB_DRIVER_WAIT=2 run "$dir/silent:$dir/bare" 1 chrome "$port" -- true
+WEB_DRIVER_LIMIT=2 run "$dir/silent:$dir/bare" 1 chrome "$port" -- true
 grep -q "did not listen" "$dir/err" || fail "silent: the reason is missing"
 echo "ok: a driver that never listens fails after the wait"
 

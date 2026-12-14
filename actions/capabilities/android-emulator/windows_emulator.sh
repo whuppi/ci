@@ -24,17 +24,28 @@
 #
 # Overrides for the offline test (windows_emulator_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   ANDROID_EMULATOR_BOOT_SECONDS    time to boot_completed (default 600)
+#   ANDROID_EMULATOR_BOOT_LIMIT      time to boot_completed (android_emulator_limits.sh, default 600)
 #   ANDROID_EMULATOR_RETRY_PAUSE     seconds between stopping a hung emulator and the
-#                            cold boot that follows (default 5)
-#   ANDROID_EMULATOR_SERVICE_TRIES   seconds to wait for a system service (default 60)
+#                            cold boot that follows (block below, default 5)
+#   ANDROID_EMULATOR_SERVICE_LIMIT   seconds to wait for a system service (block below, default 60)
+: "${ANDROID_EMULATOR_RETRY_PAUSE:=5}"    # seconds between stopping a hung emulator and the cold boot
+: "${ANDROID_EMULATOR_SERVICE_LIMIT:=60}" # seconds to wait for a system service to publish
+: "${ANDROID_EMULATOR_SERVICE_PAUSE:=1}"  # seconds between looks for a system service
 set -eo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
-boot_seconds="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
-retry_pause="${ANDROID_EMULATOR_RETRY_PAUSE:-5}"
-service_tries="${ANDROID_EMULATOR_SERVICE_TRIES:-60}"
+
+# The probes of boot and service waits, read by wait_until: 0 when done, 1 when
+# not yet. They read $ADB, which run() sets.
+windows_booted() {
+  [ "$($ADB shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]
+}
+
+windows_service() {
+  $ADB shell service check "$1" 2>/dev/null | grep "Service $1:" > /dev/null || return 1
+}
 
 # Step 1: Install SDK (always — matches action's installAndroidSdk)
 install() {
@@ -98,24 +109,18 @@ run() {
   boot() {
     "$SDK/emulator/emulator" -port 5554 -avd test \
       $1 -no-window -noaudio -no-boot-anim &
-    local start=$SECONDS deadline
-    deadline="$(clock_at "$boot_seconds")"
-    while ! clock_past "$(clock_at)" "$deadline"; do
-      if [ "$($ADB shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]; then
-        echo "Emulator booted in $((SECONDS - start))s."
-        return 0
-      fi
-      sleep "$(clock_nap 2 "$deadline")"
-    done
-    return 1
+    local start=$SECONDS
+    WAIT_SUBJECT="no boot_completed" wait_until "$ANDROID_EMULATOR_BOOT_LIMIT" "$ANDROID_EMULATOR_BOOT_PAUSE" windows_booted || return 1
+    echo "Emulator booted in $((SECONDS - start))s."
+    return 0
   }
   # A boot can hang with no error (a resumed snapshot most often), and
   # nothing has run yet, so the emulator is stopped and booted once
   # more, cold, before the job fails.
   if ! boot "$SNAP_FLAG"; then
-    echo "::warning::the emulator did not boot in ${boot_seconds}s; booting once more, cold"
+    echo "::warning::the emulator did not boot in ${ANDROID_EMULATOR_BOOT_LIMIT}s; booting once more, cold"
     $ADB emu kill >/dev/null 2>&1 || true
-    sleep "$retry_pause"
+    sleep "$ANDROID_EMULATOR_RETRY_PAUSE"
     taskkill //F //IM qemu-system-x86_64.exe >/dev/null 2>&1 || true
     taskkill //F //IM emulator.exe >/dev/null 2>&1 || true
     boot -no-snapshot || { echo "::error::android-emulator: Emulator boot timeout, twice" >&2; exit 1; }
@@ -127,12 +132,9 @@ run() {
   # "Can't find service" and aborts the job (reactivecircus#432).
   # Wait for each service to actually exist first.
   wait_for_service() {
-    local svc="$1" deadline
-    deadline="$(clock_at "$service_tries")"
-    until $ADB shell service check "$svc" 2>/dev/null | grep "Service $svc:" >/dev/null; do
-      clock_past "$(clock_at)" "$deadline" && echo "::warning::service '$svc' never published" && return 0
-      sleep "$(clock_nap 1 "$deadline")"
-    done
+    local svc="$1"
+    WAIT_SUBJECT="service '$svc' not published" wait_until "$ANDROID_EMULATOR_SERVICE_LIMIT" "$ANDROID_EMULATOR_SERVICE_PAUSE" windows_service "$svc" ||
+      echo "::warning::service '$svc' never published"
   }
 
   # Disable animations (matches action's disableAnimations).
@@ -147,7 +149,7 @@ run() {
   # command (mirrors the Linux/macOS teardown_watchdog.sh path). An unquoted
   # ${INPUTS_SCRIPT} would word-split but leave any quote chars literal,
   # so a quoted make target would reach make with the quotes attached.
-  bash -c "$INPUTS_SCRIPT"
+  bash "$here/../../run/row_limit.sh" bash -c "$INPUTS_SCRIPT"
 }
 
 # Cleanup

@@ -142,14 +142,13 @@ void main() {
     expect(generated.blocks['matrix-base'], '');
   });
 
-  test('a row of a check that states no timeout carries no timeout key', () {
+  test('a row takes its check\'s timeout and says it in its block', () {
     final Generated generated = generateOf(smallModel(
-      checks: '  t: { kind: pkg, label: T, world: w }',
+      checks: '  t: { kind: pkg, label: T, world: w, timeout: 7 }',
       rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }'],
     ));
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-base'], isNot(contains('timeout:')));
-    expect(generated.blocks['matrix-base'], endsWith('class: base }\n'));
+    expect(generated.blocks['matrix-base'], endsWith(', timeout: 7, class: base }\n'));
   });
 
   test('a path set that lists a fixed path does not list it twice', () {

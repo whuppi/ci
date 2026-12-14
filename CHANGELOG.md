@@ -127,6 +127,24 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 8.0.0
+
+Breaking: every check and every job states its time, a hung row ends as a named failure, and the override variables of the time limits are renamed. The steps are the lines with an arrow.
+
+- **Breaking:** a check of `tool/support.yaml` that is not local needs `timeout` (minutes), and a job that holds a generated block reads `timeout-minutes: ${{ matrix.timeout }}` (`no-timeout-key`) → add `timeout` to each check, then `make support-write`
+- **Breaking:** `tool/lint_workflows.sh` refuses a job with steps and no `timeout-minutes` → add the line to each hand-written job
+- **Breaking:** `actions/run` ends the row's make target at its `timeout`, less what setup used and a reserve, on the runner, in the emulator and in `linux-vm`, as a failed step "row make <target> … did not end in N seconds"; a row without `timeout` is refused → a hand-typed row carries `timeout`
+- **Breaking:** a walking `values_from` names its per-value limits (`walk_limits: { file, each }`), and the support tool computes the row's timeout from them and the number of values; above the runner's ceiling it is `timeout-over-ceiling` → add `walk_limits` to a walking factor
+- **Breaking:** the iOS simulator's limits are `IOS_SIMULATOR_COMMAND_LIMIT`, `_INSTALL_LIMIT`, `_LAUNCH_LIMIT` and `_LAUNCH_PAUSE` (were `IOS_SIMULATOR_LIMIT`, `_LIMIT_LONG`, `IOS_LAUNCH_BOUND`, `IOS_LAUNCH_POLL`) → a workflow or Makefile that sets one uses the new name
+- **Breaking:** the Android emulator's limits end in `_LIMIT` or `_PAUSE` (`ANDROID_EMULATOR_BOOT_LIMIT` was `_BOOT_SECONDS`, likewise `SETTLE`, `ADB`, `FIREFOX`; `_SERVICE_LIMIT` was `_SERVICE_TRIES`; `_WATCHDOG_PAUSE` was `_WATCHDOG_TICK`) → a workflow or Makefile that sets one uses the new name
+- **Breaking:** `GRADLE_CACHE_STOP_LIMIT`, `SAFARI_ANSWER_LIMIT`, `DEBUG_SSH_PORT_LIMIT`, `DEBUG_SSH_HOLD_PAUSE`, `LINUX_VM_SSH_LIMIT`, `LINUX_VM_SSH_PAUSE` and `WEB_DRIVER_LIMIT` replace `GRADLE_CACHE_WAIT_SECONDS`, `SAFARI_TRIES`, `DEBUG_SSH_WAIT_TRIES`, `DEBUG_SSH_HOLD_POLL`, `LINUX_VM_SSH_WAIT`, `LINUX_VM_SSH_INTERVAL` and `WEB_DRIVER_WAIT`, each in seconds → use the new name
+- **Breaking:** `tool/lint_shell.sh` refuses a `curl` without `--max-time` → add one to each fetch; `bash tool/stamp.sh` brings the stamped tools that already have it
+- Every script declares its time limits once, in a block at its top, and `tool/ci/lint_actions.sh` refuses a limit outside it, a name declared twice or never read, a limit no test lets expire, and an end of a command other than `bounded`
+- `wait_until` in `tool/ci/wait_lib.sh` repeats a look until it succeeds, until the look says stop, or until its limit, with one error line on expiry
+- `walk_values` takes each value's limit and its removal's limit as two required arguments (`WALK_VALUE_LIMIT` is gone), so a removal that hangs is recorded and the walk goes on
+- A job that passed its `timeout-minutes` reports `cancelled`; the retry and both failure ledgers read its annotation and count it as a failure "timed out at its limit"
+- `tool/ci/timeout_report.sh`, run weekly by `absorbed-failures.yml`, prints each job's limit beside its slowest successful run, sorted by their ratio, and judges nothing
+
 ## 7.0.1
 
 - Fixed a push that brings back a released heading starting a release of it again — the release gate skips every heading whose version is already a tag

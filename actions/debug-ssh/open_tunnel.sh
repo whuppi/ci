@@ -19,9 +19,11 @@
 #   DEBUG_SSH_FETCH        the download script (default tool/fetch_verified.sh)
 #   DEBUG_SSH_APT_INSTALL  the apt script, Linux (default tool/ci/apt_install.sh)
 #   DEBUG_SSH_UNPACK_ZIP   the unzip script, Windows (default tool/ci/unpack_zip.sh)
-#   DEBUG_SSH_WAIT_TRIES   seconds to wait for the tunnel's port (default 30)
+#   DEBUG_SSH_PORT_LIMIT   seconds to wait for the tunnel's port (block below, default 30)
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> open_tunnel.sh
+: "${DEBUG_SSH_PORT_LIMIT:=30}"    # seconds to wait for bore to print the tunnel's port
+: "${DEBUG_SSH_PORT_PAUSE:=0.1}"   # seconds between two looks at bore's log
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -31,7 +33,6 @@ tmp="${DEBUG_SSH_TMP:-/tmp}"
 fetch="${DEBUG_SSH_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 apt_install="${DEBUG_SSH_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 unpack_zip="${DEBUG_SSH_UNPACK_ZIP:-$CI_ROOT/tool/ci/unpack_zip.sh}"
-wait_tries="${DEBUG_SSH_WAIT_TRIES:-30}"
 
 SSH_USER="${INPUTS_GITHUB_USER:-$ACTOR}"
 unset GITHUB_TOKEN ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN
@@ -42,13 +43,16 @@ admin_keys_ps='
   icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "SYSTEM:(R)" /grant "BUILTIN\Administrators:(R)"
 '
 
-# Waits up to $wait_tries seconds for bore to print its port, then reports the
+# Waits up to DEBUG_SSH_PORT_LIMIT seconds for bore to print its port, then reports the
 # connection: the notice, the step summary and the ssh-info files. Takes the
 # system's name for the summary and the login the system's sshd uses.
 report() {
   local os="$1" login="$2"
-  looks="$(awk -v w="$wait_tries" 'BEGIN { printf "%d", w * 10 }')"
-  for _ in $(seq 1 "$looks"); do grep -q 'bore\.pub:[0-9]' "$tmp/bore.log" 2>/dev/null && break; sleep 0.1; done
+  # A missing log is not yet a port: grep's status 2 would end the wait at once.
+  bore_has_port() {
+    [ -r "$tmp/bore.log" ] && grep -q 'bore\.pub:[0-9]' "$tmp/bore.log"
+  }
+  WAIT_SUBJECT=debug-ssh wait_until "$DEBUG_SSH_PORT_LIMIT" "$DEBUG_SSH_PORT_PAUSE" bore_has_port || true
 
   BORE_PORT=$(grep -o 'bore\.pub:[0-9]*' "$tmp/bore.log" | cut -d: -f2 | sed -n 1p || true)
   if [ -z "$BORE_PORT" ]; then
@@ -71,7 +75,7 @@ report() {
 linux() {
   bash "$apt_install" openssh-server
   mkdir -p ~/.ssh && chmod 700 ~/.ssh
-  curl -sS "https://github.com/${SSH_USER}.keys" >> ~/.ssh/authorized_keys
+  curl -sS "https://github.com/${SSH_USER}.keys" --max-time 30 >> ~/.ssh/authorized_keys
   chmod 600 ~/.ssh/authorized_keys
   sudo mkdir -p /run/sshd
   echo -e "Port 2222\nPasswordAuthentication no\nPubkeyAuthentication yes\nPermitRootLogin no" \
@@ -91,7 +95,7 @@ linux() {
 
 macos() {
   mkdir -p ~/.ssh && chmod 700 ~/.ssh
-  curl -sS "https://github.com/${SSH_USER}.keys" >> ~/.ssh/authorized_keys
+  curl -sS "https://github.com/${SSH_USER}.keys" --max-time 30 >> ~/.ssh/authorized_keys
   chmod 600 ~/.ssh/authorized_keys
   sudo systemsetup -setremotelogin on 2>/dev/null || true
   sudo /usr/sbin/sshd -p 2222 2>/dev/null || true
@@ -107,7 +111,7 @@ macos() {
 }
 
 windows() {
-  KEYS=$(curl -sS "https://github.com/${SSH_USER}.keys")
+  KEYS=$(curl -sS "https://github.com/${SSH_USER}.keys" --max-time 30)
   mkdir -p ~/.ssh && chmod 700 ~/.ssh
   echo "$KEYS" >> ~/.ssh/authorized_keys
   chmod 600 ~/.ssh/authorized_keys

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: emulator.sh android_emulator_limits.sh settle.sh
 # Proves emulator.sh offline. Stubs of adb, the emulator and avdmanager stand in
 # a fake SDK, HOME and the temporary folder are the test's own, and a stub takes
 # the place of the teardown watchdog. Covers:
@@ -42,7 +43,7 @@ case "$*" in
       cold-only) if tail -n 1 "$STATE/flags" | grep -F -- ' -no-snapshot ' >/dev/null; then printf '1\r\n'; fi ;;
     esac ;;
   *"service check settings"*) echo "Service settings: not found" ;;
-  *"service check"*) echo "Service $6: found" ;;
+  *"service check"*) looks="$(cat "$STATE/service-looks" 2>/dev/null | wc -l | tr -d ' ')"; if [ "$looks" -lt "${SERVICE_SLOW:-0}" ]; then echo x >> "$STATE/service-looks"; else echo "Service $6: found"; fi ;;
   *"settings get global airplane_mode_on"*) [ -n "${NO_SETTINGS:-}" ] || printf '0\r\n' ;;
   *"getprop init.svc.bootanim"*) case "${BOOTANIM:-stopped}" in none) ;; *) printf '%s\r\n' "${BOOTANIM:-stopped}" ;; esac ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
@@ -62,6 +63,7 @@ rm -f "$STATE/kill"
 [ -z "${EMU_DIES:-}" ] || exit 3
 [ -z "${EMU_PARTIAL:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/partial"
 until [ -f "$STATE/kill" ]; do sleep 0.1; done
+[ -z "${EMU_STUCK:-}" ] || exec sleep 30
 [ -z "${EMU_SAVE:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/default_boot"
 STUB
 cat > "$sdk/cmdline-tools/$clt/bin/avdmanager" <<'STUB'
@@ -75,6 +77,7 @@ STUB
 cat > "$dir/watchdog.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
+if [ -n "${WD_HANG:-}" ]; then sleep 30; fi
 if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 0.1; fi
 exit "${CMD_EXIT:-0}"
 STUB
@@ -92,8 +95,11 @@ run() {
   shift
   while [ "$1" != -- ]; do args+=("$1"); shift; done
   shift
+  # The row's time, from setup's start clock taken now: the command runs under it.
+  printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
   env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
-    ANDROID_EMULATOR_BOOT_SECONDS=0.3 ANDROID_EMULATOR_SETTLE_SECONDS=0.3 ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
+    ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
+    ROW_MAKE=test-x ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want for: ${args[*]-}"; }
@@ -123,7 +129,7 @@ hasnt "$dir/log" "avdmanager"
 ok "snapshot: an emulator that saves nothing is an error; an AVD that exists is not created again"
 
 fresh
-run 1 snapshot -- BOOT_MODE=never EMU_PARTIAL=1
+run 1 snapshot -- BOOT_MODE=never EMU_PARTIAL=1 ANDROID_EMULATOR_BOOT_LIMIT=0.3
 has "$dir/out" "::error::android-emulator: the emulator never settled; no snapshot is saved"
 has "$dir/out" "emulator boot log line"
 [ ! -e "$dir/home/.android/avd/test.avd/snapshots" ] || fail "snapshot: a partial snapshot was left"
@@ -132,24 +138,34 @@ ok "snapshot: an emulator that never settles is an error, shows its log and leav
 # Android 7 has no service named settings: every case above settled with the
 # stub saying so. A device whose settings command gives no answer does not.
 fresh
-run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1
-has "$dir/out" "emulator.sh: the settings command did not answer in 0.3s"
+run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.3
+grep -E "the settings command did not answer: 'settings_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the settings step is not named with the time left"; }
+
+# The services take their first 8 looks (about 1 s here) of one 6 s window; the
+# settings step must then be waited for with only the time left, so its expiry
+# line shows less than the whole window, not the full 6 s a window of its own
+# would show.
+fresh
+run 1 snapshot -- SERVICE_SLOW=8 NO_SETTINGS=1 EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=6 ANDROID_EMULATOR_SETTLE_PAUSE=0.1
+left="$(sed -n "s/^::error::the settings command did not answer: 'settings_probe' did not succeed in \([0-9.]*\) seconds$/\1/p" "$dir/out")"
+{ [ -n "$left" ] && awk -v l="$left" 'BEGIN { exit !(l > 1 && l < 5.5) }'; } || { cat "$dir/out" >&2; fail "the settings step did not get only the time left: '$left'"; }
+ok "a services step that eats most of the window leaves the settings step only the rest"
 ok "snapshot: a device with no settings service settles, and one whose settings command gives no answer does not"
 
 # Level 37.0 has no boot animation service when started with -no-boot-anim:
 # an empty property is "over" (the success case above, BOOTANIM=none); one that
 # says running is not.
 fresh
-run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1
-has "$dir/out" "emulator.sh: the package manager did not answer in 0.3s"
+run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.3
+grep -E "the package manager did not answer: 'package_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the package manager step is not named with the time left"; }
 ok "snapshot: a device with no boot animation service settles, and one whose animation still runs does not"
 
 # An adb call that never returns is ended, so the boot limit is still a limit.
 fresh
 start=$SECONDS
-run 1 snapshot -- ADB_HANGS=1 ANDROID_EMULATOR_ADB_SECONDS=0.3 EMU_PARTIAL=1
+run 1 snapshot -- ADB_HANGS=1 ANDROID_EMULATOR_ADB_LIMIT=0.3 ANDROID_EMULATOR_BOOT_LIMIT=0.3 EMU_PARTIAL=1
 [ $((SECONDS - start)) -lt 20 ] || fail "snapshot: a hanging adb held the script for $((SECONDS - start))s"
-has "$dir/out" "emulator.sh: no boot_completed in 0.3s"
+has "$dir/out" "no boot_completed: 'boot_probe' did not succeed in 0.3 seconds"
 ok "snapshot: an adb call that hangs is ended after its seconds, and the wait for the boot ends at its limit"
 
 # --- run -----------------------------------------------------------------
@@ -230,7 +246,7 @@ ok "run: Firefox is installed only for a row that asks, before the command; a fa
 
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh
-run 0 run 'true' -- SNAP_FLAG=-no-snapshot-save BOOT_MODE=cold-only
+run 0 run 'true' -- SNAP_FLAG=-no-snapshot-save BOOT_MODE=cold-only ANDROID_EMULATOR_BOOT_LIMIT=0.3
 has "$dir/out" "::warning::the emulator did not settle; booting once more, cold"
 [ "$(grep -c '^emulator ' "$dir/log")" = 2 ] || fail "run: two launches expected"
 tail -n 1 "$dir/state/flags" | grep -F -- '-no-snapshot -gpu' >/dev/null || fail "run: the second launch is not cold"
@@ -238,14 +254,14 @@ has "$dir/log" "watchdog true"
 ok "run: a resumed snapshot that does not settle is stopped and booted once more, cold, then the command runs"
 
 fresh
-run 1 run 'true' -- SNAP_FLAG=-no-snapshot BOOT_MODE=never
+run 1 run 'true' -- SNAP_FLAG=-no-snapshot BOOT_MODE=never ANDROID_EMULATOR_BOOT_LIMIT=0.3
 has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 hasnt "$dir/log" "watchdog"
 ok "run: a cold boot that does not settle is an error, and the command never runs"
 
 fresh
 run 1 run 'true' -- EMU_DIES=1 BOOT_MODE=never
-has "$dir/out" "emulator.sh: the emulator exited after"
+has "$dir/out" "emulator.sh: the emulator exited"
 has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 ok "run: an emulator that exits at once is reported as exited"
 
@@ -261,6 +277,16 @@ run 0 run 'true' -- WD_KILL_EMU=1
 has "$dir/out" "::error::android-emulator: the emulator process exited while the command ran; its last output:"
 has "$dir/out" "emulator boot log line"
 ok "run: an emulator that dies while the command runs is reported with its last output"
+
+fresh
+run 0 run 'true' -- EMU_STUCK=1 ANDROID_EMULATOR_STOP_LIMIT=0.3
+has "$dir/out" "did not succeed in 0.3 seconds"
+ok "run: an emulator still running after its kill is ended at ANDROID_EMULATOR_STOP_LIMIT and the run goes on"
+
+# A command on the host that never ends, under a row of 0.1 minutes (6 seconds).
+run 124 run 'true' -- WD_HANG=1 ROW_TIMEOUT=0.1
+has "$dir/out" "row make test-x: 'bash $dir/watchdog.sh true' did not end in"
+ok "run: a command on the host that never ends is ended with 124 and a line naming the target"
 
 # --- usage and environment --------------------------------------------------
 

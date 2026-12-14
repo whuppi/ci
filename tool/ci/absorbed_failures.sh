@@ -9,7 +9,9 @@
 # named workflows in the last 30 days with more than one attempt, and in each
 # attempt but the last, every job that failed or that GitHub cancelled before it
 # had a machine (no runner name and no step: GitHub's capacity, not the job's
-# fault, listed as "never got a machine"). It keeps one open issue labelled
+# fault, listed as "never got a machine"), and every job cancelled at its
+# timeout-minutes, which the annotations name (listed as "timed out at its
+# limit"). A person's cancel is no failure. It keeps one open issue labelled
 # ci-absorbed-failure: a comment per call that lists the failures of the last
 # <window-days> days (none when there are none), and a body with the 30-day count
 # per job, highest first.
@@ -29,6 +31,8 @@ shift 2
 printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "absorbed_failures: bad repo '$repo'" >&2; exit 2; }
 printf '%s' "$days" | grep -E '^[0-9]+$' >/dev/null || { echo "absorbed_failures: bad window '$days'" >&2; exit 2; }
 GH="${GH:-gh}"
+# shellcheck source=job_timeout_lib.sh
+source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
 LABEL=ci-absorbed-failure
 TITLE="CI failures the auto-retry absorbed"
 
@@ -53,11 +57,20 @@ for workflow in "$@"; do
       attempt=1
       while [ "$attempt" -lt "$attempts" ]; do
         $GH api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" --paginate \
-          --jq '.jobs[] | if .conclusion == "failure" then "\(.id)\t\(.name)\t\(([.steps[]? | select(.conclusion == "failure") | .name] | first) // "")"
-            elif .conclusion == "cancelled" and ((.runner_name // "") == "") and (([.steps[]?] | length) == 0) then "\(.id)\t\(.name)\tnever got a machine"
+          --jq '.jobs[] | if .conclusion == "failure" then "\(.id)\t\(.name)\tfailed\t\(([.steps[]? | select(.conclusion == "failure") | .name] | first) // "")"
+            elif .conclusion == "cancelled" and ((.runner_name // "") == "") and (([.steps[]?] | length) == 0) then "\(.id)\t\(.name)\tnever\t"
+            elif .conclusion == "cancelled" then "\(.id)\t\(.name)\tcancelled\t"
             else empty end' |
-          while IFS=$'\t' read -r job name step; do
+          while IFS=$'\t' read -r job name kind step; do
             printf '%s' "$job" | grep -E '^[0-9]+$' >/dev/null || continue
+            case "$kind" in
+              never) step="never got a machine" ;;
+              cancelled)
+                # a cancel on a machine is a failure only when the job ran past its limit
+                limit=$(job_timed_out "$job") || continue
+                step="timed out at its limit of $limit"
+                ;;
+            esac
             printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$created" "$run" "$job" "$(clean "$workflow")" "$(clean "$name")" "$(clean "$step")" "$attempt" >> "$rows"
           done
         attempt=$((attempt + 1))
@@ -92,7 +105,7 @@ if [ -n "$window" ]; then
   comment="**Absorbed in the last $days days:**
 "
   comment+=$(printf '%s\n' "$window" | awk -F'\t' -v r="$repo" '{
-    step = ($6 == "") ? "" : (($6 == "never got a machine") ? ": never got a machine" : " at step `" $6 "`")
+    step = ($6 == "") ? "" : (($6 ~ /^timed out at its limit of /) ? ": " $6 : (($6 == "never got a machine") ? ": never got a machine" : " at step `" $6 "`"))
     printf "- %s: `%s / %s`%s ([attempt %s](https://github.com/%s/actions/runs/%s/job/%s))\n", substr($1, 1, 10), $4, $5, step, $7, r, $2, $3 }')
   $GH issue comment "$issue" --repo "$repo" --body "$comment" >/dev/null
 fi

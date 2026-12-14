@@ -13,7 +13,8 @@
 #
 # Env: ROW_HEADLESS_DISPLAY ("true" puts xvfb-run first), INPUTS_LAUNCH_WATCHDOG
 # (the launch-watchdog output of actions/setup; empty for no watchdog),
-# ROW_MAKE (the target).
+# ROW_MAKE (the target), and the row's time: ROW_TIMEOUT and INPUTS_ENV_FILE, read
+# by row_limit.sh, which bounds the target to the time the row has left.
 #
 # Override for the offline test (direct_test.sh); its default is what a runner uses,
 # so nothing changes when it is unset:
@@ -30,4 +31,5 @@ if [ "${ROW_HEADLESS_DISPLAY}" = "true" ]; then
 fi
 [ -n "${INPUTS_LAUNCH_WATCHDOG:-}" ] && cmd+=(bash "$INPUTS_LAUNCH_WATCHDOG")
 cmd+=("${RUN_SCRIPT:-/tmp/make-run.sh}" "${ROW_MAKE}")
-"${cmd[@]}"
+
+"$(dirname "$0")/row_limit.sh" "${cmd[@]}"

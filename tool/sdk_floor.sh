@@ -118,7 +118,7 @@ fetch() { # fetch <url> <file>
   if [ -n "${SDK_FLOOR_FETCH:-}" ]; then
     "$SDK_FLOOR_FETCH" "$1" "$2"
   else
-    curl -fsSL --retry 3 --connect-timeout 10 -o "$2" "$1"
+    curl -fsSL --retry 3 --connect-timeout 10 --max-time 1800 -o "$2" "$1"
   fi
 }
 

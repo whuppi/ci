@@ -19,20 +19,14 @@
 # uses, so nothing changes when they are unset:
 #   ANDROID_EMULATOR_TMP              folder of the pid file and the emulator's log
 #                             (default /tmp)
-#   ANDROID_EMULATOR_BOOT_SECONDS     time to boot_completed (default 600)
-#   ANDROID_EMULATOR_SETTLE_SECONDS   time to settle after it (default 300)
-#   ANDROID_EMULATOR_ADB_SECONDS      the longest one adb call may take (default 20)
 #   ANDROID_EMULATOR_WATCHDOG         the script that runs the command (default
 #                             teardown_watchdog.sh beside this file)
 #   ANDROID_EMULATOR_INSTALL_FIREFOX  the script that installs Firefox (default
 #                             install_firefox_android.sh beside this file)
-#
-# Why settle, not sys.boot_completed: that property reads 1 when init has
-# started the framework, while system_server is still publishing services.
-# A command sent then fails with "No service published for: input", and a
-# snapshot saved then holds a half-started system that every later run
-# resumes: input never appears, or the guest drops off adb minutes later.
-# So both commands wait for the services and the package manager first.
+: "${ANDROID_EMULATOR_ADB_LIMIT:=20}"           # one adb call; a device that does not answer is ended here
+: "${ANDROID_EMULATOR_STOP_LIMIT:=60}"          # the emulator process ends after its kill, or it is killed
+: "${ANDROID_EMULATOR_STOP_PAUSE:=0.1}"         # seconds between looks at the stopping emulator
+: "${ANDROID_EMULATOR_QUIET_PAUSE:=5}"          # the quiet period before a snapshot is saved
 set -uo pipefail
 
 SDK="${ANDROID_HOME:?ANDROID_HOME is not set}"
@@ -44,15 +38,14 @@ mkdir -p "$ANDROID_AVD_HOME"
 ADB="$SDK/platform-tools/adb"
 SERIAL=emulator-5554
 API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
-BOOT_SECONDS="${ANDROID_EMULATOR_BOOT_SECONDS:-600}"
-SETTLE_SECONDS="${ANDROID_EMULATOR_SETTLE_SECONDS:-300}"
 # The phone's memory. It is part of the AVD cache keys in action.yml (ram2048):
 # change both together, or a cached snapshot of the old phone is resumed.
 RAM=2048M
-ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/settle.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 
@@ -60,9 +53,9 @@ INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_andro
 # end (seen on a hosted runner at API 24 and 25: the wait for boot_completed sat
 # in one adb call for eleven minutes, past its own limit), so no adb call of
 # this script is made without `bounded`, from tool/ci/capability_lib.sh.
-# Every adb call of this script, ended after ADB_SECONDS when the device does
+# Every adb call of this script, ended after ANDROID_EMULATOR_ADB_LIMIT when the device does
 # not answer.
-adb_() { bounded "$ADB_SECONDS" "$ADB" -s "$SERIAL" "$@"; }
+adb_() { bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" -s "$SERIAL" "$@"; }
 
 log() { echo "emulator.sh: $*"; }
 
@@ -116,14 +109,17 @@ launch() {
 }
 
 # Stops the emulator and waits for its process, so a snapshot save finishes.
+# The emulator process has exited: a pid that no longer answers kill -0.
+emulator_gone() { ! kill -0 "$1" 2>/dev/null; }
+
 stop() {
   adb_ emu kill >/dev/null 2>&1 || true
-  local pid start=$SECONDS
+  local pid
   pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
-  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt 60 ]; do
-    sleep 0.1
-  done
-  if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi
+  if [ -n "$pid" ]; then
+    WAIT_SUBJECT=android-emulator wait_until "$ANDROID_EMULATOR_STOP_LIMIT" "$ANDROID_EMULATOR_STOP_PAUSE" emulator_gone "$pid"
+    kill -9 "$pid" 2>/dev/null || true
+  fi
   "$ADB" kill-server >/dev/null 2>&1 || true
   "$ADB" start-server >/dev/null 2>&1 || true
 }
@@ -133,68 +129,6 @@ alive() {
   local pid
   pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
-}
-
-service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
-# The settings command answers. prepare switches animations off through it;
-# Android 7 has no service named settings (its command reads the provider),
-# so what is waited for is the command itself, which every level has.
-settings_answer() {
-  case "$(adb_ shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" in
-    0|1|null) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-# What the device says about itself when it did not settle: the last word of
-# the reason is never enough to tell a slow boot from a service that this
-# API level does not have.
-
-why_not_settled() {
-  echo "::group::the device, when it did not settle"
-  grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$ANDROID_AVD_HOME/test.avd/config.ini" 2>/dev/null || true
-  adb_ devices -l 2>&1 || true
-  if [ "$(adb_ get-state 2>/dev/null | tr -d '\r')" = device ]; then
-    adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
-    adb_ shell service list 2>/dev/null | sed -n 1,200p || true
-    adb_ logcat -d -t 80 2>/dev/null || true
-  else
-    echo "the device does not answer adb, so it is not asked anything more"
-  fi
-  echo "::endgroup::"
-}
-
-# Booted and settled within the time limits, or returns 1 with the reason.
-settle() {
-  local start=$SECONDS svc deadline
-  deadline="$(clock_at "$BOOT_SECONDS")"
-  until [ "$(adb_ shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
-    alive || { log "the emulator exited after $((SECONDS - start))s"; return 1; }
-    clock_past "$(clock_at)" "$deadline" && { log "no boot_completed in ${BOOT_SECONDS}s"; return 1; }
-    sleep "$(clock_nap 2 "$deadline")"
-  done
-  log "boot_completed after $((SECONDS - start))s"
-  start=$SECONDS
-  deadline="$(clock_at "$SETTLE_SECONDS")"
-  for svc in package activity input window; do
-    until service_up "$svc"; do
-      clock_past "$(clock_at)" "$deadline" && { log "service $svc not published in ${SETTLE_SECONDS}s"; return 1; }
-      sleep "$(clock_nap 1 "$deadline")"
-    done
-  done
-  until settings_answer; do
-    clock_past "$(clock_at)" "$deadline" && { log "the settings command did not answer in ${SETTLE_SECONDS}s"; return 1; }
-    sleep "$(clock_nap 1 "$deadline")"
-  done
-  # The boot animation is over: its service has stopped, or never ran (level
-  # 37.0 started with -no-boot-anim has no such service at all, so the
-  # property is empty there).
-  until [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] \
-    && adb_ shell pm path android 2>/dev/null | grep '^package:' >/dev/null; do
-    clock_past "$(clock_at)" "$deadline" && { log "the package manager did not answer in ${SETTLE_SECONDS}s"; return 1; }
-    sleep "$(clock_nap 1 "$deadline")"
-  done
-  log "settled after $((SECONDS - start))s more"
 }
 
 # What the phone itself saw when a step on it failed: a crash of its system or
@@ -226,7 +160,7 @@ case "$cmd" in
     fi
     # The framework keeps starting background work after the services are up;
     # a short quiet period keeps that out of the saved image.
-    sleep 5
+    sleep "$ANDROID_EMULATOR_QUIET_PAUSE"
     stop
     [ -d "$ANDROID_AVD_HOME/test.avd/snapshots/default_boot" ] \
       || { echo "::error::android-emulator: the emulator exited without saving default_boot" >&2; tail -40 "$TMP/emulator-stdout.log"; exit 1; }
@@ -252,7 +186,7 @@ case "$cmd" in
     fi
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
-    PATH="$SDK/platform-tools:$PATH" bash "$WATCHDOG" "$2"
+    PATH="$SDK/platform-tools:$PATH" bash "$here/../../run/row_limit.sh" bash "$WATCHDOG" "$2"
     status=$?
     if [ "$status" != 0 ] && alive; then crash_log; fi
     if ! alive; then

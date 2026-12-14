@@ -43,7 +43,7 @@ checks:
   check-row:            { kind: action, label: make-target, world: row, paths: [make-target, linux-vm], timeout: 30 }
   check-android-emulator: { kind: capability, label: Android emulator, world: android, paths: [android-emulator, hw-accel], capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
   check-ios-simulator:  { kind: capability, label: "iOS simulator, newest runtime", world: simulators, paths: [ios-simulator], capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator, on macOS only" }
-  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], in_check: "one Mac runs one walk of the runtime table, on macOS only" }
+  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, paths: [ios-simulator], timeout: 20, in_check: "one Mac runs one walk of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -175,6 +175,7 @@ worlds:
           class: class
           walk_by: major
           walk_label: "iOS runtimes {major}"
+          walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
 
 rows:
   - { cell: capabilities/check-firefox/linux/host,          runner: ubuntu-24.04 }

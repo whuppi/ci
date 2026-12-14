@@ -30,6 +30,8 @@ shift 2
 printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "unattended_failures: bad repo '$repo'" >&2; exit 2; }
 printf '%s' "$branch" | grep -E '^[A-Za-z0-9._/-]+$' >/dev/null || { echo "unattended_failures: bad branch '$branch'" >&2; exit 2; }
 GH="${GH:-gh}"
+# shellcheck source=job_timeout_lib.sh
+source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
 LABEL=ci-unattended-failure
 TITLE="Unattended CI runs are red"
 
@@ -92,13 +94,12 @@ while IFS=$'\t' read -r name event run created updated attempt conclusion; do
   red_list+="- **$name** on $event, $day, [run]($link)"$'\n'
   body+=$'\n\n'"**$name on $event**, $day, [run]($link)"
   jobs=$($GH api "repos/$repo/actions/runs/$run/jobs?filter=latest&per_page=100" --paginate --jq '
-    .jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+    .jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
     | (.steps // []) as $s
     | ([$s[] | select(.conclusion == "failure") | .name] | first // "") as $step
     | [.id,
        (if ((.runner_id // 0) == 0 and ($s | length) == 0) then "norunner"
         elif $step != "" then "step"
-        elif .conclusion == "timed_out" then "timed_out"
         elif .conclusion == "cancelled" then "cancelled"
         else "failed" end),
        .name, $step] | @tsv')
@@ -107,8 +108,10 @@ while IFS=$'\t' read -r name event run created updated attempt conclusion; do
     case "$kind" in
       norunner) class="no runner" ;;
       step) class="failed at step \`$(clean "$step")\`" ;;
-      timed_out) class="timed out" ;;
-      cancelled) class="cancelled" ;;
+      cancelled)
+        class="cancelled"
+        if limit=$(job_timed_out "$job"); then class="timed out at its limit of $limit"; fi
+        ;;
       *) class="failed" ;;
     esac
     body+=$'\n'"- \`$(clean "$jname")\`: $class ([job]($link/job/$job))"

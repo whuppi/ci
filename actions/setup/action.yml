@@ -48,6 +48,11 @@ outputs:
 runs:
   using: composite
   steps:
+    # The first step, before any capability: its clock is the start of the
+    # row's time, which actions/run counts the row's timeout from.
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/start_clock.sh"
+
     # The step reads the row's keys and their defaults from tool/row_keys.txt.
     # Every later step reads its switches from this step's outputs.
     - id: row

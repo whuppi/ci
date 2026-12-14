@@ -36,7 +36,7 @@ The folder names carry a boundary:
 The file stamp is the only drift-prone case, and it is not the ref stamp of *The versioned release and the ref stamp*. The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the rest of the list) are identical across consumers, so one canonical source guarded against drift beats a copy per repository that diverges silently. `tool/stamped-files.txt` is the manifest of the files a consumer carries as exact copies, and the guards below read it, so none of them can disagree about the set.
 
 - The canonical copy lives here. A stamped copy in a consumer is never edited there: it carries a do-not-edit header that names the canonical and the re-stamp rule.
-- This repository holds no script that copies the files. whuppi copies them (the files of `tool/stamped-files.txt`, the git hooks and `commit-types.txt`) into its own repositories with a private script, which is the single writer. Anyone else copies the files by hand from the tag they pin.
+- `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`; it is itself a stamped file, so a package carries it after the first stamp. The git hooks and `commit-types.txt` are not in that list: whuppi copies them with a private script, and anyone else copies them by hand.
 - A consumer's `pr-checks.yml` fails a pull request whose stamped copy differs from the canonical at the tag it pins. A file the consumer does not carry is skipped.
 - Prefer reference over stamp: stamp only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
 
@@ -74,7 +74,7 @@ Four more folders have a place of their own:
 
 ## make-target, the orchestration contract
 
-`make-target` is two actions and nothing else: `setup` (every capability that sets up), then `run` (the make target on its direct or emulator path, and the cache saves). A package whose toolchain this repository does not know calls `setup`, its own steps, then `run`, and needs no copy of anything. When `setup` fails, `run` is skipped whole, its cache save included.
+`make-target` is two actions and nothing else: `setup` (every capability that sets up), then `run` (the make target on its direct, emulator or `linux-vm` path, and the cache saves). A package whose toolchain this repository does not know calls `setup`, its own steps, then `run`, and needs no copy of anything. When `setup` fails, `run` is skipped whole, its cache save included.
 
 ### The row
 
@@ -92,7 +92,8 @@ Capabilities are independent actions under `actions/capabilities/`, each setting
 
 - A script that does one thing is named `<verb>_<object>.sh`; a script with phases is `<object>.sh <phase>`; no two scripts share a name.
 - A script finds the repository root, runs a write as root and hands results back through `tool/ci/capability_lib.sh` (`ci_root`, `as_root`, `run_env_file`, `write_result`). A result is a `key=value` line appended to the file `RESULT_FILE` names, which the YAML sets to `GITHUB_OUTPUT`, and, for a script under `actions/capabilities/`, an `export <FOLDER>_<KEY>` line in the run's env file, which is the same result read as the make target's environment.
-- A script reaches a step as `INPUTS_<NAME>` for an input and `ROW_<NAME>` for a row value. An override for the offline test is `<CAPABILITY>_<WHAT>`. A fault is `::error::<capability>: <message>` on stderr.
+- A script reaches a step as `INPUTS_<NAME>` for an input and `ROW_<NAME>` for a row value. A fault is `::error::<capability>: <message>` on stderr.
+- Every wait a script makes has a limit, declared once in a block at the script's top (see Time limits).
 - Such a script runs on a developer's machine and inside `capabilities/linux-vm`'s guest, where no action runs.
 
 ### The paths a run takes
@@ -101,7 +102,25 @@ A row with `linux-vm` runs on a third path beside the direct one and the emulato
 
 **The Android emulator** carries a teardown watchdog. On CPU-starved CI emulators Flutter's teardown hangs (adb force-stop on Binder IPC, a fire-and-forget DDS shutdown). The watchdog kills the stuck teardown, and a reconciler (`tool/ci/reconcile_test_json.sh`) decides pass or fail from the machine JSON report plus the captured console, not from the killed process's exit code. The report path is an input (`report-json`, default `test-results/int-android.json`) that the consumer's make target must write to.
 
-**An iOS simulator row** carries a launch watchdog (`ios-simulator/launch_watchdog.sh`, named by the capability's output and applied by `make-target` as a prefix to the run). Flutter's tool learns the VM service's address from one line of the simulator's live log and waits for it with no limit. When the app prints that line before the log stream has attached, the tool stays at "Waiting for VM Service port to be available..." until the job's limit. When that line stays the last output for `IOS_LAUNCH_BOUND` seconds (default 120), the watchdog ends the run and the app in the simulator, says so in the log, and starts the target again, up to `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target must run Flutter with `-v` on CI. A run that ends by itself, with any exit code, is never started again, so a real failure is never retried. The race is [flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an older Flutter.
+**An iOS simulator row** carries a launch watchdog (`ios-simulator/launch_watchdog.sh`, named by the capability's output and applied by `make-target` as a prefix to the run). Flutter's tool learns the VM service's address from one line of the simulator's live log and waits for it with no limit. When the app prints that line before the log stream has attached, the tool stays at "Waiting for VM Service port to be available..." until the job's limit. When that line stays the last output for `IOS_SIMULATOR_LAUNCH_LIMIT` seconds (default 120), the watchdog ends the run and the app in the simulator, says so in the log, and starts the target again, up to `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target must run Flutter with `-v` on CI. A run that ends by itself, with any exit code, is never started again, so a real failure is never retried. The race is [flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an older Flutter.
+
+### Time limits
+
+A hang is caught by the code that knows what it waits for, and it names the thing it waited for. Every level outside that is a backstop that is always there. When a backstop fires, an inner limit is missing, and that is a defect.
+
+| Level | What it bounds | Where the number lives | Unit |
+|---|---|---|---|
+| test | one Dart test | the package's `dart_test.yaml` and `t(N)` | seconds at a desk, × 30 on CI |
+| wait | one command or poll in a script | the script's limit block | seconds |
+| value | one value of a walk | the walking script's limit block | seconds |
+| row | the row's make target | the check's `timeout` in `tool/support.yaml` | minutes |
+| job | the whole job | the same `timeout`, as `timeout-minutes` | minutes |
+
+- **The limit block.** A script declares each limit once, right after its header: `: "${ANDROID_EMULATOR_BOOT_LIMIT:=600}"   # the emulator reports boot_completed`. A name ends in `_LIMIT` (a wait's length) or `_PAUSE` (the gap between two looks). Under `actions/` the name starts with the folder's name. A name two scripts of one folder read lives in `<folder>_limits.sh` beside them (`android_emulator_limits.sh`). A test sets the same variable to a fraction of a second, so production and test run one path. `bounded` ends a command, and `wait_until` repeats a look until it succeeds, until a probe says stop, or until the limit, in `tool/ci/wait_lib.sh`.
+- **The row and the job.** `timeout` is required on every check. `actions/run` runs the make target under `bounded` for the timeout less what setup used and a reserve, on the runner, in the emulator and in `linux-vm`. A hung target is a failed step that names it (`row make <target>: … did not end in N seconds`). GitHub's `timeout-minutes` with the same number is the backstop for checkout, setup and post steps. A job that reaches it reports `cancelled` with the annotation "has exceeded the maximum execution time", and `tool/ci/job_timeout_lib.sh` turns that into a failure for the retry and both ledgers.
+- **A walk.** A walking check names its two per-value limits (`walk_limits`), and the support tool computes the row's timeout from them and the number of values. A timeout above the runner's ceiling (360 minutes hosted) is a `timeout-over-ceiling` problem: split the walk.
+- **The numbers are set by hand**, each from a measurement. `tool/ci/timeout_report.sh`, run weekly by `absorbed-failures.yml`, prints each job's limit beside its slowest successful run and judges nothing.
+- **The walls:** the support tool refuses a check without `timeout`; `tool/lint_workflows.sh` refuses a job with steps and no `timeout-minutes`; `tool/ci/lint_actions.sh` refuses a limit outside its block, a name declared twice or never read, a limit no test lets expire, and any other way to end a command; `tool/lint_shell.sh` refuses a `curl` without `--max-time`.
 
 ### Script access: two paths, never crossed
 
@@ -145,11 +164,11 @@ The git hooks (`.githooks/`) and `tool/commit-types.txt` sit in each consumer so
 
 ## The repo guard
 
-The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `cache-cleanup.yml` and `registry-cache-prune.yml` run a job only when `github.repository_owner == 'whuppi'`. The guard generalizes the exact-repository guard of the reference package: a fork that enables Actions cannot run them in its own context, and every whuppi repository can. Inside a reusable workflow the context belongs to the caller, so a repository of another owner that calls one of these workflows gets jobs that are skipped. To use them elsewhere, edit the owner in the guard.
+The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `cache-cleanup.yml` and `registry-cache-prune.yml` run a job only when `github.event.repository.fork != true`: a fork that enables Actions cannot run them in its own context, and any repository that is not a fork can, whoever owns it. Inside a reusable workflow the context belongs to the caller. This repository's own release and upgrade (`self-release.yml`, `self-upgrade.yml`) and three steps of `pr-checks.yml` that read this repository's own tree run only when `github.repository == 'whuppi/ci'`.
 
 ## How this repository proves itself
 
-It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class, and one more block per class for the rows of a runner the model marks scarce) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
+It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class, and one more block per class for the walk rows) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
 
 A check is a script beside its capability and a make target, so a developer runs `make check-firefox` on a machine that has Firefox. On a runner a row runs through this repository's own `make-target`, in a small package beside the checkout (`tool/ci/self_package.sh`). `make-target` sets the machine up from the row's keys, then runs the check, the way a package's row runs a test.
 
@@ -159,7 +178,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | a pull request with the label `test-pair-wise` or `test-all` | also the pair-wise rows, once the base rows succeeded |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
-| any run, for the walk rows (one per walk of a table's `walks` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
+| any run, for the walk rows (one per value of a table's `walk_by` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
 
 A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. `tool/lint_workflows.sh` holds the workflows to that, and holds every job name to the form `<kind>: <what>`.
 
@@ -177,10 +196,10 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 ### A package that consumes it
 
 1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
-2. Apply branch protection with the required checks of the package's own workflows (whuppi's packages require `CI Gate`, `Full Test Gate` and the job names of `pr-checks.yml`).
-3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and does so for whuppi repositories only (see *The repo guard*); another owner creates the labels by hand or edits the guard.
+2. Apply branch protection with the required checks of the package's own workflows (whuppi's packages require their two gate jobs, `gate: CI` and `gate: Full Test`, which run `actions/judge-needs`, and the job names of `pr-checks.yml`).
+3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
 4. whuppi only: Slopfairy, the shared pull request review bot, is part of whuppi's CI and lives outside the repository's own files. Add the repository to the `slopfairy-bot` organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the `slopfairy-prod` GitHub App on the repository (org Settings → GitHub Apps → slopfairy-prod → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml` (copy device_io's for a pure package, pdf_manipulator's for a native one). Without the team and the app it cannot see the repository's pull requests. Nobody outside whuppi can take this step.
 
 ### Steady state
 
-A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its fast gate runs automatically. Add `test-full` for the full matrix when the release touches test-path behavior, and merge when green. Consumers upgrade independently, and old pins keep working.
+A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its CI runs like any pull request's: the fast gate, and the base and portability rows. Add `test-pair-wise` or `test-all` when the release touches the rarer rows, and merge when green. Consumers upgrade independently, and old pins keep working.

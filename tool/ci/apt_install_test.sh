@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tool/ci/apt_install.sh offline: stubs of sudo, timeout and apt-get
+# Proves tool/ci/apt_install.sh offline: stubs of sudo and apt-get
 # stand on PATH, and the apt-get stub fails for as long as a mirror named
 # "slow" is in the list, the way a fetch that ran past its limit does. Covers
 # a first attempt that works, a slow mirror that is left for the next one by
@@ -18,18 +18,12 @@ cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 exec "$@"
 STUB
-# timeout -k 10 <limit> <command>...: records the limit, runs the command.
-cat > "$dir/bin/timeout" <<'STUB'
-#!/usr/bin/env bash
-echo "limit $3" >> "$CALLS"
-shift 3
-exec "$@"
-STUB
 cat > "$dir/bin/apt-get" <<'STUB'
 #!/usr/bin/env bash
 echo "apt-get $*" >> "$CALLS"
 case " $* " in *" --no-download "*) exit 0 ;; esac
-case " $* " in *" update "*) [ "${INDEX_FAILS:-}" = 1 ] && exit 100 ;; esac
+case " $* " in *" update "*) [ "${HANG:-}" = update ] && sleep 30; [ "${INDEX_FAILS:-}" = 1 ] && exit 100 ;; esac
+case " $* " in *" --download-only "*) [ "${HANG:-}" = download ] && sleep 30 ;; esac
 if [ -f "$APT_MIRRORS" ] && grep slow "$APT_MIRRORS" >/dev/null; then exit 124; fi
 [ "${ALWAYS_FAIL:-}" = 1 ] && exit 100
 exit 0
@@ -53,7 +47,6 @@ run 0 xvfb ninja-build
 [ "$(count 'apt-get .* update')" = 1 ] || fail "healthy: one update expected"
 [ "$(count 'install -y --download-only xvfb ninja-build')" = 1 ] || fail "healthy: one download expected"
 [ "$(count 'install -y --no-download xvfb ninja-build')" = 1 ] || fail "healthy: one install expected"
-[ "$(count '^limit 90$')" = 1 ] && [ "$(count '^limit 120$')" = 1 ] || fail "healthy: the limits are 90 and 120"
 [ "$(grep -c . "$dir/mirrors")" = 2 ] || fail "healthy: the mirror list must stay whole"
 
 # 2. The slow mirror is the one apt tries first by priority, and stands second
@@ -96,7 +89,31 @@ INDEX_FAILS=1 run 0 xvfb
 [ "$(grep -c . "$dir/mirrors")" = 2 ] || fail "failed index: no mirror may leave the list"
 grep -q "the index of a source failed (exit 100)" "$dir/out" || fail "failed index: it is not said"
 
-# 7. No package named.
+# 7. The index runs past its limit: the limit ends it, the mirror is moved on
+#    from, and after three attempts the install fails without a download.
+printf 'http://fast.example/ubuntu/\tpriority:1\nhttp://other.example/ubuntu/\tpriority:2\n' > "$dir/mirrors"
+SECONDS=0
+HANG=update APT_UPDATE_LIMIT=0.2 run 1 xvfb
+[ "$SECONDS" -lt 20 ] || fail "index limit: the hung index was not ended in time"
+[ "$(count 'apt-get .* update')" = 3 ] || fail "index limit: three attempts expected"
+[ "$(count 'download-only')" = 0 ] || fail "index limit: no download may run after a hung index"
+grep -q "index 0.2s" "$dir/out" || fail "index limit: the limit is not named"
+
+# 8. The download runs past its limit: it is ended, and the install never runs.
+printf 'http://fast.example/ubuntu/\tpriority:1\n' > "$dir/mirrors"
+SECONDS=0
+HANG=download APT_DOWNLOAD_LIMIT=0.2 run 1 xvfb
+[ "$SECONDS" -lt 20 ] || fail "download limit: the hung download was not ended in time"
+[ "$(count 'install -y --download-only xvfb')" = 3 ] || fail "download limit: three download attempts expected"
+[ "$(count 'no-download')" = 0 ] || fail "download limit: nothing may be installed"
+grep -q "download 0.2s" "$dir/out" || fail "download limit: the limit is not named"
+
+# 9. The dpkg lock limit reaches apt-get as its lock timeout.
+printf 'http://fast.example/ubuntu/\tpriority:1\n' > "$dir/mirrors"
+APT_LOCK_LIMIT=0.2 run 0 xvfb
+[ "$(count 'DPkg::Lock::Timeout=0.2')" -ge 1 ] || fail "lock limit: apt-get was not given the limit"
+
+# 10. No package named.
 run 2
 
 echo "apt_install_test: all cases pass"

@@ -60,9 +60,18 @@ const String walkByText = '''
 16.0	default	pair-wise	16
 ''';
 
-/// Parses [yaml] and reads its tables from [text], the levels table by default.
-Expanded filled(String yaml, [String? text]) =>
-    expandTables(parseModel(yaml), readFile: (String path) => text ?? levelsText);
+/// The script a walking factor's `walk_limits` names: two limits, declared in
+/// its block of limit lines.
+const String walkScript = r'''
+: "${VERSION:=1500}"   # one version
+: "${REMOVAL:=300}"   # one removal
+''';
+
+/// Parses [yaml] and reads its tables from [text], the levels table by default;
+/// the file `boot.sh` is [walkScript].
+Expanded filled(String yaml, [String? text]) => expandTables(parseModel(yaml),
+    readFile: (String path) =>
+        path == 'boot.sh' ? walkScript : text ?? levelsText);
 
 List<String> kinds(List<Problem> problems) =>
     problems.map((Problem p) => p.kind).toList();
@@ -337,7 +346,8 @@ void main() {
           value: level
           class: class
           walk_by: walk
-          walk_label: "Runtimes {walk}"''';
+          walk_label: "Runtimes {walk}"
+          walk_limits: { file: boot.sh, each: [VERSION, REMOVAL] }''';
     const String scarceRunners =
         '  u1: { label: here, at: { where: linux }, scarce: "the machines run out" }\n'
         '  u2: { label: there, at: { where: linux } }';
@@ -413,7 +423,8 @@ void main() {
           class: class
           walk_by: walk
           walk_label: "Runtimes {walk}"
-          walk_why: "the walks share one work folder"''',
+          walk_why: "the walks share one work folder"
+          walk_limits: { file: boot.sh, each: [VERSION, REMOVAL] }''',
               factorExtra: '        arg: LEVELS',
               rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
           walkByText);

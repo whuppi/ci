@@ -15,11 +15,16 @@
 #   SAFARI_SYSTEM   the system name `uname -s` prints (default: ask uname)
 #   SAFARI_DRIVER   the driver to start (default safaridriver)
 #   SAFARI_CURL     the program that posts the request (default /usr/bin/curl)
-#   SAFARI_TRIES    how many times to ask before giving up, a second apart
-#                   (default 10)
+#   SAFARI_ANSWER_LIMIT  seconds the driver may take to give an answer (block below, default 10)
+#   SAFARI_ANSWER_PAUSE  seconds between two asks (block below, default 1)
 #
 # Usage: check_safari.sh
+: "${SAFARI_ANSWER_LIMIT:=10}"   # seconds the driver may take to give a session
+: "${SAFARI_ANSWER_PAUSE:=1}"    # seconds between two asks
 set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/wait_lib.sh"
 
 die() {
   echo "::error::safari: $*" >&2
@@ -32,20 +37,19 @@ system="${SAFARI_SYSTEM:-$(uname -s)}"
 driver="${SAFARI_DRIVER:-safaridriver}"
 curl="${SAFARI_CURL:-/usr/bin/curl}"
 port="${SAFARI_PORT:-4567}"
-tries="${SAFARI_TRIES:-10}"
 
 "$driver" --port "$port" &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 
-answer=""
-try=0
-while [ "$try" -lt "$tries" ]; do
+# ask_session: posts the request and keeps the answer; it succeeds on any answer.
+ask_session() {
   answer="$("$curl" -fsS -m 60 -X POST -H 'Content-Type: application/json' -d '{"capabilities":{"alwaysMatch":{"browserName":"Safari"}}}' "http://127.0.0.1:$port/session" || true)"
-  if [ -n "$answer" ]; then break; fi
-  try=$((try + 1))
-  sleep 1
-done
+  [ -n "$answer" ]
+}
+
+answer=""
+WAIT_SUBJECT=safari wait_until "$SAFARI_ANSWER_LIMIT" "$SAFARI_ANSWER_PAUSE" ask_session || true
 
 echo "$answer"
 case "$answer" in

@@ -24,6 +24,10 @@
 #   6. max-parallel belongs to a one-at-a-time job — a strategy.max-parallel key
 #        is a finding unless the job holds a matrix-<class>-one-at-a-time block,
 #        and such a job holds max-parallel: 1.
+#   7. every job with steps states its time — a job with steps has a
+#        timeout-minutes; a job with a job-level uses: has none; a value that
+#        reads matrix.<key> needs every include row of that job to hold <key>.
+#        An expression value passes.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -339,6 +343,29 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   done <<<"$hits"
 done
 end_section "max-parallel only on one-at-a-time jobs, always at 1"
+
+# ── 7. every job with steps states its time ───────────────────────────
+begin "every job with steps states timeout-minutes; a job-level uses: states none; matrix.<key> reaches every row"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  while IFS=$'\t' read -r job has_steps has_uses timeout; do
+    [ -n "$job" ] || continue
+    line="$(key_line "$f" "$job")"
+    if [ "$has_uses" = "true" ] && [ -n "$timeout" ]; then
+      finding "$f" "$line" "job $job is a job-level uses: and states timeout-minutes; GitHub reads none there"
+    elif [ "$has_steps" = "true" ] && [ -z "$timeout" ]; then
+      finding "$f" "$line" "job $job has steps and states no timeout-minutes; a job with no limit runs for six hours"
+    fi
+    if [[ "$timeout" =~ ^\$\{\{\ matrix\.([A-Za-z0-9_-]+)\ \}\}$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      lacking="$(yq -r ".jobs[\"$job\"].strategy.matrix.include[] | select(has(\"$key\") | not) | (.name // \"an unnamed row\")" "$f" 2>/dev/null || true)"
+      while IFS= read -r row; do
+        [ -n "$row" ] || continue
+        finding "$f" "$line" "job $job takes timeout-minutes from matrix.$key, and its row \"$row\" holds no $key"
+      done <<<"$lacking"
+    fi
+  done < <(yq -r '.jobs // {} | to_entries[] | [.key, (.value | has("steps") | tostring), (.value | has("uses") | tostring), ((.value["timeout-minutes"] // "") | tostring)] | @tsv' "$f")
+done
+end_section "every job with steps states its time, and every row holds the key it reads"
 
 echo ""
 if [ "$status" -eq 0 ]; then

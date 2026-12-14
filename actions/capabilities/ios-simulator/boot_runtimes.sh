@@ -64,13 +64,17 @@
 #   IOS_SIMULATOR_PLISTBUDDY     the plist reader (default /usr/libexec/PlistBuddy)
 #   IOS_SIMULATOR_TMP            folder of the work folder (default RUNNER_TEMP,
 #                                else TMPDIR, else /tmp)
-#   IOS_SIMULATOR_LIMIT          seconds a short command may run (default 120)
+#   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
 #   IOS_SIMULATOR_VERSION_LIMIT  seconds one version may run (default 1500)
+#   IOS_SIMULATOR_REMOVAL_LIMIT  seconds one version's removal may run (default 300)
 #
 # Usage: RUNTIMES=15.2,15.4,15.5 boot_runtimes.sh
+: "${IOS_SIMULATOR_VERSION_LIMIT:=1500}"   # one runtime's install, boot and proof
+: "${IOS_SIMULATOR_REMOVAL_LIMIT:=300}"   # one runtime's delete and the folders it leaves
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/reclaim_assets.sh"
 
@@ -80,8 +84,6 @@ as_root="$(as_root IOS_SIMULATOR)"
 runtimes_dir="${IOS_SIMULATOR_RUNTIMES_DIR:-/Library/Developer/CoreSimulator/Profiles/Runtimes}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
-short_limit="${IOS_SIMULATOR_LIMIT:-120}"
-version_limit="${IOS_SIMULATOR_VERSION_LIMIT:-1500}"
 roots_table="$here/reclaim_roots.txt"
 
 list="${RUNTIMES:-}"
@@ -119,7 +121,7 @@ trap 'rm -rf "${work:?}"' EXIT
 # that version (a listed 26.0.1 answers 26.0).
 listed() {
   local json
-  json="$(bounded "$short_limit" xcrun simctl list runtimes -j)" ||
+  json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
     { echo "::error::ios-simulator: xcrun simctl list runtimes -j failed" >&2; return 1; }
   jq -e --arg want "$1" '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
@@ -185,29 +187,29 @@ remove_one() {
   got="$(cat "$work/got-$v" 2>/dev/null || echo download)"
   udid="$(cat "$work/udid-$v" 2>/dev/null || true)"
   if [ -n "$udid" ]; then
-    bounded "$short_limit" xcrun simctl shutdown "$udid" || true
-    bounded "$short_limit" xcrun simctl delete "$udid" ||
+    bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl shutdown "$udid" || true
+    bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl delete "$udid" ||
       { echo "::error::ios-simulator: $v: the device was not deleted" >&2; bad=1; }
   fi
   if [ "$got" != listed ]; then
     case "$got" in
       package)
         # $as_root is a command prefix, empty or a word list, never quoted.
-        bounded "$short_limit" $as_root rm -rf "$runtimes_dir/iOS $v.simruntime" ||
+        bounded "$IOS_SIMULATOR_COMMAND_LIMIT" $as_root rm -rf "$runtimes_dir/iOS $v.simruntime" ||
           { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; }
         ;;
       *)
-        listing="$(bounded "$short_limit" xcrun simctl runtime list -j)" ||
+        listing="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
           { echo "::error::ios-simulator: $v: the disk images were not listed" >&2; return 1; }
         ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want) | .key' <<< "$listing")"
         [ -n "$ids" ] ||
           { echo "::error::ios-simulator: $v: no disk image of it in 'xcrun simctl runtime list'" >&2; return 1; }
         for id in $ids; do
-          deleted="$(bounded "$short_limit" xcrun simctl runtime delete "$id" 2>&1)" ||
+          deleted="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)" ||
             { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; continue; }
           printf '%s\n' "$deleted"
           while IFS=$'\t' read -r name root depth pattern protected; do
-            reclaim_new "$v" "$root" "$depth" "$pattern" "$protected" "$work" "$name" "$short_limit" "$as_root" || bad=1
+            reclaim_new "$v" "$root" "$depth" "$pattern" "$protected" "$work" "$name" "$IOS_SIMULATOR_COMMAND_LIMIT" "$as_root" || bad=1
           done < <(reclaim_roots "$roots_table")
         done
         [ "$bad" = 0 ] && echo "iOS $v: runtime removed"
@@ -215,13 +217,12 @@ remove_one() {
     esac
   fi
   df -h /
-  bounded "$short_limit" xcrun simctl runtime list || true
+  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list || true
   [ "$bad" = 0 ]
 }
 
 BOUNDED_SUBJECT=ios-simulator
 WALK_SUBJECT=iOS
 WALK_TITLE="iOS runtimes booted on one Mac"
-WALK_VALUE_LIMIT="$version_limit"
-export BOUNDED_SUBJECT WALK_SUBJECT WALK_TITLE WALK_VALUE_LIMIT
-walk_values "$list" install_and_prove remove_one
+export BOUNDED_SUBJECT WALK_SUBJECT WALK_TITLE
+walk_values "$list" install_and_prove remove_one "$IOS_SIMULATOR_VERSION_LIMIT" "$IOS_SIMULATOR_REMOVAL_LIMIT"

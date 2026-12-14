@@ -113,3 +113,36 @@ String? readGenerated(String path, List<Problem> problems) {
   }
   return file.readAsStringSync();
 }
+
+final RegExp _jobHeader = RegExp(r'^  [A-Za-z0-9_-]+:\s*$');
+final RegExp _jobTimeout =
+    RegExp(r'^    timeout-minutes: \$\{\{ matrix\.timeout \}\}\s*$');
+
+/// The `matrix-` blocks of [text] whose job does not set `timeout-minutes`
+/// from `matrix.timeout`. A job is the two-space key that opens it under
+/// `jobs:`; the block belongs to the job whose lines hold its begin line.
+List<String> matrixBlocksWithoutTimeout(String text) {
+  final List<List<String>> blocks = <List<String>>[];
+  final List<bool> timed = <bool>[];
+  for (final String line in text.split('\n')) {
+    if (_jobHeader.hasMatch(line)) {
+      blocks.add(<String>[]);
+      timed.add(false);
+      continue;
+    }
+    if (blocks.isEmpty) {
+      continue;
+    }
+    if (_jobTimeout.hasMatch(line)) {
+      timed[timed.length - 1] = true;
+    }
+    final RegExpMatch? begin = _begin.firstMatch(line);
+    if (begin != null && _nameOf(begin).startsWith('matrix-')) {
+      blocks.last.add(_nameOf(begin));
+    }
+  }
+  return <String>[
+    for (int i = 0; i < blocks.length; i++)
+      if (!timed[i]) ...blocks[i],
+  ];
+}

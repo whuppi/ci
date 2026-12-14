@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Fourteen
+# Checks this repository's own rules for how an action is built. Seventeen
 # rules, each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong. The rules of the workflows and their
@@ -47,19 +47,16 @@
 #   9. a long script has its reason — a *.sh over 300 lines has a line
 #        `<path><TAB><reason>` in tool/ci/long_scripts.txt; a line for a script
 #        that is not over 300 lines, or with no reason, is a finding.
-#  10. an override is the capability's — each variable a script under actions/
-#        lists under `# Overrides for the offline test` starts with the
-#        folder's name in upper case and an underscore.
-#  11. a result goes through write_result — a script under actions/ names no
+#  10. a result goes through write_result — a script under actions/ names no
 #        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
-#  12. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
+#  11. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
 #        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
 #        docs/*.md exists, or has a line `<path><TAB><where it lives>` in
 #        tool/ci/doc_paths_elsewhere.txt (a file of a consumer).
-#  13. a script says what it does on line 2 — line 2 of a *.sh under actions/
+#  12. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
-#  14. generic code names no capability or system — no word naming a
+#  13. generic code names no capability or system — no word naming a
 #        capability folder (read from actions/capabilities/ at run time) or a
 #        system (this rule's own word list) appears, whole and case-blind and
 #        in comments too, in the support tool's lib and bin, in
@@ -67,6 +64,23 @@
 #        tool/lint_workflows.sh, or in this file outside the word list line
 #        itself. Such a name belongs in a model, in
 #        a data file a rule reads, or in the capability's own folder.
+#  14. a limit is declared in its block — every variable ending _LIMIT or
+#        _PAUSE that a script under actions/ or tool/ci/ reads is declared on
+#        one line, `: "${NAME:=<number>}"   # <reason>`, in that script or in
+#        the <folder>_limits.sh beside it. A default with a number on such a name
+#        anywhere else is a finding. The first argument of bounded and of
+#        wait_until is a limit variable, never a literal: a *_LIMIT name, or a
+#        lower-case local whose name ends in limit and which its file assigns
+#        only from a positional parameter ("$4"). Under actions/ the
+#        name starts with the folder's name in upper case and an underscore.
+#  15. one declaration per name, and every declared name is read — a limit
+#        name is declared once, in one file, and a script reads it.
+#  16. one way to end a command — alarm and a bare timeout command are
+#        findings; bounded is the one way.
+#  17. every limit expires in a test — every declared _LIMIT name is set by a
+#        *_test.sh beside the file that declares it.
+#
+# Rules 14 to 17 do not scan this file: it names the words they look for.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rules 6 and 8 need yq and the
@@ -379,23 +393,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every long script has a reason"
 
-# ── 10. an override is the capability's ───────────────────────────────
-begin "every override a script lists starts with its folder's name"
-for f in ${all_files[@]+"${all_files[@]}"}; do
-  case "$f" in actions/*.sh) ;; *) continue ;; esac
-  case "$f" in *_test.sh) continue ;; esac
-  folder="${f%/*}"
-  folder="${folder##*/}"
-  prefix="$(printf '%s' "$folder" | tr 'a-z-' 'A-Z_')_"
-  vars=$(awk '/^# Overrides? for the offline test/ { on = 1; next } on && !/^#/ { on = 0 } on && /^#   [A-Z][A-Z0-9_]+( |$)/ { print NR "\t" $2 }' "$f")
-  while IFS=$'\t' read -r line var; do
-    [ -n "$var" ] || continue
-    case "$var" in "$prefix"*) ;; *) finding "$f" "$line" "override $var does not start with $prefix" ;; esac
-  done <<<"$vars"
-done
-end_section "every override starts with its folder's name"
-
-# ── 11. a result goes through write_result ────────────────────────────
+# ── 10. a result goes through write_result ────────────────────────────
 begin "no script under actions/ writes a result by hand"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh) ;; *) continue ;; esac
@@ -408,7 +406,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every result goes through write_result"
 
-# ── 12. a doc names paths that exist ──────────────────────────────────
+# ── 11. a doc names paths that exist ──────────────────────────────────
 begin "every path a doc names in backticks exists"
 elsewhere=tool/ci/doc_paths_elsewhere.txt
 away=""
@@ -437,7 +435,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every path a doc names exists"
 
-# ── 13. a script says what it does on line 2 ──────────────────────────
+# ── 12. a script says what it does on line 2 ──────────────────────────
 begin "line 2 of every script under actions/ and tool/ci/ says what it does"
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/*.sh | tool/ci/*.sh) ;; *) continue ;; esac
@@ -455,7 +453,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "every script says what it does on line 2"
 
-# ── 14. generic code names no capability or system ──────────────────
+# ── 13. generic code names no capability or system ──────────────────
 begin "generic code names no capability and no system"
 agnostic_words="ios iphone macos android windows linux ubuntu simctl xcode xcrun"
 cap_words=""
@@ -483,6 +481,132 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   rm -f "$low"
 done
 end_section "generic code names no capability and no system"
+
+# Rules 14 to 17 read the limits of every script they check: the declared
+# lines, the reads and the calls of bounded and wait_until, one line each.
+# Scripts under actions/ and tool/ci/ only; the test files are where a limit
+# is set, not where it is declared.
+limit_scripts=()
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh | tool/ci/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh | tool/ci/lint_actions.sh) continue ;; esac
+  limit_scripts+=("$f")
+done
+
+# ── 14. a limit is declared in its block ──────────────────────────────
+begin "every limit a script reads is declared in its block, with a number and a reason"
+limit_dir=$(mktemp -d) || { echo "lint_actions: cannot make a temp folder" >&2; exit 2; }
+decls="$limit_dir/decls"
+reads="$limit_dir/reads"
+: > "$decls"
+: > "$reads"
+block_re='^: "\$\{([A-Z][A-Z0-9_]*_(LIMIT|PAUSE)):=([0-9]+(\.[0-9]+)?)\}"[[:space:]]+#[[:space:]]*[^[:space:]]'
+default_re='\$\{([A-Z][A-Z0-9_]*_(LIMIT|PAUSE)):[-=][0-9]'
+read_re='\$\{?([A-Z][A-Z0-9_]*_(LIMIT|PAUSE))([^A-Za-z0-9_]|$)'
+call_re='(^[[:space:]]*|[;&|({!][[:space:]]*|[[:space:]](then|do|else)[[:space:]]+)(\$\()?(bounded|wait_until)[[:space:]]+"?([^"[:space:]]*)'
+arg_re='^\$\{?[A-Z][A-Z0-9_]*_LIMIT\}?$'
+# local_limit <file> <arg>: true when arg is a lower-case local whose name ends
+# in limit and whose every assignment in the file takes a positional parameter.
+local_limit() {
+  local f="$1" arg="$2" name
+  [[ "$arg" =~ ^\$\{?([a-z_]*limit)\}?$ ]] || return 1
+  name="${BASH_REMATCH[1]}"
+  grep -qE "(^|[^A-Za-z0-9_])${name}=" "$f" || return 1
+  [ -z "$(grep -E "(^|[^A-Za-z0-9_])${name}=" "$f" | grep -vE "(^|[^A-Za-z0-9_])${name}=\"\\\$\{?[0-9]+\}?\"")" ]
+}
+for f in ${limit_scripts[@]+"${limit_scripts[@]}"}; do
+  ln=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    ln=$((ln + 1))
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    case "$trimmed" in "" | "#"*) continue ;; esac
+    if [[ "$line" =~ $block_re ]]; then
+      printf '%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "$f" "$ln" >> "$decls"
+      continue
+    fi
+    if [[ "$line" =~ $default_re ]]; then
+      finding "$f" "$ln" "${BASH_REMATCH[1]} has a default outside the block form; declare it as one line with its number and reason"
+      continue
+    fi
+    rest="$line"
+    while [[ "$rest" =~ $read_re ]]; do
+      printf '%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "$f" "$ln" >> "$reads"
+      rest="${rest#*"${BASH_REMATCH[0]}"}"
+    done
+    rest="$line"
+    while [[ "$rest" =~ $call_re ]]; do
+      cmd="${BASH_REMATCH[4]}"
+      arg="${BASH_REMATCH[5]}"
+      whole="${BASH_REMATCH[0]}"
+      if ! [[ "$arg" =~ $arg_re ]] && ! local_limit "$f" "$arg"; then
+        finding "$f" "$ln" "$cmd's first argument is not a limit variable"
+      fi
+      rest="${rest#*"$whole"}"
+    done
+  done < "$f"
+done
+while IFS=$'\t' read -r name df dl; do
+  case "$df" in actions/*) ;; *) continue ;; esac
+  folder="${df%/*}"
+  folder="${folder##*/}"
+  prefix="$(printf '%s' "$folder" | tr 'a-z-' 'A-Z_')_"
+  case "$name" in "$prefix"*) ;; *) finding "$df" "$dl" "$name does not start with $prefix, the folder's name in upper case" ;; esac
+done < "$decls"
+while IFS=$'\t' read -r name rf rl; do
+  dir="${rf%/*}"
+  shared_name="$(printf '%s' "${dir##*/}" | tr '-' '_')_limits.sh"
+  declared=0
+  while IFS=$'\t' read -r dn df _; do
+    [ "$dn" = "$name" ] || continue
+    if [ "$df" = "$rf" ] || [ "$df" = "$dir/$shared_name" ]; then declared=1; fi
+  done < "$decls"
+  [ "$declared" -eq 1 ] || finding "$rf" "$rl" "reads $name, which no block in this file or in $shared_name beside it declares"
+done < "$reads"
+end_section "every limit a script reads is declared in its block"
+
+# ── 15. one declaration per name, and every declared name is read ─────
+begin "every limit name is declared once, and a script reads it"
+for name in $(cut -f1 "$decls" | sort -u); do
+  count=$(awk -F'\t' -v n="$name" '$1 == n' "$decls" | wc -l | tr -d ' ')
+  read_by=$(awk -F'\t' -v n="$name" '$1 == n' "$reads" | wc -l | tr -d ' ')
+  while IFS=$'\t' read -r dn df dl; do
+    [ "$dn" = "$name" ] || continue
+    [ "$count" -eq 1 ] || finding "$df" "$dl" "$name is declared $count times; declare it once, in one file"
+    [ "$read_by" -ge 1 ] || finding "$df" "$dl" "$name is declared, and no script reads it"
+  done < "$decls"
+done
+end_section "every limit name is declared once and read"
+
+# ── 16. one way to end a command ──────────────────────────────────────
+begin "a command is ended by bounded, not by alarm or a bare timeout"
+alarm_re='(^|[^A-Za-z0-9_])alarm([^A-Za-z0-9_]|$)'
+timeout_re='(^[[:space:]]*(sudo[[:space:]]+)?|[;&|({!][[:space:]]*|[[:space:]](then|do|else|exec|sudo)[[:space:]]+)(\$\()?timeout[[:space:]]+'
+for f in ${limit_scripts[@]+"${limit_scripts[@]}"}; do
+  ln=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    ln=$((ln + 1))
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    case "$trimmed" in "" | "#"*) continue ;; esac
+    if [[ "$line" =~ $alarm_re ]]; then finding "$f" "$ln" "alarm ends a command; bounded is the one way"; fi
+    if [[ "$line" =~ $timeout_re ]]; then finding "$f" "$ln" "a bare timeout command ends a command; bounded is the one way"; fi
+  done < "$f"
+done
+end_section "every command is ended by bounded"
+
+# ── 17. every limit expires in a test ─────────────────────────────────
+begin "every declared _LIMIT name is set by a *_test.sh beside the file that declares it"
+while IFS=$'\t' read -r name df dl; do
+  case "$name" in *_LIMIT) ;; *) continue ;; esac
+  dir="${df%/*}"
+  tested=0
+  for t in "$dir"/*_test.sh; do
+    [ -f "$t" ] || continue
+    if grep -qE "(^|[^A-Za-z0-9_])${name}=" "$t"; then tested=1; break; fi
+  done
+  [ "$tested" -eq 1 ] || finding "$df" "$dl" "$name is declared, and no *_test.sh beside it sets it"
+done < "$decls"
+end_section "every declared _LIMIT name is set by a test"
+rm -rf "$limit_dir"
 
 echo ""
 if [ "$status" -eq 0 ]; then

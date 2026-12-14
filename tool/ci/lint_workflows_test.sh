@@ -12,6 +12,8 @@
 #   runner words      a tail that no generated row carries fails
 #   job gates         a job gated on its own first steps fails
 #   max-parallel      one-at-a-time jobs hold 1, and no other job holds it
+#   job timeouts      a job with steps states its time; a job-level uses:
+#                     states none; a matrix.<key> row holds the key
 #   one home          lint_actions.sh passes a repository whose only fault is
 #                     a workflow fault, which this script finds
 #   the wall          pr-checks runs the script with no if; stamped-files
@@ -42,11 +44,11 @@ build() {
   printf 'name: caller\non:\n  pull_request:\njobs:\n  checks:\n    uses: whuppi/ci/.github/workflows/pr-checks.yml@main\n' > "$dir/.github/workflows/caller.yml"
   {
     printf 'name: rows\non:\n  workflow_dispatch:\njobs:\n'
-    printf '  rows:\n    name: ${{ matrix.name }}\n    runs-on: ${{ matrix.runner }}\n'
+    printf '  rows:\n    name: ${{ matrix.name }}\n    runs-on: ${{ matrix.runner }}\n    timeout-minutes: ${{ matrix.timeout }}\n'
     printf '    strategy:\n      fail-fast: false\n      matrix:\n        include:\n'
     printf '          # support:begin matrix-base\n'
-    printf '          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04 }\n'
-    printf '          - { name: "capability: Safari (macos-arm64)", runner: macos-15 }\n'
+    printf '          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, timeout: 10 }\n'
+    printf '          - { name: "capability: Safari (macos-arm64)", runner: macos-15, timeout: 20 }\n'
     printf '          # support:end matrix-base\n'
     printf '    steps:\n      - run: echo ok\n'
   } > "$dir/.github/workflows/rows.yml"
@@ -163,7 +165,7 @@ passes "no logic: an action of uses: steps only passes" "$d"
 # --- a job with steps has one name form ----------------------------------
 
 fresh
-printf '  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
+printf '  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
 passes "names: a job with steps named by a known kind passes" "$d"
 
 fresh
@@ -183,7 +185,7 @@ printf 'name: other\non: push\njobs:\n  b:\n    name: Other gate\n    steps:\n  
 fails "names: a workflow with a push trigger is read" "$d" "job b is named 'Other gate'"
 
 fresh
-printf 'name: consumer\non:\n  workflow_call:\njobs:\n  b:\n    name: Other gate\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/consumer.yml"
+printf 'name: consumer\non:\n  workflow_call:\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/consumer.yml"
 lacks "names: a workflow with only workflow_call is not read" "$d" "job b"
 
 # --- finding lines: a header before the keys does not move them ----------
@@ -226,7 +228,7 @@ fails "typed rows: a workflow with no marker block takes no typed row either" "$
 # --- a runner word is a generated row's ----------------------------------
 
 fresh
-printf '  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
+printf '  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
 passes "runner word: a tail that a generated row carries passes" "$d"
 
 fresh
@@ -234,27 +236,27 @@ printf '  b:\n    name: "capability: Round trip (ubuntu)"\n    steps:\n      - r
 fails "runner word: a bare word that no generated row carries fails" "$d" "the runner word 'ubuntu' is the tail of no generated row name"
 
 fresh
-printf 'name: other\non:\n  pull_request:\njobs:\n  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/other.yml"
+printf 'name: other\non:\n  pull_request:\njobs:\n  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/other.yml"
 passes "runner word: a tail of a generated row in another workflow passes" "$d"
 
 fresh
 rm -f "$d/.github/workflows/rows.yml"
-printf 'name: plain\non:\n  pull_request:\njobs:\n  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/plain.yml"
+printf 'name: plain\non:\n  pull_request:\njobs:\n  b:\n    name: "capability: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/plain.yml"
 fails "runner word: a tail in a repository with no generated row fails" "$d" "the runner word 'ubuntu-x64' is the tail of no generated row name"
 
 fresh
-printf '  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
+printf '  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
 fails "runner word: a matrix tail whose key no generated row gives fails" "$d" "no generated row gives label"
 
 fresh
-printf 'name: label\non:\n  workflow_dispatch:\njobs:\n  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n    strategy:\n      matrix:\n        include:\n          # support:begin matrix-label\n          - { name: "capability: Round (ubuntu-x64)", label: ubuntu-x64 }\n          # support:end matrix-label\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/label.yml"
+printf 'name: label\non:\n  workflow_dispatch:\njobs:\n  b:\n    name: "capability: A round trip (${{ matrix.label }})"\n    strategy:\n      matrix:\n        include:\n          # support:begin matrix-label\n          - { name: "capability: Round (ubuntu-x64)", label: ubuntu-x64 }\n          # support:end matrix-label\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/label.yml"
 passes "runner word: a matrix tail whose generated values are tails passes" "$d"
 
 # --- a job gated on its own first steps ----------------------------------
 
 fresh
 {
-  printf '  g:\n    name: "run: Gate"\n    steps:\n'
+  printf '  g:\n    name: "run: Gate"\n    timeout-minutes: 5\n    steps:\n'
   printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
   printf '      - id: gate\n'
   printf '        run: echo decide\n'
@@ -267,7 +269,7 @@ fails "job gate: every step after the first two gated on the second step fails" 
 
 fresh
 {
-  printf '  g:\n    name: "run: Gate"\n    steps:\n'
+  printf '  g:\n    name: "run: Gate"\n    timeout-minutes: 5\n    steps:\n'
   printf '      - id: first\n'
   printf '        uses: actions/checkout@0000000000000000000000000000000000000000\n'
   printf '      - run: echo x\n'
@@ -278,7 +280,7 @@ fails "job gate: the first step's id gates too" "$d" "g: every step after the fi
 
 fresh
 {
-  printf '  g:\n    name: "run: Gate"\n    steps:\n'
+  printf '  g:\n    name: "run: Gate"\n    timeout-minutes: 5\n    steps:\n'
   printf '      - id: row\n'
   printf '        run: echo resolve\n'
   printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
@@ -291,7 +293,7 @@ passes "job gate: the row resolver's switch keys are work, not a gate" "$d"
 
 fresh
 {
-  printf '  g:\n    name: "run: Gate"\n    steps:\n'
+  printf '  g:\n    name: "run: Gate"\n    timeout-minutes: 5\n    steps:\n'
   printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
   printf '      - run: echo work\n'
   printf '      - id: moved\n'
@@ -305,7 +307,7 @@ passes "job gate: the result of work from a step past the first two is no gate" 
 
 fresh
 {
-  printf '  g:\n    name: "run: Gate"\n    steps:\n'
+  printf '  g:\n    name: "run: Gate"\n    timeout-minutes: 5\n    steps:\n'
   printf '      - uses: actions/checkout@0000000000000000000000000000000000000000\n'
   printf '      - id: gate\n'
   printf '        run: echo decide\n'
@@ -349,7 +351,30 @@ fresh
 } >> "$d/.github/workflows/rows.yml"
 fails "max-parallel: max-parallel: 2 on a one-at-a-time job fails" "$d" "a one-at-a-time job holds max-parallel: 1, found 2"
 
-# --- all rules at once ---------------------------------------------------
+# --- every job with steps states its time --------------------------------
+
+fresh
+printf '  z:\n    name: "static: Untimed"\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
+fails "timeouts: a job with steps and no timeout-minutes fails" "$d" "job z has steps and states no timeout-minutes"
+
+fresh
+printf '  u:\n    uses: whuppi/ci/.github/workflows/x.yml@main\n    timeout-minutes: 5\n' >> "$d/.github/workflows/rows.yml"
+fails "timeouts: a job-level uses: that states timeout-minutes fails" "$d" "job u is a job-level uses: and states timeout-minutes"
+
+fresh
+{
+  printf '  m:\n    name: ${{ matrix.name }}\n    timeout-minutes: ${{ matrix.timeout }}\n'
+  printf '    strategy:\n      matrix:\n        include:\n'
+  printf '          # support:begin matrix-base-one-at-a-time\n'
+  printf '          - { name: "capability: Solo (ubuntu-x64)", runner: ubuntu-24.04 }\n'
+  printf '          # support:end matrix-base-one-at-a-time\n'
+  printf '    steps:\n      - run: echo x\n'
+} >> "$d/.github/workflows/rows.yml"
+fails "timeouts: a matrix.timeout job whose row holds no timeout fails" "$d" "its row \"capability: Solo (ubuntu-x64)\" holds no timeout"
+
+fresh
+printf '  e:\n    name: "static: Expression"\n    timeout-minutes: ${{ fromJSON(vars.T) }}\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
+passes "timeouts: an expression that is not matrix.<key> passes" "$d"
 
 fresh
 {

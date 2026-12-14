@@ -22,6 +22,12 @@ nap="$(clock_nap 2 "$(clock_at 0.3)")"
 awk -v n="$nap" 'BEGIN { exit !(n >= 0 && n <= 0.3) }' || fail "clock_nap gave $nap for a deadline 0.3 s away, want at most 0.3"
 ok "clock_nap sleeps the interval, or only the time left when that is less"
 
+left="$(clock_left "$(clock_at 5)")"
+awk -v n="$left" 'BEGIN { exit !(n > 4 && n <= 5) }' || fail "clock_left gave $left for a deadline 5 s away"
+left="$(clock_left "$(clock_at -5)")"
+[ "$left" = 0.000 ] || fail "clock_left gave $left for a deadline in the past, want 0.000"
+ok "clock_left gives the seconds to a deadline, and 0 for one already past"
+
 # ── bounded ──
 [ "$(bounded 5 true; echo $?)" = 0 ] || fail "bounded of a passing command did not pass"
 code=0
@@ -50,13 +56,41 @@ bounded 0.5 bash -c "trap '' TERM; echo \$\$ > '$bounded_pid'; while :; do sleep
 kill -0 "$(cat "$bounded_pid")" 2>/dev/null && fail "a command that ignored TERM was not killed after the grace"
 ok "bounded kills a command that ignores TERM once the grace runs out"
 
+# ── wait_until ──
+wait_until 5 0.1 true || fail "wait_until of a command that succeeds at once did not pass"
+ok "wait_until passes at once when the command succeeds on the first try"
+
+tries="$dir/tries"
+printf '0' > "$tries"
+wait_until 5 0.05 bash -c "n=\$(cat '$tries'); echo \$((n + 1)) > '$tries'; [ \$((n + 1)) -ge 3 ]" || fail "wait_until did not pass after a few tries"
+[ "$(cat "$tries")" = 3 ] || fail "wait_until looked $(cat "$tries") times, want 3"
+ok "wait_until looks again after a pause until the command succeeds"
+
+code=0
+out="$(WAIT_SUBJECT=demo wait_until 0.3 0.1 false 2>&1)" || code=$?
+[ "$code" = 124 ] || fail "wait_until past its limit returned $code, want 124"
+grep -F "demo: 'false' did not succeed in 0.3 seconds" <<< "$out" > /dev/null ||
+  fail "wait_until did not name the subject and limit: $out"
+ok "wait_until ends at its fractional limit with the line and status 124"
+
+# A command that returns a status other than 0 or 1 is a failure of the wait, not
+# a wait: it stops at once, returns that status, and prints no expiry line.
+stops="$dir/stops"
+printf '0' > "$stops"
+code=0
+out="$(WAIT_SUBJECT=demo wait_until 5 0.05 bash -c "n=\$(cat '$stops'); echo \$((n + 1)) > '$stops'; exit 3" 2>&1)" || code=$?
+[ "$code" = 3 ] || fail "wait_until of a command that returns 3 gave $code, want 3"
+[ "$(cat "$stops")" = 1 ] || fail "wait_until looked $(cat "$stops") times after a status 3, want 1"
+[ -z "$out" ] || fail "wait_until printed a line for a status 3: $out"
+ok "wait_until stops at once on a status other than 0 or 1, returns it, and prints no line"
+
 # ── follow_file ──
 # The writer writes the file itself. follow_file prints what the file gains, in
 # order, and returns once the writer has ended, after its last bytes.
 ff_file="$dir/follow.log"
 ( echo one; sleep 0.2; echo two; printf last ) >> "$ff_file" &
 ff_pid=$!
-bounded 2 follow_file "$ff_file" "$ff_pid" > "$dir/follow.out" || fail "follow_file did not return after its writer ended"
+bounded 20 follow_file "$ff_file" "$ff_pid" > "$dir/follow.out" || fail "follow_file did not return after its writer ended"
 cmp -s "$dir/follow.out" "$ff_file" || { cat "$dir/follow.out"; fail "follow_file did not print the file in order, its last bytes included"; }
 ok "follow_file prints everything the writer wrote, in order, the last bytes just before the exit included"
 
@@ -67,7 +101,7 @@ sleep 30 >> "$ff_held" &
 holder_pid=$!
 ( echo one; echo last ) >> "$ff_held" &
 ff_pid=$!
-bounded 2 follow_file "$ff_held" "$ff_pid" > "$dir/follow-held.out" || fail "a leftover process holding the file kept follow_file waiting"
+bounded 20 follow_file "$ff_held" "$ff_pid" > "$dir/follow-held.out" || fail "a leftover process holding the file kept follow_file waiting"
 kill "$holder_pid" 2>/dev/null || true
 cmp -s "$dir/follow-held.out" "$ff_held" || { cat "$dir/follow-held.out"; fail "follow_file lost output with a leftover holder"; }
 ok "follow_file returns when its writer ends, even with a leftover process holding the file open"

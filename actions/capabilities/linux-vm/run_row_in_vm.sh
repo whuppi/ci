@@ -23,6 +23,8 @@
 #   RUN_SCRIPT      the script actions/run composed (default /tmp/make-run.sh)
 #   ARGS_FILE       the make-args file actions/run wrote (required)
 #   INPUTS_ENV_FILE        the env file of actions/setup, may be empty
+#   ROW_TIMEOUT     the row's timeout in minutes; the command runs under the row's
+#                   time limit (actions/run/row_limit.sh), which needs INPUTS_ENV_FILE
 #   FVM_DIR         the folder of the fvm program (default /opt/fvm)
 #   FVM_CACHE_PATH  the folder of the SDK cache (required); copied, and the
 #                   command sees the same path
@@ -40,6 +42,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 target="${1:?usage: run_row_in_vm.sh <make target>}"
+row_limit="$here/../../run/row_limit.sh"
 
 vm_run="${LINUX_VM_RUN:-$here/run_in_vm.sh}"
 packages="${ROW_LINUX_PACKAGES:-}"
@@ -92,10 +95,11 @@ if [ -n "$env_file" ]; then syncs+=(--sync "$env_file"); fi
 guest_path="PATH=$fvm_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 if [ "${#asked[@]}" -eq 0 ]; then
-  exec bash "$vm_run" "${syncs[@]}" -- env \
+  ROW_MAKE="$target" bash "$row_limit" bash "$vm_run" "${syncs[@]}" -- env \
     "$guest_path" \
     "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
     bash "$run_script" "$target"
+  exit 0
 fi
 
 guest_dir="${LINUX_VM_GUEST_DIR:-/tmp/linux-vm-guest}"
@@ -106,7 +110,7 @@ bash "$vm_run" "${syncs[@]}" -- env "$guest_path" "LINUX_VM_GUEST_DIR=$guest_dir
 # the env file and then becomes the run script.
 display=()
 case " ${asked[*]} " in *" headless-display "*) display=(xvfb-run) ;; esac
-exec bash "$vm_run" -- env \
+ROW_MAKE="$target" bash "$row_limit" bash "$vm_run" -- env \
   "$guest_path" \
   "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
   ${display[@]+"${display[@]}"} bash -c '. "$0"; exec bash "$@"' "$guest_dir/env.sh" "$run_script" "$target"

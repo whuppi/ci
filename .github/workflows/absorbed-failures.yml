@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       actions: read   # the runs and their first attempts' jobs
+      contents: read  # the workflow files the time report reads at each run's SHA
       issues: write   # the one ledger issue and its comments
     steps:
       # whuppi/ci itself, for the script. Stamped to the release tag by
@@ -50,3 +51,12 @@ jobs:
         run: |
           IFS=',' read -r -a names <<< "$WORKFLOWS"
           bash .whuppi-ci/tool/ci/absorbed_failures.sh "$REPO" "$DAYS" "${names[@]}"
+      - name: Time report
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOWS: ${{ inputs.workflows }}
+        run: |
+          IFS=',' read -r -a names <<< "$WORKFLOWS"
+          bash .whuppi-ci/tool/ci/timeout_report.sh "$REPO" "${names[@]}"
