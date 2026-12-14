@@ -89,7 +89,7 @@ void main() {
       final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (121 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
@@ -192,14 +192,14 @@ void main() {
       File('${dir.path}/m.yaml').writeAsStringSync(smallModel(
         extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: fine }''',
+      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
         rows: <String>[smallRow('a1', 'b1', 'c1')],
       ));
       final ProcessResult result =
           gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
-        'support: w: 8 combinations, 8 exist: run 1, argued 7',
+        'support: w: 8 combinations, 8 exist: run 1, upstream 7',
         'support: ok',
       ]);
       expect(result.stderr, isEmpty);

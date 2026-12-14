@@ -140,6 +140,8 @@ CONTENT RULES (never change)
 - **Breaking:** `resolved` is renamed `fix-released`, and the ledger keys `ci-unattended-failure` and `ci-absorbed-failure` are renamed `ledger-unattended` and `ledger-absorbed`; the sync renames each in place → a package's docs and its own references name the new labels
 - **Breaking:** every label of `tool/labels.json` and of a package's `.github/labels.extra.json` takes `kind`, `target`, `setter` and `description`, and carries no `color`, since a class's colour is computed → add the three fields and delete each `color`
 - **Breaking:** a caller of triage adds `edited` to its pull-request types, so a retitle moves `bug` or `feature`, and an `issues` trigger for `labeled`, so the guard takes a label off an issue → add both to the caller's stub
+- **Breaking:** an argued rule needs a `by` (`argued-no-by`) → name the run cell it rests on in `by`, or make the rule `todo` with its roadmap line
+- **Breaking:** the prebuilt cache write is `prebuilt-save`, default `true`, not `cache-save` → a prebuilt row that relied on `cache-save` to stop the write sets `prebuilt-save: false`
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -155,6 +157,11 @@ CONTENT RULES (never change)
 - Added: `test-sample` and the `sample` class, and a label typed by name in a script or a workflow fails the action lint
 - Added: triage takes a label off where it cannot act, with one comment that says what the label is for, and `release` follows the branch pair
 - Changed: `upgrade-pr` takes the table's label by `label-role`, and `resolve-runners` takes the table's hosted label when no label is named
+- Added the `artefacts:` key: a shipped file's table is read, and a cell whose file no run cell loads is not covered (`by-other-artefact` for a `by` across two files)
+- Added the `by-leaves-pairs` problem: an argued cell's unseen pair must include a factor its `by` swaps
+- Added the `exception-unrun` problem: a detected exception whose variant no row runs
+- Added the document's artefact and independent tables: the rows that load each file or its gap, and the cells each `independent` claim turns covered
+- Changed the Rust host cell to the `check-rust` row, which the hand-written job used to prove; the job is removed
 
 ## 9.0.3
 

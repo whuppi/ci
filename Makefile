@@ -6,6 +6,8 @@ SHELL := /usr/bin/env bash
 
 DART ?= dart
 export DART
+# The package whose rows run this repository's checks; a package's Makefile names it.
+PACKAGE_ROOT ?= $(CURDIR)
 
 check: test-guards lint-shell lint-actions support test-tools
 
@@ -33,6 +35,12 @@ check-%:
 # Checks whose script is not a capability's.
 check-rust-vm:
 	@bash actions/capabilities/rust/check_rust_vm.sh
+# The rust and prebuilt checks of a row's package, run in the package root that
+# PACKAGE_ROOT names. The capabilities' results reach here as environment
+# variables (RUST_ENGINE_REV, RUST_ENV_FILE, RUST_TARGET_DIR_FILE,
+# PREBUILT_CACHE_HIT); the engine's artifact name is the fixture crate's.
+check-rust:
+	@cd "$(PACKAGE_ROOT)" && RUST_ENGINE_GLOB=fixture_engine bash "$(CURDIR)/actions/capabilities/rust/check_rust.sh" && PREBUILT_FILE=out/artifact.txt PREBUILT_CONTENT=built bash "$(CURDIR)/actions/capabilities/prebuilt/check_prebuilt.sh"
 check-row:
 	@bash actions/make-target/check_row.sh
 check-sdk-floor:

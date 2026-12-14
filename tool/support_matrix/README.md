@@ -498,6 +498,7 @@ Required. A map from a world name to a world.
 | `factors` | map from factor name to factor | yes | The axes of the world. At least one; exactly one of them has `from: check`: `needs exactly one factor with from: check, has N`. The order of the map is the order of the values in a cell id; the last factor varies fastest. |
 | `never` | list | no | Regions that cannot exist. |
 | `independent` | list | no | Pairs of factors that do not interact. |
+| `artefacts` | a map | no | The files a package's build ships, one line each, read from a table: `{ file: <path>, value: <column>, at: { <factor>: <column> } }`. `file` is read from the folder the tool runs in and its `# columns:` line names the tab-separated columns; a cell's file is the `value` column of the line whose mapped columns equal the cell's values. A cell whose file no run cell loads is not covered by pairs, so it needs a row or a `todo`. A missing or malformed table is a `bad-table` problem. |
 | `all_combinations` | list of lists of factor names | no | Sets of factors whose every occurring combination must be run. |
 | `verdicts` | list | no | The rules, in priority order. |
 
@@ -662,6 +663,10 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `bad-table` | A `values_from` table has no `# columns:` line, holds no line of values or no column the model maps, gives a line another number of fields, names a value twice, names a value that is not a name, gives a class word outside the four, gives a walk-column value that is empty or not a name, or fills a label or capability text that is not safe text. | Fix the table file or the mapping. | `src/tables.dart` |
 | `by-missing` | A rule's `by` points at a cell that does not exist. | Fix the `by` region. | `src/verdict.dart` |
 | `by-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `by` at a run cell. | `src/verdict.dart` |
+| `argued-no-by` | A rule with `proof: argued` names no `by`, so it rests on no cell the tool can look at. | Name the run cell it rests on in `by`, or make the rule `todo` or a row. | `src/verdict.dart` |
+| `by-leaves-pairs` | An unseen value pair of an argued cell involves neither factor its `by` swaps, so the cell's `by` says nothing about it. | Add a run cell that shows the pair, or swap one of its factors in `by`. | `src/verdict.dart` |
+| `by-other-artefact` | An argued cell and its `by` cell ship different files, so one run cannot vouch for the other. | Name a `by` cell that ships the same file, or make the rule `todo`. | `src/verdict.dart` |
+| `exception-unrun` | A detected exception names a variant that no run row's cell has. | Run a row on the variant, or remove the exception. | `src/calls.dart` |
 | `call-above-floor` | A scanned call has its first version after the floor of a flutter or stated range that tracks it, or has none (`never`), also in a computed range. | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
 | `call-outside-seam` | A file under `source` and outside every seam folder imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web`. | Move the call into a seam folder. | `src/calls.dart` |
 | `capability-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |

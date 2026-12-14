@@ -35,8 +35,9 @@ String docOf(Model model, Lock? lock, [String? roadmap]) {
   ];
   return renderDoc(model, lock, derived.rows, reports, <Problem>[
     ...derived.problems,
+    ...unrunExceptions(model, derived.rows),
     ...generated.problems,
-    ...checkCalls(model, lock, const <SourceFile>[]),
+    ...checkCalls(model, lock, const <SourceFile>[], ranges: rangesToCheck(model, reports)),
     for (final WorldReport report in reports) ...report.problems,
   ]);
 }
@@ -124,7 +125,7 @@ ranges:
         extra: '''
     view: [a]
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: fine }''',
+      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
       ).replaceFirst('rows: []', 'rows:\n  - ${smallRow('a1', 'b1', 'c1')}'));
       final String doc = docOf(model, null);
       expect(doc, contains('## Problems\n\nNone.\n\n'));

@@ -293,6 +293,7 @@ jobs:
           - { name: "capability: Chrome floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout: 15, class: base }
           - { name: "capability: Firefox floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout: 15, class: base }
           - { name: "capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
+          - { name: "capability: Rust on a host (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust, rust: true, rust-vendor-paths: "vendor/engine", rust-engine-glob: "fixture_engine", rust-target-dir-file: ".selfcheck/target-dir", rust-cache-key: "selfcheck", rust-cache-save: false, prebuilt: true, prebuilt-name: "selfcheck-prebuilt", prebuilt-paths: "out/artifact.txt", prebuilt-ready-files: "out/artifact.txt", prebuilt-key-paths: "vendor/engine", prebuilt-key-files: "tool/versions.env", prebuilt-make: "artifact", prebuilt-save: false, timeout: 20, class: base }
           - { name: "capability: Phone browser Safari on an iPhone (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
           - { name: "capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout: 60, class: base }
           - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout: 45, class: base }
@@ -443,81 +444,6 @@ jobs:
         with:
           row: ${{ toJSON(matrix) }}
 
-  # The rust and prebuilt capabilities on a fixture package: the pinned
-  # toolchain, the engine's revision, the cargo settings file, one target
-  # folder, and an artifact built because no cache brought it.
-  #
-  # Not rows: both read a package that vendors a crate, and the package these
-  # repository's rows run in (actions/make-target/fixtures/row-package) holds no
-  # source to build — the rust capability takes a revision from git and prebuilt
-  # takes the paths a make target writes, so the fixture is made here, in the
-  # checkout's own root, by copying the rust fixture package over it and giving it
-  # a git history. A row of either capability belongs to a package that does this,
-  # and that is the package's own making, not this file's.
-  rust-prebuilt:
-    name: "capability: Rust and prebuilt (ubuntu-x64)"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: ci
-      # The rust capability calls other actions of this repository by @main;
-      # this makes them the pull request's own.
-      - name: Use this checkout's own actions
-        shell: bash
-        run: bash ci/tool/ci/local_refs.sh ci ci
-      # The capability reads a revision from git and a pin from tool/versions.env
-      # in the workspace root, so the root becomes the fixture package. The lock
-      # file is made here because this repository ignores lock files.
-      - name: Make the fixture a package
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp -R ci/actions/capabilities/rust/fixtures/rust-package/. .
-          cargo generate-lockfile --manifest-path vendor/engine/Cargo.toml
-          git init -q .
-          git add -f Makefile tool vendor
-          git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
-      - name: Rust
-        id: rust
-        uses: ./ci/actions/capabilities/rust
-        with:
-          vendor-paths: vendor/engine
-          engine-glob: fixture_engine
-          target-dir-file: .selfcheck/target-dir
-          cache-key: selfcheck
-          save-if: 'false'
-      - name: The toolchain, the revision, the settings and the target folder
-        shell: bash
-        env:
-          RUST_VENDOR_PATH: vendor/engine
-          RUST_ENGINE_GLOB: fixture_engine
-          RUST_ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
-          RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
-          RUST_TARGET_DIR_FILE: .selfcheck/target-dir
-        run: bash ci/actions/capabilities/rust/check_rust.sh
-      - name: Prebuilt
-        id: prebuilt
-        uses: ./ci/actions/capabilities/prebuilt
-        with:
-          name: selfcheck-prebuilt
-          paths: out/artifact.txt
-          ready-files: out/artifact.txt
-          key-paths: vendor/engine
-          key-files: tool/versions.env
-          make: artifact
-          save: 'false'
-      - name: The artifact was built, not restored
-        shell: bash
-        env:
-          PREBUILT_CACHE_HIT: ${{ steps.prebuilt.outputs.cache-hit }}
-          PREBUILT_FILE: out/artifact.txt
-          PREBUILT_CONTENT: built
-        run: bash ci/actions/capabilities/prebuilt/check_prebuilt.sh
   # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
   # writes its archive from a step's post phase, after the job's last step, so the
   # save that job two reads cannot happen inside job one: this is a pair of jobs and

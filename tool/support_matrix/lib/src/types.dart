@@ -395,6 +395,24 @@ class Rule {
   final String? roadmap;
 }
 
+/// The table of the files a package's build ships: one line per file, read
+/// from [file] (its `# columns:` line names the columns). The line of a cell is
+/// the one whose columns in [at] equal the cell's values; its [value] column
+/// names the file.
+class ArtefactSource {
+  /// Creates an artefact source.
+  const ArtefactSource(this.file, this.value, this.at);
+
+  /// The path of the table, read from the folder the tool runs in.
+  final String file;
+
+  /// The column that names the file a line ships.
+  final String value;
+
+  /// The table column each factor of the world is read from.
+  final Map<String, String> at;
+}
+
 /// Two factors that do not interact, so their pairs need no run.
 class Independent {
   /// Creates an independence claim.
@@ -417,8 +435,12 @@ class World {
     this.independent,
     this.allCombinations,
     this.rules,
-    this.view,
-  );
+    this.view, {
+    this.artefacts,
+  });
+
+  /// Where the file of the compiled artefacts is read, when the world has one.
+  final ArtefactSource? artefacts;
 
   /// The world's name.
   final String name;
@@ -857,7 +879,8 @@ class Placement {
 /// The verdict of one cell; a null [proof] means no verdict.
 class Verdict {
   /// Creates a verdict.
-  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by);
+  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by,
+      {this.unseen = const <String>[]});
 
   /// The cell judged.
   final Cell cell;
@@ -873,12 +896,64 @@ class Verdict {
 
   /// The id of the cell a rule's `by` points at.
   final String? by;
+
+  /// The value pairs the verdict assumes do not interact, each as
+  /// `<f>=<value> with <g>=<value>`; empty when no `by` is named.
+  final List<String> unseen;
+}
+
+/// One shipped file of a world's artefact table and the run rows that load it.
+class ArtefactReport {
+  /// Creates an artefact report.
+  const ArtefactReport(this.file, this.rows, this.cells, this.roadmap);
+
+  /// The file, as the table names it.
+  final String file;
+
+  /// The names of the rows that run a cell this file ships; empty for a gap.
+  final List<String> rows;
+
+  /// How many cells ship the file.
+  final int cells;
+
+  /// The roadmap line of the `todo` rule that judges the file's cells; set for
+  /// a gap only, when such a rule exists.
+  final String? roadmap;
+}
+
+/// One `independent` claim and the cells it turns covered: the cells covered
+/// with the claim and not without it.
+class IndependentReport {
+  /// Creates an independence report.
+  const IndependentReport(this.factors, this.why, this.cells);
+
+  /// The two factor names the claim says do not interact.
+  final Set<String> factors;
+
+  /// The reason the claim gives.
+  final String why;
+
+  /// The ids of the cells the claim turns covered.
+  final List<String> cells;
 }
 
 /// Everything the gate found about one world.
 class WorldReport {
   /// Creates a report.
-  const WorldReport(this.world, this.combinations, this.verdicts, this.problems);
+  const WorldReport(
+    this.world,
+    this.combinations,
+    this.verdicts,
+    this.problems, {
+    this.artefacts = const <ArtefactReport>[],
+    this.independents = const <IndependentReport>[],
+  });
+
+  /// One entry per file of the world's artefact table, in table order.
+  final List<ArtefactReport> artefacts;
+
+  /// One entry per `independent` claim, in model order.
+  final List<IndependentReport> independents;
 
   /// The world reported.
   final World world;

@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-48 combinations, 20 exist: run 17, argued 3.
+54 combinations, 18 exist: run 18.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -65,10 +65,13 @@ None.
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟨 argued |
 | linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟨 argued |
-| windows / host | 🟨 argued |
+
+### `make check-rust`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
 
 ### Rows that run
 
@@ -91,21 +94,17 @@ None.
 | capability: SDK floor (windows-x64) [portability] | `make check-sdk-floor` |
 | capability: Unpack zip (windows-x64) | `make check-unpack-zip` |
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
-
-### Rules for what does not run
-
-| Rule | Where | Proof | Why | Cells |
-|---|---|---|---|---|
-| 1 | `check=check-rust-vm, where=host` | argued | the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the prebuilt Rust job of self-check proves the rust capability | 3 |
+| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, prebuilt-name: selfcheck-prebuilt, prebuilt-paths: out/artifact.txt, prebuilt-ready-files: out/artifact.txt, prebuilt-key-paths: vendor/engine, prebuilt-key-files: tool/versions.env, prebuilt-make: artifact, prebuilt-save: false |
 
 ### Cannot exist
 
 | Where | Why |
 |---|---|
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
+| `check=check-rust-vm, where=host` | the host run is check-rust's |
 
 <details>
-<summary>All 20 cells of capabilities</summary>
+<summary>All 18 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -125,10 +124,8 @@ None.
 | `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos-arm64) [portability] |
 | `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows-x64) [portability] |
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows-x64) |
-| `capabilities/check-rust-vm/linux/host` | 🟨 argued | rule 1 |
 | `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-rust-vm/macos/host` | 🟨 argued | rule 1 |
-| `capabilities/check-rust-vm/windows/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust/linux/host` | 🟩 run | capability: Rust on a host (ubuntu-x64) |
 
 </details>
 
@@ -167,6 +164,8 @@ None.
 |---|---|---|---|---|
 | 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
+
+Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check=check-firefox-floor with system=macos; check=check-firefox-floor with system=windows.
 <details>
 <summary>All 6 cells of floors</summary>
 
@@ -253,6 +252,8 @@ None.
 |---|---|---|---|---|
 | 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
 
+
+Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where=ubuntu-20.04 with kind=fat.
 ### Cannot exist
 
 | Where | Why |

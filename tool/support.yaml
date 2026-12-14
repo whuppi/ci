@@ -27,6 +27,7 @@ checks:
   check-fat-volume:     { kind: capability, label: FAT volume, world: volumes, timeout: 15 }
   check-chrome-floor:   { kind: capability, label: Chrome floor, world: floors, capabilities: { chrome: "92" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
   check-rust-vm:        { kind: capability, label: Rust, world: capabilities, capabilities: { rust: true }, timeout: 20, in_check: "it builds and runs the hello crate in the guest" }
+  check-rust:           { kind: capability, label: Rust on a host, world: capabilities, at: { system: linux, where: host }, capabilities: { rust: true, rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, prebuilt: true, prebuilt-name: selfcheck-prebuilt, prebuilt-paths: out/artifact.txt, prebuilt-ready-files: out/artifact.txt, prebuilt-key-paths: vendor/engine, prebuilt-key-files: tool/versions.env, prebuilt-make: artifact, prebuilt-save: false }, timeout: 20, in_check: "it builds the fixture crate on the host, then the prebuilt artifact, in the package of the row" }
   check-firefox-floor:  { kind: capability, label: Firefox floor, world: floors, capabilities: { firefox: "126" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
   check-phone-browser:  { kind: capability, label: Phone browser, world: phones, timeout: 45, in_check: "it needs a booted phone simulator" }
   check-row:            { kind: action, label: make-target, world: row, timeout: 30 }
@@ -47,8 +48,7 @@ worlds:
           ubuntu-20.04: { label: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils" } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
-    verdicts:
-      - { at: { check: check-rust-vm, where: host }, proof: argued, why: "the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the prebuilt Rust job of self-check proves the rust capability" }
+      - { at: { check: check-rust-vm, where: host }, why: "the host run is check-rust's" }
   # A package's floor build of a browser, from the pins of the row's package
   # (the fixture actions/make-target/fixtures/row-package).
   floors:
@@ -59,6 +59,7 @@ worlds:
     verdicts:
       - at: { system: [macos, windows] }
         proof: argued
+        by: { system: linux }
         why: "the floor row runs on each supported host; this package pins a snapshot position and archive for every platform"
   # A suite of `dart test` in the browser of a phone (tool/phone_browser.sh).
   phones:
@@ -100,7 +101,7 @@ worlds:
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
     verdicts:
-      - { at: { where: ubuntu-20.04, kind: fat }, proof: argued, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
+      - { at: { where: ubuntu-20.04, kind: fat }, proof: argued, by: { kind: exfat }, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
   row:
     view: [system, where]
     factors:
@@ -195,6 +196,7 @@ rows:
   - { cell: volumes/check-fat-volume/linux/ubuntu-20.04/exfat, runner: ubuntu-24.04 }
   - { cell: floors/check-firefox-floor/linux,               runner: ubuntu-24.04 }
   - { cell: capabilities/check-rust-vm/linux/ubuntu-20.04,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-rust/linux/host,              runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout: 60 }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }

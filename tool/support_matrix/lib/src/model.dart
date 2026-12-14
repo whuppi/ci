@@ -683,6 +683,7 @@ World _world(
     'independent',
     'all_combinations',
     'verdicts',
+    'artefacts',
   });
 
   final List<Check> own = <Check>[
@@ -786,7 +787,34 @@ World _world(
 
   final List<String> view = _view(map, path, factors, hasDoc);
 
-  return World(name, factors, never, independent, allCombinations, rules, view);
+  final ArtefactSource? artefacts = map.containsKey('artefacts')
+      ? _artefacts(
+          map['artefacts'],
+          '$path.artefacts',
+          <String>{for (final Factor factor in factors) factor.name},
+        )
+      : null;
+
+  return World(name, factors, never, independent, allCombinations, rules, view,
+      artefacts: artefacts);
+}
+
+/// The table of a world's shipped files: a file, the column that names each
+/// file, and the column each factor reads from.
+ArtefactSource _artefacts(Object? node, String path, Set<String> factorNames) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'file', 'value', 'at'});
+  final String file = _string(_need(map, path, 'file'), '$path.file');
+  final String value = _string(_need(map, path, 'value'), '$path.value');
+  final Map<String, Object?> at = _map(_need(map, path, 'at'), '$path.at');
+  final Map<String, String> columns = <String, String>{};
+  for (final MapEntry<String, Object?> entry in at.entries) {
+    if (!factorNames.contains(entry.key)) {
+      throw FormatException('$path.at.${entry.key}: the world has no such factor');
+    }
+    columns[entry.key] = _string(entry.value, '$path.at.${entry.key}');
+  }
+  return ArtefactSource(file, value, columns);
 }
 
 /// The factors that label the rows of the world's grids: the listed `view`,

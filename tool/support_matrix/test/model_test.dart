@@ -84,8 +84,8 @@ void main() {
     test('rules, never, independent and all_combinations', () {
       final World web = model.worlds.first;
       expect(web.rules, hasLength(5));
-      expect(web.rules.first.proof, Proof.argued);
-      expect(web.rules.first.by, <String, String>{'browser': 'safari', 'where': 'macos'});
+      expect(web.rules.first.proof, Proof.todo);
+      expect(web.rules.first.by, isEmpty);
       expect(web.rules[1].roadmap, 'Phone browsers');
       expect(web.never.single.at.at['where'], <String>{'linux', 'windows', 'android'});
       final World native = model.worlds.last;
