@@ -193,6 +193,19 @@ run_env_file() {
   printf '%s/run-env.sh' "$RUNNER_TEMP"
 }
 
+# capability_of <script path>: the folder under actions/capabilities/ that holds
+# the script, or status 1 when it is not there. A runner may give an action
+# step's path with backslashes (C:\x\actions\capabilities\<name>/<script>), so
+# both separators are read as one.
+capability_of() {
+  local path="${1//\\//}" rest
+  case "$path" in
+    actions/capabilities/*/* | */actions/capabilities/*/*) rest="${path#*actions/capabilities/}" ;;
+    *) return 1 ;;
+  esac
+  printf '%s' "${rest%%/*}"
+}
+
 write_result() {
   [ -n "${RESULT_FILE:-}" ] || return 0
   case "$2" in
@@ -209,15 +222,11 @@ write_result() {
   # a script of tool/ci) has no result for a target. A file that cannot be
   # written is named and never fails the capability: the result reached the
   # workflow, and a target that cannot see it says so itself.
-  local caller folder env line
-  caller="${BASH_SOURCE[1]:-}"
-  case "$caller" in
-    actions/capabilities/*/* | */actions/capabilities/*/*) folder="${caller#*actions/capabilities/}" ;;
-    *) return 0 ;;
-  esac
+  local folder env line
+  folder="$(capability_of "${BASH_SOURCE[1]:-}")" || return 0
   env="$(run_env_file)" || return 0
   line="$(printf 'export %s_%s=%q' \
-    "$(printf '%s' "${folder%%/*}" | tr 'a-z-.' 'A-Z__')" \
+    "$(printf '%s' "$folder" | tr 'a-z-.' 'A-Z__')" \
     "$(printf '%s' "$1" | tr 'a-z-.' 'A-Z__')" "$2")"
   printf '%s\n' "$line" >> "$env" ||
     echo "write_result: $env took no line, so the make target will not see $1" >&2
