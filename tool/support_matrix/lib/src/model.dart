@@ -37,7 +37,6 @@ Model parseModel(String yamlText,
     'checks',
     'worlds',
     'rows',
-    'inert',
   });
 
   final Map<String, RangeSource> ranges = <String, RangeSource>{};
@@ -221,25 +220,7 @@ Model parseModel(String yamlText,
     exceptions: top.containsKey('exceptions')
         ? _exceptions(top['exceptions'], variants)
         : const <CallException>[],
-    inert: top.containsKey('inert') ? _inertGlobs(top['inert']) : null,
   );
-}
-
-/// The globs of the `inert` key: a list of non-empty text, none holding a
-/// control character.
-List<String> _inertGlobs(Object? node) {
-  const String message = 'inert: must be a list of globs';
-  if (node is! List<Object?>) {
-    throw const FormatException(message);
-  }
-  final List<String> globs = <String>[];
-  for (final Object? item in node) {
-    if (item is! String || item.isEmpty || _hasControl(item)) {
-      throw const FormatException(message);
-    }
-    globs.add(item);
-  }
-  return globs;
 }
 
 Seams _seams(Object? node) {

@@ -26,8 +26,7 @@ const List<String> _alwaysListed = <String>['Makefile', '.github/**', 'tool/**']
 
 /// Generates the blocks `matrix-<class>` for every row class, `matrix-<class>`
 /// `-one-at-a-time` for the walk rows, `fast`, `paths`, `make-check` and, for a
-/// model with claims, `readme`; and `inert`, the `inert:` key of the
-/// classes action's `with:`, for a model with an `inert` list.
+/// model with claims, `readme`.
 ///
 /// Each `matrix-<class>` block holds the rows of that class that are not walk
 /// rows, whatever their runner. Each `matrix-<class>-one-at-a-time` block holds
@@ -134,11 +133,6 @@ Generated generateBlocks(
     for (final String block in matrix.keys) 'matrix-$block': _lines(matrix[block]!),
     'fast': _lines(fast),
     'paths': _lines(paths),
-    if (model.inert != null)
-      'inert': _lines(<String>[
-        'inert: |',
-        for (final String glob in model.inert!) '  $glob',
-      ]),
     'make-check': 'check: ${inCheck.map((Check c) => c.name).join(' ')}\n',
     if (readme.isNotEmpty) 'readme': _lines(readme),
   }, problems);

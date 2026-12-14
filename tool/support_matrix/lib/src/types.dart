@@ -650,12 +650,7 @@ class Model {
     this.names = const <String, String>{},
     this.exceptions = const <CallException>[],
     this.needs = const <Need>[],
-    this.inert,
   });
-
-  /// The globs whose changes alone give a pull request no row class, when the
-  /// model names any.
-  final List<String>? inert;
 
   /// What the compiled program calls that the seam folders do not show.
   final List<Need> needs;
