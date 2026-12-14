@@ -464,7 +464,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in
-    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh | tool/lint_workflows.sh) ;;
+    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/wait_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh | tool/lint_workflows.sh) ;;
     *) continue ;;
   esac
   low="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the words"; continue; }

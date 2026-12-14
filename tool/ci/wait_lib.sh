@@ -1,0 +1,112 @@
+# shellcheck shell=bash
+# The waiting and timing helpers the capability scripts share: the clock in
+# seconds with milliseconds, a sleep that stops at a deadline, a command with a
+# time limit, and the copy of a log file to the console while its writer runs.
+# capability_lib.sh sources it; a script that needs only these may source it
+# alone, by the same folder path, never run it.
+#
+#   clock_at [<add>]              the clock plus <add> seconds, as a deadline
+#   clock_past <now> <deadline>   succeeds once <now> has reached <deadline>
+#   clock_nap <interval> <deadline>
+#                                 the seconds to sleep before the next look: the
+#                                 interval, or the time left when that is shorter
+#   bounded <seconds> <command> [args…]
+#                                 runs the command (a function too) with a time
+#                                 limit: started in the background and ended with
+#                                 TERM and then KILL — the command and everything
+#                                 it started — when the seconds run out, returning
+#                                 124 then. The limit may be a fraction. After TERM
+#                                 the processes get one second to end and return
+#                                 at once when they have; KILL goes only to those
+#                                 still alive. A runner's bash 3.2 holds no timeout
+#                                 command of its own, so this is that shell's way,
+#                                 and the one definition every script of this
+#                                 repository uses.
+#                                 The command's output and status are the caller's.
+#                                 The line that names the end uses BOUNDED_SUBJECT,
+#                                 or the word `bounded` when that is unset.
+#   follow_file <file> <pid>      prints the bytes that <file> gains while <pid>
+#                                 runs, in order, and returns once <pid> has ended,
+#                                 after the last of them. The writer writes the
+#                                 file itself, never a pipe.
+
+# Bash 3.2 has no float arithmetic and BSD date no %N, so perl (on every runner)
+# reads the time, and awk compares and adds the seconds.
+clock_at() {
+  perl -MTime::HiRes=time -e 'printf "%.3f\n", time + shift' "${1:-0}"
+}
+
+clock_past() {
+  awk -v n="$1" -v d="$2" 'BEGIN { exit !(n >= d) }'
+}
+
+clock_nap() {
+  awk -v i="$1" -v d="$2" -v n="$(clock_at)" 'BEGIN { r = d - n; if (r < 0) r = 0; printf "%.3f\n", (i < r ? i : r) }'
+}
+
+# The process and everything it started, deepest last.
+_bounded_tree() {
+  local kid
+  echo "$1"
+  for kid in $(pgrep -P "$1" 2>/dev/null || true); do
+    _bounded_tree "$kid"
+  done
+}
+
+# _bounded_gone <pids> <deadline>: polls until none of the pids is alive, or
+# until the deadline passes.
+_bounded_gone() {
+  local p alive
+  while :; do
+    alive=""
+    for p in $1; do kill -0 "$p" 2>/dev/null && alive=1; done
+    [ -z "$alive" ] && return 0
+    clock_past "$(clock_at)" "$2" && return 0
+    sleep 0.05
+  done
+}
+
+# The seconds a process gets after TERM to clean up before KILL forces it: a
+# command that traps TERM to remove its own files needs a moment to do so.
+_BOUNDED_GRACE=1
+
+bounded() {
+  local secs="$1" cmd pid deadline status=0 all p
+  shift
+  cmd="$*"
+  "$@" &
+  pid=$!
+  deadline="$(clock_at "$secs")"
+  while kill -0 "$pid" 2>/dev/null; do
+    if clock_past "$(clock_at)" "$deadline"; then
+      echo "::error::${BOUNDED_SUBJECT:-bounded}: '$cmd' did not end in $secs seconds" >&2
+      all="$(_bounded_tree "$pid")"
+      for p in $all; do kill "$p" 2>/dev/null || true; done
+      _bounded_gone "$all" "$(clock_at "$_BOUNDED_GRACE")"
+      for p in $all; do
+        if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null || true; fi
+      done
+      wait "$pid" 2>/dev/null || true
+      return 124
+    fi
+    sleep 0.05
+  done
+  wait "$pid" || status=$?
+  return "$status"
+}
+
+# follow_file <file> <pid>: see the header. A process that outlives the writer
+# and still holds the file open cannot keep this waiting.
+follow_file() {
+  local file="$1" pid="$2" off=0 size
+  while :; do
+    size="$(wc -c < "$file" 2>/dev/null | tr -d ' ')"
+    size="${size:-0}"
+    if [ "$size" -gt "$off" ]; then head -c "$((size - off))" < <(tail -c +"$((off + 1))" "$file"); off="$size"; fi
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  size="$(wc -c < "$file" 2>/dev/null | tr -d ' ')"
+  size="${size:-0}"
+  if [ "$size" -gt "$off" ]; then head -c "$((size - off))" < <(tail -c +"$((off + 1))" "$file"); fi
+}

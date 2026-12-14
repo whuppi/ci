@@ -26,13 +26,15 @@
 # Settings, read from the environment:
 #   IOS_LAUNCH_BOUND     seconds the launch line may stay the last line (default 120)
 #   IOS_LAUNCH_RESTARTS  how many times the command is started again (default 2)
-#   IOS_LAUNCH_POLL      seconds between looks at the output (default 5; the test sets 1)
+#   IOS_LAUNCH_POLL      seconds between looks at the output (default 5; the test sets 0.1)
 #
 # Usage: launch_watchdog.sh <command> [args...]
 set -uo pipefail
 
 [ $# -gt 0 ] || { echo "usage: $0 <command> [args...]" >&2; exit 2; }
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 MARK='Waiting for VM Service port to be available'
 bound="${IOS_LAUNCH_BOUND:-120}"
 restarts="${IOS_LAUNCH_RESTARTS:-2}"
@@ -60,9 +62,9 @@ end_app() {
 end_group() {
   local pid="$1"
   kill -TERM -- "-$pid" 2>/dev/null || true
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 1 100); do
     kill -0 "$pid" 2>/dev/null || break
-    sleep 1
+    sleep 0.1
   done
   kill -KILL -- "-$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
@@ -71,12 +73,15 @@ end_group() {
 attempt=1
 while [ "$attempt" -le "$total" ]; do
   log="$(mktemp)"
-  # Job control gives the background command its own process group; the pid
-  # is the group id. The process substitution keeps $! the command itself.
+  # The command writes to the log file, and follow_file copies what it writes to
+  # the console. Job control gives the command its own process group, so a kill
+  # of the group reaches what it started.
   set -m
-  "$@" > >(tee -a "$log") 2>&1 &
+  "$@" >> "$log" 2>&1 &
   pid=$!
   set +m
+  follow_file "$log" "$pid" &
+  follow_pid=$!
 
   still=0
   seen=-1
@@ -87,12 +92,12 @@ while [ "$attempt" -le "$total" ]; do
     lines=$((lines + 0))
     last="$(awk 'NF { last = $0 } END { print last }' "$log")"
     if [ "$lines" -eq "$seen" ] && [ "${last#*"$MARK"}" != "$last" ]; then
-      still=$((still + poll))
+      still="$(awk -v a="$still" -v b="$poll" 'BEGIN { print a + b }')"
     else
       still=0
     fi
     seen="$lines"
-    if [ "$still" -ge "$bound" ]; then
+    if awk -v a="$still" -v b="$bound" 'BEGIN { exit !(a >= b) }'; then
       hung=1
       break
     fi
@@ -101,13 +106,14 @@ while [ "$attempt" -le "$total" ]; do
   if [ "$hung" -eq 0 ]; then
     code=0
     wait "$pid" || code=$?
-    # tee may still be writing the command's last lines
-    sleep 1
+    # follow_file returns once the command has ended, after its last line
+    wait "$follow_pid"
     exit "$code"
   fi
 
   echo "::warning::iOS launch lost the VM service line: no output for ${still}s after \"$MARK\"; ending this launch (start $attempt of $total)"
   end_group "$pid"
+  wait "$follow_pid" 2>/dev/null || true
   end_app
   rm -f "$log"
   log=""

@@ -132,6 +132,7 @@ CONTENT RULES (never change)
 
 - Fixed a push that brings back a released heading starting a release of it again — the release gate skips every heading whose version is already a tag
 - Fixed the daily pin upgrade proposing Cargo's version as Rust's (`RUST_VERSION="0.101.0"`) — it reads Rust's own entry, and no version watcher writes a version lower than its pin
+- Fixed a watchdog's log copy that a leftover process holding its pipe could keep open forever — the log is followed from its file and the copy ends at the file's end
 
 ## 7.0.0
 

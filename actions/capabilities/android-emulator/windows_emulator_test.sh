@@ -68,7 +68,7 @@ run() {
   if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
   env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
     INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
-    ANDROID_EMULATOR_BOOT_SECONDS=1 ANDROID_EMULATOR_RETRY_PAUSE=0 ANDROID_EMULATOR_SERVICE_TRIES=1 "$@" \
+    ANDROID_EMULATOR_BOOT_SECONDS=0.3 ANDROID_EMULATOR_RETRY_PAUSE=0 ANDROID_EMULATOR_SERVICE_TRIES=0.3 "$@" \
     bash "$here/windows_emulator.sh" "$phase" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; }
 }
@@ -135,7 +135,7 @@ ok "run, cold-boot: the snapshot is ignored even on a cache hit"
 
 # The first boot hangs: stopped, killed, booted once more with no snapshot.
 run 0 run BOOT_MODE=after-kill
-has "$dir/out" "::warning::the emulator did not boot in 1s; booting once more, cold"
+has "$dir/out" "::warning::the emulator did not boot in 0.3s; booting once more, cold"
 has "$dir/log" "adb -s emulator-5554 emu kill"
 has "$dir/log" "taskkill //F //IM qemu-system-x86_64.exe"
 has "$dir/log" "taskkill //F //IM emulator.exe"

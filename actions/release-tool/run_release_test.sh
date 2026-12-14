@@ -51,7 +51,7 @@ ok "release.sh's exit status is the script's"
 # in a temporary tree finds that tree's release.sh.
 mkdir -p "$work/tree/actions/release-tool" "$work/tree/tool/ci"
 cp "$here/run_release.sh" "$work/tree/actions/release-tool/run_release.sh"
-cp "$here/../../tool/ci/capability_lib.sh" "$work/tree/tool/ci/capability_lib.sh"
+cp "$here/../../tool/ci/capability_lib.sh" "$here/../../tool/ci/wait_lib.sh" "$work/tree/tool/ci/"
 cp "$work/root/tool/ci/release.sh" "$work/tree/tool/ci/release.sh"
 : > "$work/log"
 (cd "$work/caller" && env -i PATH="$PATH" STUB_LOG="$work/log" INPUTS_MODE=--stamp-changelog INPUTS_TAG= \

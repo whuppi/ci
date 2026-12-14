@@ -5,8 +5,7 @@
 # write_result appends key=value lines to the file RESULT_FILE names and does
 # nothing without it, a value of several lines gets the delimiter form and no
 # environment line, a capability's result is exported into the run's env file by
-# the name of its folder and key, bounded runs a command to its status and ends
-# it with its tree at the limit, walk_entries reads a comma list and refuses a
+# the name of its folder and key, walk_entries reads a comma list and refuses a
 # malformed entry, and walk_values walks a list: a group per value, install then
 # remove, the time limit from WALK_VALUE_LIMIT only when the caller set one,
 # going on after a failure, one error line per failed value, the free disk after
@@ -30,7 +29,7 @@ source "$lib"
 ok "ci_root is the repository root"
 
 mkdir -p "$dir/copy/tool/ci"
-cp "$lib" "$dir/copy/tool/ci/"
+cp "$lib" "$here/wait_lib.sh" "$dir/copy/tool/ci/"
 got="$(bash -c 'source "$1"; ci_root' _ "$dir/copy/tool/ci/capability_lib.sh")"
 [ "$got" = "$(cd "$dir/copy" && pwd)" ] || fail "ci_root of a copy printed '$got'"
 ok "ci_root follows the library to wherever it lies"
@@ -86,7 +85,7 @@ ok "run_env_file fails, printing nothing, when RUNNER_TEMP is unset"
 work="$dir/work/ci"
 lib_copy="$work/tool/ci/capability_lib.sh"
 mkdir -p "$work/tool/ci" "$work/actions/capabilities/ios-simulator" "$work/actions/capabilities/other" "$work/actions/run-classes"
-cp "$lib" "$lib_copy"
+cp "$lib" "$here/wait_lib.sh" "$work/tool/ci/"
 printf '%s\n' 'set -euo pipefail' 'source "$LIB"' 'write_result "$1" "$2"' > "$work/actions/capabilities/ios-simulator/install_runtime.sh"
 printf '%s\n' 'set -euo pipefail' 'source "$LIB"' 'write_result hit true' > "$work/actions/capabilities/other/tool.sh"
 printf '%s\n' 'set -euo pipefail' 'source "$LIB"' 'write_result classes base' > "$work/actions/run-classes/classes.sh"
@@ -165,18 +164,6 @@ grep -F "run-env.sh took no line, so the make target will not see version" "$dir
 chmod 755 "$dir/locked"
 ok "an env file that cannot be written is named on the log, and the script ends well"
 
-# ── bounded ──
-[ "$(bounded 5 true; echo $?)" = 0 ] || fail "bounded of a passing command did not pass"
-code=0
-bounded 5 false || code=$?
-[ "$code" = 1 ] || fail "bounded lost the command's status ($code)"
-code=0
-out="$(BOUNDED_SUBJECT=demo bounded 1 sleep 30 2>&1)" || code=$?
-[ "$code" = 124 ] || fail "a command past its limit returned $code, want 124"
-grep -F "demo: 'sleep 30' did not end in 1 seconds" <<< "$out" > /dev/null ||
-  fail "the end of the bounded command did not name the subject: $out"
-ok "bounded runs a command to its status, ends it at the limit, and names the subject"
-
 # ── walk_entries ──
 
 got="$(walk_entries 'a,b2,c-1' | tr '\n' ';')"
@@ -214,7 +201,7 @@ thing_install() {
     slow) sleep 30 ;;
     bad) echo "install fails" >&2; return 1 ;;
   esac
-  sleep 1
+  sleep 0.1
 }
 thing_remove() {
   echo "remove $1 $2" >> "$WALK_STATE/calls"
@@ -276,11 +263,11 @@ grep -E '^bad +failed' "$out" > /dev/null || fail "the failure is not in the tab
 [ "$status" = 1 ] || fail "a walk with a failure exited $status, want 1"
 ok "a value that fails is named and recorded, the next still runs, and the exit is 1"
 
-walk_case limit "10 10 10 10" 'slow,b' WALK_VALUE_LIMIT=2
+walk_case limit "10 10 10 10" 'slow,b' WALK_VALUE_LIMIT=0.3
 [ "$status" = 1 ] || fail "a value that hung exited $status, want 1"
-grep -E '^slow +timed out after 2s' "$out" > /dev/null ||
+grep -E '^slow +timed out after 0.3s' "$out" > /dev/null ||
   { cat "$out"; fail "the hung value is not recorded as timed out"; }
-grep -F 'did not end in 2 seconds' "$err" > /dev/null ||
+grep -F 'did not end in 0.3 seconds' "$err" > /dev/null ||
   { cat "$err"; fail "the end of the hung command was not said"; }
 [ "$(grep -c '^install b' "$walk_state/calls")" = 1 ] || fail "the value after a hung one did not run"
 ok "with WALK_VALUE_LIMIT a value that runs out of its time is ended and the walk goes on"

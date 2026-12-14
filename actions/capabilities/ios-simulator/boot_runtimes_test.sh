@@ -149,7 +149,7 @@ run() {
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
-    IOS_SIMULATOR_VERSION_LIMIT=2 RUNTIMES="$list" "$@" \
+    IOS_SIMULATOR_VERSION_LIMIT=0.3 RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
   out="$STATE/out"
   err="$STATE/err"
@@ -293,7 +293,7 @@ run slow '16.0,17.0' HANG_BOOT=16.0
 want_status 1 "a version that hangs"
 [ "$SECONDS" -lt 25 ] || fail "the hanging version was not ended at its limit ($SECONDS seconds)"
 want_installed "16.0 17.0" "a version that hangs does not stop the next"
-grep -E '^16\.0 +timed out after 2s' "$out" > /dev/null || fail "the timeout is not recorded: $out"
+grep -E '^16\.0 +timed out after 0.3s' "$out" > /dev/null || fail "the timeout is not recorded: $out"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then fail "the hung command $pid still runs"; fi
 has_call "xcrun simctl delete UDID-16.0" || fail "the device of the hung version was not deleted: $(cat "$STATE/calls")"

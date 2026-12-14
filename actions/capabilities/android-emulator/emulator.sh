@@ -52,31 +52,14 @@ RAM=2048M
 ADB_SECONDS="${ANDROID_EMULATOR_ADB_SECONDS:-20}"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 
-# Runs a command and ends it after <seconds>, returning 124 then. An adb
-# command sent to a device that is neither up nor gone can wait without end
-# (seen on a hosted runner at API 24 and 25: the wait for boot_completed sat
+# An adb command sent to a device that is neither up nor gone can wait without
+# end (seen on a hosted runner at API 24 and 25: the wait for boot_completed sat
 # in one adb call for eleven minutes, past its own limit), so no adb call of
-# this script is made without it.
-bounded() {
-  local secs="$1" pid end
-  shift
-  "$@" &
-  pid=$!
-  end=$((SECONDS + secs))
-  while kill -0 "$pid" 2>/dev/null; do
-    if [ "$SECONDS" -ge "$end" ]; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      return 124
-    fi
-    sleep 0.1
-  done
-  wait "$pid"
-}
-
+# this script is made without `bounded`, from tool/ci/capability_lib.sh.
 # Every adb call of this script, ended after ADB_SECONDS when the device does
 # not answer.
 adb_() { bounded "$ADB_SECONDS" "$ADB" -s "$SERIAL" "$@"; }
@@ -135,10 +118,10 @@ launch() {
 # Stops the emulator and waits for its process, so a snapshot save finishes.
 stop() {
   adb_ emu kill >/dev/null 2>&1 || true
-  local pid waited=0
+  local pid start=$SECONDS
   pid=$(cat "$TMP/emulator.pid" 2>/dev/null || true)
-  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 60 ]; do
-    sleep 1; waited=$((waited + 1))
+  while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ $((SECONDS - start)) -lt 60 ]; do
+    sleep 0.1
   done
   if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi
   "$ADB" kill-server >/dev/null 2>&1 || true
@@ -183,31 +166,33 @@ why_not_settled() {
 
 # Booted and settled within the time limits, or returns 1 with the reason.
 settle() {
-  local start=$SECONDS svc
+  local start=$SECONDS svc deadline
+  deadline="$(clock_at "$BOOT_SECONDS")"
   until [ "$(adb_ shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
     alive || { log "the emulator exited after $((SECONDS - start))s"; return 1; }
-    [ $((SECONDS - start)) -lt "$BOOT_SECONDS" ] || { log "no boot_completed in ${BOOT_SECONDS}s"; return 1; }
-    sleep 2
+    clock_past "$(clock_at)" "$deadline" && { log "no boot_completed in ${BOOT_SECONDS}s"; return 1; }
+    sleep "$(clock_nap 2 "$deadline")"
   done
   log "boot_completed after $((SECONDS - start))s"
   start=$SECONDS
+  deadline="$(clock_at "$SETTLE_SECONDS")"
   for svc in package activity input window; do
     until service_up "$svc"; do
-      [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "service $svc not published in ${SETTLE_SECONDS}s"; return 1; }
-      sleep 1
+      clock_past "$(clock_at)" "$deadline" && { log "service $svc not published in ${SETTLE_SECONDS}s"; return 1; }
+      sleep "$(clock_nap 1 "$deadline")"
     done
   done
   until settings_answer; do
-    [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "the settings command did not answer in ${SETTLE_SECONDS}s"; return 1; }
-    sleep 1
+    clock_past "$(clock_at)" "$deadline" && { log "the settings command did not answer in ${SETTLE_SECONDS}s"; return 1; }
+    sleep "$(clock_nap 1 "$deadline")"
   done
   # The boot animation is over: its service has stopped, or never ran (level
   # 37.0 started with -no-boot-anim has no such service at all, so the
   # property is empty there).
   until [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] \
     && adb_ shell pm path android 2>/dev/null | grep '^package:' >/dev/null; do
-    [ $((SECONDS - start)) -lt "$SETTLE_SECONDS" ] || { log "the package manager did not answer in ${SETTLE_SECONDS}s"; return 1; }
-    sleep 1
+    clock_past "$(clock_at)" "$deadline" && { log "the package manager did not answer in ${SETTLE_SECONDS}s"; return 1; }
+    sleep "$(clock_nap 1 "$deadline")"
   done
   log "settled after $((SECONDS - start))s more"
 }

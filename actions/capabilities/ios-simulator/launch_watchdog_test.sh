@@ -40,10 +40,10 @@ case "$mode" in
     echo "VM Service URL on device: http://127.0.0.1:1/x=/"; echo "All tests passed!"; exit 0 ;;
   hang-always) echo "$launch"; echo "$wait_line"; hang ;;
   slow-then-pass)
-    echo "$launch"; echo "$wait_line"; sleep 2
+    echo "$launch"; echo "$wait_line"; sleep 0.3
     echo "VM Service URL on device: http://127.0.0.1:1/x=/"; exit 0 ;;
   quiet-elsewhere)
-    echo "test 0: Waiting for test harness or tests to finish"; sleep 6; echo "done"; exit 0 ;;
+    echo "test 0: Waiting for test harness or tests to finish"; sleep 0.8; echo "done"; exit 0 ;;
   hang-no-launch-line) echo "$wait_line"; hang ;;
 esac
 STUB
@@ -54,7 +54,7 @@ run() { # run <expected exit> <mode> [command...]; output in $dir/out, calls in 
   local want="$1" mode="$2" got=0
   : > "$dir/calls"; : > "$dir/count"; : > "$dir/pids"
   PATH="$dir/bin:$PATH" CALLS="$dir/calls" COUNT="$dir/count" PIDS="$dir/pids" \
-    IOS_LAUNCH_POLL=1 IOS_LAUNCH_BOUND=3 \
+    IOS_LAUNCH_POLL=0.1 IOS_LAUNCH_BOUND=0.5 \
     bash "$here/launch_watchdog.sh" "$dir/fake.sh" "$mode" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$mode: exit $got, expected $want"; }
 }
