@@ -40,6 +40,7 @@ support_matrix/lib/src/tables.dart
 support_matrix/lib/src/runner_labels.dart
 support_matrix/lib/src/script_limits.dart
 support_matrix/lib/src/unread.dart
+support_matrix/lib/src/artefacts.dart
 support_matrix/lib/src/coverage.dart
 support_matrix/lib/src/verdict.dart
 support_matrix/lib/src/generate.dart
