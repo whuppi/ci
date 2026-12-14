@@ -23,7 +23,7 @@ for a in "$@"; do
   case "$a" in http*) url="$a" ;; esac
 done
 case "$url" in
-  *channel-rust-stable.toml) body='version = "9.9.10 (abc123 2026-01-01)"\n' ;;
+  *channel-rust-stable.toml) body='[pkg.cargo]\nversion = "0.101.0 (abc123 2026-01-01)"\n\n[pkg.rust]\nversion = "9.9.10 (abc123 2026-01-01)"\n' ;;
   *release-stable.toml) body="schema-version = '1'\nversion = '9.9.9'\n" ;;
   *rustup-init.sha256) body="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  rustup-init" ;;
   *rustup-init) body="$url" ;;

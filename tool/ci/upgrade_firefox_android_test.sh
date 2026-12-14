@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests: tool/ci/upgrade.sh
 # Proves, offline, the Firefox for Android block of tool/ci/upgrade.sh: a copy
-# of the script runs with a stub curl that names 9.9.9 as the latest Firefox
+# of the script runs with a stub curl that names 999.0 as the latest Firefox
 # release and serves a body of its own for each asset address.
 #   apply            FIREFOX_ANDROID_VERSION and the two hashes (x86_64 and
 #                    arm64-v8a) are moved, each to the hash of its own APK
@@ -40,7 +40,7 @@ for a in "$@"; do
 done
 [ -z "${NO_ASSET:-}" ] || case "$url" in *"$NO_ASSET"*) exit 22 ;; esac
 case "$url" in
-  *product-details.mozilla.org/1.0/firefox_versions.json) printf '{"LATEST_FIREFOX_VERSION":"9.9.9"}'; exit 0 ;;
+  *product-details.mozilla.org/1.0/firefox_versions.json) printf '{"LATEST_FIREFOX_VERSION":"999.0"}'; exit 0 ;;
 esac
 [ -z "$out" ] || printf '%s' "$url" > "$out"
 STUB
@@ -52,25 +52,25 @@ run() {  # mode; sets $status
   status=0
   env PATH="$dir/bin:$PATH" bash "$dir/repo/tool/ci/upgrade.sh" "$1" > "$dir/out" 2> "$dir/err" || status=$?
 }
-base="https://archive.mozilla.org/pub/fenix/releases/9.9.9/android"
+base="https://archive.mozilla.org/pub/fenix/releases/999.0/android"
 
 cp "$root/tool/versions.env" "$dir/repo/tool/"
 run check
-grep -F "firefox-android: " "$dir/out" | grep -F "9.9.9" | grep -F "2 APKs" > /dev/null || { cat "$dir/out" "$dir/err" >&2; fail "check does not report the Firefox for Android bump"; }
+grep -F "firefox-android: " "$dir/out" | grep -F "999.0" | grep -F "2 APKs" > /dev/null || { cat "$dir/out" "$dir/err" >&2; fail "check does not report the Firefox for Android bump"; }
 cmp -s "$root/tool/versions.env" "$dir/repo/tool/versions.env" || fail "check wrote versions.env"
 ok "check reports the Firefox for Android bump and writes nothing"
 
 cp "$root/tool/versions.env" "$dir/repo/tool/"
 run apply
-[ "$(pin FIREFOX_ANDROID_VERSION)" = 9.9.9 ] || { cat "$dir/out" "$dir/err" >&2; fail "apply: FIREFOX_ANDROID_VERSION is $(pin FIREFOX_ANDROID_VERSION)"; }
-[ "$(pin FIREFOX_ANDROID_SHA256_X86_64)" = "$(hash_of "$base/fenix-9.9.9-android-x86_64/fenix-9.9.9.multi.android-x86_64.apk")" ] || fail "apply: the x86_64 hash"
-[ "$(pin FIREFOX_ANDROID_SHA256_ARM64_V8A)" = "$(hash_of "$base/fenix-9.9.9-android-arm64-v8a/fenix-9.9.9.multi.android-arm64-v8a.apk")" ] || fail "apply: the arm64-v8a hash"
+[ "$(pin FIREFOX_ANDROID_VERSION)" = 999.0 ] || { cat "$dir/out" "$dir/err" >&2; fail "apply: FIREFOX_ANDROID_VERSION is $(pin FIREFOX_ANDROID_VERSION)"; }
+[ "$(pin FIREFOX_ANDROID_SHA256_X86_64)" = "$(hash_of "$base/fenix-999.0-android-x86_64/fenix-999.0.multi.android-x86_64.apk")" ] || fail "apply: the x86_64 hash"
+[ "$(pin FIREFOX_ANDROID_SHA256_ARM64_V8A)" = "$(hash_of "$base/fenix-999.0-android-arm64-v8a/fenix-999.0.multi.android-arm64-v8a.apk")" ] || fail "apply: the arm64-v8a hash"
 ok "apply moves FIREFOX_ANDROID_VERSION and both hashes, each to the hash of its own APK"
 
 cp "$root/tool/versions.env" "$dir/repo/tool/"
 NO_ASSET=arm64-v8a run apply
 [ "$status" != 0 ] || fail "apply: a missing arm64-v8a APK exited 0"
 [ "$(pin FIREFOX_ANDROID_VERSION)" = "$(sed -n 's/^FIREFOX_ANDROID_VERSION="\(.*\)"$/\1/p' "$root/tool/versions.env")" ] || fail "apply: a missing APK still moved FIREFOX_ANDROID_VERSION"
-cat "$dir/out" "$dir/err" | grep -F "firefox-android: 9.9.9 available but an APK download failed" > /dev/null || { cat "$dir/out" "$dir/err" >&2; fail "apply: no error naming the failed APK"; }
+cat "$dir/out" "$dir/err" | grep -F "firefox-android: 999.0 available but an APK download failed" > /dev/null || { cat "$dir/out" "$dir/err" >&2; fail "apply: no error naming the failed APK"; }
 ok "apply with an arm64-v8a APK that cannot be fetched moves nothing and exits nonzero"
 echo "upgrade_firefox_android_test: all cases pass"

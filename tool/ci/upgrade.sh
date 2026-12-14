@@ -253,7 +253,7 @@ if [ "$MODE" = check-ios-runtimes ]; then check_ios_runtimes && exit 0; exit 1; 
 
 # ── fvm tool (version + 5 verified sha256, all in versions.env) ──────
 fvm_latest="$(gh_latest_tag leoafarias/fvm | sed 's/^v//')"
-if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ]; then
+if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ] && newer_than_pin fvm "$FVM_VERSION" "$fvm_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/leoafarias/fvm/releases/download/$fvm_latest"
     lx="$(sha256_of "$u/fvm-$fvm_latest-linux-x64.tar.gz")"
@@ -279,7 +279,7 @@ fi
 
 # ── oras (version + 4 verified sha256; actions/capabilities/registry-cache) ──
 oras_latest="$(gh_latest_tag oras-project/oras | sed 's/^v//')"
-if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ]; then
+if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ] && newer_than_pin oras "$ORAS_VERSION" "$oras_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/oras-project/oras/releases/download/v$oras_latest"
     lx="$(sha256_of "$u/oras_${oras_latest}_linux_amd64.tar.gz")"
@@ -305,7 +305,7 @@ fi
 # Google publishes the digest beside the zip (<zip url>.sha256sum). A bump takes
 # it only when the zip's own hash agrees.
 dart_latest="$(_fetch "$DART_ARCHIVE/latest/VERSION" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)"
-if [ -n "$dart_latest" ] && [ "$dart_latest" != "$DART_SDK_VERSION" ]; then
+if [ -n "$dart_latest" ] && [ "$dart_latest" != "$DART_SDK_VERSION" ] && newer_than_pin dart-sdk "$DART_SDK_VERSION" "$dart_latest"; then
   if [ "$MODE" = apply ]; then
     u="$DART_ARCHIVE/$dart_latest/sdk/dartsdk-linux-x64-release.zip"
     published="$(_fetch "$u.sha256sum" 2>/dev/null | awk '{print $1}' || true)"
@@ -330,7 +330,7 @@ if [ -n "${ZIZMOR_HOLD_BELOW:-}" ] && [ -n "$ziz_latest" ] && ! version_lt "$ziz
   echo "zizmor: $ziz_latest available, held below $ZIZMOR_HOLD_BELOW (see versions.env)"
   ziz_latest=""
 fi
-if [ -n "$ZIZMOR_VERSION" ] && [ -n "$ziz_latest" ] && [ "$ZIZMOR_VERSION" != "$ziz_latest" ]; then
+if [ -n "$ZIZMOR_VERSION" ] && [ -n "$ziz_latest" ] && [ "$ZIZMOR_VERSION" != "$ziz_latest" ] && newer_than_pin zizmor "$ZIZMOR_VERSION" "$ziz_latest"; then
   drift=1
   echo "zizmor: $ZIZMOR_VERSION -> $ziz_latest"
   [ "$MODE" = apply ] && set_kv ZIZMOR_VERSION "$ziz_latest" "$VERSIONS"
@@ -338,7 +338,7 @@ fi
 
 # ── actionlint (the other pr-checks gate; version in versions.env) ─────
 al_latest="$(gh_latest_tag rhysd/actionlint | sed 's/^v//')"
-if [ -n "$al_latest" ] && [ "$al_latest" != "$ACTIONLINT_VERSION" ]; then
+if [ -n "$al_latest" ] && [ "$al_latest" != "$ACTIONLINT_VERSION" ] && newer_than_pin actionlint "$ACTIONLINT_VERSION" "$al_latest"; then
   drift=1
   echo "actionlint: $ACTIONLINT_VERSION -> $al_latest"
   [ "$MODE" = apply ] && set_kv ACTIONLINT_VERSION "$al_latest" "$VERSIONS"
@@ -346,7 +346,7 @@ fi
 
 # ── pinact (composite-refs sweep in upgrade-check.yml; version in versions.env) ─
 pinact_latest="$(gh_latest_tag suzuki-shunsuke/pinact | sed 's/^v//')"
-if [ -n "$pinact_latest" ] && [ "$pinact_latest" != "$PINACT_VERSION" ]; then
+if [ -n "$pinact_latest" ] && [ "$pinact_latest" != "$PINACT_VERSION" ] && newer_than_pin pinact "$PINACT_VERSION" "$pinact_latest"; then
   drift=1
   echo "pinact: $PINACT_VERSION -> $pinact_latest"
   [ "$MODE" = apply ] && set_kv PINACT_VERSION "$pinact_latest" "$VERSIONS"
@@ -354,7 +354,7 @@ fi
 
 # ── bore (version + 3 verified sha256, all in versions.env) ──────────
 bore_latest="$(gh_latest_tag ekzhang/bore)"
-if [ -n "$bore_latest" ] && [ "$bore_latest" != "$BORE_VERSION" ]; then
+if [ -n "$bore_latest" ] && [ "$bore_latest" != "$BORE_VERSION" ] && newer_than_pin bore "$BORE_VERSION" "$bore_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/ekzhang/bore/releases/download/$bore_latest"
     lx="$(sha256_of "$u/bore-$bore_latest-x86_64-unknown-linux-musl.tar.gz")"
@@ -376,7 +376,7 @@ fi
 
 # ── rustup-init (version + 1 verified sha256) ─────────────────────────
 rustup_latest="$(_fetch https://static.rust-lang.org/rustup/release-stable.toml 2>/dev/null | sed -nE "s/^version = '([^']+)'.*/\1/p" | sed -n 1p || true)"
-if [ -n "$rustup_latest" ] && [ "$rustup_latest" != "$RUSTUP_INIT_VERSION" ]; then
+if [ -n "$rustup_latest" ] && [ "$rustup_latest" != "$RUSTUP_INIT_VERSION" ] && newer_than_pin rustup-init "$RUSTUP_INIT_VERSION" "$rustup_latest"; then
   if [ "$MODE" = apply ]; then
     u="$RUSTUP_ARCHIVE/$rustup_latest/x86_64-unknown-linux-gnu/rustup-init"
     published="$(_fetch "$u.sha256" 2>/dev/null | awk '{print $1}' || true)"
@@ -397,15 +397,17 @@ fi
 # The newest `cmdline-tools;<major>.<minor>` of Google's repository index that
 # is a release (no -alpha, -rc).
 clt_latest="$(_fetch https://dl.google.com/android/repository/repository2-3.xml 2>/dev/null | grep -oE 'path="cmdline-tools;[0-9]+\.[0-9]+"' | sed -E 's/.*;([0-9.]+)"/\1/' | sort -t. -k1,1n -k2,2n | tail -1 || true)"
-if [ -n "$clt_latest" ] && [ "$clt_latest" != "$ANDROID_CMDLINE_TOOLS_VERSION" ]; then
+if [ -n "$clt_latest" ] && [ "$clt_latest" != "$ANDROID_CMDLINE_TOOLS_VERSION" ] && newer_than_pin android-cmdline-tools "$ANDROID_CMDLINE_TOOLS_VERSION" "$clt_latest"; then
   drift=1
   echo "android-cmdline-tools: $ANDROID_CMDLINE_TOOLS_VERSION -> $clt_latest"
   [ "$MODE" = apply ] && set_kv ANDROID_CMDLINE_TOOLS_VERSION "$clt_latest" "$VERSIONS"
 fi
 
 # ── Rust toolchain version (stable channel) ────────────────────────────
-rust_latest="$(_fetch https://static.rust-lang.org/dist/channel-rust-stable.toml 2>/dev/null | sed -nE 's/^version = "([^" ]+).*/\1/p' | sed -n 1p || true)"
-if [ -n "$rust_latest" ] && [ "$rust_latest" != "$RUST_VERSION" ]; then
+# The manifest lists [pkg.cargo] before [pkg.rust], so the first version line is
+# Cargo's: read only the [pkg.rust] table, and accept only a plain x.y.z.
+rust_latest="$(_fetch https://static.rust-lang.org/dist/channel-rust-stable.toml 2>/dev/null | awk '$0 == "[pkg.rust]" { on = 1; next } /^\[/ { on = 0 } on && /^version = "/ { sub(/^version = "/, ""); sub(/[" ].*$/, ""); print; exit }' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+if [ -n "$rust_latest" ] && [ "$rust_latest" != "$RUST_VERSION" ] && newer_than_pin rust "$RUST_VERSION" "$rust_latest"; then
   drift=1
   echo "rust: $RUST_VERSION -> $rust_latest"
   [ "$MODE" = apply ] && set_kv RUST_VERSION "$rust_latest" "$VERSIONS"
@@ -417,7 +419,7 @@ fi
 # the pin fresh or the chrome action's verified download 404s.
 manifest="$(_fetch https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json 2>/dev/null || true)"
 chrome_latest="$(jq -r '.channels.Stable.version // empty' <<< "$manifest" 2>/dev/null || true)"
-if [ -n "$chrome_latest" ] && [ "$chrome_latest" != "$CHROME_VERSION" ]; then
+if [ -n "$chrome_latest" ] && [ "$chrome_latest" != "$CHROME_VERSION" ] && newer_than_pin chrome "$CHROME_VERSION" "$chrome_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://storage.googleapis.com/chrome-for-testing-public/$chrome_latest"
     cl="$(sha256_of "$u/linux64/chrome-linux64.zip")";     dl="$(sha256_of "$u/linux64/chromedriver-linux64.zip")"
@@ -444,7 +446,7 @@ fi
 # Mozilla publishes every file's digest in the release's SHA256SUMS. A bump
 # takes a digest only when the file's own hash agrees with it.
 ff_latest="$(_fetch https://product-details.mozilla.org/1.0/firefox_versions.json 2>/dev/null | jq -r '.LATEST_FIREFOX_VERSION // empty' 2>/dev/null || true)"
-if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_VERSION" ]; then
+if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_VERSION" ] && newer_than_pin firefox "$FIREFOX_VERSION" "$ff_latest"; then
   if [ "$MODE" = apply ]; then
     u="$FIREFOX_ARCHIVE/$ff_latest"
     sums="$(_fetch "$u/SHA256SUMS" 2>/dev/null || true)"
@@ -472,7 +474,7 @@ fi
 # The fenix release folders hold no SHA256SUMS, so the digests are the hashes of
 # the downloaded APKs. The version is Firefox's own latest release, and a bump
 # needs both APKs of it to be fetchable.
-if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_ANDROID_VERSION" ]; then
+if [ -n "$ff_latest" ] && [ "$ff_latest" != "$FIREFOX_ANDROID_VERSION" ] && newer_than_pin firefox-android "$FIREFOX_ANDROID_VERSION" "$ff_latest"; then
   if [ "$MODE" = apply ]; then
     u="$FENIX_ARCHIVE/$ff_latest/android"
     ax="$(sha256_of "$u/fenix-$ff_latest-android-x86_64/fenix-$ff_latest.multi.android-x86_64.apk")"
@@ -494,7 +496,7 @@ fi
 # Each bump self-hashes the three assets and takes them only when GitHub's
 # own digest for the asset agrees.
 gd_latest="$(gh_latest_tag mozilla/geckodriver | sed 's/^v//')"
-if [ -n "$gd_latest" ] && [ "$gd_latest" != "$GECKODRIVER_VERSION" ]; then
+if [ -n "$gd_latest" ] && [ "$gd_latest" != "$GECKODRIVER_VERSION" ] && newer_than_pin geckodriver "$GECKODRIVER_VERSION" "$gd_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/mozilla/geckodriver/releases/download/v$gd_latest"
     gd_digest() {  # asset name -> GitHub's sha256 digest of it, or empty

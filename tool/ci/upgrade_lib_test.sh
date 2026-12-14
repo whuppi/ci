@@ -4,7 +4,8 @@
 # refusal (a malformed value, an unknown key, a value with a pipe, an ampersand
 # or a backslash), the file left whole when the write fails and when a value is
 # refused, the lines around the key untouched; version_lt on equal, shorter,
-# longer, numeric and suffixed versions; sums_digest on a name with spaces, a
+# longer, numeric and suffixed versions; newer_than_pin on a lower, a higher and
+# a v-tagged answer; sums_digest on a name with spaces, a
 # missing name and a repeated name; _fetch's flags and gh_latest_tag's call
 # through stub programs. No network.
 # Run by `make test-tools`.
@@ -115,6 +116,15 @@ nlt 1.10.0 1.9.0
 nlt 1.2.1 1.2
 nlt 2.0 2.0.0
 ok "version_lt compares per numeric field, treats a missing field as zero, and is false for equal"
+
+# --- newer_than_pin -------------------------------------------------------
+
+if newer_than_pin tool 1.2.3 1.2.2 > "$dir/np"; then fail "newer_than_pin accepted a lower answer"; fi
+[ "$(cat "$dir/np")" = "tool: pinned 1.2.3, upstream answers 1.2.2, which is lower: the pin is left" ] || fail "newer_than_pin line: $(cat "$dir/np")"
+newer_than_pin tool 1.2.3 1.2.4 > /dev/null || fail "newer_than_pin refused a higher answer"
+newer_than_pin bore v0.6.0 v1.0.0 > /dev/null || fail "newer_than_pin read a v tag's major as zero"
+if newer_than_pin bore v0.6.0 v0.5.0 > /dev/null; then fail "newer_than_pin accepted a lower v tag"; fi
+ok "newer_than_pin prints one line and refuses a lower answer, takes a higher one, and compares a v tag by its number"
 
 # --- sums_digest ------------------------------------------------------------
 

@@ -6,6 +6,7 @@
 #   gh_latest_tag   owner/repo -> the latest release tag, verbatim
 #   _fetch          hardened GET
 #   version_lt      a b -> true when dotted version a < b
+#   newer_than_pin  tool pin latest -> true when latest is not below pin
 #   set_kv          KEY value file -> replace KEY="old" with KEY="new"
 #   sums_digest     sums-text name -> the digest of that exact file name
 
@@ -27,6 +28,17 @@ version_lt() {  # a b -> true when dotted version a < b (numeric per field; BSD-
     if ((10#${x:-0} > 10#${y:-0})); then return 1; fi
   done
   return 1
+}
+
+# A proposal below its pin is never written: the pin stays and one line says so.
+# A leading v (bore's tag) is stripped for the compare only, since version_lt
+# reads "v1" as zero.
+newer_than_pin() {  # tool pin latest -> true when latest is not below pin
+  if version_lt "${3#v}" "${2#v}"; then
+    echo "$1: pinned $2, upstream answers $3, which is lower: the pin is left"
+    return 1
+  fi
+  return 0
 }
 
 set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"
