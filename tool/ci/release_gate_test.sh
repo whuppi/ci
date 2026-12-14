@@ -115,4 +115,73 @@ git -C "$dir" tag v2.0.0-dev.0
 by_hand "by hand, a tagged heading releases nothing" \
   "## 2.0.0-dev.0\n\n- Added more\n\n$old" none
 
+# expect_tagged <name> <before text> <after text> <tagged version> <version or none>
+# The pushed commit carries the tag of its new heading, as a release leaves it.
+expect_tagged() {
+  local before got
+  before=$(commit "$2")
+  git -C "$dir" tag "v$4" "$(commit "$3")"
+  got=$(gate "$before")
+  if [ "$got" = "$5" ]; then
+    echo "ok: $1"
+  else
+    echo "FAIL: $1: wanted $5, got $got" >&2
+    sed 's/^/     /' "$dir/log"
+    exit 1
+  fi
+}
+
+expect_tagged "a tagged heading added below the top starts nothing" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+$old" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+## 3.0.0-dev.0
+
+- Added a thing
+
+$old" \
+  3.0.0-dev.0 none
+expect "an untagged heading added below the top still releases" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+$old" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+## 8.0.0-dev.0
+
+- Added a thing
+
+$old" \
+  8.0.0-dev.0
+expect_tagged "a tagged heading added with an untagged one releases the untagged one" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+$old" \
+  "## 4.0.0-dev.0
+
+- Added more
+
+## 6.0.0-dev.0
+
+- Added a thing
+
+## 5.0.0-dev.0
+
+- Added a second thing
+
+$old" \
+  6.0.0-dev.0 5.0.0-dev.0
+
 echo "release_gate_test: all cases pass"

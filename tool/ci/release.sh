@@ -209,6 +209,16 @@ releasable_versions() {
   '
 }
 
+# Keep the versions read on stdin that have no tag. A tag is a release that
+# already shipped: a push that brings such a heading releases nothing, under
+# whatever place it sits.
+untagged_versions() {
+  local ver
+  while read -r ver; do
+    git rev-parse -q --verify "refs/tags/v$ver" >/dev/null 2>&1 || echo "$ver"
+  done
+}
+
 # Choose the changelog source file based on the version type.
 # Prerelease versions (containing "-") live in CHANGELOG.pre.md.
 pick_source_file() {
@@ -645,7 +655,7 @@ cmd_gate() {
       local releasable_before releasable_after
       releasable_before=$(git show "${BEFORE}:$target_file" 2>/dev/null \
         | releasable_versions || true)
-      releasable_after=$(releasable_versions < "$target_file")
+      releasable_after=$(releasable_versions < "$target_file" | untagged_versions)
       new_version=$(comm -23 <(sort <<< "$releasable_after") <(sort <<< "$releasable_before") | sed -n 1p)
     fi
 

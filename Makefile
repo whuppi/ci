@@ -2,12 +2,17 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
 
-check: lint-shell lint-actions support test-tools
+check: test-guards lint-shell lint-actions support test-tools
+
+# The changelog's shape: one sentence per bullet, the word limits, the order of
+# the kinds and the lead length, as the standard at the top of CHANGELOG.md says.
+test-guards:
+	@bash tool/check_changelog_shape.sh
 
 # Every offline test of this repository: each *_test.sh that git lists (tracked
 # or new), in path order, one at a time; the first failure stops the run. Then
