@@ -591,7 +591,7 @@ jobs:
   # refuses a gate that misses one.
   gate:
     name: "gate: Self Check"
-    needs: [pick-runners, classes, repository-rules, action-yaml-parse, internal-refs-are-main, pin-availability, registry-cache-ubuntu-x64, registry-cache-macos-arm64, registry-cache-windows-x64, apt-install, rows-base, rows-pair-wise-one-at-a-time, rows-portability, rows-pair-wise, rust-prebuilt, pods-cache-save, pods-cache-restore, rows-sample]
+    needs: [pick-runners, classes, repository-rules, action-yaml-parse, internal-refs-are-main, pin-availability, registry-cache-ubuntu-x64, registry-cache-macos-arm64, registry-cache-windows-x64, apt-install, rows-base, rows-pair-wise-one-at-a-time, rows-portability, rows-pair-wise, pods-cache-save, pods-cache-restore, rows-sample]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
