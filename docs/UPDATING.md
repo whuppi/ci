@@ -6,7 +6,7 @@ Maintenance recipes: who bumps which pin, how a release is cut, and how to chang
 
 | Thing | Bumped by | You do |
 |---|---|---|
-| Tool and binary pins (`tool/versions.env`, the Dart SDK of the self-check included) | `self-upgrade.yml`, a daily pull request | Review the hashes, merge, cut a release |
+| Tool and binary pins (`tool/versions.env`, the Dart SDK of the checks included) | `self-upgrade.yml`, a daily pull request | Review the hashes, merge, cut a release |
 | The Ubuntu 20.04 cloud image of `capabilities/linux-vm` (and its sha256, in `tool/versions.env`) | by hand, as a decision: 20.04 has left standard support and nothing newer is published, so the upgrade job only checks each day that the file can still be downloaded | Nothing, unless the file is gone |
 | A consumer's **pub dependencies** (every package folder) | the consumer's **Dependabot** (pub ecosystem only, one entry per folder) | Review and merge its grouped pull requests |
 | **Every action `uses:` ref**, whuppi/ci and third-party, in workflows and composites | the `action-refs` job of the reusable `upgrade-check.yml` (opt-in) | Review and merge the one bump pull request it opens |
@@ -16,7 +16,7 @@ A pin bump merged to `main` reaches nobody until a release is cut. Merging and r
 
 ### One owner for every action ref
 
-Dependabot's github-actions updater never reads `uses:` refs inside a composite `action.yml` ([dependabot/dependabot-core#6704](https://github.com/dependabot/dependabot-core/issues/6704), open). A consumer's vendored `make-target/action.yml`, and any third-party action pinned inside a composite, is invisible to it. Splitting action updates between Dependabot (workflows) and a sweep (composites) would also split the whuppi/ci pin, which the `pin-availability` gate rejects. So the opt-in `action-refs` job owns all of it: every `uses:` ref in `.github`, workflow and composite alike. It sweeps every whuppi/ci ref to the latest release (uniform by construction) and pins every third-party action to the latest SHA with `pinact`, which reads composites. Dependabot is left with pub dependencies only, the one thing nothing else here covers.
+Dependabot's github-actions updater never reads `uses:` refs inside a composite `action.yml` ([dependabot/dependabot-core#6704](https://github.com/dependabot/dependabot-core/issues/6704), open). A consumer's vendored `row/action.yml`, and any third-party action pinned inside a composite, is invisible to it. Splitting action updates between Dependabot (workflows) and a sweep (composites) would also split the whuppi/ci pin, which the `pin-availability` gate rejects. So the opt-in `action-refs` job owns all of it: every `uses:` ref in `.github`, workflow and composite alike. It sweeps every whuppi/ci ref to the latest release (uniform by construction) and pins every third-party action to the latest SHA with `pinact`, which reads composites. Dependabot is left with pub dependencies only, the one thing nothing else here covers.
 
 A consumer opts in by calling the reusable workflow with `sweepActions: true`, passing `CI_ACTIONS_TOKEN`, and dropping the whole `github-actions` ecosystem from its Dependabot config. The token is a personal access token with the Workflows scope, because the sweep writes `.github/workflows/`, which `GITHUB_TOKEN` cannot. Store it as an organization secret of the owner's organization.
 
@@ -33,9 +33,9 @@ A consumer opts in by calling the reusable workflow with `sweepActions: true`, p
 ## Adding a capability
 
 1. Create `actions/capabilities/<name>/`. The logic is a script there (`install_<tool>.sh`, or a verb and an object that say what it does) with a test beside it that runs offline on stubs and fakes. `action.yml` passes the inputs and calls the script. `capabilities/firefox` is the pattern. If it downloads a binary, pin the version and the sha256 of each platform in `tool/versions.env`, fetch through `tool/fetch_verified.sh`, and add a bump block and `asset_urls` entries to `tool/ci/upgrade.sh` so the daily upgrade job owns it.
-2. Wire it into `actions/setup/action.yml`: an `if:`-gated call that uses `@main` (never a version tag) and reads `steps.row.outputs.<key>`, and add the key, with its default, to `tool/row_keys.txt`. `tool/ci/resolve_row_test.sh` fails when the keys of the file and the outputs that `setup` and `run` read differ.
-3. Give it a check: `actions/capabilities/<name>/check_<name>.sh` with its test, which asks a machine that has the capability whether it is there as promised (`check_firefox.sh` is the pattern). `make check-<name>` runs it. Then name the check in `tool/support.yaml`, with its row key and a row for each system it serves, and run `make support-write`: the rows of `self-check.yml` and `docs/SUPPORT.md` are written from that file, never by hand.
-   - A capability whose check needs a step's output cannot be a row. It gets a job in `self-check.yml` whose steps are one script or `make` call each, named `capability: <what> (<system>)`.
+2. Wire it into `actions/row-setup/action.yml`: an `if:`-gated call that uses `@main` (never a version tag) and reads `steps.row.outputs.<key>`, and add the key, with its default, to `tool/row_keys.txt`. `tool/ci/resolve_row_test.sh` fails when the keys of the file and the outputs that `row-setup` and `row-run` read differ.
+3. Give it a check: `actions/capabilities/<name>/check_<name>.sh` with its test, which asks a machine that has the capability whether it is there as promised (`check_firefox.sh` is the pattern). `make check-<name>` runs it. Then name the check in `tool/support.yaml`, with its row key and a row for each system it serves, and run `make support-write`: the rows of `checks.yml` and `docs/SUPPORT.md` are written from that file, never by hand.
+   - A capability whose check needs a step's output cannot be a row. It is still a row: the model's check names every capability it runs, and a stage or a fresh key is one of the check's values, never a job of its own. A job that is not a row is a static job, which may run no capability.
    - `make test-tools` finds the tests by their names, and `tool/ci/lint_actions.sh` says what the folder still lacks.
    - The check carries `timeout` (minutes, from a measured run), and every wait its scripts make has a limit in the block at the script's top (`: "${<FOLDER>_<WHAT>_LIMIT:=<seconds>}"   # what it waits for`), with a test that lets it expire. `docs/ARCHITECTURE.md`, "Time limits", has the levels.
    - Decide whether the key works inside `linux-vm`. When it does not, add it to the list in `actions/capabilities/linux-vm/check_row_for_vm.sh`.
@@ -43,7 +43,7 @@ A consumer opts in by calling the reusable workflow with `sweepActions: true`, p
 
 ## Changing an interface
 
-Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `make-target` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a consumer's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what consumers must change. Adding an optional input with a safe default is MINOR.
+Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `actions/row` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a consumer's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what consumers must change. Adding an optional input with a safe default is MINOR.
 
 ## Editing the shared release script
 
@@ -63,4 +63,4 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 ## When a pinned asset breaks
 
-When the `pin-availability` job of `self-check.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
+When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.

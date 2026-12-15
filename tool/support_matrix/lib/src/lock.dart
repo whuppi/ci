@@ -466,11 +466,12 @@ List<String> listedCards(Model model) {
 
 /// A `stale-lock` problem for each card a `listed` names that [lock] lacks:
 /// a lock read before the card was added cannot check the values it lists.
-List<Problem> listedLockProblems(Model model, Lock lock) => <Problem>[
+/// [lockPath] is the lock file the lock was read from, named in each problem.
+List<Problem> listedLockProblems(Model model, Lock lock, String lockPath) => <Problem>[
       for (final String card in listedCards(model))
         if (!lock.ranges.containsKey(card))
           Problem('stale-lock',
-              '${model.lock}: the lock has no range "$card", which a listed factor names; run lock'),
+              '$lockPath: the lock has no range "$card", which a listed factor names; run lock'),
     ];
 
 final RegExp _template = RegExp(r'\{(floor|newest)\}');

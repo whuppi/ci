@@ -3,7 +3,7 @@
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts:
 # its lines are well formed and in order, every line is for macos-15 and has a
 # model and a major (the support tool computes every line's class: a walk is
-# pair-wise, and the first and last version are rows of their own), every major's
+# pairwise, and the first and last version are rows of their own), every major's
 # lines are adjacent in the table (one walk is one row and walks its versions
 # in order), every line's major is its version's first number, no line is of a
 # version the table excludes (`# excluded version:`), and every package line

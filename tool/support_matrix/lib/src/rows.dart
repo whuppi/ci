@@ -33,7 +33,7 @@ String? refineCapability(String? had, String value) {
 }
 
 /// One row a `*` spec stands for: the spec, and, for a walk, the ids of every
-/// cell the row sits on, the title the walk's label gives it, and the one
+/// cell the row sits on, the title the walk's title gives it, and the one
 /// argument word that hands the walk's values to the check.
 class _Plan {
   const _Plan(this.spec)
@@ -76,7 +76,7 @@ class _Plan {
 /// row per value of the table factor it ends at, each classed by the table's
 /// class column and left out when the table names another row's runner. On a
 /// table that walks, it is instead one row per walk: the row sits on every
-/// cell of its walk, takes its title from the walk's label, and hands the
+/// cell of its walk, takes its title from the walk's title, and hands the
 /// walk's values to the check through the factor's own argument, joined by
 /// commas.
 ///
@@ -86,14 +86,15 @@ class _Plan {
 /// A check that has a world, is not local and has no row is a
 /// `check-not-run` problem. A template needing a number the range [lock]
 /// lacks is a `no-number` problem. A row on a runner newer than its range's
-/// newest version is `ahead`. A check with `inner_limit` on a runner that
-/// states no `slow` is a `no-slow` problem, and its row runs at a slow of 1.
+/// newest version is `ahead`. A check with `inner_limit_seconds` on a runner that
+/// states no `slowdown` is a `no-slowdown` problem, and its row runs at a slowdown of 1.
 Derived deriveRows(Model model, [Lock? lock]) {
   final List<RunRow> rows = <RunRow>[];
   final List<Problem> problems = <Problem>[];
   final Set<String> placed = <String>{};
   final Set<String> keys = <String>{};
   final Set<String> names = <String>{};
+  final Map<String, Set<RowClass>> stageClasses = <String, Set<RowClass>>{};
 
   for (int i = 0; i < model.rows.length; i++) {
     for (final _Plan plan in _expandSpec(model, model.rows[i], problems)) {
@@ -170,9 +171,9 @@ Derived deriveRows(Model model, [Lock? lock]) {
           if (factor.namesValues || away.contains(factor)) factor,
       ];
       final List<String> labels = <String>[
-        if (check.label.isNotEmpty) check.label,
+        if (check.title.isNotEmpty) check.title,
         for (final Factor factor in named)
-          fill(factor, cell, factor.valueNamed(cell.value(factor.name)).label) ??
+          fill(factor, cell, factor.valueNamed(cell.value(factor.name)).title) ??
               '',
       ];
       final Map<String, String> capabilities =
@@ -237,8 +238,8 @@ Derived deriveRows(Model model, [Lock? lock]) {
               : repeat
                   ? RowClass.portability
                   : onTable
-                      ? (atTableEnd ? RowClass.base : RowClass.pairWise)
-                      : (counted <= 1 ? RowClass.base : RowClass.pairWise);
+                      ? (atTableEnd ? RowClass.base : RowClass.pairwise)
+                      : (counted <= 1 ? RowClass.base : RowClass.pairwise);
       // A table's class column may type a line's class, and only to make the
       // row commoner than its computed class: a line that states a commoner
       // class says why in its `why` column. Naming the computed class is no
@@ -279,40 +280,66 @@ Derived deriveRows(Model model, [Lock? lock]) {
                   (labels.length > 1 ? ' ${labels.skip(1).join(', ')}' : ''));
       final String mark =
           rowClass == RowClass.base ? '' : ' [${rowClassName(rowClass)}]';
-      final String name = '${check.kind}: $title (${runner.label})$mark';
+      final String name = '${check.group}: $title (${runner.title})$mark';
       if (!names.add(name)) {
         problems.add(
             Problem('duplicate-row-name', '$who: the name "$name" is taken'));
       }
 
+      final Factor? staging = _stagedOf(chosen);
+      final String? stage = staging == null ? null : cell.value(staging.name);
+      final String? stageAfter =
+          staging == null ? null : _valueBefore(staging, stage!);
       final List<String> args = plan.argWord != null
           ? <String>[plan.argWord!]
           : <String>[
-              for (final Factor factor in away)
-                if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
+              for (final Factor factor in chosen)
+                if (factor.arg != null && (factor.staged || away.contains(factor)))
+                  '${factor.arg}=${cell.value(factor.name)}',
             ];
-      if (check.innerLimit != null && runner.slow == null) {
-        problems.add(Problem('no-slow',
-            '$who: the check states inner_limit and the runner ${spec.runner} states no slow'));
+      if (check.innerLimitSeconds != null && runner.slowdown == null) {
+        problems.add(Problem('no-slowdown',
+            '$who: the check states inner_limit_seconds and the runner ${spec.runner} states no slowdown'));
       }
-      final int slow = _rowSlow(cell, runner);
-      if (check.innerLimit != null) {
-        args.add('SLOW=$slow');
+      final int slowdown = _rowSlow(cell, runner);
+      if (check.innerLimitSeconds != null) {
+        args.add('SLOWDOWN=$slowdown');
       }
-      final int timeout = _rowTimeout(spec, check, plan, slow);
+      final int timeoutMinutes = _rowTimeoutMinutes(spec, check, plan, slowdown);
       final int ceiling = runner.ceiling ?? _hostedCeiling;
-      if (timeout > ceiling) {
+      if (timeoutMinutes > ceiling) {
         problems.add(Problem('timeout-over-ceiling',
-            '$who: the job takes $timeout minutes, over the runner\'s $ceiling; split the walk'));
+            '$who: the job takes $timeoutMinutes minutes, over the runner\'s $ceiling; split the walk'));
       }
       if (plan.cells != null && rowClass == RowClass.base) {
         problems.add(Problem('walk-base',
             '$who: a walk is never base; its ends are rows of their own'));
         continue;
       }
+      if (stage != null) {
+        // The other values of a stage are every value but the stage's, the
+        // runner's included: the same check on another system is another group.
+        final String group = <String>[
+          '${world.name}/${check.name}',
+          spec.runner,
+          for (final Factor factor in chosen)
+            if (!factor.staged) cell.value(factor.name),
+        ].join(' ');
+        stageClasses.putIfAbsent(group, () => <RowClass>{}).add(rowClass);
+      }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
-          capabilities, timeout, cellIds, plan.cells != null,
-          hung: check.hung));
+          capabilities, timeoutMinutes, cellIds, plan.cells != null,
+          hung: check.hung,
+          grant: check.permissions,
+          grantWhy: check.permissionsWhy,
+          stage: stage,
+          stageAfter: stageAfter));
+    }
+  }
+  for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {
+    if (group.value.length > 1) {
+      problems.add(Problem('stage-mixed-class',
+          '${group.key}: its stages are in ${group.value.length} classes; the stages of one cell group take one class, so state each stage in bases or give the stages rows of their own'));
     }
   }
 
@@ -331,14 +358,14 @@ Derived deriveRows(Model model, [Lock? lock]) {
 bool _sampledByArgued(World world, Cell cell) {
   for (final Rule rule in world.rules) {
     if (rule.at.holds(cell)) {
-      return rule.proof == Proof.argued && rule.by.isNotEmpty;
+      return rule.verdict == Verdict.argued && rule.restsOn.isNotEmpty;
     }
   }
   return false;
 }
 
 /// Whether [cell] takes the first or the last value of a table factor it
-/// reads. The ends of a table are base; the lines between are pair-wise.
+/// reads. The ends of a table are base; the lines between are pairwise.
 bool _atTableEnd(World world, Cell cell) {
   for (final Factor factor in world.factors) {
     if (factor.table == null) {
@@ -355,43 +382,43 @@ bool _atTableEnd(World world, Cell cell) {
 /// The longest job a hosted runner takes, in minutes.
 const int _hostedCeiling = 360;
 
-/// A row's job timeout in minutes: its healthy timeout plus one full expiry of
-/// its check's inner bound, scaled by the row's [slow] factor and rounded up
-/// to the minute. A check with no inner bound has the healthy timeout alone.
-int _rowTimeout(RowSpec spec, Check check, _Plan plan, int slow) {
+/// A row's job timeout_minutes in minutes: its healthy timeout_minutes plus one full expiry of
+/// its check's inner bound, scaled by the row's [slowdown] factor and rounded up
+/// to the minute. A check with no inner bound has the healthy timeout_minutes alone.
+int _rowTimeoutMinutes(RowSpec spec, Check check, _Plan plan, int slowdown) {
   final int healthy = _healthyTimeout(spec, check, plan);
-  final int? inner = check.innerLimit;
+  final int? inner = check.innerLimitSeconds;
   if (inner == null) {
     return healthy;
   }
-  return healthy + (inner * slow + 59) ~/ 60;
+  return healthy + (inner * slowdown + 59) ~/ 60;
 }
 
-/// The factor a row's bounds are multiplied by: its runner's `slow` times the
-/// `slow` of every factor value on its cell that states one, a missing one
+/// The factor a row's bounds are multiplied by: its runner's `slowdown` times the
+/// `slowdown` of every factor value on its cell that states one, a missing one
 /// counting 1. A walk row's cells differ only in the walked value, which comes
-/// from a table and carries no `slow`, so the first cell stands for all.
+/// from a table and carries no `slowdown`, so the first cell stands for all.
 int _rowSlow(Cell cell, Runner runner) {
-  int slow = runner.slow ?? 1;
+  int slowdown = runner.slowdown ?? 1;
   for (final Factor factor in cell.world.factors) {
-    slow *= factor.valueNamed(cell.value(factor.name)).slow ?? 1;
+    slowdown *= factor.valueNamed(cell.value(factor.name)).slowdown ?? 1;
   }
-  return slow;
+  return slowdown;
 }
 
-/// A row's healthy job timeout in minutes: its own when it states one, else
+/// A row's healthy job timeout_minutes in minutes: its own when it states one, else
 /// its check's. A row that takes walk values adds, for each of its values, the
 /// seconds that value may take, rounded up to the minute once for the whole
 /// row: a walk row takes every value of its walk, a one-value row takes one.
 int _healthyTimeout(RowSpec spec, Check check, _Plan plan) {
-  if (spec.timeout != null) {
-    return spec.timeout!;
+  if (spec.timeoutMinutes != null) {
+    return spec.timeoutMinutes!;
   }
   final int? seconds = plan.walkSeconds;
   if (seconds == null) {
-    return check.timeout;
+    return check.timeoutMinutes;
   }
-  return check.timeout + ((plan.cells?.length ?? 1) * seconds + 59) ~/ 60;
+  return check.timeoutMinutes + ((plan.cells?.length ?? 1) * seconds + 59) ~/ 60;
 }
 
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
@@ -416,10 +443,18 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
       }
     }
   }
-  if (world == null || world.factors.last.table == null) {
+  if (world == null ||
+      (world.factors.last.table == null && !world.factors.last.staged)) {
     problems.add(Problem('no-such-cell',
-        '$who: "*" stands for the world\'s last factor, which reads no table'));
+        '$who: "*" stands for the world\'s last factor, which reads no table and stages no values'));
     return const <_Plan>[];
+  }
+  if (world.factors.last.staged) {
+    final String stageHead = spec.cell.substring(0, spec.cell.length - 1);
+    return <_Plan>[
+      for (final FactorValue value in world.factors.last.values)
+        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes)),
+    ];
   }
   final Factor table = world.factors.last;
   final TableSource source = table.table!;
@@ -450,13 +485,13 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
-        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeout)),
+        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes)),
     ];
   }
   // A walk is never base. The table's first and last value, and a value typed
   // `base`, leave their walks and run one value each, on its own cell, in the
   // ordinary block of its class. The other values group by walk, in table
-  // order, one walk row per walk, which is pair-wise.
+  // order, one walk row per walk, which is pairwise.
   final String firstName = table.values.first.name;
   final String lastName = table.values.last.name;
   final List<_Plan> plans = <_Plan>[
@@ -465,8 +500,8 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
           value.name == lastName ||
           value.tableClass == RowClass.base)
         _Plan.alone(
-          RowSpec('$head${value.name}', spec.runner, spec.timeout),
-          value.label,
+          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes),
+          value.title,
           '${table.arg}=${value.name}',
           source.walkSeconds,
         ),
@@ -489,14 +524,30 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   for (final String walk in order) {
     final List<FactorValue> members = groups[walk]!;
     plans.add(_Plan.walk(
-      RowSpec('$head${members.first.name}', spec.runner, spec.timeout),
+      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
-      source.walkLabel!.replaceAll('{${source.walks}}', walk),
+      source.walkTitle!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',
       source.walkSeconds,
     ));
   }
   return plans;
+}
+
+/// The staged factor among [factors], or null when none stages.
+Factor? _stagedOf(List<Factor> factors) {
+  for (final Factor factor in factors) {
+    if (factor.staged) {
+      return factor;
+    }
+  }
+  return null;
+}
+
+/// The value of [factor] listed before [value], or null for the first value.
+String? _valueBefore(Factor factor, String value) {
+  final int at = factor.valueNames.indexOf(value);
+  return at <= 0 ? null : factor.values[at - 1].name;
 }
 
 /// The existing cell with the id [id], or the reason there is none.

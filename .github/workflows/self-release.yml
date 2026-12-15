@@ -29,7 +29,7 @@ defaults:
 
 jobs:
   gate:
-    name: "run: Release gate"
+    name: "plan: Release gate"
     # Identity guard: releases are cut only from the repository itself, never
     # from a fork that enabled Actions on a copy of this workflow.
     if: github.repository == 'whuppi/ci'
@@ -59,7 +59,7 @@ jobs:
         run: bash tool/ci/release.sh --gate
 
   release:
-    name: "run: Cut release"
+    name: "plan: Cut release"
     needs: gate
     if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-24.04

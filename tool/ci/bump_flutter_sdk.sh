@@ -37,4 +37,4 @@ echo "flutter: $cur -> $latest"
 while IFS= read -r f; do
   [ -f "$f" ] || continue
   sed -i.bak "s/\"flutter\": *\"[^\"]*\"/\"flutter\": \"$latest\"/" "$f" && rm -f "$f.bak"
-done < <(git ls-files ':(glob)**/.fvmrc' | grep -v '^vendor/')
+done < <(git ls-files -co --exclude-standard ':(glob)**/.fvmrc' | grep -v '^vendor/')

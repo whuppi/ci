@@ -1,0 +1,52 @@
+import 'package:test/test.dart';
+
+import 'package:support_matrix/src/jobs.dart';
+import 'package:support_matrix/src/types.dart';
+
+void main() {
+  test('each permission scope carries its own reason, and runs-on reads the matrix', () {
+    const RowJob job = RowJob(
+      id: 'rows-base-packages-write',
+      rowClass: RowClass.base,
+      grant: <String, String>{'packages': 'write'},
+      waitsFor: <String>[],
+      oneAtATime: false,
+      rows: <RunRow>[],
+      grantWhy: 'it writes the registry cache with the workflow token',
+    );
+    final String text = rowJobsText(<RowJob>[job], 'steps: []\n');
+    expect(
+      text,
+      contains('    permissions:\n'
+          '      contents: read  # reads the checkout the row runs in\n'
+          '      packages: write  # it writes the registry cache with the workflow token\n'),
+    );
+    expect(text, contains('    runs-on: \${{ matrix.runner }}\n'));
+    expect(text, isNot(contains('|| matrix.runner')));
+    expect(text, isNot(contains('permissions:  #')));
+  });
+
+  test('a row reads its runner from the plan at a literal index, and the docs quote is kept', () {
+    final RunRow row = RunRow('pkg: Unit (ubuntu-x64)', RowClass.base, 'ubuntu-24.04',
+        'test-unit', const <String>[], const <String, String>{}, 20, const <String>['pkg'], false);
+    final RowJob job = RowJob(
+      id: 'rows-base',
+      rowClass: RowClass.base,
+      grant: const <String, String>{},
+      waitsFor: const <String>[],
+      oneAtATime: false,
+      rows: <RunRow>[row],
+    );
+    final String text = rowJobsText(<RowJob>[job], 'steps: []\n');
+    expect(
+      text,
+      contains('          - { name: "pkg: Unit (ubuntu-x64)", '
+          "runner: \"\${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}\", "
+          'make: test-unit, timeout_minutes: 20, class: base }\n'),
+    );
+    expect(
+      text,
+      contains('    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix\n'),
+    );
+  });
+}

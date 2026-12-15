@@ -1,6 +1,6 @@
 # The Android API levels the android-emulator capability accepts, one per line,
 # and the one list of them. image_tag.sh reads it and refuses a level that is not
-# here with these levels, and the support tool reads it to make self-check's
+# here with these levels, and the support tool reads it to make checks.yml's
 # rows: worlds.android.factors.level.values_from of tool/support.yaml maps these
 # columns, and one row boots each level in the class of its line. A new level
 # reaches the rows only by a line of this file.
@@ -18,7 +18,7 @@
 #          run: 21 (the lowest), 29 (the last without ATD), 30 (the lowest ATD)
 #          and 37.0 (the newest) need no type, since the table's ends are base
 #          already, so only 29 and 30 are typed. Blank for every other level:
-#          the support tool computes its class, pair-wise.
+#          the support tool computes its class, pairwise.
 #   why    the reason a typed class is given. The support tool refuses a typed
 #          base without it; a blank class needs none.
 #

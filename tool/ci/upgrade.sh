@@ -301,7 +301,7 @@ if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ] && newer_than_
   fi
 fi
 
-# ── Dart SDK (version + 1 verified sha256; the self-check's test of tool/web_report_check.dart) ──
+# ── Dart SDK (version + 1 verified sha256; the checks' test of tool/web_report_check.dart) ──
 # Google publishes the digest beside the zip (<zip url>.sha256sum). A bump takes
 # it only when the zip's own hash agrees.
 dart_latest="$(_fetch "$DART_ARCHIVE/latest/VERSION" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true)"

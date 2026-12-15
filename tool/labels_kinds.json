@@ -1,6 +1,6 @@
 {
   "palette": {
-    "source": "Okabe M, Ito K. Color Universal Design (CUD): colorblind barrier-free color palette, Fig. 16, https://jfly.uni-koeln.de/color/ ; hex values from the same palette as tabled at https://siegal.bio.nyu.edu/color-palette/",
+    "source": "Okabe M, Ito K. Color Universal Design (CUD): colorblind barrier-free color palette, Fig. 16, https://jfly.uni-koeln.de/color/ ; hex values from the same palette as tabled at https://siegal.bio.nyu.edu/color-palette/; light-grey is one neutral added to it for labels a person never acts on, since a neutral carries no hue to confuse",
     "colours": {
       "black": "000000",
       "orange": "E69F00",
@@ -9,20 +9,21 @@
       "yellow": "F0E442",
       "blue": "0072B2",
       "vermilion": "D55E00",
-      "reddish-purple": "CC79A7"
+      "reddish-purple": "CC79A7",
+      "light-grey": "BBBBBB"
     },
     "confusable": []
   },
   "classes": [
     { "name": "base",        "taken_by": "every pull request" },
     { "name": "portability", "taken_by": "every pull request" },
-    { "name": "pair-wise",   "taken_by": "a request" },
+    { "name": "pairwise",   "taken_by": "a request" },
     { "name": "ahead",       "taken_by": "a request" },
     { "name": "sample",      "taken_by": "a request" }
   ],
   "kinds": [
     { "kind": "class",   "colour": null,     "request_prefix": null,   "order": 1 },
-    { "kind": "key",     "colour": "000000", "request_prefix": null,   "order": 2 },
+    { "kind": "key",     "colour": "BBBBBB", "request_prefix": null,   "order": 2 },
     { "kind": "request", "colour": "D55E00", "request_prefix": "test-", "order": 3 },
     { "kind": "state",   "colour": "CC79A7", "request_prefix": null,   "order": 4 },
     { "kind": "stage",   "colour": "56B4E9", "request_prefix": null,   "order": 5 }

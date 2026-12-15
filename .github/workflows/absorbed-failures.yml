@@ -39,7 +39,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Record
         shell: bash
@@ -50,7 +50,7 @@ jobs:
           DAYS: ${{ inputs.days }}
         run: |
           IFS=',' read -r -a names <<< "$WORKFLOWS"
-          bash .whuppi-ci/tool/ci/absorbed_failures.sh "$REPO" "$DAYS" "${names[@]}"
+          bash .ci-tool/tool/ci/absorbed_failures.sh "$REPO" "$DAYS" "${names[@]}"
       - name: Time report
         shell: bash
         env:
@@ -59,4 +59,4 @@ jobs:
           WORKFLOWS: ${{ inputs.workflows }}
         run: |
           IFS=',' read -r -a names <<< "$WORKFLOWS"
-          bash .whuppi-ci/tool/ci/timeout_report.sh "$REPO" "${names[@]}"
+          bash .ci-tool/tool/ci/timeout_report.sh "$REPO" "${names[@]}"

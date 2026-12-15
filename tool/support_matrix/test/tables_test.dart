@@ -14,20 +14,20 @@ String tableModel({
   String map = '''
           file: levels.txt
           value: level
-          label: "API {level}"
+          title: "API {level}"
           class: class
           capabilities: { api-level: "{level}" }''',
   String factorExtra = '',
   String runners = '''
-  u1: { label: here, at: { where: linux } }
-  u2: { label: there, at: { where: linux } }''',
+  u1: { title: here, at: { where: linux } }
+  u2: { title: there, at: { where: linux } }''',
   List<String> rows = const <String>[],
 }) {
   return '''
 runners:
 $runners
 checks:
-  t: { kind: capability, label: Phone, world: w, timeout: 5 }
+  t: { group: capability, title: Phone, world: w, timeout_minutes: 5 }
 worlds:
   w:
     view: [where]
@@ -89,7 +89,7 @@ void main() {
       expect(result.problems, isEmpty);
       final Factor level = result.model.worlds.single.factors.last;
       expect(level.valueNames, <String>['21', '22', '30']);
-      expect(level.valueNamed('21').label, 'API 21');
+      expect(level.valueNamed('21').title, 'API 21');
       expect(level.valueNamed('21').capabilities,
           <String, String>{'api-level': '21'});
       expect(level.valueNamed('21').tableClass, RowClass.base);
@@ -126,7 +126,7 @@ void main() {
       final Expanded result = filled(tableModel(map: '''
           file: levels.txt
           value: level
-          label: "API {ver}"'''));
+          title: "API {ver}"'''));
       expect(kinds(result.problems), <String>['bad-table']);
       expect(result.problems.single.message, contains('names no column "ver"'));
     });
@@ -236,19 +236,19 @@ void main() {
   group('a row cell that ends in *', () {
     test('yields one row per table value, each named and classed by the table', () {
       final Expanded result = filled(tableModel(rows: <String>[
-        '{ cell: w/t/linux/*, runner: u1, timeout: 5 }',
+        '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
       ]));
       expect(result.problems, isEmpty);
       expect(rowLines(result.model), <String>[
         'capability: Phone API 21 (here) | base | w/t/linux/21',
-        'capability: Phone API 22 (here) [pair-wise] | pair-wise | w/t/linux/22',
+        'capability: Phone API 22 (here) [pairwise] | pairwise | w/t/linux/22',
         'capability: Phone API 30 (here) | base | w/t/linux/30',
       ]);
     });
 
     test('a stated cell at a table value names itself too', () {
       final Expanded result = filled(tableModel(rows: <String>[
-        '{ cell: w/t/linux/21, runner: u1, timeout: 5 }',
+        '{ cell: w/t/linux/21, runner: u1, timeout_minutes: 5 }',
       ]));
       expect(result.problems, isEmpty);
       expect(rowLines(result.model),
@@ -257,8 +257,8 @@ void main() {
 
     test('a table class commoner than the computed one is bad-row-class', () {
       final Expanded result = filled(tableModel(rows: <String>[
-        '{ cell: w/t/linux/*, runner: u1, timeout: 5 }',
-        '{ cell: w/t/linux/*, runner: u2, timeout: 5 }',
+        '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
+        '{ cell: w/t/linux/*, runner: u2, timeout_minutes: 5 }',
       ]));
       // On the second runner every cell repeats a key, so every row computes
       // to portability. The table's typed `base` on 21 and 30 would make those
@@ -276,7 +276,7 @@ void main() {
           file: levels.txt
           value: level''',
                 rows: <String>[
-                  '{ cell: w/t/linux/*, runner: u1, timeout: 5, class: ahead }',
+                  '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5, class: ahead }',
                 ],
               )),
           throwsFormatException);
@@ -285,7 +285,7 @@ void main() {
     test('a line between the ends that states base says why, and runs in the base run', () {
       final Expanded result = expandTables(
           parseModel(tableModel(rows: <String>[
-            '{ cell: w/t/linux/*, runner: u1, timeout: 5 }',
+            '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
           ])),
           readFile: (String path) => '''
 # columns: level tag class why
@@ -303,7 +303,7 @@ void main() {
     test('a line between the ends that states base without why is bad-row-class', () {
       final Expanded result = expandTables(
           parseModel(tableModel(rows: <String>[
-            '{ cell: w/t/linux/*, runner: u1, timeout: 5 }',
+            '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
           ])),
           readFile: (String path) => '''
 # columns: level tag class why
@@ -319,8 +319,8 @@ void main() {
     test('a line with an empty class column leaves the row to compute its own', () {
       final Expanded result = expandTables(
           parseModel(tableModel(rows: <String>[
-            '{ cell: w/t/linux/*, runner: u1, timeout: 5 }',
-            '{ cell: w/t/linux/*, runner: u2, timeout: 5 }',
+            '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
+            '{ cell: w/t/linux/*, runner: u2, timeout_minutes: 5 }',
           ])),
           readFile: (String path) =>
               '# columns: level tag class\n21\tdefault\t\n22\tdefault\t\n');
@@ -334,7 +334,7 @@ void main() {
     test('a runner column filters the lines to the row runner', () {
       final Expanded result = expandTables(
           parseModel(tableModel(
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }'],
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }'],
               map: '''
           file: levels.txt
           value: level
@@ -344,27 +344,27 @@ void main() {
       final Derived derived = deriveRows(result.model);
       expect(derived.problems, isEmpty);
       expect(derived.rows.map((RunRow r) => r.name), <String>[
-        'capability: Phone 22 (here) [pair-wise]',
+        'capability: Phone 22 (here) [pairwise]',
         'capability: Phone 30 (here)',
       ]);
     });
 
     test('a star at a factor that reads no table is no-such-cell', () {
       final Derived derived = deriveRows(parseModel(smallModel(
-          rows: <String>['{ cell: w/t/a1/b1/*, runner: m1, timeout: 5 }'])));
+          rows: <String>['{ cell: w/t/a1/b1/*, runner: m1, timeout_minutes: 5 }'])));
       expect(kinds(derived.problems), contains('no-such-cell'));
       expect(derived.problems.first.message, contains('reads no table'));
     });
 
-    test('a plain cell keeps its listed-label names free of table words', () {
+    test('a plain cell keeps its listed-title names free of table words', () {
       final Expanded result = filled(tableModel(rows: <String>[
-        '{ cell: w/t/linux/22, runner: u1, timeout: 5 }',
+        '{ cell: w/t/linux/22, runner: u1, timeout_minutes: 5 }',
       ]));
       expect(result.problems, isEmpty);
       expect(
           rowLines(result.model).single, contains('w/t/linux/22'));
       expect(rowLines(result.model).single,
-          'capability: Phone API 22 (here) [pair-wise] | pair-wise | w/t/linux/22');
+          'capability: Phone API 22 (here) [pairwise] | pairwise | w/t/linux/22');
     });
   });
 
@@ -373,13 +373,13 @@ void main() {
           file: levels.txt
           value: level
           class: class
-          label: "Phone {level}"
+          title: "Phone {level}"
           walk_by: walk
-          walk_label: "Runtimes {walk}"
+          walk_title: "Runtimes {walk}"
           walk_limits: { file: boot.sh, each: [VERSION, REMOVAL] }''';
     const String scarceRunners =
-        '  u1: { label: here, at: { where: linux }, scarce: "the machines run out" }\n'
-        '  u2: { label: there, at: { where: linux } }';
+        '  u1: { title: here, at: { where: linux }, scarce: "the machines run out" }\n'
+        '  u2: { title: there, at: { where: linux } }';
 
     test('yields one row per walk, on every cell, passing the values joined', () {
       final Expanded result = filled(
@@ -387,17 +387,17 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           walkByText);
       expect(result.problems, isEmpty);
       final Derived derived = deriveRows(result.model);
       expect(derived.problems, isEmpty);
       // The table's ends, 15.2 and 16.0, are one-value base rows; the walk of
-      // the values between them is 15.4 alone, pair-wise.
+      // the values between them is 15.4 alone, pairwise.
       expect(rowLines(result.model), <String>[
         'capability: Phone 15.2 (here) | base | w/t/linux/15.2',
         'capability: Phone 16.0 (here) | base | w/t/linux/16.0',
-        'capability: Runtimes 15 (here) [pair-wise] | pair-wise | w/t/linux/15.4',
+        'capability: Runtimes 15 (here) [pairwise] | pairwise | w/t/linux/15.4',
       ]);
       expect(derived.rows.map((RunRow r) => r.args), <List<String>>[
         <String>['LEVELS=15.2'],
@@ -409,16 +409,16 @@ void main() {
       expect(placed.rowsByCellId['w/t/linux/15.2'],
           <String>['capability: Phone 15.2 (here)']);
       expect(placed.rowsByCellId['w/t/linux/15.4'],
-          <String>['capability: Runtimes 15 (here) [pair-wise]']);
+          <String>['capability: Runtimes 15 (here) [pairwise]']);
     });
 
-    test('a walk is pair-wise; the table\'s ends are one-value base rows of their own', () {
+    test('a walk is pairwise; the table\'s ends are one-value base rows of their own', () {
       final Expanded result = filled(
           tableModel(
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		15
@@ -430,7 +430,7 @@ void main() {
       final Derived derived = deriveRows(result.model);
       expect(derived.problems, isEmpty);
       expect(derived.rows.map((RunRow r) => rowClassName(r.rowClass)),
-          <String>['base', 'base', 'pair-wise']);
+          <String>['base', 'base', 'pairwise']);
       expect(derived.rows.map((RunRow r) => r.walked), <bool>[false, false, true]);
     });
 
@@ -440,7 +440,7 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           walkByText);
       final Derived derived = deriveRows(result.model);
       final List<String> cells = <String>[
@@ -452,7 +452,7 @@ void main() {
     test('a star on a scarce runner that neither walks nor says each is scarce-unwalked', () {
       final Expanded result = filled(tableModel(
           runners: scarceRunners,
-          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']));
+          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']));
       final Derived derived = deriveRows(result.model);
       expect(kinds(derived.problems), contains('scarce-unwalked'));
       expect(derived.problems.first.message,
@@ -468,7 +468,7 @@ void main() {
           class: class
           each: "one phone boots one machine"''',
           runners: scarceRunners,
-          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']));
+          rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']));
       final Derived derived = deriveRows(result.model);
       expect(derived.problems, isEmpty);
       expect(derived.rows, hasLength(3));
@@ -479,7 +479,7 @@ void main() {
           tableModel(
               map: walkMap,
               factorExtra: '        arg: LEVELS',
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           walkByText);
       final Derived derived = deriveRows(result.model);
       expect(kinds(derived.problems), contains('walk-not-scarce'));
@@ -493,13 +493,13 @@ void main() {
           file: levels.txt
           value: level
           class: class
-          label: "Phone {level}"
+          title: "Phone {level}"
           walk_by: walk
-          walk_label: "Runtimes {walk}"
+          walk_title: "Runtimes {walk}"
           walk_why: "the walks share one work folder"
           walk_limits: { file: boot.sh, each: [VERSION, REMOVAL] }''',
               factorExtra: '        arg: LEVELS',
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           walkByText);
       expect(result.problems, isEmpty);
       expect(deriveRows(result.model).problems, isEmpty);
@@ -511,7 +511,7 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		15
@@ -529,7 +529,7 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		15
@@ -545,7 +545,7 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		one two
@@ -560,7 +560,7 @@ void main() {
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		15
@@ -573,23 +573,23 @@ void main() {
       expect(derived.problems.single.message, contains('its line has no why'));
     });
 
-    test('a line typed pair-wise is bad-table: a walk is pair-wise already', () {
+    test('a line typed pairwise is bad-table: a walk is pairwise already', () {
       final Expanded result = filled(
           tableModel(
               map: walkMap,
               factorExtra: '        arg: LEVELS',
               runners: scarceRunners,
-              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout: 5 }']),
+              rows: <String>['{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }']),
           '''
 # columns: level tag class walk
 15.2	default		15
-15.4	default	pair-wise	15
+15.4	default	pairwise	15
 ''');
       expect(kinds(result.problems), <String>['bad-table']);
-      expect(result.problems.single.message, contains('a walk is pair-wise already'));
+      expect(result.problems.single.message, contains('a walk is pairwise already'));
     });
 
-    test('walks, walk_label, each and walk_why are checked at parse', () {
+    test('walks, walk_title, each and walk_why are checked at parse', () {
       expect(
           () => parseModel(tableModel(
               map: '''
@@ -604,7 +604,7 @@ void main() {
           file: levels.txt
           value: level
           walk_by: walk
-          walk_label: "Rows of {other}"''',
+          walk_title: "Rows of {other}"''',
               factorExtra: '        arg: LEVELS')),
           throwsFormatException);
       expect(
@@ -613,7 +613,7 @@ void main() {
           file: levels.txt
           value: level
           walk_by: walk
-          walk_label: "Runtimes {walk}"
+          walk_title: "Runtimes {walk}"
           each: "both at once"''',
               factorExtra: '        arg: LEVELS')),
           throwsFormatException);
@@ -634,19 +634,19 @@ void main() {
           throwsFormatException);
     });
 
-    test('a walking table without label is refused: its ends need the name of their row', () {
+    test('a walking table without title is refused: its ends need the name of their row', () {
       expect(
           () => parseModel(tableModel(
               map: '''
           file: levels.txt
           value: level
           walk_by: walk
-          walk_label: "Runtimes {walk}"''',
+          walk_title: "Runtimes {walk}"''',
               factorExtra: '        arg: LEVELS')),
           throwsA(isA<FormatException>().having(
             (FormatException e) => e.message,
             'message',
-            contains('label: is missing'),
+            contains('title: is missing'),
           )));
     });
 
@@ -654,16 +654,16 @@ void main() {
       expect(
           () => parseModel('''
 runners:
-  u1: { label: here, at: { where: linux } }
+  u1: { title: here, at: { where: linux } }
 checks:
-  t: { kind: capability, label: Phone, world: w, timeout: 5 }
+  t: { group: capability, title: Phone, world: w, timeout_minutes: 5 }
 worlds:
   w:
     factors:
       check: { from: check }
       level:
         arg: LEVELS
-        values_from: { file: levels.txt, value: level, label: "P {level}", walk_by: walk, walk_label: "P {walk}" }
+        values_from: { file: levels.txt, value: level, title: "P {level}", walk_by: walk, walk_title: "P {walk}" }
       last: { values: [a] }
 rows: []
 '''),

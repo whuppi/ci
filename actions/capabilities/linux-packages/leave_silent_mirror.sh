@@ -8,7 +8,7 @@
 # short index limit, and fails unless the install said it left that mirror,
 # the mirror is gone from the list and the package is installed. It rewrites
 # the machine's mirror list as root, so a developer runs it only on a machine
-# they can throw away; a CI job calls it after the capability, never `make`.
+# they can throw away; a CI row runs it through `make check-silent-mirror`, after the capability.
 #
 # Env: none. Needs Linux with apt, python3 and sudo.
 #

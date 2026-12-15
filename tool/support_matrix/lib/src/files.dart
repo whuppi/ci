@@ -114,35 +114,39 @@ String? readGenerated(String path, List<Problem> problems) {
   return file.readAsStringSync();
 }
 
-final RegExp _jobHeader = RegExp(r'^  [A-Za-z0-9_-]+:\s*$');
-final RegExp _jobTimeout =
-    RegExp(r'^    timeout-minutes: \$\{\{ matrix\.timeout \}\}\s*$');
+/// A job's key under `jobs:`: two spaces, the id, a colon.
+final RegExp _jobKey = RegExp(r'^  ([A-Za-z0-9_-]+):\s*$');
 
-/// The `matrix-` blocks of [text] whose job does not set `timeout-minutes`
-/// from `matrix.timeout`. A job is the two-space key that opens it under
-/// `jobs:`; the block belongs to the job whose lines hold its begin line.
-List<String> matrixBlocksWithoutTimeout(String text) {
-  final List<List<String>> blocks = <List<String>>[];
-  final List<bool> timed = <bool>[];
+/// The `needs:` line of a workflow's gate, the block `gate-needs`: every job id
+/// of [text]'s `jobs:` map except the gate's own, sorted, with the ids of the
+/// generated rows jobs [generatedIds] in place of the rows block's text. Jobs
+/// inside the `rows` markers are generated and so are not read from the text.
+String gateNeedsLine(String text, List<String> generatedIds) {
+  final Set<String> ids = <String>{...generatedIds};
+  bool inJobs = false;
+  bool inRows = false;
   for (final String line in text.split('\n')) {
-    if (_jobHeader.hasMatch(line)) {
-      blocks.add(<String>[]);
-      timed.add(false);
+    if (line == 'jobs:') {
+      inJobs = true;
       continue;
     }
-    if (blocks.isEmpty) {
+    if (!inJobs) {
       continue;
     }
-    if (_jobTimeout.hasMatch(line)) {
-      timed[timed.length - 1] = true;
+    if (line == '# support:begin rows') {
+      inRows = true;
+      continue;
     }
-    final RegExpMatch? begin = _begin.firstMatch(line);
-    if (begin != null && _nameOf(begin).startsWith('matrix-')) {
-      blocks.last.add(_nameOf(begin));
+    if (line == '# support:end rows') {
+      inRows = false;
+      continue;
+    }
+    final RegExpMatch? key = _jobKey.firstMatch(line);
+    if (key != null && !inRows) {
+      ids.add(key.group(1)!);
     }
   }
-  return <String>[
-    for (int i = 0; i < blocks.length; i++)
-      if (!timed[i]) ...blocks[i],
-  ];
+  ids.remove('gate');
+  final List<String> sorted = ids.toList()..sort();
+  return 'needs: [${sorted.join(', ')}]\n';
 }

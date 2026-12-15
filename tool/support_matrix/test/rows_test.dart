@@ -7,15 +7,15 @@ import 'helpers.dart';
 
 /// A model whose worlds hold a runner factor, an argument and a free factor.
 String rowsModel({
-  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
+  String checks = '  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }',
   List<String> rows = const <String>[],
   String verdicts = '',
 }) {
   return '''
 runners:
-  r1: { label: one, at: { where: here } }
-  r2: { label: two, at: { where: there } }
-  r3: { label: three, at: { where: here } }
+  r1: { title: one, at: { where: here } }
+  r2: { title: two, at: { where: there } }
+  r3: { title: three, at: { where: here } }
 checks:
 $checks
 worlds:
@@ -27,8 +27,8 @@ worlds:
       fs:
         values:
           f1: {}
-          f2: { label: FS two, capabilities: { fat: yes } }
-          f3: { label: k2 }
+          f2: { title: FS two, capabilities: { fat: yes } }
+          f3: { title: k2 }
     never:
       - { at: { where: there, kind: k2 }, why: not there }
 $verdicts
@@ -37,7 +37,7 @@ rows:${rows.isEmpty ? ' []' : '\n${rows.map((String r) => '  - $r').join('\n')}'
 }
 
 String spec(String cell, String runner) =>
-    '{ cell: $cell, runner: $runner, timeout: 7 }';
+    '{ cell: $cell, runner: $runner, timeout_minutes: 7 }';
 
 Derived derive(String yaml) => deriveRows(parseModel(yaml));
 
@@ -55,18 +55,18 @@ void main() {
       expect(firefox.check, 'test-web');
       expect(firefox.args, <String>['BROWSER=firefox']);
       expect(firefox.capabilities, <String, String>{'firefox': 'true'});
-      expect(firefox.timeout, 30);
+      expect(firefox.timeoutMinutes, 30);
       expect(firefox.rowClass, RowClass.base);
       expect(derived.problems.map((Problem p) => p.kind), isEmpty);
     });
 
-    test('a row without a timeout takes its check\'s; one with a timeout wins', () {
+    test('a row without a timeout_minutes takes its check\'s; one with a timeout_minutes wins', () {
       final Derived derived = derive(rowsModel(rows: <String>[
         '{ cell: w/t/here/k1/f1, runner: r1 }',
-        '{ cell: w/t/here/k2/f1, runner: r1, timeout: 9 }',
+        '{ cell: w/t/here/k2/f1, runner: r1, timeout_minutes: 9 }',
       ]));
       expect(derived.problems, isEmpty);
-      expect(derived.rows.map((RunRow r) => r.timeout), <int>[5, 9]);
+      expect(derived.rows.map((RunRow r) => r.timeoutMinutes), <int>[5, 9]);
     });
 
     test('a row one value from the base is base, with its title and args', () {
@@ -82,13 +82,13 @@ void main() {
       expect(row.cells, <String>['w/t/here/k2/f1']);
     });
 
-    test('a row two values from the base is pairWise', () {
+    test('a row two values from the base is pairwise', () {
       final Derived derived = derive(rowsModel(rows: <String>[
         spec('w/t/here/k2/f2', 'r1'),
       ]));
       final RunRow row = derived.rows.single;
-      expect(row.rowClass, RowClass.pairWise);
-      expect(row.name, 'pkg: T k2, FS two (one) [pair-wise]');
+      expect(row.rowClass, RowClass.pairwise);
+      expect(row.name, 'pkg: T k2, FS two (one) [pairwise]');
       expect(row.capabilities, <String, String>{'fat': 'yes'});
     });
 
@@ -135,7 +135,7 @@ void main() {
     test('a row entry takes no class: the key is refused, naming the replacement', () {
       expect(
           () => parseModel(rowsModel(rows: <String>[
-                '{ cell: w/t/here/k2/f1, runner: r1, class: pair-wise }',
+                '{ cell: w/t/here/k2/f1, runner: r1, class: pairwise }',
               ])),
           throwsA(isA<FormatException>().having(
               (FormatException e) => e.message,
@@ -146,7 +146,7 @@ void main() {
     test('a row on an argued cell with by is sample, even on another runner', () {
       final Derived derived = derive(rowsModel(
         verdicts:
-            '    verdicts:\n      - { at: { where: here, kind: k2, fs: f1 }, proof: argued, why: "the row tests it", by: { kind: k1 } }',
+            '    verdicts:\n      - { at: { where: here, kind: k2, fs: f1 }, verdict: argued, why: "the row tests it", rests_on: { kind: k1 } }',
         rows: <String>[
           spec('w/t/here/k2/f1', 'r1'),
           spec('w/t/here/k2/f1', 'r3'),
@@ -162,7 +162,7 @@ void main() {
     test('capabilities of the check come before those of the values', () {
       final Derived derived = derive(rowsModel(
         checks:
-            '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { chrome: true } }',
+            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { chrome: true } }',
         rows: <String>[spec('w/t/here/k1/f2', 'r1')],
       ));
       expect(derived.rows.single.capabilities.entries.map((e) => e.key),
@@ -195,8 +195,8 @@ void main() {
     test('no-such-cell for a check\'s at, with its why', () {
       final Derived derived = derive(rowsModel(
         checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  v: { kind: pkg, label: V, world: w, timeout: 5, at: { kind: k1 } }''',
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  v: { group: pkg, title: V, world: w, timeout_minutes: 5, at: { kind: k1 } }''',
         rows: <String>[
           spec('w/t/here/k1/f1', 'r1'),
           spec('w/v/here/k2/f1', 'r1'),
@@ -244,7 +244,7 @@ void main() {
     test('capability-conflict', () {
       final Derived derived = derive(rowsModel(
         checks:
-            '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { fat: no } }',
+            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { fat: no } }',
         rows: <String>[spec('w/t/here/k1/f2', 'r1')],
       ));
       expect(kindsOf(derived), contains('capability-conflict'));
@@ -254,8 +254,8 @@ void main() {
     test('check-not-run names a world check with no row, not a local one', () {
       final Derived derived = derive(rowsModel(
         checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  lint: { kind: static, label: Lint, timeout: 5 }
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  lint: { group: static, title: Lint, timeout_minutes: 5 }
   phone: { local: needs a phone }''',
         rows: <String>[spec('w/t/here/k1/f1', 'r1')],
       ));

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Holds the fix-released label to its proof, then posts the opt-out notice.
+# Holds the fix-released label to its verdict, then posts the opt-out notice.
 #
 # Runs when the label is added. The label stays only when a comment on the
 # issue names the version of a stable release: a release the repository lists

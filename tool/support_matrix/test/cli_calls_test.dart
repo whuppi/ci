@@ -141,7 +141,7 @@ seams:
 ${smallModel(
       extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
+      - { at: { a: [a1, a2] }, verdict: upstream, why: fine }''',
       rows: <String>[smallRow('a1', 'b1', 'c1')],
     )}''');
     final ProcessResult locked = gate(<String>[
@@ -154,6 +154,7 @@ ${smallModel(
       'abc',
     ], dir.path);
     expect(locked.exitCode, 0, reason: '${locked.stderr}');
+    writePlanTable(dir, 'support.yaml');
     final ProcessResult result = gate(checkArgs, dir.path);
     expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
     expect(result.exitCode, 0, reason: '${result.stderr}');

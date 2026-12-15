@@ -1,0 +1,1 @@
+runner-labels: 'macos-15 ubuntu-24.04 ubuntu-26.04 windows-2025-vs2026'

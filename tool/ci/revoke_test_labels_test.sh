@@ -35,11 +35,11 @@ grep -F "Removed \`test-base\`: new commits were pushed. Add the label again whe
 if grep -F -- "labels/bug -X DELETE" "$dir/calls" > /dev/null; then fail "a non-test label was taken off"; fi
 ok "a test label is taken off and the comment names it; a plain label is left"
 
-run '["test-pair-wise","test-ahead","test-all","feature"]'
-for l in test-pair-wise test-ahead test-all; do
+run '["test-pairwise","test-ahead","test-all","feature"]'
+for l in test-pairwise test-ahead test-all; do
   grep -F "labels/$l -X DELETE" "$dir/calls" > /dev/null || fail "no delete for $l: $(cat "$dir/calls")"
 done
-grep -F "Removed \`test-ahead\` \`test-all\` \`test-pair-wise\`: new commits were pushed. Add the label again when they are ready." "$dir/calls" > /dev/null || fail "the comment does not name all three: $(cat "$dir/calls")"
+grep -F "Removed \`test-ahead\` \`test-all\` \`test-pairwise\`: new commits were pushed. Add the label again when they are ready." "$dir/calls" > /dev/null || fail "the comment does not name all three: $(cat "$dir/calls")"
 ok "all present test labels go in one comment that names exactly them"
 
 run '["bug","docs"]'

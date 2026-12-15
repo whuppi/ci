@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds the macOS example app of the self-check's CocoaPods jobs; when the build fails, prints CocoaPods' own error, which Flutter's build hides.
+# Builds the macOS example app of the checks' CocoaPods rows; when the build fails, prints CocoaPods' own error, which Flutter's build hides.
 #
-# Usage: pods_example.sh install <log>  the save job: the build's output goes to <log> and to the job log
-#        pods_example.sh wiped          the restore job: the build's output is discarded, then the Pods folder is removed
+# Usage: pods_example.sh install <log>  makes the example app (the fixture's one-time maker, run in a scratch folder)
+#        pods_example.sh build <log>    the row's build of the committed app: the build's output goes to <log> and to the job log
 set -euo pipefail
 
 usage() {
-  echo "usage: pods_example.sh install <log> | pods_example.sh wiped" >&2
+  echo "usage: pods_example.sh install <log> | pods_example.sh build <log>" >&2
   exit 2
 }
 
@@ -37,13 +37,12 @@ case "${1:-}" in
       explain_failure install
     fi
     ;;
-  wiped)
-    [ $# -eq 1 ] || usage
-    setup
-    if ! (cd example && fvm flutter build macos --config-only) > /dev/null; then
-      explain_failure wiped
+  build)
+    [ $# -eq 2 ] || usage
+    fvm flutter config --no-enable-swift-package-manager
+    if ! (cd example && fvm flutter build macos --config-only) 2>&1 | tee "$2"; then
+      explain_failure build
     fi
-    rm -rf "${GITHUB_WORKSPACE:?}/example/macos/Pods"
     ;;
   *)
     usage

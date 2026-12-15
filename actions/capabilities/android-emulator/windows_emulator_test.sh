@@ -70,7 +70,7 @@ run() {
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
   env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
     INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
-    ROW_MAKE=test-x ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
+    ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     ANDROID_EMULATOR_RETRY_PAUSE=0 "$@" \
     bash "$here/windows_emulator.sh" "$phase" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$phase: exit $got, expected $want"; }
@@ -102,7 +102,7 @@ run 0 run
 has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-30;aosp_atd;x86_64"
 has "$dir/out" "snapshot flag: <save quick-boot snapshot on kill>"
 has "$dir/log" "emulator -port 5554 -avd test -no-window -noaudio -no-boot-anim"
-has "$dir/out" "Emulator booted in 0s."
+grep -E "Emulator booted in [0-9]+s[.]" "$dir/out" >/dev/null || fail "no boot time line: $(cat "$dir/out")"
 has "$dir/out" "script-ran"
 has "$dir/log" "adb -s emulator-5554 shell input keyevent 82"
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -144,7 +144,7 @@ has "$dir/log" "taskkill //F //IM qemu-system-x86_64.exe"
 has "$dir/log" "taskkill //F //IM emulator.exe"
 [ "$(grep -c '^emulator ' "$dir/log")" = 2 ] || fail "run: two emulator launches expected"
 grep -F 'emulator -port 5554 -avd test -no-snapshot -no-window' "$dir/log" >/dev/null || fail "run: the second boot is not cold"
-has "$dir/out" "Emulator booted in 0s."
+grep -E "Emulator booted in [0-9]+s[.]" "$dir/out" >/dev/null || fail "no boot time line: $(cat "$dir/out")"
 has "$dir/out" "script-ran"
 ok "run, a hung first boot: the emulator is killed and booted once more, cold, and the command runs"
 

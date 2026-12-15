@@ -4,11 +4,11 @@ library;
 /// A machine a CI row runs on.
 class Runner {
   /// Creates a runner.
-  const Runner(this.label, this.at,
-      [this.versions = const <String, String>{}, this.scarce, this.ceiling, this.slow]);
+  const Runner(this.title, this.at,
+      [this.versions = const <String, String>{}, this.scarce, this.ceiling, this.slowdown]);
 
   /// The short name used in row names.
-  final String label;
+  final String title;
 
   /// Factor name to the value this runner has for it.
   final Map<String, String> at;
@@ -27,7 +27,7 @@ class Runner {
 
   /// How many times slower than a desk this machine may be; null when the
   /// model states none.
-  final int? slow;
+  final int? slowdown;
 }
 
 /// A `make` target the gate knows about.
@@ -36,23 +36,33 @@ class Check {
   const Check({
     required this.name,
     required this.local,
-    required this.kind,
-    required this.label,
-    required this.timeout,
+    required this.group,
+    required this.title,
+    required this.timeoutMinutes,
     required this.world,
     required this.at,
     required this.capabilities,
-    required this.inCheck,
-    this.innerLimit,
+    required this.notInCheck,
+    this.innerLimitSeconds,
     this.hung,
+    this.permissions = const <String, String>{},
+    this.permissionsWhy,
   });
+
+  /// The GITHUB_TOKEN scopes the check's rows need, scope to `read` or
+  /// `write`; empty means the default `contents: read`.
+  final Map<String, String> permissions;
+
+  /// Why the check's rows need [permissions], written beside them in the
+  /// workflow; required when [permissions] is stated, null otherwise.
+  final String? permissionsWhy;
 
   /// The `make` target.
   final String name;
 
   /// The longest single wait the target's own guards allow, in seconds at a
   /// desk; null when the check states none.
-  final int? innerLimit;
+  final int? innerLimitSeconds;
 
   /// The make target that names what never finished, run once after the
   /// row's target was ended at its limit; null when the check states none.
@@ -61,15 +71,15 @@ class Check {
   /// Why the check cannot run in CI, or null when it can.
   final String? local;
 
-  /// The kind that starts a row's name; empty for a local check.
-  final String kind;
+  /// The group that starts a row's name; empty for a local check.
+  final String group;
 
   /// The title in row names; empty for a local check.
-  final String label;
+  final String title;
 
-  /// The CI timeout in minutes, the outside-the-walk minutes for a walking
+  /// The CI timeout_minutes in minutes, the outside-the-walk minutes for a walking
   /// check; 0 for a local check, which has no job.
-  final int timeout;
+  final int timeoutMinutes;
 
   /// The world whose cells the check's rows sit on, when it has one.
   final String? world;
@@ -78,22 +88,22 @@ class Check {
   /// everywhere in its world.
   final Map<String, String> at;
 
-  /// Capability keys the check needs, as text.
+  /// Capability keys the check extraCalls, as text.
   final Map<String, String> capabilities;
 
   /// Why `make check` leaves the check out, or null when it is in.
-  final String? inCheck;
+  final String? notInCheck;
 
   /// Whether the check runs on a developer's own machine only.
   bool get isLocal => local != null;
 }
 
-/// One value of a factor, with its label and the capabilities it needs.
+/// One value of a factor, with its title and the capabilities it extraCalls.
 class FactorValue {
   /// Creates a value.
   const FactorValue(
     this.name,
-    this.label,
+    this.title,
     this.capabilities, {
     this.capabilitiesBy,
     this.capabilitiesOf = const <String, Map<String, String>>{},
@@ -101,27 +111,27 @@ class FactorValue {
     this.tableWhy,
     this.tableRunner,
     this.tableWalk,
-    this.slow,
+    this.slowdown,
   });
 
   /// How many times slower than a desk this value makes a row; null when the
   /// value states none.
-  final int? slow;
+  final int? slowdown;
 
   /// The value's name.
   final String name;
 
   /// The text for it in row names.
-  final String label;
+  final String title;
 
-  /// Capability keys a row on this value needs, as text; empty when
+  /// Capability keys a row on this value extraCalls, as text; empty when
   /// [capabilitiesBy] picks them.
   final Map<String, String> capabilities;
 
   /// The factor whose value picks the capabilities, when one does.
   final String? capabilitiesBy;
 
-  /// Value of [capabilitiesBy] to the capability keys a row needs.
+  /// Value of [capabilitiesBy] to the capability keys a row extraCalls.
   final Map<String, Map<String, String>> capabilitiesOf;
 
   /// The row class the table's class column gives this value, when a table
@@ -141,7 +151,7 @@ class FactorValue {
   /// a walk column; the table loader fills it, and one walk shares one row.
   final String? tableWalk;
 
-  /// The capability keys a row on this value needs, where [valueOf] gives the
+  /// The capability keys a row on this value extraCalls, where [valueOf] gives the
   /// row's value for a factor name.
   Map<String, String> capabilitiesFor(String Function(String factor) valueOf) {
     final String? by = capabilitiesBy;
@@ -184,20 +194,20 @@ class FactorRange {
 
 /// What a factor reads from a table file in place of listed values.
 class TableSource {
-  /// Creates a table mapping: [value] is the column of value names, [label]
-  /// the label text with `{column}` placeholders (the value's name when
+  /// Creates a table mapping: [value] is the column of value names, [title]
+  /// the title text with `{column}` placeholders (the value's name when
   /// absent), [classColumn] the column of row classes and [capabilities]
   /// capability texts with `{column}` placeholders. [walks] is the column a
-  /// scarce runner walks in walks, [walkLabel] the row title of a walk,
+  /// scarce runner walks in walks, [walkTitle] the row title of a walk,
   /// [each] the reason one value is one row even on a scarce runner, and
   /// [walkWhy] the reason a walk forms on a runner the model does not
   /// mark scarce.
   const TableSource(this.file, this.value,
-      {this.label,
+      {this.title,
       this.classColumn,
       this.capabilities = const <String, String>{},
       this.walks,
-      this.walkLabel,
+      this.walkTitle,
       this.each,
       this.walkWhy,
       this.walkLimits,
@@ -209,8 +219,8 @@ class TableSource {
   /// The column whose text names each value.
   final String value;
 
-  /// The label text, or null to use the value's name.
-  final String? label;
+  /// The title text, or null to use the value's name.
+  final String? title;
 
   /// The column whose text is each value's row class, when the table gives one.
   final String? classColumn;
@@ -223,7 +233,7 @@ class TableSource {
   final String? walks;
 
   /// The title a walk row carries, text holding `{<walks>}`.
-  final String? walkLabel;
+  final String? walkTitle;
 
   /// The written reason one value of this table is one row of its own even
   /// on a scarce runner; null when the model walks or the runner is plentiful.
@@ -245,11 +255,11 @@ class TableSource {
   TableSource withWalkSeconds(int seconds) => TableSource(
         file,
         value,
-        label: label,
+        title: title,
         classColumn: classColumn,
         capabilities: capabilities,
         walks: walks,
-        walkLabel: walkLabel,
+        walkTitle: walkTitle,
         each: each,
         walkWhy: walkWhy,
         walkLimits: walkLimits,
@@ -277,8 +287,9 @@ class Factor {
       {this.range,
       this.listed,
       this.bases = const <String>{},
-      this.labelBase = false,
-      this.table});
+      this.titleBase = false,
+      this.table,
+      this.staged = false});
 
   /// The factor's name.
   final String name;
@@ -303,16 +314,20 @@ class Factor {
   /// names more than the first; empty means the first value alone.
   final Set<String> bases;
 
-  /// Whether the base value's label stands in row names too; a factor that
+  /// Whether the base value's title stands in row names too; a factor that
   /// [table] names values on its own without this key.
-  final bool labelBase;
+  final bool titleBase;
 
   /// The table the values come from, when the model reads one; the table
   /// loader fills the values before any other stage sees the model.
   final TableSource? table;
 
+  /// Whether the factor is a stage: one row per value, in the listed order, each
+  /// on a fresh machine, and a row waits for the row of the value before it.
+  final bool staged;
+
   /// Whether every row names this factor's value in its title.
-  bool get namesValues => labelBase || table != null;
+  bool get namesValues => titleBase || table != null || staged;
 
   /// Whether [value] is a base choice of this factor.
   bool isBase(String value) =>
@@ -363,9 +378,9 @@ class Never {
 }
 
 /// How a cell is shown to be supported.
-enum Proof {
+enum Verdict {
   /// A CI row sits on the cell.
-  run,
+  tested,
 
   /// Every counted value pair of the cell is run elsewhere.
   covered,
@@ -380,26 +395,26 @@ enum Proof {
   todo,
 
   /// The cell cannot exist.
-  impossible,
+  untestable,
 }
 
 /// A hand-written verdict for a region.
 class Rule {
   /// Creates a rule.
-  const Rule(this.at, this.proof, this.why, this.by, this.roadmap);
+  const Rule(this.at, this.verdict, this.why, this.restsOn, this.roadmap);
 
   /// The cells the rule judges.
   final Region at;
 
   /// The verdict it gives.
-  final Proof proof;
+  final Verdict verdict;
 
   /// The reason.
   final String why;
 
   /// Factor values replaced to find the cell this verdict rests on; empty
   /// when absent.
-  final Map<String, String> by;
+  final Map<String, String> restsOn;
 
   /// The roadmap text that names the missing work, for a `todo` rule.
   final String? roadmap;
@@ -409,9 +424,9 @@ class Rule {
 /// from [file] (its `# columns:` line names the columns). The line of a cell is
 /// the one whose columns in [at] equal the cell's values; its [value] column
 /// names the file.
-class ArtefactSource {
-  /// Creates an artefact source.
-  const ArtefactSource(this.file, this.value, this.at);
+class ArtifactSource {
+  /// Creates an artifact source.
+  const ArtifactSource(this.file, this.value, this.at);
 
   /// The path of the table, read from the folder the tool runs in.
   final String file;
@@ -446,11 +461,11 @@ class World {
     this.allCombinations,
     this.rules,
     this.view, {
-    this.artefacts,
+    this.artifacts,
   });
 
-  /// Where the file of the compiled artefacts is read, when the world has one.
-  final ArtefactSource? artefacts;
+  /// Where the file of the compiled artifacts is read, when the world has one.
+  final ArtifactSource? artifacts;
 
   /// The world's name.
   final String name;
@@ -480,11 +495,11 @@ class World {
       factors.firstWhere((Factor f) => f.from == FactorSource.check);
 }
 
-/// A row the model asks for: a cell, the runner it runs on and its timeout.
+/// A row the model asks for: a cell, the runner it runs on and its timeout_minutes.
 /// Its class is computed; a table's class column is the only typed class.
 class RowSpec {
   /// Creates a row spec.
-  const RowSpec(this.cell, this.runner, [this.timeout]);
+  const RowSpec(this.cell, this.runner, [this.timeoutMinutes]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -492,8 +507,8 @@ class RowSpec {
   /// The key of the runner in the model's `runners`.
   final String runner;
 
-  /// The timeout in minutes, or null to take the check's.
-  final int? timeout;
+  /// The timeout_minutes in minutes, or null to take the check's.
+  final int? timeoutMinutes;
 }
 
 /// Where the numbers of a named range come from.
@@ -583,9 +598,9 @@ class Seams {
 
 /// A call the compiled program makes that no scan of the seam folders sees,
 /// named by its path in the compat data.
-class Need {
+class ExtraCall {
   /// Creates a need.
-  const Need(this.key, this.why);
+  const ExtraCall(this.key, this.why);
 
   /// The compat data path, such as `javascript.builtins.Array.at`.
   final String key;
@@ -642,9 +657,6 @@ class CallException {
   }
 }
 
-/// The lock path a model without a `lock` key uses.
-const String defaultLockPath = 'tool/support.lock.json';
-
 /// A whole support model.
 class Model {
   /// Creates a model.
@@ -655,10 +667,11 @@ class Model {
     this.rows,
     this.roadmap,
     this.generated, {
-    this.lock = defaultLockPath,
+    this.lock,
     this.doc,
     this.docLink,
     this.probe,
+    this.rowSteps,
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
@@ -666,7 +679,7 @@ class Model {
     this.source = const <String>['lib'],
     this.names = const <String, String>{},
     this.exceptions = const <CallException>[],
-    this.needs = const <Need>[],
+    this.extraCalls = const <ExtraCall>[],
     this.unread,
   });
 
@@ -675,7 +688,7 @@ class Model {
   final List<String>? unread;
 
   /// What the compiled program calls that the seam folders do not show.
-  final List<Need> needs;
+  final List<ExtraCall> extraCalls;
 
   /// The folders that may call outside the package, when the model says.
   final Seams? seams;
@@ -708,8 +721,9 @@ class Model {
   /// The files that carry generated blocks.
   final List<String> generated;
 
-  /// The path of the lock file that holds the ranges' numbers.
-  final String lock;
+  /// The path of the lock file that holds the ranges' numbers; null when the
+  /// model names none, which a model with ranges, seams or calls may not be.
+  final String? lock;
 
   /// The path of the generated document, when the model names one.
   final String? doc;
@@ -719,6 +733,10 @@ class Model {
 
   /// The path of the generated probe file, when the model names one.
   final String? probe;
+
+  /// The path of the YAML file of steps every rows job runs, written into each
+  /// job unchanged; null when the model has no rows jobs to write.
+  final String? rowSteps;
 
   /// The path of the file that lists the capability keys the row actions
   /// know, one per line, when the model names one.
@@ -771,7 +789,7 @@ enum RowClass {
   portability,
 
   /// More than one value away from the base choice.
-  pairWise,
+  pairwise,
 
   /// Runs on a runner whose version is newer than the newest supported one.
   ahead,
@@ -783,22 +801,22 @@ enum RowClass {
 
 /// How many runs a class takes part in, from the class that takes part in
 /// every run to the one that takes part in the fewest: base and portability
-/// belong to a plain run, pair-wise, ahead and sample only to a run that names
+/// belong to a plain run, pairwise, ahead and sample only to a run that names
 /// them. Two classes of the same number run in the same sets of runs.
 int rowClassRarity(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 0,
       RowClass.portability => 1,
-      RowClass.pairWise => 2,
+      RowClass.pairwise => 2,
       RowClass.ahead => 2,
       RowClass.sample => 2,
     };
 
 /// The class as written in the matrix and in a table's class column: `base`,
-/// `portability`, `pair-wise`, `ahead` or `sample`.
+/// `portability`, `pairwise`, `ahead` or `sample`.
 String rowClassName(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 'base',
       RowClass.portability => 'portability',
-      RowClass.pairWise => 'pair-wise',
+      RowClass.pairwise => 'pairwise',
       RowClass.ahead => 'ahead',
       RowClass.sample => 'sample',
     };
@@ -815,11 +833,30 @@ class RunRow {
     this.check,
     this.args,
     this.capabilities,
-    this.timeout,
+    this.timeoutMinutes,
     this.cells,
     this.walked, {
     this.hung,
+    this.grant = const <String, String>{},
+    this.grantWhy,
+    this.stage,
+    this.stageAfter,
   });
+
+  /// The GITHUB_TOKEN scopes the row's job holds: its check's `permissions`;
+  /// empty means the default.
+  final Map<String, String> grant;
+
+  /// The check's `permissions_why`; null when the row holds no grant.
+  final String? grantWhy;
+
+  /// The value of the staged factor this row runs; null for a row that is not
+  /// a stage.
+  final String? stage;
+
+  /// The value of the staged factor before [stage]; null for the first stage
+  /// and for a row that is not a stage.
+  final String? stageAfter;
 
   /// The row's name.
   final String name;
@@ -837,13 +874,13 @@ class RunRow {
   /// values to the check as one comma-joined word.
   final List<String> args;
 
-  /// The capability keys the row needs, as text.
+  /// The capability keys the row extraCalls, as text.
   final Map<String, String> capabilities;
 
-  /// The job's timeout in minutes: the row's own, else the check's, else for
+  /// The job's timeout_minutes in minutes: the row's own, else the check's, else for
   /// a walk row the check's minutes outside the walk plus its values' limits;
-  /// plus one expiry of the check's inner bound times the row's slow.
-  final int timeout;
+  /// plus one expiry of the check's inner bound times the row's slowdown.
+  final int timeoutMinutes;
 
   /// The ids of the cells the row sits on, in table order.
   final List<String> cells;
@@ -882,18 +919,18 @@ class Placement {
   final List<Problem> problems;
 }
 
-/// The verdict of one cell; a null [proof] means no verdict.
-class Verdict {
+/// The verdict of one cell; a null [verdict] means no verdict.
+class CellVerdict {
   /// Creates a verdict. [sampled] is set on a run cell whose argued rule with
-  /// `by` a row tests.
-  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by,
+  /// `rests_on` a row tests.
+  const CellVerdict(this.cell, this.verdict, this.rule, this.rows, this.restsOn,
       {this.unseen = const <String>[], this.sampled = false});
 
   /// The cell judged.
   final Cell cell;
 
-  /// The proof, or null when nothing judges the cell.
-  final Proof? proof;
+  /// The verdict, or null when nothing judges the cell.
+  final Verdict? verdict;
 
   /// The index of the matching rule, when a rule judged it.
   final int? rule;
@@ -901,21 +938,21 @@ class Verdict {
   /// The names of the rows on the cell.
   final List<String> rows;
 
-  /// The id of the cell a rule's `by` points at.
-  final String? by;
+  /// The id of the cell a rule's `rests_on` points at.
+  final String? restsOn;
 
   /// The value pairs the verdict assumes do not interact, each as
-  /// `<f>=<value> with <g>=<value>`; empty when no `by` is named.
+  /// `<f>=<value> with <g>=<value>`; empty when no `rests_on` is named.
   final List<String> unseen;
 
-  /// Whether a row on this run cell samples an argued rule with `by`.
+  /// Whether a row on this run cell samples an argued rule with `rests_on`.
   final bool sampled;
 }
 
-/// One shipped file of a world's artefact table and the run rows that load it.
-class ArtefactReport {
-  /// Creates an artefact report.
-  const ArtefactReport(this.file, this.rows, this.cells, this.roadmap);
+/// One shipped file of a world's artifact table and the run rows that load it.
+class ArtifactReport {
+  /// Creates an artifact report.
+  const ArtifactReport(this.file, this.rows, this.cells, this.roadmap);
 
   /// The file, as the table names it.
   final String file;
@@ -955,12 +992,12 @@ class WorldReport {
     this.combinations,
     this.verdicts,
     this.problems, {
-    this.artefacts = const <ArtefactReport>[],
+    this.artifacts = const <ArtifactReport>[],
     this.independents = const <IndependentReport>[],
   });
 
-  /// One entry per file of the world's artefact table, in table order.
-  final List<ArtefactReport> artefacts;
+  /// One entry per file of the world's artifact table, in table order.
+  final List<ArtifactReport> artifacts;
 
   /// One entry per `independent` claim, in model order.
   final List<IndependentReport> independents;
@@ -972,7 +1009,7 @@ class WorldReport {
   final int combinations;
 
   /// One verdict per existing cell, in order.
-  final List<Verdict> verdicts;
+  final List<CellVerdict> verdicts;
 
   /// Every problem found.
   final List<Problem> problems;

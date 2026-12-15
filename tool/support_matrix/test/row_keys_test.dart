@@ -6,7 +6,7 @@ import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
 const String _checks =
-    '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { chrome: true } }';
+    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { chrome: true } }';
 
 const String _factors = '''
       a:

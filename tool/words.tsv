@@ -22,3 +22,23 @@
 \btool/support/	tool/support_matrix/ (the support tool's folder)
 \bsupport_gate\.dart\b	support_matrix.dart (tool/support_matrix/bin/support_matrix.dart)
 # Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (a setup term the docs keep).
+\bwalk_label\b	walk_title (the title of a walking row)
+\blabel_base\b	title_base
+\bin_check\b	not_in_check
+\binner_limit\b	inner_limit_seconds
+\bartefacts?\b	artifact (one word, in every form)
+\bproof:	verdict:
+\bverdict: run\b	verdict: tested
+\bverdict: impossible\b	verdict: untestable
+^\s*-?\s*(by|slow|timeout):	rests_on:, slowdown:, timeout_minutes: (the model keys, in YAML)
+\bkind: (pkg|static|capability|action|guard)\b	group: (the name a check gives its row)
+\bactions/make-target\b	actions/row
+\bactions/setup\b	actions/row-setup
+\bactions/run\b	actions/row-run
+\bactions/run-classes\b	actions/plan
+\bactions/judge-needs\b	actions/gate
+\bcapabilities/prebuilt\b	capabilities/artifact-cache
+\bpair-wise\b	pairwise
+\.whuppi-ci\b	.ci-tool
+\bSLOW=	SLOWDOWN=
+needs:\s*\[?\s*\{\s*(key|why|at):	extra_calls: (the calls no scan sees; a list of { key, why })

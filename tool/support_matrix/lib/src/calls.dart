@@ -197,23 +197,23 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
       }
     }
     for (final String id in versions.keys) {
-      final Object? proof = source[id];
+      final Object? verdict = source[id];
       final String where = '$at.source.$id';
-      if (proof is! YamlMap) {
+      if (verdict is! YamlMap) {
         throw FormatException('$where: must be a map with a page and a quote');
       }
-      for (final dynamic key in proof.keys) {
+      for (final dynamic key in verdict.keys) {
         if (key != 'page' && key != 'quote' && key != 'note') {
           throw FormatException('$where: unknown key $key');
         }
       }
       for (final String part in const <String>['page', 'quote']) {
-        final Object? text = proof[part];
+        final Object? text = verdict[part];
         if (text is! String || text.trim().isEmpty) {
           throw FormatException('$where.$part: must be non-empty text');
         }
       }
-      if (proof.containsKey('note') && proof['note'] is! String) {
+      if (verdict.containsKey('note') && verdict['note'] is! String) {
         throw FormatException('$where.note: must be text');
       }
     }
@@ -390,7 +390,7 @@ Resolved resolveCalls(
           data(line, 'api.$via', note: 'no data of its own; takes the version of $via');
         }
       case 'need':
-        final Need? need = model.needs.where((Need n) => n.key == rest).firstOrNull;
+        final ExtraCall? need = model.extraCalls.where((ExtraCall n) => n.key == rest).firstOrNull;
         if (need == null) {
           problems.add(Problem('unreadable-call', '$line: the model has no such need'));
         } else {
@@ -458,7 +458,7 @@ String? fillForRange(Model model, Lock? lock, String? rangeName, String text) =>
     );
 
 /// The `no-number` problem for [text] at [where], when the range [rangeName]
-/// lacks a number a template of [text] needs; else null.
+/// lacks a number a template of [text] extraCalls; else null.
 Problem? noNumber(
   Model model,
   Lock? lock,
@@ -596,7 +596,7 @@ String _clean(String folder) {
 /// problems and, for [files] the model's `source` folders hold,
 /// `call-outside-seam`.
 ///
-/// None is judged for a model without `seams` or `needs`, but the engine
+/// None is judged for a model without `seams` or `extra_calls`, but the engine
 /// problems.
 List<Problem> checkCalls(
   Model model,
@@ -606,7 +606,7 @@ List<Problem> checkCalls(
 }) {
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
-  if (seams == null && model.needs.isEmpty) {
+  if (seams == null && model.extraCalls.isEmpty) {
     _checkEngines(model, lock, problems);
     return problems;
   }
@@ -766,8 +766,8 @@ List<Problem> rangeCallProblems(Model model, Lock lock, String name) {
 Set<String> rangesToCheck(Model model, Iterable<WorldReport> reports) {
   final Set<String> ranges = <String>{...model.ranges.keys};
   for (final WorldReport report in reports) {
-    for (final Verdict verdict in report.verdicts) {
-      if (verdict.proof != Proof.argued) {
+    for (final CellVerdict verdict in report.verdicts) {
+      if (verdict.verdict != Verdict.argued) {
         continue;
       }
       for (final Factor factor in report.world.factors) {
@@ -829,7 +829,7 @@ void _checkComputed(
 /// `web need <key>` line for each need of the model, sorted as the scanner
 /// sorts.
 List<String> expectedLines(Model model, List<String> scanned) =>
-    <String>[...scanned, for (final Need need in model.needs) need.line]..sort();
+    <String>[...scanned, for (final ExtraCall need in model.extraCalls) need.line]..sort();
 
 /// Whether the lock's need calls hold exactly the model's needs and their
 /// reasons, line by line.
@@ -838,10 +838,10 @@ bool needsMatch(Model model, Lock lock) {
     for (final LockCall call in lock.calls ?? const <LockCall>[])
       if (call.call.startsWith('web need ')) call.call: call.note,
   };
-  if (held.length != model.needs.length) {
+  if (held.length != model.extraCalls.length) {
     return false;
   }
-  return model.needs.every((Need n) => held.containsKey(n.line) && held[n.line] == n.why);
+  return model.extraCalls.every((ExtraCall n) => held.containsKey(n.line) && held[n.line] == n.why);
 }
 
 /// The scanner's lines of a lock's calls.

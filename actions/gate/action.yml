@@ -1,0 +1,23 @@
+name: gate
+description: Fails the calling job when the plan did not succeed, when a job the plan lists did not succeed (skipped only when a job it waits for did not), when a job the plan does not list ran, or when a static job did not succeed; passes otherwise. The calling workspace must hold the plan table, so check out the repository first.
+inputs:
+  needs:
+    description: The needs context of the calling job, passed as toJSON(needs). Every job it names is judged.
+    required: true
+  jobs:
+    description: "The plan's jobs output, passed as needs.plan.outputs.jobs: a JSON array of the table job ids this run takes."
+    required: true
+  table:
+    description: The plan table the support tool generated, read from the workspace
+    required: false
+    default: 'tool/support.plan.json'
+runs:
+  using: composite
+  steps:
+    - name: Judge the needed jobs
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        JOBS: ${{ inputs.jobs }}
+        TABLE: ${{ inputs.table }}
+      run: bash "$GITHUB_ACTION_PATH/judge.sh"

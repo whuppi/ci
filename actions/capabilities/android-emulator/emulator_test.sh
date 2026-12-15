@@ -99,7 +99,7 @@ run() {
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
   env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
     ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
-    ROW_MAKE=test-x ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
+    ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want for: ${args[*]-}"; }

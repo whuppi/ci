@@ -40,7 +40,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Watch
         shell: bash
@@ -51,4 +51,4 @@ jobs:
           BRANCH: ${{ inputs.branch }}
         run: |
           IFS=',' read -r -a names <<< "$WORKFLOWS"
-          bash .whuppi-ci/tool/ci/unattended_failures.sh "$REPO" "$BRANCH" "${names[@]}"
+          bash .ci-tool/tool/ci/unattended_failures.sh "$REPO" "$BRANCH" "${names[@]}"

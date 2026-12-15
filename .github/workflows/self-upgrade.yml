@@ -26,7 +26,7 @@ jobs:
   # version enters through a pull request that adds its line and its row. Its
   # own job, so this finding never holds back the pins pull request.
   ios-runtimes:
-    name: "run: iOS runtimes Apple serves"
+    name: "plan: iOS runtimes Apple serves"
     # Identity guard: this job speaks for the released supply chain, so it runs
     # on whuppi/ci alone, never on a fork that enabled Actions.
     if: github.repository == 'whuppi/ci'
@@ -43,7 +43,7 @@ jobs:
         run: bash tool/ci/upgrade.sh check-ios-runtimes
 
   pins:
-    name: "run: Pinned versions"
+    name: "plan: Pinned versions"
     # Identity guard, as above: only whuppi/ci opens its own pins pull request.
     if: github.repository == 'whuppi/ci'
     runs-on: ubuntu-24.04

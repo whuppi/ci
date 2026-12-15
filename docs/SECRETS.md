@@ -10,13 +10,13 @@ It needs `git`, `python3` (standard library only), `perl` (to bound the calls to
 
 ## What a repository commits
 
-Three things, and nothing else about secrets:
-
 1. **`secrets.config`**, at the repository root. Lines of `key=value`:
 
    ```
    vault=bitwarden
    store=github
+   ci=ci.secrets
+   org=org.secrets
    deploy=.deploy/secrets.json.example
    runtime=.env.example
    environments=dev staging prod
@@ -24,29 +24,28 @@ Three things, and nothing else about secrets:
 
    - `vault` names the vault adapter. A name without a slash is one of the adapters shipped in `tool/secrets/vault/`. A path with a slash is a file of the repository, run as the adapter, so a repository may use an adapter of its own.
    - `store` names the CI store adapter the same way, from `tool/secrets/store/`.
-   - `deploy` and `runtime` name the two declaration files. Either may be left out, but not both.
-   - `environments` lists the deployable environments, space-separated. An empty value means the repository has none, and its secrets are repository secrets.
+   - `ci`, `org`, `deploy` and `runtime` name the declaration files. At least one is named.
+   - `environments` lists the deployable environments, space-separated. An empty value means the repository has none, and its secrets are repository secrets. `org` may not be an environment: it is the organisation's scope.
    - A missing `vault=`, `store=` or `environments=` line, an unknown key and a key set twice are each refused with the line number.
 
-2. **The deploy-time declaration**, as a JSON example (`deploy=`). Its keys are the names of the deploy-time credentials; its values are ignored and should be empty.
+2. **The declaration files**, one for each kind of secret below. Every file names its secrets and nothing else.
 
-3. **The runtime declaration**, as a `.env` example (`runtime=`). Its names are the runtime configuration; its values are ignored and should be empty.
+## The four kinds of secret
 
-The tool reads both files in these formats, so a repository keeps its files as they are.
+- **Deploy-time credentials** are read by the deploy script on the machine that deploys: an SSH key, a server address, a registry token. They are declared in the deploy file (`deploy=`), a JSON example.
+- **Runtime configuration** is read by the application on the server: a database URL, a feature flag. It is declared in the runtime file (`runtime=`), a `.env` example.
+- **CI secrets** are read by a workflow of this repository, as `secrets.NAME`. They are declared in the CI file (`ci=`), a flat file of `NAME=` lines, and each one is set in every environment of `environments`. Each name has a comment above it that says what it grants.
+- **Organisation secrets** are read by a workflow in the context of a repository that calls it, for every repository of the owner. They are declared in the organisation file (`org=`), a flat file of `NAME=` lines, and each one is set in the organisation's store with visibility all, so every repository of the owner can read it. Visibility is all and never a list of repositories: a list would name the packages that use this repository, and this repository names none. The organisation file says so at its top.
 
-## The two kinds of secret
-
-- **Deploy-time credentials** are read by the deploy script on the machine that deploys: an SSH key, a server address, a registry token. They are declared in the deploy file.
-- **Runtime configuration** is read by the application on the server: a database URL, a feature flag. It is declared in the runtime file.
-
-The two stay apart. A name lives in one file only; the tool refuses a name declared in both (`declared twice`). `materialise` writes each kind to its own file, so a deploy-time credential never lands in the runtime `.env`.
+The kinds stay apart. A name lives in one file only; the tool refuses a name declared in two (`declared twice`). `materialise` writes the deploy-time and runtime kinds to their own files, so a deploy-time credential never lands in the runtime `.env`, and it writes no CI or organisation secret to any file.
 
 ## Names
 
 A name is the upper-cased key of the declaration, with nested JSON keys joined by `_`:
 
 - in the `.env` example, the name is the key as written: `DATABASE_URL`;
-- in the JSON example, `{"server": {"ip": ""}}` is the name `SERVER_IP`, and `{"app": {"domain": ""}}` is `APP_DOMAIN`.
+- in the JSON example, `{"server": {"ip": ""}}` is the name `SERVER_IP`, and `{"app": {"domain": ""}}` is `APP_DOMAIN`;
+- in a flat `ci=` or `org=` file, the name is the key as written: `RELEASE_TOKEN`.
 
 A key that does not make a name (one with a dash, say) is refused by name. A JSON list is refused: a declared key is a string or an object.
 
@@ -74,20 +73,20 @@ A developer with no vault sets `vault=local-file` in their own clone's `secrets.
 
 ## Vault names
 
-A value in the vault is named `<repository>/<env>/<NAME>`, or `<repository>/<NAME>` when the repository has no environments. The repository name is the last part of the checkout's `origin` remote, without `.git`. A checkout with no `origin` remote is refused. It is the same last name part the vault's existing key names use, so a repository that moves to this tool keeps its keys as they are.
+A value in the vault is named `<repository>/<env>/<NAME>`, `<repository>/<NAME>` when the repository has no environments, or `<repository>/org/<NAME>` for an organisation secret. The repository name is the last part of the checkout's `origin` remote, without `.git`. A checkout with no `origin` remote is refused.
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `check` | names every declared name with no vault value, per environment; exits 1 when any is missing |
-| `set <env>/<NAME>` | writes the value, read from stdin, to the vault, then to the store. One trailing newline of the input is not part of the value |
+| `check` | names every declared name with no vault value, per scope (each environment, and `org` for the organisation's names); exits 1 when any is missing |
+| `set <env>/<NAME>` | writes the value, read from stdin, to the vault, then to the store. One trailing newline of the input is not part of the value. An organisation name is set as `org/<NAME>` |
 | `get <env>/<NAME>` | prints the vault's value, with no newline added |
-| `list [<env>]` | lists the vault's names for an environment, with the time each last changed when the vault knows it |
+| `list [<env>]` | lists the vault's names for a scope, with the time each last changed when the vault knows it. `org` lists the organisation's names |
 | `rm <env>/<NAME>` | removes the value from the vault and the store |
-| `upload <env\|all>` | copies every declared value from the vault to the store. It checks every name first and uploads nothing when one is missing |
+| `upload <env\|org\|all>` | copies every declared value of a scope from the vault to the store; `all` is every scope. It checks every name first and uploads nothing when one is missing |
 | `materialise <env> <dir> [--from-json]` | writes the runtime `.env` and the deploy-time JSON into `<dir>`, mode 600, named as the examples are without `.example`. `--from-json` reads one JSON object of names and values on stdin, for a CI job that holds its values in the store |
-| `drift` | names, per environment, each declared name missing from the vault or the store, each name in the vault or the store that is not declared, and each store copy older than its vault entry. The age is compared only where both report a time: the Bitwarden vault's `revisionDate` and GitHub's `updatedAt`; the local-file vault reports none |
+| `drift` | names, per scope, each declared name missing from the vault or the store, each name in the vault or the store that is not declared, and each store copy older than its vault entry. The age is compared only where both report a time: the Bitwarden vault's `revisionDate` and GitHub's `updatedAt`; the local-file vault reports none |
 
 Every value is read without echo. There is no command that prints every value.
 
@@ -110,9 +109,11 @@ A store is write-only: it never returns a value.
 
 | Call | Contract |
 |---|---|
-| `<adapter> set <env> <NAME>` | reads the value from stdin. An empty `<env>` is the repository's own secrets |
+| `<adapter> set <env> <NAME>` | reads the value from stdin. An empty `<env>` is the repository's own secrets; `org` is the organisation's secrets of the owner, for every repository of that owner |
 | `<adapter> rm <env> <NAME>` | removes the secret; one that is not there is not an error |
 | `<adapter> list <env>` | one line per name: `<NAME>`, a tab, and the time it last changed |
+
+The GitHub store creates a repository environment before it sets a secret in it, with a PUT that GitHub accepts whether or not the environment exists. The owner of an organisation secret is the owner in the `origin` remote, never typed.
 
 ### Rules every adapter keeps
 

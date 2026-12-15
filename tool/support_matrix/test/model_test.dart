@@ -26,7 +26,7 @@ void main() {
       expect(model.roadmap, 'docs/CAPABILITY_ROADMAP.md');
       expect(model.generated,
           <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
-      expect(model.runners['macos-15']!.label, 'macos-arm64');
+      expect(model.runners['macos-15']!.title, 'macos-arm64');
       expect(model.runners['macos-15']!.at, <String, String>{
         'where': 'macos',
         'system': 'macos',
@@ -39,7 +39,7 @@ void main() {
           <String>['web', 'app', 'native']);
       expect(model.rows, hasLength(16));
       expect(model.rows.first.cell, 'web/test-web/chrome/linux/newest/normal/js');
-      expect(model.rows[2].timeout, 40);
+      expect(model.rows[2].timeoutMinutes, 40);
     });
 
     test('checks keep file order and their keys', () {
@@ -55,7 +55,7 @@ void main() {
         'test-example-device',
       ]);
       expect(model.checks['test-web']!.world, 'web');
-      expect(model.checks['test-stress']!.inCheck, contains('Full Test'));
+      expect(model.checks['test-stress']!.notInCheck, contains('Full Test'));
       expect(model.checks['test-example-device']!.isLocal, isTrue);
       expect(model.checks['test-unit']!.isLocal, isFalse);
     });
@@ -69,11 +69,11 @@ void main() {
       final Factor browser = web.factors[1];
       expect(browser.valueNames, <String>['chrome', 'firefox', 'safari']);
       expect(browser.arg, 'BROWSER');
-      expect(browser.values.last.label, 'Safari');
+      expect(browser.values.last.title, 'Safari');
       expect(browser.values.last.capabilities, <String, String>{'safari': 'true'});
       expect(web.factors[2].from, FactorSource.runner);
       expect(web.factors[4].values.first.capabilities, isEmpty);
-      expect(web.factors[4].values.first.label, 'normal');
+      expect(web.factors[4].values.first.title, 'normal');
       final World native = model.worlds.last;
       expect(native.factors.first.valueNames,
           <String>['test-unit', 'test-example', 'test-stress']);
@@ -84,8 +84,8 @@ void main() {
     test('rules, never, independent and all_combinations', () {
       final World web = model.worlds.first;
       expect(web.rules, hasLength(5));
-      expect(web.rules.first.proof, Proof.todo);
-      expect(web.rules.first.by, isEmpty);
+      expect(web.rules.first.verdict, Verdict.todo);
+      expect(web.rules.first.restsOn, isEmpty);
       expect(web.rules[1].roadmap, 'Phone browsers');
       expect(web.never.single.at.at['where'], <String>{'linux', 'windows', 'android'});
       final World native = model.worlds.last;
@@ -109,7 +109,7 @@ void main() {
 
   test('a check\'s at narrows the space with one never per factor', () {
     final World world = parseModel(smallModel(
-      checks: '  t: { kind: pkg, label: T, world: w, timeout: 5, at: { a: a1, b: b2 } }',
+      checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, at: { a: a1, b: b2 } }',
     )).worlds.single;
     expect(world.never, hasLength(2));
     expect(world.never.map((Never n) => n.why).toSet(), <String>{'t runs only at a=a1, b=b2'});
@@ -142,10 +142,10 @@ void main() {
     test('a mistyped runners map', () {
       expectPath('runners: [a]\nchecks: {}\nworlds: {}', 'runners');
     });
-    test('a runner without a label', () {
+    test('a runner without a title', () {
       expectPath(
         smallModel(runners: '  m1: { at: { where: here } }'),
-        'runners.m1.label',
+        'runners.m1.title',
       );
     });
     test('an unknown key in a world', () {
@@ -153,8 +153,20 @@ void main() {
     });
     test('a world that no check names', () {
       expectPath(
-        smallModel(checks: '  t: { kind: pkg, label: T, timeout: 5 }'),
+        smallModel(checks: '  t: { group: pkg, title: T, timeout_minutes: 5 }'),
         'worlds.w',
+      );
+    });
+    test('a check that states permissions says why, and a check with no permissions has no why', () {
+      expectPath(
+        smallModel(
+            checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, permissions: { packages: write } }'),
+        'checks.t.permissions_why',
+      );
+      expectPath(
+        smallModel(
+            checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, permissions_why: "x" }'),
+        'checks.t.permissions_why',
       );
     });
     test('a world with two check factors', () {
@@ -264,47 +276,47 @@ void main() {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: x, by: { b: b9 } }'''),
-        'worlds.w.verdicts[0].by.b',
+      - { at: { a: a1 }, verdict: argued, why: x, rests_on: { b: b9 } }'''),
+        'worlds.w.verdicts[0].rests_on.b',
       );
     });
     test('a rule with a by naming a missing factor', () {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: x, by: { zz: b1 } }'''),
-        'worlds.w.verdicts[0].by.zz',
+      - { at: { a: a1 }, verdict: argued, why: x, rests_on: { zz: b1 } }'''),
+        'worlds.w.verdicts[0].rests_on.zz',
       );
     });
     test('a rule proven by run', () {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: run, why: x }'''),
-        'worlds.w.verdicts[0].proof',
+      - { at: { a: a1 }, verdict: tested, why: x }'''),
+        'worlds.w.verdicts[0].verdict',
       );
     });
     test('a rule proven by covered', () {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: covered, why: x }'''),
-        'worlds.w.verdicts[0].proof',
+      - { at: { a: a1 }, verdict: covered, why: x }'''),
+        'worlds.w.verdicts[0].verdict',
       );
     });
-    test('a rule whose proof is no proof', () {
+    test('a rule whose verdict is no verdict', () {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: maybe, why: x }'''),
-        'worlds.w.verdicts[0].proof',
+      - { at: { a: a1 }, verdict: maybe, why: x }'''),
+        'worlds.w.verdicts[0].verdict',
       );
     });
     test('a rule with an empty why', () {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: " " }'''),
+      - { at: { a: a1 }, verdict: argued, why: " " }'''),
         'worlds.w.verdicts[0].why',
       );
     });
@@ -312,7 +324,7 @@ void main() {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: todo, why: x }'''),
+      - { at: { a: a1 }, verdict: todo, why: x }'''),
         'worlds.w.verdicts[0].roadmap',
       );
     });
@@ -320,7 +332,7 @@ void main() {
       expect(
         () => parseModel(smallModel(extra: '''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: x, roadmap: Some item }''')),
+      - { at: { a: a1 }, verdict: argued, why: x, roadmap: Some item }''')),
         throwsA(isA<FormatException>().having(
           (FormatException e) => e.message,
           'message',
@@ -332,7 +344,7 @@ void main() {
       expectPath(
         smallModel(extra: '''
     verdicts:
-      - { proof: argued, why: x }'''),
+      - { verdict: argued, why: x }'''),
         'worlds.w.verdicts[0].at',
       );
     });
@@ -371,8 +383,8 @@ void main() {
     test('a check naming a world that does not exist', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { kind: pkg, label: U, world: nowhere, timeout: 5 }'''),
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  u: { group: pkg, title: U, world: nowhere, timeout_minutes: 5 }'''),
         'checks.u.world',
       );
     });
@@ -380,7 +392,7 @@ void main() {
       expectPath(
         smallModel(
             checks:
-                '  t: { kind: pkg, label: T, world: w, timeout: 5, paths: [code] }'),
+                '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, paths: [code] }'),
         'checks.t.paths',
       );
     });
@@ -388,7 +400,7 @@ void main() {
       expectPath(
         smallModel(
             checks:
-                '  t: { kind: pkg, label: T, world: w, timeout: 5, at: { zz: a1 } }'),
+                '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, at: { zz: a1 } }'),
         'checks.t.at.zz',
       );
     });
@@ -396,86 +408,86 @@ void main() {
       expectPath(
         smallModel(
             checks:
-                '  t: { kind: pkg, label: T, world: w, timeout: 5, at: { a: a9 } }'),
+                '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, at: { a: a9 } }'),
         'checks.t.at.a',
       );
     });
     test('a check\'s at without a world', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { kind: pkg, label: U, timeout: 5, at: { a: a1 } }'''),
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  u: { group: pkg, title: U, timeout_minutes: 5, at: { a: a1 } }'''),
         'checks.u.at',
       );
     });
     test('a check without kind', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { label: U, timeout: 5 }'''),
-        'checks.u.kind',
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  u: { title: U, timeout_minutes: 5 }'''),
+        'checks.u.group',
       );
     });
-    test('a check without label', () {
+    test('a check without title', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { kind: pkg, timeout: 5 }'''),
-        'checks.u.label',
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  u: { group: pkg, timeout_minutes: 5 }'''),
+        'checks.u.title',
       );
     });
-    test('a check without timeout is refused with its path', () {
+    test('a check without timeout_minutes is refused with its path', () {
       expectPath(
         smallModel(checks: '''
-  u: { kind: pkg, label: U, world: w }'''),
-        'checks.u.timeout',
+  u: { group: pkg, title: U, world: w }'''),
+        'checks.u.timeout_minutes',
       );
     });
-    test('a local check needs no timeout of its own', () {
+    test('a local check needs no timeout_minutes of its own', () {
       final Model model = parseModel(smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
   u: { local: needs a phone }'''));
-      expect(model.checks['t']!.timeout, 5);
-      expect(model.checks['u']!.timeout, 0);
+      expect(model.checks['t']!.timeoutMinutes, 5);
+      expect(model.checks['u']!.timeoutMinutes, 0);
     });
-    test('a check with a timeout that is not a number', () {
+    test('a check with a timeout_minutes that is not a number', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: soon }'''),
-        'checks.t.timeout',
+  t: { group: pkg, title: T, world: w, timeout_minutes: soon }'''),
+        'checks.t.timeout_minutes',
       );
     });
     test('a local check with another key', () {
       expectPath(
         smallModel(checks: '''
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
-  u: { local: needs a phone, timeout: 5 }'''),
-        'checks.u.timeout',
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
+  u: { local: needs a phone, timeout_minutes: 5 }'''),
+        'checks.u.timeout_minutes',
       );
     });
     test('an unknown key in a check', () {
       expectPath(
         smallModel(
-            checks: '  t: { kind: pkg, label: T, world: w, timeout: 5, zzz: 1 }'),
+            checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, zzz: 1 }'),
         'checks.t.zzz',
       );
     });
     test('a row without a cell', () {
       expectPath(
-        smallModel(rows: <String>['{ runner: m1, timeout: 5 }']),
+        smallModel(rows: <String>['{ runner: m1, timeout_minutes: 5 }']),
         'rows[0].cell',
       );
     });
-    test('a row without a timeout keeps none in the model', () {
+    test('a row without a timeout_minutes keeps none in the model', () {
       final Model model =
           parseModel(smallModel(rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }']));
-      expect(model.rows.single.timeout, isNull);
+      expect(model.rows.single.timeoutMinutes, isNull);
     });
 
-    test('a row with a timeout that is not a number', () {
+    test('a row with a timeout_minutes that is not a number', () {
       expectPath(
-        smallModel(rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1, timeout: x }']),
-        'rows[0].timeout',
+        smallModel(rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1, timeout_minutes: x }']),
+        'rows[0].timeout_minutes',
       );
     });
   });

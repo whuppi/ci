@@ -21,11 +21,11 @@
 #                   when empty)
 #   ROW_LINUX_PACKAGES  the row's linux-packages, separated by spaces, may be empty;
 #                   each word must match ^[a-z0-9][a-z0-9.+-]*$
-#   RUN_SCRIPT      the script actions/run composed (default /tmp/make-run.sh)
-#   ARGS_FILE       the make-args file actions/run wrote (required)
-#   INPUTS_ENV_FILE        the env file of actions/setup, may be empty
+#   RUN_SCRIPT      the script actions/row-run composed (default /tmp/make-run.sh)
+#   ARGS_FILE       the make-args file actions/row-run wrote (required)
+#   INPUTS_ENV_FILE        the env file of actions/row-setup, may be empty
 #   ROW_TIMEOUT     the row's timeout in minutes; the command runs under the row's
-#                   time limit (actions/run/row_limit.sh), which needs INPUTS_ENV_FILE
+#                   time limit (actions/row-run/row_limit.sh), which needs INPUTS_ENV_FILE
 #   FVM_DIR         the folder of the fvm program (default /opt/fvm)
 #   FVM_CACHE_PATH  the folder of the SDK cache (required); copied, and the
 #                   command sees the same path
@@ -43,7 +43,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 target="${1:?usage: run_row_in_vm.sh <make target>}"
-row_limit="$here/../../run/row_limit.sh"
+row_limit="$here/../../row-run/row_limit.sh"
 
 vm_run="${LINUX_VM_RUN:-$here/run_in_vm.sh}"
 packages="${ROW_LINUX_PACKAGES:-}"
@@ -110,7 +110,7 @@ guest_dir="${LINUX_VM_GUEST_DIR:-/tmp/linux-vm-guest}"
 bash "$vm_run" "${syncs[@]}" -- env "$guest_path" "LINUX_VM_GUEST_DIR=$guest_dir" "${guest_env[@]}" \
   bash "$ci_root/actions/capabilities/linux-vm/guest_setup.sh" "${asked[@]}"
 
-# The display prefix goes first, as in actions/run/direct.sh; the shell sources
+# The display prefix goes first, as in actions/row-run/direct.sh; the shell sources
 # the env file and then becomes the run script.
 display=()
 case " ${asked[*]} " in *" headless-display "*) display=(xvfb-run) ;; esac

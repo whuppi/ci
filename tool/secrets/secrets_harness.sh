@@ -15,7 +15,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 export HOME="$work/home" XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config"
-export GH_STUB_DIR="$work/gh" GH_STUB_LOG="$work/gh.log"
+export GH_STUB_DIR="$work/gh" GH_STUB_LOG="$work/gh.log" GH_STUB_ENVS="$work/gh-envs"
 export BWS_STUB_LOG="$work/bws.log" BWS_STUB_ENV="$work/bws-env.log"
 export BWS_STUB_JSON="$work/bws.json" BWS_STUB_PROJECTS="$work/bws-projects.json"
 export PATH="$work/bin:$PATH"
@@ -28,6 +28,33 @@ cat > "$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$GH_STUB_LOG"
 [ -z "${GH_STUB_SLEEP:-}" ] || sleep "$GH_STUB_SLEEP"
+if [ "$1" = api ]; then
+  path=""
+  method=GET
+  for arg in "$@"; do
+    case "$arg" in
+      repos/*) path="$arg" ;;
+      PUT) method=PUT ;;
+    esac
+  done
+  envname="${path##*/environments/}"
+  if [ "$method" = PUT ]; then
+    [ -z "${GH_STUB_API_FAIL:-}" ] || exit 1
+    mkdir -p "$GH_STUB_ENVS"
+    : > "$GH_STUB_ENVS/$envname"
+    exit 0
+  fi
+  if [ -n "${GH_STUB_GET_STATUS:-}" ]; then
+    printf 'HTTP/2.0 %s Stub\n\n' "$GH_STUB_GET_STATUS"
+    exit 1
+  fi
+  if [ -e "$GH_STUB_ENVS/$envname" ]; then
+    printf 'HTTP/2.0 200 OK\n\n{}\n'
+    exit 0
+  fi
+  printf 'HTTP/2.0 404 Not Found\n\n{"message":"Not Found"}\n'
+  exit 1
+fi
 sub="$1 $2"
 shift 2
 env=""
@@ -35,6 +62,8 @@ name=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) env="$2"; shift 2 ;;
+    --org) env="org"; shift 2 ;;
+    --visibility) shift 2 ;;
     --json) shift 2 ;;
     -*) shift ;;
     *) name="$1"; shift ;;
@@ -92,7 +121,7 @@ cfg() { printf '%s\n' "$@" > "$repo/secrets.config"; }
 
 # reset_state: empties the stores, the vault and the logs, keeping the repository.
 reset_state() {
-  rm -rf "$work/gh" "$work/data" "$work/config" "$work/bws.log" "$work/bws-env.log" "$work/gh.log"
+  rm -rf "$work/gh" "$work/gh-envs" "$work/data" "$work/config" "$work/bws.log" "$work/bws-env.log" "$work/gh.log"
   mkdir -p "$work/gh" "$work/data"
   : > "$work/gh.log"
 }

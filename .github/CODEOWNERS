@@ -1,7 +1,8 @@
-# Code ownership — enforced natively by GitHub's require_code_owner_reviews.
+# Code ownership — enforced by the ruleset's pull_request rule (require_code_owner_review,
+# printed from .github/reviews.yml). See docs/ARCHITECTURE.md, "Merge rules".
 #
 # Non-admin PRs need approval from a codeowner for every touched path.
-# Admin (repo owner) bypasses via enforce_admins: false.
+# The repository admin role bypasses the ruleset, always.
 #
 # Order matters — last match wins (gitignore rules).
 

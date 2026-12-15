@@ -6,7 +6,7 @@
 # throughout (fork-PR compatible); file-path labels via actions/labeler
 # reading the CONSUMER's .github/labeler.yml. The label, assign and revoke
 # decisions live in tool/ci scripts, taken from the checkout of whuppi/ci each
-# job makes at .whuppi-ci.
+# job makes at .ci-tool.
 #
 # PRIVILEGED. The caller carries the pull_request_target trigger and its
 # hardening ignore; every job here is written to the workflow-security
@@ -62,7 +62,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Label by conventional commit title
         # Untrusted PR data (title, branch refs) flows through env:, never
@@ -76,7 +76,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           HEAD: ${{ github.event.pull_request.head.ref }}
           BASE: ${{ github.event.pull_request.base.ref }}
-        run: bash .whuppi-ci/tool/ci/label_from_title.sh
+        run: bash .ci-tool/tool/ci/label_from_title.sh
 
   # ── Auto-assign ──
   assign:
@@ -93,7 +93,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Assign the caller's maintainer
         shell: bash
@@ -104,7 +104,7 @@ jobs:
           ISSUE_NUM: ${{ github.event.issue.number }}
           PR_NUM: ${{ github.event.pull_request.number }}
           ASSIGNEE: ${{ inputs.assignee }}
-        run: bash .whuppi-ci/tool/ci/assign_maintainer.sh
+        run: bash .ci-tool/tool/ci/assign_maintainer.sh
 
   # ── Take a label off where it cannot act ──
   # A label set on the wrong kind of object, or a machine's label set by a
@@ -124,7 +124,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Take the label off where it cannot act
         shell: bash
@@ -135,7 +135,7 @@ jobs:
           OBJECT: ${{ github.event.pull_request && 'pull-request' || 'issue' }}
           LABEL: ${{ github.event.label.name }}
           SENDER_TYPE: ${{ github.event.sender.type }}
-        run: bash .whuppi-ci/tool/ci/guard_labels.sh
+        run: bash .ci-tool/tool/ci/guard_labels.sh
 
   # ── Take the request labels off on new commits ──
   # A test label says "run these rows on what is here now". New commits are
@@ -157,7 +157,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Remove the labels + notify
         shell: bash
@@ -166,7 +166,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: bash .whuppi-ci/tool/ci/revoke_test_labels.sh
+        run: bash .ci-tool/tool/ci/revoke_test_labels.sh
 
   # ── Dependabot recreate notice ──
   dependabot-needs-recreate:

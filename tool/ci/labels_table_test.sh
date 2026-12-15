@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tests: actions/run-classes/classes.sh
+# Tests: actions/plan/classes.sh
 # Holds tool/labels.json and tool/labels_kinds.json: every label has a known
 # kind, target and setter; a request names a class and starts with test-; the
 # class colours the sync computes differ from each other and from every kind's
 # colour; the file is in its order; every description fits GitHub; the class
 # list is the support tool's RowClass; the facts and roles are unique; every
 # single request and every pair of requests gives the union of what each adds,
-# as actions/run-classes/classes.sh decides it; and every label a posted body
+# as actions/plan/classes.sh decides it; and every label a posted body
 # names is in the table. Run by `make test-tools`.
 set -euo pipefail
 
@@ -14,7 +14,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../.."
 labels="$root/tool/labels.json"
 kinds="$root/tool/labels_kinds.json"
-classes_sh="$root/actions/run-classes/classes.sh"
+classes_sh="$root/actions/plan/classes.sh"
 types="$root/tool/support_matrix/lib/src/types.dart"
 sync_sh="$here/sync_labels.sh"
 dir=$(mktemp -d)

@@ -1,0 +1,5 @@
+# The review rule of this repository's main branch, printed into its ruleset by
+# tool/ci/print_ruleset.sh. See docs/ARCHITECTURE.md, "Merge rules".
+approvals: 2
+code_owners: true
+dismiss_stale: true

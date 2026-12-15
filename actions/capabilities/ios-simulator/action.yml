@@ -65,7 +65,7 @@ runs:
       run: xcrun simctl bootstatus "$UDID" -b
 
     # Flutter's tool can miss the app's VM-service line on a simulator and then
-    # waits for ever; make-target runs its target under this watchdog, whose
+    # waits for ever; row runs its target under this watchdog, whose
     # path it reads from the output (launch_watchdog.sh says what it does).
     - id: watchdog
       shell: bash

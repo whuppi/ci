@@ -255,7 +255,7 @@ phase_pin_mtimes() {
   echo "vendor mtimes pinned (Cargo.toml newest)"
 }
 
-# The cargo settings for CI, as a file of export lines that actions/run
+# The cargo settings for CI, as a file of export lines that actions/row-run
 # sources before the make target (nothing here writes GITHUB_ENV, so
 # every line is a literal). They are written last, after every step above,
 # so none of them enters a cache key.

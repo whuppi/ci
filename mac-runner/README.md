@@ -16,7 +16,7 @@ The controller carries no owner's name: the label, the images, the state folder 
 
 1. `runner.py serve` keeps no VM while no job waits. It asks GitHub for queued jobs that carry its label, in the repositories that have an open pull request and in the watched ones: every 20 seconds where a run is active, once a minute elsewhere. For a job it finds, a slot (one or two) clones the runner image with Tart, boots the copy without a window, which takes about a minute, and asks GitHub for a just-in-time runner: a registration that takes one job and is then forgotten. A copy whose runners are all seen idle for two minutes, with no job queued for them, is deleted; while GitHub does not answer, no copy is deleted.
 2. Once a minute, while a slot is free and the host has room for a VM, the controller writes the time into the organization variable `OWN_RUNNER_<NAME>`: when, the runners' labels, and the hosted labels it stands in for.
-3. A workflow's first job uses the `resolve-runners` action. For each hosted label a heartbeat younger than three minutes names, jobs go to this machine's runners. Every other label, and every label when the heartbeat is old, zero or absent, stays on its hosted runner.
+3. A workflow's first job uses the `actions/plan` action and reads its `runners` output. For each hosted label a heartbeat younger than three minutes names, jobs go to this machine's runners. Every other label, and every label when the heartbeat is old, zero or absent, stays on its hosted runner.
 4. The job runs inside the copy. When it ends, the copy is deleted. Nothing of one job reaches the next.
 
 ## Set it up
@@ -80,16 +80,25 @@ jobs:
       runners: ${{ steps.runners.outputs.runners }}
     steps:
       - id: runners
-        uses: whuppi/ci/actions/resolve-runners@<version>
+        uses: whuppi/ci/actions/plan@<version>
         with:
           variables: ${{ toJSON(vars) }}
 
   test:
     needs: inputs
-    runs-on: ${{ fromJSON(needs.inputs.outputs.runners)[matrix.runner] }}
+    strategy:
+      matrix:
+        include:
+          # Each row looks its runner up by a literal label, so a reader sees
+          # which machine it asks for (a computed index is what zizmor's
+          # obfuscation audit refuses).
+          - runner: ${{ fromJSON(needs.inputs.outputs.runners)['macos-15'] }}
+    runs-on: ${{ matrix.runner }}
 ```
 
-`<version>` is a release tag of whuppi/ci. A workflow keeps naming hosted labels, in its rows or its `runner` input; the lookup answers with the label itself or with an own machine's labels. A label the workflow uses that is not in the action's default list is added through its `labels` input, or the lookup finds nothing for it.
+The support tool writes this form into a package's generated rows jobs by itself.
+
+`<version>` is a release tag of whuppi/ci. A workflow keeps naming hosted labels, in its rows or its `runner` input; the lookup answers with the label itself or with an own machine's labels. A label the workflow uses that is not in the action's default list is added through its `runner-labels` input, or the lookup finds nothing for it.
 
 Only a pull request's run uses an own machine. A push, a schedule and a manual run always resolve to hosted runners: they are the runs that write the caches hosted runners read and that show what only a hosted image shows. A pull request that carries the label `hosted-runners` stays on hosted runners too, for debugging them or for comparing the two. A pull request from a fork stays on hosted runners as well, since it runs the fork's code; the action compares the head repository with the workflow's own. The action's `own` input overrides all of these.
 
@@ -99,7 +108,7 @@ The pick is made once, when the run starts. A run that picked the Mac waits for 
 
 ### 7. Check it
 
-`.github/workflows/mac-runner-selftest.yml` runs the pick, one job on the picked runner, and, on the Mac, the network limits. It is a `workflow_dispatch` workflow of the whuppi/ci repository; to run it in your organization, copy it into a repository that also has the `resolve-runners` action, and run it by hand after the image, Tart, Softnet or the controller changes.
+`.github/workflows/mac-runner-selftest.yml` runs the pick, one job on the picked runner, and, on the Mac, the network limits. It is a `workflow_dispatch` workflow of the whuppi/ci repository; to run it in your organization, copy it into a repository that also has the `actions/plan` action, and run it by hand after the image, Tart, Softnet or the controller changes.
 
 ## When the Mac has room
 
@@ -155,7 +164,7 @@ State and the log are in `~/.mac-runner/`. Tart keeps images and VMs in `~/.tart
 | Runner label and VM prefix | `mac-vm`, `mac-job-`; workflows never write the label, the heartbeat carries it |
 | Heartbeat variable | `OWN_RUNNER_<NAME>`, one per machine, written by the controller |
 | `serve --watch` | default `ci`; pass your repositories |
-| `resolve-runners` | `whuppi/ci/actions/resolve-runners@<version>`, the action of this repository; it works for any owner |
+| `actions/plan` | `whuppi/ci/actions/plan@<version>`, the action of this repository; it works for any owner |
 
 ## Remove it
 
@@ -165,4 +174,4 @@ State and the log are in `~/.mac-runner/`. Tart keeps images and VMs in `~/.tart
 4. `brew uninstall tart softnet`.
 5. Delete the organization variable `OWN_RUNNER_<NAME>`, and set the runner group back to not allowing public repositories.
 
-Workflows that use `resolve-runners` keep working: without a heartbeat every job goes to a hosted runner.
+Workflows that read the runners of `actions/plan` keep working: without a heartbeat every job goes to a hosted runner.

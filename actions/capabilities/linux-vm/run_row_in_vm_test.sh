@@ -23,7 +23,7 @@ trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/work" "$dir/fvm" "$dir/cache" "$dir/pub"
 : > "$dir/run.sh"
 : > "$dir/args.txt"
-# setup's start clock, as the env file of actions/setup holds it: the row's time counts from it.
+# setup's start clock, as the env file of actions/row-setup holds it: the row's time counts from it.
 setup_env() { printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/env.sh"; }
 setup_env
 
@@ -48,7 +48,7 @@ run() {
   : > "$dir/calls"; : > "$dir/out"
   ( cd "$dir/work" && env -i PATH="$PATH" HOME="$dir/nohome" CALLS="$dir/calls" LINUX_VM_RUN="$dir/stub.sh" \
       LINUX_VM_DIR="$dir/state" ARGS_FILE="$dir/args.txt" RUN_SCRIPT="$dir/run.sh" INPUTS_ENV_FILE="$dir/env.sh" \
-      FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" ROW_TIMEOUT=5 RUN_RESERVE_LIMIT=0 \
+      FVM_DIR="$dir/fvm" FVM_CACHE_PATH="$dir/cache" PUB_CACHE="$dir/pub" ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 \
       ${envs[@]+"${envs[@]}"} bash "$here/run_row_in_vm.sh" "$@" ) > "$dir/out" 2>&1 || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
 }

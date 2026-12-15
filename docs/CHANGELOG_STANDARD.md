@@ -87,7 +87,7 @@ BULLET SHAPE — one change, one sentence
   • Under 40 words is the target; 60 is the wall, 80 for a Breaking
     bullet whose migration is inline. `tool/check_changelog_shape.sh`
     counts, and `make test-guards` runs it.
-  • The cause, the mechanism, the spec citation and the proof belong in
+  • The cause, the mechanism, the spec citation and the verdict belong in
     the PR, which the "Commits since" list under every entry already
     reaches. A bullet that explains why the bug existed is a PR body in
     the wrong file.

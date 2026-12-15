@@ -96,7 +96,7 @@ void main() {
     test('leaves out the cells a rule already judges', () {
       final World judged = small('''
     verdicts:
-      - { at: { a: a2 }, proof: argued, why: fine }''');
+      - { at: { a: a2 }, verdict: argued, why: fine }''');
       final List<Cell> added =
           suggest(judged, existing(judged), const <String>{'w/t/a1/b1/c1'});
       expect(added, isNotEmpty);

@@ -44,7 +44,7 @@ if [ "${#paths[@]}" -eq 0 ]; then
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   [ -n "$top" ] || { echo "words_guard: run inside a git repo, or name the paths" >&2; exit 2; }
   cd "$top"
-  while IFS= read -r f; do paths+=("$f"); done < <(git ls-files)
+  while IFS= read -r f; do [ -e "$f" ] && paths+=("$f"); done < <(git ls-files -co --exclude-standard)
 fi
 [ -f "$table" ] || { echo "words_guard: no table at $table" >&2; exit 2; }
 # An empty list: nothing to check.

@@ -2,10 +2,10 @@
 # Proves pods_example.sh offline, with stubs for fvm and pod on PATH.
 # Covers: a passing install keeps its log and runs no pod install; a failing
 # install prints pod install --verbose's own output and exits 1 whatever pod
-# exits with; wiped removes the Pods folder after a passing build and leaves the
-# rest of the app; a failing wiped build prints pod's output and exits 1; a mode
-# that is neither, or a missing log, is refused with a usage line and runs no
-# command. Run by `make test-tools`.
+# exits with; build keeps its output in its log, turns Swift Package Manager off
+# and leaves the app's Pods folder; a failing build prints pod's output and exits
+# 1; a mode that is neither, or a missing log, is refused with a usage line and
+# runs no command. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -75,18 +75,19 @@ grep -F "pod install --verbose exited 1" "$dir/out" > /dev/null || fail "pod's s
 ok "pod's own exit status is printed and the install still exits 1"
 
 fresh
-run wiped
-[ "$status" = 0 ] || fail "a passing wiped exited $status: $(cat "$dir/out")"
-[ ! -e "$dir/ws/example/macos/Pods" ] || fail "the Pods folder was not removed"
-[ -f "$dir/ws/example/macos/keep.txt" ] || fail "a file beside Pods was removed"
-ok "a passing wiped removes the Pods folder and leaves the rest of the app"
+run build "$dir/build.log"
+[ "$status" = 0 ] || fail "a passing build exited $status: $(cat "$dir/out")"
+[ -d "$dir/ws/example/macos/Pods" ] || fail "a build removed the Pods folder"
+grep -F "build output" "$dir/build.log" > /dev/null || fail "the build log lacks the build output"
+grep -Fx "fvm flutter config --no-enable-swift-package-manager" "$dir/calls" > /dev/null || fail "build did not turn Swift Package Manager off"
+ok "a passing build keeps its output in the log, leaves the folder, and turns Swift Package Manager off"
 
 fresh
-STUB_BUILD_FAIL=1 run wiped
-[ "$status" = 1 ] || fail "a failing wiped exited $status, expected 1: $(cat "$dir/out")"
-grep -F "CocoaPods: the plugin's podspec is missing" "$dir/out" > /dev/null || fail "wiped does not print pod's error: $(cat "$dir/out")"
-grep -F "::error::wiped: the macOS build failed" "$dir/out" > /dev/null || fail "no wiped error line: $(cat "$dir/out")"
-ok "a failing wiped prints pod's output and exits 1"
+STUB_BUILD_FAIL=1 run build "$dir/build.log"
+[ "$status" = 1 ] || fail "a failing build exited $status, expected 1: $(cat "$dir/out")"
+grep -F "CocoaPods: the plugin's podspec is missing" "$dir/out" > /dev/null || fail "build does not print pod's error: $(cat "$dir/out")"
+grep -F "::error::build: the macOS build failed" "$dir/out" > /dev/null || fail "no build error line: $(cat "$dir/out")"
+ok "a failing build prints pod's output and exits 1"
 
 refused() {  # refused <args>: a usage refusal that runs nothing
   fresh
@@ -99,6 +100,7 @@ refused
 refused bogus
 refused install
 refused install a b
-refused wiped extra
+refused build
+refused build a b c
 ok "a mode that is neither, or the wrong arguments, is refused with a usage line and runs nothing"
 echo "pods_example_test: all cases pass"

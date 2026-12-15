@@ -18,7 +18,7 @@
 # waiting for the log stream before the launch; it goes when no consumer pins a
 # Flutter older than the fix.
 #
-# Run by make-target as a prefix on a row that boots a simulator (the
+# Run by row as a prefix on a row that boots a simulator (the
 # capability's output names this file); launch_watchdog_test.sh proves it
 # offline. The line it watches is a trace line, so the target must run Flutter
 # with -v on CI.

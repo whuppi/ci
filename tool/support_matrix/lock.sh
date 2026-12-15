@@ -10,7 +10,7 @@
 # (the environment wins), downloads through tool/fetch_verified.sh into a
 # fresh folder that is removed on exit, and runs
 #
-#   $DART tool/support_matrix/bin/support_matrix.dart lock --flutter FILE --flutter-ref REF [--bcd FILE]
+#   bash tool/support_matrix/support.sh lock --flutter FILE --flutter-ref REF [--bcd FILE]
 #
 # with every argument of its own added at the end (so `--model PATH` works).
 # The exit code is the tool's.
@@ -41,7 +41,6 @@ if [ -f tool/versions.env ]; then
 fi
 
 fetch="${SUPPORT_LOCK_FETCH:-tool/fetch_verified.sh}"
-dart="${DART:-dart}"
 
 ref="${FLUTTER_PLATFORMS_REF:-}"
 if [ -z "$ref" ]; then
@@ -71,8 +70,7 @@ if [ -n "${MDN_BCD_VERSION:-}" ]; then
 fi
 
 status=0
-# $dart is split on purpose: it may be several words, as in the Makefile.
-$dart tool/support_matrix/bin/support_matrix.dart lock \
+bash tool/support_matrix/support.sh lock \
   --flutter "$work/supported-platforms.md" --flutter-ref "$ref" \
   ${bcd[@]+"${bcd[@]}"} "$@" || status=$?
 exit "$status"

@@ -1,38 +1,39 @@
 #!/usr/bin/env bash
-# Checks the composite actions and the workflows of a repository for logic in YAML, one form for job names, a runner word that a generated row gives, and no row typed by hand. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
+# Checks the workflows of a repository: the one form of a job's name, the four kinds of job, the shape of a plan or static job, a runner word that a generated row gives, the time of every job, the one gate of a workflow and its schedules. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
 #
 #   1. no logic in YAML — a run: block of a composite action (any action.yml or
 #        action.yaml that git lists) and of a workflow has no control flow (if,
 #        for, while, until, case or function), no function definition and no
 #        GitHub expression in its text. Values pass through env:, and logic
 #        lives in a script with a test beside it.
-#   2. a job name has one form — a job with steps is named by its generated row
-#        (${{ matrix.name }}) or as <kind>: <what>, with a kind of lower-case
-#        letters, digits and hyphens. Every workflow with a trigger other than
+#   2. a job name has one form — in a workflow without a gate job, a job with
+#        steps is named <kind>: <what>, with a kind of lower-case letters,
+#        digits and hyphens. Every workflow with a trigger other than
 #        workflow_call alone is read; a job with a job-level uses: has no steps.
-#   3. no typed row — a strategy.matrix.include row outside a
-#        "# support:begin" and "# support:end" pair is a finding, whatever its
-#        keys: a generated matrix is written from tool/support.yaml, never by hand.
-#   4. a runner word is a generated row's — a job name that ends in (<word>) has
+#   3. four kinds of job — in a workflow with a gate job, a job with steps is
+#        plan:, static: or gate:, or a generated row between the
+#        "# support:begin rows" and "# support:end rows" markers. A job that
+#        takes a machine is a generated row, or a static or plan job. In every
+#        workflow, a job named capability: <what> is refused.
+#   4. a plan or static job has one shape — in a workflow with a gate job, a
+#        plan: or static: job runs on the gate job's runner, which must be a
+#        literal; it has no strategy and no step that uses actions/capabilities/
+#        or actions/row.
+#   5. a runner word is a generated row's — a job name that ends in (<word>) has
 #        <word> as the tail of a generated row's name; a (${{ matrix.<key> }})
 #        tail takes each value of <key> in the generated rows. A parenthesised
 #        tail in a repository with no generated row is a finding.
-#   5. a job given a machine has work — in a job of three or more steps, when
+#   6. a job given a machine has work — in a job of three or more steps, when
 #        every step after the first two is gated on an output of one of them,
 #        the job decides after its runner has started; it gates with a job-level
 #        if, or takes its matrix from a job's output.
-#   6. max-parallel belongs to a one-at-a-time job — a strategy.max-parallel key
-#        is a finding unless the job holds a matrix-<class>-one-at-a-time block,
-#        and such a job holds max-parallel: 1.
 #   7. every job with steps states its time — a job with steps has a
-#        timeout-minutes; a job with a job-level uses: has none; a value that
-#        reads matrix.<key> needs every include row of that job to hold <key>.
-#        An expression value passes.
-#   8. a workflow with row classes has one gate — a workflow with a job keyed
-#        rows-* has exactly one job named "gate: <the workflow's name>", with
-#        if: always(), and that job needs every other job of the workflow.
+#        timeout-minutes; a job with a job-level uses: has none.
+#   8. a workflow with a gate job has one gate — a workflow with a gate job or
+#        with rows jobs has exactly one job named "gate: <the workflow's name>",
+#        with if: always(), and that job needs every other job of the workflow.
 #   9. a workflow that runs the row classes states its schedules — a workflow
-#        that calls actions/run-classes has exactly two schedule crons: one
+#        that calls actions/plan has exactly two schedule crons: one
 #        weekly (a weekday, no day of month) and one monthly (a day of month).
 #
 # Files are read from git (tracked and new files that are not ignored), so a
@@ -102,6 +103,20 @@ key_line() {
   awk -v k="  $2:" 'index($0, k) == 1 { print NR; exit }' "$1"
 }
 
+# rows_lines <file>: the number of every line between the rows markers, one per line.
+rows_lines() {
+  awk '
+    /^[[:space:]]*# support:end rows[[:space:]]*$/ { inblock = 0; next }
+    /^[[:space:]]*# support:begin rows[[:space:]]*$/ { inblock = 1; next }
+    inblock { print NR }
+  ' "$1"
+}
+
+# gate_keys <file>: the key of every job named gate: <what>, one per line.
+gate_keys() {
+  yq -r '(.jobs // {}) | to_entries[] | select((.value.name // "") | test("^gate: ")) | .key' "$1" 2>/dev/null
+}
+
 wf_files=()
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in
@@ -149,7 +164,7 @@ done
 end_section "every run: block is free of control flow, functions and expressions"
 
 # ── 2. a job name has one form ────────────────────────────────────────
-begin "every job with steps has one name form (workflows with a trigger other than workflow_call)"
+begin "every job with steps in a workflow without a gate job has one name form (workflows with a trigger other than workflow_call)"
 kind_re='^[a-z0-9]+(-[a-z0-9]+)*: .+$'
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   on_tag=$(yq -r '.on | tag' "$f" 2>/dev/null) || on_tag=""
@@ -164,38 +179,81 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     [ -n "$t" ] && [ "$t" != workflow_call ] && own=1
   done <<<"$triggers"
   [ "$own" -eq 1 ] || continue
+  [ -z "$(gate_keys "$f")" ] || continue
   rows=$(yq '(.jobs // {}) | to_entries[] | select(.value.steps) | (((.value.name // .value) | line) | tostring) + "\t" + .key + "\t" + (.value.name // "")' "$f" 2>/dev/null) || rows=""
   while IFS=$'\t' read -r line key jname; do
     [ -n "$key" ] || continue
     if [ -z "$jname" ]; then
-      finding "$f" "$(key_line "$f" "$key")" "job $key has steps and no name; name it by its generated row or as <kind>: <what>"
-    elif [ "$jname" != '${{ matrix.name }}' ] && ! [[ "$jname" =~ $kind_re ]]; then
-      finding "$f" "$(line_of "$f" "$line" "$jname")" "job $key is named '$jname'; name it by its generated row or as <kind>: <what>, with a lower-case kind"
+      finding "$f" "$(key_line "$f" "$key")" "job $key has steps and no name; name it as <kind>: <what>"
+    elif ! [[ "$jname" =~ $kind_re ]]; then
+      finding "$f" "$(line_of "$f" "$line" "$jname")" "job $key is named '$jname'; name it as <kind>: <what>, with a lower-case kind"
     fi
   done <<<"$rows"
 done
-end_section "every job with steps has one name form"
+end_section "every job with steps in a workflow without a gate job has one name form"
 
-# ── 3. no typed row ────────────────────────────────────────────
-begin "no strategy.matrix.include row outside the markers of a generated matrix"
+# ── 3. four kinds of job ──────────────────────────────────────────────
+begin "every job with steps in a workflow with a gate job is plan:, static: or gate:, or a generated row between the rows markers"
+kind_re='^(plan|static|gate): .+$'
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
-  # Blank the marker blocks line for line, so every other line keeps its number
-  # and the finding's line is the file's own.
-  tmp="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the markers"; continue; }
-  awk '
-    /^[[:space:]]*# support:end/ { inblock = 0; print ""; next }
-    /^[[:space:]]*# support:begin/ { inblock = 1; print ""; next }
-    inblock { print ""; next }
-    { print }
-  ' "$f" > "$tmp"
-  rows=$(yq '(.jobs // {}) | to_entries[] | .value | (.strategy.matrix.include // [])[] | (((. | line) | tostring) + "\t" + ((to_entries | .[0].value) | tostring))' "$tmp" 2>/dev/null) || rows=""
-  rm -f "$tmp"
-  while IFS=$'\t' read -r rline rtext; do
-    [ -n "$rline" ] || continue
-    finding "$f" "$(line_of "$f" "$rline" "$rtext")" "a row is typed outside the markers of a generated matrix; add the row to tool/support.yaml"
+  [ -n "$(gate_keys "$f")" ] || continue
+  rows_list="$(rows_lines "$f")"
+  while IFS=$'\t' read -r key jname; do
+    [ -n "$key" ] || continue
+    [[ "$jname" =~ $kind_re ]] && continue
+    line="$(key_line "$f" "$key")"
+    grep -Fxq -- "$line" <<<"$rows_list" && continue
+    finding "$f" "$line" "job $key takes a machine but is no plan:, static: or gate: job and no generated row; a job that takes a machine is a generated row, or a static or plan job"
+  done < <(yq -r '(.jobs // {}) | to_entries[] | select(.value.steps) | .key + "\t" + (.value.name // "-")' "$f" 2>/dev/null)
+done
+end_section "every job with steps is one of the four kinds"
+
+# ── 3b. no capability job ─────────────────────────────────────────────
+begin "no job of any workflow is named capability: <what>; a check that takes a machine is a row of the support model"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  while IFS=$'\t' read -r key jname; do
+    [ -n "$key" ] || continue
+    case "$jname" in capability:*) ;; *) continue ;; esac
+    finding "$f" "$(key_line "$f" "$key")" "job $key is named '$jname'; a capability job is refused: make the check a row of the support model in tool/support.yaml"
+  done < <(yq -r '(.jobs // {}) | to_entries[] | .key + "\t" + (.value.name // "-")' "$f" 2>/dev/null)
+done
+end_section "no job is named capability"
+
+# ── 4. a plan or static job has one shape ─────────────────────────────
+begin "a plan or static job of a workflow with a gate job runs on the gate's runner, with no strategy and no capability or row step"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  gkey="$(gate_keys "$f" | sed -n 1p)"
+  [ -n "$gkey" ] || continue
+  gruns="$(yq -r ".jobs[\"$gkey\"][\"runs-on\"] // \"\"" "$f" 2>/dev/null)"
+  if [ -z "$gruns" ] || [[ "$gruns" == *'${{'* ]]; then
+    finding "$f" "$(key_line "$f" "$gkey")" "gate job $gkey has no literal runs-on; the plan and static jobs take the gate's runner, so it must be a literal"
+    continue
+  fi
+  rows=$(yq -r '(.jobs // {}) | to_entries[] | select((.value.name // "") | test("^(plan|static): ")) | .key + "\t" + (.value["runs-on"] // "-") + "\t" + (.value | has("strategy") | tostring) + "\tuses:" + ([.value.steps[]?.uses // ""] | join(" "))' "$f" 2>/dev/null) || rows=""
+  while IFS=$'\t' read -r key runs strat uses; do
+    [ -n "$key" ] || continue
+    uses="${uses#uses:}"
+    line="$(key_line "$f" "$key")"
+    # A job that calls a reusable workflow of this repository has no runs-on of its
+    # own: the called jobs carry their runners, and the call is the job.
+    if [ "$runs" = - ]; then
+      called="$(yq -r ".jobs[\"$key\"].uses // \"\"" "$f" 2>/dev/null)" || called=""
+      case "$called" in
+        ./.github/workflows/*) continue ;;
+      esac
+    fi
+    if [ "$runs" != "$gruns" ]; then
+      finding "$f" "$line" "job $key runs on '$runs'; a plan or static job runs on the gate's runner, '$gruns'"
+    fi
+    if [ "$strat" = true ]; then
+      finding "$f" "$line" "job $key has a strategy; a plan or static job takes one machine, never a matrix"
+    fi
+    if [[ "$uses" =~ actions/(capabilities/|row) ]]; then
+      finding "$f" "$line" "job $key uses a capability or the row action; a plan or static job runs no capability and no row"
+    fi
   done <<<"$rows"
 done
-end_section "no row is typed outside the markers"
+end_section "every plan or static job has one shape"
 
 # The tails of the generated rows: the (<word>) at the end of each name inside
 # a marker block, one per line.
@@ -230,7 +288,7 @@ generated_values() {  # file key
   ' "$1"
 }
 
-# ── 4. a runner word is a generated row's ─────────────────────────────
+# ── 5. a runner word is a generated row's ─────────────────────────────
 begin "every job name that ends in (<word>) takes the word from a generated row"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   rows=$(yq '(.jobs // {}) | to_entries[] | select(.value.name) | ((.value.name | line) | tostring) + "\t" + .value.name' "$f" 2>/dev/null) || rows=""
@@ -266,7 +324,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "every runner word is a generated row's"
 
-# ── 5. a job that is given a machine has work ─────────────────────────
+# ── 6. a job that is given a machine has work ─────────────────────────
 begin "no job decides after the first two steps whether it runs"
 # One line per step: job, index, id, if, line.
 # The row resolver's outputs drive which capability each step runs: work,
@@ -315,43 +373,8 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "no job gates its whole work on its own early step"
 
-# ── 6. max-parallel belongs to a one-at-a-time job ────────────────────
-begin "max-parallel appears only on a job holding a one-at-a-time block, and holds 1 there"
-for f in ${wf_files[@]+"${wf_files[@]}"}; do
-  hits="$(awk '
-    function report() {
-      if (mpl && !oa)
-        print mlline "\t" "max-parallel on a job that holds no one-at-a-time matrix block; the one-machine bound belongs to a walk row only"
-      else if (oa && !mpl)
-        print oaline "\t" job ": a one-at-a-time block with no max-parallel: 1; the job may take more than one machine at once"
-      else if (oa && mv != "1")
-        print mlline "\t" job ": a one-at-a-time job holds max-parallel: 1, found " mv
-    }
-    /^  [A-Za-z0-9_.-]+:/ {
-      if (job != "") report()
-      job = $0; sub(/^  /, "", job); sub(/:.*$/, "", job)
-      oa = 0; oaline = 0; mpl = 0; mlline = 0; mv = ""
-      next
-    }
-    job != "" && /support:begin matrix-[A-Za-z0-9_-]*one-at-a-time/ {
-      if (!oa) { oa = 1; oaline = NR }
-    }
-    job != "" && /^      max-parallel:/ {
-      mpl = 1; mlline = NR; mv = $0
-      sub(/^      max-parallel:[[:space:]]*/, "", mv)
-      sub(/[[:space:]]*$/, "", mv)
-    }
-    END { if (job != "") report() }
-  ' "$f")"
-  while IFS=$'\t' read -r hline hwhat; do
-    [ -n "$hline" ] || continue
-    finding "$f" "$hline" "$hwhat"
-  done <<<"$hits"
-done
-end_section "max-parallel only on one-at-a-time jobs, always at 1"
-
 # ── 7. every job with steps states its time ───────────────────────────
-begin "every job with steps states timeout-minutes; a job-level uses: states none; matrix.<key> reaches every row"
+begin "every job with steps states timeout-minutes; a job-level uses: states none"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   while IFS=$'\t' read -r job has_steps has_uses timeout; do
     [ -n "$job" ] || continue
@@ -361,27 +384,20 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     elif [ "$has_steps" = "true" ] && [ -z "$timeout" ]; then
       finding "$f" "$line" "job $job has steps and states no timeout-minutes; a job with no limit runs for six hours"
     fi
-    if [[ "$timeout" =~ ^\$\{\{\ matrix\.([A-Za-z0-9_-]+)\ \}\}$ ]]; then
-      key="${BASH_REMATCH[1]}"
-      lacking="$(yq -r ".jobs[\"$job\"].strategy.matrix.include[] | select(has(\"$key\") | not) | (.name // \"an unnamed row\")" "$f" 2>/dev/null || true)"
-      while IFS= read -r row; do
-        [ -n "$row" ] || continue
-        finding "$f" "$line" "job $job takes timeout-minutes from matrix.$key, and its row \"$row\" holds no $key"
-      done <<<"$lacking"
-    fi
   done < <(yq -r '.jobs // {} | to_entries[] | [.key, (.value | has("steps") | tostring), (.value | has("uses") | tostring), ((.value["timeout-minutes"] // "") | tostring)] | @tsv' "$f")
 done
-end_section "every job with steps states its time, and every row holds the key it reads"
+end_section "every job with steps states its time"
 
-# ── 8. a workflow with row classes has one gate ───────────────────────
-begin "a workflow with rows jobs has one gate job: named gate: <workflow name>, always run, needing every other job"
+# ── 8. a workflow with a gate job has one gate ────────────────────────
+begin "a workflow with a gate job or rows jobs has one gate job: named gate: <workflow name>, always run, needing every other job"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
   rows_first="${rows_keys%%$'\n'*}"
-  [ -n "$rows_first" ] || continue
+  anchor="${rows_first:-$(gate_keys "$f" | sed -n 1p)}"
+  [ -n "$anchor" ] || continue
   wf_name=$(yq -r '.name // ""' "$f" 2>/dev/null) || wf_name=""
   if [ -z "$wf_name" ]; then
-    finding "$f" 1 "a workflow with rows jobs has no name; its gate is named gate: <workflow name>"
+    finding "$f" 1 "a workflow with a gate job or rows jobs has no name; its gate is named gate: <workflow name>"
     continue
   fi
   gate_name="gate: $wf_name"
@@ -394,12 +410,12 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     if [ "$jname" = "$gate_name" ]; then gates+=("$key"); fi
   done <<<"$jobs"
   if [ "${#gates[@]}" -eq 0 ]; then
-    finding "$f" "$(key_line "$f" "$rows_first")" "a workflow with rows jobs has no job named '$gate_name'"
+    finding "$f" "$(key_line "$f" "$anchor")" "a workflow with a gate job or rows jobs has no job named '$gate_name'"
     continue
   fi
   if [ "${#gates[@]}" -gt 1 ]; then
     for g in "${gates[@]}"; do
-      finding "$f" "$(key_line "$f" "$g")" "two jobs are named '$gate_name'; a workflow with rows jobs has exactly one gate"
+      finding "$f" "$(key_line "$f" "$g")" "two jobs are named '$gate_name'; a workflow with a gate job has exactly one gate"
     done
     continue
   fi
@@ -414,13 +430,16 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     grep -Fxq -- "$k" <<<"$needs_list" || finding "$f" "$(key_line "$f" "$g")" "gate job $g does not need job $k; the gate must need every other job of the workflow"
   done
 done
-end_section "every workflow with rows jobs has its one gate, always run, needing every other job"
+end_section "every workflow with a gate job or rows jobs has its one gate, always run, needing every other job"
 
-# ── 9. a workflow that calls run-classes states its schedules ─────────
-begin "a workflow that calls run-classes has exactly one weekly and one monthly schedule, and no other"
+# ── 9. a workflow whose rows the plan decides states its schedules ─────────
+begin "a workflow with generated rows, whose plan decides their classes, has exactly one weekly and one monthly schedule, and no other"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   calls=$(yq -r '(.jobs // {}) | [.[].steps[]?.uses, .[].uses] | .[] | select(. != null)' "$f" 2>/dev/null) || calls=""
-  grep -q 'actions/run-classes' <<<"$calls" || continue
+  grep -q 'actions/plan' <<<"$calls" || continue
+  # A manual workflow that only picks a runner (mac-runner-selftest) runs no row of a class.
+  rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
+  [ -n "$rows_keys" ] || continue
   crons=$(yq -r '(.on.schedule // []) | .[] | .cron' "$f" 2>/dev/null) || crons=""
   total=0
   weekly=0
@@ -440,10 +459,10 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     fi
   done <<<"$crons"
   if [ "$total" -ne 2 ] || [ "$weekly" -ne 1 ] || [ "$monthly" -ne 1 ]; then
-    finding "$f" "$(line_of "$f" 1 "schedule:")" "a workflow that calls run-classes has $total schedule crons, $weekly weekly and $monthly monthly; it needs exactly one weekly and one monthly, and no other"
+    finding "$f" "$(line_of "$f" 1 "schedule:")" "a workflow that calls plan has $total schedule crons, $weekly weekly and $monthly monthly; it needs exactly one weekly and one monthly, and no other"
   fi
 done
-end_section "every workflow that calls run-classes has one weekly and one monthly schedule"
+end_section "every workflow that calls plan has one weekly and one monthly schedule"
 
 echo ""
 if [ "$status" -eq 0 ]; then

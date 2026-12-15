@@ -53,6 +53,7 @@ Map<String, Object?> compatData() => <String, Object?>{
     };
 
 String modelOf({String edge = '100', String chrome = '100'}) => '''
+lock: tool/support.lock.json
 ranges:
   c: { tracks: bcd/chrome, arch: "JavaScript", floor: "$chrome", why: "the oldest build" }
   e: { tracks: bcd/edge, arch: "JavaScript", floor: "$edge", why: "the oldest build", engine_of: c }
@@ -83,7 +84,8 @@ void expectMessage(String yaml, String message) {
   );
 }
 
-String withRanges(String ranges) => 'ranges:\n$ranges\n${smallModel()}';
+String withRanges(String ranges) =>
+    'lock: tool/support.lock.json\nranges:\n$ranges\n${smallModel()}';
 
 /// A temporary folder with the model [text], the compat data and an empty
 /// card file.
@@ -315,11 +317,11 @@ ${smallModel()}''');
           hasLength(1));
     });
 
-    test('lock needs --bcd for a range with engine_of', () {
+    test('lock extraCalls --bcd for a range with engine_of', () {
       final Directory dir = folder(modelOf());
       final ProcessResult locked = lockIt(dir, bcd: false);
       expect(locked.exitCode, 2);
-      expect(locked.stderr, contains('lock needs --bcd: a range has engine_of'));
+      expect(locked.stderr, contains('lock extraCalls --bcd: a range has engine_of'));
     });
   });
 

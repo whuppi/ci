@@ -1,42 +1,47 @@
 # What the shared CI proves of itself: each capability's check, on each system
 # it serves. tool/support_matrix reads it; the rows
-# of self-check.yml and docs/SUPPORT.md are generated from it (`make support`).
+# of checks.yml and docs/SUPPORT.md are generated from it (`make support`).
 row_keys: tool/row_keys.txt
+row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
-generated: [.github/workflows/self-check.yml]
+generated: [.github/workflows/checks.yml]
 
 runners:
-  ubuntu-24.04:        { label: ubuntu-x64,   at: { system: linux } }
-  ubuntu-24.04-arm:    { label: ubuntu-arm64, at: { system: linux } }
-  macos-15:            { label: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
-  windows-2025-vs2026: { label: windows-x64,  at: { system: windows } }
-  macos-15-intel:      { label: macos-x64,    at: { system: macos }, slow: 6 }
-  windows-11-arm:      { label: windows-arm64, at: { system: windows }, slow: 6 }
+  ubuntu-24.04:        { title: ubuntu-x64,   at: { system: linux } }
+  ubuntu-24.04-arm:    { title: ubuntu-arm64, at: { system: linux } }
+  macos-15:            { title: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
+  windows-2025-vs2026: { title: windows-x64,  at: { system: windows } }
+  macos-15-intel:      { title: macos-x64,    at: { system: macos }, slowdown: 6 }
+  windows-11-arm:      { title: windows-arm64, at: { system: windows }, slowdown: 6 }
 
-# No row's make target reads these (checked: the capability, make-target and
+# No row's make target reads these (checked: the capability, row and
 # setup scripts name none of them), so the rows never see them.
 unread: ['*.md', 'docs/', 'LICENSE']
 
 checks:
-  check-firefox:        { kind: capability, label: Firefox, world: capabilities, capabilities: { firefox: true }, timeout: 30 }
-  check-chrome:         { kind: capability, label: Chrome, world: capabilities, capabilities: { chrome: true }, timeout: 15 }
-  check-safari:         { kind: capability, label: Safari, world: capabilities, at: { system: macos, where: host }, capabilities: { safari: true }, timeout: 10, in_check: "Safari exists on macOS only" }
-  check-linux-packages: { kind: capability, label: Linux packages, world: capabilities, at: { system: linux, where: host }, capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout: 10 }
-  check-hw-accel:       { kind: capability, label: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, capabilities: { hw-accel: true }, timeout: 10 }
-  check-sdk-floor:      { kind: capability, label: SDK floor, world: capabilities, capabilities: { fvm-floor: true }, timeout: 20 }
-  check-unpack-zip:     { kind: capability, label: Unpack zip, world: capabilities, at: { system: windows, where: host }, timeout: 10, in_check: "it proves the tar.exe of Windows" }
-  check-fat-volume:     { kind: capability, label: FAT volume, world: volumes, timeout: 15 }
-  check-chrome-floor:   { kind: capability, label: Chrome floor, world: floors, capabilities: { chrome: "92" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
-  check-rust-vm:        { kind: capability, label: Rust, world: capabilities, capabilities: { rust: true }, timeout: 20, in_check: "it builds and runs the hello crate in the guest" }
-  check-rust:           { kind: capability, label: Rust on a host, world: capabilities, at: { system: linux, where: host }, capabilities: { rust: true, rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, prebuilt: true, prebuilt-name: selfcheck-prebuilt, prebuilt-paths: out/artifact.txt, prebuilt-ready-files: out/artifact.txt, prebuilt-key-paths: vendor/engine, prebuilt-key-files: tool/versions.env, prebuilt-make: artifact, prebuilt-save: false }, timeout: 20, in_check: "it builds the fixture crate on the host, then the prebuilt artifact, in the package of the row" }
-  check-firefox-floor:  { kind: capability, label: Firefox floor, world: floors, capabilities: { firefox: "126" }, timeout: 15, in_check: "it installs a floor build from the pins of the row's package" }
-  check-phone-browser:  { kind: capability, label: Phone browser, world: phones, timeout: 45, in_check: "it needs a booted phone simulator" }
-  check-row:            { kind: action, label: make-target, world: row, timeout: 30 }
-  check-lint-shell:     { kind: action, label: ci_tool wrapper, world: row, timeout: 10 }
-  check-android-emulator: { kind: capability, label: Android emulator, world: android, capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout: 25, in_check: "it boots a phone; the model's level rows run it" }
-  check-ios-simulator:  { kind: capability, label: "iOS simulator, newest runtime", world: simulators, capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout: 60, in_check: "it boots a simulator, on macOS only" }
-  check-ios-runtimes:   { kind: capability, label: iOS runtimes, world: runtimes, timeout: 20, in_check: "one Mac runs one walk of the runtime table, on macOS only" }
+  check-support-browser: { group: capability, title: Support probe in a browser, world: capabilities, at: { system: linux, where: host }, capabilities: { chrome: true }, timeout_minutes: 15, not_in_check: "it asks a real Chrome, which make check does not start" }
+  check-firefox:        { group: capability, title: Firefox, world: capabilities, capabilities: { firefox: true }, timeout_minutes: 30 }
+  check-chrome:         { group: capability, title: Chrome, world: capabilities, capabilities: { chrome: true }, timeout_minutes: 15 }
+  check-safari:         { group: capability, title: Safari, world: capabilities, at: { system: macos, where: host }, capabilities: { safari: true }, timeout_minutes: 10, not_in_check: "Safari exists on macOS only" }
+  check-linux-packages: { group: capability, title: Linux packages, world: capabilities, at: { system: linux, where: host }, capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout_minutes: 10 }
+  check-silent-mirror:  { group: capability, title: Silent mirror, world: capabilities, at: { system: linux, where: host }, timeout_minutes: 10, not_in_check: "it rewrites the machine's package sources, so a developer's make check never runs it" }
+  check-registry-cache: { group: capability, title: Registry cache, world: registry, permissions: { packages: write }, permissions_why: "it writes the registry cache with the workflow token", capabilities: { registry-cache: selfcheck, registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true }, timeout_minutes: 15, not_in_check: "it writes the registry with the workflow token, a row only" }
+  check-pods-cache:     { group: capability, title: CocoaPods cache, world: pods, capabilities: { pods-cache: true, pods-cache-target: macos, pods-cache-fresh: true }, timeout_minutes: 40, not_in_check: "it builds the committed app and needs a Mac's CocoaPods, a row only" }
+  check-hw-accel:       { group: capability, title: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, capabilities: { hw-accel: true }, timeout_minutes: 10 }
+  check-sdk-floor:      { group: capability, title: SDK floor, world: capabilities, capabilities: { fvm-floor: true }, timeout_minutes: 20 }
+  check-unpack-zip:     { group: capability, title: Unpack zip, world: capabilities, at: { system: windows, where: host }, timeout_minutes: 10, not_in_check: "it proves the tar.exe of Windows" }
+  check-fat-volume:     { group: capability, title: FAT volume, world: volumes, timeout_minutes: 15 }
+  check-chrome-floor:   { group: capability, title: Chrome floor, world: floors, capabilities: { chrome: "92" }, timeout_minutes: 15, not_in_check: "it installs a floor build from the pins of the row's package" }
+  check-rust-vm:        { group: capability, title: Rust, world: capabilities, capabilities: { rust: true }, timeout_minutes: 20, not_in_check: "it builds and runs the hello crate in the guest" }
+  check-rust:           { group: capability, title: Rust on a host, world: capabilities, at: { system: linux, where: host }, capabilities: { rust: true, rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, artifact-cache: true, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact, artifact-cache-save: false }, timeout_minutes: 20, not_in_check: "it builds the fixture crate on the host, then the artifact-cache artifact, in the package of the row" }
+  check-firefox-floor:  { group: capability, title: Firefox floor, world: floors, capabilities: { firefox: "126" }, timeout_minutes: 15, not_in_check: "it installs a floor build from the pins of the row's package" }
+  check-phone-browser:  { group: capability, title: Phone browser, world: phones, timeout_minutes: 45, not_in_check: "it needs a booted phone simulator" }
+  check-row:            { group: action, title: row, world: row, timeout_minutes: 30 }
+  check-ci-tool:        { group: action, title: ci_tool wrapper, world: row, timeout_minutes: 10 }
+  check-android-emulator: { group: capability, title: Android emulator, world: android, capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout_minutes: 25, not_in_check: "it boots a phone; the model's level rows run it" }
+  check-ios-simulator:  { group: capability, title: "iOS simulator, newest runtime", world: simulators, capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout_minutes: 60, not_in_check: "it boots a simulator, on macOS only" }
+  check-ios-runtimes:   { group: capability, title: iOS runtimes, world: runtimes, timeout_minutes: 20, not_in_check: "one Mac runs one walk of the runtime table, on macOS only" }
 
 worlds:
   capabilities:
@@ -48,12 +53,45 @@ worlds:
         arg: WHERE
         values:
           host: {}
-          ubuntu-20.04: { label: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils" } }
+          ubuntu-20.04: { title: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils" } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
       - { at: { check: check-rust-vm, where: host }, why: "the host run is check-rust's" }
+  # The registry-cache round trip, one machine per stage: save writes the archive,
+  # restore reads the exact key the save wrote, restore-fallback reads a key no save
+  # wrote, so its restore takes the fallback tag. restore-fallback cannot share
+  # restore's machine: an exact hit there never tries the fallback. Each stage's
+  # cache-save and key come from its values, read by the row's setup and run.
+  registry:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      stage:
+        arg: REGISTRY_CACHE_STAGE
+        staged: true
+        bases: [save]
+        values:
+          save:             { capabilities: { cache-save: true } }
+          restore:          { capabilities: { cache-save: false } }
+          restore-fallback: { capabilities: { cache-save: false, registry-cache-missing: true } }
+  # The CocoaPods cache round trip on the committed app (actions/row/fixtures/row-package/example):
+  # save builds it and the cache saves its Pods folder after the make target; restore is a
+  # fresh machine whose setup restored the archive that save wrote, on the same run's key.
+  pods:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [macos] }
+      stage:
+        arg: PODS_CACHE_STAGE
+        staged: true
+        bases: [save]
+        values:
+          save:    { capabilities: { cache-save: true } }
+          restore: { capabilities: { cache-save: false } }
   # A package's floor build of a browser, from the pins of the row's package
-  # (the fixture actions/make-target/fixtures/row-package).
+  # (the fixture actions/row/fixtures/row-package).
   floors:
     view: [system]
     factors:
@@ -61,8 +99,8 @@ worlds:
       system: { from: runner, values: [linux, macos, windows] }
     verdicts:
       - at: { system: [macos, windows] }
-        proof: argued
-        by: { system: linux }
+        verdict: argued
+        rests_on: { system: linux }
         why: "the floor row runs on each supported host; this package pins a snapshot position and archive for every platform"
   # A suite of `dart test` in the browser of a phone (tool/phone_browser.sh).
   phones:
@@ -72,15 +110,15 @@ worlds:
       system: { from: runner, values: [linux, macos, windows] }
       phone:
         arg: PHONE
-        label_base: true
+        title_base: true
         values:
-          iphone-safari: { label: Safari on an iPhone, capabilities: { ios-simulator: true } }
-          android-chrome: { label: Chrome on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
-          android-firefox: { label: Firefox on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
+          iphone-safari: { title: Safari on an iPhone, capabilities: { ios-simulator: true } }
+          android-chrome: { title: Chrome on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
+          android-firefox: { title: Firefox on an Android emulator, capabilities: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
       runtime:
         values:
           newest: {}
-          oldest: { label: iOS 15.4, capabilities: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
+          oldest: { title: iOS 15.4, capabilities: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
     never:
       - { at: { phone: iphone-safari, system: [linux, windows] }, why: "an iOS simulator runs on macOS only" }
       - { at: { phone: [android-chrome, android-firefox], system: macos }, why: "the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization)" }
@@ -95,16 +133,16 @@ worlds:
         arg: WHERE
         values:
           host: {}
-          ubuntu-20.04: { label: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "exfat-fuse exfat-utils" } }
+          ubuntu-20.04: { title: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04, linux-packages: "exfat-fuse exfat-utils" } }
       kind:
         arg: FAT_KIND
         values:
-          fat:   { label: FAT,   capabilities: { fat-volume: fat } }
-          exfat: { label: exFAT, capabilities: { fat-volume: exfat } }
+          fat:   { title: FAT,   capabilities: { fat-volume: fat } }
+          exfat: { title: exFAT, capabilities: { fat-volume: exfat } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
     verdicts:
-      - { at: { where: ubuntu-20.04, kind: fat }, proof: argued, by: { kind: exfat }, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
+      - { at: { where: ubuntu-20.04, kind: fat }, verdict: argued, rests_on: { kind: exfat }, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
   row:
     view: [system, where]
     factors:
@@ -119,7 +157,7 @@ worlds:
         arg: WHERE
         values:
           host: { capabilities: { java: true } }
-          ubuntu-20.04: { label: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04 } }
+          ubuntu-20.04: { title: in linux-vm ubuntu-20.04, capabilities: { linux-vm: ubuntu-20.04 } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
   # Every Android level the android-emulator capability accepts, one runner
@@ -136,7 +174,7 @@ worlds:
         values_from:
           file: actions/capabilities/android-emulator/levels.txt
           value: level
-          label: "API {level}"
+          title: "API {level}"
           class: class
           capabilities: { api-level: "{level}" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
@@ -165,9 +203,9 @@ worlds:
         values_from:
           file: actions/capabilities/ios-simulator/runtimes.txt
           value: version
-          label: "iOS {version}"
+          title: "iOS {version}"
           walk_by: major
-          walk_label: "iOS runtimes {major}"
+          walk_title: "iOS runtimes {major}"
           walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
 
 rows:
@@ -181,6 +219,12 @@ rows:
   - { cell: capabilities/check-chrome/linux/ubuntu-20.04,    runner: ubuntu-24.04 }
   - { cell: capabilities/check-safari/macos/host,           runner: macos-15 }
   - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-silent-mirror/linux/host,    runner: ubuntu-24.04 }
+  - { cell: capabilities/check-support-browser/linux/host, runner: ubuntu-24.04 }
+  - { cell: registry/check-registry-cache/linux/*,          runner: ubuntu-24.04 }
+  - { cell: registry/check-registry-cache/macos/*,          runner: macos-15 }
+  - { cell: registry/check-registry-cache/windows/*,        runner: windows-2025-vs2026 }
+  - { cell: pods/check-pods-cache/macos/*,                  runner: macos-15 }
   - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/ubuntu-20.04, runner: ubuntu-24.04 }
@@ -201,7 +245,7 @@ rows:
   - { cell: capabilities/check-rust-vm/linux/ubuntu-20.04,   runner: ubuntu-24.04 }
   - { cell: capabilities/check-rust/linux/host,              runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
-  - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout: 60 }
+  - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout_minutes: 60 }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/linux/android-firefox/newest, runner: ubuntu-24.04 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
@@ -210,10 +254,10 @@ rows:
   - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
   - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }
   - { cell: row/check-row/macos/host,                       runner: macos-15-intel }
-  - { cell: row/check-lint-shell/linux/host,                runner: ubuntu-24.04 }
-  - { cell: row/check-lint-shell/linux/ubuntu-20.04,        runner: ubuntu-24.04 }
-  - { cell: row/check-lint-shell/macos/host,                runner: macos-15 }
-  - { cell: row/check-lint-shell/windows/host,              runner: windows-2025-vs2026 }
+  - { cell: row/check-ci-tool/linux/host,                   runner: ubuntu-24.04 }
+  - { cell: row/check-ci-tool/linux/ubuntu-20.04,           runner: ubuntu-24.04 }
+  - { cell: row/check-ci-tool/macos/host,                   runner: macos-15 }
+  - { cell: row/check-ci-tool/windows/host,                 runner: windows-2025-vs2026 }
   - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15-intel }
   - { cell: capabilities/check-chrome/macos/host,           runner: macos-15-intel }
   - { cell: row/check-row/windows/host,                     runner: windows-11-arm }
@@ -221,7 +265,7 @@ rows:
   - { cell: capabilities/check-chrome/windows/host,         runner: windows-11-arm }
   # Every Android level, one runner each, in place of the job that walked the
   # table on one machine: the base levels of levels.txt run on every pull request,
-  # its pair-wise levels only on a run that includes that class. The `*` cell is
+  # its pairwise levels only on a run that includes that class. The `*` cell is
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are

@@ -8,7 +8,7 @@
 # The sample is the newest page of a workflow's successful runs (the API's
 # largest page, 100). The first line of each workflow's section says what it
 # read. A job's limit is read from its workflow file at the head SHA of the
-# job's slowest run: a number, or for a value that reads ${{ matrix.timeout }}
+# job's slowest run: a number, or for a value that reads ${{ matrix.timeout_minutes }}
 # the timeout of the row named as the job, and the expression as written
 # when no row matches. Without yq there is no limit and no ratio.
 #
@@ -38,7 +38,7 @@ YQ_ROWS='.jobs | to_entries[] | .value as $j |
   (($j["timeout-minutes"] // "") | tostring) as $t |
   select($t | contains("${{")) |
   (($j.strategy.matrix | select(type == "!!map") | .include) // [])[] |
-  ["row", ((.name // "") | tostring), ((.timeout // "") | tostring)] | @tsv'
+  ["row", ((.name // "") | tostring), ((.timeout_minutes // "") | tostring)] | @tsv'
 YQ_EXPR='.jobs | to_entries[] | .key as $k | .value as $j |
   (($j["timeout-minutes"] // "") | tostring) as $t |
   (($j.name // $k) | tostring) as $n |

@@ -14,9 +14,9 @@ This repo IS supply chain — every whuppi package's CI runs code from here. Val
 
 - **Privileged reusable workflows** — `triage.yml`, `retry.yml`, `absorbed-failures.yml`, `unattended-failures.yml` and `cache-cleanup.yml` run under privileged triggers in consumer repos (`pull_request_target`, `workflow_run`), and `labels.yml` and `registry-cache-prune.yml` write to the repository. They are hardened to the workflow-security doctrine: no PR checkout, fork-controlled data flows through `env:` only, least-privilege per-job tokens, owner-guarded. A bypass — fork data reaching a shell inline, a write the guards don't cover — is a valid report.
 
-- **Release-tree pollution** — a way to get shared-CI files (a `.whuppi-ci` checkout, action-cache content) into a consumer's stamped release tag or pub.dev tarball.
+- **Release-tree pollution** — a way to get shared-CI files (a `.ci-tool` checkout, action-cache content) into a consumer's stamped release tag or pub.dev tarball.
 
-- **The tool wrapper** — `tool/ci_tool.sh` fetches the tree of the release a package's workflows pin into `.whuppi-ci/`, and refuses `main`. A way to make it run a tree from a ref the package did not pin is a valid report.
+- **The tool wrapper** — `tool/ci_tool.sh` fetches the tree of the release a package's workflows pin into `.ci-tool/`, and refuses `main`. A way to make it run a tree from a ref the package did not pin is a valid report.
 
 - **The registry cache** — `capabilities/registry-cache` writes cache archives to the organization's container registry, and only a run of the repository itself may write (a pull request from a fork gets no `packages: write`). A way for a fork's run to write, or to make a later run restore an archive it did not save, is a valid report.
 
@@ -32,7 +32,7 @@ This repo IS supply chain — every whuppi package's CI runs code from here. Val
 
 Conscious trade-offs, documented so they aren't mistaken for oversights:
 
-- **Some pinned hashes are self-computed, not upstream-published.** fvm and Chrome for Testing publish no digests, so their `versions.env` sha256 pins come from the assets we first downloaded. The pins still catch any later swap (`self-upgrade.yml` re-hashes daily via `verify-pinned`; `self-check.yml` HEADs them on every PR), but the first download defines trust — inherent to the first-to-download problem, not closable without upstream digests.
+- **Some pinned hashes are self-computed, not upstream-published.** fvm and Chrome for Testing publish no digests, so their `versions.env` sha256 pins come from the assets we first downloaded. The pins still catch any later swap (`self-upgrade.yml` re-hashes daily via `verify-pinned`; `checks.yml` HEADs them on every PR), but the first download defines trust — inherent to the first-to-download problem, not closable without upstream digests.
 - **First-party refs are tag-pinned, not SHA-pinned.** `whuppi/ci/*` refs use `@vX.Y.Z` (consumers) / `@main` (internal, stamped at release) under a zizmor `ref-pin` policy. Tags here are cut only by `self-release.yml` from reviewed merges; moving a tag would require write access to this repo, which is the same trust boundary as the SHA.
 - **CI runs Chrome with `--no-sandbox` where consumers configure it** — standard for ephemeral CI runners loading only the trusted example app.
 - **`debug-ssh` opens an inbound tunnel to a runner.** Key-only auth restricted to the triggering user's GitHub keys, tokens stripped from the session env, ephemeral runner — but do not use it on workflows triggered by untrusted fork PRs (its header says the same).

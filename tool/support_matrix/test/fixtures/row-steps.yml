@@ -1,0 +1,11 @@
+- uses: actions/checkout@0000000000000000000000000000000000000000
+  with:
+    persist-credentials: false
+    path: ci
+- name: Run the row
+  shell: bash
+  run: bash ci/actions/row/run.sh
+- name: Read the row
+  uses: ./ci/actions/row
+  with:
+    row: ${{ toJSON(matrix) }}

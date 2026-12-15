@@ -21,19 +21,18 @@
 #        the script named by the lint data file's row-check-script line holds,
 #        each written as a `for key in <keys>; do` line.
 #   4. every capability is proven or excused — each folder under
-#        actions/capabilities/ is used by a job of .github/workflows/self-check.yml
+#        actions/capabilities/ is used by a job of .github/workflows/checks.yml
 #        (as ./actions/capabilities/<name> or ./ci/actions/capabilities/<name>,
-#        or as a row key inside a row: value or in a generated row, a line
-#        `- { name: ..., <name>: ..., }` of a matrix), or has a line
+#        or as a row key inside a row: value), or has a line
 #        `<name><TAB><reason>` in tool/ci/unproven_capabilities.txt. A line for
-#        a capability that a job proves, and a line with no reason, are findings.
+#        a capability that a check of tool/support.yaml names, and a line with no reason, are findings.
 #
 #   5. every action folder has an action.yml — each folder directly under
 #        actions/ (except capabilities) and under actions/capabilities/ holds
 #        an action.yml; a folder of scripts alone is a place that belongs
 #        beside the action that uses it, or in tool/ci/.
-#   6. a switch key is its capability's folder name — in actions/setup and
-#        actions/run, the first steps.row.outputs.<key> that the `if:` of a step
+#   6. a switch key is its capability's folder name — in actions/row-setup and
+#        actions/row-run, the first steps.row.outputs.<key> that the `if:` of a step
 #        reads, when the step uses actions/capabilities/<folder>, is <folder>;
 #        and a key of tool/row_keys.txt with the default false is a folder
 #        name or starts with a folder name and a hyphen (the folder name with
@@ -235,18 +234,14 @@ end_section "every read key is in exactly one list"
 
 # ── 4. every capability is proven or excused ──────────────────────────
 begin "every capability is proven by a job or excused with a reason"
-workflow=.github/workflows/self-check.yml
 excuses=tool/ci/unproven_capabilities.txt
-used=""
-if [ -f "$workflow" ]; then
-  # Comment lines prove nothing.
-  used=$(grep -vE '^[[:space:]]*#' "$workflow" || true)
-  # A composite action of this repository that a self-check job calls runs the
-  # capabilities it names for that job, so its text proves them too.
-  for composite in $(sed -n -E 's#.*uses: \./\.github/actions/([A-Za-z0-9_-]+).*#\1#p' "$workflow" | sort -u); do
-    [ -f ".github/actions/$composite/action.yml" ] || continue
-    used="$used"$'\n'"$(cat ".github/actions/$composite/action.yml")"
-  done
+# The model is the one home of what a check runs: a capability is proven when a
+# check of tool/support.yaml names it in its capabilities (at any depth, a world's
+# values too), by its own key or a key that starts with its name and a dash, so a
+# floor key proves the capability it floors. `make support` keeps the generated rows true to it.
+keys=""
+if [ -f tool/support.yaml ]; then
+  keys=$(yq -r '[.. | .capabilities? | select(. != null) | keys | .[]] | unique | .[]' tool/support.yaml 2>/dev/null) || keys=""
 fi
 caps=()
 for f in ${all_files[@]+"${all_files[@]}"}; do
@@ -256,11 +251,13 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 proven_list=""
 for cap in ${caps[@]+"${caps[@]}"}; do
-  if grep -E "(^|[^[:alnum:]_.-])\./(ci/)?actions/capabilities/$cap([^[:alnum:]_-]|$)" >/dev/null <<<"$used" ||
-    grep -E "row:.*\"$cap\"[[:space:]]*:" >/dev/null <<<"$used" ||
-    grep -E "^[[:space:]]*- \{ name: .*[ ,]$cap: " >/dev/null <<<"$used"; then
-    proven_list="$proven_list $cap"
-  fi
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    if [ "$key" = "$cap" ] || [ "${key#"$cap"-}" != "$key" ]; then
+      proven_list="$proven_list $cap"
+      break
+    fi
+  done <<<"$keys"
 done
 excused_list=""
 if [ -f "$excuses" ]; then
@@ -276,14 +273,14 @@ if [ -f "$excuses" ]; then
       finding "$excuses" "$n" "$name has no reason"
     fi
     case " $proven_list " in
-      *" $name "*) finding "$excuses" "$n" "$name is proven by a job of $workflow; remove its line" ;;
+      *" $name "*) finding "$excuses" "$n" "$name is proven by a check of tool/support.yaml; remove its line" ;;
     esac
   done <"$excuses"
 fi
 for cap in ${caps[@]+"${caps[@]}"}; do
   case " $proven_list " in *" $cap "*) continue ;; esac
   case " $excused_list " in *" $cap "*) continue ;; esac
-  finding "actions/capabilities/$cap" 1 "no job of $workflow proves it and $excuses has no line for it"
+  finding "actions/capabilities/$cap" 1 "no check of tool/support.yaml names it and $excuses has no line for it"
 done
 end_section "every capability has a job or a reason"
 
@@ -314,7 +311,7 @@ folders=""
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/capabilities/*/action.yml) rest="${f#actions/capabilities/}"; folders="$folders ${rest%%/*}" ;; esac
 done
-for f in actions/setup/action.yml actions/run/action.yml; do
+for f in actions/row-setup/action.yml actions/row-run/action.yml; do
   case " ${all_files[*]} " in *" $f "*) ;; *) continue ;; esac
   rows=$(yq '(.runs.steps // [])[] | select(has("uses") and has("if")) | ((.if | line) | tostring) + "\t" + .uses + "\t" + .if' "$f" 2>/dev/null) || continue
   [ -n "$rows" ] || continue

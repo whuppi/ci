@@ -18,8 +18,8 @@ final String script = File('bin/support_matrix.dart').absolute.path;
 const String arrayAt = 'javascript.builtins.Array.at';
 
 String needsModel({
-  String needs = '''
-needs:
+  String extraCalls = '''
+extra_calls:
   - { key: javascript.builtins.Array.at, why: "dart2js calls it where an async function rethrows" }
   - { key: javascript.builtins.Promise, why: "an async function is a promise" }''',
   String ranges = '''
@@ -27,7 +27,7 @@ ranges:
   c: { tracks: bcd/chrome }''',
   String top = '',
 }) =>
-    '$ranges\n$needs\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
+    'lock: tool/support.lock.json\n$ranges\n$extraCalls\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
 
 void expectMessage(String yaml, String message) {
   expect(
@@ -93,44 +93,44 @@ List<String> staleLockLines(ProcessResult result) => <String>[
     ];
 
 void main() {
-  group('the needs key', () {
+  group('the extraCalls key', () {
     test('reads key and why in order', () {
       final Model model = parseModel(needsModel());
-      expect(model.needs.map((Need n) => n.key),
+      expect(model.extraCalls.map((ExtraCall n) => n.key),
           <String>[arrayAt, 'javascript.builtins.Promise']);
-      expect(model.needs.first.why, 'dart2js calls it where an async function rethrows');
-      expect(model.needs.first.line, 'web need $arrayAt');
+      expect(model.extraCalls.first.why, 'dart2js calls it where an async function rethrows');
+      expect(model.extraCalls.first.line, 'web need $arrayAt');
       expect(model.seams, isNull);
     });
 
     test('is optional and defaults to none', () {
-      expect(parseModel(smallModel()).needs, isEmpty);
+      expect(parseModel(smallModel()).extraCalls, isEmpty);
     });
 
     test('refuses an empty key, an empty part and an api. path', () {
-      expectMessage(needsModel(needs: 'needs:\n  - { key: "", why: w }'),
-          'needs[0].key: is empty');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: "javascript..at", why: w }'),
-          'needs[0].key: "javascript..at" has an empty part');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: "javascript.", why: w }'),
-          'needs[0].key: "javascript." has an empty part');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: api.IDBFactory.open, why: w }'),
-          "needs[0].key: a browser API of the package's own code belongs in a seam folder, where the scan finds it");
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "", why: w }'),
+          'extraCalls[0].key: is empty');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "javascript..at", why: w }'),
+          'extraCalls[0].key: "javascript..at" has an empty part');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "javascript.", why: w }'),
+          'extraCalls[0].key: "javascript." has an empty part');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: api.IDBFactory.open, why: w }'),
+          "extraCalls[0].key: a browser API of the package's own code belongs in a seam folder, where the scan finds it");
     });
 
     test('needs a key and a why, and takes no other key', () {
-      expectMessage(needsModel(needs: 'needs:\n  - { why: w }'), 'needs[0].key: is missing');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: a.b }'), 'needs[0].why: is missing');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: a.b, why: "" }'),
-          'needs[0].why: is empty');
-      expectMessage(needsModel(needs: 'needs:\n  - { key: a.b, why: w, more: 1 }'),
-          'needs[0].more: is not a known key');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { why: w }'), 'extraCalls[0].key: is missing');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b }'), 'extraCalls[0].why: is missing');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: "" }'),
+          'extraCalls[0].why: is empty');
+      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: w, more: 1 }'),
+          'extraCalls[0].more: is not a known key');
     });
 
     test('refuses a key listed twice', () {
       expectMessage(
-          needsModel(needs: 'needs:\n  - { key: a.b, why: w }\n  - { key: a.b, why: v }'),
-          'needs[1].key: "a.b" is listed twice');
+          needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: w }\n  - { key: a.b, why: v }'),
+          'extraCalls[1].key: "a.b" is listed twice');
     });
 
     test('an exception may name the full key of a need', () {
@@ -142,7 +142,7 @@ exceptions:
     });
   });
 
-  group('lock and check with needs', () {
+  group('lock and check with extraCalls', () {
     test('lock writes one call per need, and the floor of Chrome is 92', () {
       final Directory dir = needsFolder(needsModel());
       final ProcessResult locked = lockIt(dir);
@@ -187,7 +187,7 @@ exceptions:
 
     test('a path the data lacks is a no-data naming the key, and nothing is written', () {
       final Directory dir = needsFolder(needsModel(
-          needs: 'needs:\n  - { key: javascript.builtins.Array.nope, why: w }'));
+          extraCalls: 'extra_calls:\n  - { key: javascript.builtins.Array.nope, why: w }'));
       final ProcessResult locked = lockIt(dir);
       expect(locked.exitCode, 1);
       expect(locked.stderr,
@@ -259,8 +259,8 @@ exceptions:
 
   group('the probe', () {
     test('has an entry for a global member and a global, and none for another path', () {
-      final Model model = parseModel('probe: p.dart\n${needsModel(needs: '''
-needs:
+      final Model model = parseModel('probe: p.dart\n${needsModel(extraCalls: '''
+extra_calls:
   - { key: javascript.builtins.Array.at, why: w }
   - { key: javascript.builtins.Promise, why: w }
   - { key: javascript.grammar.optional_chaining, why: w }
@@ -269,7 +269,7 @@ exceptions:
   - { call: javascript.builtins.Promise, how: ignored, why: fine }''')}');
       Lock lock = buildLock(model, const <String, Map<String, String>>{}, 'ref');
       lock = Lock(lock.flutterRef, lock.cards, lock.ranges, calls: <LockCall>[
-        for (final Need need in model.needs)
+        for (final ExtraCall need in model.extraCalls)
           LockCall(need.line, key: need.key, note: need.why),
       ]);
       final String text = renderProbe(model, lock);

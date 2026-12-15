@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tool/lint_workflows.sh offline: a workflow with rows jobs has one gate job named gate: <workflow name>, always run, needing every other job; a workflow that calls run-classes has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
+# Proves tool/lint_workflows.sh offline: a job of a workflow with a gate job is one of the four kinds, a plan or static job has one shape, a workflow with a gate job or rows jobs has one gate job named gate: <workflow name>, always run, needing every other job, and a workflow that calls plan has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -9,6 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
 
 # new_repo <dir>: an empty git repository with a workflows folder.
 new_repo() {
@@ -19,14 +20,24 @@ new_repo() {
 # lint <dir>: runs the workflow lint in the repository <dir>; its output is in $out.
 lint() { out=$(cd "$1" && bash "$lint" 2>&1) || true; }
 
-# gate_section: the rows-gate rule's section of a lint run.
+# gate_section: the gate rule's section of a lint run.
 gate_section() {
-  awk '/^── a workflow with rows jobs/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+  awk '/^── a workflow with a gate job or rows jobs/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
 
-# schedule_section: the run-classes rule's section of a lint run.
+# kinds_section: the four-kinds rule's section of a lint run.
+kinds_section() {
+  awk '/^── every job with steps in a workflow with a gate job/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+# shape_section: the plan and static job shape rule's section of a lint run.
+shape_section() {
+  awk '/^── a plan or static job of a workflow with a gate job/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+# schedule_section: the plan rule's section of a lint run.
 schedule_section() {
-  awk '/^── a workflow that calls run-classes/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+  awk '/^── a workflow with generated rows, whose plan/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
 
 # flagged <section> <text> <message>: the section prints the text.
@@ -35,17 +46,19 @@ flagged() { grep -qF -- "$2" <<<"$1" || fail "$3: '$2' not printed: $1"; }
 # clean <section> <message>: the section says it is clean.
 clean() { grep -qF -- "  clean — " <<<"$1" || fail "$2: section is not clean: $1"; }
 
-rows_base='  rows-base:
-    name: "capability: Demo"
+rows_base='  # support:begin rows
+  rows-base:
+    name: "Demo row"
     needs: classes
     if: contains(fromJSON(needs.classes.outputs.classes), '"'"'base'"'"')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - run: echo row'
+      - run: echo row
+  # support:end rows'
 
 classes_job='  classes:
-    name: "run: Row classes"
+    name: "plan: Row classes"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -72,7 +85,9 @@ git -C "$repo" add -A
 lint "$repo"
 grep -q . <<<"$(gate_section "$out")" || fail "the gate rule printed no section: $out"
 clean "$(gate_section "$out")" "a gate that needs every job, always run"
-echo "ok: a gate that needs every job and is always run passes"
+clean "$(kinds_section "$out")" "the kinds of a gate workflow whose jobs are plan, static, gate and a row between the markers"
+clean "$(shape_section "$out")" "the shape of a plan job on the gate's runner"
+echo "ok: a gate that needs every job and is always run passes, and so do the kinds and the shape"
 
 repo="$work/gate-not-always"
 new_repo "$repo"
@@ -172,9 +187,9 @@ lint "$repo"
 clean "$(gate_section "$out")" "a workflow without rows jobs"
 echo "ok: a workflow without rows jobs needs no gate"
 
-# --- the run-classes schedules ----------------------------------------------
+# --- the plan schedules ----------------------------------------------
 
-# schedule_workflow <dir> <cron lines>: a workflow that calls run-classes, with the given schedule lines.
+# schedule_workflow <dir> <cron lines>: a workflow that calls plan, with the given schedule lines.
 schedule_workflow() {
   {
     printf 'name: Demo\non:\n  pull_request:\n  schedule:\n%s\n  workflow_dispatch:\n' "$2"
@@ -182,14 +197,41 @@ schedule_workflow() {
 permissions: {}
 jobs:
   classes:
-    name: "run: Row classes"
+    name: "plan: Row classes"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: ./actions/run-classes
+      - uses: ./actions/plan
+  rows-base:
+    name: "row: Demo"
+    needs: classes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo rows
 YAML
   } > "$1/.github/workflows/demo.yml"
 }
+
+# A manual runner pick: a workflow that calls plan and has no rows states no schedule.
+repo="$work/schedule-pick-only"
+new_repo "$repo"
+cat > "$repo/.github/workflows/demo.yml" <<'YAML'
+name: Demo
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  pick:
+    name: "plan: Pick a runner"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: ./actions/plan
+YAML
+lint "$repo"
+clean "$(schedule_section "$out")" "a workflow with no rows needs no schedule"
+echo "ok: a workflow that calls plan and has no rows needs no schedule"
 
 repo="$work/schedule-good"
 new_repo "$repo"
@@ -236,14 +278,572 @@ lint "$repo"
 flagged "$(schedule_section "$out")" "neither weekly (a weekday, no day of month) nor monthly (a day of month)" "a daily schedule"
 echo "ok: a daily schedule is a finding"
 
-repo="$work/schedule-not-run-classes"
+repo="$work/schedule-not-plan"
 new_repo "$repo"
 {
   printf 'name: Demo\non:\n  schedule:\n    - cron: '"'"'17 4 * * *'"'"'\njobs:\n  build:\n    name: "build: Demo"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo build\n'
 } > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
-clean "$(schedule_section "$out")" "a workflow that does not call run-classes"
-echo "ok: a workflow that does not call run-classes is not held to the schedules"
+clean "$(schedule_section "$out")" "a workflow that does not call plan"
+echo "ok: a workflow that does not call plan is not held to the schedules"
+
+# --- the four kinds of job, and the shape of a plan or static job ----------
+
+# gate_wf <dir> <jobs>: a workflow named Demo, on pull_request, with the given jobs.
+gate_wf() {
+  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n' "$2" > "$1/.github/workflows/demo.yml"
+}
+
+gate_over='  gate:
+    name: "gate: Demo"
+    needs: [classes, cap]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo gate'
+
+cap_job='  cap:
+    name: "static: Demo check"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo cap'
+
+typed_job='  cap:
+    name: "capability: Demo"
+    needs: classes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo cap'
+
+repo="$work/kinds-typed-job"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$typed_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(kinds_section "$out")" "job cap takes a machine but is no plan:, static: or gate: job" "a typed machine job outside the markers"
+echo "ok: a typed machine job outside the markers is a finding"
+
+repo="$work/kinds-typed-matrix"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+  rows-base:
+    name: \${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - { name: Demo row, runner: ubuntu-24.04 }
+    steps:
+      - run: echo row
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(kinds_section "$out")" "job rows-base takes a machine but is no plan:, static: or gate: job" "a typed matrix outside the markers"
+echo "ok: a typed matrix outside the markers is a finding"
+
+repo="$work/kinds-plan-static-gate"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+clean "$(kinds_section "$out")" "a plan, a static and a gate job"
+clean "$(shape_section "$out")" "a plan and a static job on the gate's runner"
+echo "ok: a plan job, a static job and a gate job on the gate's runner pass"
+
+repo="$work/shape-other-runner"
+new_repo "$repo"
+gate_wf "$repo" "  classes:
+    name: \"plan: Row classes\"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - run: echo classes
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(shape_section "$out")" "job classes runs on 'ubuntu-22.04'" "a plan job on another runner"
+echo "ok: a plan job on another runner than the gate is a finding"
+
+repo="$work/shape-strategy"
+new_repo "$repo"
+gate_wf "$repo" "  classes:
+    name: \"plan: Row classes\"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - { name: one }
+    steps:
+      - run: echo classes
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(shape_section "$out")" "job classes has a strategy" "a plan job with a matrix"
+echo "ok: a plan job with a strategy is a finding"
+
+repo="$work/shape-capability-step"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+  cap:
+    name: \"static: Demo check\"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: ./actions/capabilities/demo
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(shape_section "$out")" "job cap uses a capability or the row action" "a static job that runs a capability"
+echo "ok: a static job that uses a capability is a finding"
+
+repo="$work/shape-gate-expression"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$cap_job
+  gate:
+    name: \"gate: Demo\"
+    needs: [classes, cap]
+    if: always()
+    runs-on: \${{ vars.RUNNER }}
+    timeout-minutes: 5
+    steps:
+      - run: echo gate"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(shape_section "$out")" "gate job gate has no literal runs-on" "a gate with an expression for its runner"
+echo "ok: a gate whose runner is an expression is a finding"
+
+repo="$work/gate-only-misses-a-job"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$cap_job
+  gate:
+    name: \"gate: Demo\"
+    needs: [classes]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo gate"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(gate_section "$out")" "gate job gate does not need job cap" "a gate-only workflow whose gate misses a job"
+echo "ok: a workflow with a gate and no rows, whose gate misses a job, is a finding"
+
+repo="$work/gate-only-clean"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+clean "$(gate_section "$out")" "a gate-only workflow whose gate needs every job"
+echo "ok: a workflow with a gate and no rows, whose gate needs every job, passes"
+
+# --- a capability job is refused in every workflow ----------------------------
+
+# capability_section: the capability rule's section of a lint run.
+capability_section() {
+  awk '/^── no job of any workflow is named capability/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+capability_job='  cap:
+    name: "capability: Demo"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo cap'
+
+repo="$work/capability-no-gate"
+new_repo "$repo"
+printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(capability_section "$out")" "job cap is named 'capability: Demo'" "a capability job in a workflow without a gate"
+echo "ok: a capability job in a workflow without a gate is a finding"
+
+repo="$work/capability-reusable"
+new_repo "$repo"
+printf 'name: Demo\non:\n  workflow_call:\njobs:\n%s\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(capability_section "$out")" "job cap is named 'capability: Demo'" "a capability job in a reusable workflow"
+echo "ok: a capability job in a reusable workflow is a finding"
+
+repo="$work/capability-clean"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+$cap_job
+$gate_over"
+git -C "$repo" add -A
+lint "$repo"
+clean "$(capability_section "$out")" "a workflow with no capability job"
+echo "ok: a workflow with no capability job passes"
+
+# --- the rules that are still here, each on a four-kind fixture or its own file ---
+
+# lint_code <dir>: the lint's output in $out, its exit status in $code.
+lint_code() { code=0; out=$(cd "$1" && bash "$lint" 2>&1) || code=$?; }
+
+# passes_all <name> <dir>: exit 0 and the pass line.
+passes_all() {
+  lint_code "$2"
+  [ "$code" -eq 0 ] || fail "$1: expected exit 0, got $code: $out"
+  case "$out" in *"Workflow rules passed."*) ;; *) fail "$1: no pass line: $out" ;; esac
+  ok "$1"
+}
+
+# fails_with <name> <dir> <finding>: exit 1 and the finding printed.
+fails_with() {
+  lint_code "$2"
+  [ "$code" -eq 1 ] || fail "$1: expected exit 1, got $code: $out"
+  case "$out" in *"$3"*) ;; *) fail "$1: finding '$3' not printed: $out" ;; esac
+  ok "$1"
+}
+
+# lacks_text <name> <dir> <text>: the text is not printed.
+lacks_text() {
+  lint_code "$2"
+  case "$out" in *"$3"*) fail "$1: '$3' printed: $out" ;; *) ok "$1" ;; esac
+}
+
+# fresh_repo: a new folder $d with a workflows folder, in a git repository.
+n2=0
+fresh_repo() { n2=$((n2 + 1)); d="$work/k$n2"; mkdir -p "$d/.github/workflows"; git -C "$d" init -q; }
+
+# write_action <dir> <capability> <run lines...>: a composite action with one run: step of the lines
+# (its run: key is line 11 when the lines start at line 10, as the rule's findings name it).
+write_action() {
+  local dir="$1" cap="$2" f line
+  shift 2
+  f="$dir/actions/capabilities/$cap/action.yml"
+  mkdir -p "$dir/actions/capabilities/$cap"
+  {
+    echo "name: $cap"
+    echo "description: a fixture"
+    echo "runs:"
+    echo "  using: composite"
+    echo "  steps:"
+    echo "    - uses: actions/checkout@0000000000000000000000000000000000000000"
+    echo "    - name: Step"
+    echo "      shell: bash"
+    echo "      run: |"
+    for line in "$@"; do
+      printf '        %s\n' "$line"
+    done
+  } > "$f"
+}
+
+# four <dir> <extra jobs> <extra gate needs>: a four-kind workflow named Demo: the plan job, the
+# static job cap, one rows block of two generated rows (rows-base), the extra jobs, and the gate,
+# which needs the plan, cap, rows-base and the extra needs given (", name" each).
+four() {
+  {
+    printf 'name: Demo\non:\n  pull_request:\njobs:\n'
+    printf '%s\n' "$classes_job" "$cap_job"
+    printf '# support:begin rows\n'
+    printf '%s\n' '  rows-base:' '    name: ${{ matrix.name }}' '    needs: classes' \
+      '    runs-on: ${{ matrix.runner }}' '    timeout-minutes: ${{ matrix.timeout_minutes }}' \
+      '    strategy:' '      fail-fast: false' '      matrix:' '        include:' \
+      '          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, timeout_minutes: 10 }' \
+      '          - { name: "capability: Safari (macos-arm64)", runner: macos-15, timeout_minutes: 20 }' \
+      '    steps:' '      - run: echo row'
+    printf '# support:end rows\n'
+    [ -z "$2" ] || printf '%s\n' "$2"
+    printf '%s\n' '  gate:' '    name: "gate: Demo"' "    needs: [classes, cap, rows-base$3]" \
+      '    if: always()' '    runs-on: ubuntu-24.04' '    timeout-minutes: 5' '    steps:' '      - run: echo gate'
+  } > "$1/.github/workflows/demo.yml"
+}
+
+# --- no logic in YAML ----------------------------------------------------------
+
+fresh_repo
+write_action "$d" cap 'echo 1' 'echo 2' 'echo 3' 'echo 4' 'echo 5' 'echo 6' 'echo 7' 'echo 8' 'echo 9'
+passes_all "no logic: nine command lines pass, since no count is a rule" "$d"
+
+fresh_repo
+for body in 'if true; then' 'for i in 1; do' 'while false; do' 'until true; do' 'case x in' 'function f' '  if true; then'; do
+  write_action "$d" cap 'echo 1' "$body"
+  fails_with "no logic: a line that begins with '${body#"${body%%[! ]*}"}' fails" "$d" "action.yml:11: run: block has control flow"
+done
+
+fresh_repo
+write_action "$d" cap 'echo 1' 'f() {'
+fails_with "no logic: a function definition fails" "$d" "action.yml:11: run: block defines a function"
+
+fresh_repo
+write_action "$d" cap 'echo ${{ inputs.value }}'
+fails_with "no logic: a GitHub expression in the text fails" "$d" "action.yml:10: run: block has a GitHub expression"
+
+fresh_repo
+write_action "$d" cap 'echo 1' 'ifconfig'
+passes_all "no logic: a command that merely starts with if passes" "$d"
+
+fresh_repo
+mkdir -p "$d/actions/capabilities/cap"
+printf 'name: x\nruns: [\n' > "$d/actions/capabilities/cap/action.yml"
+fails_with "no logic: a YAML that does not parse fails" "$d" "action.yml:1: does not parse"
+
+fresh_repo
+mkdir -p "$d/.github/actions/x"
+printf 'name: x\ndescription: a fixture\nruns:\n  using: composite\n  steps:\n    - name: Step\n      shell: bash\n      run: |\n        if true; then\n' > "$d/.github/actions/x/action.yml"
+fails_with "no logic: control flow in a local composite action at any path fails" "$d" ".github/actions/x/action.yml:9: run: block has control flow"
+
+fresh_repo
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          for i in 1 2; do echo "$i"; done\n' > "$d/.github/workflows/consumer-facing.yml"
+fails_with "no logic: control flow in a workflow of any trigger fails" "$d" ".github/workflows/consumer-facing.yml:9: run: block has control flow"
+
+fresh_repo
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          echo ${{ inputs.value }}\n' > "$d/.github/workflows/consumer-facing.yml"
+fails_with "no logic: a GitHub expression in a run block of a workflow fails" "$d" ".github/workflows/consumer-facing.yml:9: run: block has a GitHub expression"
+
+fresh_repo
+mkdir -p "$d/actions/capabilities/cap"
+printf 'name: x\nruns:\n  using: composite\n  steps:\n    - uses: ./a\n    - uses: ./b\n' > "$d/actions/capabilities/cap/action.yml"
+passes_all "no logic: an action of uses: steps only passes" "$d"
+
+# --- a job with steps has one name form (a workflow without a gate) ---------
+
+# names.yml: the plan job and one more job b, in a workflow with no gate.
+names_repo() {
+  fresh_repo
+  printf 'name: names\non:\n  pull_request:\njobs:\n%s\n  b:\n%s\n' "$classes_job" "$1" > "$d/.github/workflows/names.yml"
+}
+
+names_repo '    name: "static: Round trip"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo x'
+passes_all "names: a job with steps named by a known kind passes" "$d"
+
+names_repo '    timeout-minutes: 5
+    steps:
+      - run: echo x'
+fails_with "names: a job with steps and no name fails" "$d" "job b has steps and no name"
+
+names_repo '    name: Other gate
+    timeout-minutes: 5
+    steps:
+      - run: echo x'
+fails_with "names: a name with no kind fails" "$d" "job b is named 'Other gate'"
+
+names_repo '    name: "Static: Other"
+    timeout-minutes: 5
+    steps:
+      - run: echo x'
+fails_with "names: a kind with a capital letter fails" "$d" "job b is named 'Static: Other'"
+
+fresh_repo
+printf 'name: other\non: push\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/other.yml"
+fails_with "names: a workflow with a push trigger is read" "$d" "job b is named 'Other gate'"
+
+fresh_repo
+printf 'name: consumer\non:\n  workflow_call:\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/consumer.yml"
+lacks_text "names: a workflow with only workflow_call is not read" "$d" "job b"
+
+# --- finding lines: a header before the keys does not move them ------------
+
+fresh_repo
+{
+  printf '# one\n# two\n# three\n# four\n# five\n# six\n\n'
+  printf 'name: commented\non:\n  workflow_dispatch:\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n'
+} > "$d/.github/workflows/commented.yml"
+fails_with "lines: a name after a six-line header is reported on the name's own line" "$d" "commented.yml:13: job b is named 'Other gate'"
+
+fresh_repo
+{
+  printf '# one\n# two\n# three\n# four\n# five\n# six\n\n'
+  printf 'name: commented\non:\n  workflow_dispatch:\njobs:\n  b:\n    name: "static: Gate"\n    timeout-minutes: 5\n    steps:\n      - run: |\n          for i in 1 2; do echo "$i"; done\n'
+} > "$d/.github/workflows/commented.yml"
+fails_with "lines: control flow after a six-line header is reported on its own line" "$d" "commented.yml:17: run: block has control flow"
+
+# The old file's typed-rows cases (a row typed outside the markers) are dropped: that rule is gone,
+# and the four-kind rule of this file refuses a typed machine job and a typed matrix outside the markers.
+
+# --- a runner word is a generated row's tail ------------------------------
+
+four_repo() {
+  fresh_repo
+  four "$d" "$1" "$2"
+}
+
+four_repo '  b:
+    name: "static: Round trip (ubuntu-x64)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo x' ', b'
+passes_all "runner word: a tail that a generated row carries passes" "$d"
+
+four_repo '  b:
+    name: "static: Round trip (ubuntu)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo x' ', b'
+fails_with "runner word: a bare word that no generated row carries fails" "$d" "the runner word 'ubuntu' is the tail of no generated row name"
+
+fresh_repo
+four "$d" "" ""
+printf 'name: other\non:\n  pull_request:\njobs:\n  b:\n    name: "static: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/other.yml"
+passes_all "runner word: a tail of a generated row in another workflow passes" "$d"
+
+fresh_repo
+printf 'name: plain\non:\n  pull_request:\njobs:\n  b:\n    name: "static: Round trip (ubuntu-x64)"\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/plain.yml"
+fails_with "runner word: a tail in a repository with no generated row fails" "$d" "the runner word 'ubuntu-x64' is the tail of no generated row name"
+
+four_repo '  b:
+    name: "static: A round trip (${{ matrix.label }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo x' ', b'
+fails_with "runner word: a matrix tail whose key no generated row gives fails" "$d" "no generated row gives label"
+
+fresh_repo
+printf 'name: label\non:\n  workflow_dispatch:\njobs:\n  b:\n    name: "static: A round trip (${{ matrix.label }})"\n    strategy:\n      matrix:\n        include:\n# support:begin rows\n          - { name: "static: Round (ubuntu-x64)", label: ubuntu-x64 }\n# support:end rows\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/label.yml"
+passes_all "runner word: a matrix tail whose generated values are tails passes" "$d"
+
+# --- a job gated on its own first steps ----------------------------------
+
+gate_job() {  # gate_job <step lines...>: a static job g with those steps, held to the gate
+  printf '  g:\n    name: "static: Gate"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n'
+  printf '%s\n' "$@"
+}
+
+four_repo "$(gate_job \
+  '      - uses: actions/checkout@0000000000000000000000000000000000000000' \
+  '      - id: gate' '        run: echo decide' \
+  "      - if: steps.gate.outputs.match == 'true'" '        run: make a' \
+  "      - if: steps.gate.outputs.match == 'true'" '        run: make b')" ', g'
+fails_with "job gate: every step after the first two gated on the second step fails" "$d" "g: every step after the first two is gated on steps.gate.outputs"
+
+fresh_repo
+four "$d" "$(gate_job \
+  '      - id: first' '        uses: actions/checkout@0000000000000000000000000000000000000000' \
+  '      - run: echo x' \
+  "      - if: steps.first.outputs.ready == 'true'" '        run: make a')" ', g'
+fails_with "job gate: the first step's id gates too" "$d" "g: every step after the first two is gated on steps.first.outputs"
+
+fresh_repo
+four "$d" "$(gate_job \
+  '      - id: row' '        run: echo resolve' \
+  '      - uses: actions/checkout@0000000000000000000000000000000000000000' \
+  "      - if: steps.row.outputs.java == 'true'" '        run: make a' \
+  "      - if: steps.row.outputs.chrome == 'true'" '        run: make b')" ', g'
+passes_all "job gate: the row resolver's switch keys are work, not a gate" "$d"
+
+fresh_repo
+four "$d" "$(gate_job \
+  '      - uses: actions/checkout@0000000000000000000000000000000000000000' \
+  '      - run: echo work' \
+  '      - id: moved' '        run: echo move' \
+  "      - if: steps.moved.outputs.changed == 'true'" '        run: make a' \
+  "      - if: steps.moved.outputs.changed == 'true'" '        run: make b')" ', g'
+passes_all "job gate: the result of work from a step past the first two is no gate" "$d"
+
+fresh_repo
+four "$d" "$(gate_job \
+  '      - uses: actions/checkout@0000000000000000000000000000000000000000' \
+  '      - id: gate' '        run: echo decide' \
+  "      - if: steps.gate.outputs.match == 'true'" '        run: make a' \
+  '      - run: make report')" ', g'
+passes_all "job gate: one ungated step among the rest is work" "$d"
+
+# --- every job with steps states its time ----------------------------------
+
+four_repo '  z:
+    name: "static: Untimed"
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo x' ', z'
+fails_with "timeouts: a job with steps and no timeout-minutes fails" "$d" "job z has steps and states no timeout-minutes"
+
+four_repo '  u:
+    uses: whuppi/ci/.github/workflows/x.yml@main
+    timeout-minutes: 5' ', u'
+fails_with "timeouts: a job-level uses: that states timeout-minutes fails" "$d" "job u is a job-level uses: and states timeout-minutes"
+
+four_repo '  e:
+    name: "static: Expression"
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ fromJSON(vars.T) }}
+    steps:
+      - run: echo x' ', e'
+passes_all "timeouts: an expression that is not matrix.<key> passes" "$d"
+
+# The max-parallel cases and the matrix timeout case are dropped: the support tool writes
+# max-parallel and each job's timeout into the generated rows, and the lint no longer reads a matrix of typed rows.
+
+# --- all rules in one run ---------------------------------------------------
+
+fresh_repo
+four "$d" '  b:
+    name: Other gate
+    steps:
+      - run: echo x' ', b'
+write_action "$d" cap 'if true; then'
+lint_code "$d"
+[ "$code" -eq 1 ] || fail "all rules: expected exit 1, got $code"
+for want in 'action.yml:10: run: block has control flow' 'job b takes a machine but is no plan:, static: or gate: job' 'job b has steps and states no timeout-minutes'; do
+  case "$out" in *"$want"*) ;; *) fail "all rules: '$want' missing from the single run: $out" ;; esac
+done
+ok "every rule prints its findings in one run"
+
+# --- the one home: a copy of the tracked tree with one workflow fault -----
+
+root_repo="$here/.."
+n2=$((n2 + 1))
+d="$work/k$n2"
+mkdir -p "$d"
+(cd "$root_repo" && git ls-files -co --exclude-standard -z) | while IFS= read -r -d '' f; do
+  [ -e "$root_repo/$f" ] || continue
+  mkdir -p "$d/$(dirname "$f")"
+  cp -p "$root_repo/$f" "$d/$f"
+done
+git -C "$d" init -q
+printf '\n  zz:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/mac-runner-selftest.yml"
+code=0
+out=$(bash "$root_repo/tool/ci/lint_actions.sh" "$d" 2>&1) || code=$?
+[ "$code" -eq 0 ] || fail "one home: lint_actions.sh fails a workflow-only fault, exit $code: $out"
+ok "one home: lint_actions.sh passes a repository whose only fault is a workflow fault"
+lint_code "$d"
+[ "$code" -eq 1 ] || fail "one home: lint_workflows.sh expected exit 1, got $code"
+case "$out" in *"job zz has steps and no name"*) ;; *) fail "one home: the finding is missing: $out" ;; esac
+ok "one home: lint_workflows.sh finds the fault"
+
+# --- the wall: pr-checks runs the script with no switch ---------------------
+
+wall_if="$(yq '.jobs.workflow-lint.steps[] | select(.run == "bash .ci-tool/tool/lint_workflows.sh") | has("if")' "$root_repo/.github/workflows/pr-checks.yml")"
+[ "$wall_if" = false ] || fail "the wall: the step that runs lint_workflows.sh is missing or has an if: '$wall_if'"
+ok "the wall: pr-checks runs lint_workflows.sh in workflow-lint with no if"
+
+# --- no yq, and a root that is not a folder ---------------------------------
+
+mkdir "$work/nobin"
+code=0
+out=$(PATH="$work/nobin" "$BASH" "$lint" "$d" 2>&1) || code=$?
+[ "$code" -eq 2 ] || fail "no yq: expected exit 2, got $code: $out"
+case "$out" in *"yq is required"*) ;; *) fail "no yq: no message: $out" ;; esac
+ok "without yq the lint refuses to run, exit 2"
+
+code=0
+out=$(bash "$lint" "$work/does-not-exist" 2>&1) || code=$?
+[ "$code" -eq 2 ] || fail "a root that is not a folder: expected exit 2, got $code"
+ok "a root that is not a folder exits 2"
 
 echo "lint_workflows_test: all cases pass"

@@ -62,6 +62,7 @@ Directory fixtureCopy() {
     'Makefile',
     'README.md',
     'support.lock.json',
+    'row-steps.yml',
     'supported-platforms.md',
     'docs/CAPABILITY_ROADMAP.md',
   ]) {
@@ -74,6 +75,7 @@ Directory fixtureCopy() {
   }
   File('$fixtureDir/bcd.json').copySync('${dir.path}/bcd.json');
   writePackageConfig(dir);
+  writePlanTable(dir, 'support.yaml');
   return dir;
 }
 
@@ -89,19 +91,18 @@ void main() {
       final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (121 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
       expect(problemCount(errors, 'call-above-floor'), 0);
-      expect(problemCount(errors, 'stale-block'), 4);
+      expect(problemCount(errors, 'stale-block'), 3);
       expect(problemCount(errors, 'stale-doc'), 1);
       expect(problemCount(errors, 'stale-probe'), 1);
       expect(problemCount(errors, 'missing-lock'), 0);
       expect(problemCount(errors, 'stale-lock'), 0);
       expect(errors, contains('ERROR no-verdict: and 84 more'));
-      expect(staleFiles(result),
-          <String>['full-test.yml', 'ci.yml', 'Makefile', 'README.md']);
+      expect(staleFiles(result), <String>['ci.yml', 'Makefile', 'README.md']);
     });
 
     test('write creates tool/unread.txt from the unread list, and check finds it stale without a git repository', () {
@@ -157,50 +158,31 @@ void main() {
           'ERROR unread-matches-workflow: "actions/*" matches actions/demo/action.yml, which a row reads'));
     });
 
-    test('a missing matrix block is bad-matrix-block', () {
+    test('a missing rows block is bad-rows-block', () {
       final Directory dir = fixtureCopy();
       final File wf = File('${dir.path}/full-test.yml');
-      wf.writeAsStringSync(wf.readAsStringSync().replaceAll(
-          '''          # support:begin matrix-ahead
-          # support:end matrix-ahead
-''', ''));
+      wf.writeAsStringSync(wf.readAsStringSync().replaceAll('# support:begin rows\n', ''));
       final ProcessResult result =
           gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
       expect(result.exitCode, 1);
       expect(result.stderr, contains(
-          'ERROR bad-matrix-block: matrix-ahead: the model has rows of the class '
-          'and no generated file carries the block; add its marker lines to the workflow'));
+          'ERROR bad-rows-block: the model has rows and no generated file carries '
+          'the rows block; add its marker lines to the workflow'));
     });
 
-    test('a base one-at-a-time block is refused: a walk is never base', () {
+    test('a gate with no gate-needs block is bad-gate-block', () {
       final Directory dir = fixtureCopy();
       final File wf = File('${dir.path}/full-test.yml');
-      wf.writeAsStringSync(wf.readAsStringSync().replaceFirst(
-          '          # support:begin matrix-base\n',
-          '          # support:begin matrix-base-one-at-a-time\n'
-          '          # support:end matrix-base-one-at-a-time\n'
-          '          # support:begin matrix-base\n'));
+      wf.writeAsStringSync(wf.readAsStringSync().replaceAll('    # support:begin gate-needs\n', ''));
       final ProcessResult result =
           gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
       expect(result.exitCode, 1);
       expect(result.stderr, contains(
-          'ERROR bad-matrix-block: matrix-base-one-at-a-time: a walk is never base; '
-          'the ends of a walking table are rows of their own. Take the block out of the workflow'));
+          'ERROR bad-gate-block: no generated file carries the gate-needs block; '
+          'add its marker lines to the gate job'));
     });
 
-    test('a matrix block for a class without rows is bad-matrix-block', () {
-      final Directory dir = fixtureCopy();
-      final File model = File('${dir.path}/support.yaml');
-      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
-          '  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout: 20 }\n',
-          ''));
-      final ProcessResult result =
-          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
-      expect(result.exitCode, 1);
-      expect(result.stderr, contains(
-          'ERROR bad-matrix-block: matrix-ahead: no row of this model belongs in it; '
-          'take the block out of the workflow'));
-    });
+
 
     test('on a clean model it prints ok and exits 0', () {
       final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
@@ -208,14 +190,15 @@ void main() {
       File('${dir.path}/m.yaml').writeAsStringSync(smallModel(
         extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
+      - { at: { a: [a1, a2] }, verdict: upstream, why: fine }''',
         rows: <String>[smallRow('a1', 'b1', 'c1')],
       ));
+      writePlanTable(dir, 'm.yaml');
       final ProcessResult result =
           gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
-        'support: w: 8 combinations, 8 exist: run 1, upstream 7',
+        'support: w: 8 combinations, 8 exist: tested 1, upstream 7',
         'support: ok',
       ]);
       expect(result.stderr, isEmpty);
@@ -254,7 +237,6 @@ void main() {
           gate(fixtureArgs('write'), cwd: dir.path);
       expect(written.exitCode, 0, reason: '${written.stderr}');
       expect(lines(written.stdout), <String>[
-        'full-test.yml',
         'ci.yml',
         'Makefile',
         'README.md',
@@ -269,13 +251,12 @@ void main() {
 
       final List<String> workflow =
           File('${dir.path}/full-test.yml').readAsLinesSync();
-      final int begin =
-          workflow.indexWhere((String l) => l.contains('support:begin matrix'));
-      expect(workflow[begin + 1],
-          '          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, '
-          'make: test-web, chrome: true, timeout: 30, class: base }');
-      expect(workflow[begin + 1], startsWith('          - { name: "pkg: Web (ubuntu-x64)"'));
-      expect(workflow[begin + 1].startsWith('           '), isFalse);
+      final int begin = workflow.indexOf('# support:begin rows');
+      expect(workflow[begin + 1], '  rows-ahead:');
+      expect(workflow,
+          contains('          - { name: "pkg: Web (ubuntu-x64)", '
+              'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'ubuntu-24.04\'] }}", '
+              'make: test-web, chrome: true, timeout_minutes: 30, class: base }'));
       expect(File('${dir.path}/Makefile').readAsStringSync(),
           contains('# support:begin make-check\n${golden('make-check')}# support:end'));
       expect(File('${dir.path}/README.md').readAsStringSync(), '''
@@ -311,7 +292,7 @@ More text a person wrote.
       final Directory dir = fixtureCopy();
       gate(fixtureArgs('write'), cwd: dir.path);
       final File ci = File('${dir.path}/ci.yml');
-      ci.writeAsStringSync(ci.readAsStringSync().replaceFirst('timeout: 15', 'timeout: 16'));
+      ci.writeAsStringSync(ci.readAsStringSync().replaceFirst('timeout_minutes: 15', 'timeout_minutes: 16'));
       final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
       expect(staleFiles(checked), <String>['ci.yml']);
       expect(checked.stderr, contains('ci.yml: fast'));
@@ -322,7 +303,7 @@ More text a person wrote.
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ghost, timeout: 30 }'));
+          .replaceFirst('runner: ubuntu-24.04,        timeout_minutes: 30 }', 'runner: ghost, timeout_minutes: 30 }'));
       final ProcessResult written = gate(fixtureArgs('write'), cwd: dir.path);
       expect(written.exitCode, 1);
       expect(written.stderr, contains('ERROR unknown-runner'));
@@ -351,28 +332,25 @@ More text a person wrote.
       expect(unknown.stderr, contains('"chrome" is not a key the row actions know'));
     });
 
-    test('a row without a timeout prints and writes its check\'s', () {
+    test('a row without a timeout_minutes prints and writes its check\'s', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('world: web, timeout: 30 }', 'world: web, timeout: 45 }')
-          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ubuntu-24.04 }'));
+          .replaceFirst('world: web, timeout_minutes: 30 }', 'world: web, timeout_minutes: 45 }')
+          .replaceFirst('runner: ubuntu-24.04,        timeout_minutes: 30 }', 'runner: ubuntu-24.04 }'));
       final ProcessResult rows = gate(fixtureArgs('rows'), cwd: dir.path);
       expect(rows.exitCode, 0, reason: '${rows.stderr}');
       expect(lines(rows.stdout).first,
           'pkg: Web (ubuntu-x64) | base | ubuntu-24.04 | test-web | - | chrome: true | 45 | web/test-web/chrome/linux/newest/normal/js');
       final ProcessResult block =
-          gate(<String>[...fixtureArgs('block'), 'matrix-base'], cwd: dir.path);
+          gate(<String>[...fixtureArgs('block'), 'rows'], cwd: dir.path);
       expect(block.exitCode, 0, reason: '${block.stderr}');
-      expect(lines(block.stdout).first, contains('timeout: 45'));
+      expect(block.stdout, contains('timeout_minutes: 45, class: base }'));
     });
 
     for (final String name in <String>[
-      'matrix-base',
-      'matrix-portability',
-      'matrix-pair-wise',
-      'matrix-ahead',
+      'rows',
       'fast',
       'make-check',
       'readme',
@@ -380,7 +358,7 @@ More text a person wrote.
       test('block $name prints the golden file', () {
         final ProcessResult result = gate(<String>[...fixtureArgs('block'), name]);
         expect(result.exitCode, 0, reason: '${result.stderr}');
-        expect(result.stdout, golden(name));
+        expect(result.stdout, golden(name == 'rows' ? 'rows-block' : name));
       });
     }
 
@@ -672,6 +650,7 @@ More text a person wrote.
       final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
       addTearDown(() => dir.deleteSync(recursive: true));
       File('${dir.path}/support.yaml').writeAsStringSync('''
+lock: support.lock.json
 ranges:
   l: { tracks: bcd/chrome, floor: "80", why: "the oldest build we run" }
 ${smallModel(factors: '''
@@ -705,6 +684,7 @@ ${smallModel(factors: '''
       final Directory dir = Directory.systemTemp.createTempSync('support_matrix_');
       addTearDown(() => dir.deleteSync(recursive: true));
       File('${dir.path}/support.yaml').writeAsStringSync('''
+lock: support.lock.json
 ranges:
   l: { tracks: bcd/chrome }
 ${smallModel(factors: '''

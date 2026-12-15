@@ -3,7 +3,7 @@
 #
 # The check of the linux-vm capability: `make check-linux-vm` runs it inside the
 # machine, as a row's make target does when the row says linux-vm, and the same
-# script serves actions/make-target/check_row.sh. It asks the machine for the
+# script serves actions/row/check_row.sh. It asks the machine for the
 # release of its operating system, its kernel and its C library, and fails
 # unless each is the image's: Ubuntu 20.04 has VERSION_ID 20.04, a 5.4 kernel
 # and glibc 2.31, which no hosted runner is old enough to give.

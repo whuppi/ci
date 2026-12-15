@@ -33,6 +33,8 @@ SHA_MDN=2222222222222222222222222222222222222222222222222222222222222222
 pkg="$dir/pkg"
 mkdir -p "$pkg/tool/support_matrix" "$dir/serve/build/package"
 cp "$here/lock.sh" "$pkg/tool/support_matrix/lock.sh"
+cp "$here/support.sh" "$pkg/tool/support_matrix/support.sh"
+mkdir -p "$pkg/tool/support_matrix/.dart_tool" && echo '{}' > "$pkg/tool/support_matrix/.dart_tool/package_config.json"
 cp "$tool_dir/pins.sh" "$pkg/tool/pins.sh"
 # The fake package's own pin file, in the temporary folder: not the repository's
 # versions.env, which only set_kv writes.
@@ -98,7 +100,7 @@ work_gone() { [ -f "$dir/work.log" ] && [ ! -e "$(cat "$dir/work.log")" ]; }
 
 run --
 [ "$code" = 0 ] || fail "a plain run exited $code: $(cat "$dir/out")"
-grepcalls -q "^dart tool/support_matrix/bin/support_matrix.dart lock --flutter .*/supported-platforms.md --flutter-ref $REF_FILE --bcd .*/package/data.json\$" \
+grepcalls -q "^dart run .*/tool/support_matrix/bin/support_matrix.dart lock --flutter .*/supported-platforms.md --flutter-ref $REF_FILE --bcd .*/package/data.json\$" \
   || fail "the lock command did not get the two files and the ref: $(calls)"
 grepcalls -qx "flutter-text platforms table" || fail "the platforms file was not what the fetch served"
 grepcalls -qx 'bcd-text {"browsers":{}}' || fail "the data file was not the tarball's member"

@@ -5,7 +5,7 @@
 # version, and the two differ.
 #
 # FVM_FLOOR_DART is the floor's dart, which the capability names in its result
-# and actions/setup exports to the make target; the check fails when it is
+# and actions/row-setup exports to the make target; the check fails when it is
 # empty. `fvm dart` runs in the package folder, the parent of the folder of the
 # package's pin file (SDK_FLOOR_PINS, default $PWD/tool/versions.env), where
 # .fvmrc names the pinned SDK.

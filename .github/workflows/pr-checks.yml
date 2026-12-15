@@ -8,8 +8,8 @@
 # The consumer's own tool/commit-types.txt wins if present; otherwise the
 # shared list in whuppi/ci is the fallback. Scripts run from the consumer root
 # (release.sh + lint_shell.sh both key off the current directory). The scripts
-# themselves come from the checkout of whuppi/ci at .whuppi-ci; on whuppi/ci
-# its own pull requests use their own files, reached by linking .whuppi-ci to
+# themselves come from the checkout of whuppi/ci at .ci-tool; on whuppi/ci
+# its own pull requests use their own files, reached by linking .ci-tool to
 # the workspace instead of checking main out.
 name: PR Checks
 
@@ -60,17 +60,17 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
         if: github.repository == 'whuppi/ci'
         shell: bash
-        run: ln -s . .whuppi-ci
+        run: ln -s . .ci-tool
       - name: Check PR title
         shell: bash
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: bash .whuppi-ci/tool/ci/check_title.sh
+        run: bash .ci-tool/tool/ci/check_title.sh
 
   # ── Tracked files ────────────────────────────────────────────────
   tracked-files:
@@ -88,15 +88,15 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
         if: github.repository == 'whuppi/ci'
         shell: bash
-        run: ln -s . .whuppi-ci
+        run: ln -s . .ci-tool
       - name: Refuse a tracked ignored or secret-like file
         shell: bash
-        run: bash .whuppi-ci/tool/ci/check_tracked.sh
+        run: bash .ci-tool/tool/ci/check_tracked.sh
 
   # ── Promotion Chain ──────────────────────────────────────────────
   promotion-check:
@@ -111,7 +111,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       # This job checks no caller workspace out, so on whuppi/ci the script's
       # home is a checkout of the pull request itself rather than a link.
@@ -119,7 +119,7 @@ jobs:
         if: github.repository == 'whuppi/ci'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Validate promotion path
         shell: bash
@@ -129,7 +129,7 @@ jobs:
           INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
           INPUTS_DEV_BRANCH: ${{ inputs.dev-branch }}
           INPUTS_HOTFIX_PREFIX: ${{ inputs.hotfix-prefix }}
-        run: bash .whuppi-ci/tool/ci/check_promotion.sh
+        run: bash .ci-tool/tool/ci/check_promotion.sh
 
   # ── Required checks ──────────────────────────────────────────────
   # The target branch's required status checks (its active rules) against the
@@ -150,19 +150,19 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
         if: github.repository == 'whuppi/ci'
         shell: bash
-        run: ln -s . .whuppi-ci
+        run: ln -s . .ci-tool
       - name: Compare the required checks with the jobs
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           BASE: ${{ github.base_ref }}
-        run: bash .whuppi-ci/tool/ci/check_required_checks.sh
+        run: bash .ci-tool/tool/ci/check_required_checks.sh
 
   # ── Changelog Versions ───────────────────────────────────────────
   # Both lanes, every PR — a faulty changelog must never merge into a
@@ -216,38 +216,38 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
         if: github.repository == 'whuppi/ci'
         shell: bash
-        run: ln -s . .whuppi-ci
+        run: ln -s . .ci-tool
       - name: zizmor (security, auditor persona, zero findings)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}  # higher API rate limit for ref checks
         run: |
-          source .whuppi-ci/tool/versions.env
+          source .ci-tool/tool/versions.env
           pipx run "zizmor==$ZIZMOR_VERSION" --persona=auditor .github/
       - name: actionlint (correctness)
         shell: bash
         run: |
-          source .whuppi-ci/tool/versions.env
+          source .ci-tool/tool/versions.env
           go install "github.com/rhysd/actionlint/cmd/actionlint@v$ACTIONLINT_VERSION"
           PATH="$(go env GOPATH)/bin:$PATH"
           actionlint -color
       - name: workflow lint (the shape of this package's workflows and actions)
         shell: bash
-        run: bash .whuppi-ci/tool/lint_workflows.sh
+        run: bash .ci-tool/tool/lint_workflows.sh
       - name: shell lint (shellcheck + bash 3.2 portability)
         if: inputs.shell-lint
         shell: bash
-        run: bash .whuppi-ci/tool/lint_shell.sh
+        run: bash .ci-tool/tool/lint_shell.sh
       # The one copy a package keeps of whuppi/ci's tools is tool/ci_tool.sh, the
       # wrapper that fetches the pinned release. Fail a PR whose copy differs
-      # from the file at the release .whuppi-ci is checked out at. Skipped on
+      # from the file at the release .ci-tool is checked out at. Skipped on
       # whuppi/ci itself, where the wrapper is the checkout's own file.
       - name: tool/ci_tool.sh matches whuppi/ci at the pinned release
         if: github.repository != 'whuppi/ci'
         shell: bash
-        run: bash .whuppi-ci/tool/ci/check_ci_tool.sh
+        run: bash .ci-tool/tool/ci/check_ci_tool.sh

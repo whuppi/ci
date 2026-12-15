@@ -149,7 +149,7 @@ run() {
   # command (mirrors the Linux/macOS teardown_watchdog.sh path). An unquoted
   # ${INPUTS_SCRIPT} would word-split but leave any quote chars literal,
   # so a quoted make target would reach make with the quotes attached.
-  bash "$here/../../run/row_limit.sh" bash -c "$INPUTS_SCRIPT"
+  bash "$here/../../row-run/row_limit.sh" bash -c "$INPUTS_SCRIPT"
 }
 
 # Cleanup

@@ -18,8 +18,8 @@
 #     steps:
 #       - uses: actions/checkout@v7
 #       - uses: whuppi/ci/actions/debug-ssh@v1.0.0    # ← tunnel opens
-#       - uses: whuppi/ci/actions/make-target@v1.0.0  # ← test runs
-#         with: { make-target: test-unit }
+#       - uses: whuppi/ci/actions/row@v1.0.0  # ← test runs
+#         with: { row: test-unit }
 #       - name: Keep alive for debugging
 #         if: always()
 #         shell: bash

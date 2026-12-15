@@ -9,7 +9,7 @@
 #
 # Run by every capability that unpacks a download (chrome, fvm, registry-cache,
 # debug-ssh); tool/ci/unpack_zip_test.sh proves it offline, and the
-# unpack-zip job of self-check.yml proves the Windows path.
+# unpack-zip row of checks.yml proves the Windows path.
 #
 # Prints nothing on success and exits with the extractor's exit code.
 # UNPACK_ZIP_FORCE=tar skips `unzip` even when it exists, so a test can take

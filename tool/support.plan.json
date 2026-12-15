@@ -1,0 +1,17 @@
+{
+  "jobs": [
+    {"id": "rows-base", "class": "base", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-base-packages-write-stage-restore", "class": "base", "grant": ["packages: write"], "stage": "restore", "waits_for": ["rows-base-packages-write-stage-save"], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-base-packages-write-stage-restore-fallback", "class": "base", "grant": ["packages: write"], "stage": "restore-fallback", "waits_for": ["rows-base-packages-write-stage-restore"], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-base-packages-write-stage-save", "class": "base", "grant": ["packages: write"], "stage": "save", "waits_for": [], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-base-stage-restore", "class": "base", "grant": [], "stage": "restore", "waits_for": ["rows-base-stage-save"], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-base-stage-save", "class": "base", "grant": [], "stage": "save", "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-pairwise", "class": "pairwise", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-pairwise-one-at-a-time", "class": "pairwise", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": true},
+    {"id": "rows-portability", "class": "portability", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-portability-packages-write-stage-restore", "class": "portability", "grant": ["packages: write"], "stage": "restore", "waits_for": ["rows-portability-packages-write-stage-save"], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-portability-packages-write-stage-restore-fallback", "class": "portability", "grant": ["packages: write"], "stage": "restore-fallback", "waits_for": ["rows-portability-packages-write-stage-restore"], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-portability-packages-write-stage-save", "class": "portability", "grant": ["packages: write"], "stage": "save", "waits_for": [], "same_repository": true, "one_at_a_time": false},
+    {"id": "rows-sample", "class": "sample", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false}
+  ]
+}

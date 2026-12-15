@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests of required_checks.sh: fixture repositories in a temp folder, each
-# with a fixed tree, and the names it prints compared line for line. The
-# reusable workflow comes from a fixture named by PR_CHECKS. Offline; needs yq
-# and jq. Run by `make test-tools`.
+# with a fixed tree, and the names it prints compared line for line: the gates
+# of the pull request workflows, and no name of a reusable workflow's job.
+# Offline; needs yq and jq. Run by `make test-tools`.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dir=$(mktemp -d)
@@ -88,14 +88,11 @@ jobs:
 EOF
 
 cat > "$dir/want-all" <<'EOF'
-Pull request checks / Conventional Commit
-Pull request checks / Required checks
-Pull request checks / Workflow lint
 gate: CI
 gate: Full Test
 EOF
 names "$repo" > "$dir/got-all"
-expect "every gate and every job of the called pr-checks, sorted" "$dir/want-all" "$dir/got-all"
+expect "every gate of a pull request workflow, sorted, and no job of a called reusable workflow" "$dir/want-all" "$dir/got-all"
 
 # A workflow that calls pr-checks without a pull_request trigger adds nothing.
 mkdir -p "$dir/push-repo/.github/workflows"
@@ -111,8 +108,8 @@ EOF
 names "$dir/push-repo" > "$dir/got-push"
 expect "a caller with no pull_request trigger adds no names" "$dir/want-all" "$dir/got-push"
 
-# A caller with no name is named by its key; a local path to the reusable
-# workflow is read the same way as a remote one.
+# A caller of the reusable workflow, local or remote, adds no name: its jobs are
+# the gate's needs, and the gate is the one required check.
 local_repo="$dir/local"
 mkdir -p "$local_repo/.github/workflows"
 cat > "$local_repo/.github/workflows/pr.yml" <<'EOF'
@@ -123,21 +120,9 @@ jobs:
   checks:
     uses: ./.github/workflows/pr-checks.yml
 EOF
-cat > "$dir/want-local" <<'EOF'
-checks / Conventional Commit
-checks / Required checks
-checks / Workflow lint
-EOF
+: > "$dir/want-local"
 names "$local_repo" > "$dir/got-local"
-expect "a caller with no name is named by its key" "$dir/want-local" "$dir/got-local"
-
-# A caller of pr-checks with no reusable file to read fails.
-status=0
-PR_CHECKS="$dir/missing.yml" bash "$here/required_checks.sh" "$local_repo" > /dev/null 2> "$dir/err" || status=$?
-[ "$status" = 1 ] || fail "a missing reusable file exits $status, expected 1"
-grep -F "a workflow calls pr-checks.yml but $dir/missing.yml is not there" "$dir/err" > /dev/null \
-  || fail "no message: $(cat "$dir/err")"
-ok "a caller whose reusable file is missing fails with a message"
+expect "a caller of the reusable workflow adds no name" "$dir/want-local" "$dir/got-local"
 
 # A repository with no pull request workflow has no names.
 empty="$dir/empty"

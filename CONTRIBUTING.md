@@ -48,8 +48,8 @@ All pull requests target `main`. This repository has no dev/prod chain: consumer
 
 ```
 your branch ──PR──► main
-                     ↓ CI: self-pr-checks (title, workflow lint, changelog),
-                     ↓     self-check (action YAML, action rules, tool tests,
+                     ↓ CI: checks (title, workflow lint, changelog,
+                     ↓     action YAML, action rules, tool tests,
                      ↓      pin availability, internal-refs-are-@main, rows)
                      ↓ PR title: Conventional Commits (feat: / fix: / etc.)
                      ↓ squash-merge when green
@@ -61,7 +61,7 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 
 ## Rules that fail a pull request
 
-- **Internal refs say `@main`, never a version tag.** `self-release.yml` stamps them at release; `self-check.yml` rejects hand-written tags.
+- **Internal refs say `@main`, never a version tag.** `self-release.yml` stamps them at release; `checks.yml` rejects hand-written tags.
 - **Every `run:` step is bash** (a `shell: bash` on the step or in the workflow defaults), bash 3.2 and BSD-portable, as the header of `tool/lint_shell.sh` says.
 - **Untrusted event data flows through `env:`**, never interpolated as `${{ }}` inside a `run:` block.
 - **Third-party actions are SHA-pinned** with a version comment. Only `whuppi/ci/*` refs may use a tag or branch (the zizmor `ref-pin` policy).
