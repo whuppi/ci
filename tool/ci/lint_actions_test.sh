@@ -48,6 +48,11 @@
 #           a file of the generic scope fails at its line; words in a capability's
 #           own folder pass, and folder names read from the tree at run time are
 #           known without being typed
+#   host verification is never off   StrictHostKeyChecking set to no, off or
+#           accept-new, and UserKnownHostsFile set to /dev/null, in a script or
+#           a doc, fail at their line, in any case and with spaces; a verified
+#           connection, a real known_hosts file, a word that starts with no, and
+#           a test that names them pass
 #   all     every finding of every rule is printed in one run; without yq the
 #           lint refuses to run with exit 2
 # Run by `make test-tools`.
@@ -664,6 +669,19 @@ case "$out" in *'tool/ci/retry_run.sh:2: names the word'*) ;; *) fail "generic c
 ok "generic code: a word in the retry script fails"
 
 fresh
+generic_word tool/deploy/engine.sh
+fails "generic code: a word in the deploy engine fails" "$d" "tool/deploy/engine.sh:2: names the word \"macos\""
+
+fresh
+generic_word tool/secrets/vault.sh
+fails "generic code: a word in the secrets tool fails" "$d" "tool/secrets/vault.sh:2: names the word \"macos\""
+
+fresh
+mkdir -p "$d/tool/deploy"
+printf '# The image platform of each architecture: macos.\nx86_64\tlinux/amd64\n' > "$d/tool/deploy/platforms.txt"
+lacks "generic code: a data file beside the deploy scripts is read, not checked" "$d" "platforms.txt:"
+
+fresh
 # The lint file itself: its own list line is exempt, a planted word is not.
 mkdir -p "$d/tool/ci"
 cp "$lint" "$d/tool/ci/lint_actions.sh"
@@ -680,6 +698,50 @@ printf '#!/usr/bin/env bash\n# Does x. Talks about chrome and linux-vm.\necho x\
 lacks "generic code: words in a capability's own folder pass" "$d" "x_cap.sh:2: names the word"
 printf '#!/usr/bin/env bash\n# Does a thing with cap and linux-vm.\n' > "$d/tool/ci/capability_lib.sh"
 fails "generic code: a folder word of the tree is known without being typed" "$d" "names the word \"cap\""
+
+# --- host verification: no connection turns it off ---------------------------
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=known host true\n' > "$d/tool/ci/connect.sh"
+lacks "host checking: a verified connection is no finding" "$d" "tool/ci/connect.sh:"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o StrictHostKeyChecking=no host true\n' > "$d/tool/ci/connect.sh"
+fails "host checking: StrictHostKeyChecking=no in a script fails, at its line" "$d" "tool/ci/connect.sh:3: turns host verification off"
+
+fresh
+printf '# Setting\n\nstricthostkeychecking  =  No\n' > "$d/notes.md"
+fails "host checking: the option in a doc fails, in any case and with spaces" "$d" "notes.md:3: turns host verification off"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o StrictHostKeyChecking=accept-new host true\n' > "$d/tool/ci/connect.sh"
+fails "host verification: StrictHostKeyChecking=accept-new fails, at its line" "$d" "tool/ci/connect.sh:3: turns host verification off"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o StrictHostKeyChecking=off host true\n' > "$d/tool/ci/connect.sh"
+fails "host verification: StrictHostKeyChecking=off fails, at its line" "$d" "tool/ci/connect.sh:3: turns host verification off"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o UserKnownHostsFile=/dev/null host true\n' > "$d/tool/ci/connect.sh"
+fails "host verification: UserKnownHostsFile=/dev/null fails, at its line" "$d" "tool/ci/connect.sh:3: turns host verification off"
+
+fresh
+printf '# Setting\n\nUserKnownHostsFile /dev/null\n' > "$d/notes.md"
+fails "host verification: the space form in a doc fails" "$d" "notes.md:3: turns host verification off"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o UserKnownHostsFile=$HOME/known_hosts -o GlobalKnownHostsFile=/dev/null host true\n' > "$d/tool/ci/connect.sh"
+lacks "host verification: a real known_hosts file and the global file are no finding" "$d" "tool/ci/connect.sh:"
+
+fresh
+printf '#!/usr/bin/env bash\n# Proves a host check is absent.\nprintf "StrictHostKeyChecking=no" > "$d/x"\n' > "$d/tool/ci/absent_test.sh"
+printf 'echo "absent_test: all cases pass"\n' >> "$d/tool/ci/absent_test.sh"
+printf '#!/usr/bin/env bash\n# Does nothing.\n' > "$d/tool/ci/absent.sh"
+lacks "host checking: a test may name the option to prove it is absent" "$d" "tool/ci/absent_test.sh:"
+
+fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -o StrictHostKeyChecking=none host true\n' > "$d/tool/ci/connect.sh"
+lacks "host checking: a word that only starts with no is no finding" "$d" "tool/ci/connect.sh:"
 
 # --- all rules at once, and the tools ------------------------------------
 

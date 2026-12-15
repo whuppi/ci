@@ -61,11 +61,12 @@ A package states floors, and a row runs at each. The floor's build is the packag
 
 A Chrome older than 112 has only the old headless mode, which exits when its page has loaded; the capability starts such a build through a launcher that opens a debugging port, so a test program that starts it keeps it. The support tool computes a browser's floor from the package's calls and from what the compiled program needs, and writes the major into the row.
 
-Four more folders have a place of their own:
+Five more folders have a place of their own:
 
 | Folder | What it is |
 |---|---|
 | `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; a package runs it through `tool/ci_tool.sh` |
+| `tool/deploy/` | the deploy engine of a repository's app to its own server, and the DNS adapters it calls; a repository runs it through `tool/ci_tool.sh`, see [`DEPLOY.md`](DEPLOY.md) |
 | `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it from the checkout |
 | `deploy/` | `.deploy/secrets.sh`, a helper that stores this repository's release secrets in a secret store and sets them in GitHub; setting the release secret by hand is in the steps of *This repository, once* |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `resolve-runners` and `mac-runner-selftest.yml` use it |

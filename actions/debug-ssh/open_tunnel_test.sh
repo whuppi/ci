@@ -26,6 +26,15 @@ ok() { echo "ok: $1"; }
 
 KEY='ssh-ed25519 AAAATESTKEYMATERIAL tester@example'
 TOKEN='tok-secret-value-1234'
+HOST_PUB='ssh-ed25519 AAAAHOSTPUBLIC runner@host'
+printf '%s\n' "$HOST_PUB" > "$dir/host.pub"
+# The printed command as the job prints it: the known_hosts line written, then ssh pinned to it.
+cat > "$dir/pinned.tpl" <<'TPL'
+(umask 077 && printf '%s\n' '[bore.pub]:40123 HOSTKEYPART' > "${TMPDIR:-/tmp}/debug-ssh-known") && ssh -p 40123 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${TMPDIR:-/tmp}/debug-ssh-known" LOGINPART@bore.pub
+TPL
+pinned() { # pinned <login>: the command the job prints for that login
+  printf '%s' "$(sed -e "s/LOGINPART/$1/" -e "s/HOSTKEYPART/ssh-ed25519 AAAAHOSTPUBLIC/" "$dir/pinned.tpl")"
+}
 
 # --- the stubs -----------------------------------------------------------
 
@@ -76,17 +85,18 @@ run() {
   env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" BORE_ARGS="$dir/bore-args" \
     GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
     DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
-    DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" PATH="$dir/bin:$PATH" "$@" \
+    DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" DEBUG_SSH_HOST_KEY="$dir/host.pub" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 summary_ok() { # summary_ok <system> <login>
-  printf '## SSH Connection (%s)\n```\nssh -p 40123 -o StrictHostKeyChecking=no %s@bore.pub\n```\n' "$1" "$2" > "$dir/want"
+  printf '## SSH Connection (%s)\n```\n%s\n```\n' "$1" "$(pinned "$2")" > "$dir/want"
   cmp -s "$dir/summary" "$dir/want" || { diff "$dir/want" "$dir/summary" >&2 || true; fail "$1: the step summary differs"; }
-  has "$dir/out" "::notice::ssh -p 40123 -o StrictHostKeyChecking=no $2@bore.pub"
-  [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "ssh -p 40123 -o StrictHostKeyChecking=no $2@bore.pub" ] || fail "$1: connect.txt"
+  has "$dir/out" "::notice::$(pinned "$2")"
+  has "$dir/out" "[bore.pub]:40123 ssh-ed25519 AAAAHOSTPUBLIC"
+  [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "$(pinned "$2")" ] || fail "$1: connect.txt"
   [ "$(cat "$dir/tmp/ssh-info/port.txt")" = 40123 ] || fail "$1: port.txt"
 }
 nothing_leaks() { # the key and the token reach neither the output nor the summary
@@ -160,8 +170,13 @@ for os in Linux macOS Windows; do
   run 0 "$os" BORE_SILENT=1 DEBUG_SSH_PORT_LIMIT=0.1 INPUTS_OPTIONAL=true
   has "$dir/out" "::warning::bore tunnel failed — continuing without SSH"
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
+  run 1 "$os" DEBUG_SSH_HOST_KEY="$dir/no-such.pub"
+  has "$dir/out" "does not hold an ed25519 host key; the runner cannot be pinned"
+  [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written without a host key to pin"
+  run 0 "$os" DEBUG_SSH_HOST_KEY="$dir/no-such.pub" INPUTS_OPTIONAL=true
+  has "$dir/out" "::warning::runner host key missing — continuing without SSH"
 done
-ok "a tunnel that does not open fails, or only warns with INPUTS_OPTIONAL=true, on each system"
+ok "a tunnel that does not open, or a runner without a host key, fails or only warns with INPUTS_OPTIONAL=true, on each system"
 
 run 1 Plan9
 has "$dir/out" "::error::debug-ssh: Unsupported OS: Plan9"

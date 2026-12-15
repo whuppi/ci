@@ -1,0 +1,5 @@
+# The image platform for each machine architecture a server reports with `uname -m`:
+# <architecture><TAB><platform>. deploy.sh reads it; an architecture with no line is refused.
+x86_64	linux/amd64
+aarch64	linux/arm64
+arm64	linux/arm64

@@ -135,8 +135,10 @@ ok "the private key is mode 600"
 has "$dir/state/ssh_config" "Port 2222"
 has "$dir/state/ssh_config" "StrictHostKeyChecking yes"
 has "$dir/state/ssh_config" "UserKnownHostsFile $dir/state/known_hosts"
-has "$dir/calls" "-o StrictHostKeyChecking=accept-new linux-vm true"
-ok "the first connection records the host key; every later one insists on it"
+has "$dir/state/known_hosts" "[127.0.0.1]:2222 ssh-ed25519 AAAATESTKEY"
+has "$dir/calls" "ssh -F $dir/state/ssh_config linux-vm true"
+hasnt "$dir/calls" "accept-new"
+ok "the guest's host key is known before it boots, and every connection verifies it"
 
 # --- the seed ------------------------------------------------------------
 
@@ -146,6 +148,10 @@ has "$dir/state/seed.img" "name: runner"
 has "$dir/state/seed.img" "sudo: ALL=(ALL) NOPASSWD:ALL"
 has "$dir/state/seed.img" "lock_passwd: true"
 has "$dir/state/seed.img" "ssh_pwauth: false"
+has "$dir/state/seed.img" "ssh_keys:"
+has "$dir/state/seed.img" "    PRIVATE KEY"
+has "$dir/state/seed.img" "  ed25519_public: ssh-ed25519 AAAATESTKEY"
+ok "the seed installs the guest's host key"
 if grep -E '^ *(passwd|plain_text_passwd|hashed_passwd):|chpasswd' "$dir/state/seed.img" >/dev/null; then fail "the seed sets a password"; fi
 ok "the seed makes user runner with the run's public key, passwordless sudo and no password login"
 

@@ -146,6 +146,8 @@ CONTENT RULES (never change)
 - **Breaking:** the copied tools are gone, so a package no longer holds `tool/stamp.sh`, `tool/stamped-files.txt` or the copies they listed → commit `tool/ci_tool.sh` from the tag, add `.whuppi-ci/` to `.gitignore`, call each tool in the Makefile as `bash tool/ci_tool.sh <tool path>`, and delete the copied files
 - **Breaking:** the changelog standard is the document `docs/CHANGELOG_STANDARD.md`, not a comment block at the top of each CHANGELOG.md → replace the comment block at the top of your CHANGELOG.md with one line under its title: `The standard for this file: https://github.com/whuppi/ci/blob/vX.Y.Z/docs/CHANGELOG_STANDARD.md`, where vX.Y.Z is the whuppi/ci version you pin
 - **Breaking:** the git hooks are no longer a committed `hooks/` folder, and `make hooks` installs two hooks into `.git/hooks`, which call the tools through `tool/ci_tool.sh` → delete the committed hook folder and any `core.hooksPath` setting in your clone, then run `make hooks` once
+- **Breaking:** a repository's server deploy is `tool/deploy/deploy.sh` with `deploy/deploy.config`, and a deploy refuses a server whose key is not recorded as the deploy-time secret `server.host_key` → record each server's `ssh-keyscan` key there without its host, write `deploy/deploy.config`, and delete the repository's own `deploy.sh`, `ssh-server.sh` and `check-secret-files.sh`
+- **Breaking:** `tool/debug-ssh/connect.sh` takes the runner's host key line as its third argument, and it pins the connection to that line, so the job's log is the trust anchor → copy the `[bore.pub]:<port> ssh-ed25519 <key>` line the debug-ssh job prints, or pass `-` and paste it
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -182,6 +184,11 @@ CONTENT RULES (never change)
 - Added `tool/secrets/secrets.sh`, one secrets tool for every repository: it checks, sets, uploads, materialises and compares the declared secrets between a vault and a CI store, through replaceable adapters
 - Added the vault adapters `local-file` and `bitwarden`, the store adapter `github`, and `docs/SECRETS.md`, which holds the declaration format and the adapter contract
 - Added the drift finding `store-older`, for a store copy older than its vault entry, where the vault reports a time
+- Added `tool/deploy/dns/porkbun.sh`, a DNS adapter with the contract `<adapter> upsert <name> <type> <value>`, which a deploy runs for `DNS=porkbun` or for the adapter path the repository names
+- A deploy connects with `StrictHostKeyChecking=yes` against the recorded key, where it used to disable host checking
+- `actions/debug-ssh` prints its connect command pinned to the runner's host key, where it used to print a command that turned host verification off
+- `actions/capabilities/linux-vm` installs the guest's host key before the guest boots, so no first connection accepts an unknown key
+- `tool/ci/lint_actions.sh` refuses every option that turns host verification off, in any form, anywhere in the tree
 
 ## 9.0.3
 
