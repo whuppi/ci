@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Eighteen
+# Checks this repository's own rules for how an action is built. Nineteen
 # rules, each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong. The rules of the workflows and their
@@ -49,10 +49,9 @@
 #        that is not over 300 lines, or with no reason, is a finding.
 #  10. a result goes through write_result — a script under actions/ names no
 #        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
-#  11. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
+#  11. a doc names paths that exist — each `actions/...`, `tool/...`, `docs/...`
 #        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
-#        docs/*.md exists, or has a line `<path><TAB><where it lives>` in
-#        tool/ci/doc_paths_elsewhere.txt (a file of a consumer).
+#        docs/*.md exists in this repository.
 #  12. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
@@ -61,7 +60,9 @@
 #        system (this rule's own word list) appears, whole and case-blind and
 #        in comments too, in the support tool's lib and bin, in
 #        tool/ci/capability_lib.sh, in tool/ci/retry_run.sh, in
-#        tool/lint_workflows.sh, or in this file outside the word list line
+#        tool/lint_workflows.sh, in the scripts of tool/deploy/ and
+#        tool/secrets/ (a data file beside them is read, not checked), or in
+#        this file outside the word list line
 #        itself. Such a name belongs in a model, in
 #        a data file a rule reads, or in the capability's own folder.
 #  14. a limit is declared in its block — every variable ending _LIMIT or
@@ -84,6 +85,12 @@
 #        *.sh or *.yml under tool/ci/, actions/ or .github/workflows/, outside
 #        a comment, a test or a data file. A script reads a label by its role
 #        or its fact in the table.
+#  19. host verification is never off — no `StrictHostKeyChecking` set to
+#        `no`, `off` or `accept-new`, and no `UserKnownHostsFile` set to
+#        `/dev/null`, in any case and with `=` or a space, in a tracked or new
+#        file of the tree, except this file and the tests (*_test.sh), which
+#        name them to prove they are absent. A connection verifies its host
+#        against a recorded key.
 #
 # Rules 14 to 18 do not scan this file: it names the words they look for.
 #
@@ -413,14 +420,6 @@ end_section "every result goes through write_result"
 
 # ── 11. a doc names paths that exist ──────────────────────────────────
 begin "every path a doc names in backticks exists"
-elsewhere=tool/ci/doc_paths_elsewhere.txt
-away=""
-if [ -f "$elsewhere" ]; then
-  while IFS= read -r l || [ -n "$l" ]; do
-    case "$l" in "" | "#"*) continue ;; esac
-    away="$away ${l%%$'\t'*}"
-  done <"$elsewhere"
-fi
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in README.md | CONTRIBUTING.md | docs/*.md) ;; *) continue ;; esac
   hits=$(grep -noE '`(actions|tool|hooks|\.github)/[A-Za-z0-9_./-]+`' "$f" || true)
@@ -430,12 +429,11 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     path="${hit#*:}"
     path="${path//\`/}"
     path="${path%/}"
-    case " $away " in *" $path "*) continue ;; esac
     found=0
     for g in ${all_files[@]+"${all_files[@]}"}; do
       case "$g" in "$path" | "$path"/*) found=1; break ;; esac
     done
-    [ "$found" -eq 1 ] || finding "$f" "$line" "names $path, which does not exist; a path of a consumer goes in $elsewhere"
+    [ "$found" -eq 1 ] || finding "$f" "$line" "names $path, which does not exist"
   done <<<"$hits"
 done
 end_section "every path a doc names exists"
@@ -467,7 +465,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in
-    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/wait_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh | tool/lint_workflows.sh) ;;
+    tool/support_matrix/lib/* | tool/support_matrix/bin/* | tool/ci/capability_lib.sh | tool/ci/wait_lib.sh | tool/ci/lint_actions.sh | tool/ci/retry_run.sh | tool/lint_workflows.sh | tool/deploy/*.sh | tool/secrets/*.sh) ;;
     *) continue ;;
   esac
   low="$(mktemp)" || { finding "$f" 1 "cannot make a temp file to read the words"; continue; }
@@ -632,6 +630,18 @@ while IFS= read -r label_name; do
   done
 done <<< "$label_names"
 end_section "a label is read from tool/labels.json, never typed in a script or a workflow"
+
+# ── 19. host checking is never off ────────────────────────────────────
+begin "no connection turns host verification off: no StrictHostKeyChecking=no, off or accept-new, no UserKnownHostsFile=/dev/null, in the tree"
+verify_off_re='StrictHostKeyChecking[[:space:]=]+(no|off|accept-new)([^A-Za-z-]|$)|UserKnownHostsFile[[:space:]=]+/dev/null([^A-Za-z0-9_./-]|$)'
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in tool/ci/lint_actions.sh | *_test.sh) continue ;; esac
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    finding "$f" "${hit%%:*}" "turns host verification off (StrictHostKeyChecking=no, off or accept-new, or UserKnownHostsFile=/dev/null): verify the host against a recorded key, with StrictHostKeyChecking=yes and a known_hosts file"
+  done < <(grep -n -i -E "$verify_off_re" "$f" || true)
+done
+end_section "no connection turns host verification off"
 
 echo ""
 if [ "$status" -eq 0 ]; then

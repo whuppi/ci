@@ -11,11 +11,11 @@ Everything in a consumer repository answers one question, and the answer decides
 ```
                  RUN LOCALLY (via make)          CI-ONLY
                  ──────────────────────          ─────────────────────
- SHARED          stamped .sh                     referenced @v
+ SHARED          fetched .sh                     referenced @v
  (whuppi/ci       analyze_core, lint_shell,       reusable workflows,
   is the truth)   platforms_gate                  make-target, capabilities,
-                  copied into each repo →          release-tool, run-classes
-                  CAN drift; needs a guard         uses: whuppi/ci/…@v; can't drift
+                  fetched by ci_tool.sh →          release-tool, run-classes
+                  one pin; cannot drift            uses: whuppi/ci/…@v; can't drift
 
  SPECIFIC        owned tool/*.sh + Makefile       owned .github/workflows +
  (the repo        the build, tests, fixtures      tool/ci/*.sh (release_hooks,
@@ -23,26 +23,30 @@ Everything in a consumer repository answers one question, and the answer decides
 ```
 
 - **CI-only and shared: reference `@v`.** GitHub delivers it and nothing is copied, so it cannot drift. This is most of whuppi/ci (see *Two consumption mechanisms* and *The release surface*).
-- **Local and shared: stamp.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a real file in the repository, copied from the canonical one here. This is the one quadrant that can drift.
+- **Local and shared: fetch by pin.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a file on the machine. It is not committed to the package: `tool/ci_tool.sh` fetches the release the workflows pin into a git-ignored folder, so a package's tools and its pin move together.
 - **Specific: own it** (see *What stays consumer-side*).
 
 The folder names carry a boundary:
 
-- **`tool/`** holds what a consumer gets as a file stamp or runs through make: the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
-- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file stamp.
+- **`tool/`** holds what a consumer runs through make, fetched with the release it pins: the gates and helpers, `versions.env`, `fetch_verified.sh`, and the wrapper `ci_tool.sh` that fetches them. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file: it runs from the checkout or the action.
 
-### The file stamp
+### How a package runs a tool
 
-The file stamp is the only drift-prone case, and it is not the ref stamp of *The versioned release and the ref stamp*. The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the rest of the list) are identical across consumers, so one canonical source guarded against drift beats a copy per repository that diverges silently. `tool/stamped-files.txt` is the manifest of the files a consumer carries as exact copies, and the guards below read it, so none of them can disagree about the set.
+A package never holds a copy of a tool. It runs it through `tool/ci_tool.sh`, the one file it commits, which is the same bytes in every package at a release:
 
-- The canonical copy lives here. A stamped copy in a consumer is never edited there: it carries a do-not-edit header that names the canonical and the re-stamp rule.
-- `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`; it is itself a stamped file, so a package carries it after the first stamp. The git hooks and `commit-types.txt` are not in that list: whuppi copies them with a private script, and anyone else copies them by hand.
-- A consumer's `pr-checks.yml` fails a pull request whose stamped copy differs from the canonical at the tag it pins. A file the consumer does not carry is skipped.
-- Prefer reference over stamp: stamp only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
+- `bash tool/ci_tool.sh <tool path> [args…]` runs the tool named by its path in this repository's tree (`tool/lint_shell.sh`, `tool/ci/check_title.sh`). The tree is the one of the release the package's workflows pin: the ref after `@` in every `uses: whuppi/ci/…@<ref>` line of `.github/workflows/`, which must all agree. `main` is refused, since a moving ref is not a pin.
+- The tree is fetched once into `.whuppi-ci/<ref>/` in the package, a folder git and the analyzer ignore, and the commit the tag resolved to is recorded in `.whuppi-ci/<ref>/.commit`. A later run with the folder present makes no connection. `CI_TOOL_REFRESH=1` fetches the tag again and refuses it when it now resolves to another commit, naming both. A fresh clone has no record to compare with: it takes the tag's current commit and records it. The fetch is shallow, and git ends it when it moves no bytes for `CI_TOOL_STALL_LIMIT` seconds (default 60); a slow fetch that still moves is not stopped, and the job's own timeout is the outer backstop. A missing ref, a failed fetch or a tool path that does not exist stops the run and names it.
+- The tag is the trust anchor: the same tag the workflows' `uses:` lines already trust. The wrapper fetches it from whuppi/ci, unless `CI_TOOL_URL` names another repository for a test.
+- In CI, `actions/run` sets `CI_TOOL_ROOT` to the action's own checkout, so the rows run the tools of the action that started them and fetch nothing. `CI_TOOL_ROOT` set in any run names the tree to use instead.
+- `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from the file at the pinned release (`tool/ci/check_ci_tool.sh`); a package that moves its pin copies the new wrapper with it.
+- The git hooks are not files of a package: `tool/ci/install_hooks.sh` installs them into the clone, and each calls its tool (`check_commit_msg.sh`, `check_tracked.sh --staged`) through `tool/ci_tool.sh`. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
-Two stamped tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. They are stamped because the consumer's Makefile calls them, locally and in CI alike.
+Prefer reference over fetch: fetch only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
 
-Two more stamped tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in the phone's browser, and closes that browser when the test program ends it. The phones are Safari of the booted iOS simulator, and Chrome and Firefox of the booted Android emulator, where the page is opened by an intent and the port is forwarded with `adb reverse`. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`, or for the emulator with `android-emulator-image: google_apis` (the image that carries Chrome) or `android-emulator-firefox: true` (a pinned Firefox for Android; Mozilla publishes no checksum for it, so the pin is this repository's own hash of the file). `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
+Two tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. A package's Makefile calls them through `tool/ci_tool.sh`, locally and in CI alike.
+
+Two more tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in the phone's browser, and closes that browser when the test program ends it. The phones are Safari of the booted iOS simulator, and Chrome and Firefox of the booted Android emulator, where the page is opened by an intent and the port is forwarded with `adb reverse`. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`, or for the emulator with `android-emulator-image: google_apis` (the image that carries Chrome) or `android-emulator-firefox: true` (a pinned Firefox for Android; Mozilla publishes no checksum for it, so the pin is this repository's own hash of the file). `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
 
 ### Floors
 
@@ -57,13 +61,14 @@ A package states floors, and a row runs at each. The floor's build is the packag
 
 A Chrome older than 112 has only the old headless mode, which exits when its page has loaded; the capability starts such a build through a launcher that opens a debugging port, so a test program that starts it keeps it. The support tool computes a browser's floor from the package's calls and from what the compiled program needs, and writes the major into the row.
 
-Four more folders have a place of their own:
+Five more folders have a place of their own:
 
 | Folder | What it is |
 |---|---|
-| `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; file-stamped to consumers (list in `tool/stamped-files.txt`) |
-| `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it, and it is not stamped |
-| `deploy/` | `.deploy/secrets.sh`, whuppi's own tool for the secrets of this repository's release environment and organization; it names whuppi and a Bitwarden vault, so it is of no use to another owner |
+| `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; a package runs it through `tool/ci_tool.sh` |
+| `tool/deploy/` | the deploy engine of a repository's app to its own server, and the DNS adapters it calls; a repository runs it through `tool/ci_tool.sh`, see [`DEPLOY.md`](DEPLOY.md) |
+| `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it from the checkout |
+| `deploy/` | `.deploy/secrets.sh`, a helper that stores this repository's release secrets in a secret store and sets them in GitHub; setting the release secret by hand is in the steps of *This repository, once* |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `resolve-runners` and `mac-runner-selftest.yml` use it |
 
 ## Two consumption mechanisms
@@ -159,11 +164,11 @@ A release starts when a push adds a version heading. A heading that carries the 
 whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to run them on and what to run:
 
 - triggers, concurrency groups, test matrices and the Makefile;
-- the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are the stamped `tool/labels.json`);
+- the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are in `tool/labels.json`);
 - the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
 - any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 
-The git hooks (`.githooks/`) and `tool/commit-types.txt` sit in each consumer so that a standalone clone works, but they are not maintained there. The canonical copies are `hooks/` and `tool/commit-types.txt` in this repository.
+Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall. `tool/commit-types.txt` sits in each package so that a standalone clone works, but it is not maintained there: its canonical copy is `tool/commit-types.txt` in this repository.
 
 ## The repo guard
 
@@ -193,7 +198,7 @@ Inside `actions/`, every ref to this repository says `@main`, so a pull request 
 
 This is the sequence for the repository `whuppi/ci` itself. Another owner who forks it repeats the steps with their own names.
 
-1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. whuppi stores it with `deploy/.deploy/secrets.sh set release/RELEASE_TOKEN <pat>`, a tool tied to whuppi's own vault; anyone else adds the secret in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
+1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. Add it in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
 2. Organization Actions access: if the repository is private, set Settings → Actions → Access to "Accessible from repositories in the whuppi organization". A public repository needs nothing.
 
 ### A package that consumes it
@@ -201,7 +206,7 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
 2. Apply one repository ruleset that requires the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints it from the tree, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gate jobs, `gate: CI` and `gate: Full Test`, which run `actions/judge-needs`, and the job names of `pr-checks.yml`). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pr-checks.yml` compares them with the tree in both directions.
 3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
-4. whuppi only: Slopfairy, the shared pull request review bot, is part of whuppi's CI and lives outside the repository's own files. Add the repository to the `slopfairy-bot` organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the `slopfairy-prod` GitHub App on the repository (org Settings → GitHub Apps → slopfairy-prod → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml` (copy device_io's for a pure package, pdf_manipulator's for a native one). Without the team and the app it cannot see the repository's pull requests. Nobody outside whuppi can take this step.
+4. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
 
 ### Steady state
 

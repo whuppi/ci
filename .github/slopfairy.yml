@@ -1,4 +1,4 @@
-# slopfairy config for whuppi/ci — the shared CI repo (reusable workflows,
+# Review-bot config for whuppi/ci — the shared CI repo (reusable workflows,
 # composite actions, pinned tool supply chain). Overrides defaults; missing
 # keys use built-in behavior.
 
@@ -34,10 +34,6 @@ reviews:
         release_stamp_tree hook (release_hooks.sh) do release stamping. A
         change that weakens hash verification, floats a pin, or lets the stamp
         leak an unpinned ref is a supply-chain risk — flag it.
-    - path: "hooks/**"
-      instructions: >
-        Canonical git hooks stamped into every consumer. They must not execute
-        untrusted input and must stay bash-3.2 portable.
 
 triage:
   auto_label: true

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Canonical: whuppi/ci/tool/lint_shell.sh; the workspace stamper copies it
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # Shell portability + correctness gate — the "zizmor for shell". It lints the
 # git repo at the CURRENT directory, so it runs both ways: `make check` in
@@ -52,7 +51,7 @@
 set -uo pipefail
 
 # Self-contained: no lib.sh source (this gate uses none of its helpers), so it
-# stamps into any package's tool/ without dragging a lib.sh along.
+# runs through tool/ci_tool.sh in any package without dragging a lib.sh along.
 # Lints the git repo at the CURRENT directory — cd into the repo to lint first.
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "lint_shell: run inside a git repo" >&2; exit 2; }
 
@@ -223,9 +222,9 @@ fi
 # ── 7. pipes read to the end (SIGPIPE under pipefail) ───────────────
 # The pattern names the readers with a bracket inside the word, so this file
 # never matches itself.
-echo "── pipes read to the end (tracked shell, YAML and hooks) ──"
+echo "── pipes read to the end (tracked shell and YAML) ──"
 pipe_files=(/dev/null)
-while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh' '*.yml' '*.yaml' 'hooks/*' '.githooks/*')
+while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh' '*.yml' '*.yaml')
 early=$(grep -nE '[|][[:space:]]*(he[a]d([[:space:]]|$)|sed[[:space:]]+-?[0-9]*q|grep[[:space:]]+(-[a-zA-Z]*[qm][a-zA-Z]*|--quiet|--max-count))' "${pipe_files[@]}" 2>/dev/null || true)
 if [ -z "$early" ]; then
   echo "  clean — every pipe reader reads to the end"

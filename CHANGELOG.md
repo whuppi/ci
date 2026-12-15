@@ -130,7 +130,7 @@ CONTENT RULES (never change)
 
 ## 10.0.0
 
-<!-- release: hold: the rest of #142 joins this release -->
+<!-- release: hold: the rest of #144 joins this release -->
 
 - **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job
 - **Breaking:** `pr-checks.yml` fails a repository whose target branch has no ruleset requiring the checks its tree computes → print the ruleset with `bash tool/ci/print_ruleset.sh <package root> dev prod` from a checkout of whuppi/ci at the pinned tag, then apply it with `gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json`
@@ -142,6 +142,12 @@ CONTENT RULES (never change)
 - **Breaking:** a caller of triage adds `edited` to its pull-request types, so a retitle moves `bug` or `feature`, and an `issues` trigger for `labeled`, so the guard takes a label off an issue → add both to the caller's stub
 - **Breaking:** an argued rule needs a `by` (`argued-no-by`) → name the run cell it rests on in `by`, or make the rule `todo` with its roadmap line
 - **Breaking:** the prebuilt cache write is `prebuilt-save`, default `true`, not `cache-save` → a prebuilt row that relied on `cache-save` to stop the write sets `prebuilt-save: false`
+- **Breaking:** `tool/words.tsv` has two columns, pattern and say, and `tool/words_guard.sh` takes no `--repo`: the third column (`except`, the repositories a row did not apply to) and the option went, since nothing set them → in a package's `tool/words.tsv` drop the third column of every row and any `--repo` argument of its calls, then re-stamp
+- **Breaking:** the copied tools are gone, so a package no longer holds `tool/stamp.sh`, `tool/stamped-files.txt` or the copies they listed → commit `tool/ci_tool.sh` from the tag, add `.whuppi-ci/` to `.gitignore`, call each tool in the Makefile as `bash tool/ci_tool.sh <tool path>`, and delete the copied files
+- **Breaking:** the changelog standard is the document `docs/CHANGELOG_STANDARD.md`, not a comment block at the top of each CHANGELOG.md → replace the comment block at the top of your CHANGELOG.md with one line under its title: `The standard for this file: https://github.com/whuppi/ci/blob/vX.Y.Z/docs/CHANGELOG_STANDARD.md`, where vX.Y.Z is the whuppi/ci version you pin
+- **Breaking:** the git hooks are no longer a committed `hooks/` folder, and `make hooks` installs two hooks into `.git/hooks`, which call the tools through `tool/ci_tool.sh` → delete the committed hook folder and any `core.hooksPath` setting in your clone, then run `make hooks` once
+- **Breaking:** a repository's server deploy is `tool/deploy/deploy.sh` with `deploy/deploy.config`, and a deploy refuses a server whose key is not recorded as the deploy-time secret `server.host_key` → record each server's `ssh-keyscan` key there without its host, write `deploy/deploy.config`, and delete the repository's own `deploy.sh`, `ssh-server.sh` and `check-secret-files.sh`
+- **Breaking:** `tool/debug-ssh/connect.sh` takes the runner's host key line as its third argument, and it pins the connection to that line, so the job's log is the trust anchor → copy the `[bore.pub]:<port> ssh-ed25519 <key>` line the debug-ssh job prints, or pass `-` and paste it
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -164,6 +170,25 @@ CONTENT RULES (never change)
 - Added the document's artefact and independent tables: the rows that load each file or its gap, and the cells each `independent` claim turns covered
 - Changed the Rust host cell to the `check-rust` row, which the hand-written job used to prove; the job is removed
 - Changed the `java` capability's JDK to the Microsoft Build of OpenJDK, the same version, which has builds for every runner, Windows on arm64 included
+- **Changed:** `tool/ci/doc_paths_elsewhere.txt` is gone, and the doc-path rule of `tool/ci/lint_actions.sh` has no exception list: a path a doc of this repository names must exist in this repository
+- **Changed:** the docs and tests of this repository name no package of the organisation; a binary-shipping package's release workflow is described by its role, not by a reference package
+- Changed: the docs say how a package gets each file it carries: the git hooks and `tool/commit-types.txt` are copied by hand from the release a package pins (`docs/ARCHITECTURE.md`, `docs/UPDATING.md`, `CONTRIBUTING.md`); the release secret is set in the release environment's settings; the stamped gates and the changelog standard name the canonical file in this repository as their source
+- Removed: `AGENTS.md` and its roadmap row. Its facts that apply here moved into `CONTRIBUTING.md` (the gates, the code style and the rules that fail or refuse a change); the rest was boilerplate of other repositories or repeated a doc
+- Added `tool/ci_tool.sh`, the one wrapper a package commits: it fetches the tag its workflows pin into `.whuppi-ci/<ref>/` once, records the commit, and runs any tool of this repository from there
+- Added `CI_TOOL_REFRESH=1`, which fetches the pinned tag again and refuses it when it now resolves to another commit, naming both
+- Changed `actions/run` and the linux-vm capability set `CI_TOOL_ROOT` to the action's own tree, so a row's make target runs that tree's tools and fetches nothing
+- Added `tool/ci/install_hooks.sh`, which installs a commit-message hook and a pre-commit hook into a clone's `.git/hooks`, and stops at a hook of its own or a `core.hooksPath` setting
+- Added `tool/ci/check_commit_msg.sh`, the commit-message rules: a revert passes, a merge passes only from a dev or hotfix branch, and any other title is checked by `check_title.sh`
+- Added `tool/ci/check_tracked.sh`, which fails when a repository tracks a file its `.gitignore` ignores or a secret-like file (a key, a `.env` other than the templates, a token file); it runs as the `Tracked files` job of `pr-checks.yml` and, with `--staged`, in the pre-commit hook
+- Added `docs/CHANGELOG_STANDARD.md`, the changelog standard as one document, which a package links at the whuppi/ci version it pins
+- Added `tool/secrets/secrets.sh`, one secrets tool for every repository: it checks, sets, uploads, materialises and compares the declared secrets between a vault and a CI store, through replaceable adapters
+- Added the vault adapters `local-file` and `bitwarden`, the store adapter `github`, and `docs/SECRETS.md`, which holds the declaration format and the adapter contract
+- Added the drift finding `store-older`, for a store copy older than its vault entry, where the vault reports a time
+- Added `tool/deploy/dns/porkbun.sh`, a DNS adapter with the contract `<adapter> upsert <name> <type> <value>`, which a deploy runs for `DNS=porkbun` or for the adapter path the repository names
+- A deploy connects with `StrictHostKeyChecking=yes` against the recorded key, where it used to disable host checking
+- `actions/debug-ssh` prints its connect command pinned to the runner's host key, where it used to print a command that turned host verification off
+- `actions/capabilities/linux-vm` installs the guest's host key before the guest boots, so no first connection accepts an unknown key
+- `tool/ci/lint_actions.sh` refuses every option that turns host verification off, in any form, anywhere in the tree
 
 ## 9.0.3
 

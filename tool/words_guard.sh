@@ -2,9 +2,9 @@
 # Words check: every consumer says one word per thing, and tool/words.tsv lists the
 # words that were retired and what to write instead. This guard fails a file
 # that uses one again.
-#   words_guard.sh [--repo <name>] [--table <file>] [path...]
-# The repository name defaults to the basename of the git top level; the table
-# to words.tsv beside this script. With no path it takes `git ls-files`.
+#   words_guard.sh [--table <file>] [path...]
+# The table defaults to words.tsv beside this script. With no path it takes
+# `git ls-files`.
 #
 # What is checked: every line of *.md files; and, in Makefile, *.mk, *.sh,
 # *.yml, *.yaml, *.dart and *.py, only the comment part of a line (from the
@@ -20,21 +20,17 @@
 # .dart_tool/, tool/words.tsv and the guard's own test, and a line that carries `words-ok:`
 # followed by a reason.
 #
-# A table row is: pattern, say, except, separated by tabs. The pattern is a
+# A table row is: pattern and say, separated by a tab. The pattern is a
 # regular expression read by perl (a superset of the extended syntax), matched
 # case-insensitively. Output: <file>:<line>: "<matched text>": say <say>.
 # Exit 0 for no hit, 1 for any hit, 2 for a bad table or bad usage.
-# Stamped from whuppi/ci; edit it there.
+# Run through tool/ci_tool.sh at the release a package pins; edit it in whuppi/ci.
 set -euo pipefail
 
-repo=""
 table="$(cd "$(dirname "$0")" && pwd)/words.tsv"
 paths=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --repo)
-      [ "$#" -ge 2 ] || { echo "words_guard: --repo needs a name" >&2; exit 2; }
-      repo="$2"; shift 2 ;;
     --table)
       [ "$#" -ge 2 ] || { echo "words_guard: --table needs a file" >&2; exit 2; }
       table="$2"; shift 2 ;;
@@ -44,23 +40,20 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ -z "$repo" ] || [ "${#paths[@]}" -eq 0 ]; then
+if [ "${#paths[@]}" -eq 0 ]; then
   top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
-  [ -z "$repo" ] && repo=${top##*/}
-  if [ "${#paths[@]}" -eq 0 ]; then
-    [ -n "$top" ] || { echo "words_guard: run inside a git repo, or name the paths" >&2; exit 2; }
-    cd "$top"
-    while IFS= read -r f; do paths+=("$f"); done < <(git ls-files)
-  fi
+  [ -n "$top" ] || { echo "words_guard: run inside a git repo, or name the paths" >&2; exit 2; }
+  cd "$top"
+  while IFS= read -r f; do paths+=("$f"); done < <(git ls-files)
 fi
 [ -f "$table" ] || { echo "words_guard: no table at $table" >&2; exit 2; }
 # An empty list: nothing to check.
 [ "${#paths[@]}" -gt 0 ] || exit 0
 
-WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
+WORDS_TABLE="$table" perl -e '
   use strict;
   use warnings;
-  my ($table, $repo) = ($ENV{WORDS_TABLE}, $ENV{WORDS_REPO});
+  my $table = $ENV{WORDS_TABLE};
 
   open(my $t, "<", $table) or do { print STDERR "words_guard: cannot read $table\n"; exit 2 };
   my @rows;
@@ -70,8 +63,8 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
     $row =~ s/\r$//;
     next if $row =~ /^\s*$/ || $row =~ /^\s*#/;
     my @c = split /\t/, $row, -1;
-    if (@c != 3 || $c[0] eq "" || $c[1] eq "" || $c[2] eq "") {
-      print STDERR "words_guard: $table:$.: a row needs three tab-separated columns\n";
+    if (@c != 2 || $c[0] eq "" || $c[1] eq "") {
+      print STDERR "words_guard: $table:$.: a row needs two tab-separated columns\n";
       $bad = 1;
       next;
     }
@@ -81,8 +74,7 @@ WORDS_TABLE="$table" WORDS_REPO="$repo" perl -e '
       $bad = 1;
       next;
     }
-    my %skip = map { my $n = $_; $n =~ s/^\s+|\s+$//g; ($n => 1) } split /,/, $c[2];
-    push @rows, [$re, $c[1]] unless $skip{$repo};
+    push @rows, [$re, $c[1]];
   }
   close $t;
   exit 2 if $bad;

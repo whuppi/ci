@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# sdk_floor.sh — find a package's real Dart SDK floor, shared verbatim.
+# sdk_floor.sh — find a package's real Dart SDK floor.
 #
-# Canonical: whuppi/ci/tool/sdk_floor.sh; the workspace stamper copies it
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # A pubspec's `environment: sdk:` lower bound is typed by hand and never tested
 # downward. This steps down through Dart's stable releases (the newest patch of

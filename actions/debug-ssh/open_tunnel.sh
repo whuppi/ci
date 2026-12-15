@@ -11,7 +11,11 @@
 # Env: INPUTS_GITHUB_USER (the GitHub user whose keys are authorized; empty means
 # ACTOR), ACTOR (the user who triggered the run), INPUTS_OPTIONAL ("true": a tunnel that
 # does not open only warns and the script exits 0), GITHUB_STEP_SUMMARY.
-# Result: <tmp>/ssh-info/connect.txt (the ssh command) and port.txt.
+# Result: <tmp>/ssh-info/connect.txt (the ssh command, pinned to the runner's host key)
+# and port.txt. The job's log prints the host key as one line, [bore.pub]:<port> ssh-ed25519
+# <key>, which tool/debug-ssh/connect.sh takes as its third argument. The log is the trust
+# anchor: it reaches the reader over GitHub's HTTPS, and the command pins the key it holds,
+# so a connection never trusts the network for the runner's identity.
 #
 # Overrides for the offline test (open_tunnel_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
@@ -19,6 +23,7 @@
 #   DEBUG_SSH_FETCH        the download script (default tool/fetch_verified.sh)
 #   DEBUG_SSH_APT_INSTALL  the apt script, Linux (default tool/ci/apt_install.sh)
 #   DEBUG_SSH_UNPACK_ZIP   the unzip script, Windows (default tool/ci/unpack_zip.sh)
+#   DEBUG_SSH_HOST_KEY     the sshd host key file (default: the system's ed25519 host key)
 #   DEBUG_SSH_PORT_LIMIT   seconds to wait for the tunnel's port (block below, default 30)
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> open_tunnel.sh
@@ -44,10 +49,12 @@ admin_keys_ps='
 '
 
 # Waits up to DEBUG_SSH_PORT_LIMIT seconds for bore to print its port, then reports the
-# connection: the notice, the step summary and the ssh-info files. Takes the
-# system's name for the summary and the login the system's sshd uses.
+# connection: the notice, the host key line, the step summary and the ssh-info files.
+# Takes the system's name for the summary, the login the system's sshd uses and the
+# sshd host key file the system keeps.
 report() {
-  local os="$1" login="$2"
+  local os="$1" login="$2" key_file="${DEBUG_SSH_HOST_KEY:-$3}" host_key known_line
+  local key_re='^ssh-ed25519 [A-Za-z0-9+/=]+$'
   # A missing log is not yet a port: grep's status 2 would end the wait at once.
   bore_has_port() {
     [ -r "$tmp/bore.log" ] && grep -q 'bore\.pub:[0-9]' "$tmp/bore.log"
@@ -61,8 +68,17 @@ report() {
     echo "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH" >&2; exit 1
   fi
 
-  SSH_CMD="ssh -p $BORE_PORT -o StrictHostKeyChecking=no $login@bore.pub"
+  host_key="$(cut -d' ' -f1-2 "$key_file" 2>/dev/null || true)"
+  if [[ ! "$host_key" =~ $key_re ]]; then
+    echo "::error::debug-ssh: $key_file does not hold an ed25519 host key; the runner cannot be pinned" >&2
+    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::runner host key missing — continuing without SSH"; exit 0; fi
+    exit 1
+  fi
+  known_line="[bore.pub]:$BORE_PORT $host_key"
+  SSH_CMD="(umask 077 && printf '%s\\n' '$known_line' > \"\${TMPDIR:-/tmp}/debug-ssh-known\") && ssh -p $BORE_PORT -o StrictHostKeyChecking=yes -o UserKnownHostsFile=\"\${TMPDIR:-/tmp}/debug-ssh-known\" $login@bore.pub"
   echo "::notice::$SSH_CMD"
+  echo "::notice::the runner's host key, the third argument of tool/debug-ssh/connect.sh:"
+  echo "$known_line"
   echo "## SSH Connection ($os)" >> "$GITHUB_STEP_SUMMARY"
   echo '```' >> "$GITHUB_STEP_SUMMARY"
   echo "$SSH_CMD" >> "$GITHUB_STEP_SUMMARY"
@@ -90,7 +106,7 @@ linux() {
   tar xz -C "$tmp" -f "$tmp/bore.tar.gz"
   chmod +x "$tmp/bore"
   nohup "$tmp/bore" local 2222 --to bore.pub > "$tmp/bore.log" 2>&1 &
-  report Linux runner
+  report Linux runner /etc/ssh/ssh_host_ed25519_key.pub
 }
 
 macos() {
@@ -107,7 +123,7 @@ macos() {
   tar xz -C "$tmp" -f "$tmp/bore.tar.gz"
   chmod +x "$tmp/bore"
   nohup "$tmp/bore" local 2222 --to bore.pub > "$tmp/bore.log" 2>&1 &
-  report macOS runner
+  report macOS runner /etc/ssh/ssh_host_ed25519_key.pub
 }
 
 windows() {
@@ -127,7 +143,7 @@ windows() {
   bash "$unpack_zip" "$tmp/bore.zip" "$tmp" && rm "$tmp/bore.zip"
 
   "$tmp/bore.exe" local 22 --to bore.pub > "$tmp/bore.log" 2>&1 &
-  report Windows runneradmin
+  report Windows runneradmin /c/ProgramData/ssh/ssh_host_ed25519_key.pub
 }
 
 case "$RUNNER_OS" in

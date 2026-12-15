@@ -22,6 +22,11 @@ set -eo pipefail
 out="${RUN_SCRIPT:-/tmp/make-run.sh}"
 
 printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > "$out"
+# The tools this action's ci tree holds: a row's make target runs them through
+# the package's tool/ci_tool.sh with this tree in place of a fetch. A virtual
+# machine syncs the tree to the same path, so the path holds there too.
+ci_root="$(cd "$(dirname "$0")/../.." && pwd)"
+printf 'export CI_TOOL_ROOT=%q\n' "$ci_root" >> "$out"
 # What setup's capabilities made (the cargo settings, FAT_VOLUME_PATH):
 # export lines, read here because a capability may not write GITHUB_ENV.
 if [ -n "$INPUTS_ENV_FILE" ]; then

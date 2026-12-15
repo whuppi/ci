@@ -1,8 +1,7 @@
-// web_report_check.dart: the check of a browser test row, shared verbatim.
+// web_report_check.dart: the check of a browser test row.
 //
-// Canonical: whuppi/ci/tool/web_report_check.dart; the workspace stamper copies
-// it verbatim into each consumer's tool/. Edit the canonical + re-stamp, never
-// a stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+// A package runs it through tool/ci_tool.sh at the release its workflows pin
+// (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 //
 // Fails a web test row that proved nothing in its browser.
 //

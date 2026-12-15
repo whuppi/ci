@@ -21,6 +21,8 @@ bash "$checkout/tool/ci/local_refs.sh" "$checkout" "$checkout"
 mkdir -p tool
 cp "$fixture/.fvmrc" "$fixture/pubspec.yaml" "$fixture/Makefile" .
 cp "$fixture/tool/versions.env" tool/
+# The wrapper is this repository's own file, copied at run time as a package commits it from its tag.
+cp "$checkout/tool/ci_tool.sh" tool/
 cp -R "$fixture/vendor" .
 # The rust capability reads the revision of the vendored crate from git, so the
 # package is a repository with one commit of its own files, as a consumer's is.

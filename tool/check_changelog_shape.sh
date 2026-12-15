@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Changelog shape check, the part of the standard (the comment block at the
-# top of CHANGELOG.md) a reviewer would otherwise have to count by hand:
+# Changelog shape check, the part of the standard (docs/CHANGELOG_STANDARD.md)
+# a reviewer would otherwise have to count by hand:
 #   - a bullet is one change in one sentence: at most 60 words (80 for a
 #     **Breaking** bullet, whose migration is inline), no trailing period,
 #     no PR link (the release tooling appends the commit list);
@@ -12,7 +12,7 @@
 #     then the rest;
 #   - one prose paragraph may lead an entry, at most 80 words, its
 #     migration-guide sentence not counted.
-# Stamped from whuppi/ci; edit it there.
+# Run through tool/ci_tool.sh at the release a package pins; edit it in whuppi/ci.
 #
 # Words are counted after dropping link targets, so a long GitHub URL
 # never pushes a short bullet over the line. A bullet that wraps onto
@@ -145,8 +145,8 @@ for file in CHANGELOG.md CHANGELOG.pre.md; do
   [ -n "$bullet" ] && check_bullet "$file" "$bullet_line" "$bullet"
 done
 
-# Bullet order and the lead's length, per entry. The comment block at the
-# top of a file is the standard itself, so it is skipped.
+# Bullet order and the lead's length, per entry. A comment block at the top
+# of a file is skipped.
 for file in CHANGELOG.md CHANGELOG.pre.md; do
   [ -f "$file" ] || continue
   found=$(awk '

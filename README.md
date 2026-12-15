@@ -6,23 +6,23 @@ Your `Makefile` stays the one source of truth for what CI runs, so the same comm
 
 ## Using this outside whuppi
 
-whuppi wrote this for its own packages and publishes it as it is. The actions, the reusable workflows, the stamps and the macOS controller work for any owner: what is promised is that you use whuppi/ci from your own repositories at a release tag, with nothing of whuppi's in the way. This table is the short version; the details are in the code the rows name.
+whuppi wrote this for its own packages and publishes it as it is. The actions, the reusable workflows, the tool wrapper and the macOS controller work for any owner: what is promised is that you use whuppi/ci from your own repositories at a release tag, with nothing of whuppi's in the way. This table is the short version; the details are in the code the rows name.
 
 | Part | For a repository of another owner |
 |---|---|
 | `actions/make-target`, `setup`, `run`, `run-classes`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
 | `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
-| The files a package carries in `tool/` (`tool/stamped-files.txt`) | `tool/stamp.sh` copies them from the release tag your workflows pin; `pr-checks.yml` fails a pull request whose copy differs from that tag. |
+| The tools of whuppi/ci a package runs (`tool/ci_tool.sh`, the one file a package commits) | `tool/ci_tool.sh` fetches the release your workflows pin into `.whuppi-ci/` once and runs the tool from there; `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from that release. |
 | `mac-runner/` | Works for an organization you own: `--org` is required and every name says `mac-runner` or `mac`. See `mac-runner/README.md`. |
-| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Run for whuppi only. |
+| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Runs only in `whuppi/ci` itself: the workflows test the repository's name. |
 
 A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the compatibility unit. A fork that wants to release itself edits `tool/ci/check_internal_refs.sh` (the guard that insists on that exact name) and `tool/ci/release_hooks.sh` (the stamp that rewrites it at release), plus the `self-*` workflows.
 
 ### What an owner needs
 
 - Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
-- The stamp: first time, from a checkout of this repository anywhere, `STAMP_REF=<tag> bash <checkout>/tool/stamp.sh` run from the package root. Afterwards the package carries `tool/stamp.sh` and re-stamps with `bash tool/stamp.sh` (a package that wants `make stamp` adds the two-line target to its own Makefile); `bash tool/stamp.sh --check` says what drifted without copying.
+- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.whuppi-ci/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
 - The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pair-wise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
@@ -172,9 +172,9 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | Where | What it is |
 |---|---|
 | `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
-| `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv`, the stamper `tool/stamp.sh` itself and the support tool `tool/support_matrix/` |
-| `tool/stamp.sh` | copies the files `tool/stamped-files.txt` lists from the release tag a package pins into its `tool/`; `--check` says what drifted without copying |
-| `hooks/`, `tool/commit-types.txt` | the git hooks and the commit types a package uses |
+| `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.whuppi-ci/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
+| `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
+| `tool/secrets/secrets.sh` | the one secrets tool of a repository: it checks, sets, lists, uploads, materialises and compares the declared secrets between a vault and a CI store, through the adapters in `tool/secrets/vault/` and `tool/secrets/store/` (`docs/SECRETS.md`) |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
 
 ## How a version reaches a package
@@ -187,7 +187,7 @@ Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are st
 
 ## This repository
 
-`main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here. This differs on purpose from whuppi's own standard for its package repositories, which is not published.
+`main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here.
 
 `make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the workflow and action rules, the support model's check and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
 

@@ -16,8 +16,7 @@
 #                     states none; a matrix.<key> row holds the key
 #   one home          lint_actions.sh passes a repository whose only fault is
 #                     a workflow fault, which this script finds
-#   the wall          pr-checks runs the script with no if; stamped-files
-#                     lists it and the support tool's files
+#   the wall          pr-checks runs the script with no if
 #   no yq             exits 2, and so does a root that is not a folder
 # Run by `make test-tools`.
 
@@ -411,11 +410,6 @@ ok "one home: lint_workflows.sh finds the fault"
 wall_if="$(yq '.jobs.workflow-lint.steps[] | select(.run == "bash .whuppi-ci/tool/lint_workflows.sh") | has("if")' "$repo/.github/workflows/pr-checks.yml")"
 [ "$wall_if" = false ] || fail "the wall: the step that runs lint_workflows.sh is missing or has an if: '$wall_if'"
 ok "the wall: pr-checks runs lint_workflows.sh in workflow-lint with no if"
-
-for f in lint_workflows.sh support_matrix/lib/src/names.dart support_matrix/lib/src/tables.dart support_matrix/lib/src/runner_labels.dart; do
-  grep -qx "$f" "$repo/tool/stamped-files.txt" || fail "the wall: stamped-files.txt does not list $f"
-done
-ok "the wall: stamped-files.txt lists the script and the support tool files it imports"
 
 # --- no yq, and a root that is not a folder -----------------------------
 

@@ -5,6 +5,15 @@
 check-%:
 	$(MAKE) -C ci $@ PACKAGE_ROOT=$(CURDIR) MAKE_TARGET_REPORT=$(CURDIR)/test-results/report.txt SDK_FLOOR_PINS=$(CURDIR)/tool/versions.env CHROME_FLOOR_PINS=$(CURDIR)/tool/versions.env FIREFOX_FLOOR_PINS=$(CURDIR)/tool/versions.env
 
+# A whuppi/ci tool through this package's own tool/ci_tool.sh. The self-check row
+# that runs it proves the wrapper takes the action's tree (CI_TOOL_ROOT) and fetches
+# nothing. It is an explicit rule, so check-% does not hand it to ci.
+lint-shell:
+	bash tool/ci_tool.sh tool/lint_shell.sh
+
+check-lint-shell:
+	$(MAKE) lint-shell
+
 # The one target a row's prebuilt step builds: it writes the file that step's
 # ready-files input names, so a job can tell that the build ran.
 .PHONY: artifact

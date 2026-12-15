@@ -16,7 +16,7 @@ This repo IS supply chain — every whuppi package's CI runs code from here. Val
 
 - **Release-tree pollution** — a way to get shared-CI files (a `.whuppi-ci` checkout, action-cache content) into a consumer's stamped release tag or pub.dev tarball.
 
-- **Stamped files** — `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`. A way to make it copy from a ref the package did not pin is a valid report.
+- **The tool wrapper** — `tool/ci_tool.sh` fetches the tree of the release a package's workflows pin into `.whuppi-ci/`, and refuses `main`. A way to make it run a tree from a ref the package did not pin is a valid report.
 
 - **The registry cache** — `capabilities/registry-cache` writes cache archives to the organization's container registry, and only a run of the repository itself may write (a pull request from a fork gets no `packages: write`). A way for a fork's run to write, or to make a later run restore an archive it did not save, is a valid report.
 

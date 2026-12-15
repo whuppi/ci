@@ -50,7 +50,7 @@ comment() { printf '[{"body":"%s","author_association":"MEMBER","user":{"type":"
 by() { printf '[{"body":"%s","author_association":"%s","user":{"type":"%s"}}]' "$2" "$3" "$4"; }
 taken() { grep -F "issue edit 5 --repo o/r --remove-label fix-released" "$dir/calls" > /dev/null || fail "$1: the label stayed: $(cat "$dir/calls")"; }
 
-run "$(release v6.0.9 false false)" "$(comment 'pdf_manipulator: ^6.0.9 is out, give it a try')"
+run "$(release v6.0.9 false false)" "$(comment 'a-package: ^6.0.9 is out, give it a try')"
 [ "$status" = 0 ] || fail "a stable version exited $status: $(cat "$dir/out")"
 ! grep -F "remove-label" "$dir/calls" > /dev/null || fail "a stable version took the label off: $(cat "$dir/calls")"
 grep -F "Marked fix-released: closes after 7 days without a reply." "$dir/body" > /dev/null || fail "no notice with the window: $(cat "$dir/body")"

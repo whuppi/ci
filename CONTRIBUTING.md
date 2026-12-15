@@ -7,15 +7,40 @@ Contributions are welcome. Every package that pins a release of this repository 
 ```bash
 git clone https://github.com/whuppi/ci.git
 cd ci
-make hooks     # activates commit-msg and pre-commit (run once)
+make hooks     # installs commit-msg and pre-commit into .git/hooks (run once)
 make check     # the full local gate
 ```
 
 **You need:** bash, git, and `yq` or python3 with PyYAML for the YAML parse. `shellcheck` and `actionlint` make the local gate stricter when installed; CI enforces them (and zizmor) regardless.
 
+The gates, each runnable alone while you work. `make check` runs all of them but `make pins-check`:
+
+- `make lint-shell`: shellcheck and the bash-3.2 and BSD-portability scans (`tool/lint_shell.sh`).
+- `make lint-actions`: YAML parse, actionlint, zizmor, the workflow rules and the action rules.
+- `make support`: the support model's check; `make support-write` regenerates its blocks.
+- `make test-tools`: every `*_test.sh`, the Mac runner's tests and the support tool's Dart tests.
+- `make pins-check`: a HEAD request to every pinned asset, which flags a pruned pin before it breaks a build. It needs the network.
+
 ## Before you open a pull request
 
 Run `make check`. It runs the changelog shape check, the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan, BSD-coreutils scan, workflow-shell check, `versions.env` single writer, no inline suppressions, pipes read to the end, a total time limit on every fetch), the workflow and action YAML parse, actionlint, zizmor, the workflow rules (`tool/lint_workflows.sh`), the action rules (`tool/ci/lint_actions.sh`), the support model's check and every offline test. It must pass. Fix the cause of a finding; do not suppress it.
+
+Beyond the gate:
+
+- Run the tests after every change. A failing test or analyzer error means the work is not done.
+- Never silence a finding with `// ignore:`, `# noqa` or `--no-verify`, and never skip the git hooks.
+- Never force-push `main`.
+- Never commit a secret or a sensitive file, even one the ignore file does not catch; tell the maintainer instead.
+- Do not add AI co-author lines to commits. The maintainer is the author.
+
+## Code style
+
+- Match the existing code: naming, comment density, file layout, idiom.
+- A comment explains only what the code cannot say: an invariant, a constraint, a surprising choice that matters, a foot-gun. Never history, dates, doc section numbers, or the code restated in English.
+- A rename sweeps every reference in one pass (code, docs, comments, tests, configs) until a search for the old name finds nothing.
+- No `TODO` in place of a fix, no empty methods, no placeholder comments. Fix what you find in the same change, or tell the maintainer.
+- No backwards-compatibility shims for code that has not shipped.
+- No refactoring "for cleanliness" without a stated reason. Suggest it before you change the surrounding code.
 
 ## How a pull request moves
 
@@ -50,9 +75,10 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 |---|---|
 | a new capability | `actions/capabilities/<name>/action.yml`, wired into `setup` as an `if:`-gated call; the steps are in [`docs/UPDATING.md`](docs/UPDATING.md) |
 | a new reusable workflow | `.github/workflows/`, `workflow_call` only, since consumers own the triggers and the concurrency |
-| a git hook or a commit type | `hooks/` or `tool/commit-types.txt`, the canonical copies |
+| a git hook | `tool/ci/check_commit_msg.sh` or `tool/ci/check_tracked.sh`; the installer is `tool/ci/install_hooks.sh` |
+| a commit type | `tool/commit-types.txt`, the canonical copy |
 
-whuppi copies the hooks and commit types into its own repositories with a script that is not part of this repository. The files in `tool/stamped-files.txt` have a public copy tool here: `tool/stamp.sh` copies them from the release tag a package pins, and this repository holds the canonical copy of each.
+A package never holds a copy of a tool in this repository: it runs the tool of the release it pins through `tool/ci_tool.sh` (see `docs/ARCHITECTURE.md`), so a change to a tool here reaches a package only through a release and the pin that moves to it. The git hooks are not copied either: each clone installs them with `make hooks`, and they call their tools at the pinned version. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
 ## Releases
 

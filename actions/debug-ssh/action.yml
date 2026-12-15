@@ -36,12 +36,17 @@
 #   IMPORTANT: increase the job's timeout-minutes to 300 (5 hours)
 #   in the workflow, or the job will be killed at the default timeout.
 #
-# HOW TO CONNECT — one command, from any clone of whuppi/ci:
-#     tool/debug-ssh/connect.sh <owner/repo> <run-id> [command…]
-#   It waits for the ssh-info-<OS> artifact (uploaded the moment the tunnel
-#   is up, readable while the job still runs), then logs in. The run's
-#   annotations and Summary only appear when the job ENDS, so never wait
-#   on them for a held job.
+# HOW TO CONNECT — from any clone of whuppi/ci:
+#   The job's log prints the runner's host key as one line,
+#   [bore.pub]:<port> ssh-ed25519 <key>; pass that line as the third
+#   argument (or give - and paste it). connect.sh pins the connection to it
+#   with StrictHostKeyChecking=yes, so the runner is verified against the
+#   job's log, which reaches you over GitHub's HTTPS, never against the
+#   network. It waits for the ssh-info-<OS> artifact (uploaded the moment
+#   the tunnel is up, readable while the job still runs) for the login, then
+#   logs in. The run's annotations and Summary only appear when the job ENDS,
+#   so never wait on them for a held job.
+#     tool/debug-ssh/connect.sh <owner/repo> <run-id> '<host-key-line>' [command…]
 #
 # THE SESSION'S SHELL is the job's: PATH (with every GITHUB_PATH entry the
 #   earlier steps added) and the toolchain variables (FVM_*, PUB_CACHE,

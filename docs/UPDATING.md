@@ -18,13 +18,13 @@ A pin bump merged to `main` reaches nobody until a release is cut. Merging and r
 
 Dependabot's github-actions updater never reads `uses:` refs inside a composite `action.yml` ([dependabot/dependabot-core#6704](https://github.com/dependabot/dependabot-core/issues/6704), open). A consumer's vendored `make-target/action.yml`, and any third-party action pinned inside a composite, is invisible to it. Splitting action updates between Dependabot (workflows) and a sweep (composites) would also split the whuppi/ci pin, which the `pin-availability` gate rejects. So the opt-in `action-refs` job owns all of it: every `uses:` ref in `.github`, workflow and composite alike. It sweeps every whuppi/ci ref to the latest release (uniform by construction) and pins every third-party action to the latest SHA with `pinact`, which reads composites. Dependabot is left with pub dependencies only, the one thing nothing else here covers.
 
-A consumer opts in by calling the reusable workflow with `sweepActions: true`, passing `CI_ACTIONS_TOKEN`, and dropping the whole `github-actions` ecosystem from its Dependabot config. The token is a personal access token with the Workflows scope, because the sweep writes `.github/workflows/`, which `GITHUB_TOKEN` cannot. whuppi keeps it as an organization secret; another owner creates it in their own organization.
+A consumer opts in by calling the reusable workflow with `sweepActions: true`, passing `CI_ACTIONS_TOKEN`, and dropping the whole `github-actions` ecosystem from its Dependabot config. The token is a personal access token with the Workflows scope, because the sweep writes `.github/workflows/`, which `GITHUB_TOKEN` cannot. Store it as an organization secret of the owner's organization.
 
 ## Cutting a release
 
-**Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. whuppi stores the token with `deploy/.deploy/secrets.sh set release/RELEASE_TOKEN <pat>`; anyone else sets it in the environment's settings.
+**Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. Set it in the environment's settings.
 
-1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. The heading's number follows the rules in the README: MAJOR when a consumer must change, MINOR for additions, PATCH for fixes and pin bumps.
+1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. The heading's number follows the rules in the README: MAJOR when a consumer must change, MINOR for additions, PATCH for fixes and pin bumps.
 2. `self-release.yml` fires on the changelog push. It runs the shared `tool/ci/release.sh`, whose `release_stamp_tree` hook stamps every internal `@main` to `@vX.Y.Z` in a detached commit, tags it and creates the release. `main` never carries the stamp.
 3. Each consumer's Dependabot opens one grouped pull request (after its cooldown), and the consumer's own CI tests the bump before it merges.
 
@@ -59,7 +59,7 @@ Consumer-specific asset hashing belongs in the consumer's own `tool/ci/release_h
 
 ## Editing the hooks or commit types
 
-`hooks/commit-msg`, `hooks/pre-commit` and `tool/commit-types.txt` are the canonical copies. After editing them, copy the files into each consumer's `.githooks/` and `tool/`, and commit the result there. whuppi does this with a private script, `stamp-hooks.sh --apply`, that is not part of this repository; another owner copies the files by hand. Never edit a consumer's `.githooks/` directly: the next copy reverts it.
+The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
 ## When a pinned asset breaks
 

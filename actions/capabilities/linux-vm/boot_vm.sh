@@ -18,9 +18,9 @@
 # 127.0.0.1 only; waits for ssh; prints the guest's kernel and C library.
 #
 # Everything lives in the state folder: image.img, overlay.qcow2, seed.img,
-# id_ed25519, known_hosts (written by the first ssh to the guest, which the
-# forward to 127.0.0.1 makes safe), ssh_config, qemu.pid, console.log. run_in_vm.sh
-# and stop_vm.sh read the same folder.
+# id_ed25519, ssh_host_ed25519_key (the guest's host key, made here and installed by the
+# seed), known_hosts (the guest's key, written before the guest boots), ssh_config,
+# qemu.pid, console.log. run_in_vm.sh and stop_vm.sh read the same folder.
 #
 # Input by environment:
 #   INPUTS_IMAGE          the image's name; ubuntu-20.04 is the only known one
@@ -100,6 +100,14 @@ ssh-keygen -q -t ed25519 -N "" -C "linux-vm" -f "$dir/id_ed25519"
 chmod 600 "$dir/id_ed25519"
 public_key="$(cat "$dir/id_ed25519.pub")"
 
+# The guest's host key is made here, so the known_hosts entry exists before the guest
+# boots: the seed installs the private half in the guest's sshd.
+host_key="$dir/ssh_host_ed25519_key"
+rm -f "$host_key" "$host_key.pub"
+ssh-keygen -q -t ed25519 -N "" -C "linux-vm-host" -f "$host_key"
+chmod 600 "$host_key"
+host_pub="$(cut -d' ' -f1-2 "$host_key.pub")"
+
 cat > "$dir/user-data" <<USERDATA
 #cloud-config
 users:
@@ -110,6 +118,10 @@ users:
     ssh_authorized_keys:
       - $public_key
 ssh_pwauth: false
+ssh_keys:
+  ed25519_private: |
+$(sed 's/^/    /' "$host_key")
+  ed25519_public: $host_pub
 USERDATA
 printf 'instance-id: linux-vm-%s\nlocal-hostname: linux-vm\n' "$image_name" > "$dir/meta-data"
 cloud-localds "$dir/seed.img" "$dir/user-data" "$dir/meta-data"
@@ -128,6 +140,7 @@ Host linux-vm
   LogLevel ERROR
 SSHCONFIG
 printf '%s\n' "$port" > "$dir/port"
+printf '[127.0.0.1]:%s %s\n' "$port" "$host_pub" > "$dir/known_hosts"
 
 echo "linux-vm: starting $image_name ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
 qemu-system-x86_64 \
@@ -138,11 +151,11 @@ qemu-system-x86_64 \
   -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22" \
   -device virtio-net-pci,netdev=net0
 
-# The first connection records the guest's host key; run_in_vm.sh then insists on it.
+# Every connection, this probe included, verifies the host key the seed installed.
 # ssh answers 255 while the guest refuses connections: that is not yet, so the
 # probe maps every failure to 1, and wait_until keeps looking.
 ssh_answers() {
-  ssh -F "$dir/ssh_config" -o StrictHostKeyChecking=accept-new linux-vm true >/dev/null 2>&1 || return 1
+  ssh -F "$dir/ssh_config" linux-vm true >/dev/null 2>&1 || return 1
 }
 
 if ! WAIT_SUBJECT=linux-vm wait_until "$LINUX_VM_SSH_LIMIT" "$LINUX_VM_SSH_PAUSE" ssh_answers; then

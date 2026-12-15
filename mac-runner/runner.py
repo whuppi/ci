@@ -46,6 +46,7 @@ STOP_FILE = STATE / "stop"
 PID_FILE = STATE / "serve.pid"
 LOG_FILE = STATE / "runner.log"
 VM_PREFIX = "mac-job-"
+# The user of the macOS VM image the runner clones, not a person's Mac.
 RUNNER_DIR = "/Users/admin/actions-runner"
 BOOT_TIMEOUT = 300
 SOFTNET_DIR = Path("/usr/local/mac-runner/bin")

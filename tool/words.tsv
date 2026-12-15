@@ -1,24 +1,24 @@
+
 # The words of every consumer: one word per thing. tool/words_guard.sh reads this file.
-# Columns, separated by one tab: pattern, say, except.
+# Columns, separated by one tab: pattern, say.
 #   pattern  a regular expression, matched case-insensitively
 #   say      what to write instead
-#   except   repository names, comma-separated, where the row does not apply; - for none
-\btiers?\b	a row class, or supported / unsupported	-
-\bdeep tests?\b	a row class	-
-\btest runners?\b	suite (a test entry file) or the test program	-
-\bweb runners?\b	the web suite	-
-\bnative runners?\b	the native suite	-
-\bbrowser lanes?\b	browser row	-
-\b(web|io|browser) lanes?\b	mode (a path of our code) or row	-
-\bbest[- ]effort\b	unsupported (not tested, no promise, may run)	-
-\b(js|javascript|rendering) engines?\b	browser (or browser engine for Blink, Gecko, WebKit: write browser engine)	-
-\bstand-ins?\b	stub (a program on PATH), fake (a data tree) or fixture (a package a test reads)	-
-\bmatrix rows?\b	row	-
-\b(oldest|lowest|minimum) (supported )?(version|build|release)\b	floor	-
-\bmake-target (input|key)\b	the row key make, or the make target	-
-\bfleets?\b	consumers, or the package repositories	-
-\boci[- _]cache\b	registry-cache (the capability's name; write registry cache in prose)	-
-\bready-to-test\b	test-base (the label that runs the base rows)	-
-\btool/support/	tool/support_matrix/ (the support tool's folder)	-
-\bsupport_gate\.dart\b	support_matrix.dart (tool/support_matrix/bin/support_matrix.dart)	-
-# Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (AGENTS.md says it, from the workspace stamper data).
+\btiers?\b	a row class, or supported / unsupported
+\bdeep tests?\b	a row class
+\btest runners?\b	suite (a test entry file) or the test program
+\bweb runners?\b	the web suite
+\bnative runners?\b	the native suite
+\bbrowser lanes?\b	browser row
+\b(web|io|browser) lanes?\b	mode (a path of our code) or row
+\bbest[- ]effort\b	unsupported (not tested, no promise, may run)
+\b(js|javascript|rendering) engines?\b	browser (or browser engine for Blink, Gecko, WebKit: write browser engine)
+\bstand-ins?\b	stub (a program on PATH), fake (a data tree) or fixture (a package a test reads)
+\bmatrix rows?\b	row
+\b(oldest|lowest|minimum) (supported )?(version|build|release)\b	floor
+\bmake-target (input|key)\b	the row key make, or the make target
+\bfleets?\b	consumers, or the package repositories
+\boci[- _]cache\b	registry-cache (the capability's name; write registry cache in prose)
+\bready-to-test\b	test-base (the label that runs the base rows)
+\btool/support/	tool/support_matrix/ (the support tool's folder)
+\bsupport_gate\.dart\b	support_matrix.dart (tool/support_matrix/bin/support_matrix.dart)
+# Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (a setup term the docs keep).

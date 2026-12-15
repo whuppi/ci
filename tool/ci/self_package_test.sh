@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves self_package.sh offline, on a copy of the two folders it reads.
 #
-# Covers: the four files of the fixture package land in the current folder; an
+# Covers: the fixture package's files and this repository's wrapper land in the current folder; an
 # internal ref of an action in the checkout points at the local path after it;
 # a checkout with no fixture fails with a message.
 # Run by `make test-tools`.
@@ -18,6 +18,7 @@ ok() { echo "ok: $1"; }
 mkdir -p "$dir/work/ci/actions/make-target/fixtures" "$dir/work/ci/actions/demo" "$dir/work/ci/actions/setup" "$dir/work/ci/tool/ci"
 cp -R "$root/actions/make-target/fixtures/row-package" "$dir/work/ci/actions/make-target/fixtures/"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/work/ci/tool/ci/"
+cp "$root/tool/ci_tool.sh" "$dir/work/ci/tool/"
 cp "$root/actions/setup/drop_unread.sh" "$dir/work/ci/actions/setup/"
 printf 'runs:\n  using: composite\n  steps:\n    - uses: whuppi/ci/actions/setup@main\n' > "$dir/work/ci/actions/demo/action.yml"
 
@@ -25,7 +26,8 @@ printf 'runs:\n  using: composite\n  steps:\n    - uses: whuppi/ci/actions/setup
 for f in .fvmrc pubspec.yaml Makefile tool/versions.env; do
   cmp -s "$dir/work/$f" "$root/actions/make-target/fixtures/row-package/$f" || fail "$f is not the fixture's"
 done
-ok "the fixture package's four files are in the work folder"
+cmp -s "$dir/work/tool/ci_tool.sh" "$root/tool/ci_tool.sh" || fail "tool/ci_tool.sh is not this repository's wrapper"
+ok "the fixture package's four files and the wrapper of this repository are in the work folder"
 grep -F "uses: ./ci/actions/setup" "$dir/work/ci/actions/demo/action.yml" > /dev/null || fail "the internal ref was not made local: $(cat "$dir/work/ci/actions/demo/action.yml")"
 ok "an internal ref of the checkout points at the local path"
 
@@ -48,6 +50,7 @@ ok "a checkout with no fixture fails with a message"
 mkdir -p "$dir/unread/ci/actions/make-target/fixtures" "$dir/unread/ci/actions/setup" "$dir/unread/ci/tool/ci" "$dir/unread/ci/docs"
 cp -R "$root/actions/make-target/fixtures/row-package" "$dir/unread/ci/actions/make-target/fixtures/"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/unread/ci/tool/ci/"
+cp "$root/tool/ci_tool.sh" "$dir/unread/ci/tool/"
 cp "$root/actions/setup/drop_unread.sh" "$dir/unread/ci/actions/setup/"
 echo '# doc' > "$dir/unread/ci/docs/a.md"
 mkdir -p "$dir/unread/ci/actions/demo"

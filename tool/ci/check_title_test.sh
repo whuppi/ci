@@ -5,7 +5,7 @@
 # Covers: a plain title, one with a scope, one with the breaking mark and one
 # with both pass; an unknown type, no colon and space, an empty subject, a type
 # that only begins like a known one, and an empty title fail with the types and
-# the title in the message; a missing types file fails; a workspace with its own
+# the title in the message; a missing types file fails; a package with its own
 # tool/commit-types.txt wins and its absence falls back to the script's
 # repository. Run by `make test-tools`.
 set -euo pipefail
@@ -42,7 +42,7 @@ TITLE='feat: a thing' CHECK_TITLE_TYPES="$dir/none.txt" bash "$here/check_title.
 [ "$status" = 1 ] || fail "a missing types file exited $status, expected 1"
 ok "a missing types file fails"
 
-# The consumer override: a workspace with its own tool/commit-types.txt wins
+# The consumer override: a package with its own tool/commit-types.txt wins
 # over the file of the repository that holds the script; without one the
 # script's own repository answers.
 mkdir -p "$dir/ci/tool/ci" "$dir/ws/tool"
@@ -51,16 +51,16 @@ printf 'feat\nfix\n' > "$dir/ci/tool/commit-types.txt"
 printf 'chore\n' > "$dir/ws/tool/commit-types.txt"
 status=0
 (cd "$dir/ws" && TITLE='chore: tidy' bash "$dir/ci/tool/ci/check_title.sh") > "$dir/out" 2>&1 || status=$?
-[ "$status" = 0 ] || fail "the workspace types file did not win: $(cat "$dir/out")"
+[ "$status" = 0 ] || fail "the package types file did not win: $(cat "$dir/out")"
 status=0
 (cd "$dir/ws" && TITLE='feat: new' bash "$dir/ci/tool/ci/check_title.sh") > "$dir/out" 2>&1 || status=$?
-[ "$status" = 1 ] || fail "a type outside the workspace list passed: $(cat "$dir/out")"
+[ "$status" = 1 ] || fail "a type outside the package list passed: $(cat "$dir/out")"
 rm "$dir/ws/tool/commit-types.txt"
 rmdir "$dir/ws/tool" "$dir/ws"
 mkdir -p "$dir/ws"
 status=0
 (cd "$dir/ws" && TITLE='feat: new' bash "$dir/ci/tool/ci/check_title.sh") > "$dir/out" 2>&1 || status=$?
-[ "$status" = 0 ] || fail "without a workspace file the repository list did not answer: $(cat "$dir/out")"
-ok "a workspace tool/commit-types.txt wins, and its absence falls back to the script's repository"
+[ "$status" = 0 ] || fail "without a package file the repository list did not answer: $(cat "$dir/out")"
+ok "a package tool/commit-types.txt wins, and its absence falls back to the script's repository"
 
 echo "check_title_test: all cases pass"

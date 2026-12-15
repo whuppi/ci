@@ -72,6 +72,32 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: bash .whuppi-ci/tool/ci/check_title.sh
 
+  # ── Tracked files ────────────────────────────────────────────────
+  tracked-files:
+    name: Tracked files
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      contents: read  # checkout only; lists the tracked files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.repository != 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: On whuppi/ci the scripts are the pull request's own
+        if: github.repository == 'whuppi/ci'
+        shell: bash
+        run: ln -s . .whuppi-ci
+      - name: Refuse a tracked ignored or secret-like file
+        shell: bash
+        run: bash .whuppi-ci/tool/ci/check_tracked.sh
+
   # ── Promotion Chain ──────────────────────────────────────────────
   promotion-check:
     name: Promotion Chain
@@ -217,13 +243,11 @@ jobs:
         if: inputs.shell-lint
         shell: bash
         run: bash .whuppi-ci/tool/lint_shell.sh
-      # A stamped gate is a COPY — edited only at the canonical in whuppi/ci
-      # and re-stamped, never in the consumer. Fail a PR whose copy drifted
-      # from the pinned canonical (.whuppi-ci is checked out at the version
-      # this repo pins). The manifest names exactly which tool/ files must
-      # byte-match. Skipped on whuppi/ci itself — the canonical can't drift
-      # from itself.
-      - name: stamped gates match whuppi/ci canonical
+      # The one copy a package keeps of whuppi/ci's tools is tool/ci_tool.sh, the
+      # wrapper that fetches the pinned release. Fail a PR whose copy differs
+      # from the file at the release .whuppi-ci is checked out at. Skipped on
+      # whuppi/ci itself, where the wrapper is the checkout's own file.
+      - name: tool/ci_tool.sh matches whuppi/ci at the pinned release
         if: github.repository != 'whuppi/ci'
         shell: bash
-        run: bash .whuppi-ci/tool/ci/check_stamped_gates.sh
+        run: bash .whuppi-ci/tool/ci/check_ci_tool.sh

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# web_driver.sh — run a command with a browser's WebDriver server up, shared verbatim.
+# web_driver.sh — run a command with a browser's WebDriver server up.
 #
-# Canonical: whuppi/ci/tool/web_driver.sh; the workspace stamper copies it
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # `flutter drive -d web-server` needs the browser's WebDriver server listening
 # before it starts. This starts chromedriver, geckodriver or safaridriver in the
