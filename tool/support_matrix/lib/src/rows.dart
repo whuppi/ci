@@ -94,6 +94,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
   final Set<String> placed = <String>{};
   final Set<String> keys = <String>{};
   final Set<String> names = <String>{};
+  final Map<String, Set<RowClass>> stageClasses = <String, Set<RowClass>>{};
 
   for (int i = 0; i < model.rows.length; i++) {
     for (final _Plan plan in _expandSpec(model, model.rows[i], problems)) {
@@ -285,11 +286,16 @@ Derived deriveRows(Model model, [Lock? lock]) {
             Problem('duplicate-row-name', '$who: the name "$name" is taken'));
       }
 
+      final Factor? staging = _stagedOf(chosen);
+      final String? stage = staging == null ? null : cell.value(staging.name);
+      final String? stageAfter =
+          staging == null ? null : _valueBefore(staging, stage!);
       final List<String> args = plan.argWord != null
           ? <String>[plan.argWord!]
           : <String>[
-              for (final Factor factor in away)
-                if (factor.arg != null) '${factor.arg}=${cell.value(factor.name)}',
+              for (final Factor factor in chosen)
+                if (factor.arg != null && (factor.staged || away.contains(factor)))
+                  '${factor.arg}=${cell.value(factor.name)}',
             ];
       if (check.innerLimitSeconds != null && runner.slowdown == null) {
         problems.add(Problem('no-slowdown',
@@ -310,9 +316,26 @@ Derived deriveRows(Model model, [Lock? lock]) {
             '$who: a walk is never base; its ends are rows of their own'));
         continue;
       }
+      if (stage != null) {
+        final String group = <String>[
+          '${world.name}/${check.name}',
+          for (final Factor factor in chosen)
+            if (!factor.staged) cell.value(factor.name),
+        ].join(' ');
+        stageClasses.putIfAbsent(group, () => <RowClass>{}).add(rowClass);
+      }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
           capabilities, timeoutMinutes, cellIds, plan.cells != null,
-          hung: check.hung, grant: check.permissions));
+          hung: check.hung,
+          grant: check.permissions,
+          stage: stage,
+          stageAfter: stageAfter));
+    }
+  }
+  for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {
+    if (group.value.length > 1) {
+      problems.add(Problem('stage-mixed-class',
+          '${group.key}: its stages are in ${group.value.length} classes; the stages of one cell group take one class, so state each stage in bases or give the stages rows of their own'));
     }
   }
 
@@ -416,10 +439,18 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
       }
     }
   }
-  if (world == null || world.factors.last.table == null) {
+  if (world == null ||
+      (world.factors.last.table == null && !world.factors.last.staged)) {
     problems.add(Problem('no-such-cell',
-        '$who: "*" stands for the world\'s last factor, which reads no table'));
+        '$who: "*" stands for the world\'s last factor, which reads no table and stages no values'));
     return const <_Plan>[];
+  }
+  if (world.factors.last.staged) {
+    final String stageHead = spec.cell.substring(0, spec.cell.length - 1);
+    return <_Plan>[
+      for (final FactorValue value in world.factors.last.values)
+        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes)),
+    ];
   }
   final Factor table = world.factors.last;
   final TableSource source = table.table!;
@@ -497,6 +528,22 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
     ));
   }
   return plans;
+}
+
+/// The staged factor among [factors], or null when none stages.
+Factor? _stagedOf(List<Factor> factors) {
+  for (final Factor factor in factors) {
+    if (factor.staged) {
+      return factor;
+    }
+  }
+  return null;
+}
+
+/// The value of [factor] listed before [value], or null for the first value.
+String? _valueBefore(Factor factor, String value) {
+  final int at = factor.valueNames.indexOf(value);
+  return at <= 0 ? null : factor.values[at - 1].name;
 }
 
 /// The existing cell with the id [id], or the reason there is none.

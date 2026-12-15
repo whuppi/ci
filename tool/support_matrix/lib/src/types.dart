@@ -283,7 +283,8 @@ class Factor {
       this.listed,
       this.bases = const <String>{},
       this.titleBase = false,
-      this.table});
+      this.table,
+      this.staged = false});
 
   /// The factor's name.
   final String name;
@@ -316,8 +317,12 @@ class Factor {
   /// loader fills the values before any other stage sees the model.
   final TableSource? table;
 
+  /// Whether the factor is a stage: one row per value, in the listed order, each
+  /// on a fresh machine, and a row waits for the row of the value before it.
+  final bool staged;
+
   /// Whether every row names this factor's value in its title.
-  bool get namesValues => titleBase || table != null;
+  bool get namesValues => titleBase || table != null || staged;
 
   /// Whether [value] is a base choice of this factor.
   bool isBase(String value) =>
@@ -828,11 +833,21 @@ class RunRow {
     this.walked, {
     this.hung,
     this.grant = const <String, String>{},
+    this.stage,
+    this.stageAfter,
   });
 
   /// The GITHUB_TOKEN scopes the row's job holds: its check's `permissions`;
   /// empty means the default.
   final Map<String, String> grant;
+
+  /// The value of the staged factor this row runs; null for a row that is not
+  /// a stage.
+  final String? stage;
+
+  /// The value of the staged factor before [stage]; null for the first stage
+  /// and for a row that is not a stage.
+  final String? stageAfter;
 
   /// The row's name.
   final String name;

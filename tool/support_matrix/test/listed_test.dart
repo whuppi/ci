@@ -222,10 +222,11 @@ void main() {
         <String, Map<String, String>>{},
         <String, RangeFacts>{'ios': const RangeFacts(phrase: '', arch: 'Arm64')},
       );
-      final List<Problem> problems = listedLockProblems(model, lock);
+      final List<Problem> problems =
+          listedLockProblems(model, lock, 'other/support.lock.json');
       expect(problems.map((Problem p) => p.kind), <String>['stale-lock']);
       expect(problems.single.message,
-          'tool/support.lock.json: the lock has no range "android", which a listed factor names; run lock');
+          'other/support.lock.json: the lock has no range "android", which a listed factor names; run lock');
     });
 
     test('a lock with every listed card has no problem', () {
@@ -235,7 +236,7 @@ void main() {
         <String, Map<String, String>>{},
         <String, RangeFacts>{'android': const RangeFacts(phrase: '', arch: 'Arm64')},
       );
-      expect(listedLockProblems(model, lock), isEmpty);
+      expect(listedLockProblems(model, lock, 'tool/support.lock.json'), isEmpty);
     });
 
     test('a model with no lock file is a missing-lock naming the file', () {

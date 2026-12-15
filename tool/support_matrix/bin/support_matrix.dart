@@ -215,7 +215,7 @@ int _usageError(String message) {
   try {
     final Lock lock = decodeLock(file.readAsStringSync());
     final Lock built = buildLock(model, lock.cards, lock.flutterRef);
-    final List<Problem> unlisted = listedLockProblems(model, lock);
+    final List<Problem> unlisted = listedLockProblems(model, lock, lockPath);
     if (unlisted.isNotEmpty) {
       return (null, unlisted);
     }

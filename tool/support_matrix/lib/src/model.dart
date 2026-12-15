@@ -751,6 +751,10 @@ World _world(
       throw FormatException(
           '$path.factors.${factor.name}.walk_by: a walking factor must be the last, the `*` cell walks it');
     }
+    if (factor.staged && factor != factors.last) {
+      throw FormatException(
+          '$path.factors.${factor.name}.staged: a staged factor must be the last, the `*` cell stages it');
+    }
   }
   final int checkFactors =
       factors.where((Factor f) => f.from == FactorSource.check).length;
@@ -956,6 +960,7 @@ Factor _factor(
     'listed',
     'bases',
     'title_base',
+    'staged',
   });
   FactorRange? range;
   if (map.containsKey('range')) {
@@ -995,6 +1000,15 @@ Factor _factor(
   if (titleBase && source != FactorSource.free) {
     throw FormatException('$path.title_base: only a factor the row chooses has a title_base');
   }
+  final bool staged =
+      map.containsKey('staged') ? _flag(map['staged'], '$path.staged') : false;
+  if (staged && source != FactorSource.free) {
+    throw FormatException('$path.staged: only a factor the row chooses stages');
+  }
+  if (staged && arg == null) {
+    throw FormatException(
+        '$path.arg: is missing, a stage hands each value to the check through the factor\'s own arg');
+  }
   if (map.containsKey('values_from')) {
     if (source == FactorSource.check) {
       throw FormatException('$path.values_from: a from: check factor takes its values from the checks');
@@ -1014,6 +1028,11 @@ Factor _factor(
       }
     }
     final TableSource table = _tableSource(map['values_from'], '$path.values_from');
+    if (staged) {
+      throw FormatException(table.walks != null
+          ? '$path.staged: a factor walks or stages, not both'
+          : '$path.staged: a staged factor lists its values, it reads no table');
+    }
     if (table.walks != null && arg == null) {
       throw FormatException(
           '$path.arg: is missing, a walk hands its values to the check through the factor\'s own arg');
@@ -1132,7 +1151,11 @@ Factor _factor(
     }
   }
   return Factor(name, values, source, arg,
-      range: range, listed: listed, bases: bases, titleBase: titleBase);
+      range: range,
+      listed: listed,
+      bases: bases,
+      titleBase: titleBase,
+      staged: staged);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the

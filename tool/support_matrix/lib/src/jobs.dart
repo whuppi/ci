@@ -6,7 +6,8 @@ library;
 import 'permissions.dart';
 import 'types.dart';
 
-/// One generated job: the rows of one class, under one grant, walked or not.
+/// One generated job: the rows of one class, under one grant, walked or
+/// staged or neither.
 class RowJob {
   /// Creates a job.
   const RowJob({
@@ -16,10 +17,21 @@ class RowJob {
     required this.waitsFor,
     required this.oneAtATime,
     required this.rows,
+    this.stage,
+    this.stageWait,
   });
 
-  /// The job id: `rows-<class>`, then the grant, then `-one-at-a-time` for a walk.
+  /// The job id: `rows-<class>`, then the grant, then `-stage-<value>` for a
+  /// stage, then `-one-at-a-time` for a walk.
   final String id;
+
+  /// The value of the staged factor every row of the job runs; null when the
+  /// job is no stage.
+  final String? stage;
+
+  /// The id of the stage job this job waits for, the stage before it; null for
+  /// the first stage and for a job that is no stage.
+  final String? stageWait;
 
   /// The class of every row in the job.
   final RowClass rowClass;
@@ -46,7 +58,8 @@ class RowJob {
 bool isRarerClass(RowClass rowClass) => rowClassRarity(rowClass) >= 2;
 
 /// The job id of a row group.
-String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime) {
+String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
+    [String? stage]) {
   final List<String> scopes = <String>[
     for (final MapEntry<String, String> entry in grant.entries)
       '${entry.key}-${entry.value}',
@@ -54,6 +67,7 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime) {
   return <String>[
     'rows-${rowClassName(rowClass)}',
     ...scopes,
+    if (stage != null) 'stage-$stage',
     if (oneAtATime) 'one-at-a-time',
   ].join('-');
 }
@@ -65,7 +79,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
   final Map<String, List<RunRow>> groups = <String, List<RunRow>>{};
   final Map<String, RunRow> first = <String, RunRow>{};
   for (final RunRow row in rows) {
-    final String id = rowJobId(row.rowClass, row.grant, row.walked);
+    final String id = rowJobId(row.rowClass, row.grant, row.walked, row.stage);
     groups.putIfAbsent(id, () => <RunRow>[]).add(row);
     first.putIfAbsent(id, () => row);
   }
@@ -74,13 +88,19 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
     final RunRow sample = first[id]!;
     final String base = rowJobId(RowClass.base, sample.grant, false);
     final bool waits = isRarerClass(sample.rowClass) && groups.containsKey(base);
+    final String? previous = sample.stageAfter == null
+        ? null
+        : rowJobId(sample.rowClass, sample.grant, false, sample.stageAfter);
+    final String? stageWait = groups.containsKey(previous) ? previous : null;
     jobs.add(RowJob(
       id: id,
       rowClass: sample.rowClass,
       grant: sample.grant,
-      waitsFor: <String>[if (waits) base],
+      waitsFor: <String>[?stageWait, if (waits) base],
       oneAtATime: sample.walked,
       rows: groups[id]!,
+      stage: sample.stage,
+      stageWait: stageWait,
     ));
   }
   jobs.sort((RowJob a, RowJob b) => a.id.compareTo(b.id));
@@ -93,7 +113,7 @@ String ifOf(RowJob job) {
   final StringBuffer text = StringBuffer(
       "always() && contains(fromJSON(needs.plan.outputs.jobs), '${job.id}')");
   for (final String wait in job.waitsFor) {
-    if (isRarerClass(job.rowClass)) {
+    if (wait != job.stageWait && isRarerClass(job.rowClass)) {
       text.write(" && (github.event_name == 'pull_request' && "
           "needs.$wait.result == 'success' || github.event_name != 'pull_request' && "
           "needs.$wait.result != 'cancelled')");
@@ -177,8 +197,9 @@ String planTableJson(List<RowJob> jobs) {
     final List<String> grant = <String>[
       for (final String k in job.grant.keys.toList()..sort()) '"$k: ${job.grant[k]}"',
     ];
+    final String stage = job.stage == null ? 'null' : '"${job.stage}"';
     out.write('    {"id": "${job.id}", "class": "${rowClassName(job.rowClass)}", '
-        '"grant": [${grant.join(', ')}], "waits_for": '
+        '"grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
         '"one_at_a_time": ${job.oneAtATime}}');

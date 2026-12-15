@@ -154,6 +154,7 @@ CONTENT RULES (never change)
 - Added `tool/support_matrix/support.sh`, the one way to run the support tool from a package: `bash tool/ci_tool.sh tool/support_matrix/support.sh check`
 - Added the `plan` command, which prints the plan table without writing it
 - Fixed the support document's banner, which names a lock only when the model has one
+- Added `staged: true` on a factor that lists its values: one row per value, in order, each on a fresh machine, each stage its own rows job that waits for the stage before it; the factor must be the last and have an `arg`
 
 ## 10.0.0
 
