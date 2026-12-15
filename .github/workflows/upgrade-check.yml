@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v11.0.1
           path: .ci-tool
           persist-credentials: false
 
@@ -96,7 +96,7 @@ jobs:
       # PRs must never share a label.
       - name: Prepare branch
         id: branch
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -109,7 +109,7 @@ jobs:
         run: bash .ci-tool/tool/ci/bump_flutter_sdk.sh
 
       - name: Commit + open or update the SDK PR
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -138,13 +138,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v11.0.1
           path: .ci-tool
           persist-credentials: false
 
       - name: Prepare lockfiles branch
         id: branch
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -154,7 +154,7 @@ jobs:
           label-text: "Auto: lockfile refresh"
 
       # Resolve against the SDK pinned on current branch — what a fresh consumer builds on.
-      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - uses: whuppi/ci/actions/capabilities/fvm@v11.0.1
 
       - name: Refresh lockfiles to latest in-range
         env:
@@ -162,7 +162,7 @@ jobs:
         run: bash .ci-tool/tool/ci/refresh_lockfiles.sh
 
       - name: Commit + open or update the lockfiles PR
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -195,13 +195,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v11.0.1
           path: .ci-tool
           persist-credentials: false
 
       - name: Prepare pins branch
         id: branch
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -212,7 +212,7 @@ jobs:
 
       - name: Raise the shared pins
         id: shared
-        uses: whuppi/ci/actions/shared-pins@main
+        uses: whuppi/ci/actions/shared-pins@v11.0.1
 
       - name: Note whether the shared pins moved a file
         id: moved
@@ -232,7 +232,7 @@ jobs:
       # again when the shared pins moved.
       - name: Install the pinned SDK for the support lock
         if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support_matrix/lock.sh') != '' }}
-        uses: whuppi/ci/actions/capabilities/fvm@main
+        uses: whuppi/ci/actions/capabilities/fvm@v11.0.1
 
       - name: Make the support lock again
         if: ${{ steps.moved.outputs.changed == 'true' && hashFiles('tool/support.yaml') != '' && hashFiles('tool/support_matrix/lock.sh') != '' }}
@@ -256,7 +256,7 @@ jobs:
           } > "$RUNNER_TEMP/pins-body.md"
 
       - name: Commit + open or update the pins PR
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -297,7 +297,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main
+          ref: v11.0.1
           path: .ci-tool
           persist-credentials: false
 
@@ -310,7 +310,7 @@ jobs:
 
       - name: Prepare branch
         id: branch
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
         with:
@@ -331,7 +331,7 @@ jobs:
         run: bash .ci-tool/tool/ci/pin_third_party_actions.sh
 
       - name: Commit + open or update the PR
-        uses: whuppi/ci/actions/upgrade-pr@main
+        uses: whuppi/ci/actions/upgrade-pr@v11.0.1
         env:
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
         with:
