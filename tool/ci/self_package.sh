@@ -28,8 +28,10 @@ cp -R "$fixture/vendor" .
 cp -R "$fixture/example" .
 # The rust capability reads the revision of the vendored crate from git, so the
 # package is a repository with one commit of its own files, as a consumer's is.
+# The example's Podfile.lock is ignored by the *.lock rule, so it is added with -f:
+# the CocoaPods rows save their cache from a lock the commit must hold.
 git init -q .
-git add -f Makefile tool vendor
+git add -f Makefile tool vendor example
 git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
 # The row reads this checkout, so it loses the files the checkout's own
 # tool/unread.txt names, as a consumer's row loses its unread files.

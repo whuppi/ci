@@ -38,6 +38,11 @@ done
 git -C "$dir/work" rev-parse --verify -q HEAD:vendor/engine > /dev/null || fail "the vendored crate is not in the commit"
 ok "the package is a repository with one commit that holds its vendored crate"
 
+# The committed example's lock is ignored by *.lock, so the commit must add it with -f.
+git -C "$dir/work" ls-files --error-unmatch example/macos/Podfile.lock > /dev/null 2>&1 \
+  || fail "the example's Podfile.lock is not tracked in the package's commit"
+ok "the example's Podfile.lock is tracked in the package's commit"
+
 mkdir -p "$dir/empty/ci/tool/ci"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/empty/ci/tool/ci/"
 status=0

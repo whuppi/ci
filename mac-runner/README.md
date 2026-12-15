@@ -86,8 +86,17 @@ jobs:
 
   test:
     needs: inputs
-    runs-on: ${{ fromJSON(needs.inputs.outputs.runners)[matrix.runner] }}
+    strategy:
+      matrix:
+        include:
+          # Each row looks its runner up by a literal label, so a reader sees
+          # which machine it asks for (a computed index is what zizmor's
+          # obfuscation audit refuses).
+          - runner: ${{ fromJSON(needs.inputs.outputs.runners)['macos-15'] }}
+    runs-on: ${{ matrix.runner }}
 ```
+
+The support tool writes this form into a package's generated rows jobs by itself.
 
 `<version>` is a release tag of whuppi/ci. A workflow keeps naming hosted labels, in its rows or its `runner` input; the lookup answers with the label itself or with an own machine's labels. A label the workflow uses that is not in the action's default list is added through its `runner-labels` input, or the lookup finds nothing for it.
 

@@ -2,14 +2,17 @@
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-ahead') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "pkg: Unit (ubuntu-x64) [ahead]", runner: ubuntu-26.04, make: test-unit, timeout_minutes: 20, class: ahead }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "pkg: Unit (ubuntu-x64) [ahead]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: test-unit, timeout_minutes: 20, class: ahead }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
@@ -27,23 +30,26 @@
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, chrome: true, timeout_minutes: 30, class: base }
-          - { name: "pkg: Web Firefox (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox", firefox: true, timeout_minutes: 30, class: base }
-          - { name: "pkg: Web Safari (macos-arm64)", runner: macos-15, make: test-web, args: "BROWSER=safari", safari: true, timeout_minutes: 30, class: base }
-          - { name: "pkg: Web floor (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, args: "BROWSER_VERSION=floor", chrome: true, timeout_minutes: 30, class: base }
-          - { name: "pkg: Unit (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, timeout_minutes: 20, class: base }
-          - { name: "pkg: Unit FAT (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, fat-volume: "fat", timeout_minutes: 20, class: base }
-          - { name: "int: CLI example (ubuntu-x64)", runner: ubuntu-24.04, make: test-example, timeout_minutes: 15, class: base }
-          - { name: "pkg: Stress (ubuntu-x64)", runner: ubuntu-24.04, make: test-stress, timeout_minutes: 60, class: base }
-          - { name: "int: Android (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "24", timeout_minutes: 40, class: base }
-          - { name: "int: Android API 37 (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "37", timeout_minutes: 40, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "pkg: Web (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-web, chrome: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web Firefox (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-web, args: "BROWSER=firefox", firefox: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web Safari (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: test-web, args: "BROWSER=safari", safari: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web floor (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-web, args: "BROWSER_VERSION=floor", chrome: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Unit (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-unit, timeout_minutes: 20, class: base }
+          - { name: "pkg: Unit FAT (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-unit, fat-volume: "fat", timeout_minutes: 20, class: base }
+          - { name: "int: CLI example (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-example, timeout_minutes: 15, class: base }
+          - { name: "pkg: Stress (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-stress, timeout_minutes: 60, class: base }
+          - { name: "int: Android (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-example-android, android-emulator: true, api-level: "24", timeout_minutes: 40, class: base }
+          - { name: "int: Android API 37 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-example-android, android-emulator: true, api-level: "37", timeout_minutes: 40, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
@@ -61,14 +67,17 @@
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm", firefox: true, timeout_minutes: 45, class: pairwise }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: test-web, args: "BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm", firefox: true, timeout_minutes: 45, class: pairwise }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
@@ -86,17 +95,20 @@
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "pkg: Web (macos-arm64) [portability]", runner: macos-15, make: test-web, chrome: true, timeout_minutes: 30, class: portability }
-          - { name: "pkg: Web (windows-x64) [portability]", runner: windows-2025-vs2026, make: test-web, chrome: true, timeout_minutes: 40, class: portability }
-          - { name: "pkg: Unit (macos-arm64) [portability]", runner: macos-15, make: test-unit, timeout_minutes: 20, class: portability }
-          - { name: "pkg: Unit (windows-x64) [portability]", runner: windows-2025-vs2026, make: test-unit, timeout_minutes: 35, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "pkg: Web (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: test-web, chrome: true, timeout_minutes: 30, class: portability }
+          - { name: "pkg: Web (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: test-web, chrome: true, timeout_minutes: 40, class: portability }
+          - { name: "pkg: Unit (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: test-unit, timeout_minutes: 20, class: portability }
+          - { name: "pkg: Unit (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: test-unit, timeout_minutes: 35, class: portability }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000

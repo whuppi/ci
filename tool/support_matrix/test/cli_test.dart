@@ -254,7 +254,8 @@ void main() {
       final int begin = workflow.indexOf('# support:begin rows');
       expect(workflow[begin + 1], '  rows-ahead:');
       expect(workflow,
-          contains('          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, '
+          contains('          - { name: "pkg: Web (ubuntu-x64)", '
+              'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'ubuntu-24.04\'] }}", '
               'make: test-web, chrome: true, timeout_minutes: 30, class: base }'));
       expect(File('${dir.path}/Makefile').readAsStringSync(),
           contains('# support:begin make-check\n${golden('make-check')}# support:end'));

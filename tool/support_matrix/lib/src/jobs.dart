@@ -155,13 +155,15 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     out.writeln('    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
     out.writeln("    if: ${ifOf(job)}");
-    final String why = job.grantWhy.isEmpty
-        ? defaultPermissionsWhy
-        : '$defaultPermissionsWhy; ${job.grantWhy}';
-    out.writeln('    permissions:  # $why');
+    out.writeln('    permissions:');
     for (final MapEntry<String, String> entry in permissionsOf(job).entries) {
-      out.writeln('      ${entry.key}: ${entry.value}');
+      final String why =
+          job.grant.containsKey(entry.key) ? job.grantWhy : defaultPermissionsWhy;
+      out.writeln('      ${entry.key}: ${entry.value}  # $why');
     }
+    out.writeln('    # The contexts reference, "Context availability", has the row');
+    out.writeln('    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix');
+    out.writeln('    # reads the plan\'s runners, at each row\'s own label as a literal index.');
     out.writeln('    strategy:');
     out.writeln('      fail-fast: false');
     if (job.oneAtATime) {
@@ -172,8 +174,7 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     for (final RunRow row in job.rows) {
       out.writeln('          - { ${_matrixFields(row).join(', ')} }');
     }
-    out.writeln(
-        "    runs-on: \${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}");
+    out.writeln('    runs-on: \${{ matrix.runner }}');
     out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {
@@ -186,10 +187,12 @@ String rowJobsText(List<RowJob> jobs, String steps) {
 }
 
 /// The matrix fields of one row, in the order the rows of a workflow have
-/// always carried them.
+/// always carried them. The runner is the plan's resolved label, read at the
+/// row's own label as a literal index: zizmor's `obfuscation` audit refuses a
+/// computed index.
 List<String> _matrixFields(RunRow row) => <String>[
       'name: "${row.name}"',
-      'runner: ${row.runner}',
+      'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${row.runner}\'] }}"',
       'make: ${row.check}',
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
       for (final MapEntry<String, String> c in row.capabilities.entries)

@@ -183,46 +183,49 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout_minutes: 30, class: base }
-          - { name: "capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 30, class: base }
-          - { name: "capability: Chrome (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout_minutes: 15, class: base }
-          - { name: "capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome, args: "WHERE=ubuntu-20.04", chrome: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 15, class: base }
-          - { name: "capability: Safari (macos-arm64)", runner: macos-15, make: check-safari, safari: true, timeout_minutes: 10, class: base }
-          - { name: "capability: Linux packages (ubuntu-x64)", runner: ubuntu-24.04, make: check-linux-packages, linux-packages: "ninja-build libgtk-3-dev", timeout_minutes: 10, class: base }
-          - { name: "capability: Silent mirror (ubuntu-x64)", runner: ubuntu-24.04, make: check-silent-mirror, timeout_minutes: 10, class: base }
-          - { name: "capability: Support probe in a browser (ubuntu-x64)", runner: ubuntu-24.04, make: check-support-browser, chrome: true, timeout_minutes: 15, class: base }
-          - { name: "capability: Hardware acceleration (ubuntu-x64)", runner: ubuntu-24.04, make: check-hw-accel, hw-accel: true, timeout_minutes: 10, class: base }
-          - { name: "capability: SDK floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: base }
-          - { name: "capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-sdk-floor, args: "WHERE=ubuntu-20.04", fvm-floor: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 20, class: base }
-          - { name: "capability: Unpack zip (windows-x64)", runner: windows-2025-vs2026, make: check-unpack-zip, timeout_minutes: 10, class: base }
-          - { name: "capability: FAT volume (ubuntu-x64)", runner: ubuntu-24.04, make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: base }
-          - { name: "capability: FAT volume exFAT (ubuntu-x64)", runner: ubuntu-24.04, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: base }
-          - { name: "capability: Chrome floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: base }
-          - { name: "capability: Firefox floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout_minutes: 15, class: base }
-          - { name: "capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 20, class: base }
-          - { name: "capability: Rust on a host (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust, rust: true, rust-vendor-paths: "vendor/engine", rust-engine-glob: "fixture_engine", rust-target-dir-file: ".selfcheck/target-dir", rust-cache-key: "selfcheck", rust-cache-save: false, artifact-cache: true, artifact-cache-name: "selfcheck-artifact-cache", artifact-cache-paths: "out/artifact.txt", artifact-cache-ready-files: "out/artifact.txt", artifact-cache-key-paths: "vendor/engine", artifact-cache-key-files: "tool/versions.env", artifact-cache-make: "artifact", artifact-cache-save: false, timeout_minutes: 20, class: base }
-          - { name: "capability: Phone browser Safari on an iPhone (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout_minutes: 45, class: base }
-          - { name: "capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout_minutes: 60, class: base }
-          - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout_minutes: 45, class: base }
-          - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout_minutes: 45, class: base }
-          - { name: "action: row (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, class: base }
-          - { name: "action: row in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 30, class: base }
-          - { name: "action: ci_tool wrapper (ubuntu-x64)", runner: ubuntu-24.04, make: check-ci-tool, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 10, class: base }
-          - { name: "action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-ci-tool, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 10, class: base }
-          - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout_minutes: 25, class: base }
-          - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout_minutes: 25, class: base }
-          - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout_minutes: 25, class: base }
-          - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout_minutes: 25, class: base }
-          - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: 60, class: base }
-          - { name: "capability: iOS 15.2 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, class: base }
-          - { name: "capability: iOS 26.5 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Firefox (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, class: base }
+          - { name: "capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 30, class: base }
+          - { name: "capability: Chrome (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, class: base }
+          - { name: "capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-chrome, args: "WHERE=ubuntu-20.04", chrome: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 15, class: base }
+          - { name: "capability: Safari (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-safari, safari: true, timeout_minutes: 10, class: base }
+          - { name: "capability: Linux packages (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-linux-packages, linux-packages: "ninja-build libgtk-3-dev", timeout_minutes: 10, class: base }
+          - { name: "capability: Silent mirror (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-silent-mirror, timeout_minutes: 10, class: base }
+          - { name: "capability: Support probe in a browser (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-support-browser, chrome: true, timeout_minutes: 15, class: base }
+          - { name: "capability: Hardware acceleration (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-hw-accel, hw-accel: true, timeout_minutes: 10, class: base }
+          - { name: "capability: SDK floor (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: base }
+          - { name: "capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-sdk-floor, args: "WHERE=ubuntu-20.04", fvm-floor: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 20, class: base }
+          - { name: "capability: Unpack zip (windows-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-unpack-zip, timeout_minutes: 10, class: base }
+          - { name: "capability: FAT volume (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: base }
+          - { name: "capability: FAT volume exFAT (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: base }
+          - { name: "capability: Chrome floor (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: base }
+          - { name: "capability: Firefox floor (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-firefox-floor, firefox: "126", timeout_minutes: 15, class: base }
+          - { name: "capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 20, class: base }
+          - { name: "capability: Rust on a host (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-rust, rust: true, rust-vendor-paths: "vendor/engine", rust-engine-glob: "fixture_engine", rust-target-dir-file: ".selfcheck/target-dir", rust-cache-key: "selfcheck", rust-cache-save: false, artifact-cache: true, artifact-cache-name: "selfcheck-artifact-cache", artifact-cache-paths: "out/artifact.txt", artifact-cache-ready-files: "out/artifact.txt", artifact-cache-key-paths: "vendor/engine", artifact-cache-key-files: "tool/versions.env", artifact-cache-make: "artifact", artifact-cache-save: false, timeout_minutes: 20, class: base }
+          - { name: "capability: Phone browser Safari on an iPhone (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-phone-browser, ios-simulator: true, timeout_minutes: 45, class: base }
+          - { name: "capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout_minutes: 60, class: base }
+          - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout_minutes: 45, class: base }
+          - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout_minutes: 45, class: base }
+          - { name: "action: row (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, class: base }
+          - { name: "action: row in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 30, class: base }
+          - { name: "action: ci_tool wrapper (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-ci-tool, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 10, class: base }
+          - { name: "action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-ci-tool, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 10, class: base }
+          - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout_minutes: 25, class: base }
+          - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout_minutes: 25, class: base }
+          - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout_minutes: 25, class: base }
+          - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout_minutes: 25, class: base }
+          - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: 60, class: base }
+          - { name: "capability: iOS 15.2 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 26.5 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -242,15 +245,18 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore') && needs.rows-base-packages-write-stage-save.result == 'success'
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache restore (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -270,15 +276,18 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-restore]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore-fallback') && needs.rows-base-packages-write-stage-restore.result == 'success'
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore-fallback (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache restore-fallback (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -298,15 +307,18 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-save')
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache save (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache save (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -326,14 +338,17 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-restore') && needs.rows-base-stage-save.result == 'success'
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: CocoaPods cache restore (macos-arm64)", runner: macos-15, make: check-pods-cache, args: "PODS_CACHE_STAGE=restore", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: false, timeout_minutes: 40, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: CocoaPods cache restore (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-pods-cache, args: "PODS_CACHE_STAGE=restore", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: false, timeout_minutes: 40, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -353,14 +368,17 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-save')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: CocoaPods cache save (macos-arm64)", runner: macos-15, make: check-pods-cache, args: "PODS_CACHE_STAGE=save", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: true, timeout_minutes: 40, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: CocoaPods cache save (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-pods-cache, args: "PODS_CACHE_STAGE=save", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: true, timeout_minutes: 40, class: base }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -380,27 +398,30 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout_minutes: 15, class: pairwise }
-          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 24 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout_minutes: 25, class: pairwise }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout_minutes: 15, class: pairwise }
+          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 24 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout_minutes: 25, class: pairwise }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -420,19 +441,22 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise-one-at-a-time') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         include:
-          - { name: "capability: iOS runtimes 15 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.4,15.5", timeout_minutes: 80, class: pairwise }
-          - { name: "capability: iOS runtimes 16 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout_minutes: 140, class: pairwise }
-          - { name: "capability: iOS runtimes 17 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout_minutes: 170, class: pairwise }
-          - { name: "capability: iOS runtimes 18 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout_minutes: 230, class: pairwise }
-          - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout_minutes: 230, class: pairwise }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: iOS runtimes 15 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=15.4,15.5", timeout_minutes: 80, class: pairwise }
+          - { name: "capability: iOS runtimes 16 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout_minutes: 140, class: pairwise }
+          - { name: "capability: iOS runtimes 17 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout_minutes: 170, class: pairwise }
+          - { name: "capability: iOS runtimes 18 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout_minutes: 230, class: pairwise }
+          - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout_minutes: 230, class: pairwise }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -452,34 +476,37 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Firefox (macos-arm64) [portability]", runner: macos-15, make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
-          - { name: "capability: Firefox (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
-          - { name: "capability: Chrome (macos-arm64) [portability]", runner: macos-15, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-          - { name: "capability: Chrome (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-          - { name: "capability: SDK floor (macos-arm64) [portability]", runner: macos-15, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
-          - { name: "capability: SDK floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
-          - { name: "capability: FAT volume (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: portability }
-          - { name: "capability: FAT volume (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: portability }
-          - { name: "capability: FAT volume exFAT (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: portability }
-          - { name: "action: row (ubuntu-arm64) [portability]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, class: portability }
-          - { name: "action: row (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout_minutes: 30, class: portability }
-          - { name: "action: row (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout_minutes: 30, class: portability }
-          - { name: "action: row (macos-x64) [portability]", runner: macos-15-intel, make: check-row, java: true, timeout_minutes: 30, class: portability }
-          - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: macos-15, make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
-          - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
-          - { name: "capability: SDK floor (macos-x64) [portability]", runner: macos-15-intel, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
-          - { name: "capability: Chrome (macos-x64) [portability]", runner: macos-15-intel, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-          - { name: "action: row (windows-arm64) [portability]", runner: windows-11-arm, make: check-row, java: true, timeout_minutes: 30, class: portability }
-          - { name: "capability: SDK floor (windows-arm64) [portability]", runner: windows-11-arm, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
-          - { name: "capability: Chrome (windows-arm64) [portability]", runner: windows-11-arm, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Firefox (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
+          - { name: "capability: Firefox (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
+          - { name: "capability: Chrome (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
+          - { name: "capability: Chrome (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
+          - { name: "capability: SDK floor (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
+          - { name: "capability: SDK floor (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
+          - { name: "capability: FAT volume (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: portability }
+          - { name: "capability: FAT volume (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-fat-volume, fat-volume: "fat", timeout_minutes: 15, class: portability }
+          - { name: "capability: FAT volume exFAT (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout_minutes: 15, class: portability }
+          - { name: "action: row (ubuntu-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04-arm'] }}", make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, class: portability }
+          - { name: "action: row (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-row, java: true, timeout_minutes: 30, class: portability }
+          - { name: "action: row (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-row, java: true, timeout_minutes: 30, class: portability }
+          - { name: "action: row (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-row, java: true, timeout_minutes: 30, class: portability }
+          - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
+          - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
+          - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
+          - { name: "capability: Chrome (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
+          - { name: "action: row (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-row, java: true, timeout_minutes: 30, class: portability }
+          - { name: "capability: SDK floor (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
+          - { name: "capability: Chrome (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -499,16 +526,19 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore') && needs.rows-portability-packages-write-stage-save.result == 'success'
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
-          - { name: "capability: Registry cache restore (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache restore (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
+          - { name: "capability: Registry cache restore (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -528,16 +558,19 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-restore]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore-fallback') && needs.rows-portability-packages-write-stage-restore.result == 'success'
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore-fallback (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
-          - { name: "capability: Registry cache restore-fallback (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache restore-fallback (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
+          - { name: "capability: Registry cache restore-fallback (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -557,16 +590,19 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-save')
-    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
-      contents: read
-      packages: write
+    permissions:
+      contents: read  # reads the checkout the row runs in
+      packages: write  # it writes the registry cache with the workflow token
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache save (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
-          - { name: "capability: Registry cache save (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Registry cache save (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
+          - { name: "capability: Registry cache save (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -586,15 +622,18 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:  # reads the checkout the row runs in
-      contents: read
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
-          - { name: "capability: Chrome floor (windows-x64) [sample]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
+          - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
+          - { name: "capability: Chrome floor (windows-x64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job

@@ -37,6 +37,10 @@ String lineWith(String block, String text) =>
     rowLines(block).singleWhere((String line) => line.contains(text));
 
 /// The id of the job that holds [line] in [block].
+/// The matrix line's runner field of [label]: the plan's runner at a literal index.
+String planRunner(String label, String rest) =>
+    'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'$label\'] }}", $rest';
+
 String jobOf(String block, String line) {
   String job = '';
   for (final String text in block.split('\n')) {
@@ -101,8 +105,8 @@ void main() {
       ],
     ));
     final String block = generated.blocks['rows']!;
-    final String base = lineWith(block, 'runner: m1, make: t');
-    final String portability = lineWith(block, 'runner: m2, make: t');
+    final String base = lineWith(block, planRunner('m1', 'make: t'));
+    final String portability = lineWith(block, planRunner('m2', 'make: t'));
     expect(jobOf(block, base), 'rows-base');
     expect(jobOf(block, portability), 'rows-portability');
     expect(block, isNot(contains('  rows-pairwise:')));
@@ -121,8 +125,8 @@ void main() {
     ]);
     expect(generated.problems, isEmpty);
     final String block = generated.blocks['rows']!;
-    expect(jobOf(block, lineWith(block, 'runner: m1, make: t')), 'rows-base');
-    expect(jobOf(block, lineWith(block, 'runner: m2, make: t')), 'rows-base');
+    expect(jobOf(block, lineWith(block, planRunner('m1', 'make: t'))), 'rows-base');
+    expect(jobOf(block, lineWith(block, planRunner('m2', 'make: t'))), 'rows-base');
     expect(block, isNot(contains('rows-base-one-at-a-time')));
   });
 
@@ -137,7 +141,7 @@ void main() {
     ]);
     expect(generated.problems, isEmpty);
     final String block = generated.blocks['rows']!;
-    final String line = lineWith(block, 'runner: m2, make: t, args: "A=a1"');
+    final String line = lineWith(block, planRunner('m2', 'make: t, args: "A=a1"'));
     expect(line, endsWith(', timeout_minutes: 5, class: pairwise }'));
     expect(jobOf(block, line), 'rows-pairwise-one-at-a-time');
     expect(block, contains('      max-parallel: 1\n'));
@@ -153,7 +157,7 @@ void main() {
       smallRunRow('a1', 'm1', walked: true, rowClass: RowClass.pairwise),
     ]);
     final String block = generated.blocks['rows']!;
-    expect(jobOf(block, lineWith(block, 'runner: m1, make: t, args: "A=a1"')),
+    expect(jobOf(block, lineWith(block, planRunner('m1', 'make: t, args: "A=a1"'))),
         'rows-pairwise-one-at-a-time');
     expect(block, isNot(contains('rows-base')));
   });
