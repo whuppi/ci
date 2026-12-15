@@ -97,6 +97,7 @@ Expanded expandTables(Model model, {TableText? readFile}) {
       doc: model.doc,
       docLink: model.docLink,
       probe: model.probe,
+      rowSteps: model.rowSteps,
       rowKeys: model.rowKeys,
       ranges: model.ranges,
       claims: model.claims,

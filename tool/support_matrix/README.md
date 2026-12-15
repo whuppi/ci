@@ -6,7 +6,9 @@ A package writes one model of what it supports, in `tool/support.yaml`. The tool
 
 The tool is a Dart program, `tool/support_matrix/bin/support_matrix.dart`. It carries its own `pubspec.yaml`, so the package that uses it adds no dependency.
 
-All paths in this page are relative to the folder where you run the tool, which is the package root. Commands are written for `dart run tool/support_matrix/bin/support_matrix.dart`; run `dart pub get` one time in `tool/support_matrix` first.
+One way to run it, from the package root: `bash tool/ci_tool.sh tool/support_matrix/support.sh <command>`. The entry, `support.sh`, runs the program from its own folder, fetches its packages with `pub get` when they are missing, honours `DART` and keeps the exit code. Every command in this page is written that way.
+
+All paths in this page are relative to the folder where you run the tool, which is the package root.
 
 ## 2. A small complete model
 
@@ -111,7 +113,7 @@ That was a hand edit of one line inside the block `fast`. The scanner failing ma
 `write` rewrites every block of every file in `generated`, and the files `doc` and `probe` when the model names them. It prints the path of each file it changed, one per line, and exits 0. A second run prints nothing. When the lock is stale or missing, or deriving the rows or the blocks raised a problem, it prints the problems and `support: nothing written (N problems)` and exits 1. It never writes the lock, and it does not refuse a model for cells that have no verdict: those files are written anyway, and `check` reports the cells.
 
 ```text
-$ dart run tool/support_matrix/bin/support_matrix.dart write
+$ bash tool/ci_tool.sh tool/support_matrix/support.sh write
 full-test.yml
 ci.yml
 Makefile
@@ -136,7 +138,7 @@ The row class is one of `base`, `portability`, `pairwise` and `ahead`; section 4
 `block NAME` prints one generated block, exactly as `write` would put it in a file. The names are `matrix-base`, `matrix-portability`, `matrix-pairwise`, `matrix-ahead`, each with a `-one-at-a-time` variant, `fast`, `make-check`, `unread` and, for a model with claims, `readme`. It exits 1 when deriving or generating raised a problem (the block is printed first), and 2 for any other name.
 
 ```text
-$ dart run tool/support_matrix/bin/support_matrix.dart block fast
+$ bash tool/ci_tool.sh tool/support_matrix/support.sh block fast
 - { name: "Shell lint", make: lint-shell, timeout_minutes: 10 }
 - { name: "Unit", make: test-unit, timeout_minutes: 20 }
 ```
@@ -156,13 +158,13 @@ native/test-unit/macos/floor
 `cell ID` prints how to run one cell: the `make` line, the runner values the cell needs, the capabilities, and, when a factor has a range, the number its value stands for. It exits 1 when the id is no cell, when a `never` entry removes it (the message is `<id> does not exist: <why>`), when the lock has a problem, and when a template needs a number the range lacks (`no-number`).
 
 ```text
-$ dart run tool/support_matrix/bin/support_matrix.dart cell native/test-unit/linux/floor
+$ bash tool/ci_tool.sh tool/support_matrix/support.sh cell native/test-unit/linux/floor
 make test-unit DART_SDK=floor
 runner: system=linux
 ```
 
 ```text
-$ dart run tool/support_matrix/bin/support_matrix.dart cell native/test-stress/linux/floor
+$ bash tool/ci_tool.sh tool/support_matrix/support.sh cell native/test-stress/linux/floor
 support: native/test-stress/linux/floor does not exist: the stress test needs the pinned SDK
 ```
 
@@ -655,7 +657,10 @@ Every problem name the tool can report. A row whose second column starts with `l
 | Name | Raised when | Usual fix | Source |
 |---|---|---|---|
 | `bad-lock` | The lock file cannot be read, or is not a lock: the text is not JSON, or lacks a part of the lock. | Run `lock`. | `support_matrix.dart` |
-| `bad-matrix-block` | `check`: a generated file carries a `matrix-<class>` or `matrix-<class>-one-at-a-time` block with no rows of that class (the first holds the rows that are not walk rows, the second the walk rows), or no generated file carries the block of a class that has such rows. GitHub refuses a matrix with no values, so a block is never empty and never missing. | Take the block out, or add its marker lines to the workflow, then run `write`. | `support_matrix.dart` |
+| `bad-rows-block` | `check`: the model has rows and no generated file carries the `rows` block. | Add the `# support:begin rows` and `# support:end rows` marker lines at the left margin of the jobs, then run `write`. | `support_matrix.dart` |
+| `bad-gate-block` | `check`: no generated file carries the `gate-needs` block. | Add the `gate-needs` marker lines inside the gate job, then run `write`. | `support_matrix.dart` |
+| `row-steps` | The model's `row_steps` file does not exist. | Name a file of steps that exists. | `support_matrix.dart` |
+| `stale-plan` | `tool/support.plan.json` does not exist or differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `no-timeout-key` | A job holds a `matrix-` block and does not set `timeout-minutes: ${{ matrix.timeout_minutes }}` at the job's own indent, so its rows' limits are never enforced by GitHub. | Add the line to the job, then run `write`. | `src/files.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
 | `bad-kind` | A check's `group` is not lower-case letters, digits and hyphens, which the shared CI's workflow lint sorts job names by. | Write the kind in that shape. | `src/names.dart` |
@@ -683,7 +688,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `group-not-run` | A combination of an `all_combinations` group occurs in a cell and in no run cell. | Add a row for it. | `src/coverage.dart` |
 | `long-name` | A row name runs over 100 characters. | Shorten a title, or fold two factors into one. | `src/names.dart` |
 | `missing-block` | A file in `generated` does not exist or has no `support:begin` line. | Create the file and its marker lines. | `src/files.dart` |
-| `missing-lock` | The model has ranges or seams and the lock file does not exist. | Run `lock`. | `support_matrix.dart` |
+| `missing-lock` | The model has ranges, seams or calls and names no lock (no `lock:` key), or the lock file it names does not exist. | Add `lock:` to `tool/support.yaml`, then run `lock`. | `support_matrix.dart` |
 | `no-base-cell` | A check's base cell does not exist, or the first runner has no value for a runner factor of the world. | Change the first runner, or the `never` entry. | `src/generate.dart` |
 | `no-floor` | A computed range has no floor: no call of the seams has a version for its id, and the model gives no `floor`. | State the range, or add a `floor` with its `why`. | `src/calls.dart` |
 | `no-data` | `lock`: the compat data has no entry for a call. | Check the key in the message against the compat data. | `src/calls.dart` |
@@ -870,8 +875,7 @@ test-support-browser:
 To run the gate itself on a package, from the package root:
 
 ```text
-cd tool/support_matrix && dart pub get && cd ../..
-dart run tool/support_matrix/bin/support_matrix.dart check
+bash tool/ci_tool.sh tool/support_matrix/support.sh check
 ```
 
 The tool keeps two caches, and both are safe to delete:

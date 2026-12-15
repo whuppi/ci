@@ -11,6 +11,24 @@ import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/scan_cache.dart';
 import 'package:support_matrix/src/types.dart';
 
+/// Writes the plan table of [model] in [dir] with the tool's own `plan`
+/// command, the text `write` would put in `tool/support.plan.json`. A copy
+/// whose verdicts have problems still gets its table, since `write` refuses
+/// while any problem stands.
+void writePlanTable(Directory dir, String model) {
+  final ProcessResult result = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>[File('bin/support_matrix.dart').absolute.path, 'plan', '--model', model],
+    workingDirectory: dir.path,
+  );
+  if (result.exitCode != 0) {
+    throw StateError('plan of $model failed: ${result.stderr}');
+  }
+  final File file = File('${dir.path}/tool/support.plan.json');
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(result.stdout as String);
+}
+
 /// The folder of the copied fixtures, relative to the package root `tool/support_matrix/`.
 const String fixtureDir = 'test/fixtures';
 

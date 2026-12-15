@@ -26,24 +26,40 @@ RunRow smallRunRow(String value, String runner,
     <String>['w/t/$value/b1/c1'],
     walked);
 
+/// The matrix line of each row in [block], in order.
+List<String> rowLines(String block) => <String>[
+      for (final String line in block.split('\n'))
+        if (line.startsWith('          - { ')) line,
+    ];
+
+/// The one matrix line of [block] that contains [text].
+String lineWith(String block, String text) =>
+    rowLines(block).singleWhere((String line) => line.contains(text));
+
+/// The id of the job that holds [line] in [block].
+String jobOf(String block, String line) {
+  String job = '';
+  for (final String text in block.split('\n')) {
+    if (text.startsWith('  rows-') && text.endsWith(':')) {
+      job = text.substring(2, text.length - 1);
+    }
+    if (text == line) {
+      return job;
+    }
+  }
+  throw StateError('no line in the block: $line');
+}
+
 void main() {
   group('the fixture blocks equal the golden files', () {
     final Model model = fixtureModel();
-    final Generated generated =
-        generateBlocks(model, deriveRows(model, fixtureLock()).rows, fixtureLock());
+    final Generated generated = generateBlocks(model, deriveRows(model, fixtureLock()).rows,
+        fixtureLock(), null, fixture('row-steps.yml'));
 
     test('no problem', () {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
-        'matrix-base',
-        'matrix-portability',
-        'matrix-portability-one-at-a-time',
-        'matrix-pairwise',
-        'matrix-pairwise-one-at-a-time',
-        'matrix-ahead',
-        'matrix-ahead-one-at-a-time',
-        'matrix-sample',
-        'matrix-sample-one-at-a-time',
+        'rows',
         'fast',
         'make-check',
         'readme',
@@ -51,16 +67,13 @@ void main() {
     });
 
     for (final String name in <String>[
-      'matrix-base',
-      'matrix-portability',
-      'matrix-pairwise',
-      'matrix-ahead',
+      'rows',
       'fast',
       'make-check',
       'readme',
     ]) {
       test(name, () {
-        expect(generated.blocks[name], golden(name));
+        expect(generated.blocks[name], golden(name == 'rows' ? 'rows-block' : name));
       });
     }
   });
@@ -69,14 +82,13 @@ void main() {
     final Generated generated = generateOf(smallModel(
       rows: <String>[smallRow('a1', 'b1', 'c1'), smallRow('a2', 'b1', 'c1')],
     ));
-    final List<String> lines =
-        generated.blocks['matrix-base']!.trimRight().split('\n');
+    final List<String> lines = rowLines(generated.blocks['rows']!);
     expect(lines.first, isNot(contains('args:')));
     expect(lines.last, contains('args: "A=a2"'));
     expect(lines.first, endsWith('timeout_minutes: 5, class: base }'));
   });
 
-  test('rows sit in the block of their class, and a class without rows has no lines', () {
+  test('rows sit in the job of their class, and a class without rows has no job', () {
     final Generated generated = generateOf(smallModel(
       runners: '''
   m1: { title: here, at: { where: here } }
@@ -86,16 +98,16 @@ void main() {
         smallRow('a1', 'b1', 'c1', runner: 'm2'),
       ],
     ));
-    expect(generated.blocks['matrix-base'],
-        contains('runner: m1, make: t, timeout_minutes: 5, class: base }'));
-    expect(generated.blocks['matrix-portability'],
-        contains('runner: m2, make: t, timeout_minutes: 5, class: portability }'));
-    expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
-    expect(generated.blocks['matrix-pairwise'], '');
-    expect(generated.blocks['matrix-ahead'], '');
+    final String block = generated.blocks['rows']!;
+    final String base = lineWith(block, 'runner: m1, make: t');
+    final String portability = lineWith(block, 'runner: m2, make: t');
+    expect(jobOf(block, base), 'rows-base');
+    expect(jobOf(block, portability), 'rows-portability');
+    expect(block, isNot(contains('  rows-pairwise:')));
+    expect(block, isNot(contains('  rows-ahead:')));
   });
 
-  test('a row that is not a walk row sits in its class block, also on a scarce runner', () {
+  test('a row that is not a walk row sits in its class job, also on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { title: here, at: { where: here } }
@@ -106,15 +118,13 @@ void main() {
       smallRunRow('a2', 'm2', walked: false),
     ]);
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-base'],
-        contains('runner: m1, make: t, args: "A=a1", timeout_minutes: 5, class: base }'));
-    expect(generated.blocks['matrix-base'],
-        contains('runner: m2, make: t, args: "A=a2", timeout_minutes: 5, class: base }'));
-    expect(generated.blocks.containsKey('matrix-base-one-at-a-time'), isFalse);
-    expect(generated.blocks['matrix-portability-one-at-a-time'], '');
+    final String block = generated.blocks['rows']!;
+    expect(jobOf(block, lineWith(block, 'runner: m1, make: t')), 'rows-base');
+    expect(jobOf(block, lineWith(block, 'runner: m2, make: t')), 'rows-base');
+    expect(block, isNot(contains('rows-base-one-at-a-time')));
   });
 
-  test('a walk row sits in the one-at-a-time block of its class, on a scarce runner', () {
+  test('a walk row sits in the one-at-a-time job of its class, on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { title: here, at: { where: here } }
@@ -124,12 +134,14 @@ void main() {
       smallRunRow('a1', 'm2', walked: true, rowClass: RowClass.pairwise),
     ]);
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-pairwise-one-at-a-time'],
-        contains('runner: m2, make: t, args: "A=a1", timeout_minutes: 5, class: pairwise }'));
-    expect(generated.blocks['matrix-base'], '');
+    final String block = generated.blocks['rows']!;
+    final String line = lineWith(block, 'runner: m2, make: t, args: "A=a1"');
+    expect(line, endsWith(', timeout_minutes: 5, class: pairwise }'));
+    expect(jobOf(block, line), 'rows-pairwise-one-at-a-time');
+    expect(block, contains('      max-parallel: 1\n'));
   });
 
-  test('a walk row sits in the one-at-a-time block whatever its runner', () {
+  test('a walk row sits in the one-at-a-time job whatever its runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
   m1: { title: here, at: { where: here } }
@@ -138,18 +150,21 @@ void main() {
     final Generated generated = generateBlocks(model, <RunRow>[
       smallRunRow('a1', 'm1', walked: true, rowClass: RowClass.pairwise),
     ]);
-    expect(generated.blocks['matrix-pairwise-one-at-a-time'],
-        contains('runner: m1, make: t, args: "A=a1", timeout_minutes: 5, class: pairwise }'));
-    expect(generated.blocks['matrix-base'], '');
+    final String block = generated.blocks['rows']!;
+    expect(jobOf(block, lineWith(block, 'runner: m1, make: t, args: "A=a1"')),
+        'rows-pairwise-one-at-a-time');
+    expect(block, isNot(contains('rows-base')));
   });
 
-  test('a row takes its check\'s timeout_minutes and says it in its block', () {
+  test('a row takes its check\'s timeout_minutes and says it in its job', () {
     final Generated generated = generateOf(smallModel(
       checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 7 }',
       rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }'],
     ));
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-base'], endsWith(', timeout_minutes: 7, class: base }\n'));
+    final String block = generated.blocks['rows']!;
+    expect(lineWith(block, 'make: t'), endsWith(', timeout_minutes: 7, class: base }'));
+    expect(block, contains('    timeout-minutes: \${{ matrix.timeout_minutes }}\n'));
   });
 
   test('a fast line carries no paths field, and a model without unread has no unread block', () {

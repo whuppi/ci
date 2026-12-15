@@ -61,8 +61,8 @@ void main() {
       final RunRow row = deriveRows(model, lockOf(model)).rows.single;
       expect(row.rowClass, RowClass.ahead);
       expect(row.name, 'pkg: T (new) [ahead]');
-      expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['matrix-ahead'],
-          endsWith('timeout_minutes: 5, class: ahead }\n'));
+      expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['rows'],
+          contains('timeout_minutes: 5, class: ahead }\n'));
     });
 
     test('a runner at the newest is not ahead', () {

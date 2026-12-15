@@ -93,11 +93,10 @@ gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
 
 The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/plan` reads `prod-branch`, so a renamed production branch changes both at once.
 
-A package that wants a support model writes `tool/support.yaml` and runs the support tool, a Dart package in `tool/support_matrix/` (its README, sections 2 and 3, has a complete small model and the commands):
+A package that wants a support model writes `tool/support.yaml` and runs the support tool through its one entry, `tool/support_matrix/support.sh`, which runs the Dart package beside it from its own folder (the README of that folder, sections 2 and 3, has a complete small model and the commands):
 
 ```sh
-dart pub get --directory=tool/support_matrix
-dart run tool/support_matrix/bin/support_matrix.dart check
+bash tool/ci_tool.sh tool/support_matrix/support.sh check
 ```
 
 ## What you get

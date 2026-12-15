@@ -78,11 +78,9 @@ check-title:
 # The support file of this repository against what was generated from it:
 # the lists of self-check.yml and docs/SUPPORT.md. `make support-write` rewrites them.
 support:
-	@cd tool/support_matrix && $(DART) pub get > /dev/null
-	@$(DART) run tool/support_matrix/bin/support_matrix.dart check
+	@bash tool/support_matrix/support.sh check
 support-write:
-	@cd tool/support_matrix && $(DART) pub get > /dev/null
-	@$(DART) run tool/support_matrix/bin/support_matrix.dart write
+	@bash tool/support_matrix/support.sh write
 
 # The support probe asks a real Chrome about every outside call of a model's
 # lock. Not part of `check`: it needs Chrome.

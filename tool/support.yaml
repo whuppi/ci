@@ -2,6 +2,7 @@
 # it serves. tool/support_matrix reads it; the rows
 # of self-check.yml and docs/SUPPORT.md are generated from it (`make support`).
 row_keys: tool/row_keys.txt
+row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [.github/workflows/self-check.yml]

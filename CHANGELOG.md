@@ -143,9 +143,17 @@ CONTENT RULES (never change)
 - **Breaking:** `actions/resolve-runners` is `actions/plan`, which outputs its `runners` and `own`; its hosted-labels input `labels` is `runner-labels` → change `uses: whuppi/ci/actions/resolve-runners@<version>` to `actions/plan@<version>`, rename `labels:` to `runner-labels:`, and read `runners` from the step or job that runs `actions/plan`
 - **Breaking:** `actions/gate` takes `jobs: ${{ needs.plan.outputs.jobs }}` and no longer `classes:`, and it judges every job the gate needs: a job the plan lists must succeed, a job the plan does not list must be skipped, and a job with no table entry (a static job) must succeed, so a skipped static job now fails the gate → replace `classes: ${{ needs.classes.outputs.classes }}` with `jobs: ${{ needs.plan.outputs.jobs }}`, and make the gate need `plan`
 - **Breaking:** a job that takes a machine in a workflow with a gate job must be a plan, static or gate job, or a generated row between the `# support:begin rows` and `# support:end rows` markers, so a hand-written machine job named `capability: <what>` is refused → make the check a row of the support model in `tool/support.yaml`; a check that runs no capability and no row may be named `static: <what>` instead
+- **Breaking:** the rows of a support model are whole jobs written by `make support-write` between `# support:begin rows` and `# support:end rows` at the left margin, not matrix blocks → delete the typed rows jobs and the `matrix-*` marker lines, add the two `rows` marker lines, and add `# support:begin gate-needs` and `# support:end gate-needs` inside the gate job
+- **Breaking:** a support model names its lock with a `lock:` key, and has no default path → add `lock: tool/support.lock.json` to `tool/support.yaml` when the model has ranges, seams or extra calls
+- **Breaking:** the steps of every rows job are a file the model names with `row_steps:` → move the steps of your rows jobs into that file, and add `row_steps: <file>` to `tool/support.yaml`
 - Added `ci=` and `org=` keys to `secrets.config`, declaring the secrets a workflow reads per environment and the organisation's secrets, visible to every repository
 - Changed ci keeps its own secrets with `tool/secrets`, declared in `ci.secrets` and `org.secrets`, in place of `deploy/.deploy/secrets.sh`
 - Changed the GitHub store reads a repository environment before it sets a secret in it, and creates the environment only when it is missing, so an existing environment's protection rules are never rewritten
+- Added `permissions` on a check: the GITHUB_TOKEN scopes its rows' jobs hold, each rows job with a write scope skipped on a pull request from a fork
+- Added the plan table `tool/support.plan.json`, which `actions/plan` reads, written by `make support-write`
+- Added `tool/support_matrix/support.sh`, the one way to run the support tool from a package: `bash tool/ci_tool.sh tool/support_matrix/support.sh check`
+- Added the `plan` command, which prints the plan table without writing it
+- Fixed the support document's banner, which names a lock only when the model has one
 
 ## 10.0.0
 

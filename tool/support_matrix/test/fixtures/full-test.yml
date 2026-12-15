@@ -9,60 +9,126 @@ jobs:
         id: decide
     outputs:
       classes: ${{ steps.decide.outputs.classes }}
-  rows-base:
-    name: ${{ matrix.name }}
-    extra_calls: classes
-    if: contains(fromJSON(needs.classes.outputs.classes), 'base')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # support:begin matrix-base
-          - { name: "an old row", runner: ubuntu-24.04, make: test-unit, timeout_minutes: 20, class: base }
-          # support:end matrix-base
-    steps:
-      - run: make ${{ matrix.make }} ${{ matrix.args }}
-  rows-portability:
-    name: ${{ matrix.name }}
-    extra_calls: classes
-    if: contains(fromJSON(needs.classes.outputs.classes), 'portability')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # support:begin matrix-portability
-          # support:end matrix-portability
-    steps:
-      - run: make ${{ matrix.make }} ${{ matrix.args }}
-  rows-pairwise:
-    name: ${{ matrix.name }}
-    extra_calls: classes
-    if: contains(fromJSON(needs.classes.outputs.classes), 'pairwise')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # support:begin matrix-pairwise
-          # support:end matrix-pairwise
-    steps:
-      - run: make ${{ matrix.make }} ${{ matrix.args }}
+# support:begin rows
   rows-ahead:
     name: ${{ matrix.name }}
-    extra_calls: classes
-    if: contains(fromJSON(needs.classes.outputs.classes), 'ahead')
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
+    needs: [plan, rows-base]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-ahead') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix-ahead
-          # support:end matrix-ahead
+          - { name: "pkg: Unit (ubuntu-x64) [ahead]", runner: ubuntu-26.04, make: test-unit, timeout_minutes: 20, class: ahead }
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      - run: make ${{ matrix.make }} ${{ matrix.args }}
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Run the row
+        shell: bash
+        run: bash ci/actions/row/run.sh
+      - name: Read the row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+  rows-base:
+    name: ${{ matrix.name }}
+    needs: [plan]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, chrome: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web Firefox (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox", firefox: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web Safari (macos-arm64)", runner: macos-15, make: test-web, args: "BROWSER=safari", safari: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Web floor (ubuntu-x64)", runner: ubuntu-24.04, make: test-web, args: "BROWSER_VERSION=floor", chrome: true, timeout_minutes: 30, class: base }
+          - { name: "pkg: Unit (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, timeout_minutes: 20, class: base }
+          - { name: "pkg: Unit FAT (ubuntu-x64)", runner: ubuntu-24.04, make: test-unit, fat-volume: "fat", timeout_minutes: 20, class: base }
+          - { name: "int: CLI example (ubuntu-x64)", runner: ubuntu-24.04, make: test-example, timeout_minutes: 15, class: base }
+          - { name: "pkg: Stress (ubuntu-x64)", runner: ubuntu-24.04, make: test-stress, timeout_minutes: 60, class: base }
+          - { name: "int: Android (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "24", timeout_minutes: 40, class: base }
+          - { name: "int: Android API 37 (ubuntu-x64)", runner: ubuntu-24.04, make: test-example-android, android-emulator: true, api-level: "37", timeout_minutes: 40, class: base }
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Run the row
+        shell: bash
+        run: bash ci/actions/row/run.sh
+      - name: Read the row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+  rows-pairwise:
+    name: ${{ matrix.name }}
+    needs: [plan, rows-base]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm", firefox: true, timeout_minutes: 45, class: pairwise }
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Run the row
+        shell: bash
+        run: bash ci/actions/row/run.sh
+      - name: Read the row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+  rows-portability:
+    name: ${{ matrix.name }}
+    needs: [plan]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pkg: Web (macos-arm64) [portability]", runner: macos-15, make: test-web, chrome: true, timeout_minutes: 30, class: portability }
+          - { name: "pkg: Web (windows-x64) [portability]", runner: windows-2025-vs2026, make: test-web, chrome: true, timeout_minutes: 40, class: portability }
+          - { name: "pkg: Unit (macos-arm64) [portability]", runner: macos-15, make: test-unit, timeout_minutes: 20, class: portability }
+          - { name: "pkg: Unit (windows-x64) [portability]", runner: windows-2025-vs2026, make: test-unit, timeout_minutes: 35, class: portability }
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Run the row
+        shell: bash
+        run: bash ci/actions/row/run.sh
+      - name: Read the row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+# support:end rows
+  gate:
+    name: "gate: Full Test"
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: true
+    # support:begin gate-needs
+    needs: [classes, rows-ahead, rows-base, rows-pairwise, rows-portability]
+    # support:end gate-needs

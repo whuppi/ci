@@ -262,22 +262,20 @@ jobs:
         shell: bash
         run: bash actions/capabilities/linux-packages/leave_silent_mirror.sh
   # Every row of tool/support.yaml: each check on each system it serves, the way
-  # a package runs a row. One job per class, each gated whole on the classes
-  # job's answer, so a row outside the run never gets a machine and a machine
-  # is only ever asked for work. Every pull request and the weekly run take
-  # base and portability; the rarer classes come with a label, the monthly
-  # schedule or a manual run, and they wait for the base rows: on a pull
-  # request a failed base stops them, on any other run they go on whatever it
-  # concluded. The lists between the markers are generated.
+  # a package runs a row. The jobs between the markers are generated whole by
+  # `make support-write`, one per class, grant and walk; each runs only when the
+  # plan lists it. Their steps are in `.github/row-steps.yml`.
+# support:begin rows
   rows-base:
     name: ${{ matrix.name }}
-    needs: [pick-runners, classes]
-    if: contains(fromJSON(needs.classes.outputs.classes), 'base')
+    needs: [plan]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix-base
           - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, firefox: true, timeout_minutes: 30, class: base }
           - { name: "capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox, args: "WHERE=ubuntu-20.04", firefox: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout_minutes: 30, class: base }
           - { name: "capability: Chrome (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome, chrome: true, timeout_minutes: 15, class: base }
@@ -309,12 +307,11 @@ jobs:
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: 60, class: base }
           - { name: "capability: iOS 15.2 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, class: base }
           - { name: "capability: iOS 26.5 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
-          # support:end matrix-base
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    permissions:
-      contents: read
     steps:
+      # The steps of every generated rows job of self-check.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -326,33 +323,67 @@ jobs:
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
-
-  # The walk rows: the rows a table's `walks` column makes, one per walk, each
-  # running its walk's values in turn on one machine. A walk row runs in this job
-  # whatever its runner, and the bound is the job's shape, never a row's
-  # number: macos-15 waits for machines (see the scarce line in
-  # tool/support.yaml), so this queue takes one at a time.
+  rows-pairwise:
+    name: ${{ matrix.name }}
+    needs: [plan, rows-base]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout_minutes: 15, class: pairwise }
+          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 24 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout_minutes: 25, class: pairwise }
+          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout_minutes: 25, class: pairwise }
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    steps:
+      # The steps of every generated rows job of self-check.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
   rows-pairwise-one-at-a-time:
     name: ${{ matrix.name }}
-    needs: [pick-runners, classes, rows-base]
-    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'pairwise') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
+    needs: [plan, rows-base]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise-one-at-a-time') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         include:
-          # support:begin matrix-pairwise-one-at-a-time
           - { name: "capability: iOS runtimes 15 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.4,15.5", timeout_minutes: 80, class: pairwise }
           - { name: "capability: iOS runtimes 16 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout_minutes: 140, class: pairwise }
           - { name: "capability: iOS runtimes 17 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout_minutes: 170, class: pairwise }
           - { name: "capability: iOS runtimes 18 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout_minutes: 230, class: pairwise }
           - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout_minutes: 230, class: pairwise }
-          # support:end matrix-pairwise-one-at-a-time
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
-    permissions:
-      contents: read
     steps:
+      # The steps of every generated rows job of self-check.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -364,16 +395,16 @@ jobs:
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
-
   rows-portability:
     name: ${{ matrix.name }}
-    needs: [pick-runners, classes]
-    if: contains(fromJSON(needs.classes.outputs.classes), 'portability')
+    needs: [plan]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix-portability
           - { name: "capability: Firefox (macos-arm64) [portability]", runner: macos-15, make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
           - { name: "capability: Firefox (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-firefox, firefox: true, timeout_minutes: 30, class: portability }
           - { name: "capability: Chrome (macos-arm64) [portability]", runner: macos-15, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
@@ -395,12 +426,11 @@ jobs:
           - { name: "action: row (windows-arm64) [portability]", runner: windows-11-arm, make: check-row, java: true, timeout_minutes: 30, class: portability }
           - { name: "capability: SDK floor (windows-arm64) [portability]", runner: windows-11-arm, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
           - { name: "capability: Chrome (windows-arm64) [portability]", runner: windows-11-arm, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-          # support:end matrix-portability
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    permissions:
-      contents: read
     steps:
+      # The steps of every generated rows job of self-check.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -412,80 +442,23 @@ jobs:
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
-
-  rows-pairwise:
-    name: ${{ matrix.name }}
-    needs: [pick-runners, classes, rows-base]
-    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'pairwise') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # support:begin matrix-pairwise
-          - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout_minutes: 15, class: pairwise }
-          - { name: "capability: Android emulator API 22 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 23 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 24 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 25 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 26 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 27 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 28 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "28", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 31 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "31", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 32 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "32", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 33 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "33", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 34 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 35 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout_minutes: 25, class: pairwise }
-          - { name: "capability: Android emulator API 36 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout_minutes: 25, class: pairwise }
-          # support:end matrix-pairwise
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: ci
-      - name: Use this checkout's own actions, from a package beside it
-        shell: bash
-        run: bash ci/tool/ci/self_package.sh ci
-      - name: Run the row with this checkout's own actions
-        uses: ./ci/actions/row
-        with:
-          row: ${{ toJSON(matrix) }}
-
-  # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
-  # writes its archive from a step's post phase, after the job's last step, so the
-  # save that job two reads cannot happen inside job one: this is a pair of jobs and
-  # not a row. It needs no `packages: write`, since the store is the repository's
-  # own Actions cache.
-  #
-  # What travels is the Pods folder of a real CocoaPods install. `flutter create`
-  # writes no Podfile: the tool writes one, and runs `pod install`, only for a
-  # native dependency Swift Package Manager does not carry — and the pinned SDK has
-  # Swift Package Manager on. So each job switches it off for the runner it runs on
-  # (`flutter config` writes that runner's settings file, and the runner goes when
-  # the job does), makes an app with one first-party plugin that has a macOS pod,
-  # and runs the install a macOS build runs. The plugin's version is written in the
-  # command, which is what makes the two jobs resolve the same pods and so share one
-  # key.
   rows-sample:
     name: ${{ matrix.name }}
-    needs: [pick-runners, classes, rows-base]
-    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'sample') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
+    needs: [plan, rows-base]
+    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix-sample
           - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
           - { name: "capability: Chrome floor (windows-x64) [sample]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
-          # support:end matrix-sample
-    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    permissions:
-      contents: read
     steps:
+      # The steps of every generated rows job of self-check.yml, written into each job
+      # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -497,6 +470,7 @@ jobs:
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+# support:end rows
 
   # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
   # writes its archive from a step's post phase, after the job's last step, so the
@@ -595,7 +569,9 @@ jobs:
   # refuses a gate that misses one.
   gate:
     name: "gate: Self Check"
-    needs: [pick-runners, classes, repository-rules, action-yaml-parse, internal-refs-are-main, pin-availability, registry-cache-ubuntu-x64, registry-cache-macos-arm64, registry-cache-windows-x64, apt-install, rows-base, rows-pairwise-one-at-a-time, rows-portability, rows-pairwise, pods-cache-save, pods-cache-restore, rows-sample]
+    # support:begin gate-needs
+    needs: [action-yaml-parse, apt-install, classes, internal-refs-are-main, pick-runners, pin-availability, pods-cache-restore, pods-cache-save, registry-cache-macos-arm64, registry-cache-ubuntu-x64, registry-cache-windows-x64, repository-rules, rows-base, rows-pairwise, rows-pairwise-one-at-a-time, rows-portability, rows-sample]
+    # support:end gate-needs
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

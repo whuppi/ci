@@ -45,7 +45,12 @@ class Check {
     required this.notInCheck,
     this.innerLimitSeconds,
     this.hung,
+    this.permissions = const <String, String>{},
   });
+
+  /// The GITHUB_TOKEN scopes the check's rows need, scope to `read` or
+  /// `write`; empty means the default `contents: read`.
+  final Map<String, String> permissions;
 
   /// The `make` target.
   final String name;
@@ -642,9 +647,6 @@ class CallException {
   }
 }
 
-/// The lock path a model without a `lock` key uses.
-const String defaultLockPath = 'tool/support.lock.json';
-
 /// A whole support model.
 class Model {
   /// Creates a model.
@@ -655,10 +657,11 @@ class Model {
     this.rows,
     this.roadmap,
     this.generated, {
-    this.lock = defaultLockPath,
+    this.lock,
     this.doc,
     this.docLink,
     this.probe,
+    this.rowSteps,
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
@@ -708,8 +711,9 @@ class Model {
   /// The files that carry generated blocks.
   final List<String> generated;
 
-  /// The path of the lock file that holds the ranges' numbers.
-  final String lock;
+  /// The path of the lock file that holds the ranges' numbers; null when the
+  /// model names none, which a model with ranges, seams or calls may not be.
+  final String? lock;
 
   /// The path of the generated document, when the model names one.
   final String? doc;
@@ -719,6 +723,10 @@ class Model {
 
   /// The path of the generated probe file, when the model names one.
   final String? probe;
+
+  /// The path of the YAML file of steps every rows job runs, written into each
+  /// job unchanged; null when the model has no rows jobs to write.
+  final String? rowSteps;
 
   /// The path of the file that lists the capability keys the row actions
   /// know, one per line, when the model names one.
@@ -819,7 +827,12 @@ class RunRow {
     this.cells,
     this.walked, {
     this.hung,
+    this.grant = const <String, String>{},
   });
+
+  /// The GITHUB_TOKEN scopes the row's job holds: its check's `permissions`;
+  /// empty means the default.
+  final Map<String, String> grant;
 
   /// The row's name.
   final String name;

@@ -4,6 +4,7 @@ library;
 import 'package:yaml/yaml.dart';
 
 import 'calls.dart';
+import 'jobs.dart';
 import 'lock.dart';
 import 'rows.dart';
 import 'space.dart';
@@ -12,27 +13,26 @@ import 'types.dart';
 /// The generated blocks by name, and what stopped a part of them.
 class Generated {
   /// Creates a result.
-  const Generated(this.blocks, this.problems);
+  const Generated(this.blocks, this.problems,
+      {this.rowJobs = const <RowJob>[], this.planTable = ''});
 
   /// Block name to its text; every text ends in a newline.
   final Map<String, String> blocks;
 
   /// What is wrong with the model for the blocks.
   final List<Problem> problems;
+
+  /// The rows jobs the `rows` block holds, in id order.
+  final List<RowJob> rowJobs;
+
+  /// The text of `tool/support.plan.json`, the table the plan action reads.
+  final String planTable;
 }
 
-/// Generates the blocks `matrix-<class>` for every row class, `matrix-<class>`
-/// `-one-at-a-time` for the walk rows, `fast`, `make-check` and, for a model
-/// with claims, `readme`; and `unread`, the `unread:` key of the classes
-/// action's `with:`, for a model with an `unread` list.
-///
-/// Each `matrix-<class>` block holds the rows of that class that are not walk
-/// rows, whatever their runner. Each `matrix-<class>-one-at-a-time` block holds
-/// the walk rows of that class: those jobs hold `strategy.max-parallel: 1`, so
-/// one machine works at a time through a walk. A block with no rows is
-/// empty, and `check` refuses a model whose workflow carries a block for an
-/// empty class or lacks one for a class with rows (`bad-matrix-block`), since
-/// GitHub fails a matrix with no values.
+/// Generates the block `rows`, the whole rows jobs (see `jobs.dart`), for the
+/// steps text [rowSteps]; `fast`, `make-check` and, for a model with claims,
+/// `readme`; and `unread`, the `unread:` key of the classes action's `with:`,
+/// for a model with an `unread` list.
 ///
 /// Every row and every fast line carries its `timeout_minutes:` in minutes, the limit
 /// its job runs under.
@@ -46,6 +46,7 @@ Generated generateBlocks(
   List<RunRow> rows, [
   Lock? lock,
   String? pubspec,
+  String rowSteps = '',
 ]) {
   final List<Problem> problems = <Problem>[];
   final List<Check> notInCheck = <Check>[
@@ -53,31 +54,7 @@ Generated generateBlocks(
       if (!check.isLocal && check.notInCheck == null) check,
   ];
 
-  // A walk is never base, so base has no one-at-a-time block.
-  final Map<String, List<String>> matrix = <String, List<String>>{
-    for (final RowClass rowClass in RowClass.values) ...<String, List<String>>{
-      rowClassName(rowClass): <String>[],
-      if (rowClass != RowClass.base)
-        '${rowClassName(rowClass)}-one-at-a-time': <String>[],
-    },
-  };
-  for (final RunRow row in rows) {
-    final String name = row.walked
-        ? '${rowClassName(row.rowClass)}-one-at-a-time'
-        : rowClassName(row.rowClass);
-    matrix[name]!.add('- { ${<String>[
-      'name: "${row.name}"',
-      'runner: ${row.runner}',
-      'make: ${row.check}',
-      if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
-      for (final MapEntry<String, String> c in row.capabilities.entries)
-        '${c.key}: ${_scalar(c.value)}',
-      'timeout_minutes: ${row.timeoutMinutes}',
-      if (row.hung != null) 'hung: ${row.hung}',
-      'class: ${rowClassName(row.rowClass)}',
-    ].join(', ')} }');
-  }
-
+  final List<RowJob> jobs = rowJobsOf(rows);
   final List<String> fast = <String>[];
   for (final Check check in notInCheck) {
     final Map<String, String>? capabilities =
@@ -103,7 +80,7 @@ Generated generateBlocks(
       if (inner != null) 'args: "SLOWDOWN=$slowdown"',
       if (check.group == 'static') 'unread: keep',
       for (final MapEntry<String, String> c in capabilities.entries)
-        '${c.key}: ${_scalar(c.value)}',
+        '${c.key}: ${scalarOf(c.value)}',
       'timeout_minutes: $timeoutMinutes',
     ].join(', ')} }');
   }
@@ -131,7 +108,7 @@ Generated generateBlocks(
   }
 
   return Generated(<String, String>{
-    for (final String block in matrix.keys) 'matrix-$block': _lines(matrix[block]!),
+    'rows': rowJobsText(jobs, rowSteps),
     'fast': _lines(fast),
     'make-check': 'check: ${notInCheck.map((Check c) => c.name).join(' ')}\n',
     if (readme.isNotEmpty) 'readme': _lines(readme),
@@ -140,7 +117,7 @@ Generated generateBlocks(
         'unread: |',
         for (final String pattern in model.unread!) '  $pattern',
       ]),
-  }, problems);
+  }, problems, rowJobs: jobs, planTable: planTableJson(jobs));
 }
 
 /// The last line of the `readme` block for a model with `doc_link`: a link to
@@ -201,12 +178,6 @@ String _cell(String text) => text.replaceAll('|', r'\|');
 
 String _lines(List<String> lines) =>
     lines.isEmpty ? '' : '${lines.join('\n')}\n';
-
-/// [value] as a YAML scalar of a generated line: `true` and `false` as they
-/// are, every other text in quotes, so a version such as `37.0` or `16.0`
-/// stays the text it is and never becomes a number that loses its `.0`.
-String _scalar(String value) =>
-    value == 'true' || value == 'false' ? value : '"$value"';
 
 /// The capabilities of [check]'s base cell, or null after a problem.
 Map<String, String>? _baseCapabilities(

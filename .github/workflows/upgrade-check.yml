@@ -242,7 +242,7 @@ jobs:
           fvm flutter pub get
           ( cd tool/support_matrix && fvm dart pub get )
           DART="fvm dart" bash tool/support_matrix/lock.sh
-          fvm dart tool/support_matrix/bin/support_matrix.dart write
+          DART="fvm dart" bash tool/support_matrix/support.sh write
 
       # The body lists the moves the scripts printed, nothing else.
       - name: Write the pins body from the moves

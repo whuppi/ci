@@ -27,7 +27,7 @@ ranges:
   c: { tracks: bcd/chrome }''',
   String top = '',
 }) =>
-    '$ranges\n$extraCalls\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
+    'lock: tool/support.lock.json\n$ranges\n$extraCalls\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
 
 void expectMessage(String yaml, String message) {
   expect(

@@ -242,7 +242,7 @@ rows: []
           runner: ', slowdown: 6',
           check: 't: { group: pkg, title: T, world: w, timeout_minutes: 5, inner_limit_seconds: 120, hung: test-hung }'));
       final Generated generated = generateBlocks(model, deriveRows(model).rows);
-      expect(generated.blocks['matrix-base'].toString(), contains('hung: test-hung'));
+      expect(generated.blocks['rows'].toString(), contains('hung: test-hung'));
     });
 
     test('a row whose sum is over the ceiling is timeout-over-ceiling', () {

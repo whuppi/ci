@@ -17,6 +17,7 @@ String judgedModel({
 }) =>
     '''
 roadmap: road.md
+lock: tool/support.lock.json
 runners:
   m1: { title: here, at: { where: here } }
 checks:

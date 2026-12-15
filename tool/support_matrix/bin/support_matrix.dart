@@ -20,6 +20,7 @@ import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/coverage.dart';
 import 'package:support_matrix/src/files.dart';
 import 'package:support_matrix/src/generate.dart';
+import 'package:support_matrix/src/jobs.dart';
 import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
@@ -37,7 +38,7 @@ import 'package:support_matrix/src/verdict.dart';
 
 const String _usage =
     'usage: support_matrix.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | doc | probe | lock --flutter FILE --flutter-ref TEXT'
+    ' | cell ID | doc | probe | plan | lock --flutter FILE --flutter-ref TEXT'
     ' [--bcd FILE] [--native FILE]>'
     ' [--model PATH] [--no-cache]';
 
@@ -95,7 +96,7 @@ int _run(List<String> args) {
   }
   final String command = positional.first;
   final int expected = switch (command) {
-    'check' || 'write' || 'rows' || 'lock' || 'doc' || 'probe' => 1,
+    'check' || 'write' || 'rows' || 'lock' || 'doc' || 'probe' || 'plan' => 1,
     'suggest' || 'cell' || 'block' => 2,
     _ => 0,
   };
@@ -163,6 +164,8 @@ int _run(List<String> args) {
       return _doc(model, runnerLabels);
     case 'probe':
       return _probe(model);
+    case 'plan':
+      return _plan(model, runnerLabels);
     default:
       return _cell(model, positional[1]);
   }
@@ -193,11 +196,20 @@ int _usageError(String message) {
   if (model.ranges.isEmpty && model.seams == null && model.extraCalls.isEmpty) {
     return (null, const <Problem>[]);
   }
-  final File file = File(model.lock);
+  final String? lockPath = model.lock;
+  if (lockPath == null) {
+    return (
+      null,
+      <Problem>[
+        Problem('missing-lock', 'the model has ranges, seams or calls and names no lock: add a lock key to tool/support.yaml'),
+      ],
+    );
+  }
+  final File file = File(lockPath);
   if (!file.existsSync()) {
     return (
       null,
-      <Problem>[Problem('missing-lock', '${model.lock}: the file does not exist')],
+      <Problem>[Problem('missing-lock', '$lockPath: the file does not exist')],
     );
   }
   try {
@@ -392,10 +404,17 @@ int _lock(
     }
     lock = withEngines.$2!;
   }
-  final File lockFile = File(model.lock);
+  final String? lockPath = model.lock;
+  if (lockPath == null) {
+    _printProblems(<Problem>[
+      Problem('missing-lock', 'the model names no lock: add a lock key to tool/support.yaml'),
+    ]);
+    return 2;
+  }
+  final File lockFile = File(lockPath);
   lockFile.parent.createSync(recursive: true);
   lockFile.writeAsStringSync(encodeLock(lock));
-  stdout.writeln(model.lock);
+  stdout.writeln(lockPath);
   return 0;
 }
 
@@ -505,6 +524,22 @@ class _Analysis {
   final List<Problem> problems;
 }
 
+/// The text of the model's `row_steps` file, the steps every rows job runs; a
+/// model with no `row_steps` key has none. A file that is missing is a
+/// `row-steps` problem.
+String _rowStepsText(Model model, List<Problem> problems) {
+  final String? path = model.rowSteps;
+  if (path == null) {
+    return '';
+  }
+  final File file = File(path);
+  if (!file.existsSync()) {
+    problems.add(Problem('row-steps', '$path: the file does not exist'));
+    return '';
+  }
+  return file.readAsStringSync();
+}
+
 /// Derives the rows, generates the blocks and judges every world of [model].
 /// [runnerLabels] is the standard-title table read with the model.
 _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
@@ -514,8 +549,9 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     roadmapText = File(roadmapPath).readAsStringSync();
   }
   final Derived derived = deriveRows(model, lock);
-  final Generated generated =
-      generateBlocks(model, derived.rows, lock, _pubspecText(model));
+  final List<Problem> stepProblems = <Problem>[];
+  final Generated generated = generateBlocks(model, derived.rows, lock,
+      _pubspecText(model), _rowStepsText(model, stepProblems));
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
@@ -555,6 +591,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     ),
     for (final WorldReport report in reports) ...report.problems,
     ...artifactProblems,
+    ...stepProblems,
   ]);
 }
 
@@ -616,21 +653,14 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     stdout.writeln(_summary(report));
   }
   problems.addAll(analysis.problems);
-  final Set<String> matrixBlocks = <String>{};
+  final Set<String> carried = <String>{};
   for (final String path in model.generated) {
     final String? text = readGenerated(path, problems);
     if (text == null) {
       continue;
     }
-    matrixBlocks.addAll(<String>{
-      for (final String name in blocksIn(text).keys)
-        if (name.startsWith('matrix-')) name,
-    });
-    for (final String name in matrixBlocksWithoutTimeout(text)) {
-      problems.add(Problem('no-timeout-key',
-          '$path: the job of block $name does not set timeout-minutes from matrix.timeout_minutes'));
-    }
-    final String after = rewrite(text, generated.blocks, problems, path);
+    carried.addAll(blocksIn(text).keys);
+    final String after = rewrite(text, _blocksFor(text, generated), problems, path);
     if (after != text) {
       final Map<String, String> was = blocksIn(text);
       final Map<String, String> now = blocksIn(after);
@@ -642,33 +672,21 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   if (model.generated.isNotEmpty) {
-    for (final RowClass rowClass in RowClass.values) {
-      for (final bool oneAtATime in <bool>[false, true]) {
-        // A walk is never base: its block cannot exist, so a marker for it is
-        // refused rather than left empty.
-        if (oneAtATime && rowClass == RowClass.base) {
-          if (matrixBlocks.contains('matrix-base-one-at-a-time')) {
-            problems.add(Problem('bad-matrix-block',
-                'matrix-base-one-at-a-time: a walk is never base; the ends of a walking table are rows of their own. Take the block out of the workflow'));
-          }
-          continue;
-        }
-        final String name = oneAtATime
-            ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
-            : 'matrix-${rowClassName(rowClass)}';
-        final bool hasRows = analysis.derived.rows.any((RunRow row) =>
-            row.rowClass == rowClass && row.walked == oneAtATime);
-        final String what =
-            oneAtATime ? 'walk rows of the class' : 'rows of the class';
-        if (hasRows && !matrixBlocks.contains(name)) {
-          problems.add(Problem('bad-matrix-block',
-              '$name: the model has $what and no generated file carries the block; add its marker lines to the workflow'));
-        } else if (!hasRows && matrixBlocks.contains(name)) {
-          problems.add(Problem('bad-matrix-block',
-              '$name: no row of this model belongs in it; take the block out of the workflow'));
-        }
-      }
+    if (generated.rowJobs.isNotEmpty && !carried.contains('rows')) {
+      problems.add(Problem('bad-rows-block',
+          'the model has rows and no generated file carries the rows block; add its marker lines to the workflow'));
     }
+    if (!carried.contains('gate-needs')) {
+      problems.add(Problem('bad-gate-block',
+          'no generated file carries the gate-needs block; add its marker lines to the gate job'));
+    }
+  }
+  final File planFile = File(planTablePath);
+  if (!planFile.existsSync()) {
+    problems.add(Problem('stale-plan', '$planTablePath: the file does not exist'));
+  } else if (planFile.readAsStringSync() != generated.planTable) {
+    problems.add(Problem('stale-plan',
+        '$planTablePath: differs from what the model yields; run write'));
   }
   final String? docPath = model.doc;
   if (docPath != null) {
@@ -705,6 +723,19 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
 
 String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 
+/// Where the plan table is written: the JSON the plan action reads (its
+/// contract is in `actions/plan`).
+const String planTablePath = 'tool/support.plan.json';
+
+/// The blocks of the generated file [text]: the analysis's blocks, and the
+/// `gate-needs` line that names every job of the file.
+Map<String, String> _blocksFor(String text, Generated generated) =>
+    <String, String>{
+      ...generated.blocks,
+      'gate-needs': gateNeedsLine(
+          text, <String>[for (final RowJob job in generated.rowJobs) job.id]),
+    };
+
 /// The text of the model's probe file, or a `stale-probe` problem when it
 /// cannot be rendered.
 (String?, Problem?) _probeText(Model model, Lock? lock) {
@@ -719,6 +750,19 @@ String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
   } on StateError catch (error) {
     return (null, Problem('stale-probe', '${model.probe}: ${error.message}'));
   }
+}
+
+/// Prints the plan table `write` puts in `tool/support.plan.json`, and writes
+/// nothing. The table comes from the rows alone, so a model with problems in
+/// its verdicts still has one; a lock that does not load stops it.
+int _plan(Model model, Map<String, String> runnerLabels) {
+  final (Lock?, List<Problem>) loaded = _loadLock(model);
+  if (loaded.$2.isNotEmpty) {
+    _printProblems(loaded.$2);
+    return 2;
+  }
+  stdout.write(_analyse(model, loaded.$1, runnerLabels).generated.planTable);
+  return 0;
 }
 
 int _probe(Model model) {
@@ -839,10 +883,14 @@ int _write(Model model, Map<String, String> runnerLabels) {
       continue;
     }
     final String after =
-        rewrite(text, analysis.generated.blocks, problems, path);
+        rewrite(text, _blocksFor(text, analysis.generated), problems, path);
     if (after != text) {
       changed[path] = after;
     }
+  }
+  final File planFile = File(planTablePath);
+  if (!planFile.existsSync() || planFile.readAsStringSync() != analysis.generated.planTable) {
+    changed[planTablePath] = analysis.generated.planTable;
   }
   final String? docPath = model.doc;
   if (docPath != null) {
@@ -926,7 +974,8 @@ int _block(Model model, String name) {
   }
   final Derived derived = deriveRows(model, loaded.$1);
   final Generated generated =
-      generateBlocks(model, derived.rows, loaded.$1, _pubspecText(model));
+      generateBlocks(model, derived.rows, loaded.$1, _pubspecText(model),
+          _rowStepsText(model, <Problem>[]));
   final String? text = generated.blocks[name];
   if (text == null) {
     return _usageError('no block named $name');

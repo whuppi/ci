@@ -16,7 +16,7 @@ import 'helpers.dart';
 Lock lockOf(Model model) => buildLock(model, const <String, Map<String, String>>{}, 'ref');
 
 String modelWithRanges(String ranges, {String rest = ''}) =>
-    'ranges:\n$ranges\n${rest.isEmpty ? smallModel() : rest}';
+    'lock: tool/support.lock.json\nranges:\n$ranges\n${rest.isEmpty ? smallModel() : rest}';
 
 void expectMessage(String yaml, String message) {
   expect(
@@ -53,7 +53,7 @@ ranges:
 ''';
 
 String browserModel({String factors = browserFactors, List<String>? rows}) =>
-    '$browserRanges${smallModel(factors: factors, rows: rows ?? <String>[
+    'lock: support.lock.json\n$browserRanges${smallModel(factors: factors, rows: rows ?? <String>[
           '{ cell: w/t/chrome/floor, runner: m1, timeout_minutes: 5 }',
           '{ cell: w/t/firefox/floor, runner: m1, timeout_minutes: 5 }',
         ])}';
@@ -298,7 +298,7 @@ claims:
       final Generated generated =
           generateBlocks(model, deriveRows(model, lock).rows, lock);
       expect(generated.problems, isEmpty);
-      expect(generated.blocks['matrix-base'],
+      expect(generated.blocks['rows'],
           contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout_minutes: 5'));
       expect(generated.blocks['fast'], contains('make: t, chrome: true, timeout_minutes: 5'));
     });

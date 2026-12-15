@@ -312,7 +312,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
       }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
           capabilities, timeoutMinutes, cellIds, plan.cells != null,
-          hung: check.hung));
+          hung: check.hung, grant: check.permissions));
     }
   }
 

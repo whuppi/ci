@@ -154,6 +154,7 @@ ${smallModel(
       'abc',
     ], dir.path);
     expect(locked.exitCode, 0, reason: '${locked.stderr}');
+    writePlanTable(dir, 'support.yaml');
     final ProcessResult result = gate(checkArgs, dir.path);
     expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
     expect(result.exitCode, 0, reason: '${result.stderr}');

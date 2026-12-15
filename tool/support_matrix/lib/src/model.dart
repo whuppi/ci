@@ -3,6 +3,7 @@ library;
 
 import 'package:yaml/yaml.dart';
 
+import 'permissions.dart';
 import 'types.dart';
 
 /// Parses [yamlText] into a [Model].
@@ -28,6 +29,7 @@ Model parseModel(String yamlText,
     'doc',
     'doc_link',
     'probe',
+    'row_steps',
     'row_keys',
     'ranges',
     'claims',
@@ -72,7 +74,7 @@ Model parseModel(String yamlText,
     }
   }
 
-  String lock = defaultLockPath;
+  String? lock;
   if (top.containsKey('lock')) {
     lock = _string(top['lock'], 'lock');
     if (lock.trim().isEmpty) {
@@ -116,6 +118,14 @@ Model parseModel(String yamlText,
     }
     if (!top.containsKey('seams') && !top.containsKey('extra_calls')) {
       throw const FormatException('probe: extraCalls seams or extraCalls');
+    }
+  }
+
+  String? rowSteps;
+  if (top.containsKey('row_steps')) {
+    rowSteps = _string(top['row_steps'], 'row_steps');
+    if (rowSteps.trim().isEmpty) {
+      throw const FormatException('row_steps: is empty');
     }
   }
 
@@ -198,6 +208,7 @@ Model parseModel(String yamlText,
     doc: doc,
     docLink: docLink,
     probe: probe,
+    rowSteps: rowSteps,
     rowKeys: rowKeys,
     ranges: ranges,
     claims: claims,
@@ -619,6 +630,7 @@ Check _check(
     'not_in_check',
     'inner_limit_seconds',
     'hung',
+    'permissions',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -665,7 +677,33 @@ Check _check(
         map.containsKey('not_in_check') ? _string(map['not_in_check'], '$path.not_in_check') : null,
     innerLimitSeconds: innerLimitSeconds,
     hung: hung,
+    permissions: map.containsKey('permissions')
+        ? _permissions(map['permissions'], '$path.permissions')
+        : const <String, String>{},
   );
+}
+
+/// Reads a check's `permissions`: a map of a GitHub scope to `read` or `write`.
+/// Throws at [at] for a scope GitHub does not have, and for a level other than
+/// read or write. `contents` below read is one of those: no level under read
+/// is in [permissionLevels].
+Map<String, String> _permissions(Object? node, String at) {
+  if (node is! Map) {
+    throw FormatException('$at: must be a map of a GitHub scope to read or write');
+  }
+  final Map<String, String> grant = <String, String>{};
+  for (final MapEntry<Object?, Object?> entry in node.entries) {
+    final Object? scope = entry.key;
+    if (scope is! String || !githubScopes.contains(scope)) {
+      throw FormatException('$at.$scope: GitHub has no permission "$scope"');
+    }
+    final Object? level = entry.value;
+    if (level is! String || !permissionLevels.contains(level)) {
+      throw FormatException('$at.$scope: the level must be read or write, not "$level"');
+    }
+    grant[scope] = level;
+  }
+  return grant;
 }
 
 World _world(

@@ -2,6 +2,7 @@
 roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [full-test.yml, ci.yml, Makefile, README.md]
 lock: support.lock.json
+row_steps: row-steps.yml
 doc: docs/SUPPORT.md
 probe: test/support_probe.g.dart
 

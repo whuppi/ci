@@ -1,0 +1,13 @@
+# The steps of every generated rows job of self-check.yml, written into each job
+# unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  with:
+    persist-credentials: false
+    path: ci
+- name: Use this checkout's own actions, from a package beside it
+  shell: bash
+  run: bash ci/tool/ci/self_package.sh ci
+- name: Run the row with this checkout's own actions
+  uses: ./ci/actions/row
+  with:
+    row: ${{ toJSON(matrix) }}
