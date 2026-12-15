@@ -180,6 +180,11 @@ yarn-error.log*
 .svelte-kit/
 .turbo/
 
+# ── whuppi/ci tools ───────────────────────────────────────────────────────────
+# The tree tool/ci_tool.sh fetches at the pinned release. This repository runs
+# its own tree and never fetches, but keeps the line every package keeps.
+.ci-tool/
+
 # ── Dart / Flutter ────────────────────────────────────────────────────────────
 .dart_tool/
 .fvm/
