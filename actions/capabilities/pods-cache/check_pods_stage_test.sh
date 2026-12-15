@@ -14,12 +14,18 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 mkdir -p "$dir/bin"
-# fvm: the build writes a different lock when STUB_LOCK_CHANGE is set.
+# fvm: the build writes a lock that resolves other pods when STUB_LOCK_CHANGE is set, and the
+# same pods under a newer CocoaPods (only the COCOAPODS: line differs) when STUB_POD_VERSION is set.
 cat > "$dir/bin/fvm" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
   "flutter build macos --config-only")
     if [ -n "${STUB_LOCK_CHANGE:-}" ]; then echo "PODS:" > macos/Podfile.lock; fi
+    if [ -n "${STUB_POD_VERSION:-}" ]; then
+      grep -v '^COCOAPODS:' macos/Podfile.lock > macos/lock.tmp
+      printf 'COCOAPODS: %s\n' "$STUB_POD_VERSION" >> macos/lock.tmp
+      mv macos/lock.tmp macos/Podfile.lock
+    fi
     echo "build output" ;;
 esac
 STUB
@@ -35,7 +41,7 @@ chmod +x "$dir/bin/fvm" "$dir/bin/pod"
 fresh() {
   rm -rf "$dir/root"
   mkdir -p "$dir/root/example/macos/Pods"
-  printf 'PODS:\n  - a (1.0)\n' > "$dir/root/example/macos/Podfile.lock"
+  printf 'PODS:\n  - a (1.0)\n\nCOCOAPODS: 1.16.2\n' > "$dir/root/example/macos/Podfile.lock"
   cp "$dir/root/example/macos/Podfile.lock" "$dir/root/example/macos/Pods/Manifest.lock"
   echo pod > "$dir/root/example/macos/Pods/pod.txt"
 }
@@ -54,8 +60,14 @@ ok "save passes when the build writes the committed lock"
 fresh
 STUB_LOCK_CHANGE=1 run save
 [ "$status" = 1 ] || fail "a save whose build changes the lock exited $status, expected 1: $(cat "$dir/out")"
-grep -F "other than the committed one" "$dir/out" > /dev/null || fail "no lock message: $(cat "$dir/out")"
-ok "save fails when the pinned build would write another lock"
+grep -F "resolves other pods than the committed one" "$dir/out" > /dev/null || fail "no lock message: $(cat "$dir/out")"
+grep -F "a (1.0)" "$dir/out" > /dev/null || fail "the difference is not printed: $(cat "$dir/out")"
+ok "save fails when the pinned build would resolve other pods, and prints the difference"
+
+fresh
+STUB_POD_VERSION=1.17.0 run save
+[ "$status" = 0 ] || fail "a save whose lock differs only in its COCOAPODS: line exited $status: $(cat "$dir/out")"
+ok "save passes when only the CocoaPods version that wrote the lock differs"
 
 fresh
 PODS_CACHE_CACHE_HIT=true run restore
