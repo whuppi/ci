@@ -42,7 +42,7 @@ check-silent-mirror:
 	@bash actions/capabilities/linux-packages/leave_silent_mirror.sh
 # One stage of the CocoaPods cache round trip: PODS_CACHE_STAGE is the stage's value (tool/support.yaml).
 check-pods-cache:
-	@bash actions/capabilities/pods-cache/check_pods_stage.sh "$(PODS_CACHE_STAGE)"
+	@cd "$(PACKAGE_ROOT)" && bash "$(CURDIR)/actions/capabilities/pods-cache/check_pods_stage.sh" "$(PODS_CACHE_STAGE)"
 # One stage of the registry-cache round trip: REGISTRY_CACHE_STAGE is the stage's value (tool/support.yaml).
 check-registry-cache:
 	@bash actions/capabilities/registry-cache/check_round_trip.sh "$(REGISTRY_CACHE_STAGE)"
