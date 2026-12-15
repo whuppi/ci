@@ -1,5 +1,5 @@
 # Keeps this repository's own labels equal to tool/labels.json, the list every
-# whuppi repository is stamped with, through the labels.yml a package uses. A
+# package syncs through the labels.yml workflow it calls. A
 # label that exists only because somebody made it by hand is deleted, and one
 # that was deleted by hand comes back.
 name: Self Labels

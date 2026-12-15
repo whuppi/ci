@@ -130,7 +130,7 @@ CONTENT RULES (never change)
 
 ## 10.0.0
 
-<!-- release: hold: the rest of #142 joins this release -->
+<!-- release: hold: the rest of #144 joins this release -->
 
 - **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job
 - **Breaking:** `pr-checks.yml` fails a repository whose target branch has no ruleset requiring the checks its tree computes → print the ruleset with `bash tool/ci/print_ruleset.sh <package root> dev prod` from a checkout of whuppi/ci at the pinned tag, then apply it with `gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json`
