@@ -557,7 +557,7 @@ Every call the code makes outside the package, and the first version that has it
 
 | Word | Means |
 |---|---|
-| 🟩 run | a Full Test row runs it |
+| 🟩 run | a Checks row runs it |
 | 🟦 pairs | no row runs it, but every pair of its values meets in a row that runs |
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |

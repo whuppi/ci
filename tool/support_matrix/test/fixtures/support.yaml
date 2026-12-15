@@ -51,7 +51,7 @@ checks:
   test-unit:    { group: pkg, title: Unit, world: native, timeout_minutes: 20 }
   test-web:     { group: pkg, title: Web, world: web, timeout_minutes: 30 }
   test-example: { group: int, title: CLI example, world: native, timeout_minutes: 15 }
-  test-stress:  { group: pkg, title: Stress, world: native, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-stress:  { group: pkg, title: Stress, world: native, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Checks runs it" }
   test-example-android: { group: int, title: Android, world: app, timeout_minutes: 40, capabilities: { android-emulator: true } }
   test-example-device: { local: "needs a phone the developer plugs in" }
 

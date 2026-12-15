@@ -23,16 +23,16 @@ jobs:
       - run: echo one
 EOF
 cat > "$repo/.github/workflows/ci.yml" <<'EOF'
-name: CI
+name: Checks
 on:
   pull_request:
 jobs:
   full:
-    name: "gate: Full Test"
+    name: "gate: Platforms"
     steps:
       - run: echo full
   gate-ci:
-    name: "gate: CI"
+    name: "gate: Checks"
     steps:
       - run: echo gate
   checks:

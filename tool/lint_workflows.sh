@@ -35,6 +35,10 @@
 #   9. a workflow that runs the row classes states its schedules — a workflow
 #        that calls actions/plan has exactly two schedule crons: one
 #        weekly (a weekday, no day of month) and one monthly (a day of month).
+#  10. a workflow named by name exists — every name in a workflow_run's
+#        workflows list, and every name in the workflows: input of a call of
+#        unattended-failures.yml or absorbed-failures.yml (local or at a ref),
+#        is the name: of a workflow file in .github/workflows/.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -464,6 +468,41 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   fi
 done
 end_section "every workflow that calls plan has one weekly and one monthly schedule"
+
+# ── 10. a workflow named by name exists ───────────────────────────────
+begin "every workflow named by a workflow_run, or by a failure watch's workflows: input, is the name of a workflow file"
+watch_re='(^|/)(unattended|absorbed)-failures\.yml(@|$)'
+# the name of every workflow file of the repository; a file with no name: is known by its path
+known_names=""
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  wname=$(yq -r '.name // ""' "$f" 2>/dev/null) || wname=""
+  known_names+="${wname:-$f}"$'\n'
+done
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  wr_line=$(line_of "$f" 1 "workflow_run:")
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    grep -Fxq -- "$n" <<<"$known_names" \
+      || finding "$f" "$(line_of "$f" "$wr_line" "$n")" "workflow_run names '$n', which is the name of no workflow file in .github/workflows/"
+  done < <(yq -r '.on.workflow_run.workflows // [] | .[]' "$f" 2>/dev/null)
+  while IFS=$'\t' read -r key uses wfs; do
+    [ -n "$key" ] || continue
+    [[ "$uses" =~ $watch_re ]] || continue
+    IFS=',' read -r -a wnames <<<"$wfs"
+    for n in ${wnames[@]+"${wnames[@]}"}; do
+      n="${n#"${n%%[! ]*}"}"
+      n="${n%"${n##*[! ]}"}"
+      [ -n "$n" ] || continue
+      if [[ "$n" == *'${{'* ]]; then
+        finding "$f" "$(key_line "$f" "$key")" "the workflows: input of job $key is an expression; name its workflows literally"
+        continue
+      fi
+      grep -Fxq -- "$n" <<<"$known_names" \
+        || finding "$f" "$(line_of "$f" "$(key_line "$f" "$key")" "$n")" "the workflows: input of job $key names '$n', which is the name of no workflow file in .github/workflows/"
+    done
+  done < <(yq -r '(.jobs // {}) | to_entries[] | select(.value.uses != null) | .key + "\t" + .value.uses + "\t" + ((.value.with.workflows // "") | tostring)' "$f" 2>/dev/null)
+done
+end_section "every workflow named by a workflow_run or a failure watch is the name of a workflow file"
 
 echo ""
 if [ "$status" -eq 0 ]; then

@@ -480,7 +480,7 @@ Any other check has these keys:
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
 | `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
-| `not_in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
+| `not_in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Checks runs it`. |
 | `permissions` | map from GitHub scope to `read` or `write` | no | The GITHUB_TOKEN scopes the check's rows hold. Absent: the default `contents: read`. |
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
 
@@ -488,7 +488,7 @@ Any other check has these keys:
 checks:
   lint-shell:  { group: static, title: Shell lint, timeout_minutes: 10 }
   test-web:    { group: pkg, title: Web, world: web, timeout_minutes: 30 }
-  test-stress: { group: pkg, title: Stress, world: native, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Full Test runs it" }
+  test-stress: { group: pkg, title: Stress, world: native, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Checks runs it" }
   test-example-device: { local: "needs a phone the developer plugs in" }
 ```
 

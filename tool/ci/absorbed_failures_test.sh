@@ -13,7 +13,7 @@ recent=$(jq -rn '(now - 2 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
 older=$(jq -rn '(now - 20 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
 
 mkdir -p "$dir/f"
-echo '{"workflows":[{"id":7,"name":"Full Test"}]}' > "$dir/f/workflows"
+echo '{"workflows":[{"id":7,"name":"Checks"}]}' > "$dir/f/workflows"
 cat > "$dir/f/runs" <<EOF
 {"workflow_runs":[
  {"id":101,"run_attempt":2,"created_at":"$recent"},
@@ -67,11 +67,11 @@ chmod +x "$dir/gh"
 check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 lacks() { ! has "$1" "$2"; }
-refused() { ! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Full Test" 2>/dev/null; }
+refused() { ! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Checks" 2>/dev/null; }
 
-out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test")
+out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Checks")
 log=$(cat "$dir/log")
-check "counts the 30 days, highest first" has "$log" '2 × `Full Test / pkg: Web (macos-arm64)`'
+check "counts the 30 days, highest first" has "$log" '2 × `Checks / pkg: Web (macos-arm64)`'
 check "a run whose first attempt only cancelled is no failure" lacks "$log" "cancelled row"
 check "the window holds the recent run" has "$log" "runs/101/job/9001"
 check "the window leaves out the older run" lacks "$log" "runs/102/job/9101"
@@ -92,22 +92,29 @@ check "reports its counts" has "$out" "6 in 30 days, 5 in the window"
 
 : > "$dir/log"
 echo '{"workflow_runs":[]}' > "$dir/f/runs"
-GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" >/dev/null
+GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Checks" >/dev/null
 log=$(cat "$dir/log")
 check "no comment for an empty window" lacks "$log" "issue comment"
 check "bad input is refused" refused
 
 : > "$dir/log"
-echo '{"workflows":[{"id":7,"name":"Full Test"}]}' > "$dir/f/workflows"
+echo '{"workflows":[{"id":7,"name":"Checks"}]}' > "$dir/f/workflows"
 echo '{"workflow_runs":[]}' > "$dir/f/runs"
 : > "$dir/log"
-GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" >/dev/null
+GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Checks" >/dev/null
 check "the label is checked before the list" has "$(cat "$dir/log")" "label list --repo o/r --limit 500 --json name --jq .[].name"
 check "and never created" lacks "$(cat "$dir/log")" "label create"
 : > "$dir/f/nolabel"
-out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" 2>&1) && status=0 || status=$?
+out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Checks" 2>&1) && status=0 || status=$?
 rm -f "$dir/f/nolabel"
 check "a missing label stops the run and says to run the label sync" has "$out" "label ledger-absorbed is not in o/r: run the label sync"
 [ "$status" = 1 ] || { echo "FAIL: a missing label exited $status, expected 1" >&2; exit 1; }
+
+: > "$dir/log"
+status=0
+out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Absent" 2>&1) || status=$?
+check "a name with no workflow exits 1" test "$status" = 1
+check "it names the name and the workflows the repository has" has "$out" "no workflow named 'Absent' in o/r; its workflows are: Checks"
+check "it creates no issue" lacks "$(cat "$dir/log")" "issue create"
 
 echo "absorbed_failures_test: all cases pass"

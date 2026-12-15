@@ -64,3 +64,7 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 ## When a pinned asset breaks
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
+
+## Naming the workflows a package watches
+
+A package moving to 11.0.x names `Checks` (the `name:` of its checks workflow) in its three callers: `workflow_run: workflows: [Checks]` in its retry caller, and `workflows: Checks` in its `unattended-failures.yml` and `absorbed-failures.yml` callers, which require that input. The lint refuses a name that no workflow file of the package has, and the two watch scripts fail a run that names one, so a stale name stops the run with its message instead of passing over it.

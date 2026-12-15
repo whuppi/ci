@@ -855,6 +855,89 @@ for want in 'action.yml:10: run: block has control flow' 'job b takes a machine 
 done
 ok "every rule prints its findings in one run"
 
+# --- a workflow named by name exists -----------------------------------------
+
+# names_section: the rule's section of a lint run.
+names_section() {
+  awk '/^── every workflow named by a workflow_run/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+# names_fixture <dir> <workflow_run names> <uses> <workflows input>: a workflow named Checks, a retry
+# workflow whose workflow_run names the given workflows, and a watch job that calls with the given uses and input.
+names_fixture() {
+  new_repo "$1"
+  cat > "$1/.github/workflows/checks.yml" <<'YAML'
+name: Checks
+on:
+  pull_request:
+jobs:
+  demo:
+    name: "static: Demo"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo ok
+YAML
+  cat > "$1/.github/workflows/retry.yml" <<YAML
+name: Retry
+on:
+  workflow_run:
+    workflows: [$2]
+    types: [completed]
+jobs:
+  retry:
+    name: "static: Retry"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo retry
+YAML
+  cat > "$1/.github/workflows/watch.yml" <<YAML
+name: Watch
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+jobs:
+  watch:
+    uses: $3
+    with:
+      workflows: $4
+YAML
+  git -C "$1" add -A
+}
+
+names_fixture "$work/names-good" "Checks" "./.github/workflows/unattended-failures.yml" "Checks"
+lint "$work/names-good"
+clean "$(names_section "$out")" "a workflow_run and a failure watch that name a workflow file that exists"
+echo "ok: names of workflow files that exist pass"
+
+names_fixture "$work/names-stale-run" "CI, Checks" "./.github/workflows/unattended-failures.yml" "Checks"
+lint "$work/names-stale-run"
+flagged "$(names_section "$out")" ".github/workflows/retry.yml:" "a stale workflow_run name is reported with its file"
+flagged "$(names_section "$out")" "workflow_run names 'CI'" "a stale workflow_run name is reported with its name"
+echo "ok: a workflow_run that names a missing workflow is a finding, with its file and name"
+
+names_fixture "$work/names-stale-call" "Checks" "./.github/workflows/absorbed-failures.yml" "CI, Full Test"
+lint "$work/names-stale-call"
+flagged "$(names_section "$out")" "the workflows: input of job watch names 'CI'" "a stale name in a local failure watch call"
+flagged "$(names_section "$out")" "the workflows: input of job watch names 'Full Test'" "a second stale name in the same call"
+echo "ok: a failure watch call that names a missing workflow is a finding, per name"
+
+names_fixture "$work/names-pinned" "Checks" "whuppi/ci/.github/workflows/unattended-failures.yml@v11.0.3" "Full Test"
+lint "$work/names-pinned"
+flagged "$(names_section "$out")" "the workflows: input of job watch names 'Full Test'" "a stale name in a call at a pinned ref"
+echo "ok: a failure watch call at a pinned ref is read too"
+
+names_fixture "$work/names-expression" "Checks" "./.github/workflows/unattended-failures.yml" '${{ vars.WATCH }}'
+lint "$work/names-expression"
+flagged "$(names_section "$out")" "the workflows: input of job watch is an expression" "an expression for the names of a failure watch"
+echo "ok: an expression for the names of a failure watch is a finding"
+
+names_fixture "$work/names-other-call" "Checks" "./.github/workflows/triage.yml" "CI"
+lint "$work/names-other-call"
+clean "$(names_section "$out")" "a call of a workflow that is no failure watch is not read"
+echo "ok: a call of another workflow is not held to the names"
+
 # --- the one home: a copy of the tracked tree with one workflow fault -----
 
 root_repo="$here/.."

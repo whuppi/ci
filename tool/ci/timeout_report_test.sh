@@ -42,7 +42,7 @@ EOF
 # The workflow file at each SHA: the literal job's limit and the row's
 # limit differ between the two, so a report that reads the wrong SHA shows it.
 cat > "$dir/ci-a.yml" <<'EOF'
-name: CI
+name: Checks
 on: push
 jobs:
   lit:

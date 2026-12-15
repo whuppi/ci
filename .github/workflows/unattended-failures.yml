@@ -9,15 +9,18 @@
 # The caller triggers it on a schedule (and dispatch), never on workflow_run or
 # pull_request, so no fork can start it; the job and step names it reads are
 # fork-influenced data, and the script treats them as text only.
+#
+# The caller names the workflows it watches in `workflows:`, a required input
+# with no default: a name that no workflow of the repository has fails the run.
 name: Unattended failures
 
 on:
   workflow_call:
     inputs:
       workflows:
-        description: "Comma-separated names of the workflows to watch"
+        description: "Comma-separated names (the name: of each workflow file) of the workflows to watch, for example Checks"
         type: string
-        default: "Full Test"
+        required: true
       branch:
         description: "The development branch whose pushes and schedules are watched"
         type: string
