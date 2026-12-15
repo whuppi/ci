@@ -91,7 +91,16 @@ What `row-setup` learns and the make target needs travels in one file, `$RUNNER_
 
 A run decides what it takes once, before any machine, with the `plan` action. It answers the row classes the run takes, then the ids of the plan table's jobs those classes name (`tool/support.plan.json`, which the support tool generates), and each generated rows job's `if` asks only whether its own id is in that answer. A row outside the run never gets a machine, so every job that starts has work. A pull request from a fork drops the jobs whose grant writes. The files no row reads are the model's `unread` list: every row's copy of the repository deletes them right after checkout (`actions/row-setup/drop_unread.sh`), so a row that reads one fails on its next run and a wrong list cannot go unnoticed. A pull request whose every changed file is unread takes no class, so a docs-only change gives rows no machine. Checks of such files are static checks, which are not rows and always run.
 
-A workflow has four kinds of job, and no other job has steps: `plan:` (always, on a literal Linux runner, makes the run's decision), `static:` (always, on a literal Linux runner, with no matrix and no capability that boots anything), rows (generated whole by the support tool, given a machine only when the plan lists their id) and `gate:` (always, judges). `gate: <name>` needs every other job of its workflow and runs `actions/gate`, which judges each needed job against the plan. A job the plan lists must succeed, and may be skipped only when a job it waits for did not succeed. A job the plan does not list must be skipped, and a static job must succeed. A plan that did not succeed fails the gate. An ahead job that fails only warns. `tool/lint_workflows.sh` holds the gate's shape: a workflow with rows jobs has exactly one gate, and a workflow that calls `plan` has one weekly and one monthly schedule.
+Every job that takes a machine is one of four kinds, and `tool/lint_workflows.sh` refuses any other job of a workflow with a gate job, and a job named `capability:` in any workflow:
+
+| Kind | Runs | Machine | Written by |
+|---|---|---|---|
+| `plan:` | always, first, deciding the run | the gate's runner, a literal | by hand |
+| `static:` | always, no matrix, no capability, no row | the gate's runner, a literal | by hand |
+| a row (`rows-<class>`, between the `# support:begin rows` and `# support:end rows` markers) | when the plan names it | the row's own runner | the support tool, from `tool/support.yaml` |
+| `gate:` | always, after every other job of its workflow | the gate's runner | by hand; its `needs`, every other job of the workflow, is written by the support tool |
+
+`gate: <name>` needs every other job of its workflow and runs `actions/gate`, which judges each needed job against the plan. A job the plan lists must succeed, and may be skipped only when a job it waits for did not succeed. A job the plan does not list must be skipped, and a static job must succeed. A plan that did not succeed fails the gate. An ahead job that fails only warns. `tool/lint_workflows.sh` holds the gate's shape: a workflow with a gate job or with rows jobs has exactly one gate, and a workflow that calls `plan` has one weekly and one monthly schedule.
 
 ### How a capability is written
 
@@ -187,8 +196,6 @@ A check is a script beside its capability and a make target, so a developer runs
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 | any run, for the walk rows (one per value of a table's `walk_by` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
-
-A capability whose check needs a step's output stays a job written by hand, with one script or `make` call to a step. `tool/lint_workflows.sh` holds the workflows to that, and holds every job name to the form `<kind>: <what>`.
 
 Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `self-check.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `actions/row`.
 

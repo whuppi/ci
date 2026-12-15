@@ -253,16 +253,6 @@ printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "capability verdict: a job of a longer name proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
-printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Other (ubuntu)", runner: ubuntu-24.04, make: check-other, other: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
-printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-passes "capability verdict: a generated row with the capability's key proves it" "$d"
-
-fresh
-printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Another (ubuntu)", runner: ubuntu-24.04, make: check-other, another: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
-printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability verdict: a generated row with a longer key proves nothing" "$d" "actions/capabilities/other:1: no job"
-
-fresh
 printf '      # - uses: ./actions/capabilities/other\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "capability verdict: a commented job proves nothing" "$d" "actions/capabilities/other:1: no job"
