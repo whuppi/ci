@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves check_stamped_gates.sh offline: the canonical and the workspace are
+# Proves check_stamped_gates.sh offline: the canonical and the package are
 # two trees of text files built in a temporary folder. Covers: every copy
 # matching passes; a drifted copy fails with an ::error naming the file; a
 # consumer that does not carry a gate is skipped; a manifest that is not there
@@ -15,7 +15,7 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-# pair <name> <canonical text> <workspace text>
+# pair <name> <canonical text> <package text>
 pair() {
   printf '%s\n' "$2" > "$dir/ci/tool/$1"
   printf '%s\n' "$3" > "$dir/w/tool/$1"

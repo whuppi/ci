@@ -3,8 +3,8 @@
 #
 # A stamped gate is a COPY: it is edited only at the canonical in whuppi/ci and
 # re-stamped. This compares each file named by the canonical manifest against
-# the workspace's copy, from the checkout named by STAMPED_CI_DIR. A consumer
-# that lacks a gate entirely is left alone, and a workspace with no manifest
+# the package's own copy, from the checkout named by STAMPED_CI_DIR. A consumer
+# that lacks a gate entirely is left alone, and a checkout with no manifest
 # skips the check.
 #
 # Env: STAMPED_CI_DIR  the checkout of whuppi/ci (default .whuppi-ci)

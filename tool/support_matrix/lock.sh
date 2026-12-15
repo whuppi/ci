@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # lock.sh — fetch the makers' tables by pin and write a package's support lock.
 #
-# Canonical: whuppi/ci/tool/support_matrix/lock.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/support_matrix/lock.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/support_matrix/. Edit the canonical + re-stamp —
 # never a stamped copy. pr-checks fails a consumer PR whose stamped copy
 # drifted.

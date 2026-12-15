@@ -167,6 +167,8 @@ CONTENT RULES (never change)
 - Changed the `java` capability's JDK to the Microsoft Build of OpenJDK, the same version, which has builds for every runner, Windows on arm64 included
 - **Changed:** `tool/ci/doc_paths_elsewhere.txt` is gone, and the doc-path rule of `tool/ci/lint_actions.sh` has no exception list: a path a doc of this repository names must exist in this repository
 - **Changed:** the docs and tests of this repository name no package of the organisation; a binary-shipping package's release workflow is described by its role, not by a reference package
+- Changed: the docs say how a package gets each file it carries: the git hooks and `tool/commit-types.txt` are copied by hand from the release a package pins (`docs/ARCHITECTURE.md`, `docs/UPDATING.md`, `CONTRIBUTING.md`); the release secret is set in the release environment's settings; the stamped gates and the changelog standard name the canonical file in this repository as their source
+- Removed: `AGENTS.md` and its roadmap row. Its facts that apply here moved into `CONTRIBUTING.md` (the gates, the code style and the rules that fail or refuse a change); the rest was boilerplate of other repositories or repeated a doc
 
 ## 9.0.3
 

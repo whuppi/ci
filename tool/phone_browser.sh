@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # phone_browser.sh — opens the page of a test program in a phone's browser.
 #
-# Canonical: whuppi/ci/tool/phone_browser.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/phone_browser.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

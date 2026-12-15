@@ -28,7 +28,7 @@ Everything in a consumer repository answers one question, and the answer decides
 
 The folder names carry a boundary:
 
-- **`tool/`** holds what a consumer gets as a file stamp or runs through make: the stamped gates and helpers, `versions.env`, `fetch_verified.sh`.
+- **`tool/`** holds what a consumer gets as a file stamp or runs through make: the stamped gates and helpers, `versions.env`, `fetch_verified.sh`. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
 - **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file stamp.
 
 ### The file stamp
@@ -36,7 +36,7 @@ The folder names carry a boundary:
 The file stamp is the only drift-prone case, and it is not the ref stamp of *The versioned release and the ref stamp*. The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the rest of the list) are identical across consumers, so one canonical source guarded against drift beats a copy per repository that diverges silently. `tool/stamped-files.txt` is the manifest of the files a consumer carries as exact copies, and the guards below read it, so none of them can disagree about the set.
 
 - The canonical copy lives here. A stamped copy in a consumer is never edited there: it carries a do-not-edit header that names the canonical and the re-stamp rule.
-- `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`; it is itself a stamped file, so a package carries it after the first stamp. The git hooks and `commit-types.txt` are not in that list: whuppi copies them with a private script, and anyone else copies them by hand.
+- `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`; it is itself a stamped file, so a package carries it after the first stamp. The git hooks and `commit-types.txt` are not in that list: a package copies them by hand from `hooks/` and `tool/commit-types.txt` at the tag it pins.
 - A consumer's `pr-checks.yml` fails a pull request whose stamped copy differs from the canonical at the tag it pins. A file the consumer does not carry is skipped.
 - Prefer reference over stamp: stamp only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
 
@@ -63,7 +63,7 @@ Four more folders have a place of their own:
 |---|---|
 | `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; file-stamped to consumers (list in `tool/stamped-files.txt`) |
 | `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it, and it is not stamped |
-| `deploy/` | `.deploy/secrets.sh`, whuppi's own tool for the secrets of this repository's release environment and organization; it names whuppi and a Bitwarden vault, so it is of no use to another owner |
+| `deploy/` | `.deploy/secrets.sh`, a helper that stores this repository's release secrets in a secret store and sets them in GitHub; setting the release secret by hand is in the steps of *This repository, once* |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `resolve-runners` and `mac-runner-selftest.yml` use it |
 
 ## Two consumption mechanisms
@@ -152,7 +152,7 @@ Because these first-party refs are `@main` or `@vX.Y.Z` and not SHA-pinned, zizm
 
 One engine, `tool/ci/release.sh`, releases every repository: consumers run it through the release-tool action, and this repository runs it directly. It is changelog-driven: a two-lane model (`CHANGELOG.md` and `CHANGELOG.pre.md`) for packages, a single lane (`CHANGELOG.md` on `main`) for this repository. It gates on "one new version at the top; every heading below is tagged", discovers the version, stamps a tag commit and creates the release.
 
-A release starts when a push adds a version heading. A heading that carries the line `<!-- release: hold -->` starts none, and takes bullets over as many pull requests as the work needs, until a push removes the line. Per-repository tree edits at stamp time are the `release_stamp_tree` hook in each repository's `tool/ci/release_hooks.sh` (this repository: the internal-ref freeze; a package with native code: extra asset hashes). The mode tables live in each script's header; read those, not a copy here.
+A release starts when a push adds a version heading. A heading that carries the line `<!-- release: hold -->` starts none, and takes bullets over as many pull requests as the work needs, until a push removes the line. Per-repository tree edits at stamp time are the `release_stamp_tree` hook in each repository's `tool/ci/release_hooks.sh` (this repository: the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode tables live in each script's header; read those, not a copy here.
 
 ## What stays consumer-side
 
@@ -193,7 +193,7 @@ Inside `actions/`, every ref to this repository says `@main`, so a pull request 
 
 This is the sequence for the repository `whuppi/ci` itself. Another owner who forks it repeats the steps with their own names.
 
-1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. whuppi stores it with `deploy/.deploy/secrets.sh set release/RELEASE_TOKEN <pat>`, a tool tied to whuppi's own vault; anyone else adds the secret in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
+1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. Add it in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
 2. Organization Actions access: if the repository is private, set Settings → Actions → Access to "Accessible from repositories in the whuppi organization". A public repository needs nothing.
 
 ### A package that consumes it
@@ -201,7 +201,7 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
 2. Apply one repository ruleset that requires the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints it from the tree, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gate jobs, `gate: CI` and `gate: Full Test`, which run `actions/judge-needs`, and the job names of `pr-checks.yml`). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pr-checks.yml` compares them with the tree in both directions.
 3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
-4. whuppi only: Slopfairy, the shared pull request review bot, is part of whuppi's CI and lives outside the repository's own files. Add the repository to the `slopfairy-bot` organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the `slopfairy-prod` GitHub App on the repository (org Settings → GitHub Apps → slopfairy-prod → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml` (copy the file of a package of the same kind, a pure package's or one with native code's). Without the team and the app it cannot see the repository's pull requests. Nobody outside whuppi can take this step.
+4. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
 
 ### Steady state
 

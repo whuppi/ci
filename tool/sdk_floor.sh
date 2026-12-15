@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # sdk_floor.sh — find a package's real Dart SDK floor, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/sdk_floor.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/sdk_floor.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

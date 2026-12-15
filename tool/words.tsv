@@ -21,4 +21,4 @@
 \bready-to-test\b	test-base (the label that runs the base rows)
 \btool/support/	tool/support_matrix/ (the support tool's folder)
 \bsupport_gate\.dart\b	support_matrix.dart (tool/support_matrix/bin/support_matrix.dart)
-# Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (AGENTS.md says it, from the workspace stamper data).
+# Not listed on purpose: radar (until tool/upgrade_pana.sh, which still says it, goes) and provision (a setup term the docs keep).

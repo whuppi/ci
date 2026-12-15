@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # platforms_gate.sh — the ONE pub.dev platform-support gate, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/platforms_gate.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/platforms_gate.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

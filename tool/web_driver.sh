@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # web_driver.sh — run a command with a browser's WebDriver server up, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/web_driver.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/web_driver.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

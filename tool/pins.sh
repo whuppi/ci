@@ -2,7 +2,7 @@
 # ────────────────────────────────────────────────────────────────────
 # pins.sh — read a pin file as defaults, the environment wins. Shared verbatim.
 #
-# Canonical: whuppi/ci/tool/pins.sh; the workspace stamper copies it verbatim
+# Canonical: whuppi/ci/tool/pins.sh; a package's copy is taken verbatim from the tag it pins
 # into each consumer's tool/. Edit the canonical + re-stamp — never a stamped
 # copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

@@ -3,8 +3,8 @@
 # ────────────────────────────────────────────────────────────────────
 # verify_web_gate_dart.sh — the pure-Dart web gate, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/verify_web_gate_dart.sh; the workspace stamper
-# copies it verbatim into each consumer's tool/. Edit the canonical + re-stamp
+# Canonical: whuppi/ci/tool/verify_web_gate_dart.sh; a package's copy is taken from the tag it pins
+# verbatim into each consumer's tool/. Edit the canonical + re-stamp
 # — never a stamped copy. pr-checks fails a consumer PR whose stamped copy
 # drifted.
 #

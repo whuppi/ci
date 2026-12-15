@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Canonical: whuppi/ci/tool/lint_shell.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/lint_shell.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

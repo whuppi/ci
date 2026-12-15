@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # verify_web_gate.sh — compile the example under BOTH web compilers, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/verify_web_gate.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/verify_web_gate.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

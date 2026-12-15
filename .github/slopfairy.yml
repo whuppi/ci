@@ -1,4 +1,4 @@
-# slopfairy config for whuppi/ci — the shared CI repo (reusable workflows,
+# Review-bot config for whuppi/ci — the shared CI repo (reusable workflows,
 # composite actions, pinned tool supply chain). Overrides defaults; missing
 # keys use built-in behavior.
 

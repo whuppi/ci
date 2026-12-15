@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # analyze_core.sh — the ONE Dart static-analysis gate, shared verbatim.
 #
-# Canonical: whuppi/ci/tool/analyze_core.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/analyze_core.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

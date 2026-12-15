@@ -3,7 +3,7 @@
 # ────────────────────────────────────────────────────────────────────
 # upgrade_pana.sh — the consumer-side upgrade radar for ONE pin: pana.
 #
-# Canonical: whuppi/ci/tool/upgrade_pana.sh; the workspace stamper copies it
+# Canonical: whuppi/ci/tool/upgrade_pana.sh; a package's copy is taken from the tag it pins
 # verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
 # stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
 #

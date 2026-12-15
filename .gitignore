@@ -1,35 +1,16 @@
 # ============================================================================
-# AUTO-GENERATED — DO NOT EDIT
-# ============================================================================
-# This file is rendered by:
-#   /Users/deepanshu/personal1/whuppi/.claude/scripts/stamp-gitignore.sh
-# from:
-#   /Users/deepanshu/personal1/whuppi/.gitignore.template
-#
-# To change patterns:
-#   - Workspace-wide: edit .gitignore.template, then re-run the stamper.
-#   - One repo only:  edit `additions_for` in the stamper, then re-run.
-# Manual edits to this file will be overwritten on the next stamp.
+# Ignore rules of whuppi/ci. This file is this repository's own: edit it directly.
 # ============================================================================
 
 # ==============================================================================
-# whuppi canonical .gitignore template (workspace-wide patterns)
-# ==============================================================================
-# Source of truth: /Users/deepanshu/personal1/whuppi/.gitignore.template
-# Rendered into every repo's .gitignore by:
-#   /Users/deepanshu/personal1/whuppi/.claude/scripts/stamp-gitignore.sh
-# Per-repo additions (compiled artifacts, vendored binaries, etc.) live in
-# the stamper's `additions_for` data table, NOT in this template and NOT
-# in the rendered .gitignore files.
-# Rules: /Users/deepanshu/personal1/whuppi/.claude/rules/gitignore-template.md
+# General patterns.
 # ==============================================================================
 
 # ── Secrets and credentials ───────────────────────────────────────────────────
 # Pattern shape:
 #   - Ignore every `.env*` file by default.
 #   - Re-include the well-known template / example / sample variants
-#     (including hybrid `.json` forms used by Flutter env configs —
-#     see flutter-shared/build-and-environments.md).
+#     (including hybrid `.json` forms used by Flutter env configs).
 .env
 .env.local
 .env.production
@@ -120,7 +101,7 @@ data/samples/cache/
 *.log
 
 # Output dirs that ARE legitimately runtime data wherever they appear
-# (these names are never used for source code anywhere in whuppi).
+# (these names are never used for source code).
 **/data/output/
 **/data/outputs/
 **/data/generated/
@@ -142,7 +123,7 @@ data/samples/cache/
 
 # ── Python ────────────────────────────────────────────────────────────────────
 # Patterns that are ONLY ever Python artifacts (no source-folder collisions
-# anywhere in whuppi) stay unanchored. Patterns whose names could collide with
+# anywhere in a repository) stay unanchored. Patterns whose names could collide with
 # source folders elsewhere are anchored to repo root with a leading `/`.
 __pycache__/
 *.py[cod]
@@ -171,10 +152,9 @@ __pycache__/
 /venv/
 # `/ENV/` and `/env/` are deliberately NOT in this template:
 #   - macOS is case-insensitive — `/ENV/` matches `env/` and would
-#     break Flutter's build-time config dir (env/.env.json — see
-#     flutter-shared/build-and-environments.md).
+#     break Flutter's build-time config dir (env/.env.json).
 #   - Python tools that need their `env/` or `ENV/` venv ignored add
-#     it via the stamper's `additions_for` per-repo block. Most use
+#     it to this file. Most use
 #     `.venv/` instead and don't need anything here.
 
 # Testing
@@ -273,17 +253,15 @@ ehthumbs.db
 Thumbs.db
 Desktop.ini
 
-# ── Claude Code auto-files ────────────────────────────────────────────────────
-# Claude Code auto-creates CLAUDE.md as a copy of ~/CLAUDE.md when starting a
-# session in a directory without one. We don't author CLAUDE.md anymore — the
-# canonical AI config lives in workspace .claude/rules/ and .claude/memory/.
-# See whuppi/_playground/RESUMPTION-BRIEF.md for the elimination history.
+# ── Agent instruction files ───────────────────────────────────────────────────
+# A coding agent may write its instructions file when a session starts in a
+# folder without one. This repository keeps none, so the file is ignored.
 CLAUDE.md
 **/CLAUDE.md
 
 # ── Test runner caches ────────────────────────────────────────────────────────
 # Dart test runner kernel + VM caches occasionally leak when test runs
-# are killed mid-execution (anywhere — workspace root or repo root).
+# are killed mid-execution (anywhere in the tree).
 dart_test.kernel.*
 dart_test.vm.*
 

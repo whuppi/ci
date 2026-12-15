@@ -153,7 +153,7 @@ grep -F 'missing tool/lint_shell.sh' "$dir/out" > /dev/null || fail "the missing
 cmp -s "$stage/tool/stamp.sh" "$dir/found/tool/stamp.sh" || fail "--check copied something"
 ok "--check prints differs and missing and copies nothing"
 
-# 9. The canonical manifest carries the stamper itself, and a package with no
+# 9. The canonical manifest carries tool/stamp.sh itself, and a package with no
 # uses: line is pointed at STAMP_REF.
 grep -Fx 'stamp.sh' "$here/../stamped-files.txt" > /dev/null || fail "tool/stamped-files.txt does not list stamp.sh"
 mkdir -p "$dir/bare"

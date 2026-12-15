@@ -15,7 +15,7 @@ whuppi wrote this for its own packages and publishes it as it is. The actions, t
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
 | The files a package carries in `tool/` (`tool/stamped-files.txt`) | `tool/stamp.sh` copies them from the release tag your workflows pin; `pr-checks.yml` fails a pull request whose copy differs from that tag. |
 | `mac-runner/` | Works for an organization you own: `--org` is required and every name says `mac-runner` or `mac`. See `mac-runner/README.md`. |
-| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Run for whuppi only. |
+| This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Runs only in `whuppi/ci` itself: the workflows test the repository's name. |
 
 A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the compatibility unit. A fork that wants to release itself edits `tool/ci/check_internal_refs.sh` (the guard that insists on that exact name) and `tool/ci/release_hooks.sh` (the stamp that rewrites it at release), plus the `self-*` workflows.
 
@@ -172,7 +172,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | Where | What it is |
 |---|---|
 | `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
-| `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv`, the stamper `tool/stamp.sh` itself and the support tool `tool/support_matrix/` |
+| `tool/stamped-files.txt` | the list of files a package carries as exact copies: the gates (`tool/lint_shell.sh`, `tool/analyze_core.sh` and others), `tool/labels.json`, `tool/words_guard.sh`, `tool/words.tsv`, the copy tool `tool/stamp.sh` itself and the support tool `tool/support_matrix/` |
 | `tool/stamp.sh` | copies the files `tool/stamped-files.txt` lists from the release tag a package pins into its `tool/`; `--check` says what drifted without copying |
 | `hooks/`, `tool/commit-types.txt` | the git hooks and the commit types a package uses |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
@@ -187,7 +187,7 @@ Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are st
 
 ## This repository
 
-`main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here. This differs on purpose from whuppi's own standard for its package repositories, which is not published.
+`main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here.
 
 `make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the workflow and action rules, the support model's check and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
 
