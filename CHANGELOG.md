@@ -4,8 +4,6 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 11.0.0
 
-<!-- release: hold: the rest of 11.0.0 joins this release -->
-
 - **Breaking:** the support model keys `label`, `walk_label` and `label_base` are `title`, `walk_title` and `title_base` → rename each key in `tool/support.yaml`
 - **Breaking:** a rule's `proof` key is `verdict`, its `by` key is `rests_on`, and its verdict values `run` and `impossible` are `tested` and `untestable` → rename the keys and values in `tool/support.yaml`; `argued-no-by` is `argued-no-rests-on`
 - **Breaking:** a check's `kind` is `group`, `slow` is `slowdown`, `timeout` is `timeout_minutes`, `inner_limit` is `inner_limit_seconds`, `in_check` is `not_in_check`, and `needs` is `extra_calls` → rename each key in `tool/support.yaml`; the make argument `SLOW=` is `SLOWDOWN=`
