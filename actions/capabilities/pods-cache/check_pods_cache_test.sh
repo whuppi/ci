@@ -60,6 +60,14 @@ rm "$dir/proj/example/macos/Pods/Manifest.lock"
 run before
 grep -F "holds no Manifest.lock" "$dir/err" > /dev/null || fail "no Manifest.lock was not refused: $(cat "$dir/err")"
 
+want=0
+synced
+printf '\nSPEC CHECKSUMS:\n  file_selector_macos: aaaa\n\nCOCOAPODS: 1.16.2\n' >> "$dir/proj/example/macos/Podfile.lock"
+printf 'PODS:\n  file_selector_macos (0.9.5+2)\nCHECKOUT OPTIONS: none\n\nSPEC CHECKSUMS:\n  file_selector_macos: bbbb\n\nCOCOAPODS: 1.17.0\n' > "$dir/proj/example/macos/Pods/Manifest.lock"
+run before
+ok "before: an archive from another machine, the same pods with its own spec checksums and CocoaPods version, passes"
+want=1
+
 want=1 synced
 printf 'PODS:\n  other_pod (9.9)\n' > "$dir/proj/example/macos/Pods/Manifest.lock"
 run before

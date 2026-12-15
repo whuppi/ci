@@ -36,11 +36,9 @@ case "${1:-}" in
     [ -f "$lock" ] || die "no committed Podfile.lock at example/macos"
     cp "$lock" "$work/committed.lock"
     bash "$here/../../../tool/ci/pods_example.sh" build "$work/build.log"
-    # The resolution must match: the pods, their versions, sources and checksums.
-    # The `COCOAPODS:` line only records the version of the tool that wrote the file,
-    # which the runner images move on their own, so it is left out of the comparison.
-    grep -v '^COCOAPODS:' "$work/committed.lock" > "$work/committed.resolution"
-    grep -v '^COCOAPODS:' "$lock" > "$work/built.resolution"
+    # The resolution must match (lock_resolution.sh says what that is and what it leaves out).
+    bash "$here/lock_resolution.sh" "$work/committed.lock" > "$work/committed.resolution"
+    bash "$here/lock_resolution.sh" "$lock" > "$work/built.resolution"
     if ! cmp -s "$work/committed.resolution" "$work/built.resolution"; then
       diff "$work/committed.resolution" "$work/built.resolution" >&2 || true
       die "the build wrote a Podfile.lock that resolves other pods than the committed one: the pinned Flutter resolves the pods of example/macos differently (the difference is above)"

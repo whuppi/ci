@@ -31,6 +31,8 @@
 # Usage: PODS_CACHE_TARGET=macos check_pods_cache.sh [before|after]
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+
 die() {
   echo "::error::pods-cache: $*" >&2
   exit 1
@@ -62,8 +64,10 @@ case "$stage" in
     [ -d "$pods" ] || die "the restore left no Pods folder at example/$target/Pods"
     [ -f "$pods/Manifest.lock" ] || die "the restored folder holds no Manifest.lock, so it is not a CocoaPods folder"
     [ -f "$app/Podfile.lock" ] || die "the app has no Podfile.lock to compare the folder with"
-    cmp -s "$pods/Manifest.lock" "$app/Podfile.lock" ||
-      die "Pods/Manifest.lock is not example/$target/Podfile.lock: the archive came from another resolution than this app's"
+    # The archive may come from another machine, which writes its own spec checksums and
+    # CocoaPods version; the pods it resolved must be this app's (lock_resolution.sh).
+    [ "$(bash "$here/lock_resolution.sh" "$pods/Manifest.lock")" = "$(bash "$here/lock_resolution.sh" "$app/Podfile.lock")" ] ||
+      die "Pods/Manifest.lock does not resolve the pods of example/$target/Podfile.lock: the archive came from another resolution than this app's"
     record "$listing"
     echo "pods-cache: $(wc -l < "$listing" | tr -d ' ') paths restored before the install"
     ;;
