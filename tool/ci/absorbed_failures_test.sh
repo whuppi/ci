@@ -58,6 +58,7 @@ printf '%s\n' "$*" >> "$log"
 case "$1 $2" in
   "issue list") ;;
   "issue create") echo "https://github.com/o/r/issues/5" ;;
+  "label list") [ -e "$f/nolabel" ] || echo ledger-absorbed ;;
 esac
 EOF
 chmod +x "$dir/gh"
@@ -95,5 +96,18 @@ GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7
 log=$(cat "$dir/log")
 check "no comment for an empty window" lacks "$log" "issue comment"
 check "bad input is refused" refused
+
+: > "$dir/log"
+echo '{"workflows":[{"id":7,"name":"Full Test"}]}' > "$dir/f/workflows"
+echo '{"workflow_runs":[]}' > "$dir/f/runs"
+: > "$dir/log"
+GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" >/dev/null
+check "the label is checked before the list" has "$(cat "$dir/log")" "label list --repo o/r --limit 500 --json name --jq .[].name"
+check "and never created" lacks "$(cat "$dir/log")" "label create"
+: > "$dir/f/nolabel"
+out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/absorbed_failures.sh" o/r 7 "Full Test" 2>&1) && status=0 || status=$?
+rm -f "$dir/f/nolabel"
+check "a missing label stops the run and says to run the label sync" has "$out" "label ledger-absorbed is not in o/r: run the label sync"
+[ "$status" = 1 ] || { echo "FAIL: a missing label exited $status, expected 1" >&2; exit 1; }
 
 echo "absorbed_failures_test: all cases pass"

@@ -110,17 +110,17 @@ STUB
 chmod +x "$dir/bin"/*
 
 # A table in the shape runtimes.txt has: the machine-read columns line, then
-# version, how, runner, class, model and major, tab separated.
+# version, how, runner, model and major, tab separated.
 table="$dir/runtimes.txt"
 {
   echo "# a test table"
-  echo "# columns: version how runner class model major"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 pair-wise 'iPhone 13' 15
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 pair-wise 'iPhone 14' 16
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 pair-wise 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 pair-wise 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 pair-wise 'iPhone SE (3rd generation)' 18
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 pair-wise 'iPhone 17' 26
+  echo "# columns: version how runner model major"
+  printf '%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 'iPhone 13' 15
+  printf '%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 'iPhone 14' 16
+  printf '%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 'iPhone 15' 17
+  printf '%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17
+  printf '%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18
+  printf '%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the

@@ -502,6 +502,25 @@ String? _exceptionKey(LockCall call) {
 }
 
 /// Whether [call] is covered by an exception of the model.
+/// One `exception-unrun` problem for each detected exception whose variant no
+/// row runs: a row runs a variant when one of its cells has that value.
+List<Problem> unrunExceptions(Model model, List<RunRow> rows) {
+  final List<Problem> problems = <Problem>[];
+  for (int i = 0; i < model.exceptions.length; i++) {
+    final String? variant = model.exceptions[i].variant;
+    if (variant == null) {
+      continue;
+    }
+    final bool run = rows.any((RunRow row) =>
+        row.cells.any((String id) => id.split('/').contains(variant)));
+    if (!run) {
+      problems.add(Problem('exception-unrun',
+          'exceptions[$i]: no row runs the variant $variant'));
+    }
+  }
+  return problems;
+}
+
 bool isExcepted(Model model, LockCall call) {
   final String? bare = _exceptionKey(call);
   return bare != null && model.exceptions.any((CallException e) => e.covers(bare));
@@ -571,14 +590,20 @@ String _clean(String folder) {
   return out;
 }
 
-/// The problems the calls raise against the model: `call-above-floor`,
-/// `no-floor`, `stale-floor`, `partial-support`, `stale-exception`, the three
-/// engine problems and, for [files] the model's `source` folders hold,
+/// The problems the calls raise against the model: the problems of each of
+/// [ranges] (default: every range of the model), each range once, through
+/// [checkRanges]; `partial-support`, `stale-exception`, the three engine
+/// problems and, for [files] the model's `source` folders hold,
 /// `call-outside-seam`.
 ///
 /// None is judged for a model without `seams` or `needs`, but the engine
 /// problems.
-List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
+List<Problem> checkCalls(
+  Model model,
+  Lock? lock,
+  List<SourceFile> files, {
+  Iterable<String>? ranges,
+}) {
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
   if (seams == null && model.needs.isEmpty) {
@@ -586,35 +611,11 @@ List<Problem> checkCalls(Model model, Lock? lock, List<SourceFile> files) {
     return problems;
   }
   final List<LockCall> calls = lock?.calls ?? const <LockCall>[];
-  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
-    final (String, String)? track = trackOf(entry.value);
-    if (track == null) {
-      continue;
-    }
-    if (entry.value.computed) {
-      if (lock != null) {
-        _checkComputed(model, lock, entry.key, entry.value, track, problems);
-      }
-      continue;
-    }
-    final String? floor = effectiveFloor(model, lock, entry.key);
-    if (floor == null) {
-      continue;
-    }
-    for (final LockCall call in calls) {
-      final String? value = call.since?[track.$2];
-      if (!_ofKind(call, track.$1) ||
-          value == null ||
-          isExcepted(model, call) ||
-          (value != 'never' && !_number.hasMatch(value))) {
-        continue;
-      }
-      if (value == 'never' || compareVersions(value, floor) > 0) {
-        problems.add(Problem('call-above-floor',
-            '${call.call}: ${track.$2} has it from $value; the floor of ${entry.key} is $floor'));
-      }
-    }
-  }
+  problems.addAll(checkRanges(ranges ?? model.ranges.keys, (String range) {
+    final List<Problem> found = <Problem>[];
+    _rangeProblems(model, lock, range, model.ranges[range]!, calls, found);
+    return found;
+  }));
   for (final LockCall call in calls) {
     if (isExcepted(model, call)) {
       continue;
@@ -666,39 +667,127 @@ void _checkEngines(Model model, Lock? lock, List<Problem> problems) {
     if (named == null) {
       continue;
     }
-    final String? floor = effectiveFloor(model, lock, entry.key);
-    final String? namedFloor = effectiveFloor(model, lock, named);
-    final (String, String)? track = trackOf(entry.value);
-    final (String, String)? namedTrack = trackOf(model.ranges[named]!);
-    if (floor == null || namedFloor == null || track == null || namedTrack == null) {
+    rangeEngineProblems(model, lock, entry.key, named, problems);
+  }
+}
+
+/// Adds to [problems] the engine problems of two computed ranges: [range]'s
+/// floor and [other]'s, read from [lock]. Used for a range that names another
+/// range's engine, and for an argued verdict whose `by` changes a cell's range.
+void rangeEngineProblems(
+  Model model,
+  Lock lock,
+  String range,
+  String other,
+  List<Problem> problems,
+) {
+  final String? floor = effectiveFloor(model, lock, range);
+  final String? otherFloor = effectiveFloor(model, lock, other);
+  final (String, String)? track = trackOf(model.ranges[range]!);
+  final (String, String)? otherTrack = trackOf(model.ranges[other]!);
+  if (floor == null || otherFloor == null || track == null || otherTrack == null) {
+    return;
+  }
+  final EngineRelease? own = engineReleaseAt(lock, track.$2, floor);
+  final EngineRelease? theirs = engineReleaseAt(lock, otherTrack.$2, otherFloor);
+  if (own == null) {
+    problems.add(Problem('engine-unknown',
+        'ranges.$range: the data has no release $floor of ${track.$2}'));
+  }
+  final String missing =
+      'ranges.$other: the data has no release $otherFloor of ${otherTrack.$2}';
+  if (theirs == null &&
+      !problems.any((Problem p) => p.kind == 'engine-unknown' && p.message == missing)) {
+    problems.add(Problem('engine-unknown', missing));
+  }
+  if (own == null || theirs == null) {
+    return;
+  }
+  if (own.engine != theirs.engine) {
+    problems.add(Problem('engine-differs',
+        'ranges.$range: ${track.$2} $floor is ${own.engine}, but $other\'s floor ${otherTrack.$2} $otherFloor is ${theirs.engine}'));
+  } else if (compareVersions(own.version, theirs.version) < 0) {
+    problems.add(Problem('engine-below-rows',
+        'ranges.$range: ${track.$2} $floor is ${own.engine} ${own.version}, older than ${theirs.engine} ${theirs.version} of $other\'s floor, the oldest a row runs'));
+  }
+}
+
+/// The call problems of the range [name]: the computed checks of a computed
+/// range, else each call of [calls] that comes after the range's floor
+/// (`call-above-floor`). Used for every range of the model, and for the range a
+/// cell that an argued verdict judges is in.
+void _rangeProblems(
+  Model model,
+  Lock? lock,
+  String name,
+  RangeSource source,
+  List<LockCall> calls,
+  List<Problem> problems,
+) {
+  final (String, String)? track = trackOf(source);
+  if (track == null) {
+    return;
+  }
+  if (source.computed) {
+    if (lock != null) {
+      _checkComputed(model, lock, name, source, track, problems);
+    }
+    return;
+  }
+  final String? floor = effectiveFloor(model, lock, name);
+  if (floor == null) {
+    return;
+  }
+  for (final LockCall call in calls) {
+    final String? value = call.since?[track.$2];
+    if (!_ofKind(call, track.$1) ||
+        value == null ||
+        isExcepted(model, call) ||
+        (value != 'never' && !_number.hasMatch(value))) {
       continue;
     }
-    final EngineRelease? own = engineReleaseAt(lock, track.$2, floor);
-    final EngineRelease? theirs =
-        engineReleaseAt(lock, namedTrack.$2, namedFloor);
-    if (own == null) {
-      problems.add(Problem('engine-unknown',
-          'ranges.${entry.key}: the data has no release $floor of ${track.$2}'));
-    }
-    final String missing =
-        'ranges.$named: the data has no release $namedFloor of ${namedTrack.$2}';
-    if (theirs == null &&
-        !problems.any((Problem p) =>
-            p.kind == 'engine-unknown' && p.message == missing)) {
-      problems.add(Problem('engine-unknown', missing));
-    }
-    if (own == null || theirs == null) {
-      continue;
-    }
-    if (own.engine != theirs.engine) {
-      problems.add(Problem('engine-differs',
-          'ranges.${entry.key}: ${track.$2} $floor is ${own.engine}, but $named\'s floor ${namedTrack.$2} $namedFloor is ${theirs.engine}'));
-    } else if (compareVersions(own.version, theirs.version) < 0) {
-      problems.add(Problem('engine-below-rows',
-          'ranges.${entry.key}: ${track.$2} $floor is ${own.engine} ${own.version}, older than ${theirs.engine} ${theirs.version} of $named\'s floor, the oldest a row runs'));
+    if (value == 'never' || compareVersions(value, floor) > 0) {
+      problems.add(Problem('call-above-floor',
+          '${call.call}: ${track.$2} has it from $value; the floor of $name is $floor'));
     }
   }
 }
+
+/// The call problems of the range [name] against [lock], as [checkCalls] gives
+/// them for every range of the model.
+List<Problem> rangeCallProblems(Model model, Lock lock, String name) {
+  final List<Problem> problems = <Problem>[];
+  _rangeProblems(model, lock, name, model.ranges[name]!, lock.calls ?? const <LockCall>[], problems);
+  return problems;
+}
+
+/// The ranges whose calls are checked: every range of the model, then each
+/// range an argued cell is in, in order and each once.
+Set<String> rangesToCheck(Model model, Iterable<WorldReport> reports) {
+  final Set<String> ranges = <String>{...model.ranges.keys};
+  for (final WorldReport report in reports) {
+    for (final Verdict verdict in report.verdicts) {
+      if (verdict.proof != Proof.argued) {
+        continue;
+      }
+      for (final Factor factor in report.world.factors) {
+        final String? name = rangeNameFor(factor, verdict.cell.value);
+        if (name != null) {
+          ranges.add(name);
+        }
+      }
+    }
+  }
+  return ranges;
+}
+
+/// The problems of [check] run once for each of [ranges]: a range that two
+/// sources name is checked, and its problems printed, once.
+List<Problem> checkRanges(
+  Iterable<String> ranges,
+  List<Problem> Function(String range) check,
+) =>
+    <Problem>[for (final String range in ranges.toSet()) ...check(range)];
 
 /// The problems of one computed range: a call in no version, no floor at all,
 /// and a model `floor` that raises nothing.

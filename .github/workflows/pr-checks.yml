@@ -1,7 +1,9 @@
 # Reusable PR quality gates. Callers own the triggers + concurrency; this file
-# owns the jobs. Jobs: conventional-commit title, promotion chain, changelog
-# versions (both lanes), and workflow lint (zizmor security + actionlint
-# correctness + shell portability) over the CONSUMER's .github tree.
+# owns the jobs. Jobs: conventional-commit title, promotion chain, required
+# checks (the target branch's rules against the jobs of this file and of the
+# caller's gates), changelog versions (both lanes), and workflow lint (zizmor
+# security + actionlint correctness + shell portability) over the CONSUMER's
+# .github tree.
 #
 # The consumer's own tool/commit-types.txt wins if present; otherwise the
 # shared list in whuppi/ci is the fallback. Scripts run from the consumer root
@@ -26,6 +28,18 @@ on:
         type: boolean
         required: false
         default: true
+      prod-branch:
+        type: string
+        required: false
+        default: 'prod'
+      dev-branch:
+        type: string
+        required: false
+        default: 'dev'
+      hotfix-prefix:
+        type: string
+        required: false
+        default: 'hotfix/'
 
 permissions: {}
 
@@ -86,7 +100,43 @@ jobs:
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
+          INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
+          INPUTS_DEV_BRANCH: ${{ inputs.dev-branch }}
+          INPUTS_HOTFIX_PREFIX: ${{ inputs.hotfix-prefix }}
         run: bash .whuppi-ci/tool/ci/check_promotion.sh
+
+  # ── Required checks ──────────────────────────────────────────────
+  # The target branch's required status checks (its active rules) against the
+  # names this tree computes: a required name with no job waits forever, a gate
+  # with no rule is passed by nobody. Reads the rules with the run's own token.
+  required-checks:
+    name: Required checks
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      contents: read  # checkout only; the rules are read with the token's metadata
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.repository != 'whuppi/ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: On whuppi/ci the scripts are the pull request's own
+        if: github.repository == 'whuppi/ci'
+        shell: bash
+        run: ln -s . .whuppi-ci
+      - name: Compare the required checks with the jobs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BASE: ${{ github.base_ref }}
+        run: bash .whuppi-ci/tool/ci/check_required_checks.sh
 
   # ── Changelog Versions ───────────────────────────────────────────
   # Both lanes, every PR — a faulty changelog must never merge into a

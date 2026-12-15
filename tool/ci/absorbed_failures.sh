@@ -12,7 +12,7 @@
 # fault, listed as "never got a machine"), and every job cancelled at its
 # timeout-minutes, which the annotations name (listed as "timed out at its
 # limit"). A person's cancel is no failure. It keeps one open issue labelled
-# ci-absorbed-failure: a comment per call that lists the failures of the last
+# the absorbed ledger's issue (role absorbed-ledger): a comment per call that lists the failures of the last
 # <window-days> days (none when there are none), and a body with the 30-day count
 # per job, highest first.
 #
@@ -33,7 +33,7 @@ printf '%s' "$days" | grep -E '^[0-9]+$' >/dev/null || { echo "absorbed_failures
 GH="${GH:-gh}"
 # shellcheck source=job_timeout_lib.sh
 source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
-LABEL=ci-absorbed-failure
+LABEL="$(jq -r '.[] | select(.role == "absorbed-ledger") | .name' "${BASH_SOURCE[0]%/*}/../labels.json")"
 TITLE="CI failures the auto-retry absorbed"
 
 since30=$(jq -rn '(now - 30 * 86400) | strftime("%Y-%m-%dT%H:%M:%SZ")')
@@ -94,7 +94,10 @@ if [ -n "${DRY_RUN:-}" ]; then
   exit 0
 fi
 
-$GH label create "$LABEL" --repo "$repo" --description "A CI failure the auto-retry absorbed" --color d93f0b >/dev/null 2>&1 || true
+# GitHub creates an unknown label on an issue, grey and undescribed, so the
+# label must already be in the repository: the label sync makes it.
+$GH label list --repo "$repo" --limit 500 --json name --jq '.[].name' | grep -xF -- "$LABEL" >/dev/null \
+  || { echo "absorbed_failures: label $LABEL is not in $repo: run the label sync" >&2; exit 1; }
 issue=$($GH issue list --repo "$repo" --label "$LABEL" --state open --json number --jq '.[0].number // empty')
 if [ -z "$issue" ]; then
   issue=$($GH issue create --repo "$repo" --title "$TITLE" --label "$LABEL" --body "$body" | sed -n 's#.*/issues/\([0-9][0-9]*\)$#\1#p')

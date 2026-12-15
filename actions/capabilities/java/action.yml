@@ -12,5 +12,7 @@ runs:
   steps:
     - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
-        distribution: temurin
+        # One build of OpenJDK for every runner: Microsoft publishes each LTS for
+        # Linux, macOS and Windows on both x64 and arm64.
+        distribution: microsoft
         java-version: ${{ inputs.version }}

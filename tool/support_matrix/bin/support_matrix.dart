@@ -15,6 +15,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:support_matrix/src/artefacts.dart';
 import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/coverage.dart';
 import 'package:support_matrix/src/files.dart';
@@ -202,6 +203,10 @@ int _usageError(String message) {
   try {
     final Lock lock = decodeLock(file.readAsStringSync());
     final Lock built = buildLock(model, lock.cards, lock.flutterRef);
+    final List<Problem> unlisted = listedLockProblems(model, lock);
+    if (unlisted.isNotEmpty) {
+      return (null, unlisted);
+    }
     final Set<String> have = lock.ranges.keys.toSet();
     final Set<String> want = built.ranges.keys.toSet();
     final bool same = have.length == want.length &&
@@ -511,9 +516,28 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final Derived derived = deriveRows(model, lock);
   final Generated generated =
       generateBlocks(model, derived.rows, lock, _pubspecText(model));
+  final List<Problem> artefactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
-      judge(world, derived.rows, roadmapText),
+      judge(
+        world,
+        derived.rows,
+        roadmapText,
+        compareRanges: lock == null
+            ? null
+            : (String range, String other) {
+                final List<Problem> found = <Problem>[];
+                rangeEngineProblems(model, lock, range, other, found);
+                return found;
+              },
+        artefacts: _readArtefacts(world, artefactProblems),
+        listedWords: lock == null
+            ? null
+            : (String card) {
+                final RangeFacts? facts = lock.ranges[card];
+                return facts == null ? null : cardWords(facts.arch);
+              },
+      ),
   ];
   final String? rowKeysPath = model.rowKeys;
   return _Analysis(derived, generated, reports, <Problem>[
@@ -521,14 +545,37 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     ...checkRunnerLabels(model, runnerLabels),
     ...checkNames(model, derived.rows),
     ...derived.problems,
+    ...unrunExceptions(model, derived.rows),
     ...generated.problems,
     ...checkCalls(
       model,
       lock,
       model.seams == null ? const <SourceFile>[] : _sourceFiles(model),
+      ranges: rangesToCheck(model, reports),
     ),
     for (final WorldReport report in reports) ...report.problems,
+    ...artefactProblems,
   ]);
+}
+
+/// The rows of [world]'s artefact table, read from its file; a missing or
+/// malformed file adds a `bad-table` problem to [problems] and yields null.
+List<Map<String, String>>? _readArtefacts(World world, List<Problem> problems) {
+  final ArtefactSource? source = world.artefacts;
+  if (source == null) {
+    return null;
+  }
+  final File file = File(source.file);
+  if (!file.existsSync()) {
+    problems.add(Problem('bad-table', '${world.name}: the artefact table ${source.file} does not exist'));
+    return null;
+  }
+  try {
+    return readArtefactTable(file.readAsStringSync(), source.file);
+  } on FormatException catch (error) {
+    problems.add(Problem('bad-table', '${world.name}: ${error.message}'));
+    return null;
+  }
 }
 
 /// The text of the model's document.
@@ -597,6 +644,15 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
   if (model.generated.isNotEmpty) {
     for (final RowClass rowClass in RowClass.values) {
       for (final bool oneAtATime in <bool>[false, true]) {
+        // A walk is never base: its block cannot exist, so a marker for it is
+        // refused rather than left empty.
+        if (oneAtATime && rowClass == RowClass.base) {
+          if (matrixBlocks.contains('matrix-base-one-at-a-time')) {
+            problems.add(Problem('bad-matrix-block',
+                'matrix-base-one-at-a-time: a walk is never base; the ends of a walking table are rows of their own. Take the block out of the workflow'));
+          }
+          continue;
+        }
         final String name = oneAtATime
             ? 'matrix-${rowClassName(rowClass)}-one-at-a-time'
             : 'matrix-${rowClassName(rowClass)}';

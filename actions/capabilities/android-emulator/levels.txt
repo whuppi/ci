@@ -6,17 +6,21 @@
 # reaches the rows only by a line of this file.
 # Blank lines and lines that start with # are skipped; the scripts read only
 # lines that are not comments, and the tool reads the columns line below.
-# columns: level tag class
-# Format: <level><TAB><tag><TAB><class>
+# columns: level tag class why
+# Format: <level><TAB><tag><TAB><class><TAB><why>
 #   level  as the system image's package path writes it (36, 37.0).
 #   tag    the x86_64 system image `system-images;android-<level>;<tag>;x86_64`:
 #          aosp_atd (Automated Test Device, the stripped-down CI image) wherever
 #          Google publishes one, so every level that has had it keeps its cache
 #          keys; default (AOSP, no Google apps) below that. google_apis has no
 #          level that the two lack, so it is never chosen.
-#   class  the row class whose job boots the level: base for
-#          21 (the lowest), 24, 29 (the last without ATD), 30 (the lowest ATD)
-#          and 37.0 (the newest); pair-wise for every other.
+#   class  base, typed, for a level whose job is a row of its own in the base
+#          run: 21 (the lowest), 29 (the last without ATD), 30 (the lowest ATD)
+#          and 37.0 (the newest) need no type, since the table's ends are base
+#          already, so only 29 and 30 are typed. Blank for every other level:
+#          the support tool computes its class, pair-wise.
+#   why    the reason a typed class is given. The support tool refuses a typed
+#          base without it; a blank class needs none.
 #
 # Source: Google's own repository index, the x86_64 `remotePackage` paths of each
 # file.
@@ -30,20 +34,20 @@
 #              rule never chooses it; a row that needs Google's apps names it
 #              (images.txt holds those levels)
 # Update the table from those files when Google publishes a level.
-21	default	base
-22	default	pair-wise
-23	default	pair-wise
-24	default	base
-25	default	pair-wise
-26	default	pair-wise
-27	default	pair-wise
-28	default	pair-wise
-29	default	base
-30	aosp_atd	base
-31	aosp_atd	pair-wise
-32	aosp_atd	pair-wise
-33	aosp_atd	pair-wise
-34	aosp_atd	pair-wise
-35	aosp_atd	pair-wise
-36	aosp_atd	pair-wise
-37.0	aosp_atd	base
+21	default		
+22	default		
+23	default		
+24	default		
+25	default		
+26	default		
+27	default		
+28	default		
+29	default	base	the last level without an Automated Test Device image; 30 is the lowest with one
+30	aosp_atd	base	the lowest level with an Automated Test Device image (aosp_atd)
+31	aosp_atd		
+32	aosp_atd		
+33	aosp_atd		
+34	aosp_atd		
+35	aosp_atd		
+36	aosp_atd		
+37.0	aosp_atd		

@@ -3,7 +3,7 @@ description: >
   Decide the row classes a run takes part in: base and portability for a plain
   pull request and the weekly schedule, all four for a manual run, a monthly
   schedule and a pull request to the production branch, and a pull request's
-  test-pair-wise, test-ahead and test-all labels add pair-wise and ahead. The
+  request labels of tool/labels.json add the classes they name, test-all every class. The
   answer is the classes output, a JSON array such as ["base","portability"],
   so a workflow gates each rows job with a job-level if and a job of a class
   the run does not take is never given a machine.

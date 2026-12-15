@@ -1,7 +1,7 @@
 # Reusable ledger of the CI failures the auto-retry absorbed. retry.yml re-runs
 # the failed jobs of a first attempt once, and a green second attempt hides the
 # first; this reads the Actions API on a schedule and keeps one open issue
-# (label ci-absorbed-failure) with a comment per window that had any, and the
+# (the absorbed ledger's label) with a comment per window that had any, and the
 # 30-day count per job in its body. The work is tool/ci/absorbed_failures.sh.
 #
 # The caller triggers it on a schedule (and dispatch), never on workflow_run or

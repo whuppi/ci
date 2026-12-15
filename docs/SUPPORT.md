@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-48 combinations, 20 exist: run 17, argued 3.
+54 combinations, 18 exist: run 18.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -65,10 +65,13 @@ None.
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟨 argued |
 | linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟨 argued |
-| windows / host | 🟨 argued |
+
+### `make check-rust`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
 
 ### Rows that run
 
@@ -91,21 +94,21 @@ None.
 | capability: SDK floor (windows-x64) [portability] | `make check-sdk-floor` |
 | capability: Unpack zip (windows-x64) | `make check-unpack-zip` |
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
-
-### Rules for what does not run
-
-| Rule | Where | Proof | Why | Cells |
-|---|---|---|---|---|
-| 1 | `check=check-rust-vm, where=host` | argued | the check proves the Rust toolchain built inside the machine, because a host-built artifact links the host's glibc; on a host the prebuilt Rust job of self-check proves the rust capability | 3 |
+| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, prebuilt-name: selfcheck-prebuilt, prebuilt-paths: out/artifact.txt, prebuilt-ready-files: out/artifact.txt, prebuilt-key-paths: vendor/engine, prebuilt-key-files: tool/versions.env, prebuilt-make: artifact, prebuilt-save: false |
+| capability: SDK floor (macos-x64) [portability] | `make check-sdk-floor` |
+| capability: Chrome (macos-x64) [portability] | `make check-chrome` |
+| capability: SDK floor (windows-arm64) [portability] | `make check-sdk-floor` |
+| capability: Chrome (windows-arm64) [portability] | `make check-chrome` |
 
 ### Cannot exist
 
 | Where | Why |
 |---|---|
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
+| `check=check-rust-vm, where=host` | the host run is check-rust's |
 
 <details>
-<summary>All 20 cells of capabilities</summary>
+<summary>All 18 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -115,20 +118,18 @@ None.
 | `capabilities/check-firefox/windows/host` | 🟩 run | capability: Firefox (windows-x64) [portability] |
 | `capabilities/check-chrome/linux/host` | 🟩 run | capability: Chrome (ubuntu-x64) |
 | `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 run | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos-arm64) [portability] |
-| `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows-x64) [portability] |
+| `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos-arm64) [portability]; capability: Chrome (macos-x64) [portability] |
+| `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
 | `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos-arm64) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu-x64) |
 | `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 run | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos-arm64) [portability] |
-| `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows-x64) [portability] |
+| `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (macos-x64) [portability] |
+| `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows-x64) |
-| `capabilities/check-rust-vm/linux/host` | 🟨 argued | rule 1 |
 | `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-rust-vm/macos/host` | 🟨 argued | rule 1 |
-| `capabilities/check-rust-vm/windows/host` | 🟨 argued | rule 1 |
+| `capabilities/check-rust/linux/host` | 🟩 run | capability: Rust on a host (ubuntu-x64) |
 
 </details>
 
@@ -157,8 +158,8 @@ None.
 | Row | Run it locally |
 |---|---|
 | capability: Chrome floor (ubuntu-x64) | `make check-chrome-floor` with chrome: 92 |
-| capability: Chrome floor (macos-arm64) [portability] | `make check-chrome-floor` with chrome: 92 |
-| capability: Chrome floor (windows-x64) [portability] | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (macos-arm64) [sample] | `make check-chrome-floor` with chrome: 92 |
+| capability: Chrome floor (windows-x64) [sample] | `make check-chrome-floor` with chrome: 92 |
 | capability: Firefox floor (ubuntu-x64) | `make check-firefox-floor` with firefox: 126 |
 
 ### Rules for what does not run
@@ -167,14 +168,16 @@ None.
 |---|---|---|---|---|
 | 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
+
+Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check=check-firefox-floor with system=macos; check=check-firefox-floor with system=windows.
 <details>
 <summary>All 6 cells of floors</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
 | `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu-x64) |
-| `floors/check-chrome-floor/macos` | 🟩 run | capability: Chrome floor (macos-arm64) [portability] |
-| `floors/check-chrome-floor/windows` | 🟩 run | capability: Chrome floor (windows-x64) [portability] |
+| `floors/check-chrome-floor/macos` | 🟩 run | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
+| `floors/check-chrome-floor/windows` | 🟩 run | argued, sampled by capability: Chrome floor (windows-x64) [sample] |
 | `floors/check-firefox-floor/linux` | 🟩 run | capability: Firefox floor (ubuntu-x64) |
 | `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
 | `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
@@ -253,6 +256,8 @@ None.
 |---|---|---|---|---|
 | 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
 
+
+Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where=ubuntu-20.04 with kind=fat.
 ### Cannot exist
 
 | Where | Why |
@@ -297,6 +302,8 @@ None.
 | action: make-target (macos-arm64) [portability] | `make check-row` |
 | action: make-target (windows-x64) [portability] | `make check-row` |
 | action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
+| action: make-target (macos-x64) [portability] | `make check-row` |
+| action: make-target (windows-arm64) [portability] | `make check-row` |
 
 ### Cannot exist
 
@@ -311,8 +318,8 @@ None.
 |---|---|---|
 | `row/check-row/linux/host` | 🟩 run | action: make-target (ubuntu-x64); action: make-target (ubuntu-arm64) [portability] |
 | `row/check-row/linux/ubuntu-20.04` | 🟩 run | action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-row/macos/host` | 🟩 run | action: make-target (macos-arm64) [portability] |
-| `row/check-row/windows/host` | 🟩 run | action: make-target (windows-x64) [portability] |
+| `row/check-row/macos/host` | 🟩 run | action: make-target (macos-arm64) [portability]; action: make-target (macos-x64) [portability] |
+| `row/check-row/windows/host` | 🟩 run | action: make-target (windows-x64) [portability]; action: make-target (windows-arm64) [portability] |
 
 </details>
 
@@ -333,7 +340,7 @@ None.
 | capability: Android emulator API 21 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 21 |
 | capability: Android emulator API 22 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 22 |
 | capability: Android emulator API 23 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 23 |
-| capability: Android emulator API 24 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
+| capability: Android emulator API 24 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
 | capability: Android emulator API 25 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 25 |
 | capability: Android emulator API 26 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 26 |
 | capability: Android emulator API 27 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 27 |
@@ -356,7 +363,7 @@ None.
 | `android/check-android-emulator/linux/21` | 🟩 run | capability: Android emulator API 21 (ubuntu-x64) |
 | `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu-x64) [pair-wise] |
 | `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu-x64) |
+| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu-x64) [pair-wise] |
 | `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu-x64) [pair-wise] |
 | `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu-x64) [pair-wise] |
 | `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu-x64) [pair-wise] |
@@ -404,7 +411,7 @@ None.
 
 ### `make check-ios-runtimes`: each target, normal and with one thing changed
 
-| system | normal | 15.4 | 15.5 | 16.0 | 16.1 | 16.2 | 16.4 | 17.0 | 17.0.1 | 17.2 | 17.4 | 17.5 | 18.0 | 18.1 | 18.2 | 18.3.1 | 18.4 | 18.5 | 18.6 | 26.0 | 26.0.1 | 26.1 | 26.2 | 26.3.1 | 26.4 | 26.4.1 | 26.5 |
+| system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
 
@@ -412,18 +419,20 @@ None.
 
 | Row | Run it locally |
 |---|---|
-| capability: iOS runtimes 15 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=15.2,15.4,15.5` |
+| capability: iOS 15.2 (macos-arm64) | `make check-ios-runtimes RUNTIMES=15.2` |
+| capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
+| capability: iOS runtimes 15 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=15.4,15.5` |
 | capability: iOS runtimes 16 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=16.0,16.1,16.2,16.4` |
 | capability: iOS runtimes 17 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=17.0,17.0.1,17.2,17.4,17.5` |
 | capability: iOS runtimes 18 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6` |
-| capability: iOS runtimes 26 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5` |
+| capability: iOS runtimes 26 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1` |
 
 <details>
 <summary>All 27 cells of runtimes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `runtimes/check-ios-runtimes/macos/15.2` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/15.2` | 🟩 run | capability: iOS 15.2 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/15.4` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
 | `runtimes/check-ios-runtimes/macos/15.5` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
 | `runtimes/check-ios-runtimes/macos/16.0` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
@@ -449,7 +458,7 @@ None.
 | `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
 | `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
 | `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS 26.5 (macos-arm64) |
 
 </details>
 

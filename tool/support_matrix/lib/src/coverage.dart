@@ -36,14 +36,14 @@ class Coverage {
 
   /// Whether every counted value pair of [cell] appears together in some run
   /// cell.
-  bool covered(Cell cell) {
-    for (final (int, int) pair in pairs) {
-      if (!_seen.contains(_key(cell, pair))) {
-        return false;
-      }
-    }
-    return true;
-  }
+  bool covered(Cell cell) => unseen(cell).isEmpty;
+
+  /// The counted factor pairs whose values in [cell] appear together in no
+  /// run cell.
+  List<(int, int)> unseen(Cell cell) => <(int, int)>[
+        for (final (int, int) pair in pairs)
+          if (!_seen.contains(_key(cell, pair))) pair,
+      ];
 
   /// One `group-not-run` problem for each combination of a group's values that
   /// some existing cell has and no run cell has.

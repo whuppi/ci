@@ -6,6 +6,7 @@
 
 | Kind | Count |
 |---|---|
+| exception-unrun | 1 |
 | group-not-run | 10 |
 | no-verdict | 104 |
 
@@ -57,7 +58,7 @@ Every call the code makes outside the package, and the first version that has it
 
 ## World: web
 
-180 combinations, 144 exist: run 7, covered 1, argued 24, todo 110, no verdict 2.
+180 combinations, 144 exist: run 7, covered 1, todo 134, no verdict 2.
 
 ### `make test-web`: each target, normal and with one thing changed
 
@@ -67,12 +68,12 @@ Every call the code makes outside the package, and the first version that has it
 | chrome / macos | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | chrome / windows | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | chrome / android | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
-| chrome / iphone | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued |
+| chrome / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / linux | 🟩 run | 🟦 pairs | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / macos | 🟥 **NONE** | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / windows | 🟥 **NONE** | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / android | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
-| firefox / iphone | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued |
+| firefox / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | safari / macos | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | safari / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 
@@ -92,7 +93,7 @@ Every call the code makes outside the package, and the first version that has it
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `where=iphone, browser=chrome\|firefox` | argued | every iPhone browser is WebKit | 24 |
+| 1 | `where=iphone, browser=chrome\|firefox` | todo | every iPhone browser is WebKit | 24 |
 | 2 | `where=android\|iphone` | todo | needs the harness that collects results over HTTP | 36 |
 | 3 | `variant=private\|no-web-locks` | todo | variants are not built yet | 55 |
 | 4 | `compiler=wasm` | todo | the suite has never run under dart2wasm | 14 |
@@ -157,18 +158,18 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/chrome/android/floor/private/wasm` | 🟧 todo | rule 2 |
 | `web/test-web/chrome/android/floor/no-web-locks/js` | 🟧 todo | rule 2 |
 | `web/test-web/chrome/android/floor/no-web-locks/wasm` | 🟧 todo | rule 2 |
-| `web/test-web/chrome/iphone/newest/normal/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/newest/normal/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/newest/private/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/newest/private/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/newest/no-web-locks/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/newest/no-web-locks/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/normal/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/normal/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/private/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/private/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/no-web-locks/js` | 🟨 argued | rule 1 |
-| `web/test-web/chrome/iphone/floor/no-web-locks/wasm` | 🟨 argued | rule 1 |
+| `web/test-web/chrome/iphone/newest/normal/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/newest/normal/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/newest/private/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/newest/private/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/newest/no-web-locks/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/newest/no-web-locks/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/normal/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/normal/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/private/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/private/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/no-web-locks/js` | 🟧 todo | rule 1 |
+| `web/test-web/chrome/iphone/floor/no-web-locks/wasm` | 🟧 todo | rule 1 |
 | `web/test-web/firefox/linux/newest/normal/js` | 🟩 run | pkg: Web Firefox (ubuntu-x64) |
 | `web/test-web/firefox/linux/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/firefox/linux/newest/private/js` | 🟧 todo | rule 3 |
@@ -217,18 +218,18 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/firefox/android/floor/private/wasm` | 🟧 todo | rule 2 |
 | `web/test-web/firefox/android/floor/no-web-locks/js` | 🟧 todo | rule 2 |
 | `web/test-web/firefox/android/floor/no-web-locks/wasm` | 🟧 todo | rule 2 |
-| `web/test-web/firefox/iphone/newest/normal/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/newest/normal/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/newest/private/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/newest/private/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/newest/no-web-locks/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/newest/no-web-locks/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/normal/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/normal/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/private/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/private/wasm` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/no-web-locks/js` | 🟨 argued | rule 1 |
-| `web/test-web/firefox/iphone/floor/no-web-locks/wasm` | 🟨 argued | rule 1 |
+| `web/test-web/firefox/iphone/newest/normal/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/newest/normal/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/newest/private/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/newest/private/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/newest/no-web-locks/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/newest/no-web-locks/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/normal/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/normal/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/private/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/private/wasm` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/no-web-locks/js` | 🟧 todo | rule 1 |
+| `web/test-web/firefox/iphone/floor/no-web-locks/wasm` | 🟧 todo | rule 1 |
 | `web/test-web/safari/macos/newest/normal/js` | 🟩 run | pkg: Web Safari (macos-arm64) |
 | `web/test-web/safari/macos/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/safari/macos/newest/private/js` | 🟧 todo | rule 3 |
@@ -258,15 +259,15 @@ Every call the code makes outside the package, and the first version that has it
 
 ## World: app
 
-6 combinations, 6 exist: run 2, argued 4.
+6 combinations, 6 exist: run 2, todo 4.
 
 ### `make test-example-android`: each target, normal and with one thing changed
 
 | host | normal | API 37 |
 |---|---|---|
 | linux | 🟩 run | 🟩 run |
-| macos | 🟨 argued | 🟨 argued |
-| windows | 🟨 argued | 🟨 argued |
+| macos | 🟧 todo | 🟧 todo |
+| windows | 🟧 todo | 🟧 todo |
 
 ### Rows that run
 
@@ -279,7 +280,7 @@ Every call the code makes outside the package, and the first version that has it
 
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
-| 1 | `host=macos\|windows` | argued | the emulator is the same image on every host | 4 |
+| 1 | `host=macos\|windows` | todo | the emulator is the same image on every host | 4 |
 
 <details>
 <summary>All 6 cells of app</summary>
@@ -288,10 +289,10 @@ Every call the code makes outside the package, and the first version that has it
 |---|---|---|
 | `app/test-example-android/linux/floor` | 🟩 run | int: Android (ubuntu-x64) |
 | `app/test-example-android/linux/newest` | 🟩 run | int: Android API 37 (ubuntu-x64) |
-| `app/test-example-android/macos/floor` | 🟨 argued | rule 1 |
-| `app/test-example-android/macos/newest` | 🟨 argued | rule 1 |
-| `app/test-example-android/windows/floor` | 🟨 argued | rule 1 |
-| `app/test-example-android/windows/newest` | 🟨 argued | rule 1 |
+| `app/test-example-android/macos/floor` | 🟧 todo | rule 1 |
+| `app/test-example-android/macos/newest` | 🟧 todo | rule 1 |
+| `app/test-example-android/windows/floor` | 🟧 todo | rule 1 |
+| `app/test-example-android/windows/newest` | 🟧 todo | rule 1 |
 
 </details>
 
@@ -361,6 +362,12 @@ Every call the code makes outside the package, and the first version that has it
 | Rule | Where | Proof | Why | Cells |
 |---|---|---|---|---|
 | 1 | `system=android\|ios` | upstream | run by the Flutter package's own rows | 60 |
+
+### Independent claims
+
+| Factors | Why | Cells | Cells it turns covered |
+|---|---|---|---|
+| `cpu and fs` | no filesystem code reads the CPU | 0 |  |
 
 ### Cannot exist
 

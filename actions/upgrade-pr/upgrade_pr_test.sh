@@ -34,12 +34,14 @@ case "$1 $2 ${3:-}" in
   "diff --cached --quiet") [ -z "${STUB_CHANGED:-}" ] ;;
 esac
 STUB
-# gh: records the call; `pr list` prints STUB_EXISTING.
+# gh: records the call; `pr list` prints STUB_EXISTING; `label list` prints
+# STUB_LABELS (the label of the inputs unless it is set empty).
 cat > "$dir/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "gh $*" >> "$STUB_CALLS"
 case "$1 $2" in
   "pr list") printf '%s\n' "${STUB_EXISTING:-}" ;;
+  "label list") printf '%s\n' "${STUB_LABELS-upgrade-pins}" ;;
 esac
 STUB
 chmod +x "$dir/bin/git" "$dir/bin/gh"
@@ -64,10 +66,29 @@ not_called() { grep -F -- "$1" "$dir/calls" > /dev/null && fail "a call with '$1
 
 run prepare
 [ "$status" = 0 ] || fail "prepare with no pull request exited $status: $(cat "$dir/err")"
-called "gh label create upgrade-pins --description A pin bump --color 1d76db"
+called "gh label list --limit 500 --json name --jq .[].name"
+not_called "gh label create"
 called "git checkout -B chore/pins"
 not_called "git fetch"
 [ "$(cat "$dir/result")" = "existing-pr=" ] || fail "the result is '$(cat "$dir/result")', want an empty existing-pr"
+
+run prepare STUB_LABELS=
+[ "$status" != 0 ] || fail "prepare with no label in the repository exited 0"
+grep -F "label upgrade-pins is not in the repository: run the label sync" "$dir/err" > /dev/null \
+  || fail "no label-sync message: $(cat "$dir/err")"
+not_called "gh pr list"
+
+run prepare INPUTS_LABEL= INPUTS_LABEL_ROLE=pin-bump
+[ "$status" = 0 ] || fail "a role of the table did not resolve: $(cat "$dir/err")"
+called "gh label list --limit 500 --json name --jq .[].name"
+called "git checkout -B chore/pins"
+ok "a label given by its role in tool/labels.json is the label of that role"
+
+run prepare INPUTS_LABEL= INPUTS_LABEL_ROLE=no-such-role
+[ "$status" != 0 ] || fail "an unknown role exited 0"
+grep -F "no label of tool/labels.json has the role no-such-role" "$dir/err" > /dev/null \
+  || fail "no role message: $(cat "$dir/err")"
+ok "a role no label of the table has stops the run, naming it"
 ok "with no open pull request the branch starts new and the result is empty"
 
 run prepare STUB_EXISTING=41

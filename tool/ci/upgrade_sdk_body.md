@@ -5,7 +5,7 @@ build files (Gradle, the Android and Kotlin Gradle plugins, Java), the
 iOS and macOS setup, or code that uses a changed API. This PR changes
 only the SDK pin.
 
-1. Add `test-full` to run the base and portability rows (this pull request was opened by a workflow, so no run starts by itself), or `test-pair-wise` or `test-all` for the rarer rows too.
+1. Add `test-base` to run the base and portability rows (this pull request was opened by a workflow, so no run starts by itself), or `test-pair-wise` or `test-all` for the rarer rows too.
 2. If a check fails, migrate the project as the new version's release
    notes and migration guides say, and push the changes to this branch:
    - https://docs.flutter.dev/release/release-notes

@@ -43,7 +43,7 @@ A consumer opts in by calling the reusable workflow with `sweepActions: true`, p
 
 ## Changing an interface
 
-Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `make-target` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job that consumers list in branch protection is a **MAJOR** release, with a CHANGELOG entry that spells out what consumers must change. Adding an optional input with a safe default is MINOR.
+Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `make-target` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a consumer's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what consumers must change. Adding an optional input with a safe default is MINOR.
 
 ## Editing the shared release script
 

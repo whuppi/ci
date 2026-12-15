@@ -25,7 +25,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 - The stamp: first time, from a checkout of this repository anywhere, `STAMP_REF=<tag> bash <checkout>/tool/stamp.sh` run from the package root. Afterwards the package carries `tool/stamp.sh` and re-stamps with `bash tool/stamp.sh` (a package that wants `make stamp` adds the two-line target to its own Makefile); `bash tool/stamp.sh --check` says what drifted without copying.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
-- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-full`, `test-pair-wise`, `test-ahead`, `test-all` (pull requests), `resolved` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
+- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pair-wise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
 
@@ -67,11 +67,11 @@ A reusable workflow is called from a thin stub that owns the triggers and the `c
 name: PR Checks
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled]
     branches: [dev, prod]
 permissions: {}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 jobs:
   checks:
@@ -79,6 +79,19 @@ jobs:
       contents: read  # grant the union of the callee jobs' permissions
     uses: whuppi/ci/.github/workflows/pr-checks.yml@vX.Y.Z
 ```
+
+### What a merge needs
+
+Every protected branch requires the same checks: each `gate: …` job of the package's pull request workflows, and each job of `pr-checks.yml` named `<caller job> / <job>`. The branches differ in one thing only, the classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/run-classes`). The same checks on every branch mean that the classes decide what a branch proves, never what it must pass.
+
+The checks live in a repository ruleset, which a pull request's own token can read. The `Required checks` job of `pr-checks.yml` compares the target branch's rules with the names the tree computes, in both directions, and fails on a line for each mismatch: a required name with no job, which would wait forever, and a computed name with no rule, which nobody must pass. Every page of the rules is read. A branch with no rules fails until the ruleset is applied. Applying it is one act, by an admin. Print the ruleset from a checkout of `whuppi/ci` at the tag you pin, for your package's tree:
+
+```sh
+bash tool/ci/print_ruleset.sh /path/to/your/package dev prod > ruleset.json
+gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
+```
+
+The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/run-classes` reads `prod-branch`, so a renamed production branch changes both at once.
 
 A package that wants a support model writes `tool/support.yaml` and runs the support tool, a Dart package in `tool/support_matrix/` (its README, sections 2 and 3, has a complete small model and the commands):
 
@@ -102,7 +115,7 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
 | `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
-| `actions/judge-needs` | fails a gate job when a job it needs failed or was cancelled, naming each one | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` |
+| `actions/judge-needs` | judges a gate job's needed jobs against the run's row classes and names each one that fails: a failed or cancelled job, a job of a taken class that did not succeed, a job of a class not taken that was not skipped, or a classes job that did not succeed | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `classes: ${{ needs.classes.outputs.classes }}`; the gate needs the `classes` job |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
 
 ### Capabilities
@@ -139,9 +152,9 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
-| `pr-checks.yml` | commit-title, promotion chain, changelog sanity, workflow and shell lint | `pull_request` | works |
+| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
-| `auto-close.yml` | resolved-issue lifecycle | `issues`, `issue_comment`, `schedule` | works |
+| `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
 | `retry.yml` | re-runs a failed run's failed jobs once (a job that passed its `timeout-minutes` counts as failed), and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed, and a report of each job's limit beside its slowest successful run | `schedule`, `workflow_dispatch` | works |
@@ -151,6 +164,8 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) | works, not in a fork |
 | `registry-cache-prune.yml` | delete old versions of the ghcr cache package (`registry-cache` retention) | `schedule`, `workflow_dispatch` | works, not in a fork |
 | `mac-runner-selftest.yml` | prove the organization's own Mac runner: the pick, a job in a throwaway VM, its network limits (`mac-runner/README.md`) | `workflow_dispatch` | runs in this repository only |
+
+**Auto-close (`auto-close.yml`).** `fix-released` says that a stable release carries the fix. The arm job takes the label off unless a comment by a maintainer or a bot names that release's version; a reporter's comment does not count, a prerelease does not count, and neither does a draft. A prerelease gets a comment only, never the label: that comment is posted from outside this repository. The window is two inputs, `days-before-reminder` (default 4) and `days-after-reminder` (default 3), seven days in all, and every notice states it. A reply whose line begins `keep open` reopens the issue if the sweep closed it, pulls the label and sets `kept-open`, which a maintainer clears by hand. A maintainer's own `keep open` is ignored.
 
 ### Tools
 

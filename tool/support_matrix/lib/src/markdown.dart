@@ -270,6 +270,8 @@ void _world(
 
   _runRows(out, world, rows);
   _rules(out, world, report);
+  _independents(out, report);
+  _artefacts(out, report);
   _never(out, world);
   _cells(out, report);
 }
@@ -387,10 +389,13 @@ void _rules(StringBuffer out, World world, WorldReport report) {
     return;
   }
   final List<int> judged = List<int>.filled(world.rules.length, 0);
+  final List<Set<String>> assumed =
+      List<Set<String>>.generate(world.rules.length, (int _) => <String>{});
   for (final Verdict verdict in report.verdicts) {
     final int? rule = verdict.rule;
     if (rule != null) {
       judged[rule]++;
+      assumed[rule].addAll(verdict.unseen);
     }
   }
   out.writeln('### Rules for what does not run');
@@ -403,6 +408,54 @@ void _rules(StringBuffer out, World world, WorldReport report) {
         _cell(world.rules[i].proof.name),
         _cell(world.rules[i].why),
         _cell('${judged[i]}'),
+      ],
+  ]);
+  for (int i = 0; i < world.rules.length; i++) {
+    final Rule rule = world.rules[i];
+    if (rule.proof != Proof.argued || rule.by.isEmpty) {
+      continue;
+    }
+    out.writeln();
+    out.writeln(assumed[i].isEmpty
+        ? 'Rule ${i + 1} is argued by its `by` cell; every pair of its cells is shown by a run cell.'
+        : 'Rule ${i + 1} is argued by its `by` cell and assumes these pairs do not interact: '
+            '${assumed[i].join('; ')}.');
+  }
+}
+
+/// Writes the table of the `independent` claims: the cells each one turns covered.
+void _independents(StringBuffer out, WorldReport report) {
+  if (report.independents.isEmpty) {
+    return;
+  }
+  out.writeln('### Independent claims');
+  out.writeln();
+  _table(out, <String>['Factors', 'Why', 'Cells', 'Cells it turns covered'], <List<String>>[
+    for (final IndependentReport claim in report.independents)
+      <String>[
+        _cell(claim.factors.join(' and '), code: true),
+        _cell(claim.why),
+        _cell('${claim.cells.length}'),
+        _cell(claim.cells.join(', '), code: claim.cells.isNotEmpty),
+      ],
+  ]);
+}
+
+/// Writes the table of the artefact files: the rows that load each file, or the
+/// gap with the roadmap line of the rule that judges its cells.
+void _artefacts(StringBuffer out, WorldReport report) {
+  if (report.artefacts.isEmpty) {
+    return;
+  }
+  out.writeln('### Artefacts');
+  out.writeln();
+  _table(out, <String>['File', 'Rows that load it', 'Cells', 'Gap'], <List<String>>[
+    for (final ArtefactReport artefact in report.artefacts)
+      <String>[
+        _cell(artefact.file, code: true),
+        _cell(artefact.rows.isEmpty ? 'no row loads it' : artefact.rows.join('; ')),
+        _cell('${artefact.cells}'),
+        _cell(artefact.rows.isEmpty ? (artefact.roadmap ?? '') : ''),
       ],
   ]);
 }
@@ -430,6 +483,8 @@ String _from(Verdict verdict) {
   final int? rule = verdict.rule;
   return switch (verdict.proof) {
     null => '',
+    Proof.run when verdict.sampled =>
+      'argued, sampled by ${verdict.rows.join('; ')}',
     Proof.run => verdict.rows.join('; '),
     Proof.covered => 'every pair of its values meets in a run row',
     _ => rule == null ? '' : 'rule ${rule + 1}',

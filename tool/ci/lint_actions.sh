@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Seventeen
+# Checks this repository's own rules for how an action is built. Eighteen
 # rules, each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong. The rules of the workflows and their
@@ -79,8 +79,13 @@
 #        findings; bounded is the one way.
 #  17. every limit expires in a test — every declared _LIMIT name is set by a
 #        *_test.sh beside the file that declares it.
+#  18. a label is read from the table, never typed — no name of tool/labels.json
+#        is quoted, or given after `label`, `labels`, `LABEL` or `--label`, in a
+#        *.sh or *.yml under tool/ci/, actions/ or .github/workflows/, outside
+#        a comment, a test or a data file. A script reads a label by its role
+#        or its fact in the table.
 #
-# Rules 14 to 17 do not scan this file: it names the words they look for.
+# Rules 14 to 18 do not scan this file: it names the words they look for.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rules 6 and 8 need yq and the
@@ -607,6 +612,26 @@ while IFS=$'\t' read -r name df dl; do
 done < "$decls"
 end_section "every declared _LIMIT name is set by a test"
 rm -rf "$limit_dir"
+
+# ── 18. a label is read from the table, never typed ───────────────────
+begin "a label is read from tool/labels.json, never typed in a script or a workflow"
+label_names="$(jq -r '.[].name' tool/labels.json)"
+while IFS= read -r label_name; do
+  [ -n "$label_name" ] || continue
+  label_pat="(['\"\`]${label_name}['\"\`]|(label|labels|LABEL|--label)[][[:space:]:=]+${label_name}([^A-Za-z0-9_-]|\$))"
+  for f in ${all_files[@]+"${all_files[@]}"}; do
+    case "$f" in tool/ci/lint_actions.sh) continue ;; esac
+    case "$f" in tool/ci/*|actions/*|.github/workflows/*) ;; *) continue ;; esac
+    case "$f" in *_test.sh) continue ;; *.sh|*.yml) ;; *) continue ;; esac
+    while IFS=: read -r line_no rest; do
+      [ -n "$line_no" ] || continue
+      trimmed="${rest#"${rest%%[![:space:]]*}"}"
+      case "$trimmed" in '#'*) continue ;; esac
+      finding "$f" "$line_no" "names the label $label_name in code: read it from tool/labels.json by its role or its fact"
+    done < <(grep -nE "$label_pat" "$f" || true)
+  done
+done <<< "$label_names"
+end_section "a label is read from tool/labels.json, never typed in a script or a workflow"
 
 echo ""
 if [ "$status" -eq 0 ]; then

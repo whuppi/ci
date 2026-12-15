@@ -21,6 +21,12 @@ bash "$checkout/tool/ci/local_refs.sh" "$checkout" "$checkout"
 mkdir -p tool
 cp "$fixture/.fvmrc" "$fixture/pubspec.yaml" "$fixture/Makefile" .
 cp "$fixture/tool/versions.env" tool/
+cp -R "$fixture/vendor" .
+# The rust capability reads the revision of the vendored crate from git, so the
+# package is a repository with one commit of its own files, as a consumer's is.
+git init -q .
+git add -f Makefile tool vendor
+git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
 # The row reads this checkout, so it loses the files the checkout's own
 # tool/unread.txt names, as a consumer's row loses its unread files.
 bash "$checkout/actions/setup/drop_unread.sh" "$checkout"

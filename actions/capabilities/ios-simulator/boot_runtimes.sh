@@ -95,7 +95,7 @@ fi
 # The line of one version in the table: how it is fetched, and the model its
 # device is made from. Empty when the table holds no such line.
 line_of() {
-  awk -F'\t' -v v="$1" '$0 !~ /^#/ && NF >= 5 && ($1 "") == (v "") { print $2 "\t" $5; exit }' "$table"
+  awk -F'\t' -v v="$1" '$0 !~ /^#/ && NF >= 4 && ($1 "") == (v "") { print $2 "\t" $4; exit }' "$table"
 }
 
 # The list must be lines of the table: the table is the one list of what the

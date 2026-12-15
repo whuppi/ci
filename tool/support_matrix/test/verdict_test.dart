@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 
+import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/types.dart';
@@ -42,7 +43,7 @@ Verdict verdictOf(WorldReport report, String id) =>
 
 const String allArgued = '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: fine }''';
+      - { at: { a: [a1, a2] }, proof: todo, why: fine, roadmap: known item }''';
 
 void main() {
   group('the fixtures', () {
@@ -56,8 +57,7 @@ void main() {
       expect(counts(web), <Proof?, int>{
         Proof.run: 7,
         Proof.covered: 1,
-        Proof.argued: 24,
-        Proof.todo: 110,
+        Proof.todo: 134,
         null: 2,
       });
       final List<int> use = List<int>.filled(5, 0);
@@ -79,13 +79,13 @@ void main() {
       expect(run.rows, <String>['pkg: Web Safari (macos-arm64)']);
     });
 
-    test('web: an argued cell points at the cell it rests on', () {
+    test('web: the iPhone rule is todo, its by is not an argument', () {
       final WorldReport web = judge(fixtureWorld('web'), rows, roadmap);
-      final Verdict argued =
+      final Verdict phone =
           verdictOf(web, 'web/test-web/chrome/iphone/newest/normal/js');
-      expect(argued.proof, Proof.argued);
-      expect(argued.rule, 0);
-      expect(argued.by, 'web/test-web/safari/macos/newest/normal/js');
+      expect(phone.proof, Proof.todo);
+      expect(phone.rule, 0);
+      expect(phone.by, isNull);
     });
 
     test('native: six runs, sixty upstream and 102 cells without a verdict', () {
@@ -100,7 +100,7 @@ void main() {
   group('verdicts', () {
     test('independent turns an uncovered cell into a covered one', () {
       final WorldReport plain = report(allArgued, rows: threeRows);
-      expect(verdictOf(plain, 'w/t/a1/b2/c1').proof, Proof.argued);
+      expect(verdictOf(plain, 'w/t/a1/b2/c1').proof, Proof.todo);
       final WorldReport bare = report('', rows: threeRows);
       expect(verdictOf(bare, 'w/t/a1/b2/c1').proof, isNull);
       final WorldReport free = report('''
@@ -118,6 +118,17 @@ void main() {
       - { at: { a: a1 }, proof: argued, why: fine }''', rows: threeRows);
       expect(verdictOf(result, 'w/t/a1/b1/c1').proof, Proof.run);
       expect(verdictOf(result, 'w/t/a1/b1/c1').rule, isNull);
+    });
+
+    test('a row on an argued cell with by samples the rule: not stale, and sampled', () {
+      final WorldReport result = report('''
+    verdicts:
+      - { at: { a: a1, b: b1, c: c1 }, proof: argued, why: one, by: { c: c2 } }
+      - { at: { a: [a1, a2] }, proof: upstream, why: three }''', rows: threeRows);
+      expect(result.problems, isEmpty);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').proof, Proof.run);
+      expect(verdictOf(result, 'w/t/a1/b1/c1').sampled, isTrue);
+      expect(verdictOf(result, 'w/t/a1/b2/c2').sampled, isFalse);
     });
 
     test('the first rule that holds wins', () {
@@ -140,9 +151,9 @@ void main() {
     test('stale-rule names the rule and its region', () {
       final WorldReport result = report('''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: one }
-      - { at: { a: a1, b: b1 }, proof: argued, why: never reached }
-      - { at: { a: a2 }, proof: argued, why: three }''');
+      - { at: { a: a1 }, proof: todo, why: one, roadmap: known item }
+      - { at: { a: a1, b: b1 }, proof: todo, why: never reached, roadmap: known item }
+      - { at: { a: a2 }, proof: todo, why: three, roadmap: known item }''');
       expect(kinds(result), <String, int>{'stale-rule': 1});
       expect(result.problems.single.message, contains('verdicts[1]'));
       expect(result.problems.single.message, contains('a=a1, b=b1'));
@@ -153,15 +164,15 @@ void main() {
     never:
       - { at: { a: a2, b: b2 }, why: gone }
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2, b: b2 } }
-      - { at: { a: a2 }, proof: argued, why: two }''');
+      - { at: { a: a1 }, proof: todo, why: one, by: { a: a2, b: b2 }, roadmap: known item }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }''');
       expect(kinds(result), <String, int>{'by-missing': 4});
     });
 
     test('by-unjudged when the cell a rule rests on has no verdict', () {
       final WorldReport result = report('''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2 } }''');
+      - { at: { a: a1 }, proof: todo, why: one, by: { a: a2 }, roadmap: known item }''');
       expect(kinds(result)['by-unjudged'], 4);
       expect(kinds(result)['no-verdict'], 4);
     });
@@ -169,17 +180,216 @@ void main() {
     test('by-unjudged when the cell a rule rests on rests on another', () {
       final WorldReport result = report('''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: one, by: { c: c2 } }
-      - { at: { a: a2 }, proof: argued, why: two }''');
+      - { at: { a: a1 }, proof: todo, why: one, by: { c: c2 }, roadmap: known item }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }''');
       expect(kinds(result), <String, int>{'by-unjudged': 4});
     });
 
     test('a by cell that is run or judged without a by is fine', () {
       final WorldReport result = report('''
     verdicts:
-      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2 } }
-      - { at: { a: a2 }, proof: argued, why: two }''');
+      - { at: { a: a1 }, proof: todo, why: one, by: { a: a2 }, roadmap: known item }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }''');
       expect(result.problems, isEmpty);
+    });
+
+    test('by-leaves-pairs names an unseen pair the by does not swap', () {
+      final WorldReport result = report('''
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one, by: { b: b2 } }''',
+          rows: <String>[
+            smallRow('a1', 'b1', 'c1'),
+            smallRow('a2', 'b1', 'c2'),
+            smallRow('a2', 'b2', 'c1'),
+          ]);
+      expect(kinds(result)['by-leaves-pairs'], isNonZero);
+      expect(
+          result.problems.map((Problem p) => p.message),
+          contains(contains('leaves a=a1 with c=c2 unseen')));
+    });
+
+    test('an unseen pair that holds the swapped factor is printed, not refused', () {
+      final WorldReport result = report('''
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one, by: { b: b2 } }''',
+          rows: <String>[
+            smallRow('a1', 'b1', 'c1'),
+            smallRow('a1', 'b2', 'c2'),
+            smallRow('a2', 'b2', 'c1'),
+          ]);
+      expect(kinds(result).containsKey('by-leaves-pairs'), isFalse);
+      final Verdict argued = verdictOf(result, 'w/t/a1/b1/c2');
+      expect(argued.proof, Proof.argued);
+      expect(argued.by, 'w/t/a1/b2/c2');
+      expect(argued.unseen, <String>['b=b1 with c=c2']);
+    });
+
+    test('an argued by that changes the cell range asks the range check once', () {
+      final Model model = parseModel('''
+roadmap: road.md
+runners:
+  m1: { label: here, at: { where: here } }
+checks:
+  t: { kind: pkg, label: T, world: w, timeout: 5 }
+ranges:
+  l: { stated: "1", arch: x, source: "https://example.org/l" }
+  m: { stated: "2", arch: x, source: "https://example.org/m" }
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      a: { arg: A, values: [a1, a2] }
+      b:
+        range: { by: a, of: { a1: l, a2: m } }
+        values:
+          b1: {}
+          b2: {}
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2 } }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }
+rows: []
+''');
+      final WorldReport result = judge(
+        model.worlds.single,
+        deriveRows(model).rows,
+        'known item',
+        compareRanges: (String range, String other) =>
+            <Problem>[Problem('engine-differs', '$range against $other')],
+      );
+      expect(result.problems.where((Problem p) => p.kind == 'engine-differs').map((Problem p) => p.message),
+          <String>['l against m']);
+    });
+
+    test('by-other-artefact when the by cell ships another file', () {
+      final Model model = parseModel(smallModel(extra: '''
+    artefacts: { file: tool/artefacts.txt, value: file, at: { a: arch } }
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2 } }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }'''));
+      final WorldReport result = judge(
+        model.worlds.single,
+        deriveRows(model).rows,
+        'known item',
+        artefacts: <Map<String, String>>[
+          <String, String>{'arch': 'a1', 'file': 'f1.bin'},
+          <String, String>{'arch': 'a2', 'file': 'f2.bin'},
+        ],
+      );
+      expect(kinds(result)['by-other-artefact'], isNonZero);
+    });
+
+    test('a covered cell whose file no run cell loads is not covered', () {
+      final Model model = parseModel(smallModel(
+        extra: '''
+    independent:
+      - { factors: [a, b], why: x }
+      - { factors: [a, c], why: y }
+    artefacts: { file: tool/artefacts.txt, value: file, at: { a: arch } }''',
+        rows: <String>[smallRow('a1', 'b1', 'c1')],
+      ));
+      final WorldReport result = judge(
+        model.worlds.single,
+        deriveRows(model).rows,
+        'known item',
+        artefacts: <Map<String, String>>[
+          <String, String>{'arch': 'a1', 'file': 'f1.bin'},
+          <String, String>{'arch': 'a2', 'file': 'f2.bin'},
+        ],
+      );
+      expect(verdictOf(result, 'w/t/a1/b1/c1').proof, Proof.run);
+      expect(verdictOf(result, 'w/t/a2/b1/c1').proof, isNot(Proof.covered));
+    });
+
+    test('the artefact report names the rows that load each file, or the gap', () {
+      final Model model = parseModel(smallModel(
+        extra: '''
+    artefacts: { file: tool/artefacts.txt, value: file, at: { a: arch } }
+    verdicts:
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }''',
+        rows: <String>[smallRow('a1', 'b1', 'c1')],
+      ));
+      final WorldReport result = judge(
+        model.worlds.single,
+        deriveRows(model).rows,
+        'known item',
+        artefacts: <Map<String, String>>[
+          <String, String>{'arch': 'a1', 'file': 'f1.bin'},
+          <String, String>{'arch': 'a2', 'file': 'f2.bin'},
+        ],
+      );
+      final ArtefactReport loaded = result.artefacts.firstWhere((ArtefactReport a) => a.file == 'f1.bin');
+      expect(loaded.rows, isNotEmpty);
+      expect(loaded.cells, 4);
+      final ArtefactReport gap = result.artefacts.firstWhere((ArtefactReport a) => a.file == 'f2.bin');
+      expect(gap.rows, isEmpty);
+      expect(gap.roadmap, 'known item');
+    });
+
+    test('an independent claim lists the cells it turns covered', () {
+      final Model model = parseModel(smallModel(
+        extra: '''
+    independent:
+      - { factors: [a, b], why: x }''',
+        rows: <String>[smallRow('a1', 'b1', 'c1'), smallRow('a2', 'b2', 'c1')],
+      ));
+      final WorldReport result = judge(model.worlds.single, deriveRows(model).rows, 'known item');
+      expect(result.independents, hasLength(1));
+      expect(result.independents.single.factors, <String>{'a', 'b'});
+      expect(result.independents.single.cells, contains('w/t/a1/b2/c1'));
+      expect(verdictOf(result, 'w/t/a1/b2/c1').proof, Proof.covered);
+    });
+
+    test('a range the model and an argued cell share is checked once and printed once', () {
+      final Model model = parseModel('''
+roadmap: road.md
+runners:
+  m1: { label: here, at: { where: here } }
+checks:
+  t: { kind: pkg, label: T, world: w, timeout: 5 }
+ranges:
+  l: { stated: "1", arch: x, source: "https://example.org/l" }
+  m: { stated: "2", arch: x, source: "https://example.org/m" }
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      a: { arg: A, values: [a1, a2] }
+      b:
+        range: { by: a, of: { a1: l, a2: m } }
+        values:
+          b1: {}
+          b2: {}
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one, by: { a: a2 } }
+      - { at: { a: a2 }, proof: todo, why: two, roadmap: known item }
+rows: []
+''');
+      final WorldReport result = judge(
+        model.worlds.single,
+        deriveRows(model).rows,
+        'known item',
+      );
+      final Set<String> ranges = rangesToCheck(model, <WorldReport>[result]);
+      expect(ranges, <String>{'l', 'm'});
+      final List<String> checked = <String>[];
+      final List<Problem> printed = checkRanges(
+        <String>[...ranges, ...ranges],
+        (String range) {
+          checked.add(range);
+          return <Problem>[Problem('call-above-floor', 'calls of $range')];
+        },
+      );
+      expect(checked, <String>['l', 'm']);
+      expect(printed.map((Problem p) => p.message), <String>['calls of l', 'calls of m']);
+    });
+
+    test('argued-no-by, once per rule', () {
+      final WorldReport result = report('''
+    verdicts:
+      - { at: { a: a1 }, proof: argued, why: one }
+      - { at: { a: a2 }, proof: argued, why: two }''');
+      expect(kinds(result), <String, int>{'argued-no-by': 2});
+      expect(result.problems.first.message, contains('verdicts[0]'));
     });
 
     test('todo-no-roadmap, once per rule', () {
@@ -204,7 +414,7 @@ $allArgued''', rows: <String>[smallRow('a1', 'b1', 'c1')]);
     test('a clean world has no problem', () {
       final WorldReport result = report(allArgued);
       expect(result.problems, isEmpty);
-      expect(counts(result), <Proof?, int>{Proof.argued: 8});
+      expect(counts(result), <Proof?, int>{Proof.todo: 8});
     });
   });
 }

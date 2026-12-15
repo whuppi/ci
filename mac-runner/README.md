@@ -126,7 +126,7 @@ The image is a base macOS with the command line tools and Homebrew, not GitHub's
 
 ## Moving a run to a hosted runner
 
-A rerun of a run keeps the runners it resolved. To move a pull request's run to hosted runners, add the label `hosted-runners`, then remove and add `test-full` again. That starts a new run, which resolves again.
+A rerun of a run keeps the runners it resolved. To move a pull request's run to hosted runners, add the label `hosted-runners`. That starts a new run, which resolves again.
 
 ## Commands
 

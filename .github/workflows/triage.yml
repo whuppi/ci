@@ -1,6 +1,7 @@
 # Reusable triage. On a new issue or PR: auto-label (changed files +
-# conventional title) and auto-assign; on PR push: take the test labels
-# (`test-full` and the three beside it) off; on a dependabot push: post a
+# conventional title) and auto-assign; on PR push: take the request labels
+# (every `test-` label of tool/labels.json) off; on a label added where it
+# cannot act: take it off with a comment; on a dependabot push: post a
 # recreate notice. REST API
 # throughout (fork-PR compatible); file-path labels via actions/labeler
 # reading the CONSUMER's .github/labeler.yml. The label, assign and revoke
@@ -41,12 +42,16 @@ jobs:
     steps:
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
-          sync-labels: false
+          sync-labels: true
 
   # ── Auto-label by PR title + branch ──
+  # Opened and edited: the type label follows the title, so a retitle moves it.
   label-by-title:
     name: Label by title
-    if: github.event.repository.fork != true && github.event_name == 'pull_request_target' && github.event.action == 'opened'
+    if: >-
+      github.event.repository.fork != true &&
+      github.event_name == 'pull_request_target' &&
+      (github.event.action == 'opened' || github.event.action == 'edited')
     runs-on: ubuntu-24.04
     permissions:
       contents: read    # the whuppi/ci checkout holds the script
@@ -101,7 +106,38 @@ jobs:
           ASSIGNEE: ${{ inputs.assignee }}
         run: bash .whuppi-ci/tool/ci/assign_maintainer.sh
 
-  # ── Take the test labels off on new commits ──
+  # ── Take a label off where it cannot act ──
+  # A label set on the wrong kind of object, or a machine's label set by a
+  # person, is taken off with one comment (tool/ci/guard_labels.sh). The guard
+  # acts on issues too, when a caller passes the issues trigger.
+  guard-labels:
+    name: Guard labels
+    if: github.event.repository.fork != true && github.event.action == 'labeled'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read    # the whuppi/ci checkout holds the script
+      issues: write         # takes a label off an issue and comments
+      pull-requests: write  # takes a label off a pull request and comments
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .whuppi-ci
+          persist-credentials: false
+      - name: Take the label off where it cannot act
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          OBJECT: ${{ github.event.pull_request && 'pull-request' || 'issue' }}
+          LABEL: ${{ github.event.label.name }}
+          SENDER_TYPE: ${{ github.event.sender.type }}
+        run: bash .whuppi-ci/tool/ci/guard_labels.sh
+
+  # ── Take the request labels off on new commits ──
   # A test label says "run these rows on what is here now". New commits are
   # something else, so the label goes and is added again when they are ready.
   revoke-test-labels:

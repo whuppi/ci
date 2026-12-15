@@ -29,6 +29,13 @@ ok "the fixture package's four files are in the work folder"
 grep -F "uses: ./ci/actions/setup" "$dir/work/ci/actions/demo/action.yml" > /dev/null || fail "the internal ref was not made local: $(cat "$dir/work/ci/actions/demo/action.yml")"
 ok "an internal ref of the checkout points at the local path"
 
+for f in vendor/engine/Cargo.toml vendor/engine/Cargo.lock vendor/engine/src/lib.rs; do
+  cmp -s "$dir/work/$f" "$root/actions/make-target/fixtures/row-package/$f" || fail "$f is not the fixture's"
+done
+[ "$(git -C "$dir/work" rev-list --count HEAD)" = 1 ] || fail "the package is not one commit: $(git -C "$dir/work" log --oneline)"
+git -C "$dir/work" rev-parse --verify -q HEAD:vendor/engine > /dev/null || fail "the vendored crate is not in the commit"
+ok "the package is a repository with one commit that holds its vendored crate"
+
 mkdir -p "$dir/empty/ci/tool/ci"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/empty/ci/tool/ci/"
 status=0

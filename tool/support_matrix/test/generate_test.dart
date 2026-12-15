@@ -13,9 +13,11 @@ Generated generateOf(String yaml) {
 
 /// A base row of the check `t` on [runner], with argument `A=[value]`, as a
 /// table's row would be made; [walked] says whether it is a walk row.
-RunRow smallRunRow(String value, String runner, {required bool walked}) => RunRow(
+RunRow smallRunRow(String value, String runner,
+        {required bool walked, RowClass rowClass = RowClass.base}) =>
+    RunRow(
     'check: row $value ($runner)',
-    RowClass.base,
+    rowClass,
     runner,
     't',
     <String>['A=$value'],
@@ -34,13 +36,14 @@ void main() {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
         'matrix-base',
-        'matrix-base-one-at-a-time',
         'matrix-portability',
         'matrix-portability-one-at-a-time',
         'matrix-pair-wise',
         'matrix-pair-wise-one-at-a-time',
         'matrix-ahead',
         'matrix-ahead-one-at-a-time',
+        'matrix-sample',
+        'matrix-sample-one-at-a-time',
         'fast',
         'make-check',
         'readme',
@@ -107,7 +110,7 @@ void main() {
         contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));
     expect(generated.blocks['matrix-base'],
         contains('runner: m2, make: t, args: "A=a2", timeout: 5, class: base }'));
-    expect(generated.blocks['matrix-base-one-at-a-time'], '');
+    expect(generated.blocks.containsKey('matrix-base-one-at-a-time'), isFalse);
     expect(generated.blocks['matrix-portability-one-at-a-time'], '');
   });
 
@@ -118,11 +121,11 @@ void main() {
   m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm2', walked: true),
+      smallRunRow('a1', 'm2', walked: true, rowClass: RowClass.pairWise),
     ]);
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-base-one-at-a-time'],
-        contains('runner: m2, make: t, args: "A=a1", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-pair-wise-one-at-a-time'],
+        contains('runner: m2, make: t, args: "A=a1", timeout: 5, class: pair-wise }'));
     expect(generated.blocks['matrix-base'], '');
   });
 
@@ -133,10 +136,10 @@ void main() {
   m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm1', walked: true),
+      smallRunRow('a1', 'm1', walked: true, rowClass: RowClass.pairWise),
     ]);
-    expect(generated.blocks['matrix-base-one-at-a-time'],
-        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));
+    expect(generated.blocks['matrix-pair-wise-one-at-a-time'],
+        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: pair-wise }'));
     expect(generated.blocks['matrix-base'], '');
   });
 

@@ -47,6 +47,11 @@ class _Plan {
   const _Plan.walk(
       this.spec, this.cells, this.title, this.argWord, this.walkSeconds);
 
+  /// A one-value row of a walking table: not walked, so it sits in its class's
+  /// ordinary block, titled [title] and passing [argWord].
+  const _Plan.alone(this.spec, this.title, this.argWord, this.walkSeconds)
+      : cells = null;
+
   /// The seconds each value of the walk may take; null when the walk names no
   /// limits.
   final int? walkSeconds;
@@ -215,55 +220,56 @@ Derived deriveRows(Model model, [Lock? lock]) {
       ].join('\u0000');
       // A factor may name several base choices (`bases`): a row on one of
       // them is not away from base in that factor, so a floor of the second
-      // browser is one step from a base. A walk row is classed on its first
-      // cell; the table loader refuses a walk whose lines carry different
-      // classes (`walk-mixed-class`), so one class stands for the walk.
+      // browser is one step from a base. A walk row is classed by its cells:
+      // a walk's lines carry no class, so the table's ends decide it.
       final int counted = chosen
           .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
           .length;
+      final bool repeat = !ahead && !keys.add(key);
+      final bool sampled = !ahead && _sampledByArgued(world, cell);
+      final bool onTable = world.factors.any((Factor f) => f.table != null);
+      final bool atTableEnd =
+          cellsFound.any((Cell atCell) => _atTableEnd(world, atCell));
       final RowClass computed = ahead
           ? RowClass.ahead
-          : (!keys.add(key)
-              ? RowClass.portability
-              : (counted <= 1 ? RowClass.base : RowClass.pairWise));
-      // A row may state its class to place it in a rarer run than it computes
-      // to: a check that runs one walk of a table belongs to a pair-wise run
-      // whatever number of factors its cell is away on. A stated class never
-      // places a row in a commoner run than the computed one. A row entry
-      // never names the class it already has; a class column of a table does,
-      // because the table lists one class per line and writes it even when
-      // the row computes to it.
+          : sampled
+              ? RowClass.sample
+              : repeat
+                  ? RowClass.portability
+                  : onTable
+                      ? (atTableEnd ? RowClass.base : RowClass.pairWise)
+                      : (counted <= 1 ? RowClass.base : RowClass.pairWise);
+      // A table's class column may type a line's class, and only to make the
+      // row commoner than its computed class: a line that states a commoner
+      // class says why in its `why` column. Naming the computed class is no
+      // error. A rarer typed class is refused, so a typed class never removes
+      // a check from a pull request.
       RowClass rowClass = computed;
-      // The table classes each of its lines, and that class places every row
-      // on the value, whether the cell ended in `*` or named it. An entry's
-      // own `class` serves the rows the table leaves free.
-      RowClass? stated = spec.stated;
-      bool fromTable = spec.statedFromTable;
+      RowClass? typed;
+      String? typedWhy;
       for (final Factor factor in world.factors) {
         if (factor.table == null) {
           continue;
         }
-        final RowClass? line =
-            factor.valueNamed(cell.value(factor.name)).tableClass;
-        if (line != null) {
-          stated = line;
-          fromTable = true;
+        final FactorValue line = factor.valueNamed(cell.value(factor.name));
+        if (line.tableClass != null) {
+          typed = line.tableClass;
+          typedWhy = line.tableWhy;
           break;
         }
       }
-      if (stated != null) {
-        if (stated == computed && !fromTable) {
+      if (typed != null && typed != computed) {
+        if (rowClassRarity(typed) >= rowClassRarity(computed)) {
           problems.add(Problem('bad-row-class',
-              '$who: rows[$i].class: "${rowClassName(computed)}" is the class the row computes to; take the key out'));
+              '$who: the table class "${rowClassName(typed)}" is not commoner than the computed class "${rowClassName(computed)}"; a typed class only makes a row commoner'));
           continue;
         }
-        if (rowClassRarity(stated) < rowClassRarity(computed)) {
-          problems.add(Problem('bad-row-class', fromTable
-              ? '$who: the table class "${rowClassName(stated)}" runs the row in every run "${rowClassName(computed)}" runs in and more; a class column is for a rarer run only'
-              : '$who: rows[$i].class: "${rowClassName(stated)}" runs the row in every run "${rowClassName(computed)}" runs in and more; a stated class is for a rarer run only'));
+        if (typedWhy == null) {
+          problems.add(Problem('bad-row-class',
+              '$who: the table class "${rowClassName(typed)}" makes the row commoner than "${rowClassName(computed)}" and its line has no why'));
           continue;
         }
-        rowClass = stated;
+        rowClass = typed;
       }
 
       final String title = plan.title ??
@@ -299,6 +305,11 @@ Derived deriveRows(Model model, [Lock? lock]) {
         problems.add(Problem('timeout-over-ceiling',
             '$who: the job takes $timeout minutes, over the runner\'s $ceiling; split the walk'));
       }
+      if (plan.cells != null && rowClass == RowClass.base) {
+        problems.add(Problem('walk-base',
+            '$who: a walk is never base; its ends are rows of their own'));
+        continue;
+      }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
           capabilities, timeout, cellIds, plan.cells != null,
           hung: check.hung));
@@ -312,6 +323,33 @@ Derived deriveRows(Model model, [Lock? lock]) {
     }
   }
   return Derived(rows, problems);
+}
+
+/// Whether the first rule of [world] that holds on [cell] is argued with a
+/// `by`: a row there tests the assumption the argument makes, so it is a
+/// sample. The verdict judges the same rule first-holding.
+bool _sampledByArgued(World world, Cell cell) {
+  for (final Rule rule in world.rules) {
+    if (rule.at.holds(cell)) {
+      return rule.proof == Proof.argued && rule.by.isNotEmpty;
+    }
+  }
+  return false;
+}
+
+/// Whether [cell] takes the first or the last value of a table factor it
+/// reads. The ends of a table are base; the lines between are pair-wise.
+bool _atTableEnd(World world, Cell cell) {
+  for (final Factor factor in world.factors) {
+    if (factor.table == null) {
+      continue;
+    }
+    final String value = cell.value(factor.name);
+    if (value == factor.values.first.name || value == factor.values.last.name) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// The longest job a hosted runner takes, in minutes.
@@ -342,27 +380,28 @@ int _rowSlow(Cell cell, Runner runner) {
 }
 
 /// A row's healthy job timeout in minutes: its own when it states one, else
-/// its check's. A walk row takes its check's minutes outside the walk plus,
-/// for each of its values, the seconds that value may take, rounded up to the
-/// minute once for the whole walk.
+/// its check's. A row that takes walk values adds, for each of its values, the
+/// seconds that value may take, rounded up to the minute once for the whole
+/// row: a walk row takes every value of its walk, a one-value row takes one.
 int _healthyTimeout(RowSpec spec, Check check, _Plan plan) {
   if (spec.timeout != null) {
     return spec.timeout!;
   }
   final int? seconds = plan.walkSeconds;
-  if (plan.cells == null || seconds == null) {
+  if (seconds == null) {
     return check.timeout;
   }
-  return check.timeout + (plan.cells!.length * seconds + 59) ~/ 60;
+  return check.timeout + ((plan.cells?.length ?? 1) * seconds + 59) ~/ 60;
 }
 
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
 /// which is one row per value of the table factor it ends at — or, on a
 /// table that walks, one row per walk, sitting on every cell of the walk in
-/// the table's order. Each line's class column states that row's class; a
-/// column of `runner` limits the value to one runner key. A `*` row over a
-/// table factor on a scarce runner that says neither `walks` nor `each`, and
-/// walking on a runner that is not scarce without a `walk_why`, are problems.
+/// the table's order, plus one row of its own for the table's first and last
+/// value and for each value typed `base`. A column of `runner` limits the
+/// value to one runner key. A `*` row over a table factor on a scarce runner
+/// that says neither `walks` nor `each`, and walking on a runner that is not
+/// scarce without a `walk_why`, are problems.
 List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (!spec.cell.endsWith('/*')) {
     return <_Plan>[_Plan(spec)];
@@ -411,48 +450,46 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
-        _Plan(RowSpec(
-          '$head${value.name}',
-          spec.runner,
-          spec.timeout,
-          value.tableClass ?? spec.stated,
-          value.tableClass != null,
-        )),
+        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeout)),
     ];
   }
-  // One row per distinct value of the walk column, in table order, within the
-  // row's runner and class: the table loader has refused a walk whose lines
-  // carry different classes (`walk-mixed-class`), so the class part of the
-  // key only separates a table class from the entry's stated one. Lines of
-  // one walk that the runner filter drops leave the walk as the rest of the
-  // table sees it.
+  // A walk is never base. The table's first and last value, and a value typed
+  // `base`, leave their walks and run one value each, on its own cell, in the
+  // ordinary block of its class. The other values group by walk, in table
+  // order, one walk row per walk, which is pair-wise.
+  final String firstName = table.values.first.name;
+  final String lastName = table.values.last.name;
+  final List<_Plan> plans = <_Plan>[
+    for (final FactorValue value in lines)
+      if (value.name == firstName ||
+          value.name == lastName ||
+          value.tableClass == RowClass.base)
+        _Plan.alone(
+          RowSpec('$head${value.name}', spec.runner, spec.timeout),
+          value.label,
+          '${table.arg}=${value.name}',
+          source.walkSeconds,
+        ),
+  ];
   final List<String> order = <String>[];
   final Map<String, List<FactorValue>> groups = <String, List<FactorValue>>{};
   for (final FactorValue value in lines) {
-    final String walk = value.tableWalk!;
-    final String classWord = value.tableClass == null
-        ? (spec.stated == null ? '-' : rowClassName(spec.stated!))
-        : rowClassName(value.tableClass!);
-    final String group = '$walk\u0000$classWord';
-    if (!groups.containsKey(group)) {
-      order.add(group);
-      groups[group] = <FactorValue>[];
+    if (value.name == firstName ||
+        value.name == lastName ||
+        value.tableClass == RowClass.base) {
+      continue;
     }
-    groups[group]!.add(value);
+    final String walk = value.tableWalk!;
+    if (!groups.containsKey(walk)) {
+      order.add(walk);
+      groups[walk] = <FactorValue>[];
+    }
+    groups[walk]!.add(value);
   }
-  final List<_Plan> plans = <_Plan>[];
-  for (final String group in order) {
-    final List<FactorValue> members = groups[group]!;
-    final String walk = members.first.tableWalk!;
-    final RowClass? stated = members.first.tableClass ?? spec.stated;
+  for (final String walk in order) {
+    final List<FactorValue> members = groups[walk]!;
     plans.add(_Plan.walk(
-      RowSpec(
-        '$head${members.first.name}',
-        spec.runner,
-        spec.timeout,
-        stated,
-        members.first.tableClass != null,
-      ),
+      RowSpec('$head${members.first.name}', spec.runner, spec.timeout),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
       source.walkLabel!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',

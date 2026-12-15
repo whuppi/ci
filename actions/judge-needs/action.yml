@@ -1,8 +1,11 @@
 name: judge-needs
-description: Fails the calling job when a job it needs failed or was cancelled; passes when each needed job succeeded or was skipped.
+description: Fails the calling job when a needed job failed or was cancelled, when a job of a row class the run took did not succeed, or when a job of a class the run did not take was not skipped; passes otherwise.
 inputs:
   needs:
     description: The needs context of the calling job, passed as toJSON(needs). Every job it names is judged.
+    required: true
+  classes:
+    description: The classes job's answer, passed as needs.classes.outputs.classes, a JSON array of the row classes the run took. The classes job must be among the needed jobs.
     required: true
 runs:
   using: composite
@@ -11,4 +14,5 @@ runs:
       shell: bash
       env:
         NEEDS: ${{ inputs.needs }}
+        CLASSES: ${{ inputs.classes }}
       run: bash "$GITHUB_ACTION_PATH/judge.sh"

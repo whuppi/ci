@@ -89,7 +89,7 @@ void main() {
       final ProcessResult result = gate(fixtureArgs('check'), cwd: fixtureCopy().path);
       expect(result.exitCode, 1, reason: '${result.stderr}');
       expect(lines(result.stdout).take(3).join('\n'), golden('summary').trimRight());
-      expect(lines(result.stdout).last, 'support: FAIL (120 problems)');
+      expect(lines(result.stdout).last, 'support: FAIL (121 problems)');
       final List<String> errors = lines(result.stderr);
       expect(problemCount(errors, 'no-verdict'), 104);
       expect(problemCount(errors, 'group-not-run'), 10);
@@ -172,6 +172,22 @@ void main() {
           'and no generated file carries the block; add its marker lines to the workflow'));
     });
 
+    test('a base one-at-a-time block is refused: a walk is never base', () {
+      final Directory dir = fixtureCopy();
+      final File wf = File('${dir.path}/full-test.yml');
+      wf.writeAsStringSync(wf.readAsStringSync().replaceFirst(
+          '          # support:begin matrix-base\n',
+          '          # support:begin matrix-base-one-at-a-time\n'
+          '          # support:end matrix-base-one-at-a-time\n'
+          '          # support:begin matrix-base\n'));
+      final ProcessResult result =
+          gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains(
+          'ERROR bad-matrix-block: matrix-base-one-at-a-time: a walk is never base; '
+          'the ends of a walking table are rows of their own. Take the block out of the workflow'));
+    });
+
     test('a matrix block for a class without rows is bad-matrix-block', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
@@ -192,14 +208,14 @@ void main() {
       File('${dir.path}/m.yaml').writeAsStringSync(smallModel(
         extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: fine }''',
+      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
         rows: <String>[smallRow('a1', 'b1', 'c1')],
       ));
       final ProcessResult result =
           gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
-        'support: w: 8 combinations, 8 exist: run 1, argued 7',
+        'support: w: 8 combinations, 8 exist: run 1, upstream 7',
         'support: ok',
       ]);
       expect(result.stderr, isEmpty);

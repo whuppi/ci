@@ -419,14 +419,59 @@ int compareVersions(String a, String b) {
 
 /// The name of the range [factor] resolves in for a cell, or null when the
 /// factor has none. [valueOf] gives the cell's value for a factor name.
-String? rangeNameFor(Factor factor, String Function(String factor) valueOf) {
-  final FactorRange? range = factor.range;
+String? rangeNameFor(Factor factor, String Function(String factor) valueOf) =>
+    _chosenName(factor.range, valueOf);
+
+/// The name of the card [factor]'s `listed` names for a cell, or null when
+/// the cell's value of the `by` factor names no card. [valueOf] is as in
+/// [rangeNameFor].
+String? cardNameFor(Factor factor, String Function(String factor) valueOf) =>
+    _chosenName(factor.listed, valueOf);
+
+String? _chosenName(FactorRange? range, String Function(String factor) valueOf) {
   if (range == null) {
     return null;
   }
   final String? by = range.by;
   return by == null ? range.name : range.of[valueOf(by)];
 }
+
+final RegExp _parenthesis = RegExp(r'\([^)]*\)');
+
+/// The architectures a card's `arch` text lists, each lower-cased, with its
+/// parenthesised notes dropped: `x64, Arm64 (beta)` is `x64` and `arm64`.
+List<String> cardWords(String arch) => <String>[
+      for (final String part in arch.replaceAll(_parenthesis, '').split(','))
+        if (part.trim().isNotEmpty) part.trim().toLowerCase(),
+    ];
+
+/// The cards the model's factors name in `listed`, each once, in model order.
+List<String> listedCards(Model model) {
+  final List<String> cards = <String>[];
+  for (final World world in model.worlds) {
+    for (final Factor factor in world.factors) {
+      final FactorRange? listed = factor.listed;
+      if (listed == null) {
+        continue;
+      }
+      for (final String card in listed.of.values) {
+        if (!cards.contains(card)) {
+          cards.add(card);
+        }
+      }
+    }
+  }
+  return cards;
+}
+
+/// A `stale-lock` problem for each card a `listed` names that [lock] lacks:
+/// a lock read before the card was added cannot check the values it lists.
+List<Problem> listedLockProblems(Model model, Lock lock) => <Problem>[
+      for (final String card in listedCards(model))
+        if (!lock.ranges.containsKey(card))
+          Problem('stale-lock',
+              '${model.lock}: the lock has no range "$card", which a listed factor names; run lock'),
+    ];
 
 final RegExp _template = RegExp(r'\{(floor|newest)\}');
 

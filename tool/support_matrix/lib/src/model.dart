@@ -155,6 +155,7 @@ Model parseModel(String yamlText,
     for (final MapEntry<String, Object?> entry in worldsIn.entries)
       _world(entry.key, entry.value, checks, rangeNames, doc != null),
   ];
+  _checkListedCards(worlds, ranges);
 
   final List<RowSpec> rows = <RowSpec>[];
   if (top.containsKey('rows')) {
@@ -162,14 +163,15 @@ Model parseModel(String yamlText,
     for (int i = 0; i < items.length; i++) {
       final String at = 'rows[$i]';
       final Map<String, Object?> item = _map(items[i], at);
-      _only(item, at, const <String>{'cell', 'runner', 'timeout', 'class'});
+      if (item.containsKey('class')) {
+        throw FormatException(
+            '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
+      }
+      _only(item, at, const <String>{'cell', 'runner', 'timeout'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
-        item.containsKey('class')
-            ? _rowClass(item['class'], '$at.class')
-            : null,
       ));
     }
   }
@@ -683,6 +685,7 @@ World _world(
     'independent',
     'all_combinations',
     'verdicts',
+    'artefacts',
   });
 
   final List<Check> own = <Check>[
@@ -704,6 +707,7 @@ World _world(
   ];
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
+    _checkListed(factor, factors, '$path.factors.${factor.name}.listed');
     _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
     if (factor.table?.walks != null && factor != factors.last) {
       throw FormatException(
@@ -786,7 +790,34 @@ World _world(
 
   final List<String> view = _view(map, path, factors, hasDoc);
 
-  return World(name, factors, never, independent, allCombinations, rules, view);
+  final ArtefactSource? artefacts = map.containsKey('artefacts')
+      ? _artefacts(
+          map['artefacts'],
+          '$path.artefacts',
+          <String>{for (final Factor factor in factors) factor.name},
+        )
+      : null;
+
+  return World(name, factors, never, independent, allCombinations, rules, view,
+      artefacts: artefacts);
+}
+
+/// The table of a world's shipped files: a file, the column that names each
+/// file, and the column each factor reads from.
+ArtefactSource _artefacts(Object? node, String path, Set<String> factorNames) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'file', 'value', 'at'});
+  final String file = _string(_need(map, path, 'file'), '$path.file');
+  final String value = _string(_need(map, path, 'value'), '$path.value');
+  final Map<String, Object?> at = _map(_need(map, path, 'at'), '$path.at');
+  final Map<String, String> columns = <String, String>{};
+  for (final MapEntry<String, Object?> entry in at.entries) {
+    if (!factorNames.contains(entry.key)) {
+      throw FormatException('$path.at.${entry.key}: the world has no such factor');
+    }
+    columns[entry.key] = _string(entry.value, '$path.at.${entry.key}');
+  }
+  return ArtefactSource(file, value, columns);
 }
 
 /// The factors that label the rows of the world's grids: the listed `view`,
@@ -884,12 +915,20 @@ Factor _factor(
     'from',
     'arg',
     'range',
+    'listed',
     'bases',
     'label_base',
   });
   FactorRange? range;
   if (map.containsKey('range')) {
     range = _factorRange(map['range'], '$path.range', rangeNames);
+  }
+  FactorRange? listed;
+  if (map.containsKey('listed')) {
+    if (map['listed'] is! YamlMap) {
+      throw FormatException('$path.listed: must be a map with by and of');
+    }
+    listed = _factorRange(map['listed'], '$path.listed', rangeNames);
   }
   if (map.containsKey('from') && map.containsKey('arg')) {
     throw FormatException('$path.arg: a factor has either from or arg');
@@ -947,6 +986,7 @@ Factor _factor(
       source,
       arg,
       range: range,
+      listed: listed,
       bases: bases,
       labelBase: labelBase,
       table: table,
@@ -959,6 +999,9 @@ Factor _factor(
     }
     if (map.containsKey('range')) {
       throw FormatException('$path.range: a from: check factor has no range');
+    }
+    if (map.containsKey('listed')) {
+      throw FormatException('$path.listed: a from: check factor has no listed');
     }
     if (map.containsKey('bases')) {
       throw FormatException('$path.bases: a from: check factor has no bases');
@@ -1051,7 +1094,7 @@ Factor _factor(
     }
   }
   return Factor(name, values, source, arg,
-      range: range, bases: bases, labelBase: labelBase);
+      range: range, listed: listed, bases: bases, labelBase: labelBase);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the
@@ -1127,6 +1170,49 @@ void _checkRange(Factor factor, List<Factor> factors, String path) {
   final Set<String> named = factor.range!.of.keys.toSet();
   if (values.length != named.length || !values.containsAll(named)) {
     throw FormatException('$path.of: must name exactly the values of "$by"');
+  }
+}
+
+/// Throws unless the `by` of [factor]'s `listed` is another factor of the
+/// world and each of its `of` keys is one of that factor's values. Unlike a
+/// range, the keys need not be every value: a value no card names has none.
+void _checkListed(Factor factor, List<Factor> factors, String path) {
+  final FactorRange? listed = factor.listed;
+  final String? by = listed?.by;
+  if (listed == null || by == null) {
+    return;
+  }
+  final List<Factor> found = <Factor>[
+    for (final Factor f in factors)
+      if (f.name == by && f != factor) f,
+  ];
+  if (found.isEmpty) {
+    throw FormatException('$path.by: the world has no other factor "$by"');
+  }
+  final Set<String> values = found.first.valueNames.toSet();
+  for (final String value in listed.of.keys) {
+    if (!values.contains(value)) {
+      throw FormatException('$path.of: "$value" is not a value of "$by"');
+    }
+  }
+}
+
+/// Throws unless every range a factor's `listed` names is a `flutter:` card,
+/// the only kind of range whose architectures a card lists.
+void _checkListedCards(List<World> worlds, Map<String, RangeSource> ranges) {
+  for (final World world in worlds) {
+    for (final Factor factor in world.factors) {
+      final FactorRange? listed = factor.listed;
+      if (listed == null) {
+        continue;
+      }
+      for (final MapEntry<String, String> entry in listed.of.entries) {
+        if (ranges[entry.value]?.flutter == null) {
+          throw FormatException(
+              'worlds.${world.name}.factors.${factor.name}.listed.of.${entry.key}: "${entry.value}" is not a range of a flutter: card');
+        }
+      }
+    }
   }
 }
 
@@ -1334,6 +1420,10 @@ TableSource _tableSource(Object? node, String path) {
       throw FormatException(
           '$path.walk_label: is missing, a walk names its row');
     }
+    if (!map.containsKey('label')) {
+      throw FormatException(
+          '$path.label: is missing, a walking table names the row of its first and last value');
+    }
     if (each != null) {
       throw FormatException(
           '$path.each: a factor walks or lists each, not both');
@@ -1411,20 +1501,6 @@ void _checkWalkLabel(String label, String walks, String at) {
     throw FormatException('$at: must fill the walk column as "{$walks}"');
   }
   _safe(rest, at, templates: false);
-}
-
-/// The word a row entry states for its class, as the class it names.
-RowClass _rowClass(Object? node, String path) {
-  final String word = _string(node, path);
-  return switch (word) {
-    'base' => RowClass.base,
-    'portability' => RowClass.portability,
-    'pair-wise' => RowClass.pairWise,
-    'ahead' => RowClass.ahead,
-    _ => throw FormatException(
-          '$path: "$word" is not a row class, expected base, portability, pair-wise or ahead',
-        ),
-  };
 }
 
 /// A scalar read as its text, so `3.11` and `true` can be factor values.

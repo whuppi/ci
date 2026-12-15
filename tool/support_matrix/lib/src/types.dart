@@ -98,6 +98,7 @@ class FactorValue {
     this.capabilitiesBy,
     this.capabilitiesOf = const <String, Map<String, String>>{},
     this.tableClass,
+    this.tableWhy,
     this.tableRunner,
     this.tableWalk,
     this.slow,
@@ -124,9 +125,13 @@ class FactorValue {
   final Map<String, Map<String, String>> capabilitiesOf;
 
   /// The row class the table's class column gives this value, when a table
-  /// factor read one; it places the row like a stated class, and naming the
-  /// computed class is no error.
+  /// factor read one. It may only make the row commoner than the table's
+  /// computed class, and then [tableWhy] says why.
   final RowClass? tableClass;
+
+  /// The text of the table's `why` column for this value: the reason a typed
+  /// [tableClass] is commoner than the computed one.
+  final String? tableWhy;
 
   /// The runner key the table's runner column limits this value to, when it
   /// names one; null leaves the value open to every runner.
@@ -270,6 +275,7 @@ class Factor {
   /// Creates a factor.
   const Factor(this.name, this.values, this.from, this.arg,
       {this.range,
+      this.listed,
       this.bases = const <String>{},
       this.labelBase = false,
       this.table});
@@ -288,6 +294,10 @@ class Factor {
 
   /// The range `{floor}` and `{newest}` resolve in, when the factor has one.
   final FactorRange? range;
+
+  /// The flutter card whose architectures list this factor's values, chosen
+  /// by another factor; a value the card does not list fails `by-unlisted`.
+  final FactorRange? listed;
 
   /// The values that are each a base choice of their own, when the model
   /// names more than the first; empty means the first value alone.
@@ -395,6 +405,24 @@ class Rule {
   final String? roadmap;
 }
 
+/// The table of the files a package's build ships: one line per file, read
+/// from [file] (its `# columns:` line names the columns). The line of a cell is
+/// the one whose columns in [at] equal the cell's values; its [value] column
+/// names the file.
+class ArtefactSource {
+  /// Creates an artefact source.
+  const ArtefactSource(this.file, this.value, this.at);
+
+  /// The path of the table, read from the folder the tool runs in.
+  final String file;
+
+  /// The column that names the file a line ships.
+  final String value;
+
+  /// The table column each factor of the world is read from.
+  final Map<String, String> at;
+}
+
 /// Two factors that do not interact, so their pairs need no run.
 class Independent {
   /// Creates an independence claim.
@@ -417,8 +445,12 @@ class World {
     this.independent,
     this.allCombinations,
     this.rules,
-    this.view,
-  );
+    this.view, {
+    this.artefacts,
+  });
+
+  /// Where the file of the compiled artefacts is read, when the world has one.
+  final ArtefactSource? artefacts;
 
   /// The world's name.
   final String name;
@@ -449,12 +481,10 @@ class World {
 }
 
 /// A row the model asks for: a cell, the runner it runs on and its timeout.
+/// Its class is computed; a table's class column is the only typed class.
 class RowSpec {
-  /// Creates a row spec. [stated] may come from the entry or, for a cell
-  /// ending in `*`, from a table value's class column; [statedFromTable]
-  /// says which, and a table class equal to the computed one is no error.
-  const RowSpec(this.cell, this.runner,
-      [this.timeout, this.stated, this.statedFromTable = false]);
+  /// Creates a row spec.
+  const RowSpec(this.cell, this.runner, [this.timeout]);
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -464,14 +494,6 @@ class RowSpec {
 
   /// The timeout in minutes, or null to take the check's.
   final int? timeout;
-
-  /// The class the entry or the table states, or null when the row takes its
-  /// computed one. A stated class only places the row in a rarer run than it
-  /// computes to.
-  final RowClass? stated;
-
-  /// Whether [stated] is a table value's class rather than the entry's key.
-  final bool statedFromTable;
 }
 
 /// Where the numbers of a named range come from.
@@ -753,26 +775,32 @@ enum RowClass {
 
   /// Runs on a runner whose version is newer than the newest supported one.
   ahead,
+
+  /// Sits on a cell that an argued rule with `by` judges: it tests the
+  /// assumption the argument makes, so it runs rarely.
+  sample,
 }
 
 /// How many runs a class takes part in, from the class that takes part in
 /// every run to the one that takes part in the fewest: base and portability
-/// belong to a plain run, pair-wise and ahead only to a run that names them.
-/// Two classes of the same number run in the same sets of runs.
+/// belong to a plain run, pair-wise, ahead and sample only to a run that names
+/// them. Two classes of the same number run in the same sets of runs.
 int rowClassRarity(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 0,
       RowClass.portability => 1,
       RowClass.pairWise => 2,
       RowClass.ahead => 2,
+      RowClass.sample => 2,
     };
 
-/// The class as written in the matrix and in a row entry: `base`,
-/// `portability`, `pair-wise` or `ahead`.
+/// The class as written in the matrix and in a table's class column: `base`,
+/// `portability`, `pair-wise`, `ahead` or `sample`.
 String rowClassName(RowClass rowClass) => switch (rowClass) {
       RowClass.base => 'base',
       RowClass.portability => 'portability',
       RowClass.pairWise => 'pair-wise',
       RowClass.ahead => 'ahead',
+      RowClass.sample => 'sample',
     };
 
 /// One CI row, derived from a [RowSpec]. A row normally sits on one cell; a
@@ -856,8 +884,10 @@ class Placement {
 
 /// The verdict of one cell; a null [proof] means no verdict.
 class Verdict {
-  /// Creates a verdict.
-  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by);
+  /// Creates a verdict. [sampled] is set on a run cell whose argued rule with
+  /// `by` a row tests.
+  const Verdict(this.cell, this.proof, this.rule, this.rows, this.by,
+      {this.unseen = const <String>[], this.sampled = false});
 
   /// The cell judged.
   final Cell cell;
@@ -873,12 +903,67 @@ class Verdict {
 
   /// The id of the cell a rule's `by` points at.
   final String? by;
+
+  /// The value pairs the verdict assumes do not interact, each as
+  /// `<f>=<value> with <g>=<value>`; empty when no `by` is named.
+  final List<String> unseen;
+
+  /// Whether a row on this run cell samples an argued rule with `by`.
+  final bool sampled;
+}
+
+/// One shipped file of a world's artefact table and the run rows that load it.
+class ArtefactReport {
+  /// Creates an artefact report.
+  const ArtefactReport(this.file, this.rows, this.cells, this.roadmap);
+
+  /// The file, as the table names it.
+  final String file;
+
+  /// The names of the rows that run a cell this file ships; empty for a gap.
+  final List<String> rows;
+
+  /// How many cells ship the file.
+  final int cells;
+
+  /// The roadmap line of the `todo` rule that judges the file's cells; set for
+  /// a gap only, when such a rule exists.
+  final String? roadmap;
+}
+
+/// One `independent` claim and the cells it turns covered: the cells covered
+/// with the claim and not without it.
+class IndependentReport {
+  /// Creates an independence report.
+  const IndependentReport(this.factors, this.why, this.cells);
+
+  /// The two factor names the claim says do not interact.
+  final Set<String> factors;
+
+  /// The reason the claim gives.
+  final String why;
+
+  /// The ids of the cells the claim turns covered.
+  final List<String> cells;
 }
 
 /// Everything the gate found about one world.
 class WorldReport {
   /// Creates a report.
-  const WorldReport(this.world, this.combinations, this.verdicts, this.problems);
+  const WorldReport(
+    this.world,
+    this.combinations,
+    this.verdicts,
+    this.problems, {
+    this.artefacts = const <ArtefactReport>[],
+    this.independents = const <IndependentReport>[],
+  });
+
+  /// One entry per file of the world's artefact table, in table order.
+  final List<ArtefactReport> artefacts;
+
+  /// One entry per `independent` claim, in model order.
+  final List<IndependentReport> independents;
 
   /// The world reported.
   final World world;

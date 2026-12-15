@@ -7,8 +7,9 @@
 name: Self Check
 
 on:
-  # labeled: a label that adds row classes (test-pair-wise, test-ahead,
-  # test-all) starts the run that includes them.
+  # labeled: a test label (test-pair-wise, test-ahead, test-all) adds its row
+  # classes; any other label starts a run that takes the same classes and
+  # cancels nothing (see concurrency).
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -25,8 +26,11 @@ on:
 
 permissions: {}
 
+# A label that is not a test label changes no row, so its run takes its own
+# group (the run id): it neither cancels the run in progress nor is replaced by
+# a push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -289,6 +293,7 @@ jobs:
           - { name: "capability: Chrome floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-chrome-floor, chrome: "92", timeout: 15, class: base }
           - { name: "capability: Firefox floor (ubuntu-x64)", runner: ubuntu-24.04, make: check-firefox-floor, firefox: "126", timeout: 15, class: base }
           - { name: "capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust-vm, args: "WHERE=ubuntu-20.04", rust: true, linux-vm: "ubuntu-20.04", linux-packages: "libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils", timeout: 20, class: base }
+          - { name: "capability: Rust on a host (ubuntu-x64)", runner: ubuntu-24.04, make: check-rust, rust: true, rust-vendor-paths: "vendor/engine", rust-engine-glob: "fixture_engine", rust-target-dir-file: ".selfcheck/target-dir", rust-cache-key: "selfcheck", rust-cache-save: false, prebuilt: true, prebuilt-name: "selfcheck-prebuilt", prebuilt-paths: "out/artifact.txt", prebuilt-ready-files: "out/artifact.txt", prebuilt-key-paths: "vendor/engine", prebuilt-key-files: "tool/versions.env", prebuilt-make: "artifact", prebuilt-save: false, timeout: 20, class: base }
           - { name: "capability: Phone browser Safari on an iPhone (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, timeout: 45, class: base }
           - { name: "capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64)", runner: macos-15, make: check-phone-browser, ios-simulator: true, ios-simulator-runtime: "15.4", ios-simulator-model: "iPhone 13", timeout: 60, class: base }
           - { name: "capability: Phone browser Chrome on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-chrome", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-reconcile: false, timeout: 45, class: base }
@@ -296,11 +301,12 @@ jobs:
           - { name: "action: make-target (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
           - { name: "action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 30, class: base }
           - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout: 25, class: base }
-          - { name: "capability: Android emulator API 24 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout: 25, class: base }
           - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout: 25, class: base }
           - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout: 25, class: base }
           - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout: 25, class: base }
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout: 60, class: base }
+          - { name: "capability: iOS 15.2 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout: 50, class: base }
+          - { name: "capability: iOS 26.5 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout: 50, class: base }
           # support:end matrix-base
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -334,11 +340,11 @@ jobs:
       matrix:
         include:
           # support:begin matrix-pair-wise-one-at-a-time
-          - { name: "capability: iOS runtimes 15 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2,15.4,15.5", timeout: 110, class: pair-wise }
+          - { name: "capability: iOS runtimes 15 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.4,15.5", timeout: 80, class: pair-wise }
           - { name: "capability: iOS runtimes 16 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout: 140, class: pair-wise }
           - { name: "capability: iOS runtimes 17 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout: 170, class: pair-wise }
           - { name: "capability: iOS runtimes 18 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout: 230, class: pair-wise }
-          - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1,26.5", timeout: 260, class: pair-wise }
+          - { name: "capability: iOS runtimes 26 (macos-arm64) [pair-wise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout: 230, class: pair-wise }
           # support:end matrix-pair-wise-one-at-a-time
     timeout-minutes: ${{ matrix.timeout }}
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
@@ -376,11 +382,15 @@ jobs:
           - { name: "capability: FAT volume exFAT (macos-arm64) [portability]", runner: macos-15, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
           - { name: "capability: FAT volume (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, fat-volume: "fat", timeout: 15, class: portability }
           - { name: "capability: FAT volume exFAT (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", timeout: 15, class: portability }
-          - { name: "capability: Chrome floor (macos-arm64) [portability]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
-          - { name: "capability: Chrome floor (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout: 15, class: portability }
           - { name: "action: make-target (ubuntu-arm64) [portability]", runner: ubuntu-24.04-arm, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: portability }
           - { name: "action: make-target (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "action: make-target (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
+          - { name: "action: make-target (macos-x64) [portability]", runner: macos-15-intel, make: check-row, java: true, timeout: 30, class: portability }
+          - { name: "capability: SDK floor (macos-x64) [portability]", runner: macos-15-intel, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
+          - { name: "capability: Chrome (macos-x64) [portability]", runner: macos-15-intel, make: check-chrome, chrome: true, timeout: 15, class: portability }
+          - { name: "action: make-target (windows-arm64) [portability]", runner: windows-11-arm, make: check-row, java: true, timeout: 30, class: portability }
+          - { name: "capability: SDK floor (windows-arm64) [portability]", runner: windows-11-arm, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
+          - { name: "capability: Chrome (windows-arm64) [portability]", runner: windows-11-arm, make: check-chrome, chrome: true, timeout: 15, class: portability }
           # support:end matrix-portability
     runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -411,6 +421,7 @@ jobs:
           - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout: 15, class: pair-wise }
           - { name: "capability: Android emulator API 22 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 23 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout: 25, class: pair-wise }
+          - { name: "capability: Android emulator API 24 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 25 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "25", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 26 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "26", timeout: 25, class: pair-wise }
           - { name: "capability: Android emulator API 27 (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "27", timeout: 25, class: pair-wise }
@@ -439,21 +450,35 @@ jobs:
         with:
           row: ${{ toJSON(matrix) }}
 
-  # The rust and prebuilt capabilities on a fixture package: the pinned
-  # toolchain, the engine's revision, the cargo settings file, one target
-  # folder, and an artifact built because no cache brought it.
+  # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
+  # writes its archive from a step's post phase, after the job's last step, so the
+  # save that job two reads cannot happen inside job one: this is a pair of jobs and
+  # not a row. It needs no `packages: write`, since the store is the repository's
+  # own Actions cache.
   #
-  # Not rows: both read a package that vendors a crate, and the package these
-  # repository's rows run in (actions/make-target/fixtures/row-package) holds no
-  # source to build — the rust capability takes a revision from git and prebuilt
-  # takes the paths a make target writes, so the fixture is made here, in the
-  # checkout's own root, by copying the rust fixture package over it and giving it
-  # a git history. A row of either capability belongs to a package that does this,
-  # and that is the package's own making, not this file's.
-  rust-prebuilt:
-    name: "capability: Rust and prebuilt (ubuntu-x64)"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+  # What travels is the Pods folder of a real CocoaPods install. `flutter create`
+  # writes no Podfile: the tool writes one, and runs `pod install`, only for a
+  # native dependency Swift Package Manager does not carry — and the pinned SDK has
+  # Swift Package Manager on. So each job switches it off for the runner it runs on
+  # (`flutter config` writes that runner's settings file, and the runner goes when
+  # the job does), makes an app with one first-party plugin that has a macOS pod,
+  # and runs the install a macOS build runs. The plugin's version is written in the
+  # command, which is what makes the two jobs resolve the same pods and so share one
+  # key.
+  rows-sample:
+    name: ${{ matrix.name }}
+    needs: [pick-runners, classes, rows-base]
+    if: always() && contains(fromJSON(needs.classes.outputs.classes), 'sample') && (needs.rows-base.result == 'success' || github.event_name != 'pull_request')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin matrix-sample
+          - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout: 15, class: sample }
+          - { name: "capability: Chrome floor (windows-x64) [sample]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout: 15, class: sample }
+          # support:end matrix-sample
+    runs-on: ${{ matrix.runner == 'macos-15' && fromJSON(needs.pick-runners.outputs.runners)['macos-15'] || matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: read
     steps:
@@ -461,59 +486,14 @@ jobs:
         with:
           persist-credentials: false
           path: ci
-      # The rust capability calls other actions of this repository by @main;
-      # this makes them the pull request's own.
-      - name: Use this checkout's own actions
+      - name: Use this checkout's own actions, from a package beside it
         shell: bash
-        run: bash ci/tool/ci/local_refs.sh ci ci
-      # The capability reads a revision from git and a pin from tool/versions.env
-      # in the workspace root, so the root becomes the fixture package. The lock
-      # file is made here because this repository ignores lock files.
-      - name: Make the fixture a package
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp -R ci/actions/capabilities/rust/fixtures/rust-package/. .
-          cargo generate-lockfile --manifest-path vendor/engine/Cargo.toml
-          git init -q .
-          git add -f Makefile tool vendor
-          git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
-      - name: Rust
-        id: rust
-        uses: ./ci/actions/capabilities/rust
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/make-target
         with:
-          vendor-paths: vendor/engine
-          engine-glob: fixture_engine
-          target-dir-file: .selfcheck/target-dir
-          cache-key: selfcheck
-          save-if: 'false'
-      - name: The toolchain, the revision, the settings and the target folder
-        shell: bash
-        env:
-          RUST_VENDOR_PATH: vendor/engine
-          RUST_ENGINE_GLOB: fixture_engine
-          RUST_ENGINE_REV: ${{ steps.rust.outputs.engine-rev }}
-          RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
-          RUST_TARGET_DIR_FILE: .selfcheck/target-dir
-        run: bash ci/actions/capabilities/rust/check_rust.sh
-      - name: Prebuilt
-        id: prebuilt
-        uses: ./ci/actions/capabilities/prebuilt
-        with:
-          name: selfcheck-prebuilt
-          paths: out/artifact.txt
-          ready-files: out/artifact.txt
-          key-paths: vendor/engine
-          key-files: tool/versions.env
-          make: artifact
-          save: 'false'
-      - name: The artifact was built, not restored
-        shell: bash
-        env:
-          PREBUILT_CACHE_HIT: ${{ steps.prebuilt.outputs.cache-hit }}
-          PREBUILT_FILE: out/artifact.txt
-          PREBUILT_CONTENT: built
-        run: bash ci/actions/capabilities/prebuilt/check_prebuilt.sh
+          row: ${{ toJSON(matrix) }}
+
   # The CocoaPods cache, proven by a round trip across two jobs. `actions/cache`
   # writes its archive from a step's post phase, after the job's last step, so the
   # save that job two reads cannot happen inside job one: this is a pair of jobs and
@@ -603,3 +583,26 @@ jobs:
           PODS_CACHE_TARGET: macos
           PODS_CACHE_STAGE: after
         run: make check-pods-cache
+
+  # The one required check of this repository. It judges every job above
+  # against the classes answer: a job of a class the run took must succeed, a
+  # job of a class it did not take must be skipped, and any other failure fails
+  # it. A job added to this workflow goes in its needs; the workflow lint
+  # refuses a gate that misses one.
+  gate:
+    name: "gate: Self Check"
+    needs: [pick-runners, classes, repository-rules, action-yaml-parse, internal-refs-are-main, pin-availability, registry-cache-ubuntu-x64, registry-cache-macos-arm64, registry-cache-windows-x64, apt-install, rows-base, rows-pair-wise-one-at-a-time, rows-portability, rows-pair-wise, pods-cache-save, pods-cache-restore, rows-sample]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge the needed jobs
+        uses: ./actions/judge-needs
+        with:
+          needs: ${{ toJSON(needs) }}
+          classes: ${{ needs.classes.outputs.classes }}

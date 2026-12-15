@@ -113,6 +113,7 @@ phase_target_dir() {
   engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
   mkdir -p "$(dirname "$HOME/$INPUTS_TARGET_DIR_FILE")"
   printf '%s\n' "$GITHUB_WORKSPACE/$engine/target" > "$HOME/$INPUTS_TARGET_DIR_FILE"
+  write_result target-dir-file "$INPUTS_TARGET_DIR_FILE"
   echo "cargo target dir: $GITHUB_WORKSPACE/$engine/target"
 }
 

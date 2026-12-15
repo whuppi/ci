@@ -28,6 +28,12 @@
 #        timeout-minutes; a job with a job-level uses: has none; a value that
 #        reads matrix.<key> needs every include row of that job to hold <key>.
 #        An expression value passes.
+#   8. a workflow with row classes has one gate — a workflow with a job keyed
+#        rows-* has exactly one job named "gate: <the workflow's name>", with
+#        if: always(), and that job needs every other job of the workflow.
+#   9. a workflow that runs the row classes states its schedules — a workflow
+#        that calls actions/run-classes has exactly two schedule crons: one
+#        weekly (a weekday, no day of month) and one monthly (a day of month).
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -366,6 +372,78 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   done < <(yq -r '.jobs // {} | to_entries[] | [.key, (.value | has("steps") | tostring), (.value | has("uses") | tostring), ((.value["timeout-minutes"] // "") | tostring)] | @tsv' "$f")
 done
 end_section "every job with steps states its time, and every row holds the key it reads"
+
+# ── 8. a workflow with row classes has one gate ───────────────────────
+begin "a workflow with rows jobs has one gate job: named gate: <workflow name>, always run, needing every other job"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
+  rows_first="${rows_keys%%$'\n'*}"
+  [ -n "$rows_first" ] || continue
+  wf_name=$(yq -r '.name // ""' "$f" 2>/dev/null) || wf_name=""
+  if [ -z "$wf_name" ]; then
+    finding "$f" 1 "a workflow with rows jobs has no name; its gate is named gate: <workflow name>"
+    continue
+  fi
+  gate_name="gate: $wf_name"
+  jobs=$(yq -r '(.jobs // {}) | to_entries[] | .key + "\t" + (.value.name // "")' "$f" 2>/dev/null) || jobs=""
+  gates=()
+  all_keys=()
+  while IFS=$'\t' read -r key jname; do
+    [ -n "$key" ] || continue
+    all_keys+=("$key")
+    if [ "$jname" = "$gate_name" ]; then gates+=("$key"); fi
+  done <<<"$jobs"
+  if [ "${#gates[@]}" -eq 0 ]; then
+    finding "$f" "$(key_line "$f" "$rows_first")" "a workflow with rows jobs has no job named '$gate_name'"
+    continue
+  fi
+  if [ "${#gates[@]}" -gt 1 ]; then
+    for g in "${gates[@]}"; do
+      finding "$f" "$(key_line "$f" "$g")" "two jobs are named '$gate_name'; a workflow with rows jobs has exactly one gate"
+    done
+    continue
+  fi
+  g="${gates[0]}"
+  ifv=$(yq -r ".jobs[\"$g\"].if // \"\"" "$f" 2>/dev/null) || ifv=""
+  if [ "$ifv" != "always()" ]; then
+    finding "$f" "$(key_line "$f" "$g")" "gate job $g must be if: always(), so that it reads the verdict of a failed job above it"
+  fi
+  needs_list=$(yq -r ".jobs[\"$g\"] | [ (.needs // []) ] | flatten | .[]" "$f" 2>/dev/null) || needs_list=""
+  for k in "${all_keys[@]}"; do
+    [ "$k" = "$g" ] && continue
+    grep -Fxq -- "$k" <<<"$needs_list" || finding "$f" "$(key_line "$f" "$g")" "gate job $g does not need job $k; the gate must need every other job of the workflow"
+  done
+done
+end_section "every workflow with rows jobs has its one gate, always run, needing every other job"
+
+# ── 9. a workflow that calls run-classes states its schedules ─────────
+begin "a workflow that calls run-classes has exactly one weekly and one monthly schedule, and no other"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  calls=$(yq -r '(.jobs // {}) | [.[].steps[]?.uses, .[].uses] | .[] | select(. != null)' "$f" 2>/dev/null) || calls=""
+  grep -q 'actions/run-classes' <<<"$calls" || continue
+  crons=$(yq -r '(.on.schedule // []) | .[] | .cron' "$f" 2>/dev/null) || crons=""
+  total=0
+  weekly=0
+  monthly=0
+  while IFS= read -r cron; do
+    [ -n "$cron" ] || continue
+    total=$((total + 1))
+    read -r _cmin _chour cdom _cmon cdow crest <<<"$cron"
+    if [ -z "${cdow:-}" ] || [ -n "${crest:-}" ]; then
+      finding "$f" "$(line_of "$f" 1 "$cron")" "schedule '$cron' is not a five-field cron"
+    elif [ "$cdom" = '*' ] && [[ "$cdow" =~ ^[0-7]+([,-][0-7]+)*$ ]]; then
+      weekly=$((weekly + 1))
+    elif [ "$cdom" != '*' ] && [ "$cdow" = '*' ]; then
+      monthly=$((monthly + 1))
+    else
+      finding "$f" "$(line_of "$f" 1 "$cron")" "schedule '$cron' is neither weekly (a weekday, no day of month) nor monthly (a day of month)"
+    fi
+  done <<<"$crons"
+  if [ "$total" -ne 2 ] || [ "$weekly" -ne 1 ] || [ "$monthly" -ne 1 ]; then
+    finding "$f" "$(line_of "$f" 1 "schedule:")" "a workflow that calls run-classes has $total schedule crons, $weekly weekly and $monthly monthly; it needs exactly one weekly and one monthly, and no other"
+  fi
+done
+end_section "every workflow that calls run-classes has one weekly and one monthly schedule"
 
 echo ""
 if [ "$status" -eq 0 ]; then

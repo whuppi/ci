@@ -43,6 +43,7 @@ worlds:
         values_from:
           file: levels.txt
           value: level
+          label: "Level {level}"
           walk_by: walk
           walk_label: "Runtimes {walk}"$limits
 rows:
@@ -84,42 +85,49 @@ void main() {
   });
 
   group('a walk row takes its check\'s minutes plus its values\' limits', () {
-    test('three values at 1500 and 300 seconds take 20 + 90 minutes', () {
+    // A value's limits are 1500 + 300 seconds, 30 minutes. The table's first and
+    // last value are one-value rows, 20 + 30 minutes each; the values between
+    // them are one walk row, 20 + 30 minutes for each of them.
+    test('three values: the ends are one-value rows and the middle one is a walk, each 20 + 30 minutes', () {
       final Derived derived = deriveRows(expanded(walkModel(limits: declaredLimits)).model);
       expect(derived.problems, isEmpty);
-      expect(derived.rows.single.timeout, 110);
+      expect(derived.rows.map((RunRow r) => r.timeout), <int>[50, 50, 50]);
+      expect(derived.rows.map((RunRow r) => r.walked), <bool>[false, false, true]);
     });
 
-    test('thirteen values take 410 minutes and name the row over 360', () {
+    test('fourteen values: the walk of twelve between the ends takes 380 minutes and names the row over 360', () {
       final Derived derived = deriveRows(expanded(
         walkModel(limits: declaredLimits),
-        table: walkTable(13),
+        table: walkTable(14),
       ).model);
-      expect(derived.rows.single.timeout, 410);
+      expect(derived.rows.map((RunRow r) => r.timeout), <int>[50, 50, 380]);
       expect(derived.problems.map((Problem p) => p.kind),
           <String>['timeout-over-ceiling']);
       expect(derived.problems.single.message, contains('on m1'));
-      expect(derived.problems.single.message, contains('410 minutes'));
+      expect(derived.problems.single.message, contains('380 minutes'));
     });
 
     test('a runner\'s ceiling key replaces the hosted 360', () {
       final Derived tight = deriveRows(expanded(
-              walkModel(limits: declaredLimits, ceiling: ', ceiling: 100'))
+              walkModel(limits: declaredLimits, ceiling: ', ceiling: 100'),
+              table: walkTable(14))
           .model);
       expect(tight.problems.map((Problem p) => p.kind),
           <String>['timeout-over-ceiling']);
       final Derived roomy = deriveRows(expanded(
-              walkModel(limits: declaredLimits, ceiling: ', ceiling: 120'))
+              walkModel(limits: declaredLimits, ceiling: ', ceiling: 400'),
+              table: walkTable(14))
           .model);
       expect(roomy.problems, isEmpty);
-      expect(roomy.rows.single.timeout, 110);
+      expect(roomy.rows.map((RunRow r) => r.timeout), <int>[50, 50, 380]);
     });
 
     test('a walk with no walk_limits is walk-no-limits and takes the check\'s minutes', () {
       final Expanded read = expanded(walkModel());
       expect(read.problems.map((Problem p) => p.kind),
           contains('walk-no-limits'));
-      expect(deriveRows(read.model).rows.single.timeout, 20);
+      expect(deriveRows(read.model).rows.map((RunRow r) => r.timeout),
+          <int>[20, 20, 20]);
     });
 
     test('a limit the script does not declare is walk-no-limits, named', () {
@@ -129,7 +137,8 @@ void main() {
       final Problem problem =
           read.problems.singleWhere((Problem p) => p.kind == 'walk-no-limits');
       expect(problem.message, contains('GONE'));
-      expect(deriveRows(read.model).rows.single.timeout, 20);
+      expect(deriveRows(read.model).rows.map((RunRow r) => r.timeout),
+          <int>[20, 20, 20]);
     });
   });
 

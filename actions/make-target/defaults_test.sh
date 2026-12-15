@@ -71,6 +71,7 @@ prebuilt-ready-files
 prebuilt-key-paths	
 prebuilt-key-files	
 prebuilt-make	
+prebuilt-save	true
 TABLE
 )"
 

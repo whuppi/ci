@@ -205,7 +205,7 @@ runs:
         key-paths: ${{ steps.row.outputs.prebuilt-key-paths }}
         key-files: ${{ steps.row.outputs.prebuilt-key-files }}
         make: ${{ steps.row.outputs.prebuilt-make }}
-        save: ${{ steps.row.outputs.cache-save }}
+        save: ${{ steps.row.outputs.prebuilt-save }}
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
