@@ -6,7 +6,7 @@ Supply-chain pin bump. Review the recomputed hashes in the diff:
 
 Every consumer of whuppi/ci uses these pins. The pins that were already there
 were hashed again before this bump, so a file that changed under an unchanged
-version stops the job. Merge once self-check is green; the release that follows
+version stops the job. Merge once checks is green; the release that follows
 reaches consumers through their grouped Dependabot pull request.
 
 _Opened by self-upgrade.yml_

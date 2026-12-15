@@ -30,6 +30,10 @@ inputs:
     description: "The event name (github.event_name)"
     required: false
     default: ''
+  action:
+    description: "The event's action (github.event.action): an edited pull request takes no class"
+    required: false
+    default: ''
   schedule:
     description: "A schedule run's cron string (github.event.schedule); empty for any other event"
     required: false
@@ -93,7 +97,7 @@ outputs:
     description: "The table job ids this run takes, a sorted JSON array of text"
     value: ${{ steps.jobs.outputs.jobs }}
   classes:
-    description: "The row classes this run takes, a JSON array of text; read by check_classes.sh in self-check.yml, dropped when no reader is left"
+    description: "The row classes this run takes, a JSON array of text; read by check_classes.sh in checks.yml, dropped when no reader is left"
     value: ${{ steps.classes.outputs.classes }}
   unread:
     description: "true when the run takes no class because every changed file is unread, otherwise false"
@@ -112,6 +116,7 @@ runs:
       shell: bash
       env:
         EVENT: ${{ inputs.event }}
+        ACTION: ${{ inputs.action }}
         SCHEDULE: ${{ inputs.schedule }}
         BASE_REF: ${{ inputs.base-ref }}
         LABELS: ${{ inputs.labels }}

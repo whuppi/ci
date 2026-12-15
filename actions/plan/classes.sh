@@ -3,6 +3,7 @@
 # order the classes are listed in tool/labels_kinds.json (base portability
 # pairwise ahead), none twice. Inputs come in the environment:
 #   EVENT        the event name (github.event_name)
+#   ACTION       the event's action (github.event.action); edited takes no class
 #   SCHEDULE     a schedule run's cron string (github.event.schedule), empty for
 #                any other event
 #   BASE_REF     a pull request's target branch
@@ -54,6 +55,14 @@ known="${known% }"
 always="$(jq -r '.classes[] | select(.taken_by == "every pull request") | .name' "$kinds" | tr '\n' ' ')"
 
 if [ "$labels" = null ]; then labels=""; fi
+
+# A title or body edit changes no file and no label that a row reads: no class,
+# so only the static jobs run.
+if [ "${EVENT:-}" = pull_request ] && [ "${ACTION:-}" = edited ]; then
+  echo "::notice::plan: an edited pull request takes no row class; only the static checks run" >&2
+  echo '[]'
+  exit 0
+fi
 if [ -n "$labels" ]; then
   if ! jq -e 'type == "array" and all(.[]; type == "string")' <<< "$labels" > /dev/null 2>&1; then
     echo "::error::plan: labels are not a JSON array of text: $labels" >&2

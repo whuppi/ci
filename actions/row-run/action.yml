@@ -175,3 +175,17 @@ runs:
         key: ${{ inputs.rust-ghcr-target-key }}
         fallback: ${{ inputs.rust-ghcr-target-fallback }}
         path: ${{ inputs.rust-ghcr-target-paths }}
+
+    # The save half of a registry-cache family of the row (`registry-cache` in
+    # tool/row_keys.txt), after the make target has written what it archives.
+    # The key and the fallback are the ones actions/row-setup restored by.
+    - name: Save the registry cache of the row
+      if: steps.row.outputs.registry-cache != '' && steps.row.outputs.cache-save == 'true'
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      with:
+        phase: save
+        save: ${{ steps.row.outputs.cache-save }}
+        name: ${{ steps.row.outputs.registry-cache }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
+        fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
+        path: ${{ steps.row.outputs.registry-cache-path }}

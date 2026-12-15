@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Tests: tool/support_matrix/support.sh
 # Proves support.sh offline: the one entry a package and ci run the support tool
 # through. A copy of the tool's folder holds the entry, a stub stands in for the
 # Dart command on PATH and a caller folder stands for a package root. The stub
@@ -45,7 +46,7 @@ chmod +x "$stub/dart"
 # what the stub said and exits with the entry's code.
 run_entry() {
   : > "$log"
-  (cd "$caller" && STUB_LOG="$log" PATH="$stub:$PATH" bash "$pkg/support.sh" "$@")
+  (cd "$caller" && unset DART && STUB_LOG="$log" PATH="$stub:$PATH" bash "$pkg/support.sh" "$@")
 }
 
 out=$(run_entry check --flag value) || fail "the entry exits 0 when the tool does"
@@ -72,7 +73,7 @@ esac
 
 # The tool's exit code is the script's.
 set +e
-(cd "$caller" && PATH="$stub:$PATH" STUB_EXIT=3 bash "$pkg/support.sh" check > /dev/null)
+(cd "$caller" && unset DART && PATH="$stub:$PATH" STUB_EXIT=3 bash "$pkg/support.sh" check > /dev/null)
 code=$?
 set -e
 [ "$code" -eq 3 ] || fail "the tool's exit code 3 is kept, got $code"
@@ -91,3 +92,4 @@ case "$out" in
 esac
 
 echo "PASS: support.sh runs the tool from the package root, keeps its exit code, and honours DART"
+echo "support_sh_test: all cases pass"

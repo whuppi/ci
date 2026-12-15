@@ -70,14 +70,14 @@ done
 #   artifact-cache and its value keys   the artifact is built and cached on the host,
 #                     against the host's C library; build it in the guest with
 #                     rust instead
-#   gradle-cache, xcode-cache, pods-cache and their value keys   the restore and
-#                     the save run on the host; the guest's files never reach
+#   gradle-cache, xcode-cache, pods-cache, registry-cache and their value keys   the restore
+#                     and the save run on the host; the guest's files never reach
 #                     the save step
 #   A value key whose default is not empty or false (android-emulator-reconcile,
 #   rust-cache, cache-save of a refused capability) is not handed to this
 #   script: its capability's own key is the one that is refused.
 bad=""
-for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make artifact-cache-save gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache pods-cache-target; do
+for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make artifact-cache-save gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache pods-cache-target pods-cache-fresh registry-cache registry-cache-path registry-cache-fresh registry-cache-missing; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

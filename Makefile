@@ -1,4 +1,4 @@
-# Local gates for the whuppi/ci repo itself. CI mirrors these in self-check.yml.
+# Local gates for the whuppi/ci repo itself. CI mirrors these in checks.yml.
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
@@ -37,6 +37,15 @@ check-%:
 # Checks whose script is not a capability's.
 check-rust-vm:
 	@bash actions/capabilities/rust/check_rust_vm.sh
+# Rewrites the machine's package mirror list (sudo): `not_in_check` in tool/support.yaml.
+check-silent-mirror:
+	@bash actions/capabilities/linux-packages/leave_silent_mirror.sh
+# One stage of the CocoaPods cache round trip: PODS_CACHE_STAGE is the stage's value (tool/support.yaml).
+check-pods-cache:
+	@bash actions/capabilities/pods-cache/check_pods_stage.sh "$(PODS_CACHE_STAGE)"
+# One stage of the registry-cache round trip: REGISTRY_CACHE_STAGE is the stage's value (tool/support.yaml).
+check-registry-cache:
+	@bash actions/capabilities/registry-cache/check_round_trip.sh "$(REGISTRY_CACHE_STAGE)"
 # The rust and artifact-cache checks of a row's package, run in the package root that
 # PACKAGE_ROOT names. The capabilities' results reach here as environment
 # variables (RUST_ENGINE_REV, RUST_ENV_FILE, RUST_TARGET_DIR_FILE,
@@ -76,15 +85,15 @@ check-title:
 	@bash tool/ci/check_title.sh
 
 # The support file of this repository against what was generated from it:
-# the lists of self-check.yml and docs/SUPPORT.md. `make support-write` rewrites them.
+# the lists of checks.yml and docs/SUPPORT.md. `make support-write` rewrites them.
 support:
 	@bash tool/support_matrix/support.sh check
 support-write:
 	@bash tool/support_matrix/support.sh write
 
 # The support probe asks a real Chrome about every outside call of a model's
-# lock. Not part of `check`: it needs Chrome.
-test-support-browser:
+# lock: the row of the chrome capability (tool/support.yaml), run in this checkout.
+check-support-browser:
 	cd tool/support_matrix && $(DART) pub get && $(DART) test -p chrome test/probe_browser_test.dart
 
 # Cut a release LOCALLY (manual fallback — self-release.yml is the normal
@@ -115,7 +124,7 @@ lint-shell:
 # this repository's own rules for an action (tool/ci/lint_actions.sh).
 # Each external tool degrades to a note when missing — CI enforces the full set.
 lint-actions:
-	@files=$$(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml'); \
+	@files=$$(git ls-files -co --exclude-standard '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml' | while IFS= read -r f; do [ -f "$$f" ] && echo "$$f"; done); \
 	if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then \
 	  python3 -c 'import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]; print("YAML parse: OK (%d files)" % (len(sys.argv)-1))' $$files; \
 	elif command -v yq >/dev/null 2>&1; then \

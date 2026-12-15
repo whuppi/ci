@@ -1,5 +1,5 @@
 name: row_package
-description: The package self-check runs row on; it has no code.
+description: The package the checks run rows on; it has no code.
 publish_to: none
 
 environment:

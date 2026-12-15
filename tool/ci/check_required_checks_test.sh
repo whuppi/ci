@@ -20,9 +20,8 @@ cat "$FAKE_RULES"
 EOF
 chmod +x "$dir/bin/gh"
 
-# The repository: one pull request workflow with a gate, and the reusable
-# pr-checks with two jobs, so the names are "gate: CI", "Pull request checks /
-# Conventional Commit" and "Pull request checks / Workflow lint".
+# The repository: one pull request workflow with a gate, and a caller of the
+# reusable pr-checks, so the one required name is "gate: CI".
 repo="$dir/repo"
 mkdir -p "$repo/.github/workflows" "$repo/.ci-tool/.github/workflows"
 cat > "$repo/.ci-tool/.github/workflows/pr-checks.yml" <<'EOF'
@@ -82,7 +81,7 @@ pages() {
   printf '[%s]\n' "${out%,}"
 }
 
-all="$(rule "gate: CI" "Pull request checks / Conventional Commit" "Pull request checks / Workflow lint")"
+all="$(rule "gate: CI")"
 
 # check <name> <status wanted> <rules json> [text the output must hold]
 check() {
@@ -101,15 +100,15 @@ check() {
 }
 
 check "rules that name exactly the tree's checks pass" 0 "$(pages "$(page "$all")")" \
-  "required checks of dev match the tree: 3 names"
+  "required checks of dev match the tree: 1 names"
 
 check "a required name with no job fails: it would wait forever" 1 \
-  "$(pages "$(page "$(rule "gate: CI" "Pull request checks / Conventional Commit" "Pull request checks / Workflow lint" "gate: Full Test")")")" \
+  "$(pages "$(page "$(rule "gate: CI" "gate: Full Test")")")" \
   "required check \"gate: Full Test\" has no job in this repository: pull requests to dev would wait forever"
 
-check "a computed name with no rule fails: nobody must pass it, a pr-checks job included" 1 \
-  "$(pages "$(page "$(rule "gate: CI" "Pull request checks / Conventional Commit")")")" \
-  "check \"Pull request checks / Workflow lint\" has no rule on dev: nobody must pass it"
+check "a computed name with no rule fails: nobody must pass it" 1 \
+  "$(pages "$(page "$(rule "gate: Other")")")" \
+  "check \"gate: CI\" has no rule on dev: nobody must pass it"
 
 check "a branch with no rules fails and names the ruleset" 1 "$(pages "[]")" \
   "no active rules reach dev: apply the ruleset that tool/ci/print_ruleset.sh prints"
@@ -121,11 +120,11 @@ check "a branch with rules but no required status check fails and names the rule
 # Two pages: the names on the second page count, and a name on it that no job
 # holds is found, so the second page is read and judged.
 check "a rule on the second page counts" 0 \
-  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "Pull request checks / Conventional Commit" "Pull request checks / Workflow lint")")")" \
-  "required checks of dev match the tree: 3 names"
+  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "gate: CI")")")" \
+  "required checks of dev match the tree: 1 names"
 
 check "a name on the second page with no job is found" 1 \
-  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "Pull request checks / Conventional Commit" "Pull request checks / Workflow lint" "gate: Ghost")")")" \
+  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "gate: Ghost")")")" \
   "required check \"gate: Ghost\" has no job in this repository"
 
 # A page that fails is a failed run, never a shorter list.

@@ -2,7 +2,7 @@
 # Checks that the artifact-cache capability built an artifact it could not restore.
 #
 # The check of the artifact-cache capability, run by the rust-artifact-cache job of
-# self-check.yml on a fixture whose cache holds nothing. The artifact must have
+# checks.yml on a fixture whose cache holds nothing. The artifact must have
 # been made by the make target, never restored: the capability's cache-hit
 # result is not 'true', and the artifact holds the words the target writes.
 # write_result puts that result in the run's env file as ARTIFACT_CACHE_CACHE_HIT. It fails with

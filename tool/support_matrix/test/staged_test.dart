@@ -72,7 +72,26 @@ void main() {
         cell: 'w/t/a2/*',
       )));
       expect(derived.problems.map((Problem p) => p.kind), <String>['stage-mixed-class']);
-      expect(derived.problems.single.message, contains('w/t a2'));
+      expect(derived.problems.single.message, contains('w/t m1 a2'));
+    });
+
+    test('a staged check on two systems is two groups: base on the first, portability on the second', () {
+      final Derived derived = deriveRows(parseModel(smallModel(
+        factors: '      s: { from: runner, values: [linux, macos] }\n'
+            '      stage: { arg: STAGE, staged: true, values: [save, restore], bases: [save] }',
+        runners: '  m1: { title: here, at: { s: linux } }\n  m2: { title: there, at: { s: macos } }',
+        rows: <String>[
+          '{ cell: w/t/linux/*, runner: m1, timeout_minutes: 5 }',
+          '{ cell: w/t/macos/*, runner: m2, timeout_minutes: 5 }',
+        ],
+      )));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.map((RunRow r) => r.rowClass), <RowClass>[
+        RowClass.base,
+        RowClass.base,
+        RowClass.portability,
+        RowClass.portability,
+      ]);
     });
 
     test('a factor that is not last is refused', () {

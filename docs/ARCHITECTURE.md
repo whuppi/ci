@@ -157,7 +157,7 @@ whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Consumers pin ex
 
 The subtlety is internal self-consistency. whuppi/ci's own cross-references (row to its capabilities, a reusable workflow to its `.ci-tool` checkout) must resolve to the same version the consumer pinned. On `main` every internal ref says `@main` (and `ref: main`), so the repository is self-consistent for anyone who consumes `@main` and for its own pull request checks. At release time `self-release.yml` (or `make release` locally) runs the shared `tool/ci/release.sh --discover`. Its `release_stamp_tree` hook (in `tool/ci/release_hooks.sh`) rewrites, in a detached commit, every `@main` to `@vX.Y.Z` and every `whuppi/ci` checkout's `ref: main` to `ref: vX.Y.Z`. The commit is tagged and the release is created. The recipe to cut one is in [`UPDATING.md`](UPDATING.md).
 
-`main` never carries the ref stamp. The `internal-refs-are-main` job of `self-check.yml` fails any pull request that hand-writes a version tag into an internal ref, so a stamped ref cannot leak back onto `main` and freeze the internals at an old release. The refs name `whuppi/ci` literally, so a fork's release stamps `@vX.Y.Z` onto refs that still point at the whuppi repository.
+`main` never carries the ref stamp. The `internal-refs-are-main` job of `checks.yml` fails any pull request that hand-writes a version tag into an internal ref, so a stamped ref cannot leak back onto `main` and freeze the internals at an old release. The refs name `whuppi/ci` literally, so a fork's release stamps `@vX.Y.Z` onto refs that still point at the whuppi repository.
 
 Because these first-party refs are `@main` or `@vX.Y.Z` and not SHA-pinned, zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml` sets a `ref-pin` policy for `whuppi/ci/*` only: the tag or branch ref is the pin, and the ref stamp makes it exact at release. Every third-party action still requires a SHA. Consumers carry the same one-line config so their own `@vX.Y.Z` pins pass the same gate.
 
@@ -184,7 +184,7 @@ The privileged reusable workflows (`triage.yml`, `retry.yml`, `labels.yml`), `ca
 
 ## How this repository proves itself
 
-It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `self-check.yml` from it (one rows block per row class, and one more block per class for the walk rows) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
+It uses what it gives a package. `tool/support.yaml` is its own support file: each capability's check, the systems the check runs on, and the rows that run it. `tool/support_matrix` writes the generated lists of `checks.yml` from it (one rows block per row class, and one more block per class for the walk rows) and `docs/SUPPORT.md`. `make support` fails when one of them was edited by hand.
 
 A check is a script beside its capability and a make target, so a developer runs `make check-firefox` on a machine that has Firefox. On a runner a row runs through this repository's own `row`, in a small package beside the checkout (`tool/ci/self_package.sh`). `row` sets the machine up from the row's keys, then runs the check, the way a package's row runs a test.
 
@@ -196,7 +196,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 | any run, for the walk rows (one per value of a table's `walk_by` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
 
-Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `self-check.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `actions/row`.
+Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `checks.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `actions/row`.
 
 ## Setting up
 

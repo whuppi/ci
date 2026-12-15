@@ -1,4 +1,4 @@
-# Capabilities that no job of .github/workflows/self-check.yml proves, one per
+# Capabilities that no check of tool/support.yaml names, one per
 # line: <name><TAB><reason>. A capability that a hosted runner can prove gets a
 # job instead of a line here. tool/ci/lint_actions.sh reads this file; a
 # line for a capability that a job proves, and a line with no reason, fail it.

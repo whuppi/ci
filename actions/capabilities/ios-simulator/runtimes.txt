@@ -1,7 +1,7 @@
 # The iOS runtimes the ios-simulator capability accepts, one per line, and the
 # one list of them. install_runtime.sh reads it, a version that is not here is
 # refused with these versions, and boot_runtimes.sh, which the
-# `check-ios-runtimes` rows of .github/workflows/self-check.yml run, walks the
+# `check-ios-runtimes` rows of .github/workflows/checks.yml run, walks the
 # versions of one walk on one Mac in order. A new iOS reaches the jobs only by
 # a change of this file.
 # Blank lines and lines that start with # are skipped; the support tool reads

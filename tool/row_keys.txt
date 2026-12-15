@@ -40,8 +40,13 @@ gradle-cache	false
 xcode-cache	false
 xcode-cache-target
 xcode-key-extra
+registry-cache
+registry-cache-path
+registry-cache-fresh	false
+registry-cache-missing	false
 pods-cache	false
 pods-cache-target	ios
+pods-cache-fresh	false
 android-emulator	false
 android-emulator-image
 android-emulator-firefox	false

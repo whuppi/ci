@@ -5,7 +5,7 @@
 # The check of the rust capability: `make check-rust` runs it, in the root of a
 # package after the capability set the machine up (a row of the model whose
 # package carries the vendored crate, or the rust-artifact-cache job of
-# self-check.yml). It fails unless:
+# checks.yml). It fails unless:
 #   - rustc is the RUST_VERSION that tool/versions.env pins;
 #   - git resolves a revision for the engine folder, and it is RUST_ENGINE_REV
 #     when that is set;

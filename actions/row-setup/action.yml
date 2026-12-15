@@ -190,10 +190,24 @@ runs:
         key-extra: ${{ steps.row.outputs.xcode-key-extra != '' && steps.row.outputs.xcode-key-extra || steps.rust.outputs.engine-rev }}
         save: ${{ steps.row.outputs.cache-save }}
 
+    # The restore half of a registry-cache family of the row (`registry-cache`
+    # in tool/row_keys.txt). The save half is in actions/row-run, with the same
+    # key and fallback, so the two always name one archive.
+    - uses: whuppi/ci/actions/capabilities/registry-cache@main
+      if: steps.row.outputs.registry-cache != ''
+      with:
+        phase: restore
+        name: ${{ steps.row.outputs.registry-cache }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
+        fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
+        path: ${{ steps.row.outputs.registry-cache-path }}
+        save: ${{ steps.row.outputs.cache-save }}
+
     - uses: whuppi/ci/actions/capabilities/pods-cache@main
       if: steps.row.outputs.pods-cache == 'true'
       with:
         target: ${{ steps.row.outputs.pods-cache-target }}
+        fresh: ${{ steps.row.outputs.pods-cache-fresh }}
         save: ${{ steps.row.outputs.cache-save }}
 
     - uses: whuppi/ci/actions/capabilities/artifact-cache@main

@@ -8,7 +8,13 @@ None.
 
 ## World: capabilities
 
-54 combinations, 18 exist: tested 18.
+66 combinations, 20 exist: tested 20.
+
+### `make check-support-browser`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -35,6 +41,12 @@ None.
 | macos / host | 🟩 run |
 
 ### `make check-linux-packages`: each target, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 run |
+
+### `make check-silent-mirror`: each target, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
@@ -87,6 +99,8 @@ None.
 | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-chrome WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Safari (macos-arm64) | `make check-safari` |
 | capability: Linux packages (ubuntu-x64) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev |
+| capability: Silent mirror (ubuntu-x64) | `make check-silent-mirror` |
+| capability: Support probe in a browser (ubuntu-x64) | `make check-support-browser` |
 | capability: Hardware acceleration (ubuntu-x64) | `make check-hw-accel` |
 | capability: SDK floor (ubuntu-x64) | `make check-sdk-floor` |
 | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-sdk-floor WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
@@ -108,10 +122,11 @@ None.
 | `check=check-rust-vm, where=host` | the host run is check-rust's |
 
 <details>
-<summary>All 18 cells of capabilities</summary>
+<summary>All 20 cells of capabilities</summary>
 
 | Cell | CellVerdict | From |
 |---|---|---|
+| `capabilities/check-support-browser/linux/host` | 🟩 run | capability: Support probe in a browser (ubuntu-x64) |
 | `capabilities/check-firefox/linux/host` | 🟩 run | capability: Firefox (ubuntu-x64) |
 | `capabilities/check-firefox/linux/ubuntu-20.04` | 🟩 run | capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `capabilities/check-firefox/macos/host` | 🟩 run | capability: Firefox (macos-arm64) [portability] |
@@ -122,6 +137,7 @@ None.
 | `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
 | `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos-arm64) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu-x64) |
+| `capabilities/check-silent-mirror/linux/host` | 🟩 run | capability: Silent mirror (ubuntu-x64) |
 | `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 run | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
@@ -130,6 +146,76 @@ None.
 | `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows-x64) |
 | `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `capabilities/check-rust/linux/host` | 🟩 run | capability: Rust on a host (ubuntu-x64) |
+
+</details>
+
+## World: registry
+
+9 combinations, 9 exist: tested 9.
+
+### `make check-registry-cache`: each target, normal and with one thing changed
+
+| system | normal | restore | restore-fallback |
+|---|---|---|---|
+| linux | 🟩 run | 🟩 run | 🟩 run |
+| macos | 🟩 run | 🟩 run | 🟩 run |
+| windows | 🟩 run | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: Registry cache save (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
+| capability: Registry cache restore (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+| capability: Registry cache restore-fallback (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+| capability: Registry cache save (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
+| capability: Registry cache restore (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+| capability: Registry cache restore-fallback (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+| capability: Registry cache save (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
+| capability: Registry cache restore (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+| capability: Registry cache restore-fallback (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
+
+<details>
+<summary>All 9 cells of registry</summary>
+
+| Cell | CellVerdict | From |
+|---|---|---|
+| `registry/check-registry-cache/linux/save` | 🟩 run | capability: Registry cache save (ubuntu-x64) |
+| `registry/check-registry-cache/linux/restore` | 🟩 run | capability: Registry cache restore (ubuntu-x64) |
+| `registry/check-registry-cache/linux/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (ubuntu-x64) |
+| `registry/check-registry-cache/macos/save` | 🟩 run | capability: Registry cache save (macos-arm64) [portability] |
+| `registry/check-registry-cache/macos/restore` | 🟩 run | capability: Registry cache restore (macos-arm64) [portability] |
+| `registry/check-registry-cache/macos/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (macos-arm64) [portability] |
+| `registry/check-registry-cache/windows/save` | 🟩 run | capability: Registry cache save (windows-x64) [portability] |
+| `registry/check-registry-cache/windows/restore` | 🟩 run | capability: Registry cache restore (windows-x64) [portability] |
+| `registry/check-registry-cache/windows/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (windows-x64) [portability] |
+
+</details>
+
+## World: pods
+
+2 combinations, 2 exist: tested 2.
+
+### `make check-pods-cache`: each target, normal and with one thing changed
+
+| system | normal | restore |
+|---|---|---|
+| macos | 🟩 run | 🟩 run |
+
+### Rows that run
+
+| Row | Run it locally |
+|---|---|
+| capability: CocoaPods cache save (macos-arm64) | `make check-pods-cache PODS_CACHE_STAGE=save` with pods-cache-target: macos |
+| capability: CocoaPods cache restore (macos-arm64) | `make check-pods-cache PODS_CACHE_STAGE=restore` with pods-cache-target: macos, cache-save: false |
+
+<details>
+<summary>All 2 cells of pods</summary>
+
+| Cell | CellVerdict | From |
+|---|---|---|
+| `pods/check-pods-cache/macos/save` | 🟩 run | capability: CocoaPods cache save (macos-arm64) |
+| `pods/check-pods-cache/macos/restore` | 🟩 run | capability: CocoaPods cache restore (macos-arm64) |
 
 </details>
 

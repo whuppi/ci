@@ -222,7 +222,7 @@ end_section "no job is named capability"
 # ── 4. a plan or static job has one shape ─────────────────────────────
 begin "a plan or static job of a workflow with a gate job runs on the gate's runner, with no strategy and no capability or row step"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
-  gkey="$(gate_keys "$f" | head -1)"
+  gkey="$(gate_keys "$f" | sed -n 1p)"
   [ -n "$gkey" ] || continue
   gruns="$(yq -r ".jobs[\"$gkey\"][\"runs-on\"] // \"\"" "$f" 2>/dev/null)"
   if [ -z "$gruns" ] || [[ "$gruns" == *'${{'* ]]; then
@@ -234,6 +234,14 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     [ -n "$key" ] || continue
     uses="${uses#uses:}"
     line="$(key_line "$f" "$key")"
+    # A job that calls a reusable workflow of this repository has no runs-on of its
+    # own: the called jobs carry their runners, and the call is the job.
+    if [ "$runs" = - ]; then
+      called="$(yq -r ".jobs[\"$key\"].uses // \"\"" "$f" 2>/dev/null)" || called=""
+      case "$called" in
+        ./.github/workflows/*) continue ;;
+      esac
+    fi
     if [ "$runs" != "$gruns" ]; then
       finding "$f" "$line" "job $key runs on '$runs'; a plan or static job runs on the gate's runner, '$gruns'"
     fi
@@ -385,7 +393,7 @@ begin "a workflow with a gate job or rows jobs has one gate job: named gate: <wo
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
   rows_first="${rows_keys%%$'\n'*}"
-  anchor="${rows_first:-$(gate_keys "$f" | head -1)}"
+  anchor="${rows_first:-$(gate_keys "$f" | sed -n 1p)}"
   [ -n "$anchor" ] || continue
   wf_name=$(yq -r '.name // ""' "$f" 2>/dev/null) || wf_name=""
   if [ -z "$wf_name" ]; then
@@ -424,11 +432,14 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "every workflow with a gate job or rows jobs has its one gate, always run, needing every other job"
 
-# ── 9. a workflow that calls plan states its schedules ─────────
-begin "a workflow that calls plan has exactly one weekly and one monthly schedule, and no other"
+# ── 9. a workflow whose rows the plan decides states its schedules ─────────
+begin "a workflow with generated rows, whose plan decides their classes, has exactly one weekly and one monthly schedule, and no other"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   calls=$(yq -r '(.jobs // {}) | [.[].steps[]?.uses, .[].uses] | .[] | select(. != null)' "$f" 2>/dev/null) || calls=""
   grep -q 'actions/plan' <<<"$calls" || continue
+  # A manual workflow that only picks a runner (mac-runner-selftest) runs no row of a class.
+  rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
+  [ -n "$rows_keys" ] || continue
   crons=$(yq -r '(.on.schedule // []) | .[] | .cron' "$f" 2>/dev/null) || crons=""
   total=0
   weekly=0

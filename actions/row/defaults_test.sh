@@ -43,6 +43,7 @@ xcode-cache-target
 xcode-key-extra	
 pods-cache	false
 pods-cache-target	ios
+pods-cache-fresh	false
 android-emulator	false
 android-emulator-image	
 android-emulator-firefox	false
@@ -72,6 +73,10 @@ artifact-cache-key-paths
 artifact-cache-key-files	
 artifact-cache-make	
 artifact-cache-save	true
+registry-cache	
+registry-cache-path	
+registry-cache-fresh	false
+registry-cache-missing	false
 TABLE
 )"
 

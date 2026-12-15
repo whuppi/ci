@@ -156,7 +156,7 @@ String rowJobsText(List<RowJob> jobs, String steps) {
       out.writeln('          - { ${_matrixFields(row).join(', ')} }');
     }
     out.writeln(
-        "    runs-on: \${{ matrix.runner == 'macos-15' && fromJSON(needs.plan.outputs.runners)['macos-15'] || matrix.runner }}");
+        "    runs-on: \${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}");
     out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {

@@ -13,7 +13,7 @@ rules:
       policies:
         "whuppi/ci/*": ref-pin
   # dangerous-triggers: self-triage.yml labels pull requests of forks
-  # (pull_request_target) and runs none of their code; self-retry.yml reacts to a finished Self Check run
+  # (pull_request_target) and runs none of their code; self-retry.yml reacts to a finished Checks run
   # (workflow_run), which nothing else can do. Its header states what makes
   # the trigger sound: no checkout of the run it reacts to, only whuppi/ci's
   # own code for the script, no artifact, the run's number alone,

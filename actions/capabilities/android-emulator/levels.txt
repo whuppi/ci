@@ -1,6 +1,6 @@
 # The Android API levels the android-emulator capability accepts, one per line,
 # and the one list of them. image_tag.sh reads it and refuses a level that is not
-# here with these levels, and the support tool reads it to make self-check's
+# here with these levels, and the support tool reads it to make checks.yml's
 # rows: worlds.android.factors.level.values_from of tool/support.yaml maps these
 # columns, and one row boots each level in the class of its line. A new level
 # reaches the rows only by a line of this file.

@@ -1,11 +1,11 @@
 # What the shared CI proves of itself: each capability's check, on each system
 # it serves. tool/support_matrix reads it; the rows
-# of self-check.yml and docs/SUPPORT.md are generated from it (`make support`).
+# of checks.yml and docs/SUPPORT.md are generated from it (`make support`).
 row_keys: tool/row_keys.txt
 row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
-generated: [.github/workflows/self-check.yml]
+generated: [.github/workflows/checks.yml]
 
 runners:
   ubuntu-24.04:        { title: ubuntu-x64,   at: { system: linux } }
@@ -20,10 +20,14 @@ runners:
 unread: ['*.md', 'docs/', 'LICENSE']
 
 checks:
+  check-support-browser: { group: capability, title: Support probe in a browser, world: capabilities, at: { system: linux, where: host }, capabilities: { chrome: true }, timeout_minutes: 15, not_in_check: "it asks a real Chrome, which make check does not start" }
   check-firefox:        { group: capability, title: Firefox, world: capabilities, capabilities: { firefox: true }, timeout_minutes: 30 }
   check-chrome:         { group: capability, title: Chrome, world: capabilities, capabilities: { chrome: true }, timeout_minutes: 15 }
   check-safari:         { group: capability, title: Safari, world: capabilities, at: { system: macos, where: host }, capabilities: { safari: true }, timeout_minutes: 10, not_in_check: "Safari exists on macOS only" }
   check-linux-packages: { group: capability, title: Linux packages, world: capabilities, at: { system: linux, where: host }, capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout_minutes: 10 }
+  check-silent-mirror:  { group: capability, title: Silent mirror, world: capabilities, at: { system: linux, where: host }, timeout_minutes: 10, not_in_check: "it rewrites the machine's package sources, so a developer's make check never runs it" }
+  check-registry-cache: { group: capability, title: Registry cache, world: registry, permissions: { packages: write }, capabilities: { registry-cache: selfcheck, registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true }, timeout_minutes: 15, not_in_check: "it writes the registry with the workflow token, a row only" }
+  check-pods-cache:     { group: capability, title: CocoaPods cache, world: pods, capabilities: { pods-cache: true, pods-cache-target: macos, pods-cache-fresh: true }, timeout_minutes: 40, not_in_check: "it builds the committed app and needs a Mac's CocoaPods, a row only" }
   check-hw-accel:       { group: capability, title: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, capabilities: { hw-accel: true }, timeout_minutes: 10 }
   check-sdk-floor:      { group: capability, title: SDK floor, world: capabilities, capabilities: { fvm-floor: true }, timeout_minutes: 20 }
   check-unpack-zip:     { group: capability, title: Unpack zip, world: capabilities, at: { system: windows, where: host }, timeout_minutes: 10, not_in_check: "it proves the tar.exe of Windows" }
@@ -53,6 +57,39 @@ worlds:
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
       - { at: { check: check-rust-vm, where: host }, why: "the host run is check-rust's" }
+  # The registry-cache round trip, one machine per stage: save writes the archive,
+  # restore reads the exact key the save wrote, restore-fallback reads a key no save
+  # wrote, so its restore takes the fallback tag. restore-fallback cannot share
+  # restore's machine: an exact hit there never tries the fallback. Each stage's
+  # cache-save and key come from its values, read by the row's setup and run.
+  registry:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos, windows] }
+      stage:
+        arg: REGISTRY_CACHE_STAGE
+        staged: true
+        bases: [save]
+        values:
+          save:             { capabilities: { cache-save: true } }
+          restore:          { capabilities: { cache-save: false } }
+          restore-fallback: { capabilities: { cache-save: false, registry-cache-missing: true } }
+  # The CocoaPods cache round trip on the committed app (actions/row/fixtures/row-package/example):
+  # save builds it and the cache saves its Pods folder after the make target; restore is a
+  # fresh machine whose setup restored the archive that save wrote, on the same run's key.
+  pods:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [macos] }
+      stage:
+        arg: PODS_CACHE_STAGE
+        staged: true
+        bases: [save]
+        values:
+          save:    { capabilities: { cache-save: true } }
+          restore: { capabilities: { cache-save: false } }
   # A package's floor build of a browser, from the pins of the row's package
   # (the fixture actions/row/fixtures/row-package).
   floors:
@@ -182,6 +219,12 @@ rows:
   - { cell: capabilities/check-chrome/linux/ubuntu-20.04,    runner: ubuntu-24.04 }
   - { cell: capabilities/check-safari/macos/host,           runner: macos-15 }
   - { cell: capabilities/check-linux-packages/linux/host,   runner: ubuntu-24.04 }
+  - { cell: capabilities/check-silent-mirror/linux/host,    runner: ubuntu-24.04 }
+  - { cell: capabilities/check-support-browser/linux/host, runner: ubuntu-24.04 }
+  - { cell: registry/check-registry-cache/linux/*,          runner: ubuntu-24.04 }
+  - { cell: registry/check-registry-cache/macos/*,          runner: macos-15 }
+  - { cell: registry/check-registry-cache/windows/*,        runner: windows-2025-vs2026 }
+  - { cell: pods/check-pods-cache/macos/*,                  runner: macos-15 }
   - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/ubuntu-20.04, runner: ubuntu-24.04 }

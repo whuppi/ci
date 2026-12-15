@@ -40,7 +40,7 @@ release_stamp_tree() {
     ' "$f" > "$f.stamp.tmp"
     sed "s|\(uses:[[:space:]]*whuppi/ci[^@[:space:]]*\)@main|\1@$tag|g" "$f.stamp.tmp" > "$f"
     rm -f "$f.stamp.tmp"
-  done < <(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml')
+  done < <(git ls-files -co --exclude-standard '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml')
 
   local uses_left ref_left
   uses_left=$(grep -rnE 'uses:[[:space:]]*whuppi/ci[^@[:space:]]*@main' \
@@ -52,7 +52,7 @@ release_stamp_tree() {
         inblk && $0 ~ /^[[:space:]]*ref:[[:space:]]*main([[:space:]]*(#.*)?)?$/ { print F ": " $0; inblk = 0 }
         $0 ~ /^[[:space:]]*-[[:space:]]/ { inblk = 0 }
       ' "$f"
-    done < <(git ls-files '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml')
+    done < <(git ls-files -co --exclude-standard '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml')
   )
   if [ -n "$uses_left$ref_left" ]; then
     [ -n "$uses_left" ] && printf '%s\n' "$uses_left" >&2

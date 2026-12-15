@@ -23,13 +23,14 @@ set -euo pipefail
 fvm="${FVM:-fvm}"
 
 while IFS= read -r f; do
+  [ -f "$f" ] || continue
   d="$(dirname "$f")"
   if grep -Eq '^[[:space:]]+sdk:[[:space:]]*flutter' "$d/pubspec.yaml"; then
     ( cd "$d" && "$fvm" flutter pub upgrade ) || { echo "::error::pub upgrade failed in $d"; exit 1; }
   else
     ( cd "$d" && "$fvm" dart pub upgrade --no-example ) || { echo "::error::pub upgrade failed in $d"; exit 1; }
   fi
-done < <(git ls-files ':(glob)**/pubspec.lock' | grep -v '^vendor/')
+done < <(git ls-files -co --exclude-standard ':(glob)**/pubspec.lock' | grep -v '^vendor/')
 
 # The backtick is built via printf: a literal one command-substitutes in the
 # double-quoted sed.

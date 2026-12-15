@@ -24,6 +24,8 @@ cp "$fixture/tool/versions.env" tool/
 # The wrapper is this repository's own file, copied at run time as a package commits it from its tag.
 cp "$checkout/tool/ci_tool.sh" tool/
 cp -R "$fixture/vendor" .
+# The committed app of the CocoaPods rows, with its lock (`make check-pods-cache` builds it).
+cp -R "$fixture/example" .
 # The rust capability reads the revision of the vendored crate from git, so the
 # package is a repository with one commit of its own files, as a consumer's is.
 git init -q .

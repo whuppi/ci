@@ -56,6 +56,6 @@ personality:
     - Versioned releases via internal-ref stamping (the release_stamp_tree hook
       in tool/ci/release_hooks.sh, run by the shared release.sh): main
       carries @main refs; a release stamps them to the exact tag in a detached
-      commit, self-verifying that no @main / ref: main leaks. self-check.yml
+      commit, self-verifying that no @main / ref: main leaks. checks.yml
       guards that main only ever carries @main.
     - Conventional commits enforced.

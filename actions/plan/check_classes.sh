@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks what plan answered on a real event for a run of this repository.
 #
-# The classes job of self-check.yml runs the action on the event of the run,
+# The plan job of checks.yml runs the action on the event of the run,
 # where the pull request's labels are what the runner hands over, and passes
 # its output here. Every event of this repository takes base and portability,
 # so the array must be valid JSON of text whose first two classes are exactly

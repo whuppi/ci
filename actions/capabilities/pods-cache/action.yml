@@ -19,6 +19,13 @@ inputs:
       an iOS archive is never read for a macOS row and the other way round.
     required: false
     default: 'ios'
+  fresh:
+    description: >
+      'true' salts the exact key with the run id and attempt, so every run's save writes
+      a new archive and a restore on the same run finds it. A package never sets it: its
+      key is the lock's hash, which is what it shares between runs.
+    required: false
+    default: 'false'
   save:
     description: >
       Whether this run may write the cache. GitHub scopes caches to the ref
@@ -58,7 +65,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: example/${{ inputs.target }}/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}
+        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
         restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
 
     - name: Restore CocoaPods cache (read-only)
@@ -67,7 +74,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: example/${{ inputs.target }}/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}
+        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
         restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
 
     # The answer of the step that ran, as a result of the capability: a row's

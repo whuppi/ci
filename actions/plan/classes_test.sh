@@ -28,6 +28,9 @@ common='["base","portability"]'
 
 # One case per line of the rule.
 check "manual run: every class" "$all" EVENT=workflow_dispatch
+check "an edited pull request (title or body) takes no class" "[]" EVENT=pull_request ACTION=edited BASE_REF=dev
+check "an edited pull request to prod takes no class either" "[]" EVENT=pull_request ACTION=edited BASE_REF=prod
+check "a synchronised pull request takes the usual classes" "$common" EVENT=pull_request ACTION=synchronize BASE_REF=dev
 check "weekly schedule: base and portability" "$common" EVENT=schedule SCHEDULE="17 4 * * 1"
 check "weekly schedule of another weekday" "$common" EVENT=schedule SCHEDULE="0 6 * * 6"
 check "monthly schedule: every class" "$all" EVENT=schedule SCHEDULE="17 3 1 * *"

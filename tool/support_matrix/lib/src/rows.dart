@@ -317,8 +317,11 @@ Derived deriveRows(Model model, [Lock? lock]) {
         continue;
       }
       if (stage != null) {
+        // The other values of a stage are every value but the stage's, the
+        // runner's included: the same check on another system is another group.
         final String group = <String>[
           '${world.name}/${check.name}',
+          spec.runner,
           for (final Factor factor in chosen)
             if (!factor.staged) cell.value(factor.name),
         ].join(' ');

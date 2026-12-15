@@ -102,7 +102,7 @@ run 0 run
 has "$dir/log" "avdmanager create avd --force -n test --package system-images;android-30;aosp_atd;x86_64"
 has "$dir/out" "snapshot flag: <save quick-boot snapshot on kill>"
 has "$dir/log" "emulator -port 5554 -avd test -no-window -noaudio -no-boot-anim"
-has "$dir/out" "Emulator booted in 0s."
+grep -E "Emulator booted in [0-9]+s[.]" "$dir/out" >/dev/null || fail "no boot time line: $(cat "$dir/out")"
 has "$dir/out" "script-ran"
 has "$dir/log" "adb -s emulator-5554 shell input keyevent 82"
 for s in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -144,7 +144,7 @@ has "$dir/log" "taskkill //F //IM qemu-system-x86_64.exe"
 has "$dir/log" "taskkill //F //IM emulator.exe"
 [ "$(grep -c '^emulator ' "$dir/log")" = 2 ] || fail "run: two emulator launches expected"
 grep -F 'emulator -port 5554 -avd test -no-snapshot -no-window' "$dir/log" >/dev/null || fail "run: the second boot is not cold"
-has "$dir/out" "Emulator booted in 0s."
+grep -E "Emulator booted in [0-9]+s[.]" "$dir/out" >/dev/null || fail "no boot time line: $(cat "$dir/out")"
 has "$dir/out" "script-ran"
 ok "run, a hung first boot: the emulator is killed and booted once more, cold, and the command runs"
 

@@ -3,7 +3,7 @@
 # a whole archive and one member unpacked with the machine's own unzip, the
 # refusal when the tar.exe path is forced on a machine that is not Windows,
 # and the exact tar.exe call a fake Windows folder records. The real
-# tar.exe path is proven on Windows by the unpack-zip job of self-check.yml.
+# tar.exe path is proven on Windows by the unpack-zip row of checks.yml.
 # Run by `make check`.
 set -euo pipefail
 
