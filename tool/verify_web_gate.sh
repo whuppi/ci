@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# verify_web_gate.sh — compile the example under BOTH web compilers, shared verbatim.
+# verify_web_gate.sh — compile the example under BOTH web compilers.
 #
-# Canonical: whuppi/ci/tool/verify_web_gate.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # "Web support" is two compilers, not one. dart2js (the default JS build) and
 # dart2wasm (`--wasm`) have different type models: a js-interop switch or cast

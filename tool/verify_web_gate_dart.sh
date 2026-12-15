@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# verify_web_gate_dart.sh — the pure-Dart web gate, shared verbatim.
+# verify_web_gate_dart.sh — the pure-Dart web gate.
 #
-# Canonical: whuppi/ci/tool/verify_web_gate_dart.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp
-# — never a stamped copy. pr-checks fails a consumer PR whose stamped copy
-# drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # The pure-Dart twin of verify_web_gate.sh. That script is Flutter-only: it
 # runs `flutter build web` on example/, which needs a Flutter app with a web/

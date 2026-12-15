@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# analyze_core.sh — the ONE Dart static-analysis gate, shared verbatim.
+# analyze_core.sh — the ONE Dart static-analysis gate.
 #
-# Canonical: whuppi/ci/tool/analyze_core.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # What it enforces, identically in every package, locally and in CI:
 #   1. No suppression comments in the analyzed source ("// " then

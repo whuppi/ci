@@ -8,6 +8,8 @@ DART ?= dart
 export DART
 # The package whose rows run this repository's checks; a package's Makefile names it.
 PACKAGE_ROOT ?= $(CURDIR)
+# The tools this repository's own checks run come from its own tree, never a fetch.
+export CI_TOOL_ROOT ?= $(CURDIR)
 
 check: test-guards lint-shell lint-actions support test-tools
 

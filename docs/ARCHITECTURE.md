@@ -11,11 +11,11 @@ Everything in a consumer repository answers one question, and the answer decides
 ```
                  RUN LOCALLY (via make)          CI-ONLY
                  ──────────────────────          ─────────────────────
- SHARED          stamped .sh                     referenced @v
+ SHARED          fetched .sh                     referenced @v
  (whuppi/ci       analyze_core, lint_shell,       reusable workflows,
   is the truth)   platforms_gate                  make-target, capabilities,
-                  copied into each repo →          release-tool, run-classes
-                  CAN drift; needs a guard         uses: whuppi/ci/…@v; can't drift
+                  fetched by ci_tool.sh →          release-tool, run-classes
+                  one pin; cannot drift            uses: whuppi/ci/…@v; can't drift
 
  SPECIFIC        owned tool/*.sh + Makefile       owned .github/workflows +
  (the repo        the build, tests, fixtures      tool/ci/*.sh (release_hooks,
@@ -23,26 +23,29 @@ Everything in a consumer repository answers one question, and the answer decides
 ```
 
 - **CI-only and shared: reference `@v`.** GitHub delivers it and nothing is copied, so it cannot drift. This is most of whuppi/ci (see *Two consumption mechanisms* and *The release surface*).
-- **Local and shared: stamp.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a real file in the repository, copied from the canonical one here. This is the one quadrant that can drift.
+- **Local and shared: fetch by pin.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a file on the machine. It is not committed to the package: `tool/ci_tool.sh` fetches the release the workflows pin into a git-ignored folder, so a package's tools and its pin move together.
 - **Specific: own it** (see *What stays consumer-side*).
 
 The folder names carry a boundary:
 
-- **`tool/`** holds what a consumer gets as a file stamp or runs through make: the stamped gates and helpers, `versions.env`, `fetch_verified.sh`. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
-- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file stamp.
+- **`tool/`** holds what a consumer runs through make, fetched with the release it pins: the gates and helpers, `versions.env`, `fetch_verified.sh`, and the wrapper `ci_tool.sh` that fetches them. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file: it runs from the checkout or the action.
 
-### The file stamp
+### How a package runs a tool
 
-The file stamp is the only drift-prone case, and it is not the ref stamp of *The versioned release and the ref stamp*. The stamped local gates (`analyze_core`, `lint_shell`, `platforms_gate` and the rest of the list) are identical across consumers, so one canonical source guarded against drift beats a copy per repository that diverges silently. `tool/stamped-files.txt` is the manifest of the files a consumer carries as exact copies, and the guards below read it, so none of them can disagree about the set.
+A package never holds a copy of a tool. It runs it through `tool/ci_tool.sh`, the one file it commits, which is the same bytes in every package at a release:
 
-- The canonical copy lives here. A stamped copy in a consumer is never edited there: it carries a do-not-edit header that names the canonical and the re-stamp rule.
-- `tool/stamp.sh` copies the files of `tool/stamped-files.txt` into a package from the release tag its workflows pin, and refuses `main`; it is itself a stamped file, so a package carries it after the first stamp. The git hooks and `commit-types.txt` are not in that list: a package copies them by hand from `hooks/` and `tool/commit-types.txt` at the tag it pins.
-- A consumer's `pr-checks.yml` fails a pull request whose stamped copy differs from the canonical at the tag it pins. A file the consumer does not carry is skipped.
-- Prefer reference over stamp: stamp only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
+- `bash tool/ci_tool.sh <tool path> [args…]` runs the tool named by its path in this repository's tree (`tool/lint_shell.sh`, `tool/ci/check_title.sh`). The tree is the one of the release the package's workflows pin: the ref after `@` in every `uses: whuppi/ci/…@<ref>` line of `.github/workflows/`, which must all agree. `main` is refused, since a moving ref is not a pin.
+- The tree is fetched once into `.whuppi-ci/<ref>/` in the package, a folder git and the analyzer ignore, and the commit the tag resolved to is recorded in `.whuppi-ci/<ref>/.commit`. A later run with the folder present makes no connection. `CI_TOOL_REFRESH=1` fetches the tag again and refuses it when it now resolves to another commit, naming both. A fresh clone has no record to compare with: it takes the tag's current commit and records it. The fetch is shallow, and git ends it when it moves no bytes for `CI_TOOL_STALL_LIMIT` seconds (default 60); a slow fetch that still moves is not stopped, and the job's own timeout is the outer backstop. A missing ref, a failed fetch or a tool path that does not exist stops the run and names it.
+- The tag is the trust anchor: the same tag the workflows' `uses:` lines already trust. The wrapper fetches it from whuppi/ci, unless `CI_TOOL_URL` names another repository for a test.
+- In CI, `actions/run` sets `CI_TOOL_ROOT` to the action's own checkout, so the rows run the tools of the action that started them and fetch nothing. `CI_TOOL_ROOT` set in any run names the tree to use instead.
+- `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from the file at the pinned release (`tool/ci/check_ci_tool.sh`); a package that moves its pin copies the new wrapper with it.
 
-Two stamped tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. They are stamped because the consumer's Makefile calls them, locally and in CI alike.
+Prefer reference over fetch: fetch only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
 
-Two more stamped tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in the phone's browser, and closes that browser when the test program ends it. The phones are Safari of the booted iOS simulator, and Chrome and Firefox of the booted Android emulator, where the page is opened by an intent and the port is forwarded with `adb reverse`. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`, or for the emulator with `android-emulator-image: google_apis` (the image that carries Chrome) or `android-emulator-firefox: true` (a pinned Firefox for Android; Mozilla publishes no checksum for it, so the pin is this repository's own hash of the file). `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
+Two tools are helpers of a browser row, not gates of the source. `tool/web_report_check.dart` fails a row whose suites ran in another browser or in which no test passed. `tool/web_driver.sh` starts the WebDriver server of a browser, runs a command and stops the server. A package's Makefile calls them through `tool/ci_tool.sh`, locally and in CI alike.
+
+Two more tools serve a package's floors. `tool/phone_browser.sh` runs a suite of `dart test` in the browser of a phone: `dart test` starts a browser as a program and hands it the address of its page, so the script stands in for that program, opens the address in the phone's browser, and closes that browser when the test program ends it. The phones are Safari of the booted iOS simulator, and Chrome and Firefox of the booted Android emulator, where the page is opened by an intent and the port is forwarded with `adb reverse`. A package names it as the program of a platform in its `dart_test.yaml` (`define_platforms`), and the row asks for `ios-simulator: true`, or for the emulator with `android-emulator-image: google_apis` (the image that carries Chrome) or `android-emulator-firefox: true` (a pinned Firefox for Android; Mozilla publishes no checksum for it, so the pin is this repository's own hash of the file). `tool/sdk_floor.sh` finds the oldest Dart a package passes with: it runs the command it is given with each older stable release, in a copy of the package whose lower bound is moved, and names the first release that fails with its output.
 
 ### Floors
 
@@ -61,8 +64,8 @@ Four more folders have a place of their own:
 
 | Folder | What it is |
 |---|---|
-| `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; file-stamped to consumers (list in `tool/stamped-files.txt`) |
-| `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it, and it is not stamped |
+| `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; a package runs it through `tool/ci_tool.sh` |
+| `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it from the checkout |
 | `deploy/` | `.deploy/secrets.sh`, a helper that stores this repository's release secrets in a secret store and sets them in GitHub; setting the release secret by hand is in the steps of *This repository, once* |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `resolve-runners` and `mac-runner-selftest.yml` use it |
 
@@ -159,7 +162,7 @@ A release starts when a push adds a version heading. A heading that carries the 
 whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to run them on and what to run:
 
 - triggers, concurrency groups, test matrices and the Makefile;
-- the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are the stamped `tool/labels.json`);
+- the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are in `tool/labels.json`);
 - the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
 - any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 

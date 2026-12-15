@@ -77,7 +77,7 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 | a new reusable workflow | `.github/workflows/`, `workflow_call` only, since consumers own the triggers and the concurrency |
 | a git hook or a commit type | `hooks/` or `tool/commit-types.txt`, the canonical copies |
 
-A package takes the hooks and commit types by hand from the release it pins. The files in `tool/stamped-files.txt` have a public copy tool here: `tool/stamp.sh` copies them from the release tag a package pins, and this repository holds the canonical copy of each.
+A package never holds a copy of a tool in this repository: it runs the tool of the release it pins through `tool/ci_tool.sh` (see `docs/ARCHITECTURE.md`), so a change to a tool here reaches a package only through a release and the pin that moves to it.
 
 ## Releases
 

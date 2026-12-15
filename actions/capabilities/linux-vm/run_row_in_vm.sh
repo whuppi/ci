@@ -13,7 +13,8 @@
 # the env file that guest_setup.sh wrote sourced first, and under xvfb-run when
 # the row asks for headless-display. A guest_setup.sh that fails ends this
 # script with its exit code before the command starts. A row that asks for none
-# of them makes the one call it always made.
+# of them makes the one call it always made. Every row also gets the action's ci
+# tree at its own path, and CI_TOOL_ROOT names that path in the guest.
 #
 # Input by environment:
 #   LINUX_VM_DIR    the state folder of the machine (run_in_vm.sh's own default
@@ -77,6 +78,9 @@ bash "$vm_run" -- sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-in
 # lists, each asked when its ROW_ variable is anything but empty or false.
 ci_root="$(cd "$here/../../.." && pwd)"
 asked=()
+# The guest is synced from the action's own ci tree at its own path, so the
+# tools a row runs are the bytes of the action that started it, and CI_TOOL_ROOT
+# is that same path inside the guest.
 guest_env=()
 while IFS= read -r key; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
@@ -88,7 +92,7 @@ done < <(bash "$here/guest_setup.sh" --list)
 
 syncs=(--sync-all "$(pwd)" --sync-all "$fvm_dir" --sync-all "$fvm_cache")
 if [ -d "$pub_cache" ]; then syncs+=(--sync-all "$pub_cache"); fi
-if [ "${#asked[@]}" -gt 0 ]; then syncs+=(--sync-all "$ci_root"); fi
+syncs+=(--sync-all "$ci_root")
 syncs+=(--sync "$run_script" --sync "$args_file")
 if [ -n "$env_file" ]; then syncs+=(--sync "$env_file"); fi
 
@@ -97,7 +101,7 @@ guest_path="PATH=$fvm_dir:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 if [ "${#asked[@]}" -eq 0 ]; then
   ROW_MAKE="$target" bash "$row_limit" bash "$vm_run" "${syncs[@]}" -- env \
     "$guest_path" \
-    "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
+    "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" "CI_TOOL_ROOT=$ci_root" CI=true GITHUB_ACTIONS=true \
     bash "$run_script" "$target"
   exit 0
 fi
@@ -112,5 +116,5 @@ display=()
 case " ${asked[*]} " in *" headless-display "*) display=(xvfb-run) ;; esac
 ROW_MAKE="$target" bash "$row_limit" bash "$vm_run" -- env \
   "$guest_path" \
-  "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" CI=true GITHUB_ACTIONS=true \
+  "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" "CI_TOOL_ROOT=$ci_root" CI=true GITHUB_ACTIONS=true \
   ${display[@]+"${display[@]}"} bash -c '. "$0"; exec bash "$@"' "$guest_dir/env.sh" "$run_script" "$target"

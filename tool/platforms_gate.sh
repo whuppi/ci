@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# platforms_gate.sh — the ONE pub.dev platform-support gate, shared verbatim.
+# platforms_gate.sh — the ONE pub.dev platform-support gate.
 #
-# Canonical: whuppi/ci/tool/platforms_gate.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # The package claims its platforms in the top-level `platforms:` block of its
 # pubspec.yaml. pana trusts a declared block, so the gate runs pana on a
@@ -72,7 +71,7 @@ if [ -z "$claimed" ]; then
   exit 1
 fi
 
-# PANA_VERSION comes from the caller's own tool/versions.env, stamped next to
+# PANA_VERSION comes from the caller's own tool/versions.env, kept next to
 # this script. Pinned so the gate runs the same pana pub.dev runs.
 if [ -f "$SCRIPT_DIR/versions.env" ]; then
   # shellcheck source=pins.sh

@@ -58,6 +58,7 @@ hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $
 line_of() { grep -n -F -- "$2" "$1" | sed -n 1p | cut -d: -f1; }
 
 w="$(cd "$dir/work" && pwd -P)"
+ci="$(cd "$here/../../.." && pwd)"
 
 # --- order and the packages ----------------------------------------------
 
@@ -90,15 +91,18 @@ ok "a word that is not a package name is refused before any call"
 
 run 0 -- probe
 last="$(sed -n 3p "$dir/calls")"
-want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pub --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
+want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $dir/pub --sync-all $ci --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
 case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs" ;; esac
-ok "the folder, fvm, the SDK cache and the pub cache go with --sync-all; the script, args and env file with --sync"
+ok "the folder, fvm, the SDK cache, the pub cache and the action's ci tree go with --sync-all; the script, args and env file with --sync"
 
 run 0 PUB_CACHE="$dir/nopub" -- probe
 last="$(sed -n 3p "$dir/calls")"
-want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
+want="--sync-all $w --sync-all $dir/fvm --sync-all $dir/cache --sync-all $ci --sync $dir/run.sh --sync $dir/args.txt --sync $dir/env.sh -- env"
 case "$last" in "$want "*) ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong syncs without the optional pub cache" ;; esac
 ok "an absent pub cache is left out"
+
+case "$last" in *" CI_TOOL_ROOT=$ci "*) ;; *) echo "$last" >&2; fail "the command does not set CI_TOOL_ROOT to the ci tree's path in the guest" ;; esac
+ok "the command sets CI_TOOL_ROOT to the ci tree at its own path"
 
 # A command that never ends: a row of 0.02 minutes, from a clock taken now. It comes
 # before the refusal below, so a plain branch with no bound fails here and not there.
@@ -118,7 +122,7 @@ ok "no env file: refused before the command is synced, since it has no start to 
 
 run 0 -- probe
 last="$(sed -n 3p "$dir/calls")"
-want="-- env PATH=$dir/fvm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin FVM_CACHE_PATH=$dir/cache PUB_CACHE=$dir/pub CI=true GITHUB_ACTIONS=true bash $dir/run.sh probe"
+want="-- env PATH=$dir/fvm:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin FVM_CACHE_PATH=$dir/cache PUB_CACHE=$dir/pub CI_TOOL_ROOT=$ci CI=true GITHUB_ACTIONS=true bash $dir/run.sh probe"
 case "$last" in *"$want") ;; *) echo "$last" >&2; echo "$want" >&2; fail "wrong command" ;; esac
 ok "the command sets PATH, the two caches, CI and GITHUB_ACTIONS, and runs the script with the target"
 
@@ -138,7 +142,6 @@ run 1 --
 ok "no make target is refused before any call"
 # --- the capabilities that run in the guest --------------------------------
 
-ci="$(cd "$here/../../.." && pwd)"
 setup="$ci/actions/capabilities/linux-vm/guest_setup.sh"
 
 run 0 ROW_FIREFOX=126 ROW_FAT_VOLUME=fat ROW_CHROME=false -- probe
@@ -149,7 +152,7 @@ case "$third" in *" LINUX_VM_GUEST_DIR=/tmp/linux-vm-guest ROW_FIREFOX=126 ROW_F
 ok "the repository folder goes with the sync, and guest_setup.sh gets the asked keys and their values (false is not asked)"
 
 fourth="$(sed -n 4p "$dir/calls")"
-case "$fourth" in "-- env PATH=$dir/fvm:"*" CI=true GITHUB_ACTIONS=true bash -c . \"\$0\"; exec bash \"\$@\" /tmp/linux-vm-guest/env.sh $dir/run.sh probe") ;; *) echo "$fourth" >&2; fail "wrong command after the setup" ;; esac
+case "$fourth" in "-- env PATH=$dir/fvm:"*" CI_TOOL_ROOT=$ci CI=true GITHUB_ACTIONS=true bash -c . \"\$0\"; exec bash \"\$@\" /tmp/linux-vm-guest/env.sh $dir/run.sh probe") ;; *) echo "$fourth" >&2; fail "wrong command after the setup" ;; esac
 case "$fourth" in *--sync*) fail "the command syncs again" ;; esac
 ok "the command syncs nothing, sources the guest env file, then runs the script with the target"
 
@@ -168,8 +171,8 @@ ok "a failing guest setup ends the run before the command, with its exit code"
 
 run 0 ROW_JAVA=true -- probe
 [ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "keys of the host path made a guest call"; }
-case "$(sed -n 3p "$dir/calls")" in *"--sync-all $ci "*) fail "the repository folder went in without a guest capability" ;; esac
-ok "a key that is not a guest capability changes nothing"
+[ "$(sed -n 3p "$dir/calls" | grep -o -- '--sync-all ' | wc -l | tr -d ' ')" = 5 ] || { sed -n 3p "$dir/calls" >&2; fail "a key that is not a guest capability changed the syncs"; }
+ok "a key that is not a guest capability makes no guest call"
 run 0 ROW_RUST=1 -- probe
 [ "$(wc -l < "$dir/calls" | tr -d ' ')" = 4 ] || { cat "$dir/calls" >&2; fail "the guest Rust capability was not run"; }
 case "$(sed -n 3p "$dir/calls")" in *"bash $setup rust"*) ;; *) cat "$dir/calls" >&2; fail "Rust did not reach guest_setup.sh" ;; esac

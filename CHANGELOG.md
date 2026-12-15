@@ -143,6 +143,7 @@ CONTENT RULES (never change)
 - **Breaking:** an argued rule needs a `by` (`argued-no-by`) → name the run cell it rests on in `by`, or make the rule `todo` with its roadmap line
 - **Breaking:** the prebuilt cache write is `prebuilt-save`, default `true`, not `cache-save` → a prebuilt row that relied on `cache-save` to stop the write sets `prebuilt-save: false`
 - **Breaking:** `tool/words.tsv` has two columns, pattern and say, and `tool/words_guard.sh` takes no `--repo`: the third column (`except`, the repositories a row did not apply to) and the option went, since nothing set them → in a package's `tool/words.tsv` drop the third column of every row and any `--repo` argument of its calls, then re-stamp
+- **Breaking:** the copied tools are gone, so a package no longer holds `tool/stamp.sh`, `tool/stamped-files.txt` or the copies they listed → commit `tool/ci_tool.sh` from the tag, add `.whuppi-ci/` to `.gitignore`, call each tool in the Makefile as `bash tool/ci_tool.sh <tool path>`, and delete the copied files
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -169,6 +170,9 @@ CONTENT RULES (never change)
 - **Changed:** the docs and tests of this repository name no package of the organisation; a binary-shipping package's release workflow is described by its role, not by a reference package
 - Changed: the docs say how a package gets each file it carries: the git hooks and `tool/commit-types.txt` are copied by hand from the release a package pins (`docs/ARCHITECTURE.md`, `docs/UPDATING.md`, `CONTRIBUTING.md`); the release secret is set in the release environment's settings; the stamped gates and the changelog standard name the canonical file in this repository as their source
 - Removed: `AGENTS.md` and its roadmap row. Its facts that apply here moved into `CONTRIBUTING.md` (the gates, the code style and the rules that fail or refuse a change); the rest was boilerplate of other repositories or repeated a doc
+- Added `tool/ci_tool.sh`, the one wrapper a package commits: it fetches the tag its workflows pin into `.whuppi-ci/<ref>/` once, records the commit, and runs any tool of this repository from there
+- Added `CI_TOOL_REFRESH=1`, which fetches the pinned tag again and refuses it when it now resolves to another commit, naming both
+- Changed `actions/run` and the linux-vm capability set `CI_TOOL_ROOT` to the action's own tree, so a row's make target runs that tree's tools and fetches nothing
 
 ## 9.0.3
 

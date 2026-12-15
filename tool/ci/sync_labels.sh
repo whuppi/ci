@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes a repository's labels equal to its label manifests, authoritatively.
 #
-# The labels every repository carries are tool/labels.json, stamped from
+# The labels every repository carries are tool/labels.json, from
 # whuppi/ci; a repository's own few (a label of its domain) are
 # .github/labels.extra.json, in the same shape. A name in both is the
 # repository's. A label's colour is its kind's, from tool/labels_kinds.json,

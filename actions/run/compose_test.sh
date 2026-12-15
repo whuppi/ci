@@ -13,6 +13,10 @@ mkdir -p "$dir/bin"
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
+# The action's own ci tree, the folder above actions/: the script exports it as CI_TOOL_ROOT.
+root="$(cd "$here/../.." && pwd)"
+ct="export CI_TOOL_ROOT=$(printf '%q' "$root")"
+
 # The tail every written script ends with, as the step's here-document held it.
 tail_text='set -uo pipefail
 args=()
@@ -35,16 +39,18 @@ same() { # same <file> <expected text>
 compose "/var/run temp/x" ""
 same "$dir/make-run.sh" '#!/usr/bin/env bash
 ARGS_FILE=/var/run\ temp/x/make-args.txt
-'"$tail_text" "(a) no env file: the written script differs from the old step's"
-ok "no env file: byte for byte the old step's script"
+'"$ct"'
+'"$tail_text" "(a) no env file: the written script differs from the expected text"
+ok "no env file: the expected script, with CI_TOOL_ROOT set to the action's ci tree"
 
 # (b) an env file whose path holds a space
 compose "/var/run temp/x" "/tmp/dir with space/env.sh"
 same "$dir/make-run.sh" '#!/usr/bin/env bash
 ARGS_FILE=/var/run\ temp/x/make-args.txt
+'"$ct"'
 . /tmp/dir\ with\ space/env.sh
-'"$tail_text" "(b) env file with a space: the written script differs from the old step's"
-ok "env file with a space in its path: byte for byte the old step's script"
+'"$tail_text" "(b) env file with a space: the written script differs from the expected text"
+ok "env file with a space in its path: the expected script, with CI_TOOL_ROOT before the env file"
 
 [ -x "$dir/make-run.sh" ] || fail "the written script is not executable"
 ok "the written script is executable"

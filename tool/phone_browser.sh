@@ -3,9 +3,8 @@
 # ────────────────────────────────────────────────────────────────────
 # phone_browser.sh — opens the page of a test program in a phone's browser.
 #
-# Canonical: whuppi/ci/tool/phone_browser.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/. Edit the canonical + re-stamp — never a
-# stamped copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # `dart test` runs a suite in a browser by starting the browser's program with
 # the address of its own page; the page then talks to the test program over a

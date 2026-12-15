@@ -3,10 +3,8 @@
 # ────────────────────────────────────────────────────────────────────
 # lock.sh — fetch the makers' tables by pin and write a package's support lock.
 #
-# Canonical: whuppi/ci/tool/support_matrix/lock.sh; a package's copy is taken from the tag it pins
-# verbatim into each consumer's tool/support_matrix/. Edit the canonical + re-stamp —
-# never a stamped copy. pr-checks fails a consumer PR whose stamped copy
-# drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # Run it from the package's root. It reads the pins from tool/versions.env
 # (the environment wins), downloads through tool/fetch_verified.sh into a

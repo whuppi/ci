@@ -12,7 +12,7 @@
 #     then the rest;
 #   - one prose paragraph may lead an entry, at most 80 words, its
 #     migration-guide sentence not counted.
-# Stamped from whuppi/ci; edit it there.
+# Run through tool/ci_tool.sh at the release a package pins; edit it in whuppi/ci.
 #
 # Words are counted after dropping link targets, so a long GitHub URL
 # never pushes a short bullet over the line. A bullet that wraps onto

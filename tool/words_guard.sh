@@ -24,7 +24,7 @@
 # regular expression read by perl (a superset of the extended syntax), matched
 # case-insensitively. Output: <file>:<line>: "<matched text>": say <say>.
 # Exit 0 for no hit, 1 for any hit, 2 for a bad table or bad usage.
-# Stamped from whuppi/ci; edit it there.
+# Run through tool/ci_tool.sh at the release a package pins; edit it in whuppi/ci.
 set -euo pipefail
 
 table="$(cd "$(dirname "$0")" && pwd)/words.tsv"

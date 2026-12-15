@@ -300,6 +300,8 @@ jobs:
           - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout: 45, class: base }
           - { name: "action: make-target (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout: 30, class: base }
           - { name: "action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 30, class: base }
+          - { name: "action: ci_tool wrapper (ubuntu-x64)", runner: ubuntu-24.04, make: check-lint-shell, headless-display: true, free-disk-space: true, java: true, timeout: 10, class: base }
+          - { name: "action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-lint-shell, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout: 10, class: base }
           - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout: 25, class: base }
           - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout: 25, class: base }
           - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout: 25, class: base }
@@ -386,6 +388,8 @@ jobs:
           - { name: "action: make-target (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "action: make-target (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout: 30, class: portability }
           - { name: "action: make-target (macos-x64) [portability]", runner: macos-15-intel, make: check-row, java: true, timeout: 30, class: portability }
+          - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: macos-15, make: check-lint-shell, java: true, timeout: 10, class: portability }
+          - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-lint-shell, java: true, timeout: 10, class: portability }
           - { name: "capability: SDK floor (macos-x64) [portability]", runner: macos-15-intel, make: check-sdk-floor, fvm-floor: true, timeout: 20, class: portability }
           - { name: "capability: Chrome (macos-x64) [portability]", runner: macos-15-intel, make: check-chrome, chrome: true, timeout: 15, class: portability }
           - { name: "action: make-target (windows-arm64) [portability]", runner: windows-11-arm, make: check-row, java: true, timeout: 30, class: portability }

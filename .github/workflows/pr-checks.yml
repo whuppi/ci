@@ -217,13 +217,11 @@ jobs:
         if: inputs.shell-lint
         shell: bash
         run: bash .whuppi-ci/tool/lint_shell.sh
-      # A stamped gate is a COPY — edited only at the canonical in whuppi/ci
-      # and re-stamped, never in the consumer. Fail a PR whose copy drifted
-      # from the pinned canonical (.whuppi-ci is checked out at the version
-      # this repo pins). The manifest names exactly which tool/ files must
-      # byte-match. Skipped on whuppi/ci itself — the canonical can't drift
-      # from itself.
-      - name: stamped gates match whuppi/ci canonical
+      # The one copy a package keeps of whuppi/ci's tools is tool/ci_tool.sh, the
+      # wrapper that fetches the pinned release. Fail a PR whose copy differs
+      # from the file at the release .whuppi-ci is checked out at. Skipped on
+      # whuppi/ci itself, where the wrapper is the checkout's own file.
+      - name: tool/ci_tool.sh matches whuppi/ci at the pinned release
         if: github.repository != 'whuppi/ci'
         shell: bash
-        run: bash .whuppi-ci/tool/ci/check_stamped_gates.sh
+        run: bash .whuppi-ci/tool/ci/check_ci_tool.sh

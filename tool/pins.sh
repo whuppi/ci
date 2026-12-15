@@ -1,10 +1,9 @@
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# pins.sh — read a pin file as defaults, the environment wins. Shared verbatim.
+# pins.sh — read a pin file as defaults, the environment wins.
 #
-# Canonical: whuppi/ci/tool/pins.sh; a package's copy is taken verbatim from the tag it pins
-# into each consumer's tool/. Edit the canonical + re-stamp — never a stamped
-# copy. pr-checks fails a consumer PR whose stamped copy drifted.
+# A package runs it through tool/ci_tool.sh at the release its workflows pin
+# (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
 # Source it, never run it:
 #
