@@ -6,9 +6,9 @@
 # A package runs it through tool/ci_tool.sh at the release its workflows pin
 # (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
-# Run it from the package's root. It reads the pins from tool/versions.env
-# (the environment wins), downloads through tool/fetch_verified.sh into a
-# fresh folder that is removed on exit, and runs
+# Run it from the package's root. It reads the pins from the package's
+# tool/versions.env (the environment wins), downloads through whuppi/ci's own
+# fetch_verified.sh into a fresh folder that is removed on exit, and runs
 #
 #   bash tool/support_matrix/support.sh lock --flutter FILE --flutter-ref REF [--bcd FILE]
 #
@@ -27,20 +27,24 @@
 # Env:
 #   DART   the SDK command, one or more words (default dart)
 #
-# Seam for the offline test (lock_test.sh); the default is what a package uses:
-#   SUPPORT_LOCK_FETCH   the download script (default tool/fetch_verified.sh)
+# Env, for the package's own pins and the offline test (lock_test.sh); the default
+# is what a package uses:
+#   SUPPORT_LOCK_PINS    the pins file (default tool/versions.env of the folder run in)
+#   SUPPORT_LOCK_FETCH   the download script (default: whuppi/ci's tool/fetch_verified.sh)
 #
 # Exit: 2 when FLUTTER_PLATFORMS_REF is missing or not 40 hex characters.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-if [ -f tool/versions.env ]; then
-  # shellcheck source=../pins.sh
-  . tool/pins.sh
-  load_pins tool/versions.env
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../pins.sh
+. "$here/../pins.sh"
+pins="${SUPPORT_LOCK_PINS:-$PWD/tool/versions.env}"
+if [ -f "$pins" ]; then
+  load_pins "$pins"
 fi
 
-fetch="${SUPPORT_LOCK_FETCH:-tool/fetch_verified.sh}"
+fetch="${SUPPORT_LOCK_FETCH:-$here/../fetch_verified.sh}"
 
 ref="${FLUTTER_PLATFORMS_REF:-}"
 if [ -z "$ref" ]; then
@@ -70,7 +74,7 @@ if [ -n "${MDN_BCD_VERSION:-}" ]; then
 fi
 
 status=0
-bash tool/support_matrix/support.sh lock \
+bash "$here/support.sh" lock \
   --flutter "$work/supported-platforms.md" --flutter-ref "$ref" \
   ${bcd[@]+"${bcd[@]}"} "$@" || status=$?
 exit "$status"

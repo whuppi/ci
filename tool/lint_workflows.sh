@@ -18,7 +18,7 @@
 #   4. a plan or static job has one shape — in a workflow with a gate job, a
 #        plan: or static: job runs on the gate job's runner, which must be a
 #        literal; it has no strategy and no step that uses actions/capabilities/
-#        or actions/row.
+#        or actions/row. A job with a job-level uses: has no runs-on to check.
 #   5. a runner word is a generated row's — a job name that ends in (<word>) has
 #        <word> as the tail of a generated row's name; a (${{ matrix.<key> }})
 #        tail takes each value of <key> in the generated rows. A parenthesised
@@ -234,13 +234,14 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     [ -n "$key" ] || continue
     uses="${uses#uses:}"
     line="$(key_line "$f" "$key")"
-    # A job that calls a reusable workflow of this repository has no runs-on of its
-    # own: the called jobs carry their runners, and the call is the job.
+    # A job with a job-level uses: calls a reusable workflow, local or in another
+    # repository. It has no runs-on of its own, so there is nothing to check here:
+    # the called jobs carry their runners, and the call is the job.
     if [ "$runs" = - ]; then
       called="$(yq -r ".jobs[\"$key\"].uses // \"\"" "$f" 2>/dev/null)" || called=""
-      case "$called" in
-        ./.github/workflows/*) continue ;;
-      esac
+      if [ -n "$called" ]; then
+        continue
+      fi
     fi
     if [ "$runs" != "$gruns" ]; then
       finding "$f" "$line" "job $key runs on '$runs'; a plan or static job runs on the gate's runner, '$gruns'"

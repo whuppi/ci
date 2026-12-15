@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Proves lock.sh offline. A fake package in a temporary folder holds copies of
-# lock.sh and pins.sh and a versions.env; a stub stands in for the download
-# script (it serves a platforms file and a tarball the test built) and another
-# for the Dart tool (it records its arguments and the files it was given).
+# Proves lock.sh offline. A fake whuppi/ci tree in a temporary folder holds lock.sh,
+# support.sh, pins.sh and fetch_verified.sh; a fake package holds only its own
+# versions.env, so the helpers must come from the tree beside the script. A stub
+# stands in for the download script (it serves a platforms file and a tarball the
+# test built) and another for the Dart tool (it records its arguments and the
+# files it was given).
 # Nothing is downloaded. Covers:
 #   the tool gets the platforms file, the ref and, with MDN_BCD_VERSION, the data file
 #   without MDN_BCD_VERSION no tarball is fetched and no --bcd is passed
@@ -30,12 +32,15 @@ REF_ENV=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 SHA_FLUTTER=1111111111111111111111111111111111111111111111111111111111111111
 SHA_MDN=2222222222222222222222222222222222222222222222222222222222222222
 
+# The helpers are whuppi/ci's, in the tree beside the package; the package holds
+# only its own pins file, and no helper.
+ci="$dir/ci/tool"
+lock="$ci/support_matrix/lock.sh"
 pkg="$dir/pkg"
-mkdir -p "$pkg/tool/support_matrix" "$dir/serve/build/package"
-cp "$here/lock.sh" "$pkg/tool/support_matrix/lock.sh"
-cp "$here/support.sh" "$pkg/tool/support_matrix/support.sh"
-mkdir -p "$pkg/tool/support_matrix/.dart_tool" && echo '{}' > "$pkg/tool/support_matrix/.dart_tool/package_config.json"
-cp "$tool_dir/pins.sh" "$pkg/tool/pins.sh"
+mkdir -p "$ci/support_matrix/.dart_tool" "$pkg/tool" "$dir/serve/build/package"
+cp "$here/lock.sh" "$here/support.sh" "$ci/support_matrix/"
+echo '{}' > "$ci/support_matrix/.dart_tool/package_config.json"
+cp "$tool_dir/pins.sh" "$ci/pins.sh"
 # The fake package's own pin file, in the temporary folder: not the repository's
 # versions.env, which only set_kv writes.
 pin_file="$pkg/tool/versions"
@@ -52,9 +57,10 @@ echo '{"browsers":{}}' > "$dir/serve/build/package/data.json"
 echo "never extracted" > "$dir/serve/build/package/other.json"
 tar -czf "$dir/serve/bcd.tgz" -C "$dir/serve/build" package
 
-# fetch.sh <url> <sha> <dest>: logs the call and copies the file the URL names;
-# FETCH_FAIL, when it matches the URL, makes the download fail.
-cat > "$dir/fetch.sh" <<'STUB'
+# fetch_verified.sh <url> <sha> <dest>, in ci's tree beside lock.sh: logs the call
+# and copies the file the URL names; FETCH_FAIL, when it matches the URL, makes the
+# download fail.
+cat > "$ci/fetch_verified.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "fetch $1 $2" >> "$CALL_LOG"
 if [ -n "${FETCH_FAIL:-}" ] && [[ "$1" == *"$FETCH_FAIL"* ]]; then echo "download failed: $1" >&2; exit 1; fi
@@ -89,8 +95,8 @@ run() {
   shift
   code=0
   (cd "$pkg" && env CALL_LOG="$dir/calls.log" WORK_LOG="$dir/work.log" SERVE="$dir/serve" \
-      SUPPORT_LOCK_FETCH="$dir/fetch.sh" DART="bash $dir/dart.sh" ${envs[@]+"${envs[@]}"} \
-      bash tool/support_matrix/lock.sh "$@") > "$dir/out" 2>&1 || code=$?
+      DART="bash $dir/dart.sh" ${envs[@]+"${envs[@]}"} \
+      bash "$lock" "$@") > "$dir/out" 2>&1 || code=$?
 }
 calls() { cat "$dir/calls.log"; }
 grepcalls() { grep "$@" "$dir/calls.log"; }
@@ -114,6 +120,13 @@ ok "both downloads use the pinned URL and hash"
 
 work_gone || fail "the download folder is still there after a run"
 ok "the download folder is gone afterwards"
+
+# --- the helpers come from ci's tree; the package holds none ----------------
+
+for helper in pins.sh fetch_verified.sh support_matrix; do
+  [ ! -e "$pkg/tool/$helper" ] || fail "the package holds $helper"
+done
+ok "the package holds neither helper, and the run reads both from ci's tree"
 
 # --- no MDN pin ------------------------------------------------------------
 
@@ -172,4 +185,12 @@ run "FLUTTER_PLATFORMS_REF=$REF_ENV" --
 grepcalls -q -e "--flutter-ref $REF_ENV " || fail "the environment's ref did not win: $(calls)"
 grepcalls -q "/flutter/website/$REF_ENV/" || fail "the environment's ref was not fetched: $(calls)"
 ok "a pin set in the environment wins over the file"
+
+# --- a pins file named by SUPPORT_LOCK_PINS ----------------------------------
+
+printf 'FLUTTER_PLATFORMS_REF="%s"\nFLUTTER_PLATFORMS_SHA256="%s"\n' "$REF_ENV" "$SHA_FLUTTER" > "$dir/other.env"
+run SUPPORT_LOCK_PINS="$dir/other.env" --
+[ "$code" = 0 ] || fail "a run with SUPPORT_LOCK_PINS exited $code: $(cat "$dir/out")"
+grepcalls -q -e "--flutter-ref $REF_ENV\$" || fail "SUPPORT_LOCK_PINS did not name the ref: $(calls)"
+ok "SUPPORT_LOCK_PINS names the pins file the run reads"
 echo "lock_test: all cases pass"

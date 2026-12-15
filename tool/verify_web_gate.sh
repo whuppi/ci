@@ -25,10 +25,7 @@ set -euo pipefail
 
 : "${FLUTTER:?verify_web_gate: FLUTTER must be set by the caller, e.g. fvm flutter}"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PKG_ROOT="$(dirname "$SCRIPT_DIR")"
-
-cd "$PKG_ROOT/example"
+cd example
 
 # FLUTTER is a command line (e.g. "fvm flutter"); split it explicitly once.
 read -ra flutter_cmd <<< "$FLUTTER"

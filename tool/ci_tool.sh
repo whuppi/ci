@@ -3,6 +3,12 @@
 # Usage: bash tool/ci_tool.sh <tool path> [args…]. The tool path is relative to that
 # tree, for example tool/lint_shell.sh, and the arguments are passed on unchanged.
 #
+# Usage: bash tool/ci_tool.sh --root prints the absolute path of that tree and nothing
+# else on stdout, the tree fetched first exactly as for a tool. Use it for what is not
+# a shell tool this wrapper runs: a Dart tool, which the package runs with its own Dart
+# (`dart run "$(bash tool/ci_tool.sh --root)/tool/support_matrix/bin/support_matrix.dart"`), or a program a
+# test config names on PATH, which the package puts there itself.
+#
 # The tree is taken from CI_TOOL_ROOT when it is set (actions/row-run sets it to the
 # action's own checkout, so CI fetches nothing). Otherwise it is .ci-tool/<ref>/
 # in the package, fetched once: the ref is the one after @ in the package's
@@ -21,13 +27,18 @@
 # It cannot use bounded, which lives in tool/ci/wait_lib.sh of the tree this script fetches, so the fetch is ended by git's own stall limit.
 set -euo pipefail
 
-usage() { echo "usage: bash tool/ci_tool.sh <tool path> [args…]" >&2; exit 2; }
+usage() { echo "usage: bash tool/ci_tool.sh <tool path> [args…] | bash tool/ci_tool.sh --root" >&2; exit 2; }
 [ $# -ge 1 ] || usage
-tool="$1"
-shift
-case "$tool" in
-  "" | /* | *..*) echo "ci_tool: the tool path must be relative to whuppi/ci's tree, with no .., not '$tool'" >&2; exit 2 ;;
-esac
+if [ "$1" = --root ]; then
+  [ $# -eq 1 ] || usage
+  root_only=1
+else
+  tool="$1"
+  shift
+  case "$tool" in
+    "" | /* | *..*) echo "ci_tool: the tool path must be relative to whuppi/ci's tree, with no .., not '$tool'" >&2; exit 2 ;;
+  esac
+fi
 
 url="${CI_TOOL_URL:-https://github.com/whuppi/ci.git}"
 
@@ -99,6 +110,12 @@ else
     rm -rf "$tmp"
     trap - EXIT
   fi
+fi
+
+if [ -n "${root_only:-}" ]; then
+  [ -d "$tree" ] || { echo "ci_tool: $tree is not a folder ($from)" >&2; exit 1; }
+  (cd "$tree" && pwd -P)
+  exit 0
 fi
 
 path="$tree/$tool"

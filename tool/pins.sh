@@ -8,7 +8,7 @@
 # Source it, never run it:
 #
 #   . "$SCRIPT_DIR/pins.sh"
-#   load_pins "$SCRIPT_DIR/versions.env"
+#   load_pins "$PWD/tool/versions.env"
 #
 # load_pins <file> reads every KEY="value" or KEY=value line (KEY is
 # [A-Za-z_][A-Za-z0-9_]*; blank lines and # comments are skipped; one pair of

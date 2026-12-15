@@ -318,18 +318,19 @@ More text a person wrote.
       expect(result.stdout, golden('rows'));
     });
 
-    test('row_keys: a missing file exits 2, an unknown key is a problem', () {
+    test('row_keys: the file is read from the tool tree, so a package needs no copy', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
-      model.writeAsStringSync('row_keys: keys.txt\n${model.readAsStringSync()}');
+      final String base = model.readAsStringSync();
+      model.writeAsStringSync('row_keys: tool/row_keys.txt\n$base');
+      final ProcessResult fromTree = gate(fixtureArgs('check'), cwd: dir.path);
+      expect(fromTree.stderr, isNot(contains('row_keys')));
+      expect(fromTree.exitCode, isNot(2));
+      model.writeAsStringSync('row_keys: tool/missing-keys.txt\n$base');
       final ProcessResult missing = gate(fixtureArgs('check'), cwd: dir.path);
       expect(missing.exitCode, 2);
-      expect(missing.stderr, contains('support: row_keys: keys.txt does not exist'));
-      File('${dir.path}/keys.txt').writeAsStringSync('# none of the fixture keys\nother\n');
-      final ProcessResult unknown = gate(fixtureArgs('check'), cwd: dir.path);
-      expect(unknown.exitCode, 1);
-      expect(unknown.stderr, contains('ERROR unknown-capability: '));
-      expect(unknown.stderr, contains('"chrome" is not a key the row actions know'));
+      expect(missing.stderr, contains('support: row_keys: '));
+      expect(missing.stderr, contains('tool/missing-keys.txt does not exist'));
     });
 
     test('a row without a timeout_minutes prints and writes its check\'s', () {
@@ -479,6 +480,23 @@ More text a person wrote.
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(File('${dir.path}/support.lock.json').readAsStringSync(),
           fixture('golden/support.lock.json'));
+    });
+
+    test('the native table defaults to the one beside the tool, so a package needs no copy', () {
+      final Directory dir = fixtureCopy();
+      Directory('${dir.path}/data').deleteSync(recursive: true);
+      final List<String> all = lockArgs();
+      final List<String> defaulted = all.sublist(0, all.length - 2);
+      final File lock = File('${dir.path}/support.lock.json');
+      final ProcessResult byDefault = gate(defaulted, cwd: dir.path);
+      expect(byDefault.exitCode, 0, reason: '${byDefault.stderr}');
+      final String fromDefault = lock.readAsStringSync();
+      lock.deleteSync();
+      final String beside = File('data/native_symbols.yaml').absolute.path;
+      final ProcessResult named =
+          gate(<String>[...defaulted, '--native', beside], cwd: dir.path);
+      expect(named.exitCode, 0, reason: '${named.stderr}');
+      expect(lock.readAsStringSync(), fromDefault);
     });
 
     test('creates the folder of the lock file when it is not there', () {

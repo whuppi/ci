@@ -9,7 +9,9 @@
 # are refused; a refresh of a tag that moved is refused naming both commits, and a
 # refresh of the same commit changes nothing; a fresh clone takes the tag's current
 # commit; the fetch gets the stall limit as git arguments, and a stalled fetch fails
-# naming the ref and the limit, leaving no folder. Run by `make test-tools`.
+# naming the ref and the limit, leaving no folder; --root prints the tree's path alone,
+# from CI_TOOL_ROOT or from one fetch, and a second call fetches nothing. Run by
+# `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -193,5 +195,48 @@ grep -F "the fetch of v11.0.0 from $url failed, or moved no bytes for CI_TOOL_ST
 [ ! -e "$tree" ] || fail "a stalled fetch left a tree"
 [ -z "$(ls -A "$pkg/.ci-tool")" ] || fail "a stalled fetch left a folder: $(ls -A "$pkg/.ci-tool")"
 ok "a stalled fetch fails naming the ref and the limit, and leaves nothing behind"
+
+# --- --root: the tree's path, alone on stdout ---------------------------------
+
+# root_out <dir> [VAR=value…]: runs the wrapper with --root from <dir>; its stdout
+# lands in $dir/stdout alone, its stderr in $dir/err, its status in $status.
+root_out() {
+  local d="$1"
+  shift
+  status=0
+  (cd "$d" && env -i PATH="$PATH" HOME="$dir/home" GIT_LOG="$dir/git.log" REAL_GIT="$real_git" \
+     ${@+"$@"} bash "$wrapper" --root) > "$dir/stdout" 2> "$dir/err" || status=$?
+}
+
+rm -rf "$pkg/.ci-tool" "$dir/empty/.ci-tool"
+root_out "$dir/empty" CI_TOOL_ROOT="$dir/root"
+[ "$status" = 0 ] || fail "--root with CI_TOOL_ROOT exited $status: $(cat "$dir/err")"
+[ "$(cat "$dir/stdout")" = "$(cd "$dir/root" && pwd -P)" ] || fail "--root with CI_TOOL_ROOT printed: $(cat "$dir/stdout")"
+[ "$(wc -l < "$dir/stdout" | tr -d ' ')" = 1 ] || fail "--root printed more than one line: $(cat "$dir/stdout")"
+[ ! -e "$dir/empty/.ci-tool" ] || fail "--root with CI_TOOL_ROOT fetched a tree"
+ok "--root with CI_TOOL_ROOT prints that tree's absolute path, alone, and fetches nothing"
+
+: > "$dir/git.log"
+PATH="$dir/stub:$PATH" root_out "$pkg" CI_TOOL_URL="$url"
+[ "$status" = 0 ] || fail "--root with no CI_TOOL_ROOT exited $status: $(cat "$dir/err")"
+[ "$(cat "$dir/stdout")" = "$(cd "$pkg" && pwd -P)/.ci-tool/v11.0.0" ] || fail "--root printed: $(cat "$dir/stdout")"
+[ "$(cat "$dir/stdout" | wc -l | tr -d ' ')" = 1 ] || fail "--root printed more than one line: $(cat "$dir/stdout")"
+[ "$(grep -c ' fetch ' "$dir/git.log")" = 1 ] || fail "--root fetched $(grep -c ' fetch ' "$dir/git.log") times: $(cat "$dir/git.log")"
+[ "$(cat "$tree/.commit")" = "$tag_two" ] || fail "--root recorded the wrong commit: $(cat "$tree/.commit")"
+ok "--root with no CI_TOOL_ROOT fetches the pinned tag once and prints the folder, alone"
+
+: > "$dir/git.log"
+PATH="$dir/stub:$PATH" root_out "$pkg" CI_TOOL_URL="file://$dir/gone"
+[ "$status" = 0 ] || fail "a second --root exited $status: $(cat "$dir/err")"
+[ "$(cat "$dir/stdout")" = "$(cd "$pkg" && pwd -P)/.ci-tool/v11.0.0" ] || fail "a second --root printed: $(cat "$dir/stdout")"
+[ ! -s "$dir/git.log" ] || fail "a second --root ran git: $(cat "$dir/git.log")"
+ok "a second --root with the folder present runs no git and prints the same folder"
+
+status=0
+(cd "$pkg" && env -i PATH="$PATH" HOME="$dir/home" REAL_GIT="$real_git" bash "$wrapper" --root tool/lint_shell.sh) \
+  > "$dir/stdout" 2> "$dir/err" || status=$?
+[ "$status" = 2 ] || fail "--root with a tool path exited $status"
+[ ! -s "$dir/stdout" ] || fail "--root with a tool path printed: $(cat "$dir/stdout")"
+ok "--root takes no tool path, and prints nothing for one"
 
 echo "ci_tool_test: all cases pass"

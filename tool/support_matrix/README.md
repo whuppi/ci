@@ -194,7 +194,7 @@ range: api=newest is 37 of "24 to 37"
 | `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. |
 | `--flutter-ref TEXT` | The commit of Flutter's documentation the file comes from. The tool stores the text as it is. |
 | `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
-| `--native FILE` | The table of native symbols. The default is `tool/support_matrix/data/native_symbols.yaml`. |
+| `--native FILE` | The table of native symbols. The default is the table beside the tool, `data/native_symbols.yaml` in whuppi/ci's tree, never the package's. |
 
 `tool/support_matrix/lock.sh` runs this command with its files fetched for you. From the package root, `bash tool/support_matrix/lock.sh` reads four pins from `tool/versions.env`, downloads both files through `tool/fetch_verified.sh`, which refuses a file whose sha256 differs from its pin, and passes every argument of its own on to `lock`:
 
@@ -295,7 +295,7 @@ doc_link: { repository: "https://github.com/whuppi/example" }
 |---|---|
 | Type | text, a path |
 | Default | none |
-| Meaning | A file of the row keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every row key on a check or on a value must be in it. |
+| Meaning | A file of the row keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every row key on a check or on a value must be in it. The path is read from whuppi/ci's own tree, the one this tool sits in, never from the package: a package has no copy of it. |
 | Wrong value | An empty text: `row_keys: is empty`. A missing file stops the tool with exit 2: `row_keys: <path> does not exist`. A key not in the file raises `unknown-capability`. |
 
 ### ranges
@@ -812,7 +812,7 @@ An exception that no scanned call matches is `stale-exception`. The pattern `Int
 
 ### The symbol table
 
-The native calls are looked up in a table of symbols, `tool/support_matrix/data/native_symbols.yaml` unless `lock --native` names another file. Its header says what a value means: "a version from which the vendor's own files prove the symbol is there. It is an upper bound on the first version, never a guess." So a value needs a page and the quoted words of that page. Every entry has `since` and `source`:
+The native calls are looked up in a table of symbols, `data/native_symbols.yaml` beside the tool in whuppi/ci's tree, unless `lock --native` names another file. Its header says what a value means: "a version from which the vendor's own files prove the symbol is there. It is an upper bound on the first version, never a guess." So a value needs a page and the quoted words of that page. Every entry has `since` and `source`:
 
 ```yaml
 fsync:
