@@ -68,7 +68,6 @@ Five more folders have a place of their own:
 | `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; a package runs it through `tool/ci_tool.sh` |
 | `tool/deploy/` | the deploy engine of a repository's app to its own server, and the DNS adapters it calls; a repository runs it through `tool/ci_tool.sh`, see [`DEPLOY.md`](DEPLOY.md) |
 | `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it from the checkout |
-| `deploy/` | `.deploy/secrets.sh`, a helper that stores this repository's release secrets in a secret store and sets them in GitHub; setting the release secret by hand is in the steps of *This repository, once* |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `actions/plan` and `mac-runner-selftest.yml` use it |
 
 ## Two consumption mechanisms
@@ -205,7 +204,7 @@ Inside `actions/`, every ref to this repository says `@main`, so a pull request 
 
 This is the sequence for the repository `whuppi/ci` itself. Another owner who forks it repeats the steps with their own names.
 
-1. Create the repository, push `main`, and add the `RELEASE_TOKEN` secret to the `release` environment: a fine-grained personal access token for this repository with Contents and Workflows read and write. Add it in the environment's settings. Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
+1. Create the repository, push `main`, and set the `RELEASE_TOKEN` secret of the `release` environment with `bash tool/ci_tool.sh tool/secrets/secrets.sh set release/RELEASE_TOKEN`, the value on stdin: a fine-grained personal access token for this repository with Contents and Workflows read and write. The secret's declaration and its scope are in `ci.secrets`; the commands are in [`SECRETS.md`](SECRETS.md). Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
 2. Organization Actions access: if the repository is private, set Settings → Actions → Access to "Accessible from repositories in the whuppi organization". A public repository needs nothing.
 
 ### A package that consumes it

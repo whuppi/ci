@@ -143,6 +143,9 @@ CONTENT RULES (never change)
 - **Breaking:** `actions/resolve-runners` is `actions/plan`, which outputs its `runners` and `own`; its hosted-labels input `labels` is `runner-labels` → change `uses: whuppi/ci/actions/resolve-runners@<version>` to `actions/plan@<version>`, rename `labels:` to `runner-labels:`, and read `runners` from the step or job that runs `actions/plan`
 - **Breaking:** `actions/gate` takes `jobs: ${{ needs.plan.outputs.jobs }}` and no longer `classes:`, and it judges every job the gate needs: a job the plan lists must succeed, a job the plan does not list must be skipped, and a job with no table entry (a static job) must succeed, so a skipped static job now fails the gate → replace `classes: ${{ needs.classes.outputs.classes }}` with `jobs: ${{ needs.plan.outputs.jobs }}`, and make the gate need `plan`
 - **Breaking:** a job that takes a machine in a workflow with a gate job must be a plan, static or gate job, or a generated row between the `# support:begin rows` and `# support:end rows` markers, so a hand-written machine job named `capability: <what>` is refused → make the check a row of the support model in `tool/support.yaml`; a check that runs no capability and no row may be named `static: <what>` instead
+- Added `ci=` and `org=` keys to `secrets.config`, declaring the secrets a workflow reads per environment and the organisation's secrets, visible to every repository
+- Changed ci keeps its own secrets with `tool/secrets`, declared in `ci.secrets` and `org.secrets`, in place of `deploy/.deploy/secrets.sh`
+- Changed the GitHub store reads a repository environment before it sets a secret in it, and creates the environment only when it is missing, so an existing environment's protection rules are never rewritten
 
 ## 10.0.0
 

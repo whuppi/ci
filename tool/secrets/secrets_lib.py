@@ -11,7 +11,9 @@ from datetime import datetime, timezone
 
 HERE = ""
 ROOT = ""
-KEYS = ("vault", "store", "deploy", "runtime", "environments")
+KEYS = ("vault", "store", "ci", "org", "deploy", "runtime", "environments")
+DECLARATIONS = ("ci", "org", "deploy", "runtime")
+ORG = "org"
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 USAGE = ("usage: secrets.sh check | set <env>/<NAME> | get <env>/<NAME> | "
          "list [<env>] | rm <env>/<NAME> | upload <env|all> | "
@@ -36,6 +38,8 @@ def config():
             "  vault=<adapter name, or a path to the repository's own adapter file>\n"
             "  store=<adapter name>\n"
             "and these, which name the declaration files and the environments:\n"
+            "  ci=<path to a file of the names the workflows read>\n"
+            "  org=<path to a file of the organisation's secret names>\n"
             "  deploy=<path to the deploy-time JSON example>\n"
             "  runtime=<path to the runtime .env example>\n"
             "  environments=<space-separated names, or empty for none>")
@@ -55,8 +59,11 @@ def config():
     for key in ("vault", "store", "environments"):
         if key not in cfg:
             die("secrets.config has no %s= line" % key)
-    if not cfg.get("deploy") and not cfg.get("runtime"):
-        die("secrets.config names neither deploy= nor runtime=: nothing to declare")
+    if not any(cfg.get(key) for key in DECLARATIONS):
+        die("secrets.config names no declaration file (ci=, org=, deploy= or runtime=): "
+            "nothing to declare")
+    if ORG in cfg["environments"].split():
+        die("secrets.config: %s is the organisation's scope, not an environment" % ORG)
     return cfg
 
 
@@ -109,21 +116,27 @@ def source(label):
     return path
 
 
+def flat_names(label, kind):
+    """(name, kind, None) for each NAME= line of a flat declaration file."""
+    names = []
+    with open(source(label), encoding="utf-8") as handle:
+        for number, raw in enumerate(handle, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, _ = line.partition("=")
+            if not sep or not NAME.match(key):
+                die("%s:%d: a %s line is NAME=value" % (label, number, kind))
+            names.append((key, kind, None))
+    return names
+
+
 def declarations(cfg):
-    """(name, kind, keys) for each declared name: kind is runtime or deploy, and keys
-    is the JSON key path of a deploy name."""
+    """(name, kind, keys) for each declared name: kind is runtime, deploy, ci or org,
+    and keys is the JSON key path of a deploy name."""
     entries = []
     if cfg.get("runtime"):
-        label = cfg["runtime"]
-        with open(source(label), encoding="utf-8") as handle:
-            for number, raw in enumerate(handle, 1):
-                line = raw.strip()
-                if not line or line.startswith("#"):
-                    continue
-                key, sep, _ = line.partition("=")
-                if not sep or not NAME.match(key):
-                    die("%s:%d: a runtime line is NAME=value" % (label, number))
-                entries.append((key, "runtime", None))
+        entries += flat_names(cfg["runtime"], "runtime")
     if cfg.get("deploy"):
         label = cfg["deploy"]
         try:
@@ -149,6 +162,9 @@ def declarations(cfg):
             if not NAME.match(name):
                 die("%s: the key %s does not make a name" % (label, "_".join(keys)))
             entries.append((name, "deploy", keys))
+    for kind in ("ci", "org"):
+        if cfg.get(kind):
+            entries += flat_names(cfg[kind], kind)
     seen = set()
     for name, _, _ in entries:
         if name in seen:
@@ -169,6 +185,34 @@ def scopes(envs):
     return envs if envs else [""]
 
 
+def scopes_of(kind, envs):
+    """The scopes a declared name of this kind is set in: the organisation's for an org
+    name, every environment (or the repository's own secrets) for the rest."""
+    return [ORG] if kind == "org" else scopes(envs)
+
+
+def all_scopes(entries, envs):
+    """Every scope the declared names reach: the environments, then the organisation's."""
+    found = scopes(envs)
+    if any(kind == "org" for _, kind, _ in entries):
+        found = found + [ORG]
+    return found
+
+
+def pairs(entries, envs):
+    """(scope, name) for each place a declared name must be, scope by scope."""
+    return [(env, name) for env in all_scopes(entries, envs)
+            for name, kind, _ in entries if env in scopes_of(kind, envs)]
+
+
+def check_scope(arg, envs, entries):
+    """A scope a command names: an environment, or the organisation's when a name
+    declares it."""
+    if arg == ORG and any(kind == "org" for _, kind, _ in entries):
+        return
+    check_env(arg, envs)
+
+
 def check_env(arg, envs):
     if envs and arg not in envs:
         die("environment %r is not declared; the environments are %s"
@@ -177,20 +221,23 @@ def check_env(arg, envs):
         die("this repository has no environments; leave the environment out")
 
 
-def target(arg, envs, names):
+def target(arg, envs, entries):
+    env, sep, name = arg.rpartition("/")
+    kinds = {key: kind for key, kind, _ in entries}
+    if name not in kinds:
+        die("%s is not a declared name; secrets.config's files declare %s"
+            % (name, ", ".join(kinds)))
+    if kinds[name] == ORG:
+        if env != ORG:
+            die("%s is an organisation secret: write it as %s/%s" % (name, ORG, name))
+        return ORG, name
     if envs:
-        env, sep, name = arg.partition("/")
         if not sep:
             die("%r needs an environment: <env>/<NAME>; the environments are %s"
                 % (arg, ", ".join(envs)))
-    else:
-        if "/" in arg:
-            die("this repository has no environments; write the name alone")
-        env, name = "", arg
-    check_env(env, envs)
-    if name not in names:
-        die("%s is not a declared name; secrets.config's files declare %s"
-            % (name, ", ".join(names)))
+        check_env(env, envs)
+    elif sep:
+        die("this repository has no environments; write the name alone")
     return env, name
 
 

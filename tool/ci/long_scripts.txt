@@ -3,7 +3,6 @@
 # line with no reason are findings of tool/ci/lint_actions.sh (its long-script rule).
 tool/ci/release.sh	its modes, outputs and hooks are a contract with every consumer's release; split by mode is planned
 tool/ci/upgrade.sh	one watcher for each pinned tool, each with its bump block and its asset addresses, behind four modes; it is the only writer of tool/versions.env
-deploy/.deploy/secrets.sh	the release-secret helper of this repository; a rewrite is the maintainer's decision
 tool/ci/lint_actions.sh	one section for each rule, each independent of the others; a new rule is a new section
 tool/lint_workflows.sh	one section for each workflow rule, each independent of the others and reading the same file list; a new rule is a new section
 actions/capabilities/rust/rust.sh	one function per phase of the rust capability, in the order action.yml runs them, each holding the reason its steps run then and the variables it reads
