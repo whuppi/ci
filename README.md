@@ -10,7 +10,7 @@ whuppi wrote this for its own packages and publishes it as it is. The actions, t
 
 | Part | For a repository of another owner |
 |---|---|
-| `actions/row`, `actions/row-setup`, `actions/row-run`, `actions/plan`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
+| `actions/row`, `actions/row-setup`, `actions/row-run`, `actions/plan`, `release-tool`, `debug-ssh` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
 | `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
 | The tools of whuppi/ci a package runs (`tool/ci_tool.sh`, the one file a package commits) | `tool/ci_tool.sh` fetches the release your workflows pin into `.ci-tool/` once and runs the tool from there; `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from that release. |
@@ -24,7 +24,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 - Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
 - The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
-- Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
+- Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `actions/plan` reads them; a repository without such variables behaves as if the Mac controller were not there.
 - The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
@@ -109,13 +109,12 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 | `actions/row` | takes a row, runs `actions/row-setup`, then `actions/row-run` | a consumer |
 | `actions/row-setup` | sets up every capability the row names | a consumer that needs steps of its own between `row-setup` and `row-run`; `row` |
 | `actions/row-run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `row` |
-| `actions/plan` | decides which row classes a run takes, as a JSON array a job-level `if` reads | a consumer |
+| `actions/plan` | decides what a run takes: the sorted JSON array `jobs` of the plan table's job ids its row classes name, which each generated rows job's `if` checks for its own id; `runners`, one JSON object per hosted label that a job reads as `fromJSON(needs.<plan job>.outputs.runners)[<label>]`, the label itself or an own Mac standing in for it; `unread`; and `classes`, which `actions/plan/check_classes.sh` in `self-check.yml` reads, to be dropped when no reader is left | a consumer; `self-check.yml`; `mac-runner-selftest.yml` |
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
 | `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
-| `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
 | `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
-| `actions/gate` | judges a gate job's needed jobs against the run's row classes and names each one that fails: a failed or cancelled job, a job of a taken class that did not succeed, a job of a class not taken that was not skipped, or a classes job that did not succeed | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `classes: ${{ needs.classes.outputs.classes }}`; the gate needs the `classes` job |
+| `actions/gate` | judges a gate job's needed jobs against the plan and names each one that fails: a job the plan lists must succeed (skipped only when a job it waits for did not succeed), a job it does not list must be skipped, a static job must succeed, and a plan that did not succeed fails | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `jobs: ${{ needs.plan.outputs.jobs }}`; the gate needs `plan`, and reads `tool/support.plan.json` from the workspace, so it runs after `actions/checkout` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; three consumers call some directly |
 
 ### Capabilities

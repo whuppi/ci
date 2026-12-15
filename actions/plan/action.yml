@@ -1,14 +1,31 @@
-name: Run classes
+name: Plan
 description: >
-  Decide the row classes a run takes part in: base and portability for a plain
-  pull request and the weekly schedule, all four for a manual run, a monthly
+  Decide once per run what it takes: the row classes it takes part in, then the
+  jobs of the plan table (tool/support.plan.json) those classes name, and the
+  machine each hosted runner label means. Base and portability for a plain pull
+  request and the weekly schedule, all classes for a manual run, a monthly
   schedule and a pull request to the production branch, and a pull request's
-  request labels of tool/labels.json add the classes they name, test-all every class. The
-  answer is the classes output, a JSON array such as ["base","portability"],
-  so a workflow gates each rows job with a job-level if and a job of a class
-  the run does not take is never given a machine.
+  request labels of tool/labels.json add the classes they name. A pull request
+  from a fork drops the jobs whose grant writes. The answer is the jobs output,
+  a sorted JSON array of job ids, so each generated rows job is given a machine
+  only when its id is in it. The runners output is one JSON object keyed by
+  hosted label: the label itself, or an organization's own machine that is
+  standing in for it right now. Each such machine writes a heartbeat into an
+  organization variable of its own, named OWN_RUNNER_<NAME>, while it has a
+  free runner: JSON with `seen` (seconds since the epoch), `labels` (the
+  runs-on labels of its runners) and `for` (the hosted labels it stands in
+  for, named exactly, so an arm64 Mac names `macos-15` and never
+  `macos-15-intel`). A label a fresh heartbeat names resolves to that machine's
+  labels; every other label resolves to itself. Only a pull request's run may
+  use an own machine, and one that carries the hosted label does not, nor one
+  whose head branch lives in another repository than the workflow's (a fork).
+  A job reads its runner as fromJSON(needs.<plan job>.outputs.runners)[<label>].
 
 inputs:
+  table:
+    description: "The plan table: the jobs the support tool generated, with their class, grant and waits_for"
+    required: false
+    default: 'tool/support.plan.json'
   event:
     description: "The event name (github.event_name)"
     required: false
@@ -41,14 +58,52 @@ inputs:
     description: "The token gh reads to list the pull request's files, read only when unread is set"
     required: false
     default: ${{ github.token }}
+  runner-labels:
+    description: "The hosted labels the workflow uses, separated by spaces"
+    required: false
+    default: 'ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel windows-2025-vs2026'
+  own:
+    description: >
+      Whether an own machine may be used at all. Empty (the default) decides
+      from the run itself: yes for a pull request that does not carry the
+      label named by `hosted-label` and whose head branch lives in the
+      repository the workflow runs in, no for every other run (a pull request
+      from a fork, a push, a schedule, a manual run), so those still show what
+      only a hosted image shows and still write the caches a hosted runner
+      reads. 'true' or 'false' overrides that, and 'true' is not checked
+      against a fork: a workflow must never set it from anything a pull
+      request controls.
+    required: false
+    default: ''
+  hosted-label:
+    description: "A pull request with this label runs on hosted runners only; empty takes the hosted label of tool/labels.json"
+    required: false
+    default: ''
+  max-age:
+    description: "Seconds after which a heartbeat counts as stale"
+    required: false
+    default: '180'
+  variables:
+    description: "The caller's variables as JSON: pass the vars context through toJSON"
+    required: false
+    default: '{}'
 
 outputs:
+  jobs:
+    description: "The table job ids this run takes, a sorted JSON array of text"
+    value: ${{ steps.jobs.outputs.jobs }}
   classes:
-    description: "The classes this run takes part in, as a JSON array of text"
+    description: "The row classes this run takes, a JSON array of text; read by check_classes.sh in self-check.yml, dropped when no reader is left"
     value: ${{ steps.classes.outputs.classes }}
   unread:
-    description: "true when the classes are [] because every changed file is unread, otherwise false"
+    description: "true when the run takes no class because every changed file is unread, otherwise false"
     value: ${{ steps.classes.outputs.unread }}
+  runners:
+    description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
+    value: ${{ steps.runners.outputs.runners }}
+  own:
+    description: "The hosted labels an own machine stands in for, separated by spaces; empty when none"
+    value: ${{ steps.runners.outputs.own }}
 
 runs:
   using: composite
@@ -69,3 +124,29 @@ runs:
         out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
         echo "classes=$out" >> "$GITHUB_OUTPUT"
         CLASSES="$out" bash "$GITHUB_ACTION_PATH/unread_flag.sh" >> "$GITHUB_OUTPUT"
+
+    - id: jobs
+      shell: bash
+      env:
+        TABLE: ${{ inputs.table }}
+        CLASSES: ${{ steps.classes.outputs.classes }}
+        EVENT: ${{ inputs.event }}
+        REPOSITORY: ${{ github.repository }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      run: |
+        out="$(bash "$GITHUB_ACTION_PATH/jobs.sh")"
+        echo "jobs=$out" >> "$GITHUB_OUTPUT"
+
+    - id: runners
+      shell: bash
+      env:
+        INPUTS_VARIABLES: ${{ inputs.variables }}
+        INPUTS_LABELS: ${{ inputs.runner-labels }}
+        INPUTS_MAX_AGE: ${{ inputs.max-age }}
+        INPUTS_OWN: ${{ inputs.own }}
+        INPUTS_HOSTED_LABEL: ${{ inputs.hosted-label }}
+        EVENT: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_runners.sh"

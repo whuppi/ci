@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Tests of jobs.sh: run it against a fixture plan table with fixed inputs and
+# compare the printed JSON array and the exit code. Covers: the classes pick
+# the rows jobs; a test label's class adds its jobs; no class lists no job; a
+# fork pull request drops the jobs that write, a pull request inside the
+# repository and every other event keep them; a deleted fork is a fork; a
+# table or classes answer that is wrong exits 1. Offline; needs jq.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+dir="$(mktemp -d)"
+trap 'rm -rf "$dir"' EXIT
+
+cat > "$dir/table.json" <<'EOF'
+{"jobs": [
+  {"id": "rows-base", "class": "base", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-base-packages-write", "class": "base", "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": true, "one_at_a_time": false},
+  {"id": "rows-portability", "class": "portability", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-pairwise", "class": "pairwise", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-pairwise-packages-write", "class": "pairwise", "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base"], "same_repository": true, "one_at_a_time": false}
+]}
+EOF
+
+# check <name> <expected JSON, or error> VAR=value...
+check() {
+  local name="$1" want="$2" out code=0
+  shift 2
+  out="$(env -i PATH="$PATH" TABLE="$dir/table.json" "$@" bash "$here/jobs.sh" 2>/dev/null)" || code=$?
+  if [ "$want" = error ]; then
+    if [ "$code" = 1 ]; then echo "ok: $name"; else echo "FAIL: $name: exit $code, expected 1" >&2; exit 1; fi
+    return
+  fi
+  if [ "$code" = 0 ] && [ "$out" = "$want" ]; then echo "ok: $name"
+  else echo "FAIL: $name: exit $code, got \"$out\", expected \"$want\"" >&2; exit 1; fi
+}
+
+pr_same=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci)
+pr_fork=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=someone/ci)
+
+check "a plain run with base and portability takes their jobs, sorted" \
+  '["rows-base","rows-base-packages-write","rows-portability"]' \
+  CLASSES='["base","portability"]' EVENT=schedule REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
+check "a test label's class adds its jobs" \
+  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  CLASSES='["base","portability","pairwise"]' "${pr_same[@]}"
+check "no class lists no job, so a docs-only change gives no machine" \
+  '[]' CLASSES='[]' "${pr_same[@]}"
+check "a fork pull request drops the jobs that write" \
+  '["rows-base","rows-portability"]' CLASSES='["base","portability"]' "${pr_fork[@]}"
+check "a fork pull request drops the writing jobs of every class it takes, not the others" \
+  '["rows-base","rows-pairwise","rows-portability"]' CLASSES='["base","portability","pairwise"]' "${pr_fork[@]}"
+check "a pull request inside the repository keeps the jobs that write" \
+  '["rows-base","rows-base-packages-write","rows-portability"]' CLASSES='["base","portability"]' "${pr_same[@]}"
+check "a deleted fork (an empty head repository) is a fork" \
+  '["rows-base","rows-portability"]' CLASSES='["base","portability"]' EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=
+check "a fork never drops anything on a push" \
+  '["rows-base","rows-base-packages-write","rows-portability"]' CLASSES='["base","portability"]' EVENT=push REPOSITORY=whuppi/ci HEAD_REPO=someone/ci
+check "a manual run takes every class, the writing jobs too" \
+  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  CLASSES='["base","portability","pairwise","ahead","sample"]' EVENT=workflow_dispatch REPOSITORY=whuppi/ci
+check "a class the table never names adds no job" \
+  '["rows-base","rows-base-packages-write"]' CLASSES='["base","sample"]' EVENT=push
+# through <name> <expected JSON> VAR=value...: the classes the event takes
+# (classes.sh, as the action runs it first), then the jobs of those classes.
+through() {
+  local name="$1" want="$2" classes
+  shift 2
+  classes="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh")"
+  check "$name" "$want" CLASSES="$classes" "$@"
+}
+through "a weekly schedule takes base and portability's jobs" \
+  '["rows-base","rows-base-packages-write","rows-portability"]' \
+  EVENT=schedule SCHEDULE="17 4 * * 1" REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
+through "a monthly schedule takes every class's jobs" \
+  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  EVENT=schedule SCHEDULE="17 3 1 * *" REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
+through "a manual run takes every class's jobs" \
+  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  EVENT=workflow_dispatch REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
+through "a fork pull request with the pairwise label drops only the writing jobs" \
+  '["rows-base","rows-pairwise","rows-portability"]' \
+  EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]' REPOSITORY=whuppi/ci HEAD_REPO=someone/ci
+check "a classes answer that is not a JSON array of text is an error" error \
+  CLASSES='not json' EVENT=push
+check "a classes answer with a number is an error" error \
+  CLASSES='["base",1]' EVENT=push
+
+echo "jobs_test: all cases pass"

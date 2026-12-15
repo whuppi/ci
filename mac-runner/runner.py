@@ -10,7 +10,7 @@ and Softnet lets it reach the internet but not this Mac's local network.
 
 The heartbeat is an organization variable that `serve` writes only while a slot
 is free and the host has memory and CPU room for a VM; workflows read it (the
-`resolve-runners` action) and send the jobs of the hosted labels this machine
+`actions/plan` action) and send the jobs of the hosted labels this machine
 stands in for here only while it is fresh.
 
 Commands: prepare, serve, off, status, clean. README.md beside this file says

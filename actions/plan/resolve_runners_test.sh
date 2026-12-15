@@ -62,7 +62,7 @@ decide "a repository name that only starts the same is another repository" "$hos
 msg=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO=someone/r INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
       RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>&1 >/dev/null || true)
 case "$msg" in
-  *"resolve-runners: the pull request comes from another repository (someone/r); hosted runners only"*) echo "ok: a fork is refused with its message" ;;
+  *"plan: the pull request comes from another repository (someone/r); hosted runners only"*) echo "ok: a fork is refused with its message" ;;
   *) echo "FAIL: a fork is refused with its message: got $msg" >&2; exit 1 ;;
 esac
 msg=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO="" INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
@@ -78,7 +78,7 @@ case "$msg" in
   *) echo "ok: a push does not print the fork message" ;;
 esac
 if INPUTS_VARIABLES='[1]' INPUTS_LABELS=x INPUTS_MAX_AGE=1 RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>/dev/null; then echo "FAIL: variables that are no object are refused" >&2; exit 1; else echo "ok: variables that are no object are refused"; fi
-default_labels=$(sed -n "/^  labels:/,/^  own:/p" "$here/action.yml" | sed -n "s/^    default: '\(.*\)'$/\1/p")
+default_labels=$(sed -n "/^  runner-labels:/,/^  own:/p" "$here/action.yml" | sed -n "s/^    default: '\(.*\)'$/\1/p")
 case " $default_labels " in
   *" ubuntu-24.04-arm "*) echo "ok: the default labels hold the hosted Linux arm64 runner" ;;
   *) echo "FAIL: the default labels lack ubuntu-24.04-arm: $default_labels" >&2; exit 1 ;;

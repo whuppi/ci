@@ -1,97 +1,111 @@
 #!/usr/bin/env bash
-# Proves judge.sh offline: a needed job that failed or was cancelled fails the judge and is named; a job of a taken class must succeed, a job of a class not taken must be skipped; a skipped or failed classes job fails the judge; success and skipped pass.
+# Proves judge.sh offline, against a fixture plan table: a static job must
+# succeed; a table job the plan lists must succeed, and may be skipped only
+# when a job it waits for did not succeed; a table job the plan does not list
+# must be skipped; the plan must succeed; an ahead job that failed warns and
+# never fails the gate. Needs jq.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/judge.sh"
+dir="$(mktemp -d)"
+trap 'rm -rf "$dir"' EXIT
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-# judge <needs JSON> <classes JSON>: runs the judge; the output is in $out, the status in $code.
+cat > "$dir/table.json" <<'EOF'
+{"jobs": [
+  {"id": "rows-base", "class": "base", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-base-packages-write", "class": "base", "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": true, "one_at_a_time": false},
+  {"id": "rows-base-stage-save", "class": "base", "grant": [], "stage": "save", "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-base-stage-restore", "class": "base", "grant": [], "stage": "restore", "waits_for": ["rows-base-stage-save"], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-pairwise", "class": "pairwise", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-ahead", "class": "ahead", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false}
+]}
+EOF
+
+# judge <needs JSON> <jobs JSON>: runs the judge; the output is in $out, the status in $code.
 judge() {
   code=0
-  out=$(NEEDS="$1" CLASSES="$2" bash "$script" 2>&1) || code=$?
+  out=$(NEEDS="$1" JOBS="$2" TABLE="$dir/table.json" bash "$script" 2>&1) || code=$?
 }
 
-judge '{"classes":{"result":"success"},"build":{"result":"success"},"test":{"result":"skipped"}}' '[]'
-[ "$code" -eq 0 ] || fail "success and skipped pass, got $code: $out"
+# expect <name> <status> <text the output must hold, or -> 
+expect() {
+  [ "$code" -eq "$2" ] || fail "$1: exit $code, expected $2: $out"
+  if [ "$3" != - ]; then
+    grep -F -- "$3" <<<"$out" >/dev/null || fail "$1: no '$3' in: $out"
+  fi
+  echo "ok: $1"
+}
 
-judge '{"classes":{"result":"success"}}' '[]'
-[ "$code" -eq 0 ] || fail "a classes job alone passes, got $code: $out"
+# absent <name> <text the output must not hold>
+absent() {
+  if grep -F -- "$2" <<<"$out" >/dev/null; then fail "$1: '$2' is named: $out"; fi
+}
 
-judge '{"build":{"result":"success"}}' '[]'
-[ "$code" -eq 1 ] || fail "a gate without the classes job fails, got $code: $out"
-case "$out" in *"needed job classes is missing"*) ;; *) fail "the missing classes job is not named: $out" ;; esac
+S='{"result":"success"}'
+K='{"result":"skipped"}'
+F='{"result":"failure"}'
+C='{"result":"cancelled"}'
 
-judge '{"classes":{"result":"skipped"},"build":{"result":"success"}}' '[]'
-[ "$code" -eq 1 ] || fail "a skipped classes job fails the judge, got $code: $out"
-case "$out" in *"needed job classes is skipped"*) ;; *) fail "the skipped classes job is not named: $out" ;; esac
+judge "{\"plan\":$S,\"rows-base\":$S,\"lint\":$S}" '["rows-base"]'
+expect "a listed job that succeeded and a static job that succeeded pass" 0 -
 
-judge '{"classes":{"result":"failure"}}' '[]'
-[ "$code" -eq 1 ] || fail "a failed classes job fails the judge, got $code: $out"
+judge "{\"plan\":$S,\"lint\":$K}" '[]'
+expect "a static job that was skipped fails" 1 "needed job lint is skipped, but a static job must run"
 
-judge '{"classes":{"result":"success"},"build":{"result":"failure"},"test":{"result":"success"}}' '[]'
-[ "$code" -eq 1 ] || fail "a failed job fails the judge, got $code: $out"
-case "$out" in *"needed job build failed or was cancelled"*) ;; *) fail "the failed job is not named: $out" ;; esac
-case "$out" in *"needed job test"*) fail "a successful job is named: $out" ;; *) ;; esac
+judge "{\"plan\":$S,\"lint\":$F}" '[]'
+expect "a static job that failed fails" 1 "needed job lint is failure, but a static job must run"
 
-judge '{"classes":{"result":"success"},"build":{"result":"cancelled"}}' '[]'
-[ "$code" -eq 1 ] || fail "a cancelled job fails the judge, got $code: $out"
+judge "{\"plan\":$S,\"lint\":$C}" '[]'
+expect "a static job that was cancelled fails" 1 "needed job lint is cancelled, but a static job must run"
 
-judge '{"classes":{"result":"success"},"a":{"result":"failure"},"b":{"result":"cancelled"},"c":{"result":"success"}}' '[]'
-[ "$code" -eq 1 ] || fail "two bad jobs fail the judge, got $code: $out"
-case "$out" in *"needed job a failed"*"needed job b failed"*) ;; *) fail "both bad jobs are not named: $out" ;; esac
-case "$out" in *"needed job c"*) fail "a successful job is named: $out" ;; *) ;; esac
+judge "{\"plan\":$S,\"rows-base\":$S,\"rows-pairwise\":$K}" '["rows-base","rows-pairwise"]'
+expect "a listed job skipped while its waited job succeeded fails" 1 "needed job rows-pairwise is skipped, but the plan lists it and every job it waits for succeeded"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"success"}}' '["base"]'
-[ "$code" -eq 0 ] || fail "a taken class that succeeded passes, got $code: $out"
+judge "{\"plan\":$S,\"rows-base\":$F,\"rows-pairwise\":$K}" '["rows-base","rows-pairwise"]'
+expect "a listed job skipped because its waited job failed is not named; the failed job is" 1 "needed job rows-base is failure, but the plan lists it"
+absent "the skipped job is judged on its own" "needed job rows-pairwise"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"skipped"}}' '["base"]'
-[ "$code" -eq 1 ] || fail "a skipped job of a taken class fails the judge, got $code: $out"
-case "$out" in *"needed job rows-base is skipped, but its class base was taken"*) ;; *) fail "the skipped taken job is not named: $out" ;; esac
+judge "{\"plan\":$S,\"rows-base-stage-save\":$F,\"rows-base-stage-restore\":$K}" '["rows-base-stage-save","rows-base-stage-restore"]'
+expect "a stage skipped after its stage failed is judged on its own" 1 "needed job rows-base-stage-save is failure, but the plan lists it"
+absent "the restore stage is not named" "needed job rows-base-stage-restore"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"failure"}}' '["base"]'
-[ "$code" -eq 1 ] || fail "a failed job of a taken class fails the judge, got $code: $out"
+judge "{\"plan\":$S,\"rows-base\":$F}" '["rows-base"]'
+expect "a listed job that failed fails" 1 "needed job rows-base is failure, but the plan lists it"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"skipped"}}' '[]'
-[ "$code" -eq 0 ] || fail "a skipped job of a class not taken passes, got $code: $out"
+judge "{\"plan\":$S,\"rows-base\":$C}" '["rows-base"]'
+expect "a listed job that was cancelled fails" 1 "needed job rows-base is cancelled, but the plan lists it"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"success"}}' '[]'
-[ "$code" -eq 1 ] || fail "a job of a class not taken that ran fails the judge, got $code: $out"
-case "$out" in *"needed job rows-base is success, but its class base was not taken"*) ;; *) fail "the job that ran without its class is not named: $out" ;; esac
+judge "{\"plan\":$S,\"rows-base\":$S}" '[]'
+expect "a table job the plan does not list that ran fails" 1 "needed job rows-base is success, but the plan does not list it: it ran outside the plan"
 
-judge '{"classes":{"result":"success"},"rows-pairwise-one-at-a-time":{"result":"skipped"}}' '["pairwise"]'
-[ "$code" -eq 1 ] || fail "a skipped one-at-a-time job of a taken class fails the judge, got $code: $out"
-case "$out" in *"needed job rows-pairwise-one-at-a-time is skipped, but its class pairwise was taken"*) ;; *) fail "the one-at-a-time job is not named: $out" ;; esac
+judge "{\"plan\":$S,\"rows-base\":$K}" '[]'
+expect "a table job the plan does not list that was skipped passes" 0 -
 
-judge '{"classes":{"result":"success"},"rows-pairwise-one-at-a-time":{"result":"success"}}' '["base"]'
-[ "$code" -eq 1 ] || fail "a one-at-a-time job of a class not taken fails the judge, got $code: $out"
+judge "{\"plan\":$S,\"rows-ahead\":$F}" '["rows-ahead"]'
+expect "a listed ahead job that failed passes" 0 "::warning::needed job rows-ahead is failure; informs"
 
-judge '{"classes":{"result":"success"},"rows-pairwise":{"result":"skipped"}}' '["pairwise-x"]'
-[ "$code" -eq 0 ] || fail "a class is matched whole, got $code: $out"
+judge "{\"plan\":$S,\"rows-ahead\":$S}" '["rows-ahead"]'
+expect "a listed ahead job that succeeded passes without a warning" 0 -
+absent "a green ahead job prints no warning" "::warning::"
 
-judge '{"classes":{"result":"success"},"rows-base":{"result":"success"},"rows-portability":{"result":"success"},"rows-pairwise":{"result":"skipped"}}' '["base","portability"]'
-[ "$code" -eq 0 ] || fail "two taken classes that succeeded and one class not taken that was skipped pass, got $code: $out"
+judge "{\"plan\":$S,\"rows-ahead\":$S}" '[]'
+expect "an ahead job the plan does not list that ran fails" 1 "needed job rows-ahead is success, but the plan does not list it: it ran outside the plan"
 
-judge '{"classes":{"result":"success"},"rows-ahead":{"result":"failure"}}' '["ahead"]'
-[ "$code" -eq 0 ] || fail "a red ahead job never fails the gate, got $code: $out"
-case "$out" in *"::warning::needed job rows-ahead is failure; informs"*) ;; *) fail "the red ahead job is not warned about by name: $out" ;; esac
+judge "{\"plan\":$F}" '[]'
+expect "a failed plan fails the gate" 1 "needed job plan is failure; the gate judges every job against the plan"
 
-judge '{"classes":{"result":"success"},"rows-ahead-one-at-a-time":{"result":"cancelled"}}' '["ahead"]'
-[ "$code" -eq 0 ] || fail "a cancelled one-at-a-time ahead job never fails the gate, got $code: $out"
-case "$out" in *"::warning::needed job rows-ahead-one-at-a-time is cancelled"*) ;; *) fail "the cancelled ahead job is not warned about by name: $out" ;; esac
+judge "{\"lint\":$S}" '[]'
+expect "a gate without the plan job fails" 1 "needed job plan is missing"
 
-judge '{"classes":{"result":"success"},"rows-ahead":{"result":"success"}}' '["ahead"]'
-[ "$code" -eq 0 ] || fail "a green ahead job passes, got $code: $out"
-case "$out" in *"::warning::"*) fail "a green ahead job prints a warning: $out" ;; *) ;; esac
+judge "{\"plan\":$S}" 'not json'
+expect "jobs that are not a JSON array fail the gate" 1 "gate: jobs is not a JSON array of text"
 
-judge '{"classes":{"result":"success"},"rows-ahead":{"result":"failure"}}' '[]'
-[ "$code" -eq 0 ] || fail "a red ahead job of a class not taken passes, got $code: $out"
-case "$out" in *"::warning::"*) fail "an ahead job not taken prints a warning: $out" ;; *) ;; esac
-
-judge '{"classes":{"result":"success"},"rows-ahead":{"result":"failure"},"build":{"result":"failure"}}' '["ahead"]'
-[ "$code" -eq 1 ] || fail "a failed required job still fails beside a red ahead job, got $code: $out"
-case "$out" in *"needed job build failed or was cancelled"*) ;; *) fail "the required failure is not named: $out" ;; esac
-case "$(grep -v '::warning::' <<<"$out")" in *"needed job rows-ahead"*) fail "the ahead job is judged as a required job: $out" ;; *) ;; esac
+judge "{\"plan\":$S}" '[]'
+TABLE="$dir/absent.json" NEEDS="{\"plan\":$S}" JOBS='[]' bash "$script" > "$dir/out" 2>&1 && code=0 || code=$?
+out="$(cat "$dir/out")"
+expect "a missing plan table fails the gate" 1 "gate: the plan table $dir/absent.json is missing"
 
 echo "judge_test: all cases pass"

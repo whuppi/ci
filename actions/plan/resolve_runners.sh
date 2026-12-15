@@ -16,7 +16,7 @@ hosted_label="${INPUTS_HOSTED_LABEL:-}"
 now="${NOW:-$(date +%s)}"
 variables="${INPUTS_VARIABLES:-}"
 [ -n "$variables" ] || variables='{}'
-jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "::error::resolve-runners: variables is not a JSON object" >&2; exit 1; }
+jq -e 'type == "object"' >/dev/null <<<"$variables" || { echo "::error::plan: variables is not a JSON object" >&2; exit 1; }
 
 # Every machine's heartbeat, as text someone else wrote: anything that is not
 # the expected shape, or is old, or is in the future, is dropped. The newest
@@ -46,7 +46,7 @@ if [ -z "$own_allowed" ]; then
     if [ -n "${REPO:-}" ] && [ "${HEAD_REPO:-}" = "$REPO" ]; then
       own_allowed=true
     else
-      echo "resolve-runners: the pull request comes from another repository (${HEAD_REPO:-unknown}); hosted runners only" >&2
+      echo "plan: the pull request comes from another repository (${HEAD_REPO:-unknown}); hosted runners only" >&2
     fi
   fi
 fi
@@ -64,4 +64,4 @@ done
 
 write_result runners "$runners"
 write_result own "$own"
-echo "resolve-runners: $runners" >&2
+echo "plan: runners $runners" >&2
