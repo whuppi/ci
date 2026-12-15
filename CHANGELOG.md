@@ -142,6 +142,7 @@ CONTENT RULES (never change)
 - **Breaking:** a caller of triage adds `edited` to its pull-request types, so a retitle moves `bug` or `feature`, and an `issues` trigger for `labeled`, so the guard takes a label off an issue → add both to the caller's stub
 - **Breaking:** an argued rule needs a `by` (`argued-no-by`) → name the run cell it rests on in `by`, or make the rule `todo` with its roadmap line
 - **Breaking:** the prebuilt cache write is `prebuilt-save`, default `true`, not `cache-save` → a prebuilt row that relied on `cache-save` to stop the write sets `prebuilt-save: false`
+- **Breaking:** `tool/words.tsv` has two columns, pattern and say, and `tool/words_guard.sh` takes no `--repo`: the third column (`except`, the repositories a row did not apply to) and the option went, since nothing set them → in a package's `tool/words.tsv` drop the third column of every row and any `--repo` argument of its calls, then re-stamp
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -164,6 +165,8 @@ CONTENT RULES (never change)
 - Added the document's artefact and independent tables: the rows that load each file or its gap, and the cells each `independent` claim turns covered
 - Changed the Rust host cell to the `check-rust` row, which the hand-written job used to prove; the job is removed
 - Changed the `java` capability's JDK to the Microsoft Build of OpenJDK, the same version, which has builds for every runner, Windows on arm64 included
+- **Changed:** `tool/ci/doc_paths_elsewhere.txt` is gone, and the doc-path rule of `tool/ci/lint_actions.sh` has no exception list: a path a doc of this repository names must exist in this repository
+- **Changed:** the docs and tests of this repository name no package of the organisation; a binary-shipping package's release workflow is described by its role, not by a reference package
 
 ## 9.0.3
 

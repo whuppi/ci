@@ -41,8 +41,7 @@
 #   a result goes through write_result   GITHUB_OUTPUT, `>` and `>>` onto
 #           RESULT_FILE in a script fail; write_result and a comment pass
 #   a doc names paths that exist   a path in backticks that does not exist fails;
-#           a file, a folder, a glob and a path with a line in the elsewhere file
-#           pass
+#           a file, a folder and a glob pass
 #   a script says what it does on line 2   line 2 that is code, a directive or
 #           the file's own name fails; a sentence passes
 #   generic code names no capability or system   a machine or capability word in
@@ -607,9 +606,8 @@ lacks "doc path: a folder passes, a glob or a placeholder is not read" "$d" "whi
 
 fresh
 mkdir -p "$d/docs"
-printf '`.github/labels.json` is each consumer'"'"'s.\n' > "$d/docs/UPDATING.md"
-printf '.github/labels.json\tthe labels file of a consumer\n' > "$d/tool/ci/doc_paths_elsewhere.txt"
-lacks "doc path: a path with a line in the elsewhere file passes" "$d" "which does not exist"
+printf 'Each repository keeps `.github/labels.json` of its own.\n' > "$d/docs/UPDATING.md"
+finds "doc path: a path that exists nowhere in this repository fails, with no exception" "$d" "UPDATING.md:1: names .github/labels.json, which does not exist"
 
 # --- line 2: a script says what it does on line 2 ------------------------------------
 

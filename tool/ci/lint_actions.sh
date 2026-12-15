@@ -51,8 +51,7 @@
 #        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
 #  11. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
 #        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
-#        docs/*.md exists, or has a line `<path><TAB><where it lives>` in
-#        tool/ci/doc_paths_elsewhere.txt (a file of a consumer).
+#        docs/*.md exists in this repository.
 #  12. a script says what it does on line 2 — line 2 of a *.sh under actions/
 #        and tool/ci/ is a comment sentence that does not begin with the file's
 #        own name.
@@ -413,14 +412,6 @@ end_section "every result goes through write_result"
 
 # ── 11. a doc names paths that exist ──────────────────────────────────
 begin "every path a doc names in backticks exists"
-elsewhere=tool/ci/doc_paths_elsewhere.txt
-away=""
-if [ -f "$elsewhere" ]; then
-  while IFS= read -r l || [ -n "$l" ]; do
-    case "$l" in "" | "#"*) continue ;; esac
-    away="$away ${l%%$'\t'*}"
-  done <"$elsewhere"
-fi
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in README.md | CONTRIBUTING.md | docs/*.md) ;; *) continue ;; esac
   hits=$(grep -noE '`(actions|tool|hooks|\.github)/[A-Za-z0-9_./-]+`' "$f" || true)
@@ -430,12 +421,11 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
     path="${hit#*:}"
     path="${path//\`/}"
     path="${path%/}"
-    case " $away " in *" $path "*) continue ;; esac
     found=0
     for g in ${all_files[@]+"${all_files[@]}"}; do
       case "$g" in "$path" | "$path"/*) found=1; break ;; esac
     done
-    [ "$found" -eq 1 ] || finding "$f" "$line" "names $path, which does not exist; a path of a consumer goes in $elsewhere"
+    [ "$found" -eq 1 ] || finding "$f" "$line" "names $path, which does not exist"
   done <<<"$hits"
 done
 end_section "every path a doc names exists"

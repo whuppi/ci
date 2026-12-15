@@ -35,7 +35,7 @@ on:
         # Pass your repo's maintainer TEAM slug (e.g. '@whuppi/foo-maintainers')
         # so membership is managed once in the org, not edited per-repo on every
         # maintainer change — same team CODEOWNERS uses. Append a stable bot
-        # (e.g. '@whuppi/foo-maintainers @slopfairy') only for a fixed
+        # (e.g. '@whuppi/foo-maintainers @a-maintainer-team') only for a fixed
         # automation, not for humans. Empty — the default — mentions nobody:
         # the opt-out comment opens with the act, not a ping.
         type: string
