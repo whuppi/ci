@@ -44,8 +44,10 @@ const String _usage =
 
 const int _maxPerKind = 20;
 
-/// The table of native symbols a lock reads when `--native` is not given.
-const String _defaultSymbols = 'tool/support_matrix/data/native_symbols.yaml';
+/// The table of native symbols a lock reads when `--native` is not given: the data
+/// file beside this tool, in whuppi/ci's tree, never the package's.
+final String _defaultSymbols =
+    '${File.fromUri(Platform.script).parent.parent.path}/data/native_symbols.yaml';
 
 /// Runs the gate on the command line [args].
 void main(List<String> args) {
@@ -125,7 +127,7 @@ int _run(List<String> args) {
         parseModel(File(modelPath).readAsStringSync(), runnerLabels: runnerLabels);
     final String? rowKeys = parsed.rowKeys;
     if (rowKeys != null) {
-      readRowKeys(rowKeys);
+      readRowKeys(treeRowKeysPath(rowKeys));
     }
     if (parsed.docLink != null) {
       docLinkLine(parsed, _pubspecText(parsed));
@@ -577,7 +579,8 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   ];
   final String? rowKeysPath = model.rowKeys;
   return _Analysis(derived, generated, reports, <Problem>[
-    if (rowKeysPath != null) ...checkRowKeys(model, readRowKeys(rowKeysPath)),
+    if (rowKeysPath != null)
+      ...checkRowKeys(model, readRowKeys(treeRowKeysPath(rowKeysPath))),
     ...checkRunnerLabels(model, runnerLabels),
     ...checkNames(model, derived.rows),
     ...derived.problems,

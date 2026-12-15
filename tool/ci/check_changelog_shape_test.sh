@@ -17,7 +17,7 @@ git -C "$dir" remote add origin https://github.com/whuppi/demo.git
 expect() {
   printf '# Changelog\n\n## 1.0.0\n\n- %s\n' "$3" > "$dir/CHANGELOG.md"
   local got=pass
-  bash "$dir/tool/check_changelog_shape.sh" > "$dir/out" 2>&1 || got=fail
+  (cd "$dir" && bash tool/check_changelog_shape.sh) > "$dir/out" 2>&1 || got=fail
   if [ "$got" = "$1" ]; then
     echo "ok: $2"
   else
@@ -55,7 +55,7 @@ expect fail "a reporter linked to another profile" \
 directive() {
   printf '# Changelog\n\n## 1.0.0\n%s\n\n- Added a thing\n' "$3" > "$dir/CHANGELOG.md"
   local got=pass
-  bash "$dir/tool/check_changelog_shape.sh" > "$dir/out" 2>&1 || got=fail
+  (cd "$dir" && bash tool/check_changelog_shape.sh) > "$dir/out" 2>&1 || got=fail
   if [ "$got" = "$1" ]; then
     echo "ok: $2"
   else
@@ -70,5 +70,20 @@ directive pass "the no-tag directive" '<!-- release: no-tag -->'
 directive fail "a hold whose reason is in brackets, which the gate does not read" '<!-- release: hold (a reason) -->'
 directive fail "a misspelt hold" '<!-- release: hodl -->'
 directive fail "a hold with an empty reason" '<!-- release: hold: -->'
+
+# A copy of the check held in another folder, as a package runs it from .ci-tool/:
+# the changelog it reads is the one of the folder it is run in, never the one
+# beside the script.
+mkdir -p "$dir/ci/tool"
+cp "$here/tool/check_changelog_shape.sh" "$dir/ci/tool/"
+printf '# Changelog\n\n## 1.0.0\n\n- Fixed a crash (#12)\n' > "$dir/CHANGELOG.md"
+got=pass
+(cd "$dir" && bash "$dir/ci/tool/check_changelog_shape.sh") > "$dir/out" 2>&1 || got=fail
+if [ "$got" = fail ]; then
+  echo "ok: a package's changelog is checked from a copy of the check held elsewhere"
+else
+  echo "FAIL: the package's bad bullet passed when the check was held in another folder" >&2
+  exit 1
+fi
 
 echo "check_changelog_shape_test: all cases pass"

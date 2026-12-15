@@ -20,6 +20,16 @@ Set<String> parseRowKeys(String text) {
   return keys;
 }
 
+/// The path of the row-keys file a model names as [relative], which is a path in
+/// whuppi/ci's tree: the tree this tool sits in, the one the row actions read.
+/// A package never holds a copy of that file, so the path is never the
+/// package's own.
+String treeRowKeysPath(String relative) {
+  final String root =
+      File.fromUri(Platform.script).parent.parent.parent.parent.path;
+  return '$root/$relative';
+}
+
 /// The keys in the file at [path], relative to the current directory.
 ///
 /// Throws a [FormatException] at `row_keys` when the file does not exist.

@@ -11,7 +11,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-tool="$(dirname "$here")"
+src="$(dirname "$here")"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
@@ -20,10 +20,14 @@ ok() { echo "ok: $*"; }
 
 command -v jq >/dev/null 2>&1 || fail "jq is needed: the gate parses pana's output with it"
 
+# The gate sits in a folder of its own, as it does when a package runs it from
+# .ci-tool/<ref>/. The package is another folder, and every case runs the gate
+# from the package root.
+tool="$dir/ci/tool"
 pkg="$dir/pkg"
-mkdir -p "$pkg/tool/ci" "$dir/stubbin"
-cp "$tool/platforms_gate.sh" "$pkg/tool/"
-cp "$tool/ci/wait_lib.sh" "$pkg/tool/ci/"
+mkdir -p "$tool/ci" "$pkg" "$dir/stubbin"
+cp "$src/platforms_gate.sh" "$src/pins.sh" "$tool/"
+cp "$src/ci/wait_lib.sh" "$tool/ci/"
 
 # The stub: activation succeeds; the run records the snapshot's pubspec, sleeps
 # when STUB_HANG is set, and prints the tags of STUB_TAGS.
@@ -62,9 +66,9 @@ run_gate() {
   : > "$dir/calls"
   rm -f "$dir/seen.yaml"
   set +e
-  CALLS="$dir/calls" SEEN="$dir/seen.yaml" STUB_TAGS="$2" STUB_HANG="${hang:-}" \
+  (cd "$pkg" && CALLS="$dir/calls" SEEN="$dir/seen.yaml" STUB_TAGS="$2" STUB_HANG="${hang:-}" \
     DART="$dir/stubbin/dart" PANA_VERSION=0.0.0-test PLATFORMS_PANA_LIMIT="${limit:-}" \
-    bash "$pkg/tool/platforms_gate.sh" > "$dir/$1.out" 2>&1
+    bash "$tool/platforms_gate.sh" > "$dir/$1.out" 2>&1)
   status=$?
   set -e
 }
@@ -143,5 +147,27 @@ run_gate h "$ALL"
 grep -qx "  plugin:" "$dir/seen.yaml" || fail "(h) the snapshot lost flutter: plugin:"
 grep -qx "    platforms:" "$dir/seen.yaml" || fail "(h) the snapshot lost flutter: plugin: platforms:"
 ok "(h) the flutter plugin's platforms: block stays in the snapshot"
+
+# i. with no PANA_VERSION, the pin is the package's own tool/versions.env, read from
+# the package root; PLATFORMS_PINS names another file and wins over it
+printf 'PANA_VERSION="9.9.9"\n' > "$dir/package.env"
+mkdir -p "$pkg/tool"
+cp "$dir/package.env" "$pkg/tool/versions.env"
+printf 'PANA_VERSION="8.8.8"\n' > "$dir/other.env"
+write_pubspec
+pin_run() { # pin_run <case> [VAR=value…]: runs the gate without PANA_VERSION
+  local name="$1"
+  shift
+  : > "$dir/calls"
+  (cd "$pkg" && env -u PANA_VERSION CALLS="$dir/calls" SEEN="$dir/seen.yaml" STUB_TAGS="$ALL" \
+    DART="$dir/stubbin/dart" ${@+"$@"} bash "$tool/platforms_gate.sh" > "$dir/$name.out" 2>&1) || true
+}
+pin_run i
+grep -qx "pub global activate pana 9.9.9" "$dir/calls" \
+  || fail "(i) the package's pin was not read: calls were '$(cat "$dir/calls")': $(cat "$dir/i.out")"
+pin_run j PLATFORMS_PINS="$dir/other.env"
+grep -qx "pub global activate pana 8.8.8" "$dir/calls" \
+  || fail "(j) PLATFORMS_PINS was not read: calls were '$(cat "$dir/calls")': $(cat "$dir/j.out")"
+ok "(i, j) the pin comes from the package root's tool/versions.env; PLATFORMS_PINS names another file"
 
 echo "platforms_gate_test: all cases pass"

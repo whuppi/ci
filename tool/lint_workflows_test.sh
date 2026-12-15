@@ -426,6 +426,57 @@ lint "$repo"
 flagged "$(shape_section "$out")" "gate job gate has no literal runs-on" "a gate with an expression for its runner"
 echo "ok: a gate whose runner is an expression is a finding"
 
+# A job with a job-level uses: has no runs-on to check, whether the workflow it
+# calls is this repository's or a package's pinned release of whuppi/ci. The
+# package shape is the one a package's pull-request gate has.
+reusable_gate='  gate:
+    name: "gate: Demo"
+    needs: [classes, pull-request-checks]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo gate'
+
+repo="$work/shape-package-reusable-call"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+  pull-request-checks:
+    name: \"static: Pull request checks\"
+    permissions:
+      contents: read
+    uses: whuppi/ci/.github/workflows/pr-checks.yml@v11.0.0
+$reusable_gate"
+git -C "$repo" add -A
+lint "$repo"
+clean "$(shape_section "$out")" "a package's job-level uses of whuppi/ci's pr-checks"
+echo "ok: a package's job-level uses of whuppi/ci's pr-checks passes the shape rule"
+
+repo="$work/shape-local-reusable-call"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+  pull-request-checks:
+    name: \"static: Pull request checks\"
+    uses: ./.github/workflows/pr-checks.yml
+$reusable_gate"
+git -C "$repo" add -A
+lint "$repo"
+clean "$(shape_section "$out")" "this repository's job-level uses of its own pr-checks"
+echo "ok: a job-level uses of a workflow of this repository passes the shape rule"
+
+repo="$work/shape-static-steps-no-runs-on"
+new_repo "$repo"
+gate_wf "$repo" "$classes_job
+  cap:
+    name: \"static: Demo check\"
+    steps:
+      - run: echo cap
+$reusable_gate"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(shape_section "$out")" "job cap runs on '-'" "a static job with steps and no runs-on"
+echo "ok: a static job with steps and no runs-on is still a finding"
+
 repo="$work/gate-only-misses-a-job"
 new_repo "$repo"
 gate_wf "$repo" "$classes_job

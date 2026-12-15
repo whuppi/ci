@@ -2,6 +2,16 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.0.1
+
+- Added `bash tool/ci_tool.sh --root`, which prints the absolute path of the tree the package's tools run from, fetched first as a tool run fetches it, for a Dart tool or a program a test config names on PATH
+- Fixed the platform gate, both web gates and the pana upgrade check finding the tree's folder in place of the package's own, so a package's run read the wrong pin or stopped at a missing pubspec — nothing changes for a package beyond pinning 11.0.1
+- Fixed the changelog shape check reading whuppi/ci's CHANGELOG.md instead of the package's, so a package's bullets were never checked
+- Fixed the workflow lint asking a job that calls a reusable workflow of another repository for a runs-on, so a package's pull-request gate failed the lint
+- Fixed the support tool reading tool/row_keys.txt from the package folder, so a package needed a copy of whuppi/ci's row keys; the file is now read from the tool's own tree
+- Fixed the support lock script finding its pins helper, download script and support tool in the package folder, so a package needed copies of them; they are now read from the tool's own tree
+- Fixed the support lock reading its default native-symbols table from the package folder, so a package needed a copy of whuppi/ci's table; the table is now read from the tool's own tree
+
 ## 11.0.0
 
 - **Breaking:** the support model keys `label`, `walk_label` and `label_base` are `title`, `walk_title` and `title_base` → rename each key in `tool/support.yaml`

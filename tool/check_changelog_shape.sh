@@ -19,8 +19,7 @@
 # indented continuation lines is counted as one bullet.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-
+# The changelog and the repository are the folder the check runs in: the package root.
 # owner/name of this repository, from its origin remote; empty outside a clone.
 repo=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##') || repo=""
 repo=${repo:-"(no repository)"}

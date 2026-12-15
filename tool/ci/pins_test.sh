@@ -94,8 +94,8 @@ echo "$*" >> "$CALLS"
 STUB
   chmod +x "$dir/stubbin/dart"
   gate() {
-    CALLS="$dir/calls" DART="$dir/stubbin/dart" \
-      bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1 || true
+    (cd "$pkg" && CALLS="$dir/calls" DART="$dir/stubbin/dart" \
+      bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1) || true
   }
 
   : > "$dir/calls"
@@ -105,8 +105,8 @@ STUB
   echo "ok: the gate activates the environment's PANA_VERSION over the file's"
 
   : > "$dir/calls"
-  env -u PANA_VERSION CALLS="$dir/calls" DART="$dir/stubbin/dart" \
-    bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1 || true
+  (cd "$pkg" && env -u PANA_VERSION CALLS="$dir/calls" DART="$dir/stubbin/dart" \
+    bash "$pkg/tool/platforms_gate.sh" > "$dir/gate.out" 2>&1) || true
   grep -qx "pub global activate pana 9.9.9" "$dir/calls" \
     || fail "gate without env: calls were '$(cat "$dir/calls")'"
   echo "ok: the gate falls back to the file's PANA_VERSION when the environment has none"

@@ -21,8 +21,9 @@
 # Env (REQUIRED, no fallback — the caller passes them; a missing one fails
 # loud, never guesses):
 #   DART                 SDK command — a STABLE sdk
-#   PANA_VERSION         the environment's value, else the caller's
-#                        tool/versions.env (a pin is a default)
+#   PANA_VERSION         the environment's value, else the package's pin
+#   PLATFORMS_PINS       the file that holds the pin (default tool/versions.env
+#                        of the package root; a pin is a default)
 #   PLATFORMS_PANA_LIMIT seconds pana may run (default 900)
 # The claimed platforms come from pubspec.yaml, not from the environment.
 # Run from the package root. Needs jq, rsync and python3 (all on CI runners).
@@ -33,8 +34,7 @@ set -euo pipefail
 : "${PLATFORMS_PANA_LIMIT:=900}"   # pana resolves and analyses the snapshot
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PKG_ROOT="$(dirname "$SCRIPT_DIR")"
-cd "$PKG_ROOT"
+PKG_ROOT="$PWD"
 # shellcheck source=ci/wait_lib.sh
 . "$SCRIPT_DIR/ci/wait_lib.sh"
 
@@ -71,12 +71,14 @@ if [ -z "$claimed" ]; then
   exit 1
 fi
 
-# PANA_VERSION comes from the caller's own tool/versions.env, kept next to
-# this script. Pinned so the gate runs the same pana pub.dev runs.
-if [ -f "$SCRIPT_DIR/versions.env" ]; then
+# PANA_VERSION comes from the package's own tool/versions.env, in the package
+# root, or from PLATFORMS_PINS when it names another file. Pinned so the gate
+# runs the same pana pub.dev runs.
+pins="${PLATFORMS_PINS:-$PWD/tool/versions.env}"
+if [ -f "$pins" ]; then
   # shellcheck source=pins.sh
   . "$SCRIPT_DIR/pins.sh"
-  load_pins "$SCRIPT_DIR/versions.env"
+  load_pins "$pins"
 fi
 : "${PANA_VERSION:?platforms_gate: PANA_VERSION must be set (tool/versions.env or env)}"
 

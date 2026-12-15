@@ -34,14 +34,14 @@
 #   2  the check could not run (no jq, no curl, no pin, network/parse failure)
 #
 # Env:
-#   PANA_VERSION   normally read from tool/versions.env next to this script;
-#                  an already-exported value wins, which is what lets a test
+#   PANA_VERSION   normally read from the package's tool/versions.env; an
+#                  already-exported value wins, which is what lets a test
 #                  drive the comparison without touching the file.
-# Run from anywhere — paths resolve from the script's own location.
+#   UPGRADE_PANA_PINS  the pins file to read instead of that one.
+# Run from the package root, where make runs it: the pin is read from there,
+# never from the folder the script sits in (a package runs it from .ci-tool/).
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 command -v jq >/dev/null 2>&1 || {
   echo "upgrade_pana: jq not found (needed to parse the pub.dev API)" >&2
@@ -52,15 +52,16 @@ command -v curl >/dev/null 2>&1 || {
   exit 2
 }
 
-# The pin lives in the caller's own tool/versions.env, kept next to this
-# script. An exported PANA_VERSION wins so the comparison stays testable.
-if [ -z "${PANA_VERSION:-}" ] && [ -f "$SCRIPT_DIR/versions.env" ]; then
+# The pin lives in the package's own tool/versions.env, in the package root.
+# An exported PANA_VERSION wins so the comparison stays testable.
+pins="${UPGRADE_PANA_PINS:-$PWD/tool/versions.env}"
+if [ -z "${PANA_VERSION:-}" ] && [ -f "$pins" ]; then
   # shellcheck source=/dev/null
-  . "$SCRIPT_DIR/versions.env"
+  . "$pins"
 fi
 if [ -z "${PANA_VERSION:-}" ]; then
   echo "upgrade_pana: PANA_VERSION is not set — expected it in" >&2
-  echo "  $SCRIPT_DIR/versions.env" >&2
+  echo "  $pins" >&2
   exit 2
 fi
 

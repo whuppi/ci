@@ -43,10 +43,6 @@ set -euo pipefail
 
 : "${DART:?verify_web_gate_dart: DART must be set by the caller, e.g. fvm dart}"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PKG_ROOT="$(dirname "$SCRIPT_DIR")"
-cd "$PKG_ROOT"
-
 WEB_ENTRY="${WEB_ENTRY:-example/main.dart}"
 
 if [ ! -f "$WEB_ENTRY" ]; then
