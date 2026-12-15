@@ -8,9 +8,8 @@
 # a staged secret the installed pre-commit hook refuses, and a clean commit it
 # accepts; a foreign commit-msg hook left alone, its name printed; a
 # core.hooksPath setting named, with nothing written. The hooks call the tools
-# through tool/ci_tool.sh: the test copies that wrapper into each repository,
-# or a stand-in for it when this tree has none, with CI_TOOL_ROOT set to this
-# tree. Run by `make test-tools`.
+# through tool/ci_tool.sh: the test copies this tree's wrapper into each
+# repository, with CI_TOOL_ROOT set to this tree. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -27,18 +26,7 @@ new_repo() {
   local d="$dir/$1"
   mkdir -p "$d/tool"
   git -C "$d" init -q
-  if [ -f "$ci/tool/ci_tool.sh" ]; then
-    cp "$ci/tool/ci_tool.sh" "$d/tool/ci_tool.sh"
-  else
-    cat > "$d/tool/ci_tool.sh" <<'WRAPPER'
-#!/usr/bin/env bash
-# Test stand-in for the wrapper: runs <ci tree>/<path> with the arguments after it.
-root="${CI_TOOL_ROOT:?}"
-path="$1"
-shift
-exec bash "$root/$path" "$@"
-WRAPPER
-  fi
+  cp "$ci/tool/ci_tool.sh" "$d/tool/ci_tool.sh"
   chmod +x "$d/tool/ci_tool.sh"
 }
 
