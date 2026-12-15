@@ -116,10 +116,10 @@ String? readGenerated(String path, List<Problem> problems) {
 
 final RegExp _jobHeader = RegExp(r'^  [A-Za-z0-9_-]+:\s*$');
 final RegExp _jobTimeout =
-    RegExp(r'^    timeout-minutes: \$\{\{ matrix\.timeout \}\}\s*$');
+    RegExp(r'^    timeout-minutes: \$\{\{ matrix\.timeout_minutes \}\}\s*$');
 
 /// The `matrix-` blocks of [text] whose job does not set `timeout-minutes`
-/// from `matrix.timeout`. A job is the two-space key that opens it under
+/// from `matrix.timeout_minutes`. A job is the two-space key that opens it under
 /// `jobs:`; the block belongs to the job whose lines hold its begin line.
 List<String> matrixBlocksWithoutTimeout(String text) {
   final List<List<String>> blocks = <List<String>>[];

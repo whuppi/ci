@@ -38,8 +38,8 @@ void main() {
         'matrix-base',
         'matrix-portability',
         'matrix-portability-one-at-a-time',
-        'matrix-pair-wise',
-        'matrix-pair-wise-one-at-a-time',
+        'matrix-pairwise',
+        'matrix-pairwise-one-at-a-time',
         'matrix-ahead',
         'matrix-ahead-one-at-a-time',
         'matrix-sample',
@@ -53,7 +53,7 @@ void main() {
     for (final String name in <String>[
       'matrix-base',
       'matrix-portability',
-      'matrix-pair-wise',
+      'matrix-pairwise',
       'matrix-ahead',
       'fast',
       'make-check',
@@ -73,33 +73,33 @@ void main() {
         generated.blocks['matrix-base']!.trimRight().split('\n');
     expect(lines.first, isNot(contains('args:')));
     expect(lines.last, contains('args: "A=a2"'));
-    expect(lines.first, endsWith('timeout: 5, class: base }'));
+    expect(lines.first, endsWith('timeout_minutes: 5, class: base }'));
   });
 
   test('rows sit in the block of their class, and a class without rows has no lines', () {
     final Generated generated = generateOf(smallModel(
       runners: '''
-  m1: { label: here, at: { where: here } }
-  m2: { label: there, at: { where: here } }''',
+  m1: { title: here, at: { where: here } }
+  m2: { title: there, at: { where: here } }''',
       rows: <String>[
         smallRow('a1', 'b1', 'c1'),
         smallRow('a1', 'b1', 'c1', runner: 'm2'),
       ],
     ));
     expect(generated.blocks['matrix-base'],
-        contains('runner: m1, make: t, timeout: 5, class: base }'));
+        contains('runner: m1, make: t, timeout_minutes: 5, class: base }'));
     expect(generated.blocks['matrix-portability'],
-        contains('runner: m2, make: t, timeout: 5, class: portability }'));
+        contains('runner: m2, make: t, timeout_minutes: 5, class: portability }'));
     expect(generated.blocks['matrix-base'], isNot(contains('runner: m2')));
-    expect(generated.blocks['matrix-pair-wise'], '');
+    expect(generated.blocks['matrix-pairwise'], '');
     expect(generated.blocks['matrix-ahead'], '');
   });
 
   test('a row that is not a walk row sits in its class block, also on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
-  m1: { label: here, at: { where: here } }
-  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+  m1: { title: here, at: { where: here } }
+  m2: { title: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
       smallRunRow('a1', 'm1', walked: false),
@@ -107,9 +107,9 @@ void main() {
     ]);
     expect(generated.problems, isEmpty);
     expect(generated.blocks['matrix-base'],
-        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: base }'));
+        contains('runner: m1, make: t, args: "A=a1", timeout_minutes: 5, class: base }'));
     expect(generated.blocks['matrix-base'],
-        contains('runner: m2, make: t, args: "A=a2", timeout: 5, class: base }'));
+        contains('runner: m2, make: t, args: "A=a2", timeout_minutes: 5, class: base }'));
     expect(generated.blocks.containsKey('matrix-base-one-at-a-time'), isFalse);
     expect(generated.blocks['matrix-portability-one-at-a-time'], '');
   });
@@ -117,88 +117,88 @@ void main() {
   test('a walk row sits in the one-at-a-time block of its class, on a scarce runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
-  m1: { label: here, at: { where: here } }
-  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+  m1: { title: here, at: { where: here } }
+  m2: { title: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm2', walked: true, rowClass: RowClass.pairWise),
+      smallRunRow('a1', 'm2', walked: true, rowClass: RowClass.pairwise),
     ]);
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-pair-wise-one-at-a-time'],
-        contains('runner: m2, make: t, args: "A=a1", timeout: 5, class: pair-wise }'));
+    expect(generated.blocks['matrix-pairwise-one-at-a-time'],
+        contains('runner: m2, make: t, args: "A=a1", timeout_minutes: 5, class: pairwise }'));
     expect(generated.blocks['matrix-base'], '');
   });
 
   test('a walk row sits in the one-at-a-time block whatever its runner', () {
     final Model model = parseModel(smallModel(
       runners: '''
-  m1: { label: here, at: { where: here } }
-  m2: { label: there, at: { where: here }, scarce: "the machines run out" }''',
+  m1: { title: here, at: { where: here } }
+  m2: { title: there, at: { where: here }, scarce: "the machines run out" }''',
     ));
     final Generated generated = generateBlocks(model, <RunRow>[
-      smallRunRow('a1', 'm1', walked: true, rowClass: RowClass.pairWise),
+      smallRunRow('a1', 'm1', walked: true, rowClass: RowClass.pairwise),
     ]);
-    expect(generated.blocks['matrix-pair-wise-one-at-a-time'],
-        contains('runner: m1, make: t, args: "A=a1", timeout: 5, class: pair-wise }'));
+    expect(generated.blocks['matrix-pairwise-one-at-a-time'],
+        contains('runner: m1, make: t, args: "A=a1", timeout_minutes: 5, class: pairwise }'));
     expect(generated.blocks['matrix-base'], '');
   });
 
-  test('a row takes its check\'s timeout and says it in its block', () {
+  test('a row takes its check\'s timeout_minutes and says it in its block', () {
     final Generated generated = generateOf(smallModel(
-      checks: '  t: { kind: pkg, label: T, world: w, timeout: 7 }',
+      checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 7 }',
       rows: <String>['{ cell: w/t/a1/b1/c1, runner: m1 }'],
     ));
     expect(generated.problems, isEmpty);
-    expect(generated.blocks['matrix-base'], endsWith(', timeout: 7, class: base }\n'));
+    expect(generated.blocks['matrix-base'], endsWith(', timeout_minutes: 7, class: base }\n'));
   });
 
   test('a fast line carries no paths field, and a model without unread has no unread block', () {
     final Generated generated = generateOf('''
 runners:
-  m1: { label: here, at: { where: here } }
+  m1: { title: here, at: { where: here } }
 checks:
-  lint: { kind: static, label: Lint, timeout: 5 }
+  lint: { group: static, title: Lint, timeout_minutes: 5 }
 worlds: {}
 ''');
     expect(generated.blocks['fast'],
-        '- { name: "Lint", make: lint, unread: keep, timeout: 5 }\n');
+        '- { name: "Lint", make: lint, unread: keep, timeout_minutes: 5 }\n');
     expect(generated.blocks.containsKey('unread'), isFalse);
     expect(generated.blocks.containsKey('paths'), isFalse);
   });
 
-  test('a fast line of a check with inner_limit carries SLOW and one expiry of the bound', () {
+  test('a fast line of a check with inner_limit_seconds carries SLOWDOWN and one expiry of the bound', () {
     final Generated generated = generateOf('''
 runners:
-  m1: { label: here, at: { where: here }, slow: 6 }
+  m1: { title: here, at: { where: here }, slowdown: 6 }
 checks:
-  unit: { kind: static, label: Unit, timeout: 20, inner_limit: 60 }
+  unit: { group: static, title: Unit, timeout_minutes: 20, inner_limit_seconds: 60 }
 worlds: {}
 ''');
     expect(generated.blocks['fast'],
-        '- { name: "Unit", make: unit, args: "SLOW=6", unread: keep, timeout: 26 }\n');
+        '- { name: "Unit", make: unit, args: "SLOWDOWN=6", unread: keep, timeout_minutes: 26 }\n');
   });
 
   test('a fast line of a static check keeps the unread files', () {
     final Generated generated = generateOf('''
 runners:
-  m1: { label: here, at: { where: here } }
+  m1: { title: here, at: { where: here } }
 checks:
-  guards: { kind: static, label: Guards, timeout: 5 }
+  guards: { group: static, title: Guards, timeout_minutes: 5 }
 worlds: {}
 ''');
     expect(generated.blocks['fast'],
-        '- { name: "Guards", make: guards, unread: keep, timeout: 5 }\n');
+        '- { name: "Guards", make: guards, unread: keep, timeout_minutes: 5 }\n');
   });
 
-  test('a fast line of a check with inner_limit on a first runner with no slow is no-slow', () {
+  test('a fast line of a check with inner_limit_seconds on a first runner with no slowdown is no-slowdown', () {
     final Generated generated = generateOf('''
 runners:
-  m1: { label: here, at: { where: here } }
+  m1: { title: here, at: { where: here } }
 checks:
-  unit: { kind: static, label: Unit, timeout: 20, inner_limit: 60 }
+  unit: { group: static, title: Unit, timeout_minutes: 20, inner_limit_seconds: 60 }
 worlds: {}
 ''');
-    expect(generated.problems.map((Problem p) => p.kind), contains('no-slow'));
+    expect(generated.problems.map((Problem p) => p.kind), contains('no-slowdown'));
   });
 
   test('unread writes the key and one pattern per line, indented for the block scalar', () {
@@ -218,9 +218,9 @@ worlds: {}
   test('no-base-cell when the first runner has no value for a runner factor', () {
     final Generated generated = generateOf('''
 runners:
-  m1: { label: here, at: { other: x } }
+  m1: { title: here, at: { other: x } }
 checks:
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
 worlds:
   w:
     factors:

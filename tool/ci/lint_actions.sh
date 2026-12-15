@@ -32,8 +32,8 @@
 #        actions/ (except capabilities) and under actions/capabilities/ holds
 #        an action.yml; a folder of scripts alone is a place that belongs
 #        beside the action that uses it, or in tool/ci/.
-#   6. a switch key is its capability's folder name — in actions/setup and
-#        actions/run, the first steps.row.outputs.<key> that the `if:` of a step
+#   6. a switch key is its capability's folder name — in actions/row-setup and
+#        actions/row-run, the first steps.row.outputs.<key> that the `if:` of a step
 #        reads, when the step uses actions/capabilities/<folder>, is <folder>;
 #        and a key of tool/row_keys.txt with the default false is a folder
 #        name or starts with a folder name and a hyphen (the folder name with
@@ -314,7 +314,7 @@ folders=""
 for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in actions/capabilities/*/action.yml) rest="${f#actions/capabilities/}"; folders="$folders ${rest%%/*}" ;; esac
 done
-for f in actions/setup/action.yml actions/run/action.yml; do
+for f in actions/row-setup/action.yml actions/row-run/action.yml; do
   case " ${all_files[*]} " in *" $f "*) ;; *) continue ;; esac
   rows=$(yq '(.runs.steps // [])[] | select(has("uses") and has("if")) | ((.if | line) | tostring) + "\t" + .uses + "\t" + .if' "$f" 2>/dev/null) || continue
   [ -n "$rows" ] || continue

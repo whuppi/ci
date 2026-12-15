@@ -15,7 +15,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:support_matrix/src/artefacts.dart';
+import 'package:support_matrix/src/artifacts.dart';
 import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/coverage.dart';
 import 'package:support_matrix/src/files.dart';
@@ -106,7 +106,7 @@ int _run(List<String> args) {
     return _usageError('wrong number of arguments for $command');
   }
   if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
-    return _usageError('lock needs --flutter and --flutter-ref');
+    return _usageError('lock extraCalls --flutter and --flutter-ref');
   }
   if (command != 'lock' &&
       (flutterFile != null ||
@@ -186,11 +186,11 @@ int _usageError(String message) {
 }
 
 /// The model's lock, or null with no problem when the model has neither
-/// ranges, seams nor needs; a missing lock is a `missing-lock` problem, and one that
+/// ranges, seams nor extraCalls; a missing lock is a `missing-lock` problem, and one that
 /// is not what the model's ranges and the lock's own cards yield is a
 /// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
 (Lock?, List<Problem>) _loadLock(Model model) {
-  if (model.ranges.isEmpty && model.seams == null && model.needs.isEmpty) {
+  if (model.ranges.isEmpty && model.seams == null && model.extraCalls.isEmpty) {
     return (null, const <Problem>[]);
   }
   final File file = File(model.lock);
@@ -376,7 +376,7 @@ int _lock(
     return 1;
   }
   final Seams? seams = model.seams;
-  if (seams != null || model.needs.isNotEmpty) {
+  if (seams != null || model.extraCalls.isNotEmpty) {
     final (int?, Lock?) withCalls =
         _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
     if (withCalls.$1 != null) {
@@ -403,7 +403,7 @@ int _lock(
 /// compat data file [bcdFile], or the exit code when it stops.
 (int?, Lock?) _lockEngines(Lock lock, List<String> ids, String? bcdFile) {
   if (bcdFile == null) {
-    return (_usageError('lock needs --bcd: a range has engine_of'), null);
+    return (_usageError('lock extraCalls --bcd: a range has engine_of'), null);
   }
   final File file = File(bcdFile);
   if (!file.existsSync()) {
@@ -435,7 +435,7 @@ int _lock(
   bool useCache,
 ) {
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
-    return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
+    return (_usageError('lock extraCalls --bcd: a range tracks bcd/...'), null);
   }
   final List<String>? scanned =
       seams == null ? <String>[] : _scan(seams, useCache: useCache);
@@ -506,7 +506,7 @@ class _Analysis {
 }
 
 /// Derives the rows, generates the blocks and judges every world of [model].
-/// [runnerLabels] is the standard-label table read with the model.
+/// [runnerLabels] is the standard-title table read with the model.
 _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   String? roadmapText;
   final String? roadmapPath = model.roadmap;
@@ -516,7 +516,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final Derived derived = deriveRows(model, lock);
   final Generated generated =
       generateBlocks(model, derived.rows, lock, _pubspecText(model));
-  final List<Problem> artefactProblems = <Problem>[];
+  final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
       judge(
@@ -530,7 +530,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
                 rangeEngineProblems(model, lock, range, other, found);
                 return found;
               },
-        artefacts: _readArtefacts(world, artefactProblems),
+        artifacts: _readArtifacts(world, artifactProblems),
         listedWords: lock == null
             ? null
             : (String card) {
@@ -554,24 +554,24 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
       ranges: rangesToCheck(model, reports),
     ),
     for (final WorldReport report in reports) ...report.problems,
-    ...artefactProblems,
+    ...artifactProblems,
   ]);
 }
 
-/// The rows of [world]'s artefact table, read from its file; a missing or
+/// The rows of [world]'s artifact table, read from its file; a missing or
 /// malformed file adds a `bad-table` problem to [problems] and yields null.
-List<Map<String, String>>? _readArtefacts(World world, List<Problem> problems) {
-  final ArtefactSource? source = world.artefacts;
+List<Map<String, String>>? _readArtifacts(World world, List<Problem> problems) {
+  final ArtifactSource? source = world.artifacts;
   if (source == null) {
     return null;
   }
   final File file = File(source.file);
   if (!file.existsSync()) {
-    problems.add(Problem('bad-table', '${world.name}: the artefact table ${source.file} does not exist'));
+    problems.add(Problem('bad-table', '${world.name}: the artifact table ${source.file} does not exist'));
     return null;
   }
   try {
-    return readArtefactTable(file.readAsStringSync(), source.file);
+    return readArtifactTable(file.readAsStringSync(), source.file);
   } on FormatException catch (error) {
     problems.add(Problem('bad-table', '${world.name}: ${error.message}'));
     return null;
@@ -597,7 +597,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
   final Lock? lock = loaded.$1;
   final List<Problem> problems = <Problem>[];
   final Seams? seams = model.seams;
-  if (seams != null || model.needs.isNotEmpty) {
+  if (seams != null || model.extraCalls.isNotEmpty) {
     final List<String>? scanned =
         seams == null ? <String>[] : _scan(seams, useCache: useCache);
     if (scanned == null) {
@@ -628,7 +628,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     });
     for (final String name in matrixBlocksWithoutTimeout(text)) {
       problems.add(Problem('no-timeout-key',
-          '$path: the job of block $name does not set timeout-minutes from matrix.timeout'));
+          '$path: the job of block $name does not set timeout-minutes from matrix.timeout_minutes'));
     }
     final String after = rewrite(text, generated.blocks, problems, path);
     if (after != text) {
@@ -906,7 +906,7 @@ int _rows(Model model) {
       row.check,
       row.args.isEmpty ? '-' : row.args.join(' '),
       row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
-      '${row.timeout}',
+      '${row.timeoutMinutes}',
       row.cells.join(','),
     ].join(' | '));
   }

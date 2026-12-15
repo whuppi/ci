@@ -17,7 +17,7 @@ description: >
   the file that tells a build hook where the target directory is.
 
   Nothing here writes GITHUB_ENV. The cargo settings a job needs go into a
-  file that the capability's `env-file` output names; actions/run sources it
+  file that the capability's `env-file` output names; actions/row-run sources it
   before the make target. The vendored revisions are outputs.
 
 inputs:
@@ -63,7 +63,7 @@ inputs:
     description: >
       Restore/save the cargo target dir + registry. Pass 'false' for a
       deliberately COLD build, such as the release compile jobs and a
-      scheduled cold run, which is the only proof that a fresh clone still
+      scheduled cold run, which is the only verdict that a fresh clone still
       builds from source. Never default this to false to "simplify".
     required: false
     default: 'true'
@@ -95,7 +95,7 @@ inputs:
       gigabytes, fine on GHCR (public, uncapped, pruned by the consumer), not
       on the 10 GB Actions cache. Keyed on the vendored revisions with a
       `-latest` fallback, so a bump rebuilds only what changed. The save half
-      runs from actions/run, which takes the ghcr-target-* outputs.
+      runs from actions/row-run, which takes the ghcr-target-* outputs.
     required: false
     default: 'false'
   save:
@@ -119,10 +119,10 @@ outputs:
     description: "'true' when the cache brought the engine's artifacts (the ghcr target archive in ghcr-target mode, the engine archive otherwise); empty when no cache ran"
     value: ${{ steps.hit.outputs.cache-hit }}
   env-file:
-    description: "Path of a file of export lines (the cargo settings for CI); actions/run sources it before the make target"
+    description: "Path of a file of export lines (the cargo settings for CI); actions/row-run sources it before the make target"
     value: ${{ steps.env.outputs.env-file }}
   ghcr-target-key:
-    description: "The registry-cache key for the ghcr-target archive (actions/run saves it after the build); empty unless ghcr-target is on"
+    description: "The registry-cache key for the ghcr-target archive (actions/row-run saves it after the build); empty unless ghcr-target is on"
     value: ${{ steps.tkey.outputs.key }}
   ghcr-target-fallback:
     description: "The floating fallback tag for the ghcr-target archive"
@@ -328,7 +328,7 @@ runs:
         # archive may hold a build its key does not describe (a stale
         # unit saved by a run before a fix here), so no run reads one
         # again. v3: the runs before the path-package drop saved trees
-        # whose build tool predated their engine. actions/run saves under
+        # whose build tool predated their engine. actions/row-run saves under
         # the same name: rename the two together.
         name: rust-target-v3
         key: ${{ steps.tkey.outputs.key }}
@@ -385,7 +385,7 @@ runs:
         INPUTS_CACHE_HIT: ${{ steps.ghcr.outputs.cache-hit || steps.engine.outputs.cache-hit || steps.engine-ro.outputs.cache-hit }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" cache-hit
 
-    # The cargo settings for CI, as a file of export lines that actions/run
+    # The cargo settings for CI, as a file of export lines that actions/row-run
     # sources before the make target (nothing here writes GITHUB_ENV). Written
     # last, so none of them enters a cache key.
     - name: Cargo settings for the run

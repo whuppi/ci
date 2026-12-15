@@ -128,6 +128,18 @@ CONTENT RULES (never change)
 ═══════════════════════════════════════════════════════════════════════
 -->
 
+## 11.0.0
+
+<!-- release: hold: the rest of 11.0.0 joins this release -->
+
+- **Breaking:** the support model keys `label`, `walk_label` and `label_base` are `title`, `walk_title` and `title_base` → rename each key in `tool/support.yaml`
+- **Breaking:** a rule's `proof` key is `verdict`, its `by` key is `rests_on`, and its verdict values `run` and `impossible` are `tested` and `untestable` → rename the keys and values in `tool/support.yaml`; `argued-no-by` is `argued-no-rests-on`
+- **Breaking:** a check's `kind` is `group`, `slow` is `slowdown`, `timeout` is `timeout_minutes`, `inner_limit` is `inner_limit_seconds`, `in_check` is `not_in_check`, and `needs` is `extra_calls` → rename each key in `tool/support.yaml`; the make argument `SLOW=` is `SLOWDOWN=`
+- **Breaking:** the row class `pair-wise` is `pairwise`, and its label `test-pair-wise` is `test-pairwise` → relabel the pull request; `artefacts` is `artifacts`
+- **Breaking:** `actions/make-target` is `actions/row`, `actions/setup` is `actions/row-setup`, `actions/run` is `actions/row-run`, `actions/run-classes` is `actions/plan`, `actions/judge-needs` is `actions/gate`, and `actions/capabilities/prebuilt` is `actions/capabilities/artifact-cache` → change every `uses:` ref; the row key `prebuilt` is `artifact-cache`, and its inputs `prebuilt-*` are `artifact-cache-*`
+- **Breaking:** the tool folder `.whuppi-ci/` is `.ci-tool/` → change `.gitignore` and every `bash .whuppi-ci/tool/...` call
+- **Breaking:** a job of a workflow named `run: <what>` is `plan: <what>` → rename the job names that the lint of your workflows reads
+
 ## 10.0.0
 
 - **Breaking:** `actions/judge-needs` judges the run's row classes, so it needs a `classes:` input and fails a gate that does not need the `classes` job → pass `classes: ${{ needs.classes.outputs.classes }}` beside `needs: ${{ toJSON(needs) }}`, and need the `classes` job

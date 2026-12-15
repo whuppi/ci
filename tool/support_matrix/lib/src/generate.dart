@@ -34,13 +34,13 @@ class Generated {
 /// empty class or lacks one for a class with rows (`bad-matrix-block`), since
 /// GitHub fails a matrix with no values.
 ///
-/// Every row and every fast line carries its `timeout:` in minutes, the limit
+/// Every row and every fast line carries its `timeout_minutes:` in minutes, the limit
 /// its job runs under.
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
 /// numbers of the model's ranges. [pubspec] is the text of `pubspec.yaml`,
-/// which a model with `doc_link` needs; see [docLinkLine].
+/// which a model with `doc_link` extraCalls; see [docLinkLine].
 Generated generateBlocks(
   Model model,
   List<RunRow> rows, [
@@ -48,9 +48,9 @@ Generated generateBlocks(
   String? pubspec,
 ]) {
   final List<Problem> problems = <Problem>[];
-  final List<Check> inCheck = <Check>[
+  final List<Check> notInCheck = <Check>[
     for (final Check check in model.checks.values)
-      if (!check.isLocal && check.inCheck == null) check,
+      if (!check.isLocal && check.notInCheck == null) check,
   ];
 
   // A walk is never base, so base has no one-at-a-time block.
@@ -72,39 +72,39 @@ Generated generateBlocks(
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
       for (final MapEntry<String, String> c in row.capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      'timeout: ${row.timeout}',
+      'timeout_minutes: ${row.timeoutMinutes}',
       if (row.hung != null) 'hung: ${row.hung}',
       'class: ${rowClassName(row.rowClass)}',
     ].join(', ')} }');
   }
 
   final List<String> fast = <String>[];
-  for (final Check check in inCheck) {
+  for (final Check check in notInCheck) {
     final Map<String, String>? capabilities =
         _baseCapabilities(model, check, problems, lock);
     if (capabilities == null) {
       continue;
     }
     // A quick line runs on the first runner, so a check with an inner bound
-    // takes that runner's slow and one full expiry of the bound, as a row does.
-    final int? inner = check.innerLimit;
+    // takes that runner's slowdown and one full expiry of the bound, as a row does.
+    final int? inner = check.innerLimitSeconds;
     final Runner? first =
         model.runners.values.isEmpty ? null : model.runners.values.first;
-    final int slow = first?.slow ?? 1;
-    if (inner != null && first != null && first.slow == null) {
-      problems.add(Problem('no-slow',
-          '${check.name}: the check states inner_limit and the first runner, where its quick line runs, states no slow'));
+    final int slowdown = first?.slowdown ?? 1;
+    if (inner != null && first != null && first.slowdown == null) {
+      problems.add(Problem('no-slowdown',
+          '${check.name}: the check states inner_limit_seconds and the first runner, where its quick line runs, states no slowdown'));
     }
-    final int timeout =
-        inner == null ? check.timeout : check.timeout + (inner * slow + 59) ~/ 60;
+    final int timeoutMinutes =
+        inner == null ? check.timeoutMinutes : check.timeoutMinutes + (inner * slowdown + 59) ~/ 60;
     fast.add('- { ${<String>[
-      'name: "${check.label}"',
+      'name: "${check.title}"',
       'make: ${check.name}',
-      if (inner != null) 'args: "SLOW=$slow"',
-      if (check.kind == 'static') 'unread: keep',
+      if (inner != null) 'args: "SLOWDOWN=$slowdown"',
+      if (check.group == 'static') 'unread: keep',
       for (final MapEntry<String, String> c in capabilities.entries)
         '${c.key}: ${_scalar(c.value)}',
-      'timeout: $timeout',
+      'timeout_minutes: $timeoutMinutes',
     ].join(', ')} }');
   }
 
@@ -133,7 +133,7 @@ Generated generateBlocks(
   return Generated(<String, String>{
     for (final String block in matrix.keys) 'matrix-$block': _lines(matrix[block]!),
     'fast': _lines(fast),
-    'make-check': 'check: ${inCheck.map((Check c) => c.name).join(' ')}\n',
+    'make-check': 'check: ${notInCheck.map((Check c) => c.name).join(' ')}\n',
     if (readme.isNotEmpty) 'readme': _lines(readme),
     if (model.unread != null)
       'unread': _lines(<String>[
@@ -189,7 +189,7 @@ String docLinkLine(Model model, String? pubspec) {
         '$at: "$repository" is not of the form https://github.com/<owner>/<repo>');
   }
   final String path = model.doc!;
-  return 'Every cell, its proof and its command: '
+  return 'Every cell, its verdict and its command: '
       '[$path]($address/blob/v$version/$path)';
 }
 

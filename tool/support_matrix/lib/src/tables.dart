@@ -2,7 +2,7 @@
 ///
 /// A table file holds one line per value, its columns tab-separated, and a
 /// machine-read header line naming the columns in order:
-/// `# columns: <name> <name> …`. The model maps the columns it needs — which
+/// `# columns: <name> <name> …`. The model maps the columns it extraCalls — which
 /// names the values, which labels them, which classes them, which capabilities
 /// they set — and a column named `runner` limits its line to that runner's
 /// rows. The tool knows no capability, no file name and no column meaning.
@@ -51,7 +51,7 @@ RowClass? _classWord(String word) =>
 /// table is a `walk-gap` problem: a row runs its walk in the table's order,
 /// and a line of another walk between two of its own means the walk would
 /// come back to the walk after the machine has moved on. A table types only
-/// `base`, and `pair-wise` is never written, since a walk is pair-wise already
+/// `base`, and `pairwise` is never written, since a walk is pairwise already
 /// and a line between the ends is computed; a `bad-table` problem names each.
 /// A walking table's first and last line and a line typed `base` leave their
 /// walks as rows of their own (`rows.dart`).
@@ -104,7 +104,7 @@ Expanded expandTables(Model model, {TableText? readFile}) {
       source: model.source,
       names: model.names,
       exceptions: model.exceptions,
-      needs: model.needs,
+      extraCalls: model.extraCalls,
       unread: model.unread,
     ),
     problems,
@@ -196,7 +196,7 @@ Factor _fill(
     table.value,
     if (table.classColumn != null) table.classColumn!,
     if (table.walks != null) table.walks!,
-    if (table.label != null) ..._needs(table.label!, hasRange: hasRange),
+    if (table.title != null) ..._needs(table.title!, hasRange: hasRange),
     for (final String text in table.capabilities.values)
       ..._needs(text, hasRange: hasRange),
   ]) {
@@ -243,9 +243,9 @@ Factor _fill(
       final String word = cell[table.classColumn!]!;
       if (word.trim().isNotEmpty) {
         valueClass = _classWord(word);
-        if (word == rowClassName(RowClass.pairWise)) {
+        if (word == rowClassName(RowClass.pairwise)) {
           problems.add(Problem('bad-table',
-              '$at.values_from.file: $path line $lineOf: pair-wise is not written in a table: a walk is pair-wise already, and a line between the ends is computed'));
+              '$at.values_from.file: $path line $lineOf: pairwise is not written in a table: a walk is pairwise already, and a line between the ends is computed'));
           continue;
         }
         if (valueClass == null) {
@@ -257,14 +257,14 @@ Factor _fill(
     }
     final String? why = cell['why']?.trim();
     final String? tableWhy = why == null || why.isEmpty ? null : why;
-    final String label = table.label == null
+    final String title = table.title == null
         ? name
-        : _fillText(table.label!, cell, hasRange: hasRange);
+        : _fillText(table.title!, cell, hasRange: hasRange);
     final String? labelRefusal =
-        _refuse(label, templates: hasRange);
+        _refuse(title, templates: hasRange);
     if (labelRefusal != null) {
       problems.add(Problem('bad-table',
-          '$at.values_from.file: $path line $lineOf: the label "$label" $labelRefusal'));
+          '$at.values_from.file: $path line $lineOf: the title "$title" $labelRefusal'));
       continue;
     }
     final Map<String, String> caps = <String, String>{};
@@ -302,7 +302,7 @@ Factor _fill(
     }
     values.add(FactorValue(
       name,
-      label,
+      title,
       caps,
       tableClass: valueClass,
       tableWhy: tableWhy,
@@ -341,7 +341,7 @@ Factor _fill(
     factor.arg,
     range: factor.range,
     bases: factor.bases,
-    labelBase: factor.labelBase,
+    titleBase: factor.titleBase,
     table: table.walks == null
         ? table
         : _withWalkSeconds(at, table, read, problems) ?? table,

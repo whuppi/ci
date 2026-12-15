@@ -4,14 +4,14 @@
 #
 # The check of the rust capability: `make check-rust` runs it, in the root of a
 # package after the capability set the machine up (a row of the model whose
-# package carries the vendored crate, or the rust-prebuilt job of
+# package carries the vendored crate, or the rust-artifact-cache job of
 # self-check.yml). It fails unless:
 #   - rustc is the RUST_VERSION that tool/versions.env pins;
 #   - git resolves a revision for the engine folder, and it is RUST_ENGINE_REV
 #     when that is set;
 #   - the cargo settings hold CARGO_INCREMENTAL=0: the lines of RUST_ENV_FILE
 #     when that is set, else the environment, which is what a make target sees
-#     after actions/run sourced the file;
+#     after actions/row-run sourced the file;
 #   - the file of RUST_TARGET_DIR_FILE, when that is set, names the engine's
 #     target folder as an absolute path under the package;
 #   - `cargo build` of the engine, run with the settings, leaves an artifact
@@ -64,7 +64,7 @@ if [ -n "${RUST_TARGET_DIR_FILE:-}" ]; then
   [ "$got" = "$want" ] || die "the target folder file holds $got, wanted $want"
 fi
 
-# The build runs with the settings file read first, as actions/run does.
+# The build runs with the settings file read first, as actions/row-run does.
 (
   if [ -n "$env_file" ]; then
     # shellcheck source=/dev/null

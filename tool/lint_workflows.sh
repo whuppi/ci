@@ -32,7 +32,7 @@
 #        rows-* has exactly one job named "gate: <the workflow's name>", with
 #        if: always(), and that job needs every other job of the workflow.
 #   9. a workflow that runs the row classes states its schedules — a workflow
-#        that calls actions/run-classes has exactly two schedule crons: one
+#        that calls actions/plan has exactly two schedule crons: one
 #        weekly (a weekday, no day of month) and one monthly (a day of month).
 #
 # Files are read from git (tracked and new files that are not ignored), so a
@@ -416,11 +416,11 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "every workflow with rows jobs has its one gate, always run, needing every other job"
 
-# ── 9. a workflow that calls run-classes states its schedules ─────────
-begin "a workflow that calls run-classes has exactly one weekly and one monthly schedule, and no other"
+# ── 9. a workflow that calls plan states its schedules ─────────
+begin "a workflow that calls plan has exactly one weekly and one monthly schedule, and no other"
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   calls=$(yq -r '(.jobs // {}) | [.[].steps[]?.uses, .[].uses] | .[] | select(. != null)' "$f" 2>/dev/null) || calls=""
-  grep -q 'actions/run-classes' <<<"$calls" || continue
+  grep -q 'actions/plan' <<<"$calls" || continue
   crons=$(yq -r '(.on.schedule // []) | .[] | .cron' "$f" 2>/dev/null) || crons=""
   total=0
   weekly=0
@@ -440,10 +440,10 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     fi
   done <<<"$crons"
   if [ "$total" -ne 2 ] || [ "$weekly" -ne 1 ] || [ "$monthly" -ne 1 ]; then
-    finding "$f" "$(line_of "$f" 1 "schedule:")" "a workflow that calls run-classes has $total schedule crons, $weekly weekly and $monthly monthly; it needs exactly one weekly and one monthly, and no other"
+    finding "$f" "$(line_of "$f" 1 "schedule:")" "a workflow that calls plan has $total schedule crons, $weekly weekly and $monthly monthly; it needs exactly one weekly and one monthly, and no other"
   fi
 done
-end_section "every workflow that calls run-classes has one weekly and one monthly schedule"
+end_section "every workflow that calls plan has one weekly and one monthly schedule"
 
 echo ""
 if [ "$status" -eq 0 ]; then

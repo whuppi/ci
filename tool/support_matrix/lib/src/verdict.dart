@@ -1,7 +1,7 @@
 /// Judges every existing cell of a world.
 library;
 
-import 'artefacts.dart';
+import 'artifacts.dart';
 import 'coverage.dart';
 import 'lock.dart';
 import 'rows.dart';
@@ -24,16 +24,16 @@ WorldReport judge(
   List<RunRow> rows,
   String? roadmapText, {
   RangeCheck? compareRanges,
-  List<Map<String, String>>? artefacts,
+  List<Map<String, String>>? artifacts,
   List<String>? Function(String card)? listedWords,
 }) {
   final List<Cell> cells = existing(world);
   final Placement placement = placeRuns(world, rows);
   final Coverage coverage =
       Coverage(world, cells, placement.rowsByCellId.keys.toSet());
-  final ArtefactSource? source = world.artefacts;
+  final ArtifactSource? source = world.artifacts;
   String? fileOf(Cell cell) =>
-      source == null || artefacts == null ? null : shippedFileOf(source, artefacts, cell.value);
+      source == null || artifacts == null ? null : shippedFileOf(source, artifacts, cell.value);
   final Set<String> runFiles = <String>{
     for (final Cell cell in cells)
       if (placement.rowsByCellId.containsKey(cell.id) && fileOf(cell) != null) fileOf(cell)!,
@@ -44,7 +44,7 @@ WorldReport judge(
     ...coverage.groupProblems(),
   ];
 
-  final List<Verdict> verdicts = <Verdict>[];
+  final List<CellVerdict> verdicts = <CellVerdict>[];
   final Set<int> used = <int>{};
   final Set<String> compared = <String>{};
   for (final Cell cell in cells) {
@@ -54,18 +54,18 @@ WorldReport judge(
       // rule: the rule is used, so it is not stale.
       final int? first = _firstHolding(world, cell);
       final bool sampled = first != null &&
-          world.rules[first].proof == Proof.argued &&
-          world.rules[first].by.isNotEmpty;
+          world.rules[first].verdict == Verdict.argued &&
+          world.rules[first].restsOn.isNotEmpty;
       if (first != null && sampled) {
         used.add(first);
       }
-      verdicts.add(Verdict(cell, Proof.run, null, onCell, null,
+      verdicts.add(CellVerdict(cell, Verdict.tested, null, onCell, null,
           sampled: sampled));
       continue;
     }
     final String? file = fileOf(cell);
     if (coverage.covered(cell) && (file == null || runFiles.contains(file))) {
-      verdicts.add(Verdict(cell, Proof.covered, null, const <String>[], null));
+      verdicts.add(CellVerdict(cell, Verdict.covered, null, const <String>[], null));
       continue;
     }
     int? index;
@@ -76,44 +76,44 @@ WorldReport judge(
       }
     }
     if (index == null) {
-      verdicts.add(Verdict(cell, null, null, const <String>[], null));
+      verdicts.add(CellVerdict(cell, null, null, const <String>[], null));
       problems.add(Problem('no-verdict', '${cell.id} has no verdict'));
       continue;
     }
     used.add(index);
     final Rule rule = world.rules[index];
-    if (rule.proof == Proof.upstream || rule.proof == Proof.argued) {
+    if (rule.verdict == Verdict.upstream || rule.verdict == Verdict.argued) {
       problems.addAll(_unlistedValues(world, cell, listedWords));
     }
-    if (rule.by.isEmpty) {
-      verdicts.add(Verdict(cell, rule.proof, index, const <String>[], null));
+    if (rule.restsOn.isEmpty) {
+      verdicts.add(CellVerdict(cell, rule.verdict, index, const <String>[], null));
       continue;
     }
     final Set<int> swapped = <int>{
       for (int i = 0; i < cell.values.length; i++)
-        if (rule.by.containsKey(world.factors[i].name) &&
-            rule.by[world.factors[i].name] != cell.values[i])
+        if (rule.restsOn.containsKey(world.factors[i].name) &&
+            rule.restsOn[world.factors[i].name] != cell.values[i])
           i,
     };
     final List<(int, int)> unseen =
-        rule.proof == Proof.argued ? coverage.unseen(cell) : const <(int, int)>[];
+        rule.verdict == Verdict.argued ? coverage.unseen(cell) : const <(int, int)>[];
     for (final (int, int) pair in unseen) {
       if (!swapped.contains(pair.$1) && !swapped.contains(pair.$2)) {
-        problems.add(Problem('by-leaves-pairs',
-            '${cell.id} rests on ${_swap(cell, rule.by).id} and leaves '
+        problems.add(Problem('rests-on-leaves-pairs',
+            '${cell.id} rests on ${_swap(cell, rule.restsOn).id} and leaves '
             '${_pairText(cell, pair)} unseen; the by swaps neither factor'));
       }
     }
-    if (rule.proof == Proof.argued) {
-      final Cell argued = _swap(cell, rule.by);
+    if (rule.verdict == Verdict.argued) {
+      final Cell argued = _swap(cell, rule.restsOn);
       final String? there = fileOf(argued);
       if (file != null && there != null && file != there) {
-        problems.add(Problem('by-other-artefact',
+        problems.add(Problem('rests-on-other-artifact',
             '${cell.id} rests on ${argued.id}, which ships $there, not $file'));
       }
     }
-    if (rule.proof == Proof.argued && compareRanges != null) {
-      final Cell target = _swap(cell, rule.by);
+    if (rule.verdict == Verdict.argued && compareRanges != null) {
+      final Cell target = _swap(cell, rule.restsOn);
       for (final Factor factor in world.factors) {
         final String? here = rangeNameFor(factor, cell.value);
         final String? there = rangeNameFor(factor, target.value);
@@ -122,8 +122,8 @@ WorldReport judge(
         }
       }
     }
-    verdicts.add(Verdict(cell, rule.proof, index, const <String>[],
-        _swap(cell, rule.by).id,
+    verdicts.add(CellVerdict(cell, rule.verdict, index, const <String>[],
+        _swap(cell, rule.restsOn).id,
         unseen: <String>[for (final (int, int) pair in unseen) _pairText(cell, pair)]));
   }
 
@@ -134,38 +134,38 @@ WorldReport judge(
     }
   }
 
-  final Map<String, Verdict> byId = <String, Verdict>{
-    for (final Verdict verdict in verdicts) verdict.cell.id: verdict,
+  final Map<String, CellVerdict> byId = <String, CellVerdict>{
+    for (final CellVerdict verdict in verdicts) verdict.cell.id: verdict,
   };
-  for (final Verdict verdict in verdicts) {
-    final String? by = verdict.by;
-    if (by == null) {
+  for (final CellVerdict verdict in verdicts) {
+    final String? restsOn = verdict.restsOn;
+    if (restsOn == null) {
       continue;
     }
-    final Verdict? target = byId[by];
+    final CellVerdict? target = byId[restsOn];
     if (target == null) {
-      problems.add(Problem('by-missing',
-          '${verdict.cell.id} rests on $by, which does not exist'));
-    } else if (target.proof == null) {
-      problems.add(Problem('by-unjudged',
-          '${verdict.cell.id} rests on $by, which has no verdict'));
+      problems.add(Problem('rests-on-missing',
+          '${verdict.cell.id} rests on $restsOn, which does not exist'));
+    } else if (target.verdict == null) {
+      problems.add(Problem('rests-on-unjudged',
+          '${verdict.cell.id} rests on $restsOn, which has no verdict'));
     } else {
       final int? rule = target.rule;
-      if (rule != null && world.rules[rule].by.isNotEmpty) {
-        problems.add(Problem('by-unjudged',
-            '${verdict.cell.id} rests on $by, which rests on another cell'));
+      if (rule != null && world.rules[rule].restsOn.isNotEmpty) {
+        problems.add(Problem('rests-on-unjudged',
+            '${verdict.cell.id} rests on $restsOn, which rests on another cell'));
       }
     }
   }
 
   for (int i = 0; i < world.rules.length; i++) {
     final Rule rule = world.rules[i];
-    if (rule.proof == Proof.argued && rule.by.isEmpty) {
-      problems.add(Problem('argued-no-by',
+    if (rule.verdict == Verdict.argued && rule.restsOn.isEmpty) {
+      problems.add(Problem('argued-no-rests-on',
           'verdicts[$i] (${_describe(rule.at)}) is argued and names no by'));
     }
     final String? roadmap = rule.roadmap;
-    if (rule.proof == Proof.todo &&
+    if (rule.verdict == Verdict.todo &&
         roadmap != null &&
         !(roadmapText?.contains(roadmap) ?? false)) {
       problems.add(Problem('todo-no-roadmap',
@@ -174,10 +174,10 @@ WorldReport judge(
   }
 
   final Set<String> runIds = placement.rowsByCellId.keys.toSet();
-  final List<ArtefactReport> artefactReports = <ArtefactReport>[];
-  if (source != null && artefacts != null) {
+  final List<ArtifactReport> artifactReports = <ArtifactReport>[];
+  if (source != null && artifacts != null) {
     final Set<String> files = <String>{
-      for (final Map<String, String> row in artefacts)
+      for (final Map<String, String> row in artifacts)
         if (row[source.value] != null) row[source.value]!,
     };
     for (final String file in files) {
@@ -190,15 +190,15 @@ WorldReport judge(
       }.toList();
       String? roadmap;
       if (loading.isEmpty) {
-        for (final Verdict verdict in verdicts) {
+        for (final CellVerdict verdict in verdicts) {
           final int? rule = verdict.rule;
-          if (rule != null && verdict.proof == Proof.todo && fileOf(verdict.cell) == file) {
+          if (rule != null && verdict.verdict == Verdict.todo && fileOf(verdict.cell) == file) {
             roadmap = world.rules[rule].roadmap;
             break;
           }
         }
       }
-      artefactReports.add(ArtefactReport(file, loading, shipping.length, roadmap));
+      artifactReports.add(ArtifactReport(file, loading, shipping.length, roadmap));
     }
   }
   final List<IndependentReport> independents = <IndependentReport>[];
@@ -214,28 +214,28 @@ WorldReport judge(
       world.allCombinations,
       world.rules,
       world.view,
-      artefacts: world.artefacts,
+      artifacts: world.artifacts,
     );
     final Coverage bare = Coverage(without, cells, runIds);
     independents.add(IndependentReport(claim.factors, claim.why, <String>[
-      for (final Verdict verdict in verdicts)
-        if (verdict.proof == Proof.covered && !bare.covered(verdict.cell)) verdict.cell.id,
+      for (final CellVerdict verdict in verdicts)
+        if (verdict.verdict == Verdict.covered && !bare.covered(verdict.cell)) verdict.cell.id,
     ]));
   }
   return WorldReport(world, combinations(world).length, verdicts, problems,
-      artefacts: artefactReports, independents: independents);
+      artifacts: artifactReports, independents: independents);
 }
 
 /// The summary of a world's report, such as
-/// `web: 180 combinations, 144 exist: run 7, todo 110`.
+/// `web: 180 combinations, 144 exist: tested 7, todo 110`.
 String reportSummary(WorldReport report) {
-  final Map<Proof?, int> counts = <Proof?, int>{};
-  for (final Verdict verdict in report.verdicts) {
-    counts[verdict.proof] = (counts[verdict.proof] ?? 0) + 1;
+  final Map<Verdict?, int> counts = <Verdict?, int>{};
+  for (final CellVerdict verdict in report.verdicts) {
+    counts[verdict.verdict] = (counts[verdict.verdict] ?? 0) + 1;
   }
   final List<String> parts = <String>[
-    for (final Proof proof in Proof.values)
-      if ((counts[proof] ?? 0) > 0) '${proof.name} ${counts[proof]}',
+    for (final Verdict verdict in Verdict.values)
+      if ((counts[verdict] ?? 0) > 0) '${verdict.name} ${counts[verdict]}',
   ];
   final int unjudged = counts[null] ?? 0;
   if (unjudged > 0) {
@@ -292,10 +292,10 @@ int? _firstHolding(World world, Cell cell) {
   return null;
 }
 
-Cell _swap(Cell cell, Map<String, String> by) {
+Cell _swap(Cell cell, Map<String, String> restsOn) {
   return Cell(cell.world, <String>[
     for (int i = 0; i < cell.values.length; i++)
-      by[cell.world.factors[i].name] ?? cell.values[i],
+      restsOn[cell.world.factors[i].name] ?? cell.values[i],
   ]);
 }
 

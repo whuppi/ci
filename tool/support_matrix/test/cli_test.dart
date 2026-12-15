@@ -192,7 +192,7 @@ void main() {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model.readAsStringSync().replaceFirst(
-          '  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout: 20 }\n',
+          '  - { cell: native/test-unit/linux/x64/default/pinned,      runner: ubuntu-26.04,        timeout_minutes: 20 }\n',
           ''));
       final ProcessResult result =
           gate(<String>['check', '--model', 'support.yaml'], cwd: dir.path);
@@ -208,14 +208,14 @@ void main() {
       File('${dir.path}/m.yaml').writeAsStringSync(smallModel(
         extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
+      - { at: { a: [a1, a2] }, verdict: upstream, why: fine }''',
         rows: <String>[smallRow('a1', 'b1', 'c1')],
       ));
       final ProcessResult result =
           gate(<String>['check', '--model', 'm.yaml'], cwd: dir.path);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
-        'support: w: 8 combinations, 8 exist: run 1, upstream 7',
+        'support: w: 8 combinations, 8 exist: tested 1, upstream 7',
         'support: ok',
       ]);
       expect(result.stderr, isEmpty);
@@ -273,7 +273,7 @@ void main() {
           workflow.indexWhere((String l) => l.contains('support:begin matrix'));
       expect(workflow[begin + 1],
           '          - { name: "pkg: Web (ubuntu-x64)", runner: ubuntu-24.04, '
-          'make: test-web, chrome: true, timeout: 30, class: base }');
+          'make: test-web, chrome: true, timeout_minutes: 30, class: base }');
       expect(workflow[begin + 1], startsWith('          - { name: "pkg: Web (ubuntu-x64)"'));
       expect(workflow[begin + 1].startsWith('           '), isFalse);
       expect(File('${dir.path}/Makefile').readAsStringSync(),
@@ -311,7 +311,7 @@ More text a person wrote.
       final Directory dir = fixtureCopy();
       gate(fixtureArgs('write'), cwd: dir.path);
       final File ci = File('${dir.path}/ci.yml');
-      ci.writeAsStringSync(ci.readAsStringSync().replaceFirst('timeout: 15', 'timeout: 16'));
+      ci.writeAsStringSync(ci.readAsStringSync().replaceFirst('timeout_minutes: 15', 'timeout_minutes: 16'));
       final ProcessResult checked = gate(fixtureArgs('check'), cwd: dir.path);
       expect(staleFiles(checked), <String>['ci.yml']);
       expect(checked.stderr, contains('ci.yml: fast'));
@@ -322,7 +322,7 @@ More text a person wrote.
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ghost, timeout: 30 }'));
+          .replaceFirst('runner: ubuntu-24.04,        timeout_minutes: 30 }', 'runner: ghost, timeout_minutes: 30 }'));
       final ProcessResult written = gate(fixtureArgs('write'), cwd: dir.path);
       expect(written.exitCode, 1);
       expect(written.stderr, contains('ERROR unknown-runner'));
@@ -351,13 +351,13 @@ More text a person wrote.
       expect(unknown.stderr, contains('"chrome" is not a key the row actions know'));
     });
 
-    test('a row without a timeout prints and writes its check\'s', () {
+    test('a row without a timeout_minutes prints and writes its check\'s', () {
       final Directory dir = fixtureCopy();
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('world: web, timeout: 30 }', 'world: web, timeout: 45 }')
-          .replaceFirst('runner: ubuntu-24.04,        timeout: 30 }', 'runner: ubuntu-24.04 }'));
+          .replaceFirst('world: web, timeout_minutes: 30 }', 'world: web, timeout_minutes: 45 }')
+          .replaceFirst('runner: ubuntu-24.04,        timeout_minutes: 30 }', 'runner: ubuntu-24.04 }'));
       final ProcessResult rows = gate(fixtureArgs('rows'), cwd: dir.path);
       expect(rows.exitCode, 0, reason: '${rows.stderr}');
       expect(lines(rows.stdout).first,
@@ -365,13 +365,13 @@ More text a person wrote.
       final ProcessResult block =
           gate(<String>[...fixtureArgs('block'), 'matrix-base'], cwd: dir.path);
       expect(block.exitCode, 0, reason: '${block.stderr}');
-      expect(lines(block.stdout).first, contains('timeout: 45'));
+      expect(lines(block.stdout).first, contains('timeout_minutes: 45'));
     });
 
     for (final String name in <String>[
       'matrix-base',
       'matrix-portability',
-      'matrix-pair-wise',
+      'matrix-pairwise',
       'matrix-ahead',
       'fast',
       'make-check',

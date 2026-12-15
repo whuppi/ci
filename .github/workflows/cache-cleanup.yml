@@ -12,7 +12,7 @@
 # which is the cache thrash this workflow prevents. Deleting on close is the
 # pattern GitHub documents for exactly this. The work is
 # tool/ci/delete_pr_caches.sh, taken from the checkout of whuppi/ci at
-# .whuppi-ci.
+# .ci-tool.
 #
 # The caller carries `pull_request: closed`. That event runs with the base
 # repo's token for same-repo PRs, which is what the delete needs; a fork PR
@@ -46,7 +46,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Delete caches on the merge ref
         shell: bash
@@ -56,4 +56,4 @@ jobs:
           # The only PR-influenced value is the number, used to build a ref
           # string — never a body, title, or branch name.
           REF: refs/pull/${{ github.event.pull_request.number }}/merge
-        run: bash .whuppi-ci/tool/ci/delete_pr_caches.sh
+        run: bash .ci-tool/tool/ci/delete_pr_caches.sh

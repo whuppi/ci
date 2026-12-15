@@ -3,12 +3,12 @@
 # Usage: bash tool/ci_tool.sh <tool path> [args…]. The tool path is relative to that
 # tree, for example tool/lint_shell.sh, and the arguments are passed on unchanged.
 #
-# The tree is taken from CI_TOOL_ROOT when it is set (actions/run sets it to the
-# action's own checkout, so CI fetches nothing). Otherwise it is .whuppi-ci/<ref>/
+# The tree is taken from CI_TOOL_ROOT when it is set (actions/row-run sets it to the
+# action's own checkout, so CI fetches nothing). Otherwise it is .ci-tool/<ref>/
 # in the package, fetched once: the ref is the one after @ in the package's
 # `uses: whuppi/ci/…@<ref>` lines, which must all agree, and `main` is refused. The
 # tag is the trust anchor, the same tag those uses: lines already trust. A fetch
-# records the commit the tag resolved to in .whuppi-ci/<ref>/.commit.
+# records the commit the tag resolved to in .ci-tool/<ref>/.commit.
 #
 # Env: CI_TOOL_ROOT   the tree to run from; nothing is fetched
 #      CI_TOOL_REFRESH=1  fetch the tag again, and refuse it when it now resolves to
@@ -79,11 +79,11 @@ if [ -n "${CI_TOOL_ROOT:-}" ]; then
   from="CI_TOOL_ROOT"
 else
   pinned_ref
-  tree=".whuppi-ci/$ref"
+  tree=".ci-tool/$ref"
   from="pinned $ref"
   if [ ! -d "$tree" ] || [ -n "${CI_TOOL_REFRESH:-}" ]; then
-    mkdir -p .whuppi-ci
-    tmp=$(mktemp -d "$(pwd)/.whuppi-ci/.fetch.XXXXXX")
+    mkdir -p .ci-tool
+    tmp=$(mktemp -d "$(pwd)/.ci-tool/.fetch.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     fetch_tag "$ref" "$tmp"
     if [ -d "$tree" ]; then

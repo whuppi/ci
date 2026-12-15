@@ -24,12 +24,12 @@ const String _meanings = '''## What the words mean
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |
-| ⬛ impossible | it cannot be tested |
+| ⬛ untestable | it cannot be tested |
 | 🟥 **NONE** | nothing covers it: an error, and `make check` fails |
 | (empty) | the combination does not exist |
 ''';
 
-/// The template a factor value's label may hold.
+/// The template a factor value's title may hold.
 final RegExp _template = RegExp(r'\{(floor|newest)\}');
 
 /// Renders the whole document.
@@ -55,7 +55,7 @@ String renderDoc(
     _versions(out, model, lock);
   }
   final Seams? seams = model.seams;
-  if ((seams != null || model.needs.isNotEmpty) && lock != null) {
+  if ((seams != null || model.extraCalls.isNotEmpty) && lock != null) {
     _calls(out, model, lock, bcdKind, 'Browser calls', seams?.web ?? const <String>[]);
     _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
@@ -90,15 +90,15 @@ void _table(StringBuffer out, List<String> head, List<List<String>> body) {
   out.writeln();
 }
 
-/// The verdict word of [proof]; null is a cell nothing judges.
-String _word(Proof? proof) => switch (proof) {
+/// The verdict word of [verdict]; null is a cell nothing judges.
+String _word(Verdict? verdict) => switch (verdict) {
       null => '🟥 **NONE**',
-      Proof.run => '🟩 run',
-      Proof.covered => '🟦 pairs',
-      Proof.argued => '🟨 argued',
-      Proof.upstream => '🟪 upstream',
-      Proof.todo => '🟧 todo',
-      Proof.impossible => '⬛ impossible',
+      Verdict.tested => '🟩 run',
+      Verdict.covered => '🟦 pairs',
+      Verdict.argued => '🟨 argued',
+      Verdict.upstream => '🟪 upstream',
+      Verdict.todo => '🟧 todo',
+      Verdict.untestable => '⬛ untestable',
     };
 
 /// Writes the table of problem counts by kind, or says there is none.
@@ -261,8 +261,8 @@ void _world(
   out.writeln('$summary.');
   out.writeln();
 
-  final Map<String, Verdict> byId = <String, Verdict>{
-    for (final Verdict verdict in report.verdicts) verdict.cell.id: verdict,
+  final Map<String, CellVerdict> byId = <String, CellVerdict>{
+    for (final CellVerdict verdict in report.verdicts) verdict.cell.id: verdict,
   };
   for (final String check in world.checkFactor.valueNames) {
     _grid(out, model, world, lock, byId, check);
@@ -271,7 +271,7 @@ void _world(
   _runRows(out, world, rows);
   _rules(out, world, report);
   _independents(out, report);
-  _artefacts(out, report);
+  _artifacts(out, report);
   _never(out, world);
   _cells(out, report);
 }
@@ -288,18 +288,18 @@ List<List<String>> _product(List<Factor> factors) {
   return product;
 }
 
-/// The header of the column for [value] of [factor]: its label, with a
+/// The header of the column for [value] of [factor]: its title, with a
 /// template filled from the factor's one named range, or the value's name
-/// when the label holds a template that no single range can fill.
+/// when the title holds a template that no single range can fill.
 String _columnName(Model model, Factor factor, FactorValue value, Lock? lock) {
-  if (!_template.hasMatch(value.label)) {
-    return value.label;
+  if (!_template.hasMatch(value.title)) {
+    return value.title;
   }
   final String? rangeName = factor.range?.name;
   if (rangeName == null) {
     return value.name;
   }
-  return fillForRange(model, lock, rangeName, value.label) ?? value.name;
+  return fillForRange(model, lock, rangeName, value.title) ?? value.name;
 }
 
 /// Writes the grid of [check]: a row per combination of the world's `view`
@@ -309,7 +309,7 @@ void _grid(
   Model model,
   World world,
   Lock? lock,
-  Map<String, Verdict> byId,
+  Map<String, CellVerdict> byId,
   String check,
 ) {
   out.writeln('### `make $check`: each target, normal and with one thing '
@@ -343,8 +343,8 @@ void _grid(
           else
             factor.values.first.name,
       ];
-      final Verdict? verdict = byId[Cell(world, values).id];
-      line.add(verdict == null ? '' : _word(verdict.proof));
+      final CellVerdict? verdict = byId[Cell(world, values).id];
+      line.add(verdict == null ? '' : _word(verdict.verdict));
     }
     if (line.any((String text) => text.isNotEmpty)) {
       body.add(<String>[_cell(picked.join(' / ')), ...line]);
@@ -370,13 +370,13 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
       continue;
     }
     final String command = <String>['make ${row.check}', ...row.args].join(' ');
-    final String needs = <String>[
+    final String extraCalls = <String>[
       for (final MapEntry<String, String> e in row.capabilities.entries)
         if (e.value != 'true') '${e.key}: ${e.value}',
     ].join(', ');
     body.add(<String>[
       _cell(row.name),
-      '${_cell(command, code: true)}${needs.isEmpty ? '' : _cell(' with $needs')}',
+      '${_cell(command, code: true)}${extraCalls.isEmpty ? '' : _cell(' with $extraCalls')}',
     ]);
   }
   _table(out, <String>['Row', 'Run it locally'], body);
@@ -391,7 +391,7 @@ void _rules(StringBuffer out, World world, WorldReport report) {
   final List<int> judged = List<int>.filled(world.rules.length, 0);
   final List<Set<String>> assumed =
       List<Set<String>>.generate(world.rules.length, (int _) => <String>{});
-  for (final Verdict verdict in report.verdicts) {
+  for (final CellVerdict verdict in report.verdicts) {
     final int? rule = verdict.rule;
     if (rule != null) {
       judged[rule]++;
@@ -400,19 +400,19 @@ void _rules(StringBuffer out, World world, WorldReport report) {
   }
   out.writeln('### Rules for what does not run');
   out.writeln();
-  _table(out, <String>['Rule', 'Where', 'Proof', 'Why', 'Cells'], <List<String>>[
+  _table(out, <String>['Rule', 'Where', 'Verdict', 'Why', 'Cells'], <List<String>>[
     for (int i = 0; i < world.rules.length; i++)
       <String>[
         _cell('${i + 1}'),
         _cell(_regionText(world.rules[i].at), code: true),
-        _cell(world.rules[i].proof.name),
+        _cell(world.rules[i].verdict.name),
         _cell(world.rules[i].why),
         _cell('${judged[i]}'),
       ],
   ]);
   for (int i = 0; i < world.rules.length; i++) {
     final Rule rule = world.rules[i];
-    if (rule.proof != Proof.argued || rule.by.isEmpty) {
+    if (rule.verdict != Verdict.argued || rule.restsOn.isEmpty) {
       continue;
     }
     out.writeln();
@@ -441,21 +441,21 @@ void _independents(StringBuffer out, WorldReport report) {
   ]);
 }
 
-/// Writes the table of the artefact files: the rows that load each file, or the
+/// Writes the table of the artifact files: the rows that load each file, or the
 /// gap with the roadmap line of the rule that judges its cells.
-void _artefacts(StringBuffer out, WorldReport report) {
-  if (report.artefacts.isEmpty) {
+void _artifacts(StringBuffer out, WorldReport report) {
+  if (report.artifacts.isEmpty) {
     return;
   }
-  out.writeln('### Artefacts');
+  out.writeln('### Artifacts');
   out.writeln();
   _table(out, <String>['File', 'Rows that load it', 'Cells', 'Gap'], <List<String>>[
-    for (final ArtefactReport artefact in report.artefacts)
+    for (final ArtifactReport artifact in report.artifacts)
       <String>[
-        _cell(artefact.file, code: true),
-        _cell(artefact.rows.isEmpty ? 'no row loads it' : artefact.rows.join('; ')),
-        _cell('${artefact.cells}'),
-        _cell(artefact.rows.isEmpty ? (artefact.roadmap ?? '') : ''),
+        _cell(artifact.file, code: true),
+        _cell(artifact.rows.isEmpty ? 'no row loads it' : artifact.rows.join('; ')),
+        _cell('${artifact.cells}'),
+        _cell(artifact.rows.isEmpty ? (artifact.roadmap ?? '') : ''),
       ],
   ]);
 }
@@ -479,14 +479,14 @@ void _never(StringBuffer out, World world) {
 }
 
 /// What a cell's verdict comes from, as text.
-String _from(Verdict verdict) {
+String _from(CellVerdict verdict) {
   final int? rule = verdict.rule;
-  return switch (verdict.proof) {
+  return switch (verdict.verdict) {
     null => '',
-    Proof.run when verdict.sampled =>
+    Verdict.tested when verdict.sampled =>
       'argued, sampled by ${verdict.rows.join('; ')}',
-    Proof.run => verdict.rows.join('; '),
-    Proof.covered => 'every pair of its values meets in a run row',
+    Verdict.tested => verdict.rows.join('; '),
+    Verdict.covered => 'every pair of its values meets in a run row',
     _ => rule == null ? '' : 'rule ${rule + 1}',
   };
 }
@@ -497,11 +497,11 @@ void _cells(StringBuffer out, WorldReport report) {
   out.writeln('<summary>All ${report.verdicts.length} cells of '
       '${report.world.name}</summary>');
   out.writeln();
-  _table(out, <String>['Cell', 'Verdict', 'From'], <List<String>>[
-    for (final Verdict verdict in report.verdicts)
+  _table(out, <String>['Cell', 'CellVerdict', 'From'], <List<String>>[
+    for (final CellVerdict verdict in report.verdicts)
       <String>[
         _cell(verdict.cell.id, code: true),
-        _cell(_word(verdict.proof)),
+        _cell(_word(verdict.verdict)),
         _cell(_from(verdict)),
       ],
   ]);

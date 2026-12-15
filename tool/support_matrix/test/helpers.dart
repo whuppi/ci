@@ -112,8 +112,8 @@ String smallModel({
       c: { arg: C, values: [c1, c2] }''',
   String extra = '',
   List<String> rows = const <String>[],
-  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
-  String runners = '  m1: { label: here, at: { where: here } }',
+  String checks = '  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }',
+  String runners = '  m1: { title: here, at: { where: here } }',
 }) {
   return '''
 roadmap: road.md
@@ -133,4 +133,4 @@ rows:${rows.isEmpty ? ' []' : '\n${rows.map((String r) => '  - $r').join('\n')}'
 
 /// A row spec on the small model's cell for the values [a], [b] and [c].
 String smallRow(String a, String b, String c, {String runner = 'm1'}) =>
-    '{ cell: w/t/$a/$b/$c, runner: $runner, timeout: 5 }';
+    '{ cell: w/t/$a/$b/$c, runner: $runner, timeout_minutes: 5 }';

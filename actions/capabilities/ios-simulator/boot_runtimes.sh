@@ -69,7 +69,7 @@
 #   IOS_SIMULATOR_REMOVAL_LIMIT  seconds one version's removal may run (default 300)
 #
 # Usage: RUNTIMES=15.2,15.4,15.5 boot_runtimes.sh
-: "${IOS_SIMULATOR_VERSION_LIMIT:=1500}"   # one runtime's install, boot and proof
+: "${IOS_SIMULATOR_VERSION_LIMIT:=1500}"   # one runtime's install, boot and verdict
 : "${IOS_SIMULATOR_REMOVAL_LIMIT:=300}"   # one runtime's delete and the folders it leaves
 set -euo pipefail
 

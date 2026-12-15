@@ -236,76 +236,76 @@ fresh
 rm "$d/actions/capabilities/linux-vm/check_row_for_vm.sh"
 fails "row key: a missing check_row_for_vm.sh fails" "$d" "actions/capabilities/linux-vm/check_row_for_vm.sh:1: missing"
 
-# --- capability proof: every capability is proven or excused -----------------------
+# --- capability verdict: every capability is proven or excused -----------------------
 
 fresh
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a capability with no job and no line fails" "$d" "actions/capabilities/other:1: no job of .github/workflows/self-check.yml proves it"
+fails "capability verdict: a capability with no job and no line fails" "$d" "actions/capabilities/other:1: no job of .github/workflows/self-check.yml proves it"
 
 fresh
 printf '      - uses: ./ci/actions/capabilities/other\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-passes "capability proof: a job by the ./ci/ path proves a capability" "$d"
+passes "capability verdict: a job by the ./ci/ path proves a capability" "$d"
 
 fresh
 printf '      - uses: ./actions/capabilities/other-two\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a job of a longer name proves nothing" "$d" "actions/capabilities/other:1: no job"
+fails "capability verdict: a job of a longer name proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
 printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Other (ubuntu)", runner: ubuntu-24.04, make: check-other, other: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-passes "capability proof: a generated row with the capability's key proves it" "$d"
+passes "capability verdict: a generated row with the capability's key proves it" "$d"
 
 fresh
 printf '  r:\n    strategy:\n      matrix:\n        include:\n          - { name: "capability: Another (ubuntu)", runner: ubuntu-24.04, make: check-other, another: true, timeout: 10, class: base }\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a generated row with a longer key proves nothing" "$d" "actions/capabilities/other:1: no job"
+fails "capability verdict: a generated row with a longer key proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
 printf '      # - uses: ./actions/capabilities/other\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a commented job proves nothing" "$d" "actions/capabilities/other:1: no job"
+fails "capability verdict: a commented job proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
-printf '      - uses: ./actions/make-target\n        with:\n          row: %s\n' "'{\"name\":\"p\",\"other\":\"x\"}'" >> "$d/.github/workflows/self-check.yml"
+printf '      - uses: ./actions/row\n        with:\n          row: %s\n' "'{\"name\":\"p\",\"other\":\"x\"}'" >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-passes "capability proof: a row key set in a row: value proves a capability" "$d"
+passes "capability verdict: a row key set in a row: value proves a capability" "$d"
 
 fresh
 printf '      - name: other\n        run: echo "other":\n' >> "$d/.github/workflows/self-check.yml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: the name outside a row: value proves nothing" "$d" "actions/capabilities/other:1: no job"
+fails "capability verdict: the name outside a row: value proves nothing" "$d" "actions/capabilities/other:1: no job"
 
 fresh
 printf 'other\t\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a line with an empty reason fails" "$d" "tool/ci/unproven_capabilities.txt:1: other has no reason"
+fails "capability verdict: a line with an empty reason fails" "$d" "tool/ci/unproven_capabilities.txt:1: other has no reason"
 
 fresh
 printf 'other\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a line with no tab fails" "$d" "tool/ci/unproven_capabilities.txt:1: other has no reason"
+fails "capability verdict: a line with no tab fails" "$d" "tool/ci/unproven_capabilities.txt:1: other has no reason"
 
 fresh
 printf 'cap\tbecause\nother\tbecause\n' > "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: a line for a proven capability fails" "$d" "tool/ci/unproven_capabilities.txt:1: cap is proven by a job"
+fails "capability verdict: a line for a proven capability fails" "$d" "tool/ci/unproven_capabilities.txt:1: cap is proven by a job"
 
 fresh
 rm "$d/tool/ci/unproven_capabilities.txt"
-fails "capability proof: no excuses file leaves an unproven capability a finding" "$d" "actions/capabilities/other:1: no job"
+fails "capability verdict: no excuses file leaves an unproven capability a finding" "$d" "actions/capabilities/other:1: no job"
 
-# --- capability proof: a composite action that a self-check job calls proves what it runs
+# --- capability verdict: a composite action that a self-check job calls proves what it runs
 
 fresh
 printf 'jobs:\n  a:\n    steps:\n      - uses: ./.github/actions/wrap\n      - uses: ./ci/actions/capabilities/linux-vm\n' > "$d/.github/workflows/self-check.yml"
 mkdir -p "$d/.github/actions/wrap"
 printf 'name: wrap\ndescription: a fixture\nruns:\n  using: composite\n  steps:\n    - uses: ./actions/capabilities/cap\n' > "$d/.github/actions/wrap/action.yml"
-passes "capability proof: a capability that a called composite action runs is proven" "$d"
+passes "capability verdict: a capability that a called composite action runs is proven" "$d"
 
 fresh
 printf 'jobs:\n  a:\n    steps:\n      - uses: ./.github/actions/wrap\n      - uses: ./ci/actions/capabilities/linux-vm\n' > "$d/.github/workflows/self-check.yml"
 mkdir -p "$d/.github/actions/wrap"
 printf 'name: wrap\ndescription: a fixture\nruns:\n  using: composite\n  steps:\n    - uses: actions/checkout@0000000000000000000000000000000000000000\n' > "$d/.github/actions/wrap/action.yml"
-fails "capability proof: a composite action that runs nothing of cap proves nothing" "$d" "actions/capabilities/cap:1: no job of .github/workflows/self-check.yml proves it"
+fails "capability verdict: a composite action that runs nothing of cap proves nothing" "$d" "actions/capabilities/cap:1: no job of .github/workflows/self-check.yml proves it"
 
 # --- action folder: every action folder has an action.yml ----------------------
 
@@ -321,18 +321,18 @@ printf 'x\n' > "$d/actions/capabilities/stray/notes.txt"
 fails "action folder: a folder under actions/capabilities/ with no action.yml fails" "$d" "actions/capabilities/stray:1: no action.yml"
 
 fresh
-mkdir -p "$d/actions/make-target/fixtures/pkg" "$d/actions/capabilities/cap/fixtures/pkg"
-printf 'name: make-target\ndescription: a fixture\nruns:\n  using: composite\n  steps: []\n' > "$d/actions/make-target/action.yml"
-printf 'x\n' > "$d/actions/make-target/fixtures/pkg/Makefile"
+mkdir -p "$d/actions/row/fixtures/pkg" "$d/actions/capabilities/cap/fixtures/pkg"
+printf 'name: row\ndescription: a fixture\nruns:\n  using: composite\n  steps: []\n' > "$d/actions/row/action.yml"
+printf 'x\n' > "$d/actions/row/fixtures/pkg/Makefile"
 printf 'x\n' > "$d/actions/capabilities/cap/fixtures/pkg/Makefile"
 passes "action folder: a folder below an action is not an action folder; actions/capabilities itself needs none" "$d"
 
 # --- switch key: a switch key is its capability's folder name -----------------
 
-# write_setup <dir> <uses folder> <if expression>: an actions/setup/action.yml
+# write_setup <dir> <uses folder> <if expression>: an actions/row-setup/action.yml
 # with one step that uses the capability folder under that if.
 write_setup() {
-  mkdir -p "$1/actions/setup"
+  mkdir -p "$1/actions/row-setup"
   {
     echo "name: setup"
     echo "description: a fixture"
@@ -341,12 +341,12 @@ write_setup() {
     echo "  steps:"
     echo "    - uses: whuppi/ci/actions/capabilities/$2@main"
     echo "      if: $3"
-  } > "$1/actions/setup/action.yml"
+  } > "$1/actions/row-setup/action.yml"
 }
 
 fresh
 write_setup "$d" cap "steps.row.outputs.other == 'true'"
-finds "switch key: a step whose if reads another key first fails" "$d" "actions/setup/action.yml:7: the if of a step that uses capabilities/cap reads steps.row.outputs.other first"
+finds "switch key: a step whose if reads another key first fails" "$d" "actions/row-setup/action.yml:7: the if of a step that uses capabilities/cap reads steps.row.outputs.other first"
 
 fresh
 write_setup "$d" cap "steps.row.outputs.cap == 'true' && steps.row.outputs.other == ''"

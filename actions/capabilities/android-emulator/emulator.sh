@@ -186,7 +186,7 @@ case "$cmd" in
     fi
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
-    PATH="$SDK/platform-tools:$PATH" bash "$here/../../run/row_limit.sh" bash "$WATCHDOG" "$2"
+    PATH="$SDK/platform-tools:$PATH" bash "$here/../../row-run/row_limit.sh" bash "$WATCHDOG" "$2"
     status=$?
     if [ "$status" != 0 ] && alive; then crash_log; fi
     if ! alive; then

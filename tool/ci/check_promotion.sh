@@ -8,7 +8,7 @@
 # Env: BASE  the pull request's base branch
 #      HEAD  the pull request's head branch
 #      INPUTS_PROD_BRANCH    the production branch (default prod): the name
-#        actions/run-classes reads too, so the two agree on one branch
+#        actions/plan reads too, so the two agree on one branch
 #      INPUTS_DEV_BRANCH     the development branch (default dev)
 #      INPUTS_HOTFIX_PREFIX  the prefix of a hotfix branch (default hotfix/)
 # Prints the decision; an illegal path fails with 1 and an ::error line.

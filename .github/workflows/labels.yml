@@ -4,7 +4,7 @@
 # recolours/redescribes changed, deletes any label not listed. Never edit
 # labels in the UI; the next run reverts the drift. The sync is authoritative,
 # so labels.json must be complete. The work is tool/ci/sync_labels.sh, taken
-# from the checkout of whuppi/ci at .whuppi-ci.
+# from the checkout of whuppi/ci at .ci-tool.
 name: Labels
 
 on:
@@ -31,11 +31,11 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Sync labels to tool/labels.json
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: bash .whuppi-ci/tool/ci/sync_labels.sh
+        run: bash .ci-tool/tool/ci/sync_labels.sh

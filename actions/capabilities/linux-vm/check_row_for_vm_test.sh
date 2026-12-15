@@ -12,7 +12,7 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
-refused="java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator prebuilt prebuilt-name prebuilt-paths prebuilt-ready-files prebuilt-key-paths prebuilt-key-files prebuilt-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache pods-cache-target"
+refused="java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make gradle-cache xcode-cache xcode-cache-target xcode-key-extra pods-cache pods-cache-target"
 works="make args linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume"
 
 # run <expected exit> [VAR=value...]: a clean environment, a good runner.

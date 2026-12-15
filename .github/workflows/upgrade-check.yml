@@ -28,7 +28,7 @@
 # Every job is the same shape: the whuppi/ci/actions/upgrade-pr composite
 # keeps the branch and the one pull request of the kind, and the steps between
 # make the change. The bump logic itself is tool/ci scripts, read from the
-# checkout of whuppi/ci at .whuppi-ci.
+# checkout of whuppi/ci at .ci-tool.
 #
 # The shared tool/binary pins (fvm, Chrome, bore, zizmor, actionlint, pinact)
 # reach consumers through a whuppi/ci release + the action-refs whuppi/ci bump;
@@ -88,7 +88,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
 
       # Own label, distinct from any consumer-local `upgrade-pins` job —
@@ -106,7 +106,7 @@ jobs:
           label-text: "Flutter SDK bump, review the change (auto)"
 
       - name: Bump the Flutter SDK pin
-        run: bash .whuppi-ci/tool/ci/bump_flutter_sdk.sh
+        run: bash .ci-tool/tool/ci/bump_flutter_sdk.sh
 
       - name: Commit + open or update the SDK PR
         uses: whuppi/ci/actions/upgrade-pr@main
@@ -120,7 +120,7 @@ jobs:
           base: ${{ inputs.branch }}
           title: "chore: bump Flutter SDK"
           paths: ':(glob)**/.fvmrc'
-          body-file: .whuppi-ci/tool/ci/upgrade_sdk_body.md
+          body-file: .ci-tool/tool/ci/upgrade_sdk_body.md
 
   # ── Lockfiles ────────────────────────────────────────────────────
   lockfiles:
@@ -139,7 +139,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
 
       - name: Prepare lockfiles branch
@@ -159,7 +159,7 @@ jobs:
       - name: Refresh lockfiles to latest in-range
         env:
           LOCKFILES_BODY_FILE: ${{ runner.temp }}/lockfiles-body.md
-        run: bash .whuppi-ci/tool/ci/refresh_lockfiles.sh
+        run: bash .ci-tool/tool/ci/refresh_lockfiles.sh
 
       - name: Commit + open or update the lockfiles PR
         uses: whuppi/ci/actions/upgrade-pr@main
@@ -196,7 +196,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
 
       - name: Prepare pins branch
@@ -298,7 +298,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
 
       - name: Require the PAT the writes need
@@ -306,7 +306,7 @@ jobs:
           # The PAT, not GITHUB_TOKEN: `gh auth setup-git` wires it into git's
           # credential helper so the push can write .github/workflows/.
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
-        run: bash .whuppi-ci/tool/ci/require_env.sh GH_TOKEN "sweepActions is on but CI_ACTIONS_TOKEN was not passed. Add it under the caller's secrets:."
+        run: bash .ci-tool/tool/ci/require_env.sh GH_TOKEN "sweepActions is on but CI_ACTIONS_TOKEN was not passed. Add it under the caller's secrets:."
 
       - name: Prepare branch
         id: branch
@@ -322,13 +322,13 @@ jobs:
       - name: Sweep every whuppi/ci ref to the latest release
         env:
           GH_TOKEN: ${{ secrets.CI_ACTIONS_TOKEN }}
-        run: bash .whuppi-ci/tool/ci/sweep_ci_refs.sh
+        run: bash .ci-tool/tool/ci/sweep_ci_refs.sh
 
       - name: Pin every third-party action to the latest SHA (pinact)
         env:
           # Read-only API for resolving tag → SHA. The write is the push below.
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash .whuppi-ci/tool/ci/pin_third_party_actions.sh
+        run: bash .ci-tool/tool/ci/pin_third_party_actions.sh
 
       - name: Commit + open or update the PR
         uses: whuppi/ci/actions/upgrade-pr@main
@@ -341,4 +341,4 @@ jobs:
           existing: ${{ steps.branch.outputs.existing-pr }}
           base: ${{ inputs.branch }}
           title: "ci: bump all action refs (workflows + composites)"
-          body-file: .whuppi-ci/tool/ci/upgrade_action_refs_body.md
+          body-file: .ci-tool/tool/ci/upgrade_action_refs_body.md

@@ -109,9 +109,9 @@ row="$(jq -n --arg v "$nl" '{make: "t", "linux-packages": $v}')"
 run "$row" ''
 expect "a multi-line value" linux-packages "$nl"
 trail=$'a\nb\n'
-row="$(jq -n --arg v "$trail" '{make: "t", "prebuilt-paths": $v}')"
+row="$(jq -n --arg v "$trail" '{make: "t", "artifact-cache-paths": $v}')"
 run "$row" ''
-expect "a value that ends in a newline" prebuilt-paths "$trail"
+expect "a value that ends in a newline" artifact-cache-paths "$trail"
 expect "the next key after a multi-line value" make t
 # A value that holds the delimiter's look still round-trips.
 tricky=$'x\nROW_1\nEOF\ny'
@@ -130,7 +130,7 @@ if [ "$code" = 0 ] && ! value mine > /dev/null; then ok "a key in INPUTS_ROW_EXT
 else bad "a key in INPUTS_ROW_EXTRA_KEYS is accepted and not written" "exit $code"; fi
 run '{"make":"t","mine":"x"}' 'other'
 [ "$code" = 1 ] && ok "a key outside INPUTS_ROW_EXTRA_KEYS is refused" || bad "a key outside INPUTS_ROW_EXTRA_KEYS is refused" "exit $code"
-run '{"make":"t","name":"Android","runner":"ubuntu-24.04","timeout":30,"class":"base","portability":false}' ''
+run '{"make":"t","name":"Android","runner":"ubuntu-24.04","timeout_minutes":30,"class":"base","portability":false}' ''
 if [ "$code" = 0 ] && ! value name > /dev/null; then ok "row fields are accepted and not written"
 else bad "row fields are accepted and not written" "exit $code: $(cat "$work/err")"; fi
 
@@ -186,9 +186,9 @@ if [ -z "$missing" ]; then ok "every read key gets an output"; else bad "every r
 
 # The keys file is the one list: every steps.row.outputs.<x> that setup and run
 # read is a key of its second part, and every key of that part is read by one
-# of the two (make-target passes only the row).
+# of the two (row passes only the row).
 listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print $1}' "$keys" | sort)"
-used="$(grep -ho 'steps\.row\.outputs\.[a-z-]*' "$root/actions/setup/action.yml" "$root/actions/run/action.yml" \
+used="$(grep -ho 'steps\.row\.outputs\.[a-z0-9_-]*' "$root/actions/row-setup/action.yml" "$root/actions/row-run/action.yml" \
   | sed 's/^steps\.row\.outputs\.//' | sort -u)"
 if [ -z "$used" ]; then bad "setup and run read keys of the file" "no steps.row.outputs found"
 else

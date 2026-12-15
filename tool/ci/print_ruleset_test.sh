@@ -11,8 +11,8 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 
 repo="$dir/repo"
-mkdir -p "$repo/.github/workflows" "$repo/.whuppi-ci/.github/workflows"
-cat > "$repo/.whuppi-ci/.github/workflows/pr-checks.yml" <<'EOF'
+mkdir -p "$repo/.github/workflows" "$repo/.ci-tool/.github/workflows"
+cat > "$repo/.ci-tool/.github/workflows/pr-checks.yml" <<'EOF'
 name: PR Checks
 on:
   workflow_call:
@@ -38,7 +38,7 @@ jobs:
   checks:
     uses: whuppi/ci/.github/workflows/pr-checks.yml@v9.0.3
 EOF
-export PR_CHECKS="$repo/.whuppi-ci/.github/workflows/pr-checks.yml"
+export PR_CHECKS="$repo/.ci-tool/.github/workflows/pr-checks.yml"
 
 out="$(bash "$here/print_ruleset.sh" "$repo" dev prod)" || fail "the printer exits non-zero"
 jq -e . <<< "$out" > /dev/null || fail "the printer prints no JSON: $out"

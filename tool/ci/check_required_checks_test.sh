@@ -24,8 +24,8 @@ chmod +x "$dir/bin/gh"
 # pr-checks with two jobs, so the names are "gate: CI", "Pull request checks /
 # Conventional Commit" and "Pull request checks / Workflow lint".
 repo="$dir/repo"
-mkdir -p "$repo/.github/workflows" "$repo/.whuppi-ci/.github/workflows"
-cat > "$repo/.whuppi-ci/.github/workflows/pr-checks.yml" <<'EOF'
+mkdir -p "$repo/.github/workflows" "$repo/.ci-tool/.github/workflows"
+cat > "$repo/.ci-tool/.github/workflows/pr-checks.yml" <<'EOF'
 name: PR Checks
 on:
   workflow_call:
@@ -90,7 +90,7 @@ check() {
   printf '%s\n' "$rules" > "$dir/rules.json"
   : > "$dir/args"
   out="$(cd "$repo" && PATH="$dir/bin:$PATH" FAKE_RULES="$dir/rules.json" FAKE_ARGS="$dir/args" \
-    REPOSITORY=whuppi/demo BASE=dev PR_CHECKS="$repo/.whuppi-ci/.github/workflows/pr-checks.yml" \
+    REPOSITORY=whuppi/demo BASE=dev PR_CHECKS="$repo/.ci-tool/.github/workflows/pr-checks.yml" \
     bash "$here/check_required_checks.sh" . 2>&1)" || status=$?
   if [ "$status" != "$want" ]; then fail "$name: exit $status, expected $want: $out"; fi
   if [ -n "$text" ] && ! grep -F -- "$text" <<< "$out" > /dev/null; then
@@ -132,7 +132,7 @@ check "a name on the second page with no job is found" 1 \
 status=0
 : > "$dir/args"
 (cd "$repo" && PATH="$dir/bin:$PATH" FAKE_FAIL=1 FAKE_RULES="$dir/rules.json" FAKE_ARGS="$dir/args" \
-  REPOSITORY=whuppi/demo BASE=dev PR_CHECKS="$repo/.whuppi-ci/.github/workflows/pr-checks.yml" \
+  REPOSITORY=whuppi/demo BASE=dev PR_CHECKS="$repo/.ci-tool/.github/workflows/pr-checks.yml" \
   bash "$here/check_required_checks.sh" . > "$dir/out" 2>&1) || status=$?
 [ "$status" != 0 ] || fail "a failed page passed: $(cat "$dir/out")"
 ok "a failed page request fails the run"

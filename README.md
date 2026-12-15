@@ -10,10 +10,10 @@ whuppi wrote this for its own packages and publishes it as it is. The actions, t
 
 | Part | For a repository of another owner |
 |---|---|
-| `actions/make-target`, `setup`, `run`, `run-classes`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
+| `actions/row`, `actions/row-setup`, `actions/row-run`, `actions/plan`, `release-tool`, `debug-ssh`, `resolve-runners` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
 | `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
-| The tools of whuppi/ci a package runs (`tool/ci_tool.sh`, the one file a package commits) | `tool/ci_tool.sh` fetches the release your workflows pin into `.whuppi-ci/` once and runs the tool from there; `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from that release. |
+| The tools of whuppi/ci a package runs (`tool/ci_tool.sh`, the one file a package commits) | `tool/ci_tool.sh` fetches the release your workflows pin into `.ci-tool/` once and runs the tool from there; `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from that release. |
 | `mac-runner/` | Works for an organization you own: `--org` is required and every name says `mac-runner` or `mac`. See `mac-runner/README.md`. |
 | This repository's own release (`self-release.yml`) and upgrade (`self-upgrade.yml`) | Runs only in `whuppi/ci` itself: the workflows test the repository's name. |
 
@@ -22,14 +22,14 @@ A fork of this repository is not promised a release of its own: the internal ref
 ### What an owner needs
 
 - Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
-- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.whuppi-ci/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
+- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `resolve-runners` reads them; a repository without such variables behaves as if the Mac controller were not there.
-- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pair-wise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
+- The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
 
 ## Start
 
-A package's own workflow hands a row to `make-target`. A row is a JSON object: `make` names the make target, `timeout` its limit in minutes, and the other keys name the capabilities it needs. Replace `vX.Y.Z` with a release tag from the [releases page](https://github.com/whuppi/ci/releases); there is no moving major tag.
+A package's own workflow hands a row to `actions/row`. A row is a JSON object: `make` names the make target, `timeout_minutes` its limit in minutes, and the other keys name the capabilities it needs. Replace `vX.Y.Z` with a release tag from the [releases page](https://github.com/whuppi/ci/releases); there is no moving major tag.
 
 ```yaml
   test-web:
@@ -38,25 +38,25 @@ A package's own workflow hands a row to `make-target`. A row is a JSON object: `
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: whuppi/ci/actions/make-target@vX.Y.Z
+      - uses: whuppi/ci/actions/row@vX.Y.Z
         with:
-          row: '{"make":"test-web","timeout":20,"chrome":true,"headless-display":true}'
+          row: '{"make":"test-web","timeout_minutes":20,"chrome":true,"headless-display":true}'
 ```
 
-A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`. `run` ends the make target at the row's `timeout`, less what setup used, as a failed step that names it; a row without `timeout` is refused. The job's own `timeout-minutes` holds the same number, as the last guard.
+A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`. `row-run` ends the make target at the row's `timeout`, less what setup used, as a failed step that names it; a row without `timeout` is refused. The job's own `timeout-minutes` holds the same number, as the last guard.
 
 ```yaml
     strategy:
       matrix:
         include:
-          - { name: "Web Chrome",  runner: ubuntu-24.04, make: test-web, timeout: 20, args: "BROWSER=chrome",  chrome: true }
-          - { name: "Web Firefox", runner: ubuntu-24.04, make: test-web, timeout: 20, args: "BROWSER=firefox", firefox: true }
+          - { name: "Web Chrome",  runner: ubuntu-24.04, make: test-web, timeout_minutes: 20, args: "BROWSER=chrome",  chrome: true }
+          - { name: "Web Firefox", runner: ubuntu-24.04, make: test-web, timeout_minutes: 20, args: "BROWSER=firefox", firefox: true }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - uses: whuppi/ci/actions/make-target@vX.Y.Z
+      - uses: whuppi/ci/actions/row@vX.Y.Z
         with:
           row: ${{ toJSON(matrix) }}
 ```
@@ -82,7 +82,7 @@ jobs:
 
 ### What a merge needs
 
-Every protected branch requires the same checks: each `gate: …` job of the package's pull request workflows, and each job of `pr-checks.yml` named `<caller job> / <job>`. The branches differ in one thing only, the classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/run-classes`). The same checks on every branch mean that the classes decide what a branch proves, never what it must pass.
+Every protected branch requires the same checks: each `gate: …` job of the package's pull request workflows, and each job of `pr-checks.yml` named `<caller job> / <job>`. The branches differ in one thing only, the classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/plan`). The same checks on every branch mean that the classes decide what a branch proves, never what it must pass.
 
 The checks live in a repository ruleset, which a pull request's own token can read. The `Required checks` job of `pr-checks.yml` compares the target branch's rules with the names the tree computes, in both directions, and fails on a line for each mismatch: a required name with no job, which would wait forever, and a computed name with no rule, which nobody must pass. Every page of the rules is read. A branch with no rules fails until the ruleset is applied. Applying it is one act, by an admin. Print the ruleset from a checkout of `whuppi/ci` at the tag you pin, for your package's tree:
 
@@ -91,7 +91,7 @@ bash tool/ci/print_ruleset.sh /path/to/your/package dev prod > ruleset.json
 gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
 ```
 
-The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/run-classes` reads `prod-branch`, so a renamed production branch changes both at once.
+The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/plan` reads `prod-branch`, so a renamed production branch changes both at once.
 
 A package that wants a support model writes `tool/support.yaml` and runs the support tool, a Dart package in `tool/support_matrix/` (its README, sections 2 and 3, has a complete small model and the commands):
 
@@ -106,17 +106,17 @@ dart run tool/support_matrix/bin/support_matrix.dart check
 
 | Folder | What it does | Who calls it |
 |---|---|---|
-| `actions/make-target` | takes a row, runs `setup`, then `run` | a consumer |
-| `actions/setup` | sets up every capability the row names | a consumer that needs steps of its own between `setup` and `run`; `make-target` |
-| `actions/run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `make-target` |
-| `actions/run-classes` | decides which row classes a run takes, as a JSON array a job-level `if` reads | a consumer |
+| `actions/row` | takes a row, runs `actions/row-setup`, then `actions/row-run` | a consumer |
+| `actions/row-setup` | sets up every capability the row names | a consumer that needs steps of its own between `row-setup` and `row-run`; `row` |
+| `actions/row-run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `row` |
+| `actions/plan` | decides which row classes a run takes, as a JSON array a job-level `if` reads | a consumer |
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
 | `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
 | `actions/resolve-runners` | picks the organization's own Mac or a hosted runner for each macOS label | a consumer's first job; `self-check.yml` |
 | `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
-| `actions/judge-needs` | judges a gate job's needed jobs against the run's row classes and names each one that fails: a failed or cancelled job, a job of a taken class that did not succeed, a job of a class not taken that was not skipped, or a classes job that did not succeed | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `classes: ${{ needs.classes.outputs.classes }}`; the gate needs the `classes` job |
-| `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `setup` and `run`; three consumers call some directly |
+| `actions/gate` | judges a gate job's needed jobs against the run's row classes and names each one that fails: a failed or cancelled job, a job of a taken class that did not succeed, a job of a class not taken that was not skipped, or a classes job that did not succeed | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `classes: ${{ needs.classes.outputs.classes }}`; the gate needs the `classes` job |
+| `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; three consumers call some directly |
 
 ### Capabilities
 
@@ -138,13 +138,13 @@ A capability is switched on by a key in the row. `tool/row_keys.txt` lists every
 | `actions/capabilities/linux-packages` | Ubuntu packages a job needs |
 | `actions/capabilities/linux-vm` | an old Linux (Ubuntu 20.04) under KVM, to run a row in |
 | `actions/capabilities/pods-cache` | a cache of CocoaPods |
-| `actions/capabilities/prebuilt` | an artifact built from vendored source, cached by its revisions |
+| `actions/capabilities/artifact-cache` | an artifact built from vendored source, cached by its revisions |
 | `actions/capabilities/registry-cache` | a cache stored in the GitHub Container Registry |
 | `actions/capabilities/rust` | the pinned Rust toolchain and its caches |
 | `actions/capabilities/safari` | Safari with remote automation on, macOS only |
 | `actions/capabilities/xcode-cache` | a cache of Xcode derived data |
 
-`registry-cache` (used with `cache-backend: ghcr` on `make-target`) is for **public repositories only**: it refuses to run in a private one. The package GHCR creates on a repository's first push (`ghcr.io/<owner>/<repo>/cache`) starts **private**, even for a public repository. The owner sets it to Public once in the package's settings (no API exists); after that, storage and Actions pulls are free and uncapped. Jobs that save need `packages: write`.
+`registry-cache` (used with `cache-backend: ghcr` on `actions/row`) is for **public repositories only**: it refuses to run in a private one. The package GHCR creates on a repository's first push (`ghcr.io/<owner>/<repo>/cache`) starts **private**, even for a public repository. The owner sets it to Public once in the package's settings (no API exists); after that, storage and Actions pulls are free and uncapped. Jobs that save need `packages: write`.
 
 ### Reusable workflows
 
@@ -172,7 +172,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | Where | What it is |
 |---|---|
 | `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
-| `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.whuppi-ci/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
+| `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.ci-tool/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
 | `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
 | `tool/secrets/secrets.sh` | the one secrets tool of a repository: it checks, sets, lists, uploads, materialises and compares the declared secrets between a vault and a CI store, through the adapters in `tool/secrets/vault/` and `tool/secrets/store/` (`docs/SECRETS.md`) |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |

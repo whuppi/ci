@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tool/lint_workflows.sh offline: a workflow with rows jobs has one gate job named gate: <workflow name>, always run, needing every other job; a workflow that calls run-classes has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
+# Proves tool/lint_workflows.sh offline: a workflow with rows jobs has one gate job named gate: <workflow name>, always run, needing every other job; a workflow that calls plan has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -24,9 +24,9 @@ gate_section() {
   awk '/^── a workflow with rows jobs/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
 
-# schedule_section: the run-classes rule's section of a lint run.
+# schedule_section: the plan rule's section of a lint run.
 schedule_section() {
-  awk '/^── a workflow that calls run-classes/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+  awk '/^── a workflow that calls plan/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
 
 # flagged <section> <text> <message>: the section prints the text.
@@ -172,9 +172,9 @@ lint "$repo"
 clean "$(gate_section "$out")" "a workflow without rows jobs"
 echo "ok: a workflow without rows jobs needs no gate"
 
-# --- the run-classes schedules ----------------------------------------------
+# --- the plan schedules ----------------------------------------------
 
-# schedule_workflow <dir> <cron lines>: a workflow that calls run-classes, with the given schedule lines.
+# schedule_workflow <dir> <cron lines>: a workflow that calls plan, with the given schedule lines.
 schedule_workflow() {
   {
     printf 'name: Demo\non:\n  pull_request:\n  schedule:\n%s\n  workflow_dispatch:\n' "$2"
@@ -186,7 +186,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: ./actions/run-classes
+      - uses: ./actions/plan
 YAML
   } > "$1/.github/workflows/demo.yml"
 }
@@ -236,14 +236,14 @@ lint "$repo"
 flagged "$(schedule_section "$out")" "neither weekly (a weekday, no day of month) nor monthly (a day of month)" "a daily schedule"
 echo "ok: a daily schedule is a finding"
 
-repo="$work/schedule-not-run-classes"
+repo="$work/schedule-not-plan"
 new_repo "$repo"
 {
   printf 'name: Demo\non:\n  schedule:\n    - cron: '"'"'17 4 * * *'"'"'\njobs:\n  build:\n    name: "build: Demo"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo build\n'
 } > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
-clean "$(schedule_section "$out")" "a workflow that does not call run-classes"
-echo "ok: a workflow that does not call run-classes is not held to the schedules"
+clean "$(schedule_section "$out")" "a workflow that does not call plan"
+echo "ok: a workflow that does not call plan is not held to the schedules"
 
 echo "lint_workflows_test: all cases pass"

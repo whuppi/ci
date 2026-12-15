@@ -141,7 +141,7 @@ seams:
 ${smallModel(
       extra: '''
     verdicts:
-      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
+      - { at: { a: [a1, a2] }, verdict: upstream, why: fine }''',
       rows: <String>[smallRow('a1', 'b1', 'c1')],
     )}''');
     final ProcessResult locked = gate(<String>[

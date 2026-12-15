@@ -54,8 +54,8 @@ ranges:
 
 String browserModel({String factors = browserFactors, List<String>? rows}) =>
     '$browserRanges${smallModel(factors: factors, rows: rows ?? <String>[
-          '{ cell: w/t/chrome/floor, runner: m1, timeout: 5 }',
-          '{ cell: w/t/firefox/floor, runner: m1, timeout: 5 }',
+          '{ cell: w/t/chrome/floor, runner: m1, timeout_minutes: 5 }',
+          '{ cell: w/t/firefox/floor, runner: m1, timeout_minutes: 5 }',
         ])}';
 
 void main() {
@@ -73,7 +73,7 @@ void main() {
       expect(model.ranges['c']!.why, 'reason');
     });
 
-    test('needs tracks', () {
+    test('extraCalls tracks', () {
       expectMessage(modelWithRanges('  a: { arch: x }'), 'ranges.a.tracks: is missing');
     });
 
@@ -274,8 +274,8 @@ claims:
 
     test('the newest row keeps true', () {
       final Model model = parseModel(browserModel(rows: <String>[
-        '{ cell: w/t/chrome/newest, runner: m1, timeout: 5 }',
-        '{ cell: w/t/firefox/newest, runner: m1, timeout: 5 }',
+        '{ cell: w/t/chrome/newest, runner: m1, timeout_minutes: 5 }',
+        '{ cell: w/t/firefox/newest, runner: m1, timeout_minutes: 5 }',
       ]));
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.rows[0].capabilities, <String, String>{'chrome': 'true'});
@@ -299,8 +299,8 @@ claims:
           generateBlocks(model, deriveRows(model, lock).rows, lock);
       expect(generated.problems, isEmpty);
       expect(generated.blocks['matrix-base'],
-          contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout: 5'));
-      expect(generated.blocks['fast'], contains('make: t, chrome: true, timeout: 5'));
+          contains('make: t, args: "BROWSER_VERSION=floor", chrome: "115", timeout_minutes: 5'));
+      expect(generated.blocks['fast'], contains('make: t, chrome: true, timeout_minutes: 5'));
     });
 
     test('cell prints the build', () {

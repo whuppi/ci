@@ -6,7 +6,7 @@
 # (hotfixx) fails → prod; empty values are an ordinary pair and pass; the
 # production, development and hotfix names can be set by INPUTS_PROD_BRANCH,
 # INPUTS_DEV_BRANCH and INPUTS_HOTFIX_PREFIX; and the workflows and
-# run-classes name them the same way (needs yq). Run by `make test-tools`.
+# plan name them the same way (needs yq). Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -68,15 +68,15 @@ grep -F "::error::develop does not accept PRs from prod. Got: prod → develop" 
 checkn prod develop fix/ prod dev 1
 ok "a named development branch and hotfix prefix take their own rule, and the old names are ordinary"
 
-# The names are one set for the workflows, run-classes and the promotion check.
+# The names are one set for the workflows, plan and the promotion check.
 root="$here/../.."
 default_pr() { yq -r ".on.workflow_call.inputs[\"$1\"].default" "$root/.github/workflows/pr-checks.yml"; }
 [ "$(default_pr prod-branch)" = prod ] || fail "pr-checks.yml's prod-branch default is not prod"
 [ "$(default_pr dev-branch)" = dev ] || fail "pr-checks.yml's dev-branch default is not dev"
 [ "$(default_pr hotfix-prefix)" = hotfix/ ] || fail "pr-checks.yml's hotfix-prefix default is not hotfix/"
-[ "$(yq -r '.inputs["prod-branch"].default' "$root/actions/run-classes/action.yml")" = prod ] \
-  || fail "run-classes' prod-branch default is not prod"
-ok "the reusable workflow and run-classes default to the same production branch, and the workflow to dev and hotfix/"
+[ "$(yq -r '.inputs["prod-branch"].default' "$root/actions/plan/action.yml")" = prod ] \
+  || fail "plan' prod-branch default is not prod"
+ok "the reusable workflow and plan default to the same production branch, and the workflow to dev and hotfix/"
 
 for pair in INPUTS_PROD_BRANCH:prod-branch INPUTS_DEV_BRANCH:dev-branch INPUTS_HOTFIX_PREFIX:hotfix-prefix; do
   var="${pair%%:*}"
@@ -86,13 +86,13 @@ for pair in INPUTS_PROD_BRANCH:prod-branch INPUTS_DEV_BRANCH:dev-branch INPUTS_H
 done
 ok "the promotion step is handed the three inputs"
 
-grep -F 'INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}' "$root/actions/run-classes/action.yml" > /dev/null \
-  || fail "run-classes does not read the prod-branch input"
-ok "run-classes reads the prod-branch input"
+grep -F 'INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}' "$root/actions/plan/action.yml" > /dev/null \
+  || fail "plan does not read the prod-branch input"
+ok "plan reads the prod-branch input"
 
 renamed="release"
 classes="$(env -i PATH="$PATH" EVENT=pull_request BASE_REF="$renamed" INPUTS_PROD_BRANCH="$renamed" \
-  bash "$root/actions/run-classes/classes.sh")"
+  bash "$root/actions/plan/classes.sh")"
 # Every class, read from the class list's one home, so a new class needs no edit here.
 every="$(jq -c '[.classes[].name]' "$root/tool/labels_kinds.json")"
 [ "$classes" = "$every" ] \
@@ -103,6 +103,6 @@ INPUTS_PROD_BRANCH="$renamed" BASE="$renamed" HEAD=feature bash "$here/check_pro
 status=0
 INPUTS_PROD_BRANCH="$renamed" BASE="$renamed" HEAD=dev bash "$here/check_promotion.sh" > "$dir/out" 2>&1 || status=$?
 [ "$status" = 0 ] || fail "dev → $renamed exits $status, expected 0: $(cat "$dir/out")"
-ok "a renamed production branch takes every class in run-classes, and only dev or a hotfix in the promotion check"
+ok "a renamed production branch takes every class in plan, and only dev or a hotfix in the promotion check"
 
 echo "check_promotion_test: all cases pass"

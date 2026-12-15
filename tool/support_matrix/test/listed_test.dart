@@ -12,15 +12,15 @@ import 'package:support_matrix/src/verdict.dart';
 /// is [rule], with [rows] (each a flow map) run on the `m1` runner.
 String judgedModel({
   String listed = '{ by: a, of: { a1: android } }',
-  String rule = '{ at: { a: a1 }, proof: upstream, why: the card promises it }',
+  String rule = '{ at: { a: a1 }, verdict: upstream, why: the card promises it }',
   List<String> rows = const <String>[],
 }) =>
     '''
 roadmap: road.md
 runners:
-  m1: { label: here, at: { where: here } }
+  m1: { title: here, at: { where: here } }
 checks:
-  t: { kind: pkg, label: T, world: w, timeout: 5 }
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }
 ranges:
   android: { flutter: Android, tracks: native/android }
   ios: { flutter: iOS, tracks: native/ios }
@@ -34,7 +34,7 @@ worlds:
         values: [x64, arm64, arm32]
     verdicts:
       - $rule
-      - { at: { a: a2 }, proof: todo, why: other, roadmap: known item }
+      - { at: { a: a2 }, verdict: todo, why: other, roadmap: known item }
 rows:${rows.isEmpty ? ' []' : '\n${rows.map((String r) => '  - $r').join('\n')}'}
 ''';
 
@@ -169,7 +169,7 @@ void main() {
     test('an argued cell is checked against its own card', () {
       final WorldReport report = judgeText(
         judgedModel(
-          rule: '{ at: { a: a1 }, proof: argued, why: the card promises it, by: { a: a2 } }',
+          rule: '{ at: { a: a1 }, verdict: argued, why: the card promises it, rests_on: { a: a2 } }',
           listed: '{ by: a, of: { a1: android, a2: ios } }',
         ),
         listedWords: (String card) => card == 'android' ? arm64Only : null,
@@ -180,11 +180,11 @@ void main() {
     test('a run by cell does not refute its argued cell through its own card', () {
       final WorldReport report = judgeText(
         judgedModel(
-          rule: '{ at: { a: a1 }, proof: argued, why: the card promises it, by: { a: a2 } }',
+          rule: '{ at: { a: a1 }, verdict: argued, why: the card promises it, rests_on: { a: a2 } }',
           listed: '{ by: a, of: { a1: android, a2: ios } }',
           rows: <String>[
-            '{ cell: w/t/a2/x64, runner: m1, timeout: 5 }',
-            '{ cell: w/t/a2/arm32, runner: m1, timeout: 5 }',
+            '{ cell: w/t/a2/x64, runner: m1, timeout_minutes: 5 }',
+            '{ cell: w/t/a2/arm32, runner: m1, timeout_minutes: 5 }',
           ],
         ),
         listedWords: (String card) => card == 'android'
@@ -196,7 +196,7 @@ void main() {
 
     test('a run cell is not checked: its machine ran it', () {
       final WorldReport report = judgeText(
-        judgedModel(rows: <String>['{ cell: w/t/a1/arm32, runner: m1, timeout: 5 }']),
+        judgedModel(rows: <String>['{ cell: w/t/a1/arm32, runner: m1, timeout_minutes: 5 }']),
         listedWords: (String card) => arm64Only,
       );
       expect(unlisted(report), <String>[

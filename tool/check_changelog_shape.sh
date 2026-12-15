@@ -193,7 +193,7 @@ done
 if [ "$bad" -ne 0 ]; then
   echo
   echo "A changelog bullet is one sentence: what changed and what you do about"
-  echo "it. The cause and the proof go in the PR (the entry's commit list"
+  echo "it. The cause and the verdict go in the PR (the entry's commit list"
   echo "reaches it). Cut the bullet or the lead; do not raise the limit. Put"
   echo "the bullets in the order the standard gives."
   exit 1

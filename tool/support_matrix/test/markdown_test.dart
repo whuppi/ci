@@ -54,7 +54,7 @@ String docModel({
       a: { arg: A, values: [a1, a2] }
       b: { arg: B, values: [b1, b2] }
       c: { arg: C, values: [c1, c2] }''',
-  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
+  String checks = '  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }',
   String top = '',
 }) =>
     'doc: d.md\n$top${smallModel(extra: extra, factors: factors, checks: checks)}';
@@ -95,14 +95,14 @@ void main() {
         extra: '''
     view: [a]
     verdicts:
-      - { at: { a: [a1, a2] }, proof: argued, why: "a <b> & c | d" }''',
+      - { at: { a: [a1, a2] }, verdict: argued, why: "a <b> & c | d" }''',
       ));
       final String doc = docOf(model, null);
       expect(doc, contains('a &lt;b&gt; &amp; c \\| d'));
       expect(doc, isNot(contains('a <b>')));
     });
 
-    test('a column label with {floor} takes the model floor of a computed range', () {
+    test('a column title with {floor} takes the model floor of a computed range', () {
       final Model model = parseModel(docModel(
         top: '''
 ranges:
@@ -114,7 +114,7 @@ ranges:
         range: l
         values:
           b1: {}
-          b2: { label: "v{floor}" }''',
+          b2: { title: "v{floor}" }''',
       ));
       final Lock lock = buildLock(model, const <String, Map<String, String>>{}, 'ref');
       expect(docOf(model, lock), contains('| a | normal | v80 |'));
@@ -125,7 +125,7 @@ ranges:
         extra: '''
     view: [a]
     verdicts:
-      - { at: { a: [a1, a2] }, proof: upstream, why: fine }''',
+      - { at: { a: [a1, a2] }, verdict: upstream, why: fine }''',
       ).replaceFirst('rows: []', 'rows:\n  - ${smallRow('a1', 'b1', 'c1')}'));
       final String doc = docOf(model, null);
       expect(doc, contains('## Problems\n\nNone.\n\n'));
@@ -177,7 +177,7 @@ claims:
 
     test('an exclusion derived from a check\'s at is not listed, a stated one is', () {
       const String checks =
-          '  t: { kind: pkg, label: T, world: w, timeout: 5, at: { a: a1 } }';
+          '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, at: { a: a1 } }';
       final String derivedOnly =
           docOf(parseModel(docModel(checks: checks)), null);
       expect(derivedOnly, isNot(contains('### Cannot exist')));
@@ -241,11 +241,11 @@ ranges:
 ''';
     const String factors = '''
       a: { arg: A, values: [a1, a2] }
-      v1: { arg: V1, range: r1, values: { lo: {}, hi: { label: "V {newest}" } } }
+      v1: { arg: V1, range: r1, values: { lo: {}, hi: { title: "V {newest}" } } }
       v2:
         arg: V2
         range: { by: a, of: { a1: r1, a2: r1 } }
-        values: { lo: {}, hi: { label: "W {newest}" } }''';
+        values: { lo: {}, hi: { title: "W {newest}" } }''';
 
     test('a template is filled for a named range, and is the name for a range chosen by a factor', () {
       final Model model = parseModel(docModel(top: ranges, factors: factors));

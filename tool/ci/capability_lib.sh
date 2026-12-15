@@ -11,7 +11,7 @@
 #   as_root <CAPABILITY> prints the command prefix for a write that needs root:
 #                        the value of <CAPABILITY>_AS_ROOT when that is set (an
 #                        empty value runs the write as the caller), else sudo
-#   run_env_file         prints the env file of the run: the one file actions/run
+#   run_env_file         prints the env file of the run: the one file actions/row-run
 #                        sources before the row's make target. It fails, printing
 #                        nothing, when RUNNER_TEMP names no folder (an offline
 #                        test, or a caller that gave a path that is not there).

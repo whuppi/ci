@@ -1,6 +1,6 @@
 /// The model's `unread` list as files: the file the deletion step reads, and
 /// the matching of its patterns by git's own rules (`git ls-files -c -i`, the
-/// command `actions/setup/drop_unread.sh` uses), so the meaning is the
+/// command `actions/row-setup/drop_unread.sh` uses), so the meaning is the
 /// deletion's.
 library;
 

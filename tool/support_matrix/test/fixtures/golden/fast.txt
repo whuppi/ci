@@ -1,7 +1,7 @@
-- { name: "Shell lint", make: lint-shell, unread: keep, timeout: 10 }
-- { name: "Analyze", make: analyze, unread: keep, timeout: 15 }
-- { name: "Guards", make: test-guards, timeout: 10 }
-- { name: "Unit", make: test-unit, timeout: 20 }
-- { name: "Web", make: test-web, chrome: true, timeout: 30 }
-- { name: "CLI example", make: test-example, timeout: 15 }
-- { name: "Android", make: test-example-android, android-emulator: true, api-level: "24", timeout: 40 }
+- { name: "Shell lint", make: lint-shell, unread: keep, timeout_minutes: 10 }
+- { name: "Analyze", make: analyze, unread: keep, timeout_minutes: 15 }
+- { name: "Guards", make: test-guards, timeout_minutes: 10 }
+- { name: "Unit", make: test-unit, timeout_minutes: 20 }
+- { name: "Web", make: test-web, chrome: true, timeout_minutes: 30 }
+- { name: "CLI example", make: test-example, timeout_minutes: 15 }
+- { name: "Android", make: test-example-android, android-emulator: true, api-level: "24", timeout_minutes: 40 }

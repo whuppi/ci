@@ -5,15 +5,15 @@
 # it fetches the tools of the release the package's workflows pin and runs them
 # from there. So it must be the copy of that release, and a move of the pin
 # moves it too. This compares the file with the one in the checkout of whuppi/ci
-# that pr-checks makes at .whuppi-ci, which is the pinned release.
+# that pr-checks makes at .ci-tool, which is the pinned release.
 #
-# Env: CI_CHECKOUT  the checkout of whuppi/ci (default .whuppi-ci)
+# Env: CI_CHECKOUT  the checkout of whuppi/ci (default .ci-tool)
 # A missing or differing copy fails with the command that copies it from the tag.
 #
-# Usage: bash .whuppi-ci/tool/ci/check_ci_tool.sh   (from a package's root)
+# Usage: bash .ci-tool/tool/ci/check_ci_tool.sh   (from a package's root)
 set -euo pipefail
 
-ci_dir="${CI_CHECKOUT:-.whuppi-ci}"
+ci_dir="${CI_CHECKOUT:-.ci-tool}"
 src="$ci_dir/tool/ci_tool.sh"
 dst="tool/ci_tool.sh"
 [ -f "$src" ] || { echo "$src is missing: the checkout is not whuppi/ci at its pinned release" >&2; exit 1; }

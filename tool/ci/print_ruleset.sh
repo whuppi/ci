@@ -5,7 +5,7 @@
 # differs between dev and prod is the classes a run takes, never this list.
 #
 # Applying it stays a person's act, with an admin token, from the repository:
-#   bash .whuppi-ci/tool/ci/print_ruleset.sh . dev prod > ruleset.json
+#   bash .ci-tool/tool/ci/print_ruleset.sh . dev prod > ruleset.json
 #   gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
 # Printing needs no token. A tree with no computed check is refused.
 #

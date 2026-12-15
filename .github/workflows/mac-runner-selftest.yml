@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   pick:
-    name: "run: Pick a runner"
+    name: "plan: Pick a runner"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -35,7 +35,7 @@ jobs:
           own: 'true'
 
   job:
-    name: "run: A job on the picked runner"
+    name: "plan: A job on the picked runner"
     needs: pick
     runs-on: ${{ fromJSON(needs.pick.outputs.runners)['macos-15'] }}
     timeout-minutes: 15

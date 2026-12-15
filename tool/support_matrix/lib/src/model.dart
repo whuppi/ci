@@ -8,7 +8,7 @@ import 'types.dart';
 /// Parses [yamlText] into a [Model].
 ///
 /// [runnerLabels] is the table of standard runner labels, read from the tool's
-/// data file by the caller; a runner key the table knows takes that label
+/// data file by the caller; a runner key the table knows takes that title
 /// when the model gives none.
 ///
 /// Throws a [FormatException] whose message starts with the path of the
@@ -34,7 +34,7 @@ Model parseModel(String yamlText,
     'seams',
     'source',
     'names',
-    'needs',
+    'extra_calls',
     'exceptions',
     'runners',
     'unread',
@@ -94,7 +94,7 @@ Model parseModel(String yamlText,
       throw const FormatException('doc_link: needs doc');
     }
     if (claims.isEmpty) {
-      throw const FormatException('doc_link: needs claims');
+      throw const FormatException('doc_link: extraCalls claims');
     }
     final Map<String, Object?> map = _map(top['doc_link'], 'doc_link');
     _only(map, 'doc_link', const <String>{'repository'});
@@ -114,8 +114,8 @@ Model parseModel(String yamlText,
     if (probe.trim().isEmpty) {
       throw const FormatException('probe: is empty');
     }
-    if (!top.containsKey('seams') && !top.containsKey('needs')) {
-      throw const FormatException('probe: needs seams or needs');
+    if (!top.containsKey('seams') && !top.containsKey('extra_calls')) {
+      throw const FormatException('probe: extraCalls seams or extraCalls');
     }
   }
 
@@ -167,11 +167,11 @@ Model parseModel(String yamlText,
         throw FormatException(
             '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
       }
-      _only(item, at, const <String>{'cell', 'runner', 'timeout'});
+      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
-        item.containsKey('timeout') ? _int(item['timeout'], '$at.timeout') : null,
+        item.containsKey('timeout_minutes') ? _int(item['timeout_minutes'], '$at.timeout_minutes') : null,
       ));
     }
   }
@@ -206,7 +206,7 @@ Model parseModel(String yamlText,
         ? _folders(top['source'], 'source')
         : const <String>['lib'],
     names: top.containsKey('names') ? _namesMap(top['names']) : const <String, String>{},
-    needs: top.containsKey('needs') ? _needs(top['needs']) : const <Need>[],
+    extraCalls: top.containsKey('extra_calls') ? _needs(top['extra_calls']) : const <ExtraCall>[],
     exceptions: top.containsKey('exceptions')
         ? _exceptions(top['exceptions'], variants)
         : const <CallException>[],
@@ -256,11 +256,11 @@ final RegExp _interfacePattern = RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)?$');
 final RegExp _callPattern =
     RegExp(r'^[A-Za-z0-9_]+(\.[A-Za-z0-9_$]+)*(\.\*)?$');
 
-List<Need> _needs(Object? node) {
-  final List<Object?> items = _list(node, 'needs');
-  final List<Need> out = <Need>[];
+List<ExtraCall> _needs(Object? node) {
+  final List<Object?> items = _list(node, 'extra_calls');
+  final List<ExtraCall> out = <ExtraCall>[];
   for (int i = 0; i < items.length; i++) {
-    final String at = 'needs[$i]';
+    final String at = 'extraCalls[$i]';
     final Map<String, Object?> item = _map(items[i], at);
     _only(item, at, const <String>{'key', 'why'});
     final String key = _string(_need(item, at, 'key'), '$at.key');
@@ -277,10 +277,10 @@ List<Need> _needs(Object? node) {
       throw FormatException(
           '$at.key: a browser API of the package\'s own code belongs in a seam folder, where the scan finds it');
     }
-    if (out.any((Need n) => n.key == key)) {
+    if (out.any((ExtraCall n) => n.key == key)) {
       throw FormatException('$at.key: "$key" is listed twice');
     }
-    out.add(Need(key, _why(item, at)));
+    out.add(ExtraCall(key, _why(item, at)));
   }
   return out;
 }
@@ -504,7 +504,7 @@ Runner _runner(
 ) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path,
-      const <String>{'label', 'at', 'versions', 'scarce', 'ceiling', 'slow'});
+      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown'});
   int? ceiling;
   if (map.containsKey('ceiling')) {
     ceiling = _int(map['ceiling'], '$path.ceiling');
@@ -512,7 +512,7 @@ Runner _runner(
       throw FormatException('$path.ceiling: must be a whole number of minutes above 0');
     }
   }
-  final int? slow = _slow(map, path);
+  final int? slowdown = _slow(map, path);
   final Map<String, String> versions = <String, String>{};
   if (map.containsKey('versions')) {
     final Map<String, String> given = _textMap(map['versions'], '$path.versions');
@@ -539,38 +539,38 @@ Runner _runner(
           '$path.scarce: must be one line without a ", a \\ or a control character');
     }
   }
-  // A key the tool's runner table knows takes the standard label when the
-  // model gives none, and a label it does give must equal the table (a
-  // problem in `check`, so the message names the standard label).
+  // A key the tool's runner table knows takes the standard title when the
+  // model gives none, and a title it does give must equal the table (a
+  // problem in `check`, so the message names the standard title).
   final String? standard = runnerLabels[key];
-  final String label;
-  if (map.containsKey('label')) {
-    label = _safe(_string(map['label'], '$path.label'), '$path.label',
+  final String title;
+  if (map.containsKey('title')) {
+    title = _safe(_string(map['title'], '$path.title'), '$path.title',
         templates: false);
   } else if (standard != null) {
-    label = standard;
+    title = standard;
   } else {
-    throw FormatException('$path.label: is missing');
+    throw FormatException('$path.title: is missing');
   }
   return Runner(
-    label,
+    title,
     _textMap(_need(map, path, 'at'), '$path.at'),
     versions,
     scarce,
     ceiling,
-    slow,
+    slowdown,
   );
 }
 
-/// Reads a `slow` key of a runner or a factor value: a whole number above 0,
+/// Reads a `slowdown` key of a runner or a factor value: a whole number above 0,
 /// or null when the node states none.
 int? _slow(Map<String, Object?> map, String path) {
-  if (!map.containsKey('slow')) {
+  if (!map.containsKey('slowdown')) {
     return null;
   }
-  final Object? node = map['slow'];
+  final Object? node = map['slowdown'];
   if (node is! int || node < 1) {
-    throw FormatException('$path.slow: must be a whole number above 0');
+    throw FormatException('$path.slowdown: must be a whole number above 0');
   }
   return node;
 }
@@ -600,24 +600,24 @@ Check _check(
     return Check(
       name: name,
       local: why,
-      kind: '',
-      label: '',
-      timeout: 0,
+      group: '',
+      title: '',
+      timeoutMinutes: 0,
       world: null,
       at: const <String, String>{},
       capabilities: const <String, String>{},
-      inCheck: null,
+      notInCheck: null,
     );
   }
   _only(map, path, const <String>{
-    'kind',
-    'label',
-    'timeout',
+    'group',
+    'title',
+    'timeout_minutes',
     'world',
     'at',
     'capabilities',
-    'in_check',
-    'inner_limit',
+    'not_in_check',
+    'inner_limit_seconds',
     'hung',
   });
   String? world;
@@ -627,17 +627,17 @@ Check _check(
       throw FormatException('$path.world: there is no world "$world"');
     }
   }
-  int? innerLimit;
-  if (map.containsKey('inner_limit')) {
-    innerLimit = _int(map['inner_limit'], '$path.inner_limit');
-    if (innerLimit < 1) {
-      throw FormatException('$path.inner_limit: must be a whole number of seconds above 0');
+  int? innerLimitSeconds;
+  if (map.containsKey('inner_limit_seconds')) {
+    innerLimitSeconds = _int(map['inner_limit_seconds'], '$path.inner_limit_seconds');
+    if (innerLimitSeconds < 1) {
+      throw FormatException('$path.inner_limit_seconds: must be a whole number of seconds above 0');
     }
   }
   String? hung;
   if (map.containsKey('hung')) {
-    if (innerLimit == null) {
-      throw FormatException('$path.hung: only a check with inner_limit has one');
+    if (innerLimitSeconds == null) {
+      throw FormatException('$path.hung: only a check with inner_limit_seconds has one');
     }
     hung = _name(_string(map['hung'], '$path.hung'), '$path.hung');
   }
@@ -650,20 +650,20 @@ Check _check(
   return Check(
     name: name,
     local: null,
-    kind: _safe(_string(_need(map, path, 'kind'), '$path.kind'), '$path.kind',
+    group: _safe(_string(_need(map, path, 'group'), '$path.group'), '$path.group',
         templates: false),
-    label: _safe(_string(_need(map, path, 'label'), '$path.label'),
-        '$path.label',
+    title: _safe(_string(_need(map, path, 'title'), '$path.title'),
+        '$path.title',
         templates: false),
-    timeout: _int(_need(map, path, 'timeout'), '$path.timeout'),
+    timeoutMinutes: _int(_need(map, path, 'timeout_minutes'), '$path.timeout_minutes'),
     world: world,
     at: at,
     capabilities: map.containsKey('capabilities')
         ? _capabilities(map['capabilities'], '$path.capabilities', false)
         : <String, String>{},
-    inCheck:
-        map.containsKey('in_check') ? _string(map['in_check'], '$path.in_check') : null,
-    innerLimit: innerLimit,
+    notInCheck:
+        map.containsKey('not_in_check') ? _string(map['not_in_check'], '$path.not_in_check') : null,
+    innerLimitSeconds: innerLimitSeconds,
     hung: hung,
   );
 }
@@ -685,7 +685,7 @@ World _world(
     'independent',
     'all_combinations',
     'verdicts',
-    'artefacts',
+    'artifacts',
   });
 
   final List<Check> own = <Check>[
@@ -790,21 +790,21 @@ World _world(
 
   final List<String> view = _view(map, path, factors, hasDoc);
 
-  final ArtefactSource? artefacts = map.containsKey('artefacts')
-      ? _artefacts(
-          map['artefacts'],
-          '$path.artefacts',
+  final ArtifactSource? artifacts = map.containsKey('artifacts')
+      ? _artifacts(
+          map['artifacts'],
+          '$path.artifacts',
           <String>{for (final Factor factor in factors) factor.name},
         )
       : null;
 
   return World(name, factors, never, independent, allCombinations, rules, view,
-      artefacts: artefacts);
+      artifacts: artifacts);
 }
 
 /// The table of a world's shipped files: a file, the column that names each
 /// file, and the column each factor reads from.
-ArtefactSource _artefacts(Object? node, String path, Set<String> factorNames) {
+ArtifactSource _artifacts(Object? node, String path, Set<String> factorNames) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{'file', 'value', 'at'});
   final String file = _string(_need(map, path, 'file'), '$path.file');
@@ -817,10 +817,10 @@ ArtefactSource _artefacts(Object? node, String path, Set<String> factorNames) {
     }
     columns[entry.key] = _string(entry.value, '$path.at.${entry.key}');
   }
-  return ArtefactSource(file, value, columns);
+  return ArtifactSource(file, value, columns);
 }
 
-/// The factors that label the rows of the world's grids: the listed `view`,
+/// The factors that title the rows of the world's grids: the listed `view`,
 /// else the factors that come from the runner, in factor order.
 List<String> _view(
   Map<String, Object?> map,
@@ -917,7 +917,7 @@ Factor _factor(
     'range',
     'listed',
     'bases',
-    'label_base',
+    'title_base',
   });
   FactorRange? range;
   if (map.containsKey('range')) {
@@ -952,10 +952,10 @@ Factor _factor(
     }
     _name(arg, '$path.arg');
   }
-  final bool labelBase =
-      map.containsKey('label_base') ? _flag(map['label_base'], '$path.label_base') : false;
-  if (labelBase && source != FactorSource.free) {
-    throw FormatException('$path.label_base: only a factor the row chooses has a label_base');
+  final bool titleBase =
+      map.containsKey('title_base') ? _flag(map['title_base'], '$path.title_base') : false;
+  if (titleBase && source != FactorSource.free) {
+    throw FormatException('$path.title_base: only a factor the row chooses has a title_base');
   }
   if (map.containsKey('values_from')) {
     if (source == FactorSource.check) {
@@ -988,7 +988,7 @@ Factor _factor(
       range: range,
       listed: listed,
       bases: bases,
-      labelBase: labelBase,
+      titleBase: titleBase,
       table: table,
     );
   }
@@ -1025,11 +1025,11 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'label', 'capabilities', 'slow'});
+      _only(info, at, const <String>{'title', 'capabilities', 'slowdown'});
       _name(entry.key, at);
-      final int? slow = _slow(info, at);
-      final String label = info.containsKey('label')
-          ? _safe(_string(info['label'], '$at.label'), '$at.label',
+      final int? slowdown = _slow(info, at);
+      final String title = info.containsKey('title')
+          ? _safe(_string(info['title'], '$at.title'), '$at.title',
               templates: range != null)
           : entry.key;
       final Object? caps = info['capabilities'];
@@ -1039,7 +1039,7 @@ Factor _factor(
         final Map<String, Object?> ofIn = _map(chosen['of'], '$capsAt.of');
         values.add(FactorValue(
           entry.key,
-          label,
+          title,
           const <String, String>{},
           capabilitiesBy: _string(chosen['by'], '$capsAt.by'),
           capabilitiesOf: <String, Map<String, String>>{
@@ -1047,16 +1047,16 @@ Factor _factor(
               of.key: _capabilities(
                   of.value, '$capsAt.of.${of.key}', range != null),
           },
-          slow: slow,
+          slowdown: slowdown,
         ));
       } else {
         values.add(FactorValue(
           entry.key,
-          label,
+          title,
           info.containsKey('capabilities')
               ? _capabilities(caps, '$at.capabilities', range != null)
               : const <String, String>{},
-          slow: slow,
+          slowdown: slowdown,
         ));
       }
     }
@@ -1094,7 +1094,7 @@ Factor _factor(
     }
   }
   return Factor(name, values, source, arg,
-      range: range, listed: listed, bases: bases, labelBase: labelBase);
+      range: range, listed: listed, bases: bases, titleBase: titleBase);
 }
 
 /// Whether [node] is a capabilities map chosen by another factor: exactly the
@@ -1218,32 +1218,32 @@ void _checkListedCards(List<World> worlds, Map<String, RangeSource> ranges) {
 
 Rule _rule(Object? node, String path, Map<String, Set<String>> valuesOf) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'at', 'proof', 'why', 'by', 'roadmap'});
+  _only(map, path, const <String>{'at', 'verdict', 'why', 'rests_on', 'roadmap'});
   final Region at = _region(_need(map, path, 'at'), '$path.at', valuesOf);
 
-  final String proofName = _string(_need(map, path, 'proof'), '$path.proof');
-  Proof? proof;
-  for (final Proof candidate in Proof.values) {
-    if (candidate.name == proofName) {
-      proof = candidate;
+  final String verdictName = _string(_need(map, path, 'verdict'), '$path.verdict');
+  Verdict? verdict;
+  for (final Verdict candidate in Verdict.values) {
+    if (candidate.name == verdictName) {
+      verdict = candidate;
     }
   }
-  if (proof == null) {
-    throw FormatException('$path.proof: "$proofName" is not a proof');
+  if (verdict == null) {
+    throw FormatException('$path.verdict: "$verdictName" is not a verdict');
   }
-  if (proof == Proof.run || proof == Proof.covered) {
-    throw FormatException('$path.proof: "$proofName" is computed, not written');
+  if (verdict == Verdict.tested || verdict == Verdict.covered) {
+    throw FormatException('$path.verdict: "$verdictName" is computed, not written');
   }
   final String why = _why(map, path);
 
-  final Map<String, String> by = <String, String>{};
-  if (map.containsKey('by')) {
-    final Region region = _region(map['by'], '$path.by', valuesOf);
+  final Map<String, String> restsOn = <String, String>{};
+  if (map.containsKey('rests_on')) {
+    final Region region = _region(map['rests_on'], '$path.rests_on', valuesOf);
     for (final MapEntry<String, Set<String>> entry in region.at.entries) {
       if (entry.value.length != 1) {
-        throw FormatException('$path.by.${entry.key}: needs exactly one value');
+        throw FormatException('$path.rests_on.${entry.key}: needs exactly one value');
       }
-      by[entry.key] = entry.value.first;
+      restsOn[entry.key] = entry.value.first;
     }
   }
 
@@ -1254,13 +1254,13 @@ Rule _rule(Object? node, String path, Map<String, Set<String>> valuesOf) {
       throw FormatException('$path.roadmap: is empty');
     }
   }
-  if (proof == Proof.todo && roadmap == null) {
+  if (verdict == Verdict.todo && roadmap == null) {
     throw FormatException('$path.roadmap: a todo verdict needs one');
   }
-  if (proof != Proof.todo && roadmap != null) {
+  if (verdict != Verdict.todo && roadmap != null) {
     throw FormatException('$path.roadmap: only a todo rule has a roadmap line');
   }
-  return Rule(at, proof, why, by, roadmap);
+  return Rule(at, verdict, why, restsOn, roadmap);
 }
 
 Region _region(Object? node, String path, Map<String, Set<String>> valuesOf) {
@@ -1367,22 +1367,22 @@ bool _flag(Object? node, String path) {
   return node;
 }
 
-/// Reads a factor's `values_from` map: the file, the value column, the label
+/// Reads a factor's `values_from` map: the file, the value column, the title
 /// text, the class column, the capability texts and the walk keys. The tool
 /// names no column and knows no file meaning; the model maps them, and each
 /// column and `{column}` placeholder is checked against the table when it is
 /// read. A factor that walks names the column whose distinct values are its
-/// walks, and a `walk_label` text whose every placeholder is that column.
+/// walks, and a `walk_title` text whose every placeholder is that column.
 TableSource _tableSource(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path, const <String>{
     'file',
     'value',
-    'label',
+    'title',
     'class',
     'capabilities',
     'walk_by',
-    'walk_label',
+    'walk_title',
     'each',
     'walk_why',
     'walk_limits',
@@ -1400,8 +1400,8 @@ TableSource _tableSource(Object? node, String path) {
   final String? walks = map.containsKey('walk_by')
       ? _name(_string(map['walk_by'], '$path.walk_by'), '$path.walk_by')
       : null;
-  final String? walkLabel = map.containsKey('walk_label')
-      ? _string(map['walk_label'], '$path.walk_label')
+  final String? walkTitle = map.containsKey('walk_title')
+      ? _string(map['walk_title'], '$path.walk_title')
       : null;
   final String? each =
       map.containsKey('each') ? _reason(map['each'], '$path.each') : null;
@@ -1409,31 +1409,31 @@ TableSource _tableSource(Object? node, String path) {
       ? _reason(map['walk_why'], '$path.walk_why')
       : null;
   if (walks == null) {
-    if (walkLabel != null) {
-      throw FormatException('$path.walk_label: only a walking factor has one');
+    if (walkTitle != null) {
+      throw FormatException('$path.walk_title: only a walking factor has one');
     }
     if (walkWhy != null) {
       throw FormatException('$path.walk_why: only a walking factor has one');
     }
   } else {
-    if (walkLabel == null) {
+    if (walkTitle == null) {
       throw FormatException(
-          '$path.walk_label: is missing, a walk names its row');
+          '$path.walk_title: is missing, a walk names its row');
     }
-    if (!map.containsKey('label')) {
+    if (!map.containsKey('title')) {
       throw FormatException(
-          '$path.label: is missing, a walking table names the row of its first and last value');
+          '$path.title: is missing, a walking table names the row of its first and last value');
     }
     if (each != null) {
       throw FormatException(
           '$path.each: a factor walks or lists each, not both');
     }
-    _checkWalkLabel(walkLabel, walks, '$path.walk_label');
+    _checkWalkLabel(walkTitle, walks, '$path.walk_title');
   }
   return TableSource(
     file,
     _name(_string(_need(map, path, 'value'), '$path.value'), '$path.value'),
-    label: map.containsKey('label') ? _string(map['label'], '$path.label') : null,
+    title: map.containsKey('title') ? _string(map['title'], '$path.title') : null,
     classColumn: map.containsKey('class')
         ? _name(_string(map['class'], '$path.class'), '$path.class')
         : null,
@@ -1441,7 +1441,7 @@ TableSource _tableSource(Object? node, String path) {
         ? _tableCapabilities(map['capabilities'], '$path.capabilities')
         : const <String, String>{},
     walks: walks,
-    walkLabel: walkLabel,
+    walkTitle: walkTitle,
     each: each,
     walkWhy: walkWhy,
     walkLimits: walkLimits,
@@ -1493,11 +1493,11 @@ String _reason(Object? node, String path) {
   return text;
 }
 
-/// Throws unless [label] fills the walk column [walks] as `{$walks}` and is
+/// Throws unless [title] fills the walk column [walks] as `{$walks}` and is
 /// otherwise safe text: a walk's title goes into the generated rows.
-void _checkWalkLabel(String label, String walks, String at) {
-  final String rest = label.replaceAll('{$walks}', '');
-  if (rest == label) {
+void _checkWalkLabel(String title, String walks, String at) {
+  final String rest = title.replaceAll('{$walks}', '');
+  if (rest == title) {
     throw FormatException('$at: must fill the walk column as "{$walks}"');
   }
   _safe(rest, at, templates: false);

@@ -1,0 +1,44 @@
+name: Make target
+description: >
+  Orchestrator. Sets up capabilities then runs a make target: actions/row-setup
+  followed by actions/row-run. A package that must run steps of its own between
+  the two calls them itself instead of this action.
+
+  Internal refs say @main here; whuppi/ci's self-release stamps them to the
+  release tag in each release commit, so a consumer calling this action
+  @vX.Y.Z gets internal refs that also say @vX.Y.Z. Never hand-write a
+  version tag into a ref below.
+
+inputs:
+  row:
+    description: >
+      A row as JSON (the matrix through the toJSON function), handed
+      to actions/row-setup and actions/row-run once. The row carries every switch
+      (the make target as make, the make arguments as args); tool/row_keys.txt
+      lists the keys and their defaults, and a key it does not list fails the
+      step.
+    required: true
+  row-extra-keys:
+    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      uses: whuppi/ci/actions/row-setup@main
+      with:
+        row: ${{ inputs.row }}
+        row-extra-keys: ${{ inputs.row-extra-keys }}
+
+    - uses: whuppi/ci/actions/row-run@main
+      with:
+        row: ${{ inputs.row }}
+        row-extra-keys: ${{ inputs.row-extra-keys }}
+        launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
+        env-file: ${{ steps.setup.outputs.env-file }}
+        linux-vm-dir: ${{ steps.setup.outputs.linux-vm-dir }}
+        rust-ghcr-target-key: ${{ steps.setup.outputs.rust-ghcr-target-key }}
+        rust-ghcr-target-fallback: ${{ steps.setup.outputs.rust-ghcr-target-fallback }}
+        rust-ghcr-target-paths: ${{ steps.setup.outputs.rust-ghcr-target-paths }}

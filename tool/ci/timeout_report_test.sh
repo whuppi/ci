@@ -54,22 +54,22 @@ jobs:
   rows:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       matrix:
         include:
-          - { name: "row (macos)", timeout: 30 }
-          - { name: "row (linux)", timeout: 15 }
+          - { name: "row (macos)", timeout_minutes: 30 }
+          - { name: "row (linux)", timeout_minutes: 15 }
   expr:
     name: expr job
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       matrix:
         include:
-          - { name: "other", timeout: 5 }
+          - { name: "other", timeout_minutes: 5 }
 EOF
-sed -e 's/timeout-minutes: 20/timeout-minutes: 25/' -e 's/timeout: 30 }/timeout: 40 }/' "$dir/ci-a.yml" > "$dir/ci-b.yml"
+sed -e 's/timeout-minutes: 20/timeout-minutes: 25/' -e 's/timeout_minutes: 30 }/timeout_minutes: 40 }/' "$dir/ci-a.yml" > "$dir/ci-b.yml"
 for s in a b; do
   sha=$(eval echo "\$sha_$s")
   printf '{"content":"%s"}' "$(base64 < "$dir/ci-$s.yml" | tr -d '\n')" > "$dir/f/content-$sha"
@@ -109,7 +109,7 @@ check "a job's limit is read at its slowest run's SHA (row, 40 from sha b)" \
 check "a literal limit is read at its slowest run's SHA (25 from sha b)" \
   grep -qF '| `lit job` | 25 | [720 s](https://github.com/o/r/actions/runs/202) | 2.08 | 2026-11-20 | 2 |' "$dir/out"
 check "an expression with no matching row is printed as written, with no ratio" \
-  grep -qF '| `expr job` | ${{ matrix.timeout }} | [120 s](https://github.com/o/r/actions/runs/203) |  | 2026-11-10 | 2 |' "$dir/out"
+  grep -qF '| `expr job` | ${{ matrix.timeout_minutes }} | [120 s](https://github.com/o/r/actions/runs/203) |  | 2026-11-10 | 2 |' "$dir/out"
 check "the hostile name is cleaned and no shell text reaches the report" \
   bash -c "! grep -qF '\$(id)' '$dir/out' && grep -qF 'odd (id) job' '$dir/out'"
 check "rows sort by ratio, tightest first" bash -c "

@@ -792,7 +792,7 @@ cmd_discover() {
   # Exclude the whuppi/ci checkout the calling workflow made — it sits in the
   # workspace as an untracked dir and must NEVER enter the stamped release
   # tree (it would pollute `git: ref:` installs and the pub tarball).
-  git add -A -- ':(exclude).whuppi-ci'
+  git add -A -- ':(exclude).ci-tool'
   if git diff --cached --quiet; then
     echo "  Tree already stamped — skipping commit"
   else
@@ -1003,7 +1003,7 @@ dependencies:
 #
 # Rule: the TOP heading is the release candidate (allowed to be
 # untagged — it's about to be tagged on this merge). EVERY heading
-# BELOW it must carry its own `v<version>` git tag (proof it was really
+# BELOW it must carry its own `v<version>` git tag (verdict it was really
 # released at some point), UNLESS it carries the no-tag directive AND
 # still genuinely exists (see below).
 #
@@ -1018,7 +1018,7 @@ dependencies:
 #
 # But the directive is NOT a blank cheque. A no-tag version is excused
 # ONLY if <version> is still published on pub.dev — the one immutable,
-# unambiguous proof it genuinely shipped. (A GitHub Release is no proof
+# unambiguous verdict it genuinely shipped. (A GitHub Release is no verdict
 # here: a *published* release always carries a git tag, which the tag
 # check above already catches, so it never reaches this path; the only
 # tagless release is a *draft*, which isn't a shipped version.) A no-tag
@@ -1115,7 +1115,7 @@ cmd_check_versions() {
     fi
 
     # no-tag directive present: excused ONLY if still published on
-    # pub.dev — the only proof of a genuine ship that a missing tag
+    # pub.dev — the only verdict of a genuine ship that a missing tag
     # doesn't already cover (a published GitHub Release implies a tag).
     if [ -n "$published" ] && grep -qxF "$ver" <<< "$published"; then
       echo "  • $ver — tagless, no-tag directive, still on pub.dev ✓"
@@ -1137,7 +1137,7 @@ cmd_check_versions() {
     bad=1
     echo ""
     echo "::error::$file: version(s) marked no-tag that are not on pub.dev — ${faulty_phantom[*]}"
-    echo "'<!-- release: no-tag -->' only excuses a version still published on pub.dev (the immutable proof it shipped). These are not — they are faking a release. Remove them or fold them."
+    echo "'<!-- release: no-tag -->' only excuses a version still published on pub.dev (the immutable verdict it shipped). These are not — they are faking a release. Remove them or fold them."
   fi
   [ "$bad" -eq 1 ] && return 1
 

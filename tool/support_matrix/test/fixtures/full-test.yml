@@ -5,31 +5,31 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
-      - uses: ./actions/run-classes
+      - uses: ./actions/plan
         id: decide
     outputs:
       classes: ${{ steps.decide.outputs.classes }}
   rows-base:
     name: ${{ matrix.name }}
-    needs: classes
+    extra_calls: classes
     if: contains(fromJSON(needs.classes.outputs.classes), 'base')
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
           # support:begin matrix-base
-          - { name: "an old row", runner: ubuntu-24.04, make: test-unit, timeout: 20, class: base }
+          - { name: "an old row", runner: ubuntu-24.04, make: test-unit, timeout_minutes: 20, class: base }
           # support:end matrix-base
     steps:
       - run: make ${{ matrix.make }} ${{ matrix.args }}
   rows-portability:
     name: ${{ matrix.name }}
-    needs: classes
+    extra_calls: classes
     if: contains(fromJSON(needs.classes.outputs.classes), 'portability')
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,26 +38,26 @@ jobs:
           # support:end matrix-portability
     steps:
       - run: make ${{ matrix.make }} ${{ matrix.args }}
-  rows-pair-wise:
+  rows-pairwise:
     name: ${{ matrix.name }}
-    needs: classes
-    if: contains(fromJSON(needs.classes.outputs.classes), 'pair-wise')
+    extra_calls: classes
+    if: contains(fromJSON(needs.classes.outputs.classes), 'pairwise')
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # support:begin matrix-pair-wise
-          # support:end matrix-pair-wise
+          # support:begin matrix-pairwise
+          # support:end matrix-pairwise
     steps:
       - run: make ${{ matrix.make }} ${{ matrix.args }}
   rows-ahead:
     name: ${{ matrix.name }}
-    needs: classes
+    extra_calls: classes
     if: contains(fromJSON(needs.classes.outputs.classes), 'ahead')
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:

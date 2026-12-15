@@ -43,11 +43,11 @@ build() {
   printf 'name: caller\non:\n  pull_request:\njobs:\n  checks:\n    uses: whuppi/ci/.github/workflows/pr-checks.yml@main\n' > "$dir/.github/workflows/caller.yml"
   {
     printf 'name: rows\non:\n  workflow_dispatch:\njobs:\n'
-    printf '  rows:\n    name: ${{ matrix.name }}\n    runs-on: ${{ matrix.runner }}\n    timeout-minutes: ${{ matrix.timeout }}\n'
+    printf '  rows:\n    name: ${{ matrix.name }}\n    runs-on: ${{ matrix.runner }}\n    timeout-minutes: ${{ matrix.timeout_minutes }}\n'
     printf '    strategy:\n      fail-fast: false\n      matrix:\n        include:\n'
     printf '          # support:begin matrix-base\n'
-    printf '          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, timeout: 10 }\n'
-    printf '          - { name: "capability: Safari (macos-arm64)", runner: macos-15, timeout: 20 }\n'
+    printf '          - { name: "capability: Firefox (ubuntu-x64)", runner: ubuntu-24.04, timeout_minutes: 10 }\n'
+    printf '          - { name: "capability: Safari (macos-arm64)", runner: macos-15, timeout_minutes: 20 }\n'
     printf '          # support:end matrix-base\n'
     printf '    steps:\n      - run: echo ok\n'
   } > "$dir/.github/workflows/rows.yml"
@@ -337,8 +337,8 @@ fails "max-parallel: a plain job that holds max-parallel fails" "$d" "max-parall
 fresh
 {
   printf '  j:\n    strategy:\n      matrix:\n        include:\n'
-  printf '          # support:begin matrix-pair-wise-one-at-a-time\n'
-  printf '          # support:end matrix-pair-wise-one-at-a-time\n'
+  printf '          # support:begin matrix-pairwise-one-at-a-time\n'
+  printf '          # support:end matrix-pairwise-one-at-a-time\n'
 } >> "$d/.github/workflows/rows.yml"
 fails "max-parallel: a one-at-a-time block with no max-parallel fails" "$d" "a one-at-a-time block with no max-parallel: 1"
 
@@ -362,14 +362,14 @@ fails "timeouts: a job-level uses: that states timeout-minutes fails" "$d" "job 
 
 fresh
 {
-  printf '  m:\n    name: ${{ matrix.name }}\n    timeout-minutes: ${{ matrix.timeout }}\n'
+  printf '  m:\n    name: ${{ matrix.name }}\n    timeout-minutes: ${{ matrix.timeout_minutes }}\n'
   printf '    strategy:\n      matrix:\n        include:\n'
   printf '          # support:begin matrix-base-one-at-a-time\n'
   printf '          - { name: "capability: Solo (ubuntu-x64)", runner: ubuntu-24.04 }\n'
   printf '          # support:end matrix-base-one-at-a-time\n'
   printf '    steps:\n      - run: echo x\n'
 } >> "$d/.github/workflows/rows.yml"
-fails "timeouts: a matrix.timeout job whose row holds no timeout fails" "$d" "its row \"capability: Solo (ubuntu-x64)\" holds no timeout"
+fails "timeouts: a matrix.timeout_minutes job whose row holds no timeout fails" "$d" "its row \"capability: Solo (ubuntu-x64)\" holds no timeout"
 
 fresh
 printf '  e:\n    name: "static: Expression"\n    timeout-minutes: ${{ fromJSON(vars.T) }}\n    steps:\n      - run: echo x\n' >> "$d/.github/workflows/rows.yml"
@@ -407,7 +407,7 @@ ok "one home: lint_workflows.sh finds the fault"
 
 # --- the wall: pr-checks runs the script with no switch ------------------
 
-wall_if="$(yq '.jobs.workflow-lint.steps[] | select(.run == "bash .whuppi-ci/tool/lint_workflows.sh") | has("if")' "$repo/.github/workflows/pr-checks.yml")"
+wall_if="$(yq '.jobs.workflow-lint.steps[] | select(.run == "bash .ci-tool/tool/lint_workflows.sh") | has("if")' "$repo/.github/workflows/pr-checks.yml")"
 [ "$wall_if" = false ] || fail "the wall: the step that runs lint_workflows.sh is missing or has an if: '$wall_if'"
 ok "the wall: pr-checks runs lint_workflows.sh in workflow-lint with no if"
 

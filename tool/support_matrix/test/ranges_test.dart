@@ -20,8 +20,8 @@ String ranged({
       a: { arg: A, values: [a1, a2] }
       b: { arg: B, values: [b1, b2] }
       c: { arg: C, values: [c1, c2] }''',
-  String checks = '  t: { kind: pkg, label: T, world: w, timeout: 5 }',
-  String runners = '  m1: { label: here, at: { where: here } }',
+  String checks = '  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }',
+  String runners = '  m1: { title: here, at: { where: here } }',
   List<String> rows = const <String>[],
   String top = '',
 }) =>
@@ -29,7 +29,7 @@ String ranged({
 
 /// A row on the cell of a world with the one free factor `a`.
 String oneFactor(String a, {String runner = 'm1'}) =>
-    '{ cell: w/t/$a, runner: $runner, timeout: 5 }';
+    '{ cell: w/t/$a, runner: $runner, timeout_minutes: 5 }';
 
 Lock lockOf(Model model) => buildLock(model, const <String, Map<String, String>>{}, 'ref');
 
@@ -49,9 +49,9 @@ void expectAccepted(String yaml) {
 void main() {
   group('ahead', () {
     const String runners = '''
-  old: { label: old, at: { where: here }, versions: { r: "22.04" } }
-  new: { label: new, at: { where: here }, versions: { r: "26.04" } }
-  edge: { label: edge, at: { where: here }, versions: { r: "24.04" } }''';
+  old: { title: old, at: { where: here }, versions: { r: "22.04" } }
+  new: { title: new, at: { where: here }, versions: { r: "26.04" } }
+  edge: { title: edge, at: { where: here }, versions: { r: "24.04" } }''';
 
     test('a runner newer than the newest of its range makes an ahead row', () {
       final Model model = parseModel(ranged(
@@ -62,7 +62,7 @@ void main() {
       expect(row.rowClass, RowClass.ahead);
       expect(row.name, 'pkg: T (new) [ahead]');
       expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['matrix-ahead'],
-          endsWith('timeout: 5, class: ahead }\n'));
+          endsWith('timeout_minutes: 5, class: ahead }\n'));
     });
 
     test('a runner at the newest is not ahead', () {
@@ -93,14 +93,14 @@ void main() {
   });
 
   group('templates', () {
-    test('a template puts the number of the range into the label and capability', () {
+    test('a template puts the number of the range into the title and capability', () {
       final Model model = parseModel(ranged(
         factors: '''
       a:
         range: r
         values:
-          a1: { label: "v{floor}", capabilities: { ver: "{floor}" } }
-          a2: { label: "v{newest}", capabilities: { ver: "{newest}" } }''',
+          a1: { title: "v{floor}", capabilities: { ver: "{floor}" } }
+          a2: { title: "v{newest}", capabilities: { ver: "{newest}" } }''',
         rows: <String>[oneFactor('a1'), oneFactor('a2')],
       ));
       final Derived derived = deriveRows(model, lockOf(model));
@@ -117,7 +117,7 @@ void main() {
         range: s
         values:
           a1: {}
-          a2: { label: "v{newest}" }''',
+          a2: { title: "v{newest}" }''',
         rows: <String>[oneFactor('a2')],
       ));
       final Derived derived = deriveRows(model, lockOf(model));
@@ -151,7 +151,7 @@ ranges:
       a:
         range: l
         values:
-          a1: { label: "v{floor}", capabilities: { ver: "{floor}" } }''';
+          a1: { title: "v{floor}", capabilities: { ver: "{floor}" } }''';
 
       test('has the model floor in the template of a row', () {
         final Model model = parseModel(
@@ -188,12 +188,12 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         range: { by: b, of: { b1: r, b2: s } }
         values:
           a1: {}
-          a2: { label: "v{floor}" }''',
-        rows: <String>['{ cell: w/t/b2/a2, runner: m1, timeout: 5 }'],
+          a2: { title: "v{floor}" }''',
+        rows: <String>['{ cell: w/t/b2/a2, runner: m1, timeout_minutes: 5 }'],
       ));
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.problems, isEmpty);
-      expect(derived.rows.single.name, 'pkg: T b2, v15.6 (here) [pair-wise]');
+      expect(derived.rows.single.name, 'pkg: T b2, v15.6 (here) [pairwise]');
     });
   });
 
@@ -214,7 +214,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         'claims[0].range',
       );
       expectPath(
-        ranged(runners: '  m1: { label: here, at: { where: here }, versions: { nope: "1" } }'),
+        ranged(runners: '  m1: { title: here, at: { where: here }, versions: { nope: "1" } }'),
         'runners.m1.versions.nope',
       );
     });
@@ -243,27 +243,27 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
 
     test('a template in a factor without a range', () {
       expectPath(
-        ranged(factors: '      a: { values: { a1: { label: "v{floor}" } } }'),
-        'worlds.w.factors.a.values.a1.label',
+        ranged(factors: '      a: { values: { a1: { title: "v{floor}" } } }'),
+        'worlds.w.factors.a.values.a1.title',
       );
       expectPath(
         ranged(factors: '      a: { values: { a1: { capabilities: { k: "{newest}" } } } }'),
         'worlds.w.factors.a.values.a1.capabilities.k',
       );
       expectAccepted(ranged(
-          factors: '      a: { range: r, values: { a1: { label: "v{floor}" } } }'));
+          factors: '      a: { range: r, values: { a1: { title: "v{floor}" } } }'));
     });
 
     test('a versions text that is not a dotted number', () {
       expectPath(
-        ranged(runners: '  m1: { label: here, at: { where: here }, versions: { r: "26.x" } }'),
+        ranged(runners: '  m1: { title: here, at: { where: here }, versions: { r: "26.x" } }'),
         'runners.m1.versions.r',
       );
       expectAccepted(ranged(
-          runners: '  m1: { label: here, at: { where: here }, versions: { r: "26.04" } }'));
+          runners: '  m1: { title: here, at: { where: here }, versions: { r: "26.04" } }'));
     });
 
-    test('a range entry needs flutter, or all three stated parts', () {
+    test('a range entry extraCalls flutter, or all three stated parts', () {
       expectPath('ranges:\n  r: { stated: "1 to 2", arch: x }\n${smallModel()}',
           'ranges.r.source');
       expectPath('ranges:\n  r: { flutter: A, arch: x }\n${smallModel()}',
@@ -274,9 +274,9 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
   group('unsafe text', () {
     test('names: one accepted, one refused, for each kind of name', () {
       const String bad = "'bad name'";
-      expectPath(ranged(checks: "  $bad: { kind: pkg, label: T, timeout: 5 }"),
+      expectPath(ranged(checks: "  $bad: { group: pkg, title: T, timeout_minutes: 5 }"),
           'checks.bad name');
-      expectPath(ranged(runners: "  $bad: { label: here, at: { where: here } }"),
+      expectPath(ranged(runners: "  $bad: { title: here, at: { where: here } }"),
           'runners.bad name');
       expectPath(ranged(factors: "      $bad: { values: [a1] }"),
           'worlds.w.factors.bad name');
@@ -287,7 +287,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       expectPath(
           ranged(
               checks:
-                  "  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { $bad: x } }"),
+                  "  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { $bad: x } }"),
           'checks.t.capabilities.bad name');
       expectPath('ranges:\n  $bad: { flutter: A }\n${smallModel()}', 'ranges.bad name');
       expectPath(
@@ -296,7 +296,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
               .replaceAll('world: w,', 'world: $bad,'),
           'worlds.bad name');
       expectAccepted(
-          ranged(runners: '  m1.2-b_c: { label: here, at: { where: here } }'));
+          ranged(runners: '  m1.2-b_c: { title: here, at: { where: here } }'));
     });
 
     for (final String bad in <String>[
@@ -308,18 +308,18 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       'a}b',
       'a{ceil}b',
     ]) {
-      test('a label, kind and capability text may not hold $bad', () {
-        expectPath(ranged(checks: '  t: { kind: pkg, label: "$bad", world: w, timeout: 5 }'),
-            'checks.t.label');
-        expectPath(ranged(checks: '  t: { kind: "$bad", label: T, world: w, timeout: 5 }'),
-            'checks.t.kind');
+      test('a title, kind and capability text may not hold $bad', () {
+        expectPath(ranged(checks: '  t: { group: pkg, title: "$bad", world: w, timeout_minutes: 5 }'),
+            'checks.t.title');
+        expectPath(ranged(checks: '  t: { group: "$bad", title: T, world: w, timeout_minutes: 5 }'),
+            'checks.t.group');
         expectPath(
             ranged(
                 checks:
-                    '  t: { kind: pkg, label: T, world: w, timeout: 5, capabilities: { k: "$bad" } }'),
+                    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { k: "$bad" } }'),
             'checks.t.capabilities.k');
-        expectPath(ranged(factors: '      a: { range: r, values: { a1: { label: "$bad" } } }'),
-            'worlds.w.factors.a.values.a1.label');
+        expectPath(ranged(factors: '      a: { range: r, values: { a1: { title: "$bad" } } }'),
+            'worlds.w.factors.a.values.a1.title');
         expectPath(
             ranged(
                 factors:

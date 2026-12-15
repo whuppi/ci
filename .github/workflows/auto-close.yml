@@ -19,7 +19,7 @@
 # Base-repo issue events only — no fork-PR write, so no privileged trigger.
 # The opt-out work is tool/ci/keep_open_issue.sh and the arm check is
 # tool/ci/fix_released_arm.sh, both taken from the checkout of whuppi/ci at
-# .whuppi-ci. A maintainer's `keep open` is ignored by design: keep-open runs
+# .ci-tool. A maintainer's `keep open` is ignored by design: keep-open runs
 # only for other commenters, and a maintainer clears `kept-open` by hand.
 name: Auto-close
 
@@ -73,11 +73,11 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - id: names
         shell: bash
-        run: bash .whuppi-ci/tool/ci/lifecycle_names.sh >> "$GITHUB_OUTPUT"
+        run: bash .ci-tool/tool/ci/lifecycle_names.sh >> "$GITHUB_OUTPUT"
 
   # ── Arm: the fixed-stage label added → hold it to a stable release, then notice ──
   arm:
@@ -94,7 +94,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Check the stable release, post the opt-out notice
         # The notice text and the window's sum live in the script with its test.
@@ -105,7 +105,7 @@ jobs:
           REPO: ${{ github.repository }}
           DAYS_BEFORE_REMINDER: ${{ inputs.days-before-reminder }}
           DAYS_AFTER_REMINDER: ${{ inputs.days-after-reminder }}
-        run: bash .whuppi-ci/tool/ci/fix_released_arm.sh
+        run: bash .ci-tool/tool/ci/fix_released_arm.sh
 
   # ── Keep-open: a non-maintainer `keep open` line pulls `fix-released` ──
   keep-open:
@@ -129,7 +129,7 @@ jobs:
         with:
           repository: whuppi/ci
           ref: main   # stamped to the exact release tag by self-release.yml
-          path: .whuppi-ci
+          path: .ci-tool
           persist-credentials: false
       - name: Keep issue open on opt-out
         # Comment body via env var, never interpolated into the script
@@ -144,7 +144,7 @@ jobs:
           REPO: ${{ github.repository }}
           STATE: ${{ github.event.issue.state }}
           MAINTAINERS: ${{ inputs.maintainers-mention }}
-        run: bash .whuppi-ci/tool/ci/keep_open_issue.sh
+        run: bash .ci-tool/tool/ci/keep_open_issue.sh
 
   # ── Sweep: daily, close the fixed-stage issues after the grace window ──
   sweep:

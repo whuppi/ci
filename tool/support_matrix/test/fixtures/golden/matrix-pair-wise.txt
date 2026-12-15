@@ -1,1 +1,0 @@
-- { name: "pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pair-wise]", runner: ubuntu-24.04, make: test-web, args: "BROWSER=firefox BROWSER_VERSION=floor VARIANT=private COMPILER=wasm", firefox: true, timeout: 45, class: pair-wise }

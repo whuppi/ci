@@ -52,7 +52,7 @@ run pull-request bug User
 [ "$(grep -c -- 'DELETE' "$dir/calls")" = 0 ] || fail "a label a person or a workflow may set was taken off: $(cat "$dir/calls")"
 ok "a label either may set stays, whoever sets it"
 
-run pull-request test-pair-wise User
+run pull-request test-pairwise User
 [ "$(grep -c -- 'DELETE' "$dir/calls")" = 0 ] || fail "a request on a pull request was taken off: $(cat "$dir/calls")"
 ok "a request on a pull request stays"
 

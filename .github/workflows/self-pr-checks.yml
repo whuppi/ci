@@ -1,7 +1,7 @@
 # This repository's own pull requests go through the same pr-checks.yml gate a
 # package uses — title, promotion chain, changelog versions, workflow lint —
 # with the scripts taken from the pull request itself (pr-checks.yml links
-# .whuppi-ci to the workspace here instead of checking main out).
+# .ci-tool to the workspace here instead of checking main out).
 name: Self PR Checks
 
 on:

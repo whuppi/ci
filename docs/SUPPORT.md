@@ -8,7 +8,7 @@ None.
 
 ## World: capabilities
 
-54 combinations, 18 exist: run 18.
+54 combinations, 18 exist: tested 18.
 
 ### `make check-firefox`: each target, normal and with one thing changed
 
@@ -94,7 +94,7 @@ None.
 | capability: SDK floor (windows-x64) [portability] | `make check-sdk-floor` |
 | capability: Unpack zip (windows-x64) | `make check-unpack-zip` |
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
-| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, prebuilt-name: selfcheck-prebuilt, prebuilt-paths: out/artifact.txt, prebuilt-ready-files: out/artifact.txt, prebuilt-key-paths: vendor/engine, prebuilt-key-files: tool/versions.env, prebuilt-make: artifact, prebuilt-save: false |
+| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact, artifact-cache-save: false |
 | capability: SDK floor (macos-x64) [portability] | `make check-sdk-floor` |
 | capability: Chrome (macos-x64) [portability] | `make check-chrome` |
 | capability: SDK floor (windows-arm64) [portability] | `make check-sdk-floor` |
@@ -110,7 +110,7 @@ None.
 <details>
 <summary>All 18 cells of capabilities</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `capabilities/check-firefox/linux/host` | 🟩 run | capability: Firefox (ubuntu-x64) |
 | `capabilities/check-firefox/linux/ubuntu-20.04` | 🟩 run | capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
@@ -135,7 +135,7 @@ None.
 
 ## World: floors
 
-6 combinations, 6 exist: run 4, argued 2.
+6 combinations, 6 exist: tested 4, argued 2.
 
 ### `make check-chrome-floor`: each target, normal and with one thing changed
 
@@ -164,7 +164,7 @@ None.
 
 ### Rules for what does not run
 
-| Rule | Where | Proof | Why | Cells |
+| Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
 | 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
@@ -173,7 +173,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 <details>
 <summary>All 6 cells of floors</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu-x64) |
 | `floors/check-chrome-floor/macos` | 🟩 run | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
@@ -186,7 +186,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 
 ## World: phones
 
-18 combinations, 4 exist: run 4.
+18 combinations, 4 exist: tested 4.
 
 ### `make check-phone-browser`: each target, normal and with one thing changed
 
@@ -216,7 +216,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 <details>
 <summary>All 4 cells of phones</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 run | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) |
 | `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 run | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
@@ -227,7 +227,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 
 ## World: volumes
 
-12 combinations, 8 exist: run 7, argued 1.
+12 combinations, 8 exist: tested 7, argued 1.
 
 ### `make check-fat-volume`: each target, normal and with one thing changed
 
@@ -248,11 +248,11 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 | capability: FAT volume exFAT (macos-arm64) [portability] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
 | capability: FAT volume (windows-x64) [portability] | `make check-fat-volume` with fat-volume: fat |
 | capability: FAT volume exFAT (windows-x64) [portability] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
-| capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pair-wise] | `make check-fat-volume WHERE=ubuntu-20.04 FAT_KIND=exfat` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: exfat |
+| capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] | `make check-fat-volume WHERE=ubuntu-20.04 FAT_KIND=exfat` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: exfat |
 
 ### Rules for what does not run
 
-| Rule | Where | Proof | Why | Cells |
+| Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
 | 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
 
@@ -267,12 +267,12 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 <details>
 <summary>All 8 cells of volumes</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `volumes/check-fat-volume/linux/host/fat` | 🟩 run | capability: FAT volume (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/host/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟨 argued | rule 1 |
-| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 run | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pair-wise] |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 run | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
 | `volumes/check-fat-volume/macos/host/fat` | 🟩 run | capability: FAT volume (macos-arm64) [portability] |
 | `volumes/check-fat-volume/macos/host/exfat` | 🟩 run | capability: FAT volume exFAT (macos-arm64) [portability] |
 | `volumes/check-fat-volume/windows/host/fat` | 🟩 run | capability: FAT volume (windows-x64) [portability] |
@@ -282,7 +282,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 
 ## World: row
 
-12 combinations, 8 exist: run 8.
+12 combinations, 8 exist: tested 8.
 
 ### `make check-row`: each target, normal and with one thing changed
 
@@ -306,17 +306,17 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 
 | Row | Run it locally |
 |---|---|
-| action: make-target (ubuntu-x64) | `make check-row` |
-| action: make-target (ubuntu-arm64) [portability] | `make check-row` |
-| action: make-target (macos-arm64) [portability] | `make check-row` |
-| action: make-target (windows-x64) [portability] | `make check-row` |
-| action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
-| action: make-target (macos-x64) [portability] | `make check-row` |
+| action: row (ubuntu-x64) | `make check-row` |
+| action: row (ubuntu-arm64) [portability] | `make check-row` |
+| action: row (macos-arm64) [portability] | `make check-row` |
+| action: row (windows-x64) [portability] | `make check-row` |
+| action: row in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
+| action: row (macos-x64) [portability] | `make check-row` |
 | action: ci_tool wrapper (ubuntu-x64) | `make check-lint-shell` |
 | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-lint-shell WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
 | action: ci_tool wrapper (macos-arm64) [portability] | `make check-lint-shell` |
 | action: ci_tool wrapper (windows-x64) [portability] | `make check-lint-shell` |
-| action: make-target (windows-arm64) [portability] | `make check-row` |
+| action: row (windows-arm64) [portability] | `make check-row` |
 
 ### Cannot exist
 
@@ -327,12 +327,12 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 <details>
 <summary>All 8 cells of row</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
-| `row/check-row/linux/host` | 🟩 run | action: make-target (ubuntu-x64); action: make-target (ubuntu-arm64) [portability] |
-| `row/check-row/linux/ubuntu-20.04` | 🟩 run | action: make-target in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-row/macos/host` | 🟩 run | action: make-target (macos-arm64) [portability]; action: make-target (macos-x64) [portability] |
-| `row/check-row/windows/host` | 🟩 run | action: make-target (windows-x64) [portability]; action: make-target (windows-arm64) [portability] |
+| `row/check-row/linux/host` | 🟩 run | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability] |
+| `row/check-row/linux/ubuntu-20.04` | 🟩 run | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-row/macos/host` | 🟩 run | action: row (macos-arm64) [portability]; action: row (macos-x64) [portability] |
+| `row/check-row/windows/host` | 🟩 run | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
 | `row/check-lint-shell/linux/host` | 🟩 run | action: ci_tool wrapper (ubuntu-x64) |
 | `row/check-lint-shell/linux/ubuntu-20.04` | 🟩 run | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `row/check-lint-shell/macos/host` | 🟩 run | action: ci_tool wrapper (macos-arm64) [portability] |
@@ -342,7 +342,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 
 ## World: android
 
-17 combinations, 17 exist: run 17.
+17 combinations, 17 exist: tested 17.
 
 ### `make check-android-emulator`: each target, normal and with one thing changed
 
@@ -355,51 +355,51 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 | Row | Run it locally |
 |---|---|
 | capability: Android emulator API 21 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 21 |
-| capability: Android emulator API 22 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 22 |
-| capability: Android emulator API 23 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 23 |
-| capability: Android emulator API 24 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
-| capability: Android emulator API 25 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 25 |
-| capability: Android emulator API 26 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 26 |
-| capability: Android emulator API 27 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 27 |
-| capability: Android emulator API 28 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 28 |
+| capability: Android emulator API 22 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 22 |
+| capability: Android emulator API 23 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 23 |
+| capability: Android emulator API 24 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 24 |
+| capability: Android emulator API 25 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 25 |
+| capability: Android emulator API 26 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 26 |
+| capability: Android emulator API 27 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 27 |
+| capability: Android emulator API 28 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 28 |
 | capability: Android emulator API 29 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 29 |
 | capability: Android emulator API 30 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 30 |
-| capability: Android emulator API 31 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 31 |
-| capability: Android emulator API 32 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 32 |
-| capability: Android emulator API 33 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 33 |
-| capability: Android emulator API 34 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 34 |
-| capability: Android emulator API 35 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
-| capability: Android emulator API 36 (ubuntu-x64) [pair-wise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
+| capability: Android emulator API 31 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 31 |
+| capability: Android emulator API 32 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 32 |
+| capability: Android emulator API 33 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 33 |
+| capability: Android emulator API 34 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 34 |
+| capability: Android emulator API 35 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
+| capability: Android emulator API 36 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
 | capability: Android emulator API 37.0 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 37.0 |
 
 <details>
 <summary>All 17 cells of android</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `android/check-android-emulator/linux/21` | 🟩 run | capability: Android emulator API 21 (ubuntu-x64) |
-| `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/28` | 🟩 run | capability: Android emulator API 28 (ubuntu-x64) [pair-wise] |
+| `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/28` | 🟩 run | capability: Android emulator API 28 (ubuntu-x64) [pairwise] |
 | `android/check-android-emulator/linux/29` | 🟩 run | capability: Android emulator API 29 (ubuntu-x64) |
 | `android/check-android-emulator/linux/30` | 🟩 run | capability: Android emulator API 30 (ubuntu-x64) |
-| `android/check-android-emulator/linux/31` | 🟩 run | capability: Android emulator API 31 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/32` | 🟩 run | capability: Android emulator API 32 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/33` | 🟩 run | capability: Android emulator API 33 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/34` | 🟩 run | capability: Android emulator API 34 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/35` | 🟩 run | capability: Android emulator API 35 (ubuntu-x64) [pair-wise] |
-| `android/check-android-emulator/linux/36` | 🟩 run | capability: Android emulator API 36 (ubuntu-x64) [pair-wise] |
+| `android/check-android-emulator/linux/31` | 🟩 run | capability: Android emulator API 31 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/32` | 🟩 run | capability: Android emulator API 32 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/33` | 🟩 run | capability: Android emulator API 33 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/34` | 🟩 run | capability: Android emulator API 34 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/35` | 🟩 run | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/36` | 🟩 run | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
 | `android/check-android-emulator/linux/37.0` | 🟩 run | capability: Android emulator API 37.0 (ubuntu-x64) |
 
 </details>
 
 ## World: simulators
 
-1 combinations, 1 exist: run 1.
+1 combinations, 1 exist: tested 1.
 
 ### `make check-ios-simulator`: each target, normal and with one thing changed
 
@@ -416,7 +416,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 <details>
 <summary>All 1 cells of simulators</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `simulators/check-ios-simulator/macos` | 🟩 run | capability: iOS simulator, newest runtime (macos-arm64) |
 
@@ -424,7 +424,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 
 ## World: runtimes
 
-27 combinations, 27 exist: run 27.
+27 combinations, 27 exist: tested 27.
 
 ### `make check-ios-runtimes`: each target, normal and with one thing changed
 
@@ -438,43 +438,43 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 |---|---|
 | capability: iOS 15.2 (macos-arm64) | `make check-ios-runtimes RUNTIMES=15.2` |
 | capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
-| capability: iOS runtimes 15 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=15.4,15.5` |
-| capability: iOS runtimes 16 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=16.0,16.1,16.2,16.4` |
-| capability: iOS runtimes 17 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=17.0,17.0.1,17.2,17.4,17.5` |
-| capability: iOS runtimes 18 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6` |
-| capability: iOS runtimes 26 (macos-arm64) [pair-wise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1` |
+| capability: iOS runtimes 15 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=15.4,15.5` |
+| capability: iOS runtimes 16 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=16.0,16.1,16.2,16.4` |
+| capability: iOS runtimes 17 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=17.0,17.0.1,17.2,17.4,17.5` |
+| capability: iOS runtimes 18 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6` |
+| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1` |
 
 <details>
 <summary>All 27 cells of runtimes</summary>
 
-| Cell | Verdict | From |
+| Cell | CellVerdict | From |
 |---|---|---|
 | `runtimes/check-ios-runtimes/macos/15.2` | 🟩 run | capability: iOS 15.2 (macos-arm64) |
-| `runtimes/check-ios-runtimes/macos/15.4` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/15.5` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/16.0` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/16.1` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/16.2` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/16.4` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/17.0` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/17.0.1` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/17.2` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/17.4` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/17.5` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.0` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.2` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.3.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.4` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.5` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/18.6` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.0` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.0.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.2` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
-| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pair-wise] |
+| `runtimes/check-ios-runtimes/macos/15.4` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/15.5` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.0` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.1` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.2` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.4` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.0` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.0.1` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.2` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.4` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.5` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.0` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.2` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.3.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.4` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.5` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.6` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.0` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.0.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.2` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
 | `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS 26.5 (macos-arm64) |
 
 </details>
@@ -488,6 +488,6 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |
-| ⬛ impossible | it cannot be tested |
+| ⬛ untestable | it cannot be tested |
 | 🟥 **NONE** | nothing covers it: an error, and `make check` fails |
 | (empty) | the combination does not exist |

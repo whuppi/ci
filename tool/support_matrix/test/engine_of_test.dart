@@ -315,11 +315,11 @@ ${smallModel()}''');
           hasLength(1));
     });
 
-    test('lock needs --bcd for a range with engine_of', () {
+    test('lock extraCalls --bcd for a range with engine_of', () {
       final Directory dir = folder(modelOf());
       final ProcessResult locked = lockIt(dir, bcd: false);
       expect(locked.exitCode, 2);
-      expect(locked.stderr, contains('lock needs --bcd: a range has engine_of'));
+      expect(locked.stderr, contains('lock extraCalls --bcd: a range has engine_of'));
     });
   });
 

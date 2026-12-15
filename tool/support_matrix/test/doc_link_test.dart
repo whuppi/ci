@@ -35,7 +35,7 @@ void main() {
         _readme(linked('doc_link: { repository: "https://github.com/o/r" }\n'),
             'name: p\nversion: 1.2.3\n'),
         '$_table\n'
-        'Every cell, its proof and its command: '
+        'Every cell, its verdict and its command: '
         '[docs/SUPPORT.md](https://github.com/o/r/blob/v1.2.3/docs/SUPPORT.md)\n',
       );
     });
@@ -135,7 +135,7 @@ void main() {
       expectPath(linked('doc_link: { repository: 3 }\n'), 'doc_link.repository: must be text');
       expectPath(linked('doc_link: { repository: "" }\n'), 'doc_link.repository: is empty');
       expectPath(linked('doc_link: {}\n', doc: ''), 'doc_link: needs doc');
-      expectPath(linked('doc_link: {}\n', claims: ''), 'doc_link: needs claims');
+      expectPath(linked('doc_link: {}\n', claims: ''), 'doc_link: extraCalls claims');
     });
 
     test('the gate puts the pubspec\'s version in the block it prints', () {
@@ -156,7 +156,7 @@ void main() {
       expect(
           result.stdout,
           '${golden('readme')}\n'
-          'Every cell, its proof and its command: '
+          'Every cell, its verdict and its command: '
           '[docs/SUPPORT.md](https://github.com/o/r/blob/v4.5.6/docs/SUPPORT.md)\n');
     });
 
