@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.0.2
+
+- Fixed the label sync, which read whuppi/ci's label tables (`tool/labels.json`, `tool/labels_kinds.json`) from the repository it syncs, so a package that holds no copy of them failed; it reads them from ci's tree, and only `.github/labels.extra.json` from the repository. A package changes nothing beyond the pin
+
 ## 11.0.1
 
 - Added `bash tool/ci_tool.sh --root`, which prints the absolute path of the tree the package's tools run from, fetched first as a tool run fetches it, for a Dart tool or a program a test config names on PATH
