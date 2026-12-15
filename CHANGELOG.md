@@ -179,6 +179,9 @@ CONTENT RULES (never change)
 - Added `tool/ci/check_commit_msg.sh`, the commit-message rules: a revert passes, a merge passes only from a dev or hotfix branch, and any other title is checked by `check_title.sh`
 - Added `tool/ci/check_tracked.sh`, which fails when a repository tracks a file its `.gitignore` ignores or a secret-like file (a key, a `.env` other than the templates, a token file); it runs as the `Tracked files` job of `pr-checks.yml` and, with `--staged`, in the pre-commit hook
 - Added `docs/CHANGELOG_STANDARD.md`, the changelog standard as one document, which a package links at the whuppi/ci version it pins
+- Added `tool/secrets/secrets.sh`, one secrets tool for every repository: it checks, sets, uploads, materialises and compares the declared secrets between a vault and a CI store, through replaceable adapters
+- Added the vault adapters `local-file` and `bitwarden`, the store adapter `github`, and `docs/SECRETS.md`, which holds the declaration format and the adapter contract
+- Added the drift finding `store-older`, for a store copy older than its vault entry, where the vault reports a time
 
 ## 9.0.3
 
