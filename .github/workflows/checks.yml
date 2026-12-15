@@ -222,7 +222,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,7 +250,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,7 +278,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -306,7 +306,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -333,7 +333,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -360,7 +360,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -400,7 +400,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -432,7 +432,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -479,7 +479,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -508,7 +508,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -537,7 +537,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -566,7 +566,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -594,7 +594,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
-      # The steps of every generated rows job of self-check.yml, written into each job
+      # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
