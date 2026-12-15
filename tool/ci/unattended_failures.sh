@@ -19,6 +19,9 @@
 # digits, spaces and _.,:()[]/+-, and printed in code spans. Links are built from
 # numeric ids. Nothing from the API reaches a shell expansion.
 #
+# A workflow name that no workflow of the repository has stops the run with exit 1,
+# before any issue is touched.
+#
 # The gh command is $GH (default gh), so the offline test runs.
 # DRY_RUN=1 prints the body and changes nothing.
 set -euo pipefail
@@ -51,10 +54,13 @@ is_red() { # conclusion -> status 0 when the run counts as red
 pairs=$(mktemp)
 rows=$(mktemp)
 trap 'rm -f "$pairs" "$rows"' EXIT
+# id and name of every workflow of the repository, tab-separated, one per line
+workflows=$($GH api "repos/$repo/actions/workflows" --paginate --jq '.workflows[] | "\(.id)\t\(.name)"')
+known() { awk -F'\t' '{ print $2 }' <<<"$workflows" | while IFS= read -r n; do printf '%s, ' "$(clean "$n")"; done | sed 's/, $//'; }
 for workflow in "$@"; do
   name=$(clean "$workflow")
-  id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$name\") | .id" | sed -n 1p)
-  printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || { echo "unattended_failures: no workflow named '$name'" >&2; continue; }
+  id=$(awk -F'\t' -v n="$name" '$2 == n { print $1; exit }' <<<"$workflows")
+  printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || { echo "unattended_failures: no workflow named '$name' in $repo; its workflows are: $(known)" >&2; exit 1; }
   $GH api "repos/$repo/actions/workflows/$id/runs?branch=$branch&status=completed&created=>=$since&per_page=100" --paginate \
     --jq '.workflow_runs[] | select(.event == "schedule" or .event == "push") | [.event, .created_at, .id, .updated_at, .run_attempt, (.conclusion // "")] | @tsv' > "$rows"
   # the newest run of each event is that pair's state

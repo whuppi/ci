@@ -21,6 +21,9 @@
 # digits, spaces and _.,:()[]/+-, and printed in code spans. Links are built from
 # numeric ids. Nothing from the API reaches a shell expansion.
 #
+# A workflow name that no workflow of the repository has stops the run with exit 1,
+# before any issue is touched.
+#
 # The gh command is $GH (default gh), so the offline test runs.
 set -euo pipefail
 
@@ -46,9 +49,13 @@ clean() { # untrusted text -> safe code-span content
 # rows: created<TAB>run<TAB>job id<TAB>workflow<TAB>job<TAB>step
 rows=$(mktemp)
 trap 'rm -f "$rows"' EXIT
+# id and name of every workflow of the repository, tab-separated, one per line
+workflows=$($GH api "repos/$repo/actions/workflows" --paginate --jq '.workflows[] | "\(.id)\t\(.name)"')
+known() { awk -F'\t' '{ print $2 }' <<<"$workflows" | while IFS= read -r n; do printf '%s, ' "$(clean "$n")"; done | sed 's/, $//'; }
 for workflow in "$@"; do
-  id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$(clean "$workflow")\") | .id" | sed -n 1p)
-  [ -n "$id" ] || { echo "absorbed_failures: no workflow named '$(clean "$workflow")'" >&2; continue; }
+  name=$(clean "$workflow")
+  id=$(awk -F'\t' -v n="$name" '$2 == n { print $1; exit }' <<<"$workflows")
+  [ -n "$id" ] || { echo "absorbed_failures: no workflow named '$name' in $repo; its workflows are: $(known)" >&2; exit 1; }
   $GH api "repos/$repo/actions/workflows/$id/runs?created=>=$since30&per_page=100" --paginate \
     --jq '.workflow_runs[] | select(.run_attempt > 1) | "\(.id)\t\(.created_at)\t\(.run_attempt)"' |
     while IFS=$'\t' read -r run created attempts; do

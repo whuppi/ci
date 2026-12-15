@@ -1,4 +1,4 @@
-name: Full Test
+name: Checks
 on: { workflow_dispatch: {} }
 jobs:
   classes:
@@ -136,7 +136,7 @@ jobs:
           row: ${{ toJSON(matrix) }}
 # support:end rows
   gate:
-    name: "gate: Full Test"
+    name: "gate: Checks"
     if: always()
     runs-on: ubuntu-24.04
     steps:

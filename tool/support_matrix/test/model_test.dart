@@ -55,7 +55,7 @@ void main() {
         'test-example-device',
       ]);
       expect(model.checks['test-web']!.world, 'web');
-      expect(model.checks['test-stress']!.notInCheck, contains('Full Test'));
+      expect(model.checks['test-stress']!.notInCheck, contains('Checks'));
       expect(model.checks['test-example-device']!.isLocal, isTrue);
       expect(model.checks['test-unit']!.isLocal, isFalse);
     });

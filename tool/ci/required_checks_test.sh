@@ -47,7 +47,7 @@ expect() {
 repo="$dir/repo"
 mkdir -p "$repo/.github/workflows"
 cat > "$repo/.github/workflows/ci.yml" <<'EOF'
-name: CI
+name: Checks
 on:
   pull_request:
 jobs:
@@ -55,13 +55,13 @@ jobs:
     steps:
       - run: echo build
   gate-ci:
-    name: "gate: CI"
+    name: "gate: Checks"
     if: always()
     needs: [build]
     steps:
       - run: echo gate
   full:
-    name: "gate: Full Test"
+    name: "gate: Platforms"
     steps:
       - run: echo full
 EOF
@@ -88,8 +88,8 @@ jobs:
 EOF
 
 cat > "$dir/want-all" <<'EOF'
-gate: CI
-gate: Full Test
+gate: Checks
+gate: Platforms
 EOF
 names "$repo" > "$dir/got-all"
 expect "every gate of a pull request workflow, sorted, and no job of a called reusable workflow" "$dir/want-all" "$dir/got-all"

@@ -1,4 +1,4 @@
-# Reusable auto-retry — re-runs the jobs of a finished CI / Full Test run that
+# Reusable auto-retry — re-runs the jobs of a finished run of the workflow the caller names (Checks) that
 # GitHub's own infrastructure dropped.
 #
 # The test matrix is large and hosted runners blip on infra every run (DNS,

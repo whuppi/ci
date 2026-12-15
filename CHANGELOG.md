@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.0.3
+
+- Fixed the failure watches defaulting `workflows` to `Full Test` (and `CI,Full Test`), names 11.0.0 removed, so a caller that relied on the default read nothing; the input is required, with no default → name your workflows in each caller, for example `workflows: Checks`
+- Fixed the workflow lint passing a `workflow_run` or a failure watch's `workflows:` name that no workflow file of the repository has; it refuses each such name and names its file
+- Fixed the failure watches skipping a workflow name that no workflow has; the run now fails, naming the name and the workflows the repository has
+
 ## 11.0.2
 
 - Fixed the label sync, which read whuppi/ci's label tables (`tool/labels.json`, `tool/labels_kinds.json`) from the repository it syncs, so a package that holds no copy of them failed; it reads them from ci's tree, and only `.github/labels.extra.json` from the repository. A package changes nothing beyond the pin

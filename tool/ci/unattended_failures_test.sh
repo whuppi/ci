@@ -17,7 +17,7 @@ t_upd=$(ago $((86400 - 600)))
 t_now=$(ago 300)
 
 mkdir -p "$dir/f"
-echo '{"workflows":[{"id":7,"name":"Full Test"}]}' > "$dir/f/workflows"
+echo '{"workflows":[{"id":7,"name":"Checks"}]}' > "$dir/f/workflows"
 cat > "$dir/f/jobs201" <<'EOF'
 {"jobs":[
  {"id":9001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_id":0,"steps":[]},
@@ -72,7 +72,7 @@ runs() {
 run_script() {
   : > "$dir/log"
   status=0
-  out=$(env GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" "$@" bash "$here/unattended_failures.sh" o/r dev "Full Test" 2>&1) || status=$?
+  out=$(env GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" "$@" bash "$here/unattended_failures.sh" o/r dev "Checks" 2>&1) || status=$?
   log=$(cat "$dir/log")
 }
 base_red() {
@@ -172,8 +172,23 @@ check "11 DRY_RUN makes no call" equals "$log" ""
 
 # 12: bad input exits 2
 bad() { local s=0; GH="$dir/gh" bash "$here/unattended_failures.sh" "$@" >/dev/null 2>&1 || s=$?; [ "$s" = 2 ]; }
-check "12 a bad repo exits 2" bad "o/r;x" dev "Full Test"
-check "12 a bad branch exits 2" bad o/r 'de v;' "Full Test"
+check "12 a bad repo exits 2" bad "o/r;x" dev "Checks"
+check "12 a bad branch exits 2" bad o/r 'de v;' "Checks"
 check "12 no workflow name exits 2" bad o/r dev
+
+# 13 and 14: a name with no workflow stops the run before any issue is touched
+: > "$dir/log"
+status=0
+out=$(env GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/unattended_failures.sh" o/r dev Absent 2>&1) || status=$?
+log=$(cat "$dir/log")
+check "13 a name with no workflow exits 1" equals "$status" 1
+check "13 it names the name and the workflows the repository has" has "$out" "no workflow named 'Absent' in o/r; its workflows are: Checks"
+check "13 it touches no issue" no_change "$log"
+: > "$dir/log"
+status=0
+out=$(env GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/unattended_failures.sh" o/r dev "Checks" Absent 2>&1) || status=$?
+log=$(cat "$dir/log")
+check "14 a missing name after a present one exits 1 too" equals "$status" 1
+check "14 it touches no issue" no_change "$log"
 
 echo "unattended_failures_test: all cases pass"

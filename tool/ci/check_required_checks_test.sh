@@ -21,7 +21,7 @@ EOF
 chmod +x "$dir/bin/gh"
 
 # The repository: one pull request workflow with a gate, and a caller of the
-# reusable pr-checks, so the one required name is "gate: CI".
+# reusable pr-checks, so the one required name is "gate: Checks".
 repo="$dir/repo"
 mkdir -p "$repo/.github/workflows" "$repo/.ci-tool/.github/workflows"
 cat > "$repo/.ci-tool/.github/workflows/pr-checks.yml" <<'EOF'
@@ -39,12 +39,12 @@ jobs:
       - run: echo two
 EOF
 cat > "$repo/.github/workflows/ci.yml" <<'EOF'
-name: CI
+name: Checks
 on:
   pull_request:
 jobs:
   gate-ci:
-    name: "gate: CI"
+    name: "gate: Checks"
     steps:
       - run: echo gate
 EOF
@@ -81,7 +81,7 @@ pages() {
   printf '[%s]\n' "${out%,}"
 }
 
-all="$(rule "gate: CI")"
+all="$(rule "gate: Checks")"
 nff='{"type":"non_fast_forward","ruleset_id":1}'
 del='{"type":"deletion","ruleset_id":1}'
 
@@ -106,12 +106,12 @@ check "rules that name exactly the tree's checks, and refuse a force push and a 
   "required checks of dev match the tree: 1 names"
 
 check "a required name with no job fails: it would wait forever" 1 \
-  "$(pages "$(page "$(rule "gate: CI" "gate: Full Test")")")" \
-  "required check \"gate: Full Test\" has no job in this repository: pull requests to dev would wait forever"
+  "$(pages "$(page "$(rule "gate: Checks" "gate: Platforms")")")" \
+  "required check \"gate: Platforms\" has no job in this repository: pull requests to dev would wait forever"
 
 check "a computed name with no rule fails: nobody must pass it" 1 \
   "$(pages "$(page "$(rule "gate: Other")")")" \
-  "check \"gate: CI\" has no rule on dev: nobody must pass it"
+  "check \"gate: Checks\" has no rule on dev: nobody must pass it"
 
 check "a branch with no rules fails and names the ruleset" 1 "$(pages "[]")" \
   "no active rules reach dev: apply the ruleset that tool/ci/print_ruleset.sh prints"
@@ -131,11 +131,11 @@ check "a branch whose rules lack non_fast_forward fails: a branch must refuse a 
 # Two pages: the names on the second page count, and a name on it that no job
 # holds is found, so the second page is read and judged.
 check "a rule on the second page counts" 0 \
-  "$(pages "$(page "$(rule "gate: CI")" "$nff" "$del")" "$(page "$(rule "gate: CI")")")" \
+  "$(pages "$(page "$(rule "gate: Checks")" "$nff" "$del")" "$(page "$(rule "gate: Checks")")")" \
   "required checks of dev match the tree: 1 names"
 
 check "a name on the second page with no job is found" 1 \
-  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "gate: Ghost")")")" \
+  "$(pages "$(page "$(rule "gate: Checks")")" "$(page "$(rule "gate: Ghost")")")" \
   "required check \"gate: Ghost\" has no job in this repository"
 
 # A page that fails is a failed run, never a shorter list.
