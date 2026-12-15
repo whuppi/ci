@@ -59,7 +59,7 @@ Consumer-specific asset hashing belongs in the consumer's own `tool/ci/release_h
 
 ## Editing the hooks or commit types
 
-`hooks/commit-msg`, `hooks/pre-commit` and `tool/commit-types.txt` are the canonical copies. After editing them, copy the files into each consumer's `.githooks/` and `tool/`, and commit the result there. Each package takes the new files by hand, from the release it pins. Never edit a consumer's `.githooks/` directly: the next copy reverts it.
+The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
 ## When a pinned asset breaks
 

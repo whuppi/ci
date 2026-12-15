@@ -40,6 +40,7 @@ A package never holds a copy of a tool. It runs it through `tool/ci_tool.sh`, th
 - The tag is the trust anchor: the same tag the workflows' `uses:` lines already trust. The wrapper fetches it from whuppi/ci, unless `CI_TOOL_URL` names another repository for a test.
 - In CI, `actions/run` sets `CI_TOOL_ROOT` to the action's own checkout, so the rows run the tools of the action that started them and fetch nothing. `CI_TOOL_ROOT` set in any run names the tree to use instead.
 - `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from the file at the pinned release (`tool/ci/check_ci_tool.sh`); a package that moves its pin copies the new wrapper with it.
+- The git hooks are not files of a package: `tool/ci/install_hooks.sh` installs them into the clone, and each calls its tool (`check_commit_msg.sh`, `check_tracked.sh --staged`) through `tool/ci_tool.sh`. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
 Prefer reference over fetch: fetch only what must run locally. A CI-only piece is a workflow or an action referenced `@v`.
 
@@ -166,7 +167,7 @@ whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to r
 - the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
 - any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 
-The git hooks (`.githooks/`) and `tool/commit-types.txt` sit in each consumer so that a standalone clone works, but they are not maintained there. The canonical copies are `hooks/` and `tool/commit-types.txt` in this repository.
+Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall. `tool/commit-types.txt` sits in each package so that a standalone clone works, but it is not maintained there: its canonical copy is `tool/commit-types.txt` in this repository.
 
 ## The repo guard
 

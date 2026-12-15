@@ -222,9 +222,9 @@ fi
 # ── 7. pipes read to the end (SIGPIPE under pipefail) ───────────────
 # The pattern names the readers with a bracket inside the word, so this file
 # never matches itself.
-echo "── pipes read to the end (tracked shell, YAML and hooks) ──"
+echo "── pipes read to the end (tracked shell and YAML) ──"
 pipe_files=(/dev/null)
-while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh' '*.yml' '*.yaml' 'hooks/*' '.githooks/*')
+while IFS= read -r f; do pipe_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh' '*.yml' '*.yaml')
 early=$(grep -nE '[|][[:space:]]*(he[a]d([[:space:]]|$)|sed[[:space:]]+-?[0-9]*q|grep[[:space:]]+(-[a-zA-Z]*[qm][a-zA-Z]*|--quiet|--max-count))' "${pipe_files[@]}" 2>/dev/null || true)
 if [ -z "$early" ]; then
   echo "  clean — every pipe reader reads to the end"

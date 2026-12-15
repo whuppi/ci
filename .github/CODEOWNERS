@@ -10,12 +10,11 @@
 
 # Everything below is supply chain — every whuppi package's CI runs it.
 # Repo owner only: the pinned hashes (versions.env), the fail-closed download
-# gate (fetch_verified.sh), the release engine (release.sh + release_hooks.sh), the
-# workflows and actions consumers execute, and the canonical hooks.
+# gate (fetch_verified.sh), the release engine (release.sh + release_hooks.sh), and
+# the workflows and actions consumers execute.
 /.github/                  @chaudharydeepanshu
 /actions/                  @chaudharydeepanshu
 /tool/                     @chaudharydeepanshu
-/hooks/                    @chaudharydeepanshu
 /Makefile                  @chaudharydeepanshu
 
 # Release file: cutting a release is the maintainer's call.

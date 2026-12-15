@@ -173,7 +173,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 |---|---|
 | `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
 | `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.whuppi-ci/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
-| `hooks/`, `tool/commit-types.txt` | the git hooks and the commit types a package uses |
+| `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
 
 ## How a version reaches a package

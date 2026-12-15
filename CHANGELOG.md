@@ -144,6 +144,8 @@ CONTENT RULES (never change)
 - **Breaking:** the prebuilt cache write is `prebuilt-save`, default `true`, not `cache-save` → a prebuilt row that relied on `cache-save` to stop the write sets `prebuilt-save: false`
 - **Breaking:** `tool/words.tsv` has two columns, pattern and say, and `tool/words_guard.sh` takes no `--repo`: the third column (`except`, the repositories a row did not apply to) and the option went, since nothing set them → in a package's `tool/words.tsv` drop the third column of every row and any `--repo` argument of its calls, then re-stamp
 - **Breaking:** the copied tools are gone, so a package no longer holds `tool/stamp.sh`, `tool/stamped-files.txt` or the copies they listed → commit `tool/ci_tool.sh` from the tag, add `.whuppi-ci/` to `.gitignore`, call each tool in the Makefile as `bash tool/ci_tool.sh <tool path>`, and delete the copied files
+- **Breaking:** the changelog standard is the document `docs/CHANGELOG_STANDARD.md`, not a comment block at the top of each CHANGELOG.md → replace the comment block at the top of your CHANGELOG.md with one line under its title: `The standard for this file: https://github.com/whuppi/ci/blob/vX.Y.Z/docs/CHANGELOG_STANDARD.md`, where vX.Y.Z is the whuppi/ci version you pin
+- **Breaking:** the git hooks are no longer a committed `hooks/` folder, and `make hooks` installs two hooks into `.git/hooks`, which call the tools through `tool/ci_tool.sh` → delete the committed hook folder and any `core.hooksPath` setting in your clone, then run `make hooks` once
 - Added `gate: Self Check`, the one required check of this repository: it judges every job of `self-check.yml` against the run's row classes
 - Added two workflow lint rules: a workflow with rows jobs has one `gate: <name>` job that always runs and needs every other job, and a workflow that calls `run-classes` has one weekly and one monthly schedule
 - Changed a labeled run that is not a test request to cancel nothing in the pull request's run in progress
@@ -173,6 +175,10 @@ CONTENT RULES (never change)
 - Added `tool/ci_tool.sh`, the one wrapper a package commits: it fetches the tag its workflows pin into `.whuppi-ci/<ref>/` once, records the commit, and runs any tool of this repository from there
 - Added `CI_TOOL_REFRESH=1`, which fetches the pinned tag again and refuses it when it now resolves to another commit, naming both
 - Changed `actions/run` and the linux-vm capability set `CI_TOOL_ROOT` to the action's own tree, so a row's make target runs that tree's tools and fetches nothing
+- Added `tool/ci/install_hooks.sh`, which installs a commit-message hook and a pre-commit hook into a clone's `.git/hooks`, and stops at a hook of its own or a `core.hooksPath` setting
+- Added `tool/ci/check_commit_msg.sh`, the commit-message rules: a revert passes, a merge passes only from a dev or hotfix branch, and any other title is checked by `check_title.sh`
+- Added `tool/ci/check_tracked.sh`, which fails when a repository tracks a file its `.gitignore` ignores or a secret-like file (a key, a `.env` other than the templates, a token file); it runs as the `Tracked files` job of `pr-checks.yml` and, with `--staged`, in the pre-commit hook
+- Added `docs/CHANGELOG_STANDARD.md`, the changelog standard as one document, which a package links at the whuppi/ci version it pins
 
 ## 9.0.3
 

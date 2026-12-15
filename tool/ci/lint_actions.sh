@@ -49,7 +49,7 @@
 #        that is not over 300 lines, or with no reason, is a finding.
 #  10. a result goes through write_result — a script under actions/ names no
 #        GITHUB_OUTPUT and writes no file by `>` or `>>` onto RESULT_FILE.
-#  11. a doc names paths that exist — each `actions/...`, `tool/...`, `hooks/...`
+#  11. a doc names paths that exist — each `actions/...`, `tool/...`, `docs/...`
 #        or `.github/...` path in backticks in README.md, CONTRIBUTING.md and
 #        docs/*.md exists in this repository.
 #  12. a script says what it does on line 2 — line 2 of a *.sh under actions/

@@ -7,7 +7,7 @@ Contributions are welcome. Every package that pins a release of this repository 
 ```bash
 git clone https://github.com/whuppi/ci.git
 cd ci
-make hooks     # activates commit-msg and pre-commit (run once)
+make hooks     # installs commit-msg and pre-commit into .git/hooks (run once)
 make check     # the full local gate
 ```
 
@@ -75,9 +75,10 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 |---|---|
 | a new capability | `actions/capabilities/<name>/action.yml`, wired into `setup` as an `if:`-gated call; the steps are in [`docs/UPDATING.md`](docs/UPDATING.md) |
 | a new reusable workflow | `.github/workflows/`, `workflow_call` only, since consumers own the triggers and the concurrency |
-| a git hook or a commit type | `hooks/` or `tool/commit-types.txt`, the canonical copies |
+| a git hook | `tool/ci/check_commit_msg.sh` or `tool/ci/check_tracked.sh`; the installer is `tool/ci/install_hooks.sh` |
+| a commit type | `tool/commit-types.txt`, the canonical copy |
 
-A package never holds a copy of a tool in this repository: it runs the tool of the release it pins through `tool/ci_tool.sh` (see `docs/ARCHITECTURE.md`), so a change to a tool here reaches a package only through a release and the pin that moves to it.
+A package never holds a copy of a tool in this repository: it runs the tool of the release it pins through `tool/ci_tool.sh` (see `docs/ARCHITECTURE.md`), so a change to a tool here reaches a package only through a release and the pin that moves to it. The git hooks are not copied either: each clone installs them with `make hooks`, and they call their tools at the pinned version. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
 ## Releases
 

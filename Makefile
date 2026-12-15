@@ -14,7 +14,7 @@ export CI_TOOL_ROOT ?= $(CURDIR)
 check: test-guards lint-shell lint-actions support test-tools
 
 # The changelog's shape: one sentence per bullet, the word limits, the order of
-# the kinds and the lead length, as the standard at the top of CHANGELOG.md says.
+# the kinds and the lead length, as docs/CHANGELOG_STANDARD.md says.
 test-guards:
 	@bash tool/check_changelog_shape.sh
 
@@ -102,11 +102,11 @@ release:
 	GITHUB_REPOSITORY=whuppi/ci GH_TOKEN=$$(gh auth token) BRANCH=main bash tool/ci/release.sh --discover; \
 	rc=$$?; git checkout -q "$$current"; exit $$rc
 
-# This repo uses its own canonical hooks directly (the same files stamped into
-# every consumer's .githooks/). Run once after cloning. Idempotent.
+# Installs the commit-msg and pre-commit hooks into this clone's .git/hooks, the
+# way a package installs them: the tool runs from this tree (CI_TOOL_ROOT=.).
+# Run once after cloning. Idempotent.
 hooks:
-	@git config core.hooksPath hooks
-	@echo "✓ git hooks active (core.hooksPath → hooks)"
+	@CI_TOOL_ROOT=. bash tool/ci_tool.sh tool/ci/install_hooks.sh
 
 # Shell portability + correctness (shellcheck + bash 3.2 + BSD scans).
 lint-shell:
