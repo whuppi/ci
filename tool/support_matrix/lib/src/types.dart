@@ -46,11 +46,16 @@ class Check {
     this.innerLimitSeconds,
     this.hung,
     this.permissions = const <String, String>{},
+    this.permissionsWhy,
   });
 
   /// The GITHUB_TOKEN scopes the check's rows need, scope to `read` or
   /// `write`; empty means the default `contents: read`.
   final Map<String, String> permissions;
+
+  /// Why the check's rows need [permissions], written beside them in the
+  /// workflow; required when [permissions] is stated, null otherwise.
+  final String? permissionsWhy;
 
   /// The `make` target.
   final String name;
@@ -833,6 +838,7 @@ class RunRow {
     this.walked, {
     this.hung,
     this.grant = const <String, String>{},
+    this.grantWhy,
     this.stage,
     this.stageAfter,
   });
@@ -840,6 +846,9 @@ class RunRow {
   /// The GITHUB_TOKEN scopes the row's job holds: its check's `permissions`;
   /// empty means the default.
   final Map<String, String> grant;
+
+  /// The check's `permissions_why`; null when the row holds no grant.
+  final String? grantWhy;
 
   /// The value of the staged factor this row runs; null for a row that is not
   /// a stage.

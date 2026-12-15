@@ -60,6 +60,7 @@ void main() {
       expect(generated.problems, isEmpty);
       expect(generated.blocks.keys, <String>[
         'rows',
+        'runner-labels',
         'fast',
         'make-check',
         'readme',
@@ -68,6 +69,7 @@ void main() {
 
     for (final String name in <String>[
       'rows',
+      'runner-labels',
       'fast',
       'make-check',
       'readme',

@@ -57,6 +57,9 @@ jobs:
           labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           pull-number: ${{ github.event.pull_request.number }}
           variables: ${{ toJSON(vars) }}
+          # support:begin runner-labels
+          runner-labels: 'macos-15 macos-15-intel ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026'
+          # support:end runner-labels
           # support:begin unread
           unread: |
             *.md
@@ -180,7 +183,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
@@ -210,8 +213,8 @@ jobs:
           - { name: "capability: Phone browser Firefox on an Android emulator (ubuntu-x64)", runner: ubuntu-24.04, make: check-phone-browser, args: "PHONE=android-firefox", android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: "google_apis", android-emulator-firefox: true, android-emulator-reconcile: false, timeout_minutes: 45, class: base }
           - { name: "action: row (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, class: base }
           - { name: "action: row in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-row, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 30, class: base }
-          - { name: "action: ci_tool wrapper (ubuntu-x64)", runner: ubuntu-24.04, make: check-lint-shell, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 10, class: base }
-          - { name: "action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-lint-shell, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 10, class: base }
+          - { name: "action: ci_tool wrapper (ubuntu-x64)", runner: ubuntu-24.04, make: check-ci-tool, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 10, class: base }
+          - { name: "action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64)", runner: ubuntu-24.04, make: check-ci-tool, args: "WHERE=ubuntu-20.04", headless-display: true, free-disk-space: true, linux-vm: "ubuntu-20.04", timeout_minutes: 10, class: base }
           - { name: "capability: Android emulator API 21 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "21", timeout_minutes: 25, class: base }
           - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout_minutes: 25, class: base }
           - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout_minutes: 25, class: base }
@@ -219,7 +222,7 @@ jobs:
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: macos-15, make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: 60, class: base }
           - { name: "capability: iOS 15.2 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, class: base }
           - { name: "capability: iOS 26.5 (macos-arm64)", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -239,7 +242,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore') && needs.rows-base-packages-write-stage-save.result == 'success'
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -247,7 +250,7 @@ jobs:
       matrix:
         include:
           - { name: "capability: Registry cache restore (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -267,7 +270,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-restore]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore-fallback') && needs.rows-base-packages-write-stage-restore.result == 'success'
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -275,7 +278,7 @@ jobs:
       matrix:
         include:
           - { name: "capability: Registry cache restore-fallback (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -295,7 +298,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-save')
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -303,7 +306,7 @@ jobs:
       matrix:
         include:
           - { name: "capability: Registry cache save (ubuntu-x64)", runner: ubuntu-24.04, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -323,14 +326,14 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-restore') && needs.rows-base-stage-save.result == 'success'
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: "capability: CocoaPods cache restore (macos-arm64)", runner: macos-15, make: check-pods-cache, args: "PODS_CACHE_STAGE=restore", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: false, timeout_minutes: 40, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -350,14 +353,14 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-save')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: "capability: CocoaPods cache save (macos-arm64)", runner: macos-15, make: check-pods-cache, args: "PODS_CACHE_STAGE=save", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: true, timeout_minutes: 40, class: base }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -377,7 +380,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
@@ -397,7 +400,7 @@ jobs:
           - { name: "capability: Android emulator API 34 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "34", timeout_minutes: 25, class: pairwise }
           - { name: "capability: Android emulator API 35 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "35", timeout_minutes: 25, class: pairwise }
           - { name: "capability: Android emulator API 36 (ubuntu-x64) [pairwise]", runner: ubuntu-24.04, make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "36", timeout_minutes: 25, class: pairwise }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -417,7 +420,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise-one-at-a-time') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
@@ -429,7 +432,7 @@ jobs:
           - { name: "capability: iOS runtimes 17 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout_minutes: 170, class: pairwise }
           - { name: "capability: iOS runtimes 18 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout_minutes: 230, class: pairwise }
           - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: macos-15, make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout_minutes: 230, class: pairwise }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -449,7 +452,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
@@ -469,14 +472,14 @@ jobs:
           - { name: "action: row (macos-arm64) [portability]", runner: macos-15, make: check-row, java: true, timeout_minutes: 30, class: portability }
           - { name: "action: row (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-row, java: true, timeout_minutes: 30, class: portability }
           - { name: "action: row (macos-x64) [portability]", runner: macos-15-intel, make: check-row, java: true, timeout_minutes: 30, class: portability }
-          - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: macos-15, make: check-lint-shell, java: true, timeout_minutes: 10, class: portability }
-          - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-lint-shell, java: true, timeout_minutes: 10, class: portability }
+          - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: macos-15, make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
+          - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-ci-tool, java: true, timeout_minutes: 10, class: portability }
           - { name: "capability: SDK floor (macos-x64) [portability]", runner: macos-15-intel, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
           - { name: "capability: Chrome (macos-x64) [portability]", runner: macos-15-intel, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
           - { name: "action: row (windows-arm64) [portability]", runner: windows-11-arm, make: check-row, java: true, timeout_minutes: 30, class: portability }
           - { name: "capability: SDK floor (windows-arm64) [portability]", runner: windows-11-arm, make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, class: portability }
           - { name: "capability: Chrome (windows-arm64) [portability]", runner: windows-11-arm, make: check-chrome, chrome: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -496,7 +499,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-save]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore') && needs.rows-portability-packages-write-stage-save.result == 'success'
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -505,7 +508,7 @@ jobs:
         include:
           - { name: "capability: Registry cache restore (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
           - { name: "capability: Registry cache restore (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -525,7 +528,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-restore]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore-fallback') && needs.rows-portability-packages-write-stage-restore.result == 'success'
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -534,7 +537,7 @@ jobs:
         include:
           - { name: "capability: Registry cache restore-fallback (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
           - { name: "capability: Registry cache restore-fallback (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -554,7 +557,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-save')
-    permissions:
+    permissions:  # reads the checkout the row runs in; it writes the registry cache with the workflow token
       contents: read
       packages: write
     strategy:
@@ -563,7 +566,7 @@ jobs:
         include:
           - { name: "capability: Registry cache save (macos-arm64) [portability]", runner: macos-15, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
           - { name: "capability: Registry cache save (windows-x64) [portability]", runner: windows-2025-vs2026, make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: portability }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
@@ -583,7 +586,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
     if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
-    permissions:
+    permissions:  # reads the checkout the row runs in
       contents: read
     strategy:
       fail-fast: false
@@ -591,7 +594,7 @@ jobs:
         include:
           - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: macos-15, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
           - { name: "capability: Chrome floor (windows-x64) [sample]", runner: windows-2025-vs2026, make: check-chrome-floor, chrome: "92", timeout_minutes: 15, class: sample }
-    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job

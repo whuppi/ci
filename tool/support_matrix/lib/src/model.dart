@@ -631,6 +631,7 @@ Check _check(
     'inner_limit_seconds',
     'hung',
     'permissions',
+    'permissions_why',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -659,6 +660,16 @@ Check _check(
   if (at.isNotEmpty && world == null) {
     throw FormatException('$path.at: the check has no world');
   }
+  final bool statesPermissions = map.containsKey('permissions');
+  final String? permissionsWhy = map.containsKey('permissions_why')
+      ? _string(map['permissions_why'], '$path.permissions_why')
+      : null;
+  if (statesPermissions && (permissionsWhy == null || permissionsWhy.trim().isEmpty)) {
+    throw FormatException('$path.permissions_why: a check that states permissions says why it needs each one');
+  }
+  if (!statesPermissions && permissionsWhy != null) {
+    throw FormatException('$path.permissions_why: only a check with permissions has one');
+  }
   return Check(
     name: name,
     local: null,
@@ -680,6 +691,7 @@ Check _check(
     permissions: map.containsKey('permissions')
         ? _permissions(map['permissions'], '$path.permissions')
         : const <String, String>{},
+    permissionsWhy: permissionsWhy,
   );
 }
 

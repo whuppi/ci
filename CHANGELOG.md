@@ -23,6 +23,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - **Breaking:** `self-check.yml` and `self-pr-checks.yml` are one `checks.yml`, with one `plan:` job, the static jobs, the generated rows and `gate: Checks`, which needs every other job, the reusable `pr-checks.yml` among them → replace the two workflows with `checks.yml`, and apply a ruleset that requires `gate: Checks` only (`tool/ci/print_ruleset.sh`)
 - **Breaking:** a check's `permissions` and `staged` factor are in the model: the registry round trip (`.github/actions/registry-round-trip`) and the CocoaPods pair are the `registry-cache` and `pods-cache` checks, and `pods_example.sh wiped` is `build` → delete the composite and the hand-written jobs, and name the checks in `tool/support.yaml`
 - **Breaking:** `make test-support-browser` is `make check-support-browser`, a row of the chrome capability → name the row in `tool/support.yaml`, and drop the Chrome step of a static job
+- **Breaking:** the review rule is `.github/reviews.yml` (`approvals`, `code_owners`, `dismiss_stale`) and the ruleset's bypass is the repository admin role, not classic branch protection's `enforce_admins` → add `.github/reviews.yml` with the counts your branch protection has, and apply the ruleset that `tool/ci/print_ruleset.sh` prints, from the new tree
 - Changed the capability verdict reads the check names in `tool/support.yaml`: a capability no check names fails it, and `tool/ci/unproven_capabilities.txt` lists only the excused ones
 - Changed an edited pull request (a title or body change) takes no row class, so only the static checks run on it
 - Added `ci=` and `org=` keys to `secrets.config`, declaring the secrets a workflow reads per environment and the organisation's secrets, visible to every repository
@@ -32,6 +33,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Added the plan table `tool/support.plan.json`, which `actions/plan` reads, written by `make support-write`
 - Added `tool/support_matrix/support.sh`, the one way to run the support tool from a package: `bash tool/ci_tool.sh tool/support_matrix/support.sh check`
 - Added the `plan` command, which prints the plan table without writing it
+- Added `non_fast_forward` and `deletion` to the ruleset `tool/ci/print_ruleset.sh` prints, on every branch it names, and `tool/ci/check_required_checks.sh` fails a branch whose active rules lack either
 - Fixed the support document's banner, which names a lock only when the model has one
 - Added `staged: true` on a factor that lists its values: one row per value, in order, each on a fresh machine, each stage its own rows job that waits for the stage before it; the factor must be the last and have an `arg`
 

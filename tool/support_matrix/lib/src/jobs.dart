@@ -19,7 +19,12 @@ class RowJob {
     required this.rows,
     this.stage,
     this.stageWait,
+    this.grantWhy = '',
   });
+
+  /// The reasons the rows state for [grant], joined; empty when the job holds
+  /// no grant.
+  final String grantWhy;
 
   /// The job id: `rows-<class>`, then the grant, then `-stage-<value>` for a
   /// stage, then `-one-at-a-time` for a walk.
@@ -92,6 +97,11 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
         ? null
         : rowJobId(sample.rowClass, sample.grant, false, sample.stageAfter);
     final String? stageWait = groups.containsKey(previous) ? previous : null;
+    final List<String> whys = <String>{
+      for (final RunRow row in groups[id]!)
+        if (row.grantWhy != null) row.grantWhy!,
+    }.toList()
+      ..sort();
     jobs.add(RowJob(
       id: id,
       rowClass: sample.rowClass,
@@ -101,6 +111,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       rows: groups[id]!,
       stage: sample.stage,
       stageWait: stageWait,
+      grantWhy: whys.join('; '),
     ));
   }
   jobs.sort((RowJob a, RowJob b) => a.id.compareTo(b.id));
@@ -124,6 +135,9 @@ String ifOf(RowJob job) {
   return text.toString();
 }
 
+/// Why every rows job reads the repository: the checkout its row runs in.
+const String defaultPermissionsWhy = 'reads the checkout the row runs in';
+
 /// The job's `permissions`: the default `contents: read`, with the grant laid
 /// over it, scope by scope in alphabetical order.
 Map<String, String> permissionsOf(RowJob job) {
@@ -141,7 +155,10 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     out.writeln('    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
     out.writeln("    if: ${ifOf(job)}");
-    out.writeln('    permissions:');
+    final String why = job.grantWhy.isEmpty
+        ? defaultPermissionsWhy
+        : '$defaultPermissionsWhy; ${job.grantWhy}';
+    out.writeln('    permissions:  # $why');
     for (final MapEntry<String, String> entry in permissionsOf(job).entries) {
       out.writeln('      ${entry.key}: ${entry.value}');
     }
@@ -156,7 +173,7 @@ String rowJobsText(List<RowJob> jobs, String steps) {
       out.writeln('          - { ${_matrixFields(row).join(', ')} }');
     }
     out.writeln(
-        "    runs-on: \${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] || matrix.runner }}");
+        "    runs-on: \${{ fromJSON(needs.plan.outputs.runners)[matrix.runner] }}");
     out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {

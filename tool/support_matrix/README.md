@@ -481,6 +481,8 @@ Any other check has these keys:
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
 | `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
 | `not_in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Full Test runs it`. |
+| `permissions` | map from GitHub scope to `read` or `write` | no | The GITHUB_TOKEN scopes the check's rows hold. Absent: the default `contents: read`. |
+| `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
 
 ```yaml
 checks:

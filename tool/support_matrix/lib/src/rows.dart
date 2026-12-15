@@ -331,6 +331,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
           capabilities, timeoutMinutes, cellIds, plan.cells != null,
           hung: check.hung,
           grant: check.permissions,
+          grantWhy: check.permissionsWhy,
           stage: stage,
           stageAfter: stageAfter));
     }

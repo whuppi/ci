@@ -157,6 +157,18 @@ void main() {
         'worlds.w',
       );
     });
+    test('a check that states permissions says why, and a check with no permissions has no why', () {
+      expectPath(
+        smallModel(
+            checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, permissions: { packages: write } }'),
+        'checks.t.permissions_why',
+      );
+      expectPath(
+        smallModel(
+            checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, permissions_why: "x" }'),
+        'checks.t.permissions_why',
+      );
+    });
     test('a world with two check factors', () {
       expectPath(
         smallModel(factors: '      other: { from: check }'),

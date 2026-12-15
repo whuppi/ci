@@ -16,6 +16,8 @@ ok() { echo "ok: $1"; }
 # The action's own ci tree, the folder above actions/: the script exports it as CI_TOOL_ROOT.
 root="$(cd "$here/../.." && pwd)"
 ct="export CI_TOOL_ROOT=$(printf '%q' "$root")"
+# Every row's make target runs the pinned Dart through fvm.
+dart_line='export DART="fvm dart"'
 
 # The tail every written script ends with, as the step's here-document held it.
 tail_text='set -uo pipefail
@@ -40,6 +42,7 @@ compose "/var/run temp/x" ""
 same "$dir/make-run.sh" '#!/usr/bin/env bash
 ARGS_FILE=/var/run\ temp/x/make-args.txt
 '"$ct"'
+'"$dart_line"'
 '"$tail_text" "(a) no env file: the written script differs from the expected text"
 ok "no env file: the expected script, with CI_TOOL_ROOT set to the action's ci tree"
 
@@ -48,6 +51,7 @@ compose "/var/run temp/x" "/tmp/dir with space/env.sh"
 same "$dir/make-run.sh" '#!/usr/bin/env bash
 ARGS_FILE=/var/run\ temp/x/make-args.txt
 '"$ct"'
+'"$dart_line"'
 . /tmp/dir\ with\ space/env.sh
 '"$tail_text" "(b) env file with a space: the written script differs from the expected text"
 ok "env file with a space in its path: the expected script, with CI_TOOL_ROOT before the env file"

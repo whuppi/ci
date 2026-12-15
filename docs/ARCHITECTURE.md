@@ -198,6 +198,24 @@ A check is a script beside its capability and a make target, so a developer runs
 
 Inside `actions/`, every ref to this repository says `@main`, so a pull request here would test `main`'s copy of a nested action. `checks.yml` therefore checks the repository out a second time, turns those refs into local paths with `tool/ci/local_refs.sh`, and runs a fixture package's row through that copy of `actions/row`.
 
+## Merge rules
+
+A pull request into a protected branch merges when it has all three:
+
+- the required checks, the gate jobs of the package's workflows, from the ruleset that `tool/ci/print_ruleset.sh` prints;
+- the approvals `.github/reviews.yml` states: `approvals` approving reviews, and with `code_owners: true` the approval of a code owner for every path the pull request touches; with `dismiss_stale: true` a new push dismisses the approvals given before it;
+- a ruleset that refuses a force push and a delete of the branch (`non_fast_forward`, `deletion`).
+
+Who reviews: the code owners that `.github/CODEOWNERS` names, which is the repository's maintainers team for most paths and the repository owner for the supply-chain paths (`.github`, `actions`, `tool`, `Makefile`); and the review bot, `slopfairy`, which approves as one of the two approvals in `whuppi/ci` today.
+
+The ruleset is named "merge rules" and is found by the rules it holds, never by its name. The bypass cannot be checked from a pull request: the pull request's token cannot read it, so the required-checks job compares the rules and not the bypass; the person who applies the ruleset applies the printed one whole.
+
+Who is exempt: the repository admin role, which the ruleset lets bypass its rules on every branch, always. This is the ruleset form of classic protection's `enforce_admins: false`: an admin can still push a repair that the rules would refuse. The tool prints the bypass, so applying the ruleset never depends on someone adding it by hand.
+
+Where the count lives: `.github/reviews.yml`, in the repository it governs. A repository with a CODEOWNERS file and no `reviews.yml` is refused, naming the file: no default stands in for the decision. The file's three keys are the only inputs of the `pull_request` rule the tool prints.
+
+Adding a maintainer: add them to the team that `CODEOWNERS` names. Neither the file nor the ruleset changes, so the team is the one place a person is added.
+
 ## Setting up
 
 ### This repository, once
@@ -210,7 +228,7 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 ### A package that consumes it
 
 1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
-2. Apply one repository ruleset that requires the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints it from the tree, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gate jobs, `gate: CI` and `gate: Full Test`, which run `actions/gate`, and the job names of `pr-checks.yml`). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pr-checks.yml` compares them with the tree in both directions.
+2. Apply one repository ruleset that requires the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints it from the tree, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gate jobs, `gate: CI` and `gate: Full Test`, which run `actions/gate`, and the job names of `pr-checks.yml`). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pr-checks.yml` compares the required checks and the `pull_request` rule with the tree in both directions. [Merge rules](#merge-rules) says what each part of the ruleset means.
 3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
 4. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
 

@@ -82,6 +82,8 @@ pages() {
 }
 
 all="$(rule "gate: CI")"
+nff='{"type":"non_fast_forward","ruleset_id":1}'
+del='{"type":"deletion","ruleset_id":1}'
 
 # check <name> <status wanted> <rules json> [text the output must hold]
 check() {
@@ -99,7 +101,8 @@ check() {
   ok "$name"
 }
 
-check "rules that name exactly the tree's checks pass" 0 "$(pages "$(page "$all")")" \
+check "rules that name exactly the tree's checks, and refuse a force push and a delete, pass" 0 \
+  "$(pages "$(page "$all" "$nff" "$del")")" \
   "required checks of dev match the tree: 1 names"
 
 check "a required name with no job fails: it would wait forever" 1 \
@@ -117,10 +120,18 @@ check "a branch with rules but no required status check fails and names the rule
   "$(pages '[{"type":"non_fast_forward","ruleset_id":1}]')" \
   "the rules of dev require no status check: apply the ruleset that tool/ci/print_ruleset.sh prints"
 
+check "a branch whose rules lack deletion fails: a branch must refuse a delete" 1 \
+  "$(pages "$(page "$all" "$nff")")" \
+  "the rules of dev lack deletion: a branch must refuse it"
+
+check "a branch whose rules lack non_fast_forward fails: a branch must refuse a force push" 1 \
+  "$(pages "$(page "$all" "$del")")" \
+  "the rules of dev lack non_fast_forward: a branch must refuse it"
+
 # Two pages: the names on the second page count, and a name on it that no job
 # holds is found, so the second page is read and judged.
 check "a rule on the second page counts" 0 \
-  "$(pages "$(page "$(rule "gate: CI")")" "$(page "$(rule "gate: CI")")")" \
+  "$(pages "$(page "$(rule "gate: CI")" "$nff" "$del")" "$(page "$(rule "gate: CI")")")" \
   "required checks of dev match the tree: 1 names"
 
 check "a name on the second page with no job is found" 1 \
@@ -135,5 +146,45 @@ status=0
   bash "$here/check_required_checks.sh" . > "$dir/out" 2>&1) || status=$?
 [ "$status" != 0 ] || fail "a failed page passed: $(cat "$dir/out")"
 ok "a failed page request fails the run"
+
+# The pull_request rule: the tree prints one from .github/reviews.yml, and the
+# live rule must hold each of its parameters.
+prule() { # prule <approval count>: a live pull_request rule with that count
+  printf '{"type":"pull_request","ruleset_id":1,"parameters":{"required_approving_review_count":%s,"require_code_owner_review":true,"dismiss_stale_reviews_on_push":true,"require_last_push_approval":false,"required_review_thread_resolution":false,"allowed_merge_methods":["merge","squash","rebase"]}}' "$1"
+}
+owned="$dir/owned"
+cp -R "$repo" "$owned"
+mkdir -p "$owned/.github"
+printf '* @whuppi/ci-maintainers\n' > "$owned/.github/CODEOWNERS"
+printf 'approvals: 2\ncode_owners: true\ndismiss_stale: true\n' > "$owned/.github/reviews.yml"
+
+# owned_check <name> <status wanted> <rules json> <text the output must hold>
+owned_check() {
+  local name="$1" want="$2" rules="$3" text="$4" status=0 out
+  printf '%s\n' "$rules" > "$dir/rules.json"
+  : > "$dir/args"
+  out="$(cd "$owned" && PATH="$dir/bin:$PATH" FAKE_RULES="$dir/rules.json" FAKE_ARGS="$dir/args" \
+    REPOSITORY=whuppi/demo BASE=dev PR_CHECKS="$owned/.ci-tool/.github/workflows/pr-checks.yml" \
+    bash "$here/check_required_checks.sh" . 2>&1)" || status=$?
+  if [ "$status" != "$want" ]; then fail "$name: exit $status, expected $want: $out"; fi
+  grep -F -- "$text" <<< "$out" > /dev/null || fail "$name: no \"$text\" in: $out"
+  ok "$name"
+}
+
+owned_check "a live pull_request rule that reviews.yml states passes" 0 \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2)")")" \
+  "required checks of dev match the tree: 1 names"
+
+owned_check "a live approval count that reviews.yml does not state fails, naming the parameter" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 1)")")" \
+  "the pull_request rule on dev differs from the tree in required_approving_review_count: live 1, tree 2"
+
+owned_check "a branch with no pull_request rule fails when the tree prints one" 1 \
+  "$(pages "$(page "$all" "$nff" "$del")")" \
+  "the rules of dev carry 0 pull_request rules; the tree prints exactly one"
+
+check "a live pull_request rule fails when the tree states no review rule" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2)")")" \
+  "the rules of dev carry a pull_request rule that the tree prints none for"
 
 echo "check_required_checks_test: all cases pass"

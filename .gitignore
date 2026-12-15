@@ -201,6 +201,8 @@ unlinked_spec.ds
 *.lock
 !pubspec.lock
 !uv.lock
+# A fixture app keeps its Podfile.lock: the CocoaPods row saves its cache from it.
+!actions/row/fixtures/**/Podfile.lock
 
 # Safety net: Dart/Flutter packages have their source in `lib/` and `bin/`.
 # Re-include them explicitly so no upstream pattern can ever sweep them up

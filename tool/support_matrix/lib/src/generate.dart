@@ -107,8 +107,11 @@ Generated generateBlocks(
     }
   }
 
+  final List<String> labels = <String>{for (final RunRow row in rows) row.runner}.toList()
+    ..sort();
   return Generated(<String, String>{
     'rows': rowJobsText(jobs, rowSteps),
+    'runner-labels': "runner-labels: '${labels.join(' ')}'\n",
     'fast': _lines(fast),
     'make-check': 'check: ${notInCheck.map((Check c) => c.name).join(' ')}\n',
     if (readme.isNotEmpty) 'readme': _lines(readme),

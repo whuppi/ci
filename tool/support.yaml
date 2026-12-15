@@ -26,7 +26,7 @@ checks:
   check-safari:         { group: capability, title: Safari, world: capabilities, at: { system: macos, where: host }, capabilities: { safari: true }, timeout_minutes: 10, not_in_check: "Safari exists on macOS only" }
   check-linux-packages: { group: capability, title: Linux packages, world: capabilities, at: { system: linux, where: host }, capabilities: { linux-packages: ninja-build libgtk-3-dev }, timeout_minutes: 10 }
   check-silent-mirror:  { group: capability, title: Silent mirror, world: capabilities, at: { system: linux, where: host }, timeout_minutes: 10, not_in_check: "it rewrites the machine's package sources, so a developer's make check never runs it" }
-  check-registry-cache: { group: capability, title: Registry cache, world: registry, permissions: { packages: write }, capabilities: { registry-cache: selfcheck, registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true }, timeout_minutes: 15, not_in_check: "it writes the registry with the workflow token, a row only" }
+  check-registry-cache: { group: capability, title: Registry cache, world: registry, permissions: { packages: write }, permissions_why: "it writes the registry cache with the workflow token", capabilities: { registry-cache: selfcheck, registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true }, timeout_minutes: 15, not_in_check: "it writes the registry with the workflow token, a row only" }
   check-pods-cache:     { group: capability, title: CocoaPods cache, world: pods, capabilities: { pods-cache: true, pods-cache-target: macos, pods-cache-fresh: true }, timeout_minutes: 40, not_in_check: "it builds the committed app and needs a Mac's CocoaPods, a row only" }
   check-hw-accel:       { group: capability, title: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, capabilities: { hw-accel: true }, timeout_minutes: 10 }
   check-sdk-floor:      { group: capability, title: SDK floor, world: capabilities, capabilities: { fvm-floor: true }, timeout_minutes: 20 }
@@ -38,7 +38,7 @@ checks:
   check-firefox-floor:  { group: capability, title: Firefox floor, world: floors, capabilities: { firefox: "126" }, timeout_minutes: 15, not_in_check: "it installs a floor build from the pins of the row's package" }
   check-phone-browser:  { group: capability, title: Phone browser, world: phones, timeout_minutes: 45, not_in_check: "it needs a booted phone simulator" }
   check-row:            { group: action, title: row, world: row, timeout_minutes: 30 }
-  check-lint-shell:     { group: action, title: ci_tool wrapper, world: row, timeout_minutes: 10 }
+  check-ci-tool:        { group: action, title: ci_tool wrapper, world: row, timeout_minutes: 10 }
   check-android-emulator: { group: capability, title: Android emulator, world: android, capabilities: { android-emulator: true, android-emulator-reconcile: false, hw-accel: true }, timeout_minutes: 25, not_in_check: "it boots a phone; the model's level rows run it" }
   check-ios-simulator:  { group: capability, title: "iOS simulator, newest runtime", world: simulators, capabilities: { ios-simulator: true, ios-simulator-runtime: newest }, timeout_minutes: 60, not_in_check: "it boots a simulator, on macOS only" }
   check-ios-runtimes:   { group: capability, title: iOS runtimes, world: runtimes, timeout_minutes: 20, not_in_check: "one Mac runs one walk of the runtime table, on macOS only" }
@@ -254,10 +254,10 @@ rows:
   - { cell: row/check-row/windows/host,                     runner: windows-2025-vs2026 }
   - { cell: row/check-row/linux/ubuntu-20.04,               runner: ubuntu-24.04 }
   - { cell: row/check-row/macos/host,                       runner: macos-15-intel }
-  - { cell: row/check-lint-shell/linux/host,                runner: ubuntu-24.04 }
-  - { cell: row/check-lint-shell/linux/ubuntu-20.04,        runner: ubuntu-24.04 }
-  - { cell: row/check-lint-shell/macos/host,                runner: macos-15 }
-  - { cell: row/check-lint-shell/windows/host,              runner: windows-2025-vs2026 }
+  - { cell: row/check-ci-tool/linux/host,                   runner: ubuntu-24.04 }
+  - { cell: row/check-ci-tool/linux/ubuntu-20.04,           runner: ubuntu-24.04 }
+  - { cell: row/check-ci-tool/macos/host,                   runner: macos-15 }
+  - { cell: row/check-ci-tool/windows/host,                 runner: windows-2025-vs2026 }
   - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15-intel }
   - { cell: capabilities/check-chrome/macos/host,           runner: macos-15-intel }
   - { cell: row/check-row/windows/host,                     runner: windows-11-arm }

@@ -379,7 +379,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 | macos / host | 🟩 run |
 | windows / host | 🟩 run |
 
-### `make check-lint-shell`: each target, normal and with one thing changed
+### `make check-ci-tool`: each target, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
@@ -398,10 +398,10 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 | action: row (windows-x64) [portability] | `make check-row` |
 | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
 | action: row (macos-x64) [portability] | `make check-row` |
-| action: ci_tool wrapper (ubuntu-x64) | `make check-lint-shell` |
-| action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-lint-shell WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
-| action: ci_tool wrapper (macos-arm64) [portability] | `make check-lint-shell` |
-| action: ci_tool wrapper (windows-x64) [portability] | `make check-lint-shell` |
+| action: ci_tool wrapper (ubuntu-x64) | `make check-ci-tool` |
+| action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-ci-tool WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
+| action: ci_tool wrapper (macos-arm64) [portability] | `make check-ci-tool` |
+| action: ci_tool wrapper (windows-x64) [portability] | `make check-ci-tool` |
 | action: row (windows-arm64) [portability] | `make check-row` |
 
 ### Cannot exist
@@ -419,10 +419,10 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where
 | `row/check-row/linux/ubuntu-20.04` | 🟩 run | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `row/check-row/macos/host` | 🟩 run | action: row (macos-arm64) [portability]; action: row (macos-x64) [portability] |
 | `row/check-row/windows/host` | 🟩 run | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
-| `row/check-lint-shell/linux/host` | 🟩 run | action: ci_tool wrapper (ubuntu-x64) |
-| `row/check-lint-shell/linux/ubuntu-20.04` | 🟩 run | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-lint-shell/macos/host` | 🟩 run | action: ci_tool wrapper (macos-arm64) [portability] |
-| `row/check-lint-shell/windows/host` | 🟩 run | action: ci_tool wrapper (windows-x64) [portability] |
+| `row/check-ci-tool/linux/host` | 🟩 run | action: ci_tool wrapper (ubuntu-x64) |
+| `row/check-ci-tool/linux/ubuntu-20.04` | 🟩 run | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-ci-tool/macos/host` | 🟩 run | action: ci_tool wrapper (macos-arm64) [portability] |
+| `row/check-ci-tool/windows/host` | 🟩 run | action: ci_tool wrapper (windows-x64) [portability] |
 
 </details>
 

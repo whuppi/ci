@@ -27,6 +27,9 @@ printf '#!/usr/bin/env bash\nARGS_FILE=%q\n' "$RUNNER_TEMP/make-args.txt" > "$ou
 # machine syncs the tree to the same path, so the path holds there too.
 ci_root="$(cd "$(dirname "$0")/../.." && pwd)"
 printf 'export CI_TOOL_ROOT=%q\n' "$ci_root" >> "$out"
+# Every row's make target runs the pinned Dart: the always-on fvm step installs
+# it, and a Makefile's `DART ?= dart` takes this value, unless it assigns DART itself.
+printf '%s\n' 'export DART="fvm dart"' >> "$out"
 # What setup's capabilities made (the cargo settings, FAT_VOLUME_PATH):
 # export lines, read here because a capability may not write GITHUB_ENV.
 if [ -n "$INPUTS_ENV_FILE" ]; then

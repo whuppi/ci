@@ -7,12 +7,14 @@ check-%:
 
 # A whuppi/ci tool through this package's own tool/ci_tool.sh. The checks' row
 # that runs it proves the wrapper takes the action's tree (CI_TOOL_ROOT) and fetches
-# nothing. It is an explicit rule, so check-% does not hand it to ci.
-lint-shell:
-	bash tool/ci_tool.sh tool/lint_shell.sh
+# nothing. The tool is check_tracked.sh, which needs only bash, git and coreutils on
+# every system the row runs on: the row proves the wrapper, not the tool's findings.
+# It is an explicit rule, so check-% does not hand it to ci.
+ci-tool:
+	bash tool/ci_tool.sh tool/ci/check_tracked.sh
 
-check-lint-shell:
-	$(MAKE) lint-shell
+check-ci-tool:
+	$(MAKE) ci-tool
 
 # The one target a row's artifact-cache step builds: it writes the file that step's
 # ready-files input names, so a job can tell that the build ran.
