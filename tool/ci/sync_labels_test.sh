@@ -230,4 +230,19 @@ run
 [ "$status" = 0 ] || fail "a sorted repository file exited $status: $(cat "$dir/out")"
 ok "a repository's own labels in the table's order sync"
 
+# A package runs the sync from ci's tree and holds no copy of ci's two tables:
+# with no override, the tables are read beside the script and the package's
+# own labels.extra.json from the folder the sync runs in.
+mkdir -p "$dir/pkg/.github"
+printf '[%s]\n' "$(lab domain class 'a package label')" > "$dir/pkg/.github/labels.extra.json"
+: > "$dir/calls"
+status=0
+(cd "$dir/pkg" && env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FIX="$dir/existing" ISSUES="$dir/issues" \
+  REPO=o/r GH_TOKEN=x bash "$here/sync_labels.sh") > "$dir/out" 2>&1 || status=$?
+[ "$status" = 0 ] || fail "a package with no copy of the tables exited $status: $(cat "$dir/out")"
+shared_name="$(jq -r '.[0].name' "$here/../labels.json")"
+called "$shared_name"
+called "domain"
+ok "a package with no copy of ci's tables syncs ci's labels and its own"
+
 echo "sync_labels_test: all cases pass"

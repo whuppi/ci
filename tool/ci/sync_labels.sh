@@ -19,17 +19,23 @@
 # Env: REPO  the repository, owner/name; GH_TOKEN is read by gh
 # Overrides for the offline test (sync_labels_test.sh); their defaults are
 # what a runner uses:
-#   SYNC_LABELS_SHARED  the shared labels file   (default tool/labels.json)
-#   SYNC_LABELS_KINDS   the kinds and the palette (default tool/labels_kinds.json)
-#   SYNC_LABELS_EXTRA   the repository's own file
-#                       (default .github/labels.extra.json, absent is empty)
+#   SYNC_LABELS_SHARED  the shared labels file   (default this repository's
+#                       tool/labels.json, beside this script's folder)
+#   SYNC_LABELS_KINDS   the kinds and the palette (default this repository's
+#                       tool/labels_kinds.json, beside this script's folder)
+#   SYNC_LABELS_EXTRA   the repository's own file, read in the folder the
+#                       sync runs in (default .github/labels.extra.json,
+#                       absent is empty)
+# The two tables are whuppi/ci's: a package runs this script from ci's tree and
+# holds no copy of them; only its own labels.extra.json is its own.
 #
 # Usage: REPO=whuppi/demo GH_TOKEN=... sync_labels.sh
 set -euo pipefail
 
 [ -n "${REPO:-}" ] || { echo "::error::sync-labels: REPO is not set" >&2; exit 1; }
-shared="${SYNC_LABELS_SHARED:-tool/labels.json}"
-kinds="${SYNC_LABELS_KINDS:-tool/labels_kinds.json}"
+here="$(cd "$(dirname "$0")" && pwd)"
+shared="${SYNC_LABELS_SHARED:-$here/../labels.json}"
+kinds="${SYNC_LABELS_KINDS:-$here/../labels_kinds.json}"
 extra="${SYNC_LABELS_EXTRA:-.github/labels.extra.json}"
 [ -f "$extra" ] || extra=/dev/null
 
