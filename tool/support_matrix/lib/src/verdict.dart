@@ -8,8 +8,8 @@ import 'rows.dart';
 import 'space.dart';
 import 'types.dart';
 
-/// The problems of two ranges that an argued verdict's `by` puts side by side,
-/// for a cell whose range the `by` changes.
+/// The problems of two ranges that an argued verdict's `rests_on` puts side by
+/// side, for a cell whose range the `rests_on` changes.
 typedef RangeCheck = List<Problem> Function(String range, String other);
 
 
@@ -50,7 +50,7 @@ WorldReport judge(
   for (final Cell cell in cells) {
     final List<String>? onCell = placement.rowsByCellId[cell.id];
     if (onCell != null) {
-      // A row on a cell that an argued rule with `by` judges samples that
+      // A row on a cell that an argued rule with `rests_on` judges samples that
       // rule: the rule is used, so it is not stale.
       final int? first = _firstHolding(world, cell);
       final bool sampled = first != null &&
@@ -101,7 +101,7 @@ WorldReport judge(
       if (!swapped.contains(pair.$1) && !swapped.contains(pair.$2)) {
         problems.add(Problem('rests-on-leaves-pairs',
             '${cell.id} rests on ${_swap(cell, rule.restsOn).id} and leaves '
-            '${_pairText(cell, pair)} unseen; the by swaps neither factor'));
+            '${_pairText(cell, pair)} unseen; the rests_on swaps neither factor'));
       }
     }
     if (rule.verdict == Verdict.argued) {
@@ -162,7 +162,7 @@ WorldReport judge(
     final Rule rule = world.rules[i];
     if (rule.verdict == Verdict.argued && rule.restsOn.isEmpty) {
       problems.add(Problem('argued-no-rests-on',
-          'verdicts[$i] (${_describe(rule.at)}) is argued and names no by'));
+          'verdicts[$i] (${_describe(rule.at)}) is argued and names no rests_on'));
     }
     final String? roadmap = rule.roadmap;
     if (rule.verdict == Verdict.todo &&

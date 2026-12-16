@@ -255,7 +255,7 @@ None.
 | 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
 
 
-Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check=check-firefox-floor with system=macos; check=check-firefox-floor with system=windows.
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-firefox-floor with system=macos; check=check-firefox-floor with system=windows.
 <details>
 <summary>All 6 cells of floors</summary>
 
@@ -343,7 +343,7 @@ Rule 1 is argued by its `by` cell and assumes these pairs do not interact: check
 | 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
 
 
-Rule 1 is argued by its `by` cell and assumes these pairs do not interact: where=ubuntu-20.04 with kind=fat.
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: where=ubuntu-20.04 with kind=fat.
 ### Cannot exist
 
 | Where | Why |

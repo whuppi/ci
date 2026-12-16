@@ -1,10 +1,11 @@
-# Reusable label sync — makes the repo's labels match the CONSUMER's
-# .github/labels.json, the single source of truth. The caller triggers this on
-# a push that touches labels.json (and via dispatch). Creates missing,
-# recolours/redescribes changed, deletes any label not listed. Never edit
-# labels in the UI; the next run reverts the drift. The sync is authoritative,
-# so labels.json must be complete. The work is tool/ci/sync_labels.sh, taken
-# from the checkout of whuppi/ci at .ci-tool.
+# Reusable label sync — makes the repo's labels match tool/labels.json of
+# whuppi/ci (taken from the checkout at .ci-tool) plus the consumer's own
+# .github/labels.extra.json. The caller triggers this on a push that touches
+# labels.extra.json, and via dispatch. Creates
+# missing, recolours and redescribes changed, deletes any label not listed.
+# Never edit labels in the UI; the next run reverts the drift. The sync is
+# authoritative, so both lists must be complete. The work is
+# tool/ci/sync_labels.sh.
 name: Labels
 
 on:

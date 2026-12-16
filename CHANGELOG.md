@@ -2,6 +2,16 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.1.0
+
+- Added `needs_features` to a computed range of the support tool: the compat keys its browser must have, each raising that range's floor and no other's; the lock holds their first versions as `features`
+- Added `engine_of` on a stated range of the support tool, with the `engine` and `engine_version` its source states for that browser release; the document prints them with the source
+- Added the `macos-26` runner to the support tool and to the plan's default labels and actionlint's list, since its image carries Safari 27
+- Fixed the generated sentence of an argued rule and the support tool's README, which named the `by` key where the model reads `rests_on`
+- Fixed an argued verdict that swaps a browser being engine-checked when no range names the other's engine, which failed Firefox on Android against desktop Firefox
+- Fixed a row's class depending on the order of `rows`: the base is now the row on the first runner in `runners`, so reordering the list changes no class
+- Fixed the label sync's header and README row, which named a label table that a package no longer holds
+
 ## 11.0.3
 
 - Fixed the failure watches defaulting `workflows` to `Full Test` (and `CI,Full Test`), names 11.0.0 removed, so a caller that relied on the default read nothing; the input is required, with no default → name your workflows in each caller, for example `workflows: Checks`

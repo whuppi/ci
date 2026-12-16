@@ -525,11 +525,25 @@ class RangeSource {
     this.floor,
     this.why,
     this.engineOf,
+    this.engine,
+    this.engineVersion,
+    this.needsFeatures = const <String>[],
   });
 
   /// The name of the computed range whose engine this range's browser runs,
-  /// or null; the compat data must show it at the floor.
+  /// or null; the compat data must show it at the floor, or, for a stated
+  /// range, [engine] and [engineVersion] must match its engine.
   final String? engineOf;
+
+  /// The engine a stated range's browser runs at [source], or null.
+  final String? engine;
+
+  /// The version of [engine] that the stated range's browser release ships.
+  final String? engineVersion;
+
+  /// The compat keys a computed range's browser must have for the range's
+  /// calls to run: each raises the range's floor, and no other range's.
+  final List<String> needsFeatures;
 
   /// Whether the range's floor comes from its calls, not from a table.
   bool get computed => flutter == null && stated == null;
@@ -794,7 +808,7 @@ enum RowClass {
   /// Runs on a runner whose version is newer than the newest supported one.
   ahead,
 
-  /// Sits on a cell that an argued rule with `by` judges: it tests the
+  /// Sits on a cell that an argued rule with `rests_on` judges: it tests the
   /// assumption the argument makes, so it runs rarely.
   sample,
 }

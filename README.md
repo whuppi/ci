@@ -153,7 +153,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
-| `labels.yml` | sync labels to `tool/labels.json` plus a package's own `labels.extra.json` in its `.github` folder | `push` (the labels files) | works, not in a fork |
+| `labels.yml` | sync labels to whuppi/ci's `tool/labels.json` plus the repository's own labels.extra.json, in its `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` | works, not in a fork |
 | `retry.yml` | re-runs a failed run's failed jobs once (a job that passed its `timeout-minutes` counts as failed), and jobs GitHub never gave a machine until its script's bound | `workflow_run` | works, not in a fork |
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed, and a report of each job's limit beside its slowest successful run; the caller names the workflows in its required `workflows:` input, for example `Checks` | `schedule`, `workflow_dispatch` | works |
 | `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green; the caller names the workflows in its required `workflows:` input, for example `Checks` | `schedule`, `workflow_dispatch` | works |

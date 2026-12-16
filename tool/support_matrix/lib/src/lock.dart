@@ -14,6 +14,7 @@ class RangeFacts {
     required this.arch,
     this.floor,
     this.newest,
+    this.features,
   });
 
   /// The table's words for the versions, links replaced by their text.
@@ -28,12 +29,26 @@ class RangeFacts {
   /// The newest supported version, when the phrase names one.
   final String? newest;
 
+  /// Each compat key of the range's `needs_features` to the first version of
+  /// its browser that has it, or `never`; null when the range needs none.
+  final Map<String, String>? features;
+
   /// The same facts with the architectures [arch].
   RangeFacts withArch(String arch) => RangeFacts(
         phrase: phrase,
         arch: arch,
         floor: floor,
         newest: newest,
+        features: features,
+      );
+
+  /// The same facts with the features [features].
+  RangeFacts withFeatures(Map<String, String> features) => RangeFacts(
+        phrase: phrase,
+        arch: arch,
+        floor: floor,
+        newest: newest,
+        features: features,
       );
 
   /// The facts as the lock file holds them.
@@ -42,6 +57,7 @@ class RangeFacts {
         'arch': arch,
         if (floor != null) 'floor': floor,
         if (newest != null) 'newest': newest,
+        if (features != null) 'features': features,
       };
 }
 
@@ -314,6 +330,13 @@ Lock decodeLock(String json) {
       floor: facts['floor'] == null ? null : _text(facts['floor'], '$at.floor'),
       newest:
           facts['newest'] == null ? null : _text(facts['newest'], '$at.newest'),
+      features: facts['features'] == null
+          ? null
+          : <String, String>{
+              for (final MapEntry<String, Object?> f
+                  in _object(facts['features'], '$at.features').entries)
+                f.key: _text(f.value, '$at.features.${f.key}'),
+            },
     );
   }
   Map<String, String>? sources;

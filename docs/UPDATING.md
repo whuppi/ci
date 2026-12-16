@@ -65,6 +65,14 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
 
+## Moving a support model to 11.1.x
+
+The support model gains three things; none is required.
+
+- A computed range may name `needs_features: [<compat keys>]`, the compat keys its browser must have. Each raises that range's floor to its first version in the compat data, and no other range's floor. A model with it needs `--bcd` for `lock`, and `make support-write` after the lock is rewritten.
+- A stated range may name `engine_of: <computed range>` with `engine` and `engine_version`, the engine its browser release runs, which its `source` must state for that release. The document prints them with the source.
+- The row class of a row no longer depends on the order of `rows:`. A row that repeated a check's values on a second runner is `portability` as before, but the base is now the row on the first runner in `runners`. A model whose base sat on a later runner gets a different base row after `make support-write`.
+
 ## Naming the workflows a package watches
 
 A package moving to 11.0.x names `Checks` (the `name:` of its checks workflow) in its three callers: `workflow_run: workflows: [Checks]` in its retry caller, and `workflows: Checks` in its `unattended-failures.yml` and `absorbed-failures.yml` callers, which require that input. The lint refuses a name that no workflow file of the package has, and the two watch scripts fail a run that names one, so a stale name stops the run with its message instead of passing over it.

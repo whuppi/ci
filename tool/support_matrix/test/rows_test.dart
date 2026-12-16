@@ -132,6 +132,22 @@ void main() {
       expect(derived.rows.last.name, 'pkg: T k2 (three) [portability]');
     });
 
+    test('reordering rows changes no class: the runner first in runners holds the base', () {
+      final String forward = rowsModel(rows: <String>[
+        spec('w/t/here/k2/f1', 'r1'),
+        spec('w/t/here/k2/f1', 'r3'),
+      ]);
+      final String reversed = rowsModel(rows: <String>[
+        spec('w/t/here/k2/f1', 'r3'),
+        spec('w/t/here/k2/f1', 'r1'),
+      ]);
+      Map<String, RowClass> classes(Derived derived) =>
+          <String, RowClass>{for (final RunRow r in derived.rows) r.runner: r.rowClass};
+      expect(classes(derive(reversed)), classes(derive(forward)));
+      expect(classes(derive(reversed)),
+          <String, RowClass>{'r1': RowClass.base, 'r3': RowClass.portability});
+    });
+
     test('a row entry takes no class: the key is refused, naming the replacement', () {
       expect(
           () => parseModel(rowsModel(rows: <String>[

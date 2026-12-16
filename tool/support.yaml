@@ -12,6 +12,7 @@ runners:
   ubuntu-24.04-arm:    { title: ubuntu-arm64, at: { system: linux } }
   macos-15:            { title: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
   windows-2025-vs2026: { title: windows-x64,  at: { system: windows } }
+  macos-26:            { title: macos-arm64,  at: { system: macos } }
   macos-15-intel:      { title: macos-x64,    at: { system: macos }, slowdown: 6 }
   windows-11-arm:      { title: windows-arm64, at: { system: windows }, slowdown: 6 }
 
