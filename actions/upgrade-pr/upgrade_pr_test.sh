@@ -151,4 +151,13 @@ run other
 [ "$status" = 2 ] || fail "an unknown phase exited $status, expected 2"
 ok "a missing branch, title or body file fails before anything is done, and an unknown phase is a usage error"
 
+# The composite exports every input the script reads. An input the action does
+# not pass is never set in a run, so the script's own tests (which set it
+# themselves) cannot see the gap.
+for name in $(grep -o 'INPUTS_[A-Z_]*' "$here/upgrade_pr.sh" | sort -u); do
+  grep -q "^        $name: " "$here/action.yml" \
+    || fail "action.yml does not pass $name, which upgrade_pr.sh reads"
+done
+ok "action.yml passes every input upgrade_pr.sh reads"
+
 echo "upgrade_pr_test: all cases pass"

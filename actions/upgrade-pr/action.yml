@@ -62,6 +62,7 @@ runs:
         INPUTS_PHASE: ${{ inputs.phase }}
         INPUTS_BRANCH: ${{ inputs.branch }}
         INPUTS_LABEL: ${{ inputs.label }}
+        INPUTS_LABEL_ROLE: ${{ inputs.label-role }}
         INPUTS_LABEL_TEXT: ${{ inputs.label-text }}
         INPUTS_EXISTING: ${{ inputs.existing }}
         INPUTS_BASE: ${{ inputs.base }}

@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.1.1
+
+- Fixed the upgrade pull request action failing with `INPUTS_LABEL or INPUTS_LABEL_ROLE is not set` for every caller that names its label by `label-role`, since it never passed the role to its script; the scheduled pins, Flutter SDK, lockfile and action-ref upgrades and any package that calls `upgrade-check.yml` were affected
+
 ## 11.1.0
 
 - Added `needs_features` to a computed range of the support tool: the compat keys its browser must have, each raising that range's floor and no other's; the lock holds their first versions as `features`
