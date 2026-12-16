@@ -89,10 +89,17 @@ class _Plan {
 /// newest version is `ahead`. A check with `inner_limit_seconds` on a runner that
 /// states no `slowdown` is a `no-slowdown` problem, and its row runs at a slowdown of 1.
 Derived deriveRows(Model model, [Lock? lock]) {
+  // The first pass finds, for each key, the earliest runner that holds a row
+  // with it; the second pass classes against that, so list order decides nothing.
+  final Map<String, int> firstRunner = <String, int>{};
+  _deriveRows(model, lock, firstRunner);
+  return _deriveRows(model, lock, firstRunner);
+}
+
+Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
   final List<RunRow> rows = <RunRow>[];
   final List<Problem> problems = <Problem>[];
   final Set<String> placed = <String>{};
-  final Set<String> keys = <String>{};
   final Set<String> names = <String>{};
   final Map<String, Set<RowClass>> stageClasses = <String, Set<RowClass>>{};
 
@@ -226,7 +233,12 @@ Derived deriveRows(Model model, [Lock? lock]) {
       final int counted = chosen
           .where((Factor factor) => !factor.isBase(cell.value(factor.name)))
           .length;
-      final bool repeat = !ahead && !keys.add(key);
+      final int order = model.runners.keys.toList().indexOf(spec.runner);
+      if (!ahead) {
+        firstRunner.update(key, (int seen) => seen < order ? seen : order,
+            ifAbsent: () => order);
+      }
+      final bool repeat = !ahead && firstRunner[key]! < order;
       final bool sampled = !ahead && _sampledByArgued(world, cell);
       final bool onTable = world.factors.any((Factor f) => f.table != null);
       final bool atTableEnd =
@@ -353,7 +365,7 @@ Derived deriveRows(Model model, [Lock? lock]) {
 }
 
 /// Whether the first rule of [world] that holds on [cell] is argued with a
-/// `by`: a row there tests the assumption the argument makes, so it is a
+/// `rests_on`: a row there tests the assumption the argument makes, so it is a
 /// sample. The verdict judges the same rule first-holding.
 bool _sampledByArgued(World world, Cell cell) {
   for (final Rule rule in world.rules) {

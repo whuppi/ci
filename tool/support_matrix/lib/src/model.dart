@@ -368,7 +368,13 @@ RangeSource _rangeSource(Object? node, String path) {
     );
   }
   if (map.containsKey('stated') || map.containsKey('source')) {
-    _only(map, path, const <String>{'stated', 'arch', 'source', 'tracks'});
+    _only(map, path, const <String>{
+      'stated', 'arch', 'source', 'tracks', 'engine_of', 'engine', 'engine_version',
+    });
+    final bool named = map.containsKey('engine_of');
+    if (!named && (map.containsKey('engine') || map.containsKey('engine_version'))) {
+      throw FormatException('$path: engine and engine_version need engine_of');
+    }
     return RangeSource(
       stated: _safe(_string(_need(map, path, 'stated'), '$path.stated'),
           '$path.stated',
@@ -377,9 +383,17 @@ RangeSource _rangeSource(Object? node, String path) {
           templates: false),
       source: _string(_need(map, path, 'source'), '$path.source'),
       tracks: tracks,
+      engineOf: named ? _string(map['engine_of'], '$path.engine_of') : null,
+      engine: named ? _string(_need(map, path, 'engine'), '$path.engine') : null,
+      engineVersion: named
+          ? _dottedNumber(_string(_need(map, path, 'engine_version'), '$path.engine_version'),
+              '$path.engine_version')
+          : null,
     );
   }
-  _only(map, path, const <String>{'tracks', 'arch', 'floor', 'why', 'engine_of'});
+  _only(map, path, const <String>{
+    'tracks', 'arch', 'floor', 'why', 'engine_of', 'needs_features',
+  });
   _need(map, path, 'tracks');
   if (map.containsKey('floor') && !map.containsKey('why')) {
     throw FormatException('${_join(path, 'why')}: is missing');
@@ -400,7 +414,43 @@ RangeSource _rangeSource(Object? node, String path) {
     engineOf: map.containsKey('engine_of')
         ? _string(map['engine_of'], '$path.engine_of')
         : null,
+    needsFeatures: map.containsKey('needs_features')
+        ? _features(map, path, tracks)
+        : const <String>[],
   );
+}
+
+/// The `needs_features` of a computed range: a non-empty list of compat keys,
+/// each text without a space, none twice, on a range that tracks `bcd/...`.
+List<String> _features(Map<String, Object?> map, String path, String? tracks) {
+  final String at = _join(path, 'needs_features');
+  if (!(tracks ?? '').startsWith('bcd/')) {
+    throw FormatException('$at: only a range that tracks bcd/... has features in the compat data');
+  }
+  final Object? node = map['needs_features'];
+  if (node is! List<Object?> || node.isEmpty) {
+    throw FormatException('$at: needs a non-empty list of compat keys');
+  }
+  final List<String> keys = <String>[];
+  for (int i = 0; i < node.length; i++) {
+    final String key = _string(node[i], '$at[$i]');
+    if (key.isEmpty || key.contains(' ')) {
+      throw FormatException('$at[$i]: "$key" is not a compat key');
+    }
+    if (keys.contains(key)) {
+      throw FormatException('$at[$i]: "$key" is listed twice');
+    }
+    keys.add(key);
+  }
+  return keys;
+}
+
+/// [text] as a dotted number, or a FormatException at [at].
+String _dottedNumber(String text, String at) {
+  if (!RegExp(r'^\d+(\.\d+)*$').hasMatch(text)) {
+    throw FormatException('$at: must be a dotted number');
+  }
+  return text;
 }
 
 /// Throws unless every `engine_of` of [ranges] names another computed range
@@ -413,7 +463,7 @@ void _checkEngineOf(Map<String, RangeSource> ranges) {
       continue;
     }
     final String at = 'ranges.${entry.key}.engine_of';
-    if (!(entry.value.tracks ?? '').startsWith('bcd/')) {
+    if (entry.value.stated == null && !(entry.value.tracks ?? '').startsWith('bcd/')) {
       throw FormatException(
           '$at: only a range that tracks bcd/... has an engine in the compat data');
     }

@@ -568,7 +568,43 @@ String? minimumFor(Model model, Lock lock, String range) {
       greatest = value;
     }
   }
+  // A feature counts toward its own range's floor only: the lock holds the
+  // features of each range, and they are read here, never from the calls.
+  for (final String value in lock.ranges[range]?.features?.values ?? const <String>[]) {
+    if (value == 'never') {
+      return 'never';
+    }
+    if (!_number.hasMatch(value)) {
+      continue;
+    }
+    if (greatest == null || compareVersions(value, greatest) > 0) {
+      greatest = value;
+    }
+  }
   return greatest;
+}
+
+/// The first version of each compat key of [source]'s `needs_features`, read
+/// from the compat data [bcd] for the range's browser: a dotted number, `?`
+/// when the data says only that the feature exists, or `never`. A key the data
+/// lacks is a `no-data` problem of [range], added to [problems].
+Map<String, String> featureVersions(
+  RangeSource source,
+  String range,
+  Object? bcd,
+  List<Problem> problems,
+) {
+  final (String, String)? track = trackOf(source);
+  final Map<String, String> versions = <String, String>{};
+  for (final String key in source.needsFeatures) {
+    if (track == null || !_hasData(bcd, key)) {
+      problems.add(Problem('no-data', 'ranges.$range: the data has no $key'));
+      continue;
+    }
+    final Map<String, dynamic>? statement = _statement(_node(bcd, key)!, track.$2);
+    versions[key] = statement == null ? 'never' : _version(statement['version_added']);
+  }
+  return versions;
 }
 
 /// A source file by its path and text.
@@ -672,8 +708,9 @@ void _checkEngines(Model model, Lock? lock, List<Problem> problems) {
 }
 
 /// Adds to [problems] the engine problems of two computed ranges: [range]'s
-/// floor and [other]'s, read from [lock]. Used for a range that names another
-/// range's engine, and for an argued verdict whose `by` changes a cell's range.
+/// floor and [other]'s, read from [lock]. Adds nothing unless one of the two
+/// names the other as its `engine_of`: an argued verdict whose `rests_on`
+/// changes a cell's range is engine-checked only then.
 void rangeEngineProblems(
   Model model,
   Lock lock,
@@ -681,6 +718,14 @@ void rangeEngineProblems(
   String other,
   List<Problem> problems,
 ) {
+  if (model.ranges[range]?.engineOf != other && model.ranges[other]?.engineOf != range) {
+    return;
+  }
+  final RangeSource? statedRange = model.ranges[range];
+  if (statedRange?.stated != null) {
+    _statedEngineProblems(model, lock, range, statedRange!, other, problems);
+    return;
+  }
   final String? floor = effectiveFloor(model, lock, range);
   final String? otherFloor = effectiveFloor(model, lock, other);
   final (String, String)? track = trackOf(model.ranges[range]!);
@@ -709,6 +754,38 @@ void rangeEngineProblems(
   } else if (compareVersions(own.version, theirs.version) < 0) {
     problems.add(Problem('engine-below-rows',
         'ranges.$range: ${track.$2} $floor is ${own.engine} ${own.version}, older than ${theirs.engine} ${theirs.version} of $other\'s floor, the oldest a row runs'));
+  }
+}
+
+/// The engine problems of a stated range [range] that names [other]'s engine:
+/// the engine its source states (`engine-differs`, `engine-below-rows`) is
+/// read against [other]'s floor in [lock].
+void _statedEngineProblems(
+  Model model,
+  Lock lock,
+  String range,
+  RangeSource own,
+  String other,
+  List<Problem> problems,
+) {
+  final String? otherFloor = effectiveFloor(model, lock, other);
+  final (String, String)? otherTrack = trackOf(model.ranges[other]!);
+  if (otherFloor == null || otherTrack == null) {
+    return;
+  }
+  final EngineRelease? theirs = engineReleaseAt(lock, otherTrack.$2, otherFloor);
+  if (theirs == null) {
+    problems.add(Problem('engine-unknown',
+        'ranges.$other: the data has no release $otherFloor of ${otherTrack.$2}'));
+    return;
+  }
+  final String states = '${own.engine} ${own.engineVersion}';
+  if (own.engine != theirs.engine) {
+    problems.add(Problem('engine-differs',
+        'ranges.$range: its source states $states, but $other\'s floor ${otherTrack.$2} $otherFloor is ${theirs.engine}'));
+  } else if (compareVersions(own.engineVersion!, theirs.version) < 0) {
+    problems.add(Problem('engine-below-rows',
+        'ranges.$range: its source states $states, older than ${theirs.engine} ${theirs.version} of $other\'s floor, the oldest a row runs'));
   }
 }
 

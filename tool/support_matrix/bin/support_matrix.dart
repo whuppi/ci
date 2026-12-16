@@ -251,6 +251,19 @@ int _usageError(String message) {
         ],
       );
     }
+    for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+      final Map<String, String>? held = lock.ranges[entry.key]?.features;
+      final List<String> needed = entry.value.needsFeatures;
+      if (needed.isNotEmpty && (held == null || !held.keys.toSet().containsAll(needed) || held.length != needed.length)) {
+        return (
+          null,
+          <Problem>[
+            Problem('stale-lock',
+                '${model.lock}: ranges.${entry.key} features differ from its needs_features; run lock'),
+          ],
+        );
+      }
+    }
     return (lock, const <Problem>[]);
   } on FormatException catch (error) {
     return (
@@ -406,6 +419,13 @@ int _lock(
     }
     lock = withEngines.$2!;
   }
+  if (model.ranges.values.any((RangeSource r) => r.needsFeatures.isNotEmpty)) {
+    final (int?, Lock?) withFeatures = _lockFeatures(model, lock, bcdFile);
+    if (withFeatures.$1 != null) {
+      return withFeatures.$1!;
+    }
+    lock = withFeatures.$2!;
+  }
   final String? lockPath = model.lock;
   if (lockPath == null) {
     _printProblems(<Problem>[
@@ -418,6 +438,45 @@ int _lock(
   lockFile.writeAsStringSync(encodeLock(lock));
   stdout.writeln(lockPath);
   return 0;
+}
+
+/// [lock] with the features of each range's `needs_features` read from the
+/// compat data file [bcdFile], or the exit code when it stops.
+(int?, Lock?) _lockFeatures(Model model, Lock lock, String? bcdFile) {
+  if (bcdFile == null) {
+    return (_usageError('lock needs --bcd: a range has needs_features'), null);
+  }
+  final File file = File(bcdFile);
+  if (!file.existsSync()) {
+    stderr.writeln('support: no such file: $bcdFile');
+    return (2, null);
+  }
+  final Object? bcd;
+  try {
+    bcd = jsonDecode(file.readAsStringSync());
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return (2, null);
+  }
+  final List<Problem> problems = <Problem>[];
+  final Map<String, RangeFacts> ranges = <String, RangeFacts>{...lock.ranges};
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    if (entry.value.needsFeatures.isEmpty) {
+      continue;
+    }
+    final RangeFacts facts = ranges[entry.key] ?? RangeFacts(phrase: '', arch: '');
+    ranges[entry.key] = facts.withFeatures(
+        featureVersions(entry.value, entry.key, bcd, problems));
+  }
+  if (problems.isNotEmpty) {
+    _printProblems(problems);
+    return (1, null);
+  }
+  return (
+    null,
+    Lock(lock.flutterRef, lock.cards, ranges,
+        sources: lock.sources, calls: lock.calls, engines: lock.engines),
+  );
 }
 
 /// [lock] with the engines of the releases of the browsers [ids] read from the

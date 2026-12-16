@@ -102,6 +102,18 @@ void main() {
       expect(doc, isNot(contains('a <b>')));
     });
 
+    test('an argued rule names the rests_on key, the key the model reads', () {
+      final Model model = parseModel(docModel(
+        extra: '''
+    view: [a]
+    verdicts:
+      - { at: { a: [a1, a2] }, verdict: argued, why: x, rests_on: { a: a1 } }''',
+      ));
+      final String doc = docOf(model, null);
+      expect(doc, contains('is argued by its `rests_on` cell'));
+      expect(doc, isNot(contains('`by` cell')));
+    });
+
     test('a column title with {floor} takes the model floor of a computed range', () {
       final Model model = parseModel(docModel(
         top: '''

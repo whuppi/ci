@@ -183,7 +183,12 @@ String _source(Model model, Lock lock, Claim claim) {
       .replaceAll(')', '%29')
       .replaceAll('|', '%7C');
   final String text = _cell(target).replaceAll('[', r'\[').replaceAll(']', r'\]');
-  return '[$text]($link)';
+  final String named = range?.engineOf ?? '';
+  final String engine = named.isEmpty
+      ? ''
+      : '; ${range!.engine} ${range.engineVersion} as the source states, the engine of '
+          '${model.claims.firstWhere((Claim c) => c.range == named, orElse: () => Claim(named, named)).target}';
+  return '[$text]($link)${_cell(engine)}';
 }
 
 /// The words that say [range] is argued to run another range's engine, led by
@@ -422,8 +427,8 @@ void _rules(StringBuffer out, World world, WorldReport report) {
     }
     out.writeln();
     out.writeln(assumed[i].isEmpty
-        ? 'Rule ${i + 1} is argued by its `by` cell; every pair of its cells is shown by a run cell.'
-        : 'Rule ${i + 1} is argued by its `by` cell and assumes these pairs do not interact: '
+        ? 'Rule ${i + 1} is argued by its `rests_on` cell; every pair of its cells is shown by a run cell.'
+        : 'Rule ${i + 1} is argued by its `rests_on` cell and assumes these pairs do not interact: '
             '${assumed[i].join('; ')}.');
   }
 }

@@ -137,6 +137,43 @@ void main() {
           'ranges.e.engine_of: "zz" is not a range');
     });
 
+    test('an argued swap of two ranges that name no engine is not engine-checked', () {
+      final Model model = parseModel(modelOf());
+      final List<Problem> found = <Problem>[];
+      rangeEngineProblems(model, lockFor(model), 'c', 'f', found);
+      expect(found, isEmpty);
+    });
+
+    test('a stated range names the engine its source states, and is checked against it', () {
+      String statedOf({String engine = 'Blink', String version = '100'}) => modelOf()
+          .replaceFirst('  c: {',
+              '  s: { stated: "15.4 and newer", arch: x, source: "https://x.test", engine_of: c, engine: $engine, engine_version: "$version" }\n  c: {');
+      final Model model = parseModel(statedOf());
+      expect(model.ranges['s']!.engineOf, 'c');
+      expect(model.ranges['s']!.engine, 'Blink');
+      expect(model.ranges['s']!.engineVersion, '100');
+      expect(problemsOf(statedOf()), isEmpty);
+      expect(
+          <String>[for (final Problem p in problemsOf(statedOf(version: '99'))) p.kind],
+          contains('engine-below-rows'));
+      expect(
+          <String>[for (final Problem p in problemsOf(statedOf(engine: 'WebKit'))) p.kind],
+          contains('engine-differs'));
+    });
+
+    test('a stated range takes engine and engine_version only with engine_of', () {
+      expectMessage(
+          withRanges('  s: { stated: "1", arch: x, source: "https://x.test", engine: Blink }'),
+          'ranges.s: engine and engine_version need engine_of');
+    });
+
+    test('an engine_of pair whose engines differ still fails', () {
+      final List<String> kinds = <String>[
+        for (final Problem p in problemsOf(modelOf().replaceFirst('engine_of: c', 'engine_of: f'))) p.kind,
+      ];
+      expect(kinds, contains('engine-differs'));
+    });
+
     test('refuses the range itself', () {
       expectMessage(withRanges('  e: { tracks: bcd/edge, engine_of: e }'),
           'ranges.e.engine_of: a range is not its own engine');
@@ -172,12 +209,12 @@ void main() {
           'ranges.o.engine_of: "e" has an engine_of itself; name the range it ends in');
     });
 
-    test('refuses a stated or flutter range, and a native one, that has it', () {
+    test('refuses a stated range without its engine, a flutter range, and a native one, that has it', () {
       expectMessage(
           withRanges('''
   c: { tracks: bcd/chrome }
   s: { stated: "1 and newer", arch: x, source: "https://x.test", engine_of: c }'''),
-          'ranges.s.engine_of: is not a known key');
+          'ranges.s.engine: is missing');
       expectMessage(
           withRanges('''
   c: { tracks: bcd/chrome }
