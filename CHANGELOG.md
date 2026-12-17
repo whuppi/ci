@@ -4,6 +4,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 12.0.1
 
+- Fixed a cache round trip that failed whenever only its restore was rerun ("re-run failed jobs" after a runner shortage): the registry cache's key names the run, not the attempt, and the CocoaPods restore reads the exact key its save stage reported
 - Fixed guards passing a path they could not read: the words guard, the changelog check, the support tool's source, seam, `--native` and `--system` paths, and the required-checks, internal-refs, tracked-files, commit-message and test-report scripts refuse a missing or unreadable named path with exit 2, naming it, where one exited 0 and read nothing
 
 ## 12.0.0
