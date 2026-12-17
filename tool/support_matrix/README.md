@@ -726,7 +726,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `stale-symbol` | A row of the native symbol table is used by no scanned native call. | Delete the row. | `src/calls.dart` |
-| `narrow-file-reached` | A file that `seams.runs_on` narrows is reached by a file that runs on more systems than it does, with no strict platform guard (`Platform.isX`, or several joined by `\|\|`) that lies inside its set. Names both files. | Move the use under a guard of its systems, or narrow the reaching file. | `src/calls.dart` |
+| `narrow-file-reached` | A file that `seams.runs_on` narrows is re-exported by a file that runs on more systems than it does (a file may import it, never re-export it), or is reached by one with no strict platform guard (`Platform.isX`, or several joined by `\|\|`) that lies inside its set. Names both files. | Move the use under a guard of its systems, or narrow the reaching file. | `src/calls.dart` |
 | `stale-system-value` | A typed row value for a system that no file making the call runs on. | Delete the value. | `src/calls.dart` |
 | `stale-seam-entry` | A `seams.runs_on` pattern matches no file of the scan. | Fix or delete the entry. | `src/calls.dart` |
 | `runs-on-overlap` | A file is named by two `seams.runs_on` entries. | Keep one. | `src/calls.dart` |

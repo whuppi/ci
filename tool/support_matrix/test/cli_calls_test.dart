@@ -180,6 +180,17 @@ void main() {
       expect('${result.stderr}', allOf(contains('lib/plain.dart'), contains('lib/src/os/flush.dart')));
     });
 
+    test('a seam file that re-exports a narrowed file is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/barrel.dart').writeAsStringSync("export 'flush.dart';\n");
+      File('${dir.path}/lib/plain.dart').writeAsStringSync(
+          "import 'src/os/barrel.dart';\n\nint plain() => fsync(1);\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect('${result.stderr}', allOf(contains('re-exports'), contains('lib/src/os/barrel.dart'),
+          contains('lib/src/os/flush.dart')));
+    });
+
     test('an unguarded use of a narrowed file in a selector is refused, naming both', () {
       final Directory dir = narrowed();
       File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(

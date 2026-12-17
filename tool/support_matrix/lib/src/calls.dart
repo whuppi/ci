@@ -967,6 +967,7 @@ List<String> expectedLines(Model model, List<String> scanned) => <String>[
 bool isFactLine(String line) =>
     line.startsWith('native-at\t') ||
     line.startsWith('import\t') ||
+    line.startsWith('export\t') ||
     line.startsWith('use\t') ||
     line.startsWith('file\t');
 
@@ -1043,6 +1044,16 @@ List<Problem> narrowedProblems(Model model, List<String> facts, List<String> sys
         problems.add(Problem('narrow-file-reached',
             '$from imports $to, which runs on ${systemsOfFile(model, to, systems).join(', ')} only, '
             'and $from runs on more; only a selector in a native folder may import it'));
+      }
+    } else if (parts.first == 'export') {
+      // A file may import a narrowed file, never re-export it: anything that reaches
+      // the narrowed file through this file would reach it unguarded.
+      final String from = parts[1];
+      final String to = parts[2];
+      if (from != to && narrowed(to) && wider(from, to)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from re-exports $to, which runs on ${systemsOfFile(model, to, systems).join(', ')} only, '
+            'and $from runs on more; a file may import a narrowed file, never re-export it'));
       }
     } else if (parts.first == 'use') {
       final String from = parts[1];

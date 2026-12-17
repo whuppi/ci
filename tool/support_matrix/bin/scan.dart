@@ -178,7 +178,9 @@ void _importFacts(ResolvedUnitResult result, Set<String> facts) {
     };
     final String? to = target == null || name == null ? null : _pathOf(target, name);
     if (to != null) {
-      facts.add('import\t$from\t$to');
+      // An export is its own kind: a file may import a narrowed file, never re-export it.
+      final String kind = directive is ExportDirective ? 'export' : 'import';
+      facts.add('$kind\t$from\t$to');
     }
   }
 }
