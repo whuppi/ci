@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.1
+
+- Fixed guards passing a path they could not read: the words guard, the changelog check, the support tool's source, seam, `--native` and `--system` paths, and the required-checks, internal-refs, tracked-files, commit-message and test-report scripts refuse a missing or unreadable named path with exit 2, naming it, where one exited 0 and read nothing
+
 ## 12.0.0
 
 - **Action:** a package whose native seam holds files for different systems adds `seams.runs_on` to its `tool/support.yaml`: each entry names files (a path, or a name with `*` in its last part) and the systems they run on → list every file that runs on fewer systems than the range tracks; the wall checks the rest
