@@ -537,6 +537,10 @@ String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {
 /// `api.` start, or the whole key of a `web need` call; null for any other
 /// call.
 String? _exceptionKey(LockCall call) {
+  const String native = 'native symbol ';
+  if (call.call.startsWith(native)) {
+    return 'native.${call.call.substring(native.length)}';
+  }
   final String? key = call.key;
   if (key == null) {
     return null;

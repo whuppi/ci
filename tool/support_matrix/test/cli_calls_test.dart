@@ -94,6 +94,37 @@ void main() {
     expect(fsync['on'], <String>['ios']);
   });
 
+  group('a native call excepted by name', () {
+    /// The fixture whose flush.dart looks up `__error`, which the table gives for ios only,
+    /// with an exception block [exceptions] (empty for none).
+    Directory errnoFixture(String exceptions) {
+      final Directory dir = scanCopy();
+      File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync(
+          "import 'dart:ffi';\n\n"
+          "final DynamicLibrary _process = DynamicLibrary.process();\n\n"
+          "final int Function() errno = _process\n"
+          "    .lookupFunction<Int Function(), int Function()>('__error');\n");
+      File('${dir.path}/native_symbols.yaml').writeAsStringSync(
+          '__error:\n  since: { ios: "15.0" }\n  source:\n    ios: { page: "p", quote: "q" }\n');
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          'exceptions:', 'exceptions:\n$exceptions'));
+      return dir;
+    }
+
+    test('without the exception, the missing android value is a problem', () {
+      final ProcessResult result = gate(lockArgs(), errnoFixture('').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'missing-system-value'), greaterThanOrEqualTo(1));
+    });
+
+    test('an exception named native.<symbol> covers the call', () {
+      final ProcessResult result = gate(lockArgs(),
+          errnoFixture('  - call: [native.__error]\n    how: ignored\n    why: "detected by providesSymbol"\n').path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    });
+  });
+
   group('runs_on validation', () {
     /// The fixture with [block] under its native seam line.
     Directory withBlock(String block) {
