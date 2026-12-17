@@ -29,7 +29,8 @@
 #   boot      the first boot is waited for with bootstatus -b; a device that
 #             fails to boot fails its version by name, and the walk goes on; a
 #             terminal status other than Finished fails at once naming the
-#             status, and one that hangs after Finished is ended at the command
+#             status, progress longer than the command limit before Finished
+#             passes, and one that hangs after Finished is ended at the command
 #             limit naming the command
 #   summary   the table of results on standard output and as markdown in the
 #             step summary file named by GITHUB_STEP_SUMMARY; nothing is written
@@ -89,6 +90,14 @@ case "$1 $2" in
       sleep 5 &
       echo "$!" > "$STATE/hung_child.pid"
       wait
+    fi
+    if [ -e "$STATE/boot_slow" ] && [ "$(cat "$STATE/boot_slow")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:07:34 +0000] Status=2, isTerminal=NO, Elapsed=00:01."
+      printf '\tWaiting on Data Migration\n'
+      sleep 1
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:05."
+      printf '\tFinished\n'
+      exit 0
     fi
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
     if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
@@ -442,6 +451,17 @@ grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as fai
 has_call "xcrun simctl delete UDID-17.0" || fail "the device of the version that did not boot was not deleted: $(cat "$STATE/calls")"
 want_installed "17.0 18.6" "a device that fails to boot does not stop the next version"
 ok "a device that fails to boot fails its version, naming it, and the walk goes on"
+
+# A healthy first boot takes minutes, so progress without a terminal status is
+# not a hang and is not ended at the command limit: a boot that prints
+# non-terminal progress for longer than IOS_SIMULATOR_COMMAND_LIMIT and then
+# Finished succeeds.
+prep slowboot
+echo 17.0 > "$dir/state-slowboot/boot_slow"
+run slowboot '17.0' IOS_SIMULATOR_COMMAND_LIMIT=0.3
+want_status 0 "a boot longer than the command limit that reaches Finished"
+grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 is not recorded as ok: $out"
+ok "a boot that prints progress for longer than the command limit and then Finished succeeds"
 
 # A bootstatus that reaches a terminal status other than Finished fails its
 # version at once, naming the status text, without waiting for bootstatus to

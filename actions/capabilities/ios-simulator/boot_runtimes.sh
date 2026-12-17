@@ -44,9 +44,13 @@
 # The walk waits for the full first boot (`bootstatus -b`), data migration
 # included, because a package's tests use a fully booted device. On GitHub's
 # Macs that takes about 1.5 to 5 minutes per version. A terminal status other
-# than Finished fails the version at once, naming the status text; bootstatus
-# and every simctl call after it run bounded by IOS_SIMULATOR_COMMAND_LIMIT, so
-# a hang names the command.
+# than Finished fails the version at once, naming the status text. Progress
+# without a terminal status is not a hang: bootstatus runs under the version's
+# time limit (IOS_SIMULATOR_VERSION_LIMIT, whose timeout names a hang) until
+# it reports a terminal status. After Finished the process must exit within
+# IOS_SIMULATOR_COMMAND_LIMIT; one that does not is ended there, naming the
+# command and the limit. The simctl queries after the boot run under
+# IOS_SIMULATOR_COMMAND_LIMIT.
 #
 # A version that is not a line of the table is refused before anything runs:
 # the table is the one list of what the capability accepts.
@@ -163,14 +167,18 @@ stop_tree() {
 
 # bootstatus_wait <version> <udid>: runs bootstatus for the device, streaming
 # its output, and fails at once when it reports a terminal status whose text
-# is not Finished. Returns 1 with a message naming the version and status.
+# is not Finished. Progress without a terminal status is not bounded here: a
+# healthy first boot takes minutes, and the walk's version time limit is its
+# outer guard. Once Finished is printed, the process must exit within
+# IOS_SIMULATOR_COMMAND_LIMIT, or it is ended there naming the command and the
+# limit. Returns 1 with a message naming the version and status.
 bootstatus_wait() {
   local v="$1" udid="$2"
   local log="$work/bootstatus-$v.log" status_file="$work/bootstatus-$v.status"
-  local pid off=0 size st=0 terminal tline ttext
+  local pid off=0 size st=0 terminal tline ttext finished_deadline=""
   : > "$log"
   rm -f "$status_file"
-  (bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+  (xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
    echo "$?" > "$status_file") &
   pid=$!
   while [ ! -s "$status_file" ]; do
@@ -187,6 +195,16 @@ bootstatus_wait() {
         echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
         return 1
       fi
+      if [ "$ttext" = Finished ]; then
+        if [ -z "$finished_deadline" ]; then
+          finished_deadline="$(clock_at "$IOS_SIMULATOR_COMMAND_LIMIT")"
+        elif clock_past "$(clock_at)" "$finished_deadline"; then
+          stop_tree "$pid"
+          wait "$pid" 2>/dev/null || true
+          echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_COMMAND_LIMIT seconds after Finished" >&2
+          return 1
+        fi
+      fi
     fi
     sleep 0.1
   done
@@ -202,10 +220,6 @@ bootstatus_wait() {
       echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
       return 1
     fi
-  fi
-  if [ "$st" = 124 ]; then
-    echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_COMMAND_LIMIT seconds" >&2
-    return 1
   fi
   if [ "$st" != 0 ]; then
     echo "::error::ios-simulator: $v: the device did not boot (exit $st)" >&2
