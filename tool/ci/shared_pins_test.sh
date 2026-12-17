@@ -504,6 +504,22 @@ hasnt "$dir/out" "bionic:"
 cmp -s "$dir/before" "$dir/vendor.env" || fail "an unchanged bionic: the file changed"
 ok "a bionic head over unchanged texts writes nothing, and a glibc at its newest tag is left alone"
 
+# the tag pages carry the token when one is set, and none when it is not
+reset_vendor; fresh_vendor "$old_sha"
+export GH_TOKEN=tok456
+run apply "$dir/vendor.env"
+unset GH_TOKEN
+[ "$status" = 0 ] || fail "a token run of the tags exited $status"
+grep -F "tags?per_page=100" "$dir/asked" | grep -F "Bearer tok456" > /dev/null \
+  || fail "the first tag page was not asked with the token: $(cat "$dir/asked")"
+grep -F "page=2" "$dir/asked" | grep -F "Bearer tok456" > /dev/null \
+  || fail "the second tag page was not asked with the token"
+reset_vendor; fresh_vendor "$old_sha"
+run apply "$dir/vendor.env"
+[ "$status" = 0 ] || fail "an anonymous run of the tags exited $status"
+if grep -F "tags?per_page=100" "$dir/asked" | grep -q Bearer; then fail "the tag page was asked with a token that is not set"; fi
+ok "the tag pages carry GH_TOKEN when it is set, and no token when it is not"
+
 # a second page of the tags that does not answer: glibc is left alone, never moved to an older tag
 reset_vendor; fresh_vendor "$old_sha"
 rm -f "$SERVE/$(printf '%s' "$tags_page2" | tr -c 'A-Za-z0-9' _)"

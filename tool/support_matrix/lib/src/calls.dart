@@ -357,7 +357,17 @@ Resolved resolveCalls(
         for (final String id in systems)
           if (row.containsKey(id)) id: row[id]!,
       };
-      calls.add(LockCall(line, since: since.isEmpty ? null : since));
+      final LockCall call = LockCall(line, since: since.isEmpty ? null : since);
+      // The scan does not know which system a call's file is built for, so a call
+      // with no value for a tracked system counts for it: it must be excepted.
+      for (final String id in systems) {
+        if (!row.containsKey(id) && !isExcepted(model, call)) {
+          problems.add(Problem('missing-system-value',
+              '$line: the row in $tablePath has no $id value, so the floor of $id would not see it; '
+              'give the row a $id value, or except the call'));
+        }
+      }
+      calls.add(call);
       continue;
     }
     switch (kind) {

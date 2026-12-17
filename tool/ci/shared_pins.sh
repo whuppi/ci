@@ -269,8 +269,10 @@ if has_key GLIBC_REF; then
   next="https://api.github.com/repos/bminor/glibc/tags?per_page=100"
   pages=0
   partial=0
+  auth=()
+  if [ -n "${GH_TOKEN:-}" ]; then auth=(-H "Authorization: Bearer $GH_TOKEN"); fi
   while [ -n "$next" ] && [ "$pages" -lt 20 ]; do
-    if ! pins_get -D "$work/tags.h" -o "$work/tags.json" "$next" 2>/dev/null; then
+    if ! pins_get ${auth[@]+"${auth[@]}"} -D "$work/tags.h" -o "$work/tags.json" "$next" 2>/dev/null; then
       partial=1
       break
     fi

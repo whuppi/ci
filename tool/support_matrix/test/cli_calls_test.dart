@@ -60,6 +60,22 @@ void main() {
     expect(File('${dir.path}/support.lock.json').existsSync(), isTrue);
   });
 
+  test('lock: a native call with no value for a tracked system is a problem naming both', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync(
+        "import 'dart:ffi';\n\n"
+        "final DynamicLibrary _process = DynamicLibrary.process();\n\n"
+        "/// Opens a descriptor.\n"
+        "final int Function(int) openFd = _process\n"
+        "    .lookupFunction<Int Function(Int), int Function(int)>('open');\n");
+    File('${dir.path}/native_symbols.yaml').writeAsStringSync(
+        'open:\n  since: { ios: "15.0" }\n  source:\n    ios: { page: "p", quote: "q" }\n');
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 1, reason: '${result.stderr}');
+    expect(count(result, 'missing-system-value'), 1, reason: '${result.stderr}');
+    expect('${result.stderr}', allOf(contains('native symbol open'), contains('android')));
+  });
+
   test('lock: a row that no scanned native call uses is a stale-symbol', () {
     final Directory dir = scanCopy();
     final File table = File('${dir.path}/native_symbols.yaml');

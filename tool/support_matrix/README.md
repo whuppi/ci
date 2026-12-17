@@ -726,6 +726,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `stale-symbol` | A row of the native symbol table is used by no scanned native call. | Delete the row. | `src/calls.dart` |
+| `missing-system-value` | A native call's row has no value for a system the model tracks, and no exception covers the call. The scan does not know which system a call's file is built for, so the call counts for every tracked system; with no value it would count for none. | Give the row a value for the system, or except the call. | `src/calls.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
 | `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
 | `unknown-block` | A marker names a block the tool does not generate. | Use `matrix-base`, `matrix-portability`, `matrix-pairwise`, `matrix-ahead`, `fast`, `make-check`, `unread` or `readme`. | `src/files.dart` |
