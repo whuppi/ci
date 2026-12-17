@@ -25,6 +25,8 @@ const List<String> lockArgs = <String>[
   '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
   '--bcd',
   'bcd.json',
+  '--system',
+  'system',
   '--native',
   'native_symbols.yaml',
 ];

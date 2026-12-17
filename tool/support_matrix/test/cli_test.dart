@@ -71,7 +71,7 @@ Directory fixtureCopy() {
     target.parent.createSync(recursive: true);
     target.writeAsStringSync(fixture(name));
   }
-  for (final String name in <String>['lib', 'stubs']) {
+  for (final String name in <String>['lib', 'stubs', 'system']) {
     copyTree(Directory('$fixtureDir/$name'), Directory('${dir.path}/$name'));
   }
   File('$fixtureDir/bcd.json').copySync('${dir.path}/bcd.json');
@@ -470,6 +470,8 @@ More text a person wrote.
           ref,
           '--bcd',
           'bcd.json',
+          '--system',
+          'system',
           '--native',
           'native_symbols.yaml',
         ];

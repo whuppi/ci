@@ -1,0 +1,5 @@
+ndk_library {
+    name: "libm",
+    symbol_file: "libm.map.txt",
+    first_version: "1",
+}

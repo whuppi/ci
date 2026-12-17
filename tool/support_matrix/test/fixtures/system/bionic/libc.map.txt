@@ -1,0 +1,7 @@
+LIBC {
+  global:
+    close;
+    fsync;
+  local:
+    *;
+};

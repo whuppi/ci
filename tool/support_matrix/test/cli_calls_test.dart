@@ -33,6 +33,8 @@ List<String> lockArgs({bool bcd = true}) => <String>[
       '--flutter-ref',
       '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
       if (bcd) ...<String>['--bcd', 'bcd.json'],
+      '--system',
+      'system',
       '--native',
       'native_symbols.yaml',
     ];

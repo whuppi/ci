@@ -5,6 +5,7 @@ library;
 import 'package:yaml/yaml.dart';
 
 import 'lock.dart';
+import 'system_floors.dart';
 import 'types.dart';
 
 /// The data kind of the scanner's web lines.
@@ -183,6 +184,10 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
     final YamlMap since = value['since'] as YamlMap;
     final Map<String, String> versions = <String, String>{};
     for (final MapEntry<dynamic, dynamic> s in since.entries) {
+      if (computedSystems.contains('${s.key}')) {
+        throw FormatException(
+            '$at.since.${s.key}: a computed system, its number comes from the vendor file, not the table');
+      }
       final Object? version = s.value;
       if (version is! String || !_number.hasMatch(version)) {
         throw FormatException(
