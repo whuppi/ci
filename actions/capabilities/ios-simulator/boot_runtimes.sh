@@ -41,7 +41,10 @@
 #
 # The walk waits for the full first boot (`bootstatus -b`), data migration
 # included, because a package's tests use a fully booted device. On GitHub's
-# Macs that takes about 1.5 to 5 minutes per version.
+# Macs that takes about 1.5 to 5 minutes per version. A terminal status other
+# than Finished fails the version at once, naming the status text; bootstatus
+# and every simctl call after it run bounded by IOS_SIMULATOR_COMMAND_LIMIT, so
+# a hang names the command.
 #
 # A version that is not a line of the table is refused before anything runs:
 # the table is the one list of what the capability accepts.
@@ -127,6 +130,80 @@ listed() {
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
 }
 
+# terminal_status <log>: prints bootstatus's terminal status line and the text
+# that follows it, tab separated, when the log holds an isTerminal=YES status.
+# Returns 1 when no terminal status has been printed yet.
+terminal_status() {
+  local line text
+  line="$(grep -m1 'isTerminal=YES' "$1" || true)"
+  [ -n "$line" ] || return 1
+  text="$(awk 'found { s = $0; sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); if (s != "") { print s; exit } } /isTerminal=YES/ { found = 1 }' "$1")"
+  printf '%s\t%s\n' "$line" "$text"
+}
+
+# stop_tree <pid>: ends a process and everything it started, as bounded does.
+stop_tree() {
+  local all p
+  all="$(_bounded_tree "$1")"
+  for p in $all; do kill "$p" 2>/dev/null || true; done
+  _bounded_gone "$all" "$(clock_at "$_BOUNDED_GRACE")"
+  for p in $all; do
+    if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null || true; fi
+  done
+}
+
+# bootstatus_wait <version> <udid>: runs bootstatus for the device, streaming
+# its output, and fails at once when it reports a terminal status whose text
+# is not Finished. Returns 1 with a message naming the version and status.
+bootstatus_wait() {
+  local v="$1" udid="$2"
+  local log="$work/bootstatus-$v.log" status_file="$work/bootstatus-$v.status"
+  local pid off=0 size st=0 terminal tline ttext
+  : > "$log"
+  rm -f "$status_file"
+  (bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+   echo "$?" > "$status_file") &
+  pid=$!
+  while [ ! -s "$status_file" ]; do
+    size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
+    if [ "${size:-0}" -gt "$off" ]; then
+      dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
+      off="$size"
+    fi
+    if terminal="$(terminal_status "$log")"; then
+      IFS=$'\t' read -r tline ttext <<< "$terminal"
+      if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
+        stop_tree "$pid"
+        wait "$pid" 2>/dev/null || true
+        echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
+        return 1
+      fi
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || true
+  st="$(cat "$status_file")"
+  size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
+  if [ "${size:-0}" -gt "$off" ]; then
+    dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
+  fi
+  if terminal="$(terminal_status "$log")"; then
+    IFS=$'\t' read -r tline ttext <<< "$terminal"
+    if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
+      echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
+      return 1
+    fi
+  fi
+  if [ "$st" = 124 ]; then
+    echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_COMMAND_LIMIT seconds" >&2
+    return 1
+  fi
+  if [ "$st" != 0 ]; then
+    echo "::error::ios-simulator: $v: the device did not boot (exit $st)" >&2
+    return 1
+  fi
+}
+
 # install_and_prove <version>: fetches the runtime the machine lacks, boots the
 # device of the table's model for it, and proves the runtime and Safari are the
 # version asked for. Runs under walk_values' time limit, so it speaks by its
@@ -154,9 +231,11 @@ install_and_prove() {
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
-  xcrun simctl bootstatus "$udid" -b || { echo "::error::ios-simulator: $v: the device did not boot" >&2; return 1; }
-  runtimes="$(xcrun simctl list runtimes -j)"
-  id="$(xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+  bootstatus_wait "$v" "$udid" || return 1
+  runtimes="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
+    { echo "::error::ios-simulator: $v: xcrun simctl list runtimes -j failed" >&2; return 1; }
+  id="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" ||
+    { echo "::error::ios-simulator: $v: xcrun simctl list devices booted -j failed" >&2; return 1; }
   booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   echo "booted runtime $booted"
   case "$booted" in
@@ -167,7 +246,8 @@ install_and_prove() {
       ;;
   esac
   mm="$(cut -d. -f1,2 <<< "$v")"
-  safari="$(xcrun simctl get_app_container "$udid" com.apple.mobilesafari)"
+  safari="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" ||
+    { echo "::error::ios-simulator: $v: xcrun simctl get_app_container failed" >&2; return 1; }
   sv="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
   echo "Safari $sv"
   case "$sv" in

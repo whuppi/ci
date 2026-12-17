@@ -27,7 +27,10 @@
 #   limit     a version that hangs is ended at the walk's limit and the next
 #             version runs
 #   boot      the first boot is waited for with bootstatus -b; a device that
-#             fails to boot fails its version by name, and the walk goes on
+#             fails to boot fails its version by name, and the walk goes on; a
+#             terminal status other than Finished fails at once naming the
+#             status, and one that hangs after Finished is ended at the command
+#             limit naming the command
 #   summary   the table of results on standard output and as markdown in the
 #             step summary file named by GITHUB_STEP_SUMMARY; nothing is written
 #             when it is unset
@@ -66,6 +69,19 @@ case "$1 $2" in
     [ ! -e "$STATE/device_version" ] || v="$(cat "$STATE/device_version")"
     jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" '{devices: {($r): [{udid: $u}]}}' ;;
   "simctl bootstatus")
+    if [ -e "$STATE/boot_terminal_fail" ] && [ "$(cat "$STATE/boot_terminal_fail")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
+      echo "[2026-12-17 10:13:34 +0000] Status=3, isTerminal=YES, Elapsed=06:00."
+      printf '\t%s\n' "$(cat "$STATE/boot_terminal_text")"
+      echo "$$" > "$STATE/hung.pid"
+      exec sleep 5
+    fi
+    if [ -e "$STATE/boot_finished_hang" ] && [ "$(cat "$STATE/boot_finished_hang")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=10:42."
+      printf '\tFinished\n'
+      echo "$$" > "$STATE/hung.pid"
+      exec sleep 5
+    fi
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
     if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
   "simctl shutdown") ;;
@@ -344,6 +360,40 @@ grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as fai
 has_call "xcrun simctl delete UDID-17.0" || fail "the device of the version that did not boot was not deleted: $(cat "$STATE/calls")"
 want_installed "17.0 18.6" "a device that fails to boot does not stop the next version"
 ok "a device that fails to boot fails its version, naming it, and the walk goes on"
+
+# A bootstatus that reaches a terminal status other than Finished fails its
+# version at once, naming the status text, without waiting for bootstatus to
+# end or for the command limit.
+prep term
+echo 17.0 > "$dir/state-term/boot_terminal_fail"
+echo "Data Migration Failed" > "$dir/state-term/boot_terminal_text"
+SECONDS=0
+run term '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 1 "a terminal bootstatus that is not Finished"
+[ "$SECONDS" -lt 4 ] || fail "the terminal status was not acted on at once ($SECONDS seconds)"
+grep -F "Data Migration Failed" "$err" > /dev/null || fail "the terminal status text is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the terminal status: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the terminal status was not deleted: $(cat "$STATE/calls")"
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status still runs"; fi
+ok "a terminal bootstatus other than Finished fails its version at once, naming the status text"
+
+# A bootstatus that prints Finished and then hangs is ended at the command
+# limit, naming the command, and its version fails.
+prep finhang
+echo 17.0 > "$dir/state-finhang/boot_finished_hang"
+SECONDS=0
+run finhang '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=1
+want_status 1 "a bootstatus that hangs after Finished"
+[ "$SECONDS" -lt 4 ] || fail "the hang after Finished was not ended at the command limit ($SECONDS seconds)"
+grep -F "xcrun simctl bootstatus UDID-17.0 -b" "$err" > /dev/null || fail "the hung command is not named: $err"
+grep -F "did not end in 1 seconds" "$err" > /dev/null || fail "the command limit is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the hung bootstatus: $out"
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus that hung after Finished still runs"; fi
+ok "a bootstatus that hangs after Finished is ended at the command limit, naming the command"
 
 [ "$(leftovers)" = 0 ] || fail "the work folder was left behind: $(find "$dir/tmp")"
 ok "the work folder is gone after every run"
