@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.1.3
+
+- Added iOS 15.0 to `getxattr`, `setxattr` and `removexattr` in the support tool's table of native symbols: the iOS SDK declares them in `sys/xattr.h` with no availability mark, so they are there from the SDK's minimum deployment target, as the table already reads `open` and `close`
+
 ## 11.1.2
 
 - Added `getxattr`, `setxattr` and `removexattr` to the support tool's table of native symbols, each from macOS 10.4, the first version Apple's manual page names; the table has no iOS entry, since no source states one yet
