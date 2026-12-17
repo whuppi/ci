@@ -264,10 +264,26 @@ fi
 # its raw bytes, as lock.sh pins it.
 if has_key GLIBC_REF; then
   old="$(get_kv GLIBC_REF)"
-  tags="$(pins_get "https://api.github.com/repos/bminor/glibc/tags?per_page=100" 2>/dev/null || true)"
-  newest="$(jq -r '.[].name' <<< "$tags" 2>/dev/null | grep -E '^glibc-[0-9]+\.[0-9]+$' | sed 's/^glibc-//' \
+  # Every page of the tag list, following each response's rel="next" link, at most 20 pages.
+  : > "$work/tags.names"
+  next="https://api.github.com/repos/bminor/glibc/tags?per_page=100"
+  pages=0
+  partial=0
+  while [ -n "$next" ] && [ "$pages" -lt 20 ]; do
+    if ! pins_get -D "$work/tags.h" -o "$work/tags.json" "$next" 2>/dev/null; then
+      partial=1
+      break
+    fi
+    jq -r '.[].name' "$work/tags.json" 2>/dev/null >> "$work/tags.names" || { partial=1; break; }
+    next="$(tr -d '\r' < "$work/tags.h" | grep -i '^link:' | grep -o '<[^>]*>; *rel="next"' | sed -n 1p \
+      | sed -e 's/^<//' -e 's/>.*$//' || true)"
+    pages=$((pages + 1))
+  done
+  newest="$(grep -E '^glibc-[0-9]+\.[0-9]+$' "$work/tags.names" | sed 's/^glibc-//' \
     | sort -t. -k1,1n -k2,2n | tail -1 || true)"
-  if [ -z "$newest" ]; then
+  if [ "$partial" = 1 ]; then
+    warn "glibc: a page of GitHub's tags did not download, left alone"
+  elif [ -z "$newest" ]; then
     warn "glibc: GitHub's tags did not answer, left alone"
   elif [ "glibc-$newest" != "$old" ] && version_lt "${old#glibc-}" "$newest"; then
     base="https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/glibc-$newest"
