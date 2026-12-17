@@ -155,8 +155,10 @@ String rowJobsText(List<RowJob> jobs, String steps) {
   };
   for (final RowJob job in jobs) {
     final RowJob? previous = job.stageWait == null ? null : byId[job.stageWait];
-    final bool handoff =
-        previous != null && previous.rows.length == 1 && job.rows.length == 1;
+    final bool handoff = previous != null &&
+        previous.rows.length == 1 &&
+        previous.rows.single.stageKey &&
+        job.rows.length == 1;
     out.writeln('  ${job.id}:');
     out.writeln('    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
@@ -182,7 +184,7 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
     out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
-    if (job.stage != null && job.rows.length == 1) {
+    if (job.stage != null && job.rows.length == 1 && job.rows.single.stageKey) {
       out.writeln('    outputs:');
       out.writeln('      stage-key: \${{ steps.row.outputs.stage-key }}');
     }

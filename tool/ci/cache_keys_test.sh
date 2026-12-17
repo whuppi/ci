@@ -42,6 +42,11 @@ grep -F 'stage-key: ${{ steps.row.outputs.stage-key }}' "$here/.github/workflows
   || fail "pods-cache: the save job does not output its stage key"
 grep -F 'stage-key: "${{ needs.rows-base-stage-save.outputs.stage-key }}"' "$here/.github/workflows/checks.yml" > /dev/null \
   || fail "pods-cache: the restore row does not read the save job's stage key through needs"
+[ "$(grep -c 'stage-key' "$here/.github/workflows/checks.yml")" = 2 ] \
+  || fail "only the pods-cache save output and restore row may name stage-key: $(grep -n 'stage-key' "$here/.github/workflows/checks.yml")"
+grep -F 'stage-key' "$here/.github/workflows/checks.yml" | grep -F 'Registry cache' > /dev/null \
+  && fail "a one-row registry stage pair carries stage-key, whose save reports no key"
 ok "pods-cache: the restore at attempt 3 uses the exact key the save job reported at attempt 1"
+ok "registry-cache: no one-row registry stage pair carries stage-key"
 
 echo "cache_keys_test: all cases pass"

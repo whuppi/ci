@@ -345,7 +345,8 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           grant: check.permissions,
           grantWhy: check.permissionsWhy,
           stage: stage,
-          stageAfter: stageAfter));
+          stageAfter: stageAfter,
+          stageKey: staging == null ? false : staging.valueNamed(stage!).stageKey));
     }
   }
   for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {

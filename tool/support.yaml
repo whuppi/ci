@@ -89,7 +89,7 @@ worlds:
         staged: true
         bases: [save]
         values:
-          save:    { capabilities: { cache-save: true } }
+          save:    { capabilities: { cache-save: true }, stage_key: true }
           restore: { capabilities: { cache-save: false } }
   # A package's floor build of a browser, from the pins of the row's package
   # (the fixture actions/row/fixtures/row-package).

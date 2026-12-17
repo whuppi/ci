@@ -258,11 +258,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, stage-key: "${{ needs.rows-base-packages-write-stage-save.outputs.stage-key }}", timeout_minutes: 15, class: base }
+          - { name: "capability: Registry cache restore (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, timeout_minutes: 15, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    outputs:
-      stage-key: ${{ steps.row.outputs.stage-key }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -292,11 +290,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Registry cache restore-fallback (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, stage-key: "${{ needs.rows-base-packages-write-stage-restore.outputs.stage-key }}", timeout_minutes: 15, class: base }
+          - { name: "capability: Registry cache restore-fallback (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=restore-fallback", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: false, registry-cache-missing: true, timeout_minutes: 15, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    outputs:
-      stage-key: ${{ steps.row.outputs.stage-key }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -329,8 +325,6 @@ jobs:
           - { name: "capability: Registry cache save (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-registry-cache, args: "REGISTRY_CACHE_STAGE=save", registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", registry-cache-fresh: true, cache-save: true, timeout_minutes: 15, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    outputs:
-      stage-key: ${{ steps.row.outputs.stage-key }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).
@@ -362,8 +356,6 @@ jobs:
           - { name: "capability: CocoaPods cache restore (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-pods-cache, args: "PODS_CACHE_STAGE=restore", pods-cache: true, pods-cache-target: "macos", pods-cache-fresh: true, cache-save: false, stage-key: "${{ needs.rows-base-stage-save.outputs.stage-key }}", timeout_minutes: 40, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
-    outputs:
-      stage-key: ${{ steps.row.outputs.stage-key }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
       # unchanged by `make support-write` (`row_steps` in tool/support.yaml names this file).

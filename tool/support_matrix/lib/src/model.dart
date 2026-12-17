@@ -1175,9 +1175,15 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'title', 'capabilities', 'slowdown'});
+      _only(info, at, const <String>{'title', 'capabilities', 'slowdown', 'stage_key'});
       _name(entry.key, at);
       final int? slowdown = _slow(info, at);
+      final bool stageKey = info.containsKey('stage_key')
+          ? _flag(info['stage_key'], '$at.stage_key')
+          : false;
+      if (stageKey && !staged) {
+        throw FormatException('$at.stage_key: only a staged factor value reports a stage key');
+      }
       final String title = info.containsKey('title')
           ? _safe(_string(info['title'], '$at.title'), '$at.title',
               templates: range != null)
@@ -1198,6 +1204,7 @@ Factor _factor(
                   of.value, '$capsAt.of.${of.key}', range != null),
           },
           slowdown: slowdown,
+          stageKey: stageKey,
         ));
       } else {
         values.add(FactorValue(
@@ -1207,6 +1214,7 @@ Factor _factor(
               ? _capabilities(caps, '$at.capabilities', range != null)
               : const <String, String>{},
           slowdown: slowdown,
+          stageKey: stageKey,
         ));
       }
     }
