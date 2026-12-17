@@ -517,7 +517,8 @@ grep -F "page=2" "$dir/asked" | grep -F "Bearer tok456" > /dev/null \
 reset_vendor; fresh_vendor "$old_sha"
 run apply "$dir/vendor.env"
 [ "$status" = 0 ] || fail "an anonymous run of the tags exited $status"
-if grep -F "tags?per_page=100" "$dir/asked" | grep -q Bearer; then fail "the tag page was asked with a token that is not set"; fi
+grep -F "tags?per_page=100" "$dir/asked" > "$dir/tags.asked" || true
+if grep -q Bearer "$dir/tags.asked"; then fail "the tag page was asked with a token that is not set"; fi
 ok "the tag pages carry GH_TOKEN when it is set, and no token when it is not"
 
 # a second page of the tags that does not answer: glibc is left alone, never moved to an older tag
