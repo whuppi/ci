@@ -205,8 +205,10 @@ worlds:
           file: actions/capabilities/ios-simulator/runtimes.txt
           value: version
           title: "iOS {version}"
+          class: class
           walk_by: major
           walk_title: "iOS runtimes {major}"
+          walk_why: "the scarce macos-15 installs and boots a major's runtimes in one walk; macos-26 is plentiful and its lines are typed base, each runtime a row of its own"
           walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
 
 rows:
@@ -273,5 +275,7 @@ rows:
   # run by the walk row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
   # The runtime table walked in walks on the scarce Mac: one row per major,
-  # each in its class's one-at-a-time job.
+  # each in its class's one-at-a-time job. Its 26.4, 26.4.1 and 26.5 lines are
+  # covered only by macos-26's Xcodes, so they run there.
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15 }
+  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-26 }

@@ -7,3 +7,5 @@ tool/ci/lint_actions.sh	one section for each rule, each independent of the other
 tool/lint_workflows.sh	one section for each workflow rule, each independent of the others and reading the same file list; a new rule is a new section
 tool/ci/shared_pins.sh	one section for each pin group (pana, mdn-bcd, flutter-platforms, bionic, glibc), each reading its upstream and moving its keys as one set; a new group is a new section
 actions/capabilities/rust/rust.sh	one function per phase of the rust capability, in the order action.yml runs them, each holding the reason its steps run then and the variables it reads
+actions/capabilities/ios-simulator/boot_runtimes.sh	one function for each phase of the walk: install and prove, remove, and the bootstatus watch that reads its terminal status
+actions/capabilities/ios-simulator/install_runtime.sh	one function per install path (package, download, device) behind the Xcode choice and input checks

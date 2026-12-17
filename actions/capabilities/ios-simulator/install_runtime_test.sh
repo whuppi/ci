@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: install_runtime.sh ios_simulator_limits.sh
+# Tests: install_runtime.sh ios_simulator_limits.sh xcode_select.sh
 # Proves install_runtime.sh offline. Nothing is downloaded, mounted or
 # installed: stubs stand in for xcrun, xcodebuild, hdiutil, pkgutil, installer,
 # the download script and the command that runs as root, and every call is
@@ -49,6 +49,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
+echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 if [ "${XCRUN_HANG:-}" = 1 ] && [ "$1 $2 $3 ${4:-}" = "simctl list runtimes -j" ]; then sleep 30; fi
 if [ "$1 $2 $3" = "simctl list runtimes" ]; then
   if [ "${4:-}" = "-j" ]; then cat "$STATE/runtimes.json"; else echo "== Runtimes =="; fi
@@ -71,7 +72,25 @@ STUB
 
 cat > "$dir/bin/xcodebuild" <<'STUB'
 #!/usr/bin/env bash
+folder="$(basename "$(dirname "$(dirname "${DEVELOPER_DIR:-}")")")"
+case "$1" in
+  -showsdks)
+    echo "xcode-sdks ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    sdk="$(awk -F'\t' -v f="$folder" '$1 == f { print $3 }' "$STATE/xcodes.tsv")"
+    [ -n "$sdk" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "iOS Simulator SDKs:"
+    echo "    Simulator - iOS $sdk -sdk iphonesimulator$sdk"
+    exit 0 ;;
+  -version)
+    echo "xcode-version ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    ver="$(awk -F'\t' -v f="$folder" '$1 == f { print $2 }' "$STATE/xcodes.tsv")"
+    [ -n "$ver" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "Xcode $ver"
+    echo "Build version TEST"
+    exit 0 ;;
+esac
 echo "xcodebuild $*" >> "$STATE/calls"
+echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 n="$(grep -c '^xcodebuild ' "$STATE/calls")"
 download() {
   echo "Downloading iOS Simulator: 10%"
@@ -117,6 +136,7 @@ STUB
 cat > "$dir/bin/installer" <<'STUB'
 #!/usr/bin/env bash
 echo "installer $*" >> "$STATE/calls"
+echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 cp "$2" "$STATE/installed-package"
 if [ -e "$STATE/after.json" ]; then cp "$STATE/after.json" "$STATE/runtimes.json"; fi
 STUB
@@ -150,10 +170,23 @@ json() {
 # prep <state-name> <runtimes> [<runtimes after the download or install>]
 prep() {
   local s="$dir/state-$1"
-  mkdir -p "$s"
+  mkdir -p "$s" "$s/xcodes"
   : > "$s/devices.tsv"
   json "$2" > "$s/runtimes.json"
   if [ -n "${3:-}" ]; then json "$3" > "$s/after.json"; fi
+  # The image's Xcode folders and their simulator SDKs; selection reads them.
+  cat > "$s/xcodes.tsv" <<'XCODES'
+Xcode_16.0.app	16.0	18.0
+Xcode_16.4.app	16.4	18.5
+Xcode_26.0.app	26.0	26.0
+Xcode_26.3.app	26.3	26.2
+Xcode_26.4.1.app	26.4.1	26.4
+Xcode_26.5.app	26.5	26.5
+Xcode_26.6.app	26.6	26.5
+XCODES
+  while IFS=$'\t' read -r folder _; do
+    mkdir -p "$s/xcodes/$folder/Contents/Developer"
+  done < "$s/xcodes.tsv"
 }
 
 # run <state-name> [VAR=value ...]: runs the script in the state folder with the
@@ -162,10 +195,12 @@ run() {
   STATE="$dir/state-$1"
   shift
   : > "$STATE/calls"
+  : > "$STATE/devenv"
   : > "$STATE/result"
   status=0
   env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_FETCH="$dir/bin/fetch" \
+    IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
     IOS_SIMULATOR_TMP="$dir/tmp" INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
 }
@@ -206,6 +241,7 @@ order "xcrun simctl list runtimes -j" "xcrun simctl list devices -j" "xcrun simc
 result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 result_has "runtime=newest"
 result_has "version=26.0.1"
+result_has "developer_dir=$STATE/xcodes/Xcode_26.0.app/Contents/Developer"
 ok "newest picks the newest available iOS runtime (not tvOS, not an unavailable 27.0), downloads nothing, and names the device by the version simctl reports"
 
 prep listed "17.5 18.6 26.0.1"
@@ -221,6 +257,36 @@ result_has "runtime=26.0"
 result_has "version=26.0.1"
 ok "a listed version is used as it is, downloads nothing, and 26.0 answers a listed 26.0.1"
 
+# --- Xcode selection --------------------------------------------------------
+
+# Where the only Xcode's simulator SDK is older than the runtime needs, the run
+# fails before any install, naming the runtime and the Xcodes found.
+prep old "17.5"
+rm -rf "${dir:?}/state-old/xcodes"
+mkdir -p "$dir/state-old/xcodes/Xcode_16.4.app/Contents/Developer"
+printf 'Xcode_16.4.app\t16.4\t18.5\n' > "$dir/state-old/xcodes.tsv"
+run old INPUTS_RUNTIME=26.5 INPUTS_MODEL='iPhone 16'
+[ "$status" = 1 ] || fail "an Xcode whose SDK is older than the runtime exited $status, expected 1"
+grep -F "26.5" "$STATE/err" > /dev/null || fail "the runtime is not named: $(cat "$STATE/err")"
+grep -F "Xcode_16.4.app" "$STATE/err" > /dev/null || fail "the Xcodes found are not named: $(cat "$STATE/err")"
+grep -F "18.5" "$STATE/err" > /dev/null || fail "the SDK found is not named: $(cat "$STATE/err")"
+[ "$(count 'xcodebuild -downloadPlatform')" = 0 ] && [ "$(count 'fetch ')" = 0 ] \
+  && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] \
+  || fail "a runtime with no covering Xcode was installed: $(cat "$STATE/calls")"
+grep -F "developer_dir=" "$STATE/result" > /dev/null && fail "a failed selection wrote a developer_dir"
+ok "no Xcode whose simulator SDK covers the runtime fails before any install, naming the runtime and the Xcodes found"
+
+# The Xcode chosen for a runtime is the one whose simulator SDK is the closest
+# SDK that covers it; DEVELOPER_DIR is set for the install and the commands
+# that follow, and the result names it.
+prep select "17.5 18.6"
+run select INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 16'
+ok_run "a selected Xcode"
+result_has "developer_dir=$STATE/xcodes/Xcode_16.4.app/Contents/Developer"
+[ "$(grep -c -F "devenv $STATE/xcodes/Xcode_16.4.app/Contents/Developer" "$STATE/devenv")" -ge 2 ] \
+  || fail "the selected Xcode was not set in DEVELOPER_DIR for the install and the device: $(cat "$STATE/devenv")"
+ok "a runtime gets the Xcode whose simulator SDK covers it, and DEVELOPER_DIR is set for the install and the device"
+
 # --- a version that is not listed: Apple's command -------------------------
 
 prep download "18.5 26.0.1" "18.5 17.5 26.0.1"
@@ -231,6 +297,9 @@ order "=xcrun simctl list runtimes -j" "=xcrun simctl list runtimes" "xcodebuild
 [ "$(count xcodebuild)" = 1 ] && [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] || fail "the download used more than Apple's command: $(cat "$STATE/calls")"
 result_has "version=17.5"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a download"
+result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
+  || fail "the download ran without the selected Xcode: $(cat "$STATE/devenv")"
 ok "a version that is not listed is fetched by Apple's command after the service is started, listed afterwards, and the work folder is gone"
 
 prep retry "18.5" "18.5 16.4"
@@ -300,6 +369,9 @@ ok "the PackageInfo that reaches the installer carries the install location"
 result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 result_has "runtime=15.5"
 result_has "version=15.5"
+result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
+  || fail "the package install ran without the selected Xcode: $(cat "$STATE/devenv")"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind: $(find "$dir/tmp")"
 ok "the result file has the udid, the runtime and the version, and nothing is left in the temp folder"
 
@@ -340,7 +412,7 @@ ok "every version of the table is accepted by the check of the input"
 # A package whose sha256 is not in tool/versions.env yet is refused, not
 # fetched; a listed one is used as it is.
 prep pending "17.5"
-printf '15.1\tpackage\tmacos-15\tiPhone 13\t15\n' > "$dir/unpinned.txt"
+printf '15.1\tpackage\tmacos-15\tiPhone 13\t15\t15.1\n' > "$dir/unpinned.txt"
 run pending INPUTS_RUNTIME=15.1 IOS_SIMULATOR_TABLE="$dir/unpinned.txt"
 [ "$status" = 1 ] || fail "a package without a pinned sha256 exited $status, expected 1"
 grep -F "tool/versions.env pins no IOS_RUNTIME_15_1_URL and IOS_RUNTIME_15_1_SHA256" "$STATE/err" > /dev/null \

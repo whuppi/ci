@@ -58,6 +58,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
+echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
@@ -91,9 +92,33 @@ case "$1 $2" in
 esac
 STUB
 
+cat > "$dir/bin/xcodebuild" <<'STUB'
+#!/usr/bin/env bash
+folder="$(basename "$(dirname "$(dirname "${DEVELOPER_DIR:-}")")")"
+case "$1" in
+  -showsdks)
+    echo "xcode-sdks ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    sdk="$(awk -F'\t' -v f="$folder" '$1 == f { print $3 }' "$STATE/xcodes.tsv")"
+    [ -n "$sdk" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "iOS Simulator SDKs:"
+    echo "    Simulator - iOS $sdk -sdk iphonesimulator$sdk"
+    exit 0 ;;
+  -version)
+    echo "xcode-version ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    ver="$(awk -F'\t' -v f="$folder" '$1 == f { print $2 }' "$STATE/xcodes.tsv")"
+    [ -n "$ver" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "Xcode $ver"
+    echo "Build version TEST"
+    exit 0 ;;
+esac
+echo "unexpected xcodebuild call: $*" >&2
+exit 1
+STUB
+
 cat > "$dir/bin/install" <<'STUB'
 #!/usr/bin/env bash
 echo "install $INPUTS_RUNTIME $INPUTS_MODEL" >> "$STATE/calls"
+echo "install ${DEVELOPER_DIR:-unset}" >> "$STATE/installenv"
 echo "$INPUTS_RUNTIME" > "$STATE/current"
 case " ${FAIL_INSTALL:-} " in *" $INPUTS_RUNTIME "*) echo "install failed" >&2; exit 1 ;; esac
 jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true}] end' \
@@ -130,23 +155,37 @@ chmod +x "$dir/bin"/*
 table="$dir/runtimes.txt"
 {
   echo "# a test table"
-  echo "# columns: version how runner model major"
-  printf '%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 'iPhone 13' 15
-  printf '%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 'iPhone 14' 16
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18
-  printf '%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26
+  echo "# columns: version how runner model major sdk"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 'iPhone 13' 15 15.5
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 'iPhone 14' 16 16.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 'iPhone 15' 17 17.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17 17.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18 18.5
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26 26.4
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
 # versions given. Every version of the table has a disk image with its own id.
 prep() {
   local s="$dir/state-$1"
-  mkdir -p "$s"
+  mkdir -p "$s" "$s/xcodes"
   rm -rf "${dir:?}/assets" "${dir:?}/dyld"
   mkdir -p "$dir/assets" "$dir/dyld"
   : > "$s/calls"
+  : > "$s/devenv"
+  : > "$s/installenv"
+  cat > "$s/xcodes.tsv" <<'XCODES'
+Xcode_16.0.app	16.0	18.0
+Xcode_16.4.app	16.4	18.5
+Xcode_26.0.app	26.0	26.0
+Xcode_26.3.app	26.3	26.2
+Xcode_26.4.1.app	26.4.1	26.4
+Xcode_26.5.app	26.5	26.5
+Xcode_26.6.app	26.6	26.5
+XCODES
+  while IFS=$'\t' read -r folder _; do
+    mkdir -p "$s/xcodes/$folder/Contents/Developer"
+  done < "$s/xcodes.tsv"
   echo none > "$s/current"
   printf '%s\n' ${2:-} | jq -R -s '{runtimes: [split("\n")[] | select(length > 0) | {
     identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + gsub("\\."; "-")),
@@ -166,6 +205,7 @@ run() {
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
+    IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
     RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
   out="$STATE/out"
@@ -221,6 +261,8 @@ for step in "${order[@]}"; do
   prev="$n"
 done
 has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
+grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null || fail "bootstatus did not run with the selected Xcode: $(cat "$STATE/devenv")"
+grep -F -x "install $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/installenv" > /dev/null || fail "install did not run with the selected Xcode: $(cat "$STATE/installenv")"
 grep -F "Filesystem" "$out" > /dev/null || fail "the free disk is not printed: $out"
 grep -F '::group::iOS 15.5' "$out" > /dev/null && grep -F '::endgroup::' "$out" > /dev/null || fail "the version has no log group: $out"
 grep -E '^15\.5 +ok +[0-9]+ +[0-9]+$' "$out" > /dev/null || fail "the table row lacks the free disk: $out"
@@ -301,6 +343,26 @@ want_status 1 "a wrong Safari"
 grep -F "Safari '99.9' does not begin with 15.5" "$err" > /dev/null || fail "the wrong Safari is not named: $err"
 grep -E '^15\.5 +failed' "$out" > /dev/null || fail "15.5 is not recorded as failed: $out"
 ok "a failing install, a device on another runtime and a wrong Safari fail their version only, with the device and runtime still removed; the exit is 1"
+
+# --- Xcode selection --------------------------------------------------------
+
+# A runtime whose minimum SDK no Xcode on the image reaches fails before any
+# install, naming the runtime and the Xcodes found, and its removal does not
+# touch a runtime it never fetched.
+prep oldx
+rm -rf "${dir:?}/state-oldx/xcodes"
+mkdir -p "$dir/state-oldx/xcodes/Xcode_16.0.app/Contents/Developer"
+printf 'Xcode_16.0.app\t16.0\t18.0\n' > "$dir/state-oldx/xcodes.tsv"
+run oldx '18.6,16.0'
+want_status 1 "a runtime no Xcode covers"
+grep -F "18.6" "$err" > /dev/null || fail "the runtime is not named: $(cat "$err")"
+grep -F "Xcode_16.0.app" "$err" > /dev/null || fail "the Xcodes found are not named: $(cat "$err")"
+grep -F "iphonesimulator18.0" "$err" > /dev/null || fail "the SDKs found are not named: $(cat "$err")"
+want_installed "16.0" "a runtime no Xcode covers"
+grep -E '^18\.6 +failed' "$out" > /dev/null || fail "18.6 is not recorded as failed: $out"
+grep -E '^16\.0 +ok' "$out" > /dev/null || fail "16.0 did not run after the refusal: $out"
+has_call "xcrun simctl runtime delete IMG-18.6" && fail "a runtime whose Xcode was missing was deleted: $(cat "$STATE/calls")"
+ok "a runtime no Xcode covers fails before any install, naming the runtime and the Xcodes found, and the walk goes on"
 
 # --- the time limit of one version ------------------------------------------
 

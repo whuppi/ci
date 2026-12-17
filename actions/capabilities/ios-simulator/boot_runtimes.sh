@@ -14,9 +14,11 @@
 # For every version of the list, in the order it came:
 #
 #   1. notes whether `xcrun simctl list runtimes` already lists the version
-#   2. runs install_runtime.sh for it with the model of its line in
-#      runtimes.txt (the table beside this script), the script the
-#      ios-simulator action runs
+#   2. chooses its Xcode from the image's Xcode folders (the one whose iOS
+#      Simulator SDK is the lowest that covers the line's sdk), sets
+#      DEVELOPER_DIR to it for the install and the boot, and runs
+#      install_runtime.sh for it with the model of its line in runtimes.txt
+#      (the table beside this script), the script the ios-simulator action runs
 #   3. boots the device, then fails the version unless the device's runtime
 #      version begins with the version and Safari's CFBundleShortVersionString
 #      begins with the same major and minor
@@ -65,6 +67,7 @@
 #   IOS_SIMULATOR_DYLD_ROOT      the dyld cache root of reclaim_roots.txt (default:
 #                                its path there)
 #   IOS_SIMULATOR_PLISTBUDDY     the plist reader (default /usr/libexec/PlistBuddy)
+#   IOS_SIMULATOR_XCODE_ROOT     folder of the image's Xcode*.app (default /Applications)
 #   IOS_SIMULATOR_TMP            folder of the work folder (default RUNNER_TEMP,
 #                                else TMPDIR, else /tmp)
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
@@ -79,6 +82,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/xcode_select.sh"
 source "$here/reclaim_assets.sh"
 
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
@@ -95,10 +99,11 @@ if [ -z "$list" ]; then
   exit 1
 fi
 
-# The line of one version in the table: how it is fetched, and the model its
-# device is made from. Empty when the table holds no such line.
+# The line of one version in the table: how it is fetched, the model its
+# device is made from and the minimum SDK that covers it. Empty when the
+# table holds no such line.
 line_of() {
-  awk -F'\t' -v v="$1" '$0 !~ /^#/ && NF >= 4 && ($1 "") == (v "") { print $2 "\t" $4; exit }' "$table"
+  awk -F'\t' -v v="$1" '$0 !~ /^#/ && NF >= 4 && ($1 "") == (v "") { print $2 "\t" $4 "\t" ($6 ""); exit }' "$table"
 }
 
 # The list must be lines of the table: the table is the one list of what the
@@ -211,10 +216,15 @@ bootstatus_wait() {
 # install's results belong to one version, and the row's env file must not end
 # up naming a device this script has already shut down and deleted.
 install_and_prove() {
-  local v="$1" how model line udid runtimes id booted mm safari sv res name root depth
+  local v="$1" how model min_sdk line rest dev_dir udid runtimes id booted mm safari sv res name root depth
   line="$(line_of "$v")"
   how="${line%%$'\t'*}"
-  model="${line#*$'\t'}"
+  rest="${line#*$'\t'}"
+  model="${rest%%$'\t'*}"
+  min_sdk="${rest#*$'\t'}"
+  [ -n "$min_sdk" ] || min_sdk="$v"
+  dev_dir="$(select_xcode "$v" "$min_sdk")" || return 1
+  export DEVELOPER_DIR="$dev_dir"
   res="$work/result-$v"
   : > "$res"
   reclaim_roots "$roots_table" | while IFS=$'\t' read -r name root depth _ _; do
@@ -264,14 +274,14 @@ install_and_prove() {
 # of the version, so a failure leaves no device and no runtime behind.
 remove_one() {
   local v="$1" got udid ids listing id deleted name root depth pattern protected bad=0
-  got="$(cat "$work/got-$v" 2>/dev/null || echo download)"
+  got="$(cat "$work/got-$v" 2>/dev/null || echo none)"
   udid="$(cat "$work/udid-$v" 2>/dev/null || true)"
   if [ -n "$udid" ]; then
     bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl shutdown "$udid" || true
     bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl delete "$udid" ||
       { echo "::error::ios-simulator: $v: the device was not deleted" >&2; bad=1; }
   fi
-  if [ "$got" != listed ]; then
+  if [ "$got" != listed ] && [ "$got" != none ]; then
     case "$got" in
       package)
         # $as_root is a command prefix, empty or a word list, never quoted.

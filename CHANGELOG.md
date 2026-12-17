@@ -16,6 +16,8 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Added the `bionic` and `glibc` groups to `shared-pins`: the head of platform/bionic moves when one of its six files changes, and the newest glibc tag moves with its two abilists
 - Changed the words guard to read the repository's own `tool/words.tsv` beside ci's table, and to refuse a pattern that both tables hold
 - Fixed CocoaPods, Rust and artifact cache saves failing with `Path Validation Error` — a nested post step read the outer composite's inputs, so their paths and keys come through `GITHUB_ENV` and a lint refuses that pattern
+- Fixed iOS 26.4, 26.4.1 and 26.5 failing on macos-15 — they run on macos-26, and the action chooses the image Xcode whose simulator SDK covers the runtime, setting `DEVELOPER_DIR` for its install and boot
+- Fixed the iOS runtime walk hanging after a failed `bootstatus` or after `Finished` — a terminal status other than `Finished` fails its version at once naming the status, and the command limit ends a hung `bootstatus` and the simctl calls after it
 
 ## 11.1.3
 
