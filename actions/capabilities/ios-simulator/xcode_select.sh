@@ -6,17 +6,21 @@
 # simulator SDK at least <min_sdk>, and among Xcodes with that SDK the newest
 # Xcode. It reads the Xcode folders the image carries (Xcode*.app under
 # IOS_SIMULATOR_XCODE_ROOT, default /Applications), asking each one
-# `xcodebuild -showsdks` and `xcodebuild -version`, so no path or SDK table is
-# typed here. When none fits it prints an error naming the runtime and every
-# Xcode it found with its simulator SDK, and returns 1.
+# `xcodebuild -showsdks` and `xcodebuild -version` once, so no path or SDK table
+# is typed here. The table of Xcode -> simulator SDK and version is built on
+# the first selection and kept in IOS_SIMULATOR_XCODE_TABLE when that names a
+# file (boot_runtimes.sh sets one per walk, and its install script shares it);
+# a later selection reads the table without asking the Xcodes again. When none
+# fits it prints an error naming the runtime and every Xcode it found with its
+# simulator SDK, and returns 1.
 #
 # IOS_SIMULATOR_XCODE_ROOT is for the offline test: the folder of Xcode*.app.
-select_xcode() {
-  local runtime="$1" min_sdk="${2:-}" root app dev real label sdk xver cmp pick
-  local seen found="" best="" best_sdk="" best_xver=""
-  [ -n "$min_sdk" ] || min_sdk="$runtime"
+# IOS_SIMULATOR_XCODE_TABLE is the file holding the Xcode table for a walk.
+build_xcode_table() {
+  local root app dev real label sdk xver seen
   root="${IOS_SIMULATOR_XCODE_ROOT-/Applications}"
   seen=$'\n'
+  printf '# dev\tlabel\tsdk\tversion\n'
   for app in "$root"/Xcode_*.app "$root"/Xcode.app; do
     dev="$app/Contents/Developer"
     [ -d "$dev" ] || continue
@@ -45,14 +49,40 @@ select_xcode() {
           if (max == "" || cmp(v, max) > 0) max = v
         }
         END { if (max != "") print max }' || true)"
-    xver=""
     if [ -z "$sdk" ]; then
-      found="${found}${found:+, }$label (no iOS Simulator SDK)"
+      printf '%s\t%s\t-\t-\n' "$dev" "$label"
       continue
     fi
     xver="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
       sed -n 's/^Xcode \([0-9][0-9.]*\).*/\1/p' | awk 'NR == 1 { print }' || true)"
     [ -n "$xver" ] || xver=0
+    printf '%s\t%s\t%s\t%s\n' "$dev" "$label" "$sdk" "$xver"
+  done
+}
+
+select_xcode() {
+  local runtime="$1" min_sdk="${2:-}" root table own="" dev label sdk xver cmp pick
+  local found="" best="" best_sdk="" best_xver=""
+  [ -n "$min_sdk" ] || min_sdk="$runtime"
+  root="${IOS_SIMULATOR_XCODE_ROOT-/Applications}"
+  table="${IOS_SIMULATOR_XCODE_TABLE:-}"
+  if [ -n "$table" ]; then
+    if [ ! -s "$table" ]; then
+      build_xcode_table > "$table.tmp" && mv "$table.tmp" "$table"
+    fi
+  else
+    own="$(mktemp "${TMPDIR:-/tmp}/ios-xcodes.XXXXXX")"
+    table="$own"
+    build_xcode_table > "$table"
+  fi
+  while IFS=$'\t' read -r dev label sdk xver; do
+    case "$dev" in
+      '' | '#'*) continue ;;
+    esac
+    if [ "$sdk" = - ]; then
+      found="${found}${found:+, }$label (no iOS Simulator SDK)"
+      continue
+    fi
     found="${found}${found:+, }$label (iphonesimulator$sdk)"
     if [ "$(version_cmp "$sdk" "$min_sdk")" = -1 ]; then continue; fi
     pick=0
@@ -71,7 +101,8 @@ select_xcode() {
       best_sdk="$sdk"
       best_xver="$xver"
     fi
-  done
+  done < "$table"
+  [ -z "$own" ] || rm -f "$own"
   if [ -z "$best" ]; then
     echo "::error::ios-simulator: no installed Xcode covers runtime $runtime with an iOS Simulator SDK of $min_sdk or newer; Xcodes found under $root: ${found:-none}" >&2
     return 1

@@ -282,6 +282,19 @@ has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces 
 want_status 0 "two fetched downloads"
 ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
 
+# A walk reads the image's Xcodes once: one table of each Xcode's simulator
+# SDK and version, reused by every version of the walk.
+prep xconce "16.0 17.0 18.6"
+run xconce '16.0,17.0,18.6'
+want_status 0 "a walk of several versions"
+want_installed "16.0 17.0 18.6" "a walk of several versions"
+nxcodes="$(wc -l < "$STATE/xcodes.tsv" | tr -d ' ')"
+[ "$(grep -c '^xcode-sdks ' "$STATE/calls")" = "$nxcodes" ] \
+  || fail "xcodebuild -showsdks ran $(grep -c '^xcode-sdks ' "$STATE/calls") times for $nxcodes Xcodes in one walk: $(grep '^xcode-sdks ' "$STATE/calls")"
+[ "$(grep -c '^xcode-version ' "$STATE/calls")" = "$nxcodes" ] \
+  || fail "xcodebuild -version ran $(grep -c '^xcode-version ' "$STATE/calls") times for $nxcodes Xcodes in one walk: $(grep '^xcode-version ' "$STATE/calls")"
+ok "a walk reads each Xcode's simulator SDK and version once and reuses the table for every version"
+
 # --- removal ----------------------------------------------------------------
 
 prep rm1 "15.5 16.0 17.0.1 18.6"

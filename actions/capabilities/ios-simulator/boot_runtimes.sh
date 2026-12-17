@@ -124,6 +124,10 @@ done <<< "$entries"
 
 work="$(mktemp -d "$tmp_dir/ios-walk.XXXXXX")"
 trap 'rm -rf "${work:?}"' EXIT
+# One Xcode table for the whole walk: the first selection reads the image's
+# Xcodes once, and every later selection (and the install script, which
+# inherits this file) reads the same table.
+export IOS_SIMULATOR_XCODE_TABLE="$work/xcodes.tsv"
 
 # listed <version>: succeeds when the machine lists an available iOS runtime of
 # that version (a listed 26.0.1 answers 26.0).
