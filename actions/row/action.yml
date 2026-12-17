@@ -23,6 +23,11 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  stage-key:
+    description: "The exact cache key a staged pods-cache save reported; passed to the next stage"
+    value: ${{ steps.setup.outputs.stage-key }}
+
 runs:
   using: composite
   steps:

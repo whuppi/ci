@@ -186,6 +186,6 @@ runs:
         phase: save
         save: ${{ steps.row.outputs.cache-save }}
         name: ${{ steps.row.outputs.registry-cache }}
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}', github.run_id) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
         fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
         path: ${{ steps.row.outputs.registry-cache-path }}

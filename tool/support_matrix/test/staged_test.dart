@@ -60,6 +60,13 @@ void main() {
           contains('"stage": "restore", "waits_for": ["rows-base-stage-save"]'));
     });
 
+    test('a one-row stage hands its key to the next stage through a job output and needs', () {
+      final List<RowJob> jobs = rowJobsOf(deriveRows(parseModel(stagedModel())).rows);
+      final String text = rowJobsText(jobs, 'steps: []\n');
+      expect(text, contains('    outputs:\n      stage-key: \${{ steps.row.outputs.stage-key }}\n'));
+      expect(text, contains('stage-key: "\${{ needs.rows-base-stage-save.outputs.stage-key }}"'));
+    });
+
     test('a row on the first value stays in the stage of that value alone', () {
       final Derived derived = deriveRows(parseModel(stagedModel(cell: 'w/t/a1/save')));
       expect(derived.rows.map((RunRow r) => r.stage), <String?>['save']);
