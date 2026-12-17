@@ -100,7 +100,7 @@ runs:
 
     # ── Always ──
     - id: fvm
-      uses: whuppi/ci/actions/capabilities/fvm@main
+      uses: whuppi/ci/actions/capabilities/fvm@v11.1.2
       with:
         sdk-cache-backend: ${{ steps.row.outputs.cache-backend }}
         cache-save: ${{ steps.row.outputs.cache-save }}
@@ -109,19 +109,19 @@ runs:
     # After fvm: the machine gets the SDK fvm installed, so it boots only once
     # the SDK is on the host.
     - id: linux-vm
-      uses: whuppi/ci/actions/capabilities/linux-vm@main
+      uses: whuppi/ci/actions/capabilities/linux-vm@v11.1.2
       if: steps.row.outputs.linux-vm != ''
       with:
         image: ${{ steps.row.outputs.linux-vm }}
 
     # ── On demand ──
-    - uses: whuppi/ci/actions/capabilities/free-disk-space@main
+    - uses: whuppi/ci/actions/capabilities/free-disk-space@v11.1.2
       if: steps.row.outputs.free-disk-space == 'true'
 
     # After the disk reclaim, which this action runs before everything else
     # that installs. The xcode-cache below keys on the engine's revision.
     - id: rust
-      uses: whuppi/ci/actions/capabilities/rust@main
+      uses: whuppi/ci/actions/capabilities/rust@v11.1.2
       if: steps.row.outputs.rust == 'true' && steps.row.outputs.linux-vm == ''
       with:
         vendor-paths: ${{ steps.row.outputs.rust-vendor-paths }}
@@ -137,53 +137,53 @@ runs:
         ghcr-target: ${{ steps.row.outputs.rust-ghcr-target }}
         save: ${{ steps.row.outputs.rust-cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/java@main
+    - uses: whuppi/ci/actions/capabilities/java@v11.1.2
       if: steps.row.outputs.java == 'true'
 
     # A row inside the virtual machine gets its browsers, display and FAT volume
     # in the guest (linux-vm/guest_setup.sh), so the host sets up none of them.
     # A row's chrome or firefox is true (the pinned build), false or empty
     # (off), or a major version (the package's floor build).
-    - uses: whuppi/ci/actions/capabilities/chrome@main
+    - uses: whuppi/ci/actions/capabilities/chrome@v11.1.2
       if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false' && steps.row.outputs.linux-vm == ''
       with:
         floor: ${{ steps.row.outputs.chrome != 'true' && steps.row.outputs.chrome || '' }}
 
-    - uses: whuppi/ci/actions/capabilities/firefox@main
+    - uses: whuppi/ci/actions/capabilities/firefox@v11.1.2
       if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false' && steps.row.outputs.linux-vm == ''
       with:
         floor: ${{ steps.row.outputs.firefox != 'true' && steps.row.outputs.firefox || '' }}
 
-    - uses: whuppi/ci/actions/capabilities/safari@main
+    - uses: whuppi/ci/actions/capabilities/safari@v11.1.2
       if: steps.row.outputs.safari == 'true'
 
-    - uses: whuppi/ci/actions/capabilities/headless-display@main
+    - uses: whuppi/ci/actions/capabilities/headless-display@v11.1.2
       if: steps.row.outputs.headless-display == 'true' && steps.row.outputs.linux-vm == ''
 
     # A row inside the virtual machine gets its packages in the guest
     # (linux-vm/run_row_in_vm.sh), so the host installs none.
-    - uses: whuppi/ci/actions/capabilities/linux-packages@main
+    - uses: whuppi/ci/actions/capabilities/linux-packages@v11.1.2
       if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == ''
       with:
         packages: ${{ steps.row.outputs.linux-packages }}
 
-    - uses: whuppi/ci/actions/capabilities/hw-accel@main
+    - uses: whuppi/ci/actions/capabilities/hw-accel@v11.1.2
       if: steps.row.outputs.hw-accel == 'true'
 
     - id: fat-volume
-      uses: whuppi/ci/actions/capabilities/fat-volume@main
+      uses: whuppi/ci/actions/capabilities/fat-volume@v11.1.2
       if: steps.row.outputs.fat-volume != '' && steps.row.outputs.linux-vm == ''
       with:
         kind: ${{ steps.row.outputs.fat-volume }}
 
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
+    - uses: whuppi/ci/actions/capabilities/gradle-cache@v11.1.2
       if: steps.row.outputs.gradle-cache == 'true'
       with:
         phase: restore
         save: ${{ steps.row.outputs.cache-save }}
         backend: ${{ steps.row.outputs.cache-backend }}
 
-    - uses: whuppi/ci/actions/capabilities/xcode-cache@main
+    - uses: whuppi/ci/actions/capabilities/xcode-cache@v11.1.2
       if: steps.row.outputs.xcode-cache == 'true'
       with:
         target: ${{ steps.row.outputs.xcode-cache-target }}
@@ -193,7 +193,7 @@ runs:
     # The restore half of a registry-cache family of the row (`registry-cache`
     # in tool/row_keys.txt). The save half is in actions/row-run, with the same
     # key and fallback, so the two always name one archive.
-    - uses: whuppi/ci/actions/capabilities/registry-cache@main
+    - uses: whuppi/ci/actions/capabilities/registry-cache@v11.1.2
       if: steps.row.outputs.registry-cache != ''
       with:
         phase: restore
@@ -203,14 +203,14 @@ runs:
         path: ${{ steps.row.outputs.registry-cache-path }}
         save: ${{ steps.row.outputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/pods-cache@main
+    - uses: whuppi/ci/actions/capabilities/pods-cache@v11.1.2
       if: steps.row.outputs.pods-cache == 'true'
       with:
         target: ${{ steps.row.outputs.pods-cache-target }}
         fresh: ${{ steps.row.outputs.pods-cache-fresh }}
         save: ${{ steps.row.outputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/artifact-cache@main
+    - uses: whuppi/ci/actions/capabilities/artifact-cache@v11.1.2
       if: steps.row.outputs.artifact-cache == 'true'
       with:
         name: ${{ steps.row.outputs.artifact-cache-name }}
@@ -222,7 +222,7 @@ runs:
         save: ${{ steps.row.outputs.artifact-cache-save }}
 
     - id: ios-simulator
-      uses: whuppi/ci/actions/capabilities/ios-simulator@main
+      uses: whuppi/ci/actions/capabilities/ios-simulator@v11.1.2
       if: steps.row.outputs.ios-simulator == 'true'
       with:
         model: ${{ steps.row.outputs.ios-simulator-model }}
