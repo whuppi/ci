@@ -287,6 +287,25 @@ result_has "developer_dir=$STATE/xcodes/Xcode_16.4.app/Contents/Developer"
   || fail "the selected Xcode was not set in DEVELOPER_DIR for the install and the device: $(cat "$STATE/devenv")"
 ok "a runtime gets the Xcode whose simulator SDK covers it, and DEVELOPER_DIR is set for the install and the device"
 
+# The version of one Xcode neither leaks into the next nor changes a tie: a
+# higher SDK seen first, then a lower SDK, then a tie on that lower SDK whose
+# newer Xcode must win.
+prep tie "17.5 26.4"
+rm -rf "${dir:?}/state-tie/xcodes"
+cat > "$dir/state-tie/xcodes.tsv" <<'XCODES'
+Xcode_01.app	26.5	26.5
+Xcode_02.app	26.1	26.4
+Xcode_03.app	26.4	26.4
+XCODES
+while IFS=$'\t' read -r folder _; do
+  mkdir -p "$dir/state-tie/xcodes/$folder/Contents/Developer"
+done < "$dir/state-tie/xcodes.tsv"
+run tie INPUTS_RUNTIME=26.4 INPUTS_MODEL='iPhone 16'
+ok_run "Xcodes ordered so a stale version changes the tie-break"
+result_has "developer_dir=$STATE/xcodes/Xcode_03.app/Contents/Developer"
+ok "each Xcode's version is its own, so a later Xcode with the same SDK wins on its version"
+
+
 # --- a version that is not listed: Apple's command -------------------------
 
 prep download "18.5 26.0.1" "18.5 17.5 26.0.1"

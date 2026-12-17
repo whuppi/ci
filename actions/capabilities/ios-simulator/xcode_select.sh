@@ -45,10 +45,14 @@ select_xcode() {
           if (max == "" || cmp(v, max) > 0) max = v
         }
         END { if (max != "") print max }' || true)"
+    xver=""
     if [ -z "$sdk" ]; then
       found="${found}${found:+, }$label (no iOS Simulator SDK)"
       continue
     fi
+    xver="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
+      sed -n 's/^Xcode \([0-9][0-9.]*\).*/\1/p' | awk 'NR == 1 { print }' || true)"
+    [ -n "$xver" ] || xver=0
     found="${found}${found:+, }$label (iphonesimulator$sdk)"
     if [ "$(version_cmp "$sdk" "$min_sdk")" = -1 ]; then continue; fi
     pick=0
@@ -59,18 +63,10 @@ select_xcode() {
       if [ "$cmp" = -1 ]; then
         pick=1
       elif [ "$cmp" = 0 ]; then
-        xver="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
-          sed -n 's/^Xcode \([0-9][0-9.]*\).*/\1/p' | awk 'NR == 1 { print }' || true)"
-        [ -n "$xver" ] || xver=0
         if [ "$(version_cmp "$xver" "$best_xver")" = 1 ]; then pick=1; fi
       fi
     fi
     if [ "$pick" = 1 ]; then
-      if [ -z "$xver" ]; then
-        xver="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
-          sed -n 's/^Xcode \([0-9][0-9.]*\).*/\1/p' | awk 'NR == 1 { print }' || true)"
-        [ -n "$xver" ] || xver=0
-      fi
       best="$dev"
       best_sdk="$sdk"
       best_xver="$xver"
