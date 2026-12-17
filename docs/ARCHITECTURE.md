@@ -2,6 +2,8 @@
 
 How the shared CI is put together: what lives where, how a package consumes it, how a release reaches a package, and how this repository tests itself. For what you can use and how to start, read the [README](../README.md). Parts that only whuppi can do are marked as such.
 
+The principle behind every table here: **a table in ci describes ci.** A fact that a package's code needs lives in the package, or comes from the vendor's own file at a pin that the package holds and ci fetches.
+
 ## Where each thing lives
 
 Everything in a consumer repository answers one question, and the answer decides where it sits and how it is shared:
@@ -85,7 +87,7 @@ Five more folders have a place of their own:
 
 A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `row-setup` and of `row-run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the row's key when the row has it, else the input of the same name. `tool/row_keys.txt` lists the keys. A key it does not list fails the step, unless the caller names it in `row-extra-keys`. A test holds that list equal to the `steps.row.outputs` that `row-setup` and `row-run` read. A new capability is therefore one key in that file and no edit in any consumer's workflow.
 
-What `row-setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. Each capability appends its own results to it as it runs — `write_result` of `tool/ci/capability_lib.sh` writes one `export <FOLDER>_<KEY>` line per result, the capability's folder and the result's key in upper case, an underscore for a hyphen or a dot (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`, `FAT_VOLUME_PATH`, `FVM_FLOOR_DART`) — and `row-setup`'s last step adds the one thing that is not a capability's result: the path of the file the Rust capability wrote its cargo settings to. That step outputs the path as `env-file`, and `row-run` sources it before it calls make, on the direct, emulator and `linux-vm` paths alike (the file is copied into the guest and sourced there at the same path). A result of several lines reaches the step output alone, and one name belongs to one capability, so a key written twice holds the later answer. Nothing computed is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
+What `row-setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. Each capability appends its own results to it as it runs — `write_result` of `tool/ci/capability_lib.sh` writes one `export <FOLDER>_<KEY>` line per result, the capability's folder and the result's key in upper case, an underscore for a hyphen or a dot (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`, `FAT_VOLUME_PATH`, `FVM_FLOOR_DART`) — and `row-setup`'s last step adds the one thing that is not a capability's result: the path of the file the Rust capability wrote its cargo settings to. That step outputs the path as `env-file`, and `row-run` sources it before it calls make, on the direct, emulator and `linux-vm` paths alike (the file is copied into the guest and sourced there at the same path). A result of several lines reaches the step output alone, and one name belongs to one capability, so a key written twice holds the later answer. Nothing computed for the make target is written to `GITHUB_ENV`, so a step of the caller between the two does not see these values.
 
 `row` is a flat list of `if:`-gated capability calls with no logic of its own. The run command is authored once into `/tmp/make-run.sh` (`flutter doctor -v`, then `make <target>`), and the direct path and the emulator path both execute that file, so the two cannot drift. Doctor always runs against the fully set-up environment (a live emulator on Android, the host elsewhere), on the line before make.
 
@@ -177,7 +179,7 @@ whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to r
 - the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
 - any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 
-Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall. `tool/commit-types.txt` sits in each package so that a standalone clone works, but it is not maintained there: its canonical copy is `tool/commit-types.txt` in this repository.
+Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall.
 
 ## The repo guard
 

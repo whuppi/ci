@@ -15,6 +15,9 @@ const String nativeKind = 'native';
 
 final RegExp _number = RegExp(r'^\d+(\.\d+)*$');
 
+/// A page that a branch or a default branch names: its text changes with the next commit.
+final RegExp _movingPage = RegExp(r'refs/heads/|/main/|/master/');
+
 /// The ids the model's ranges track for [kind] (`bcd` or `native`), in range
 /// order, each once.
 List<String> trackedIds(Model model, String kind) {
@@ -141,7 +144,8 @@ String? bcdVersion(Object? bcd) {
 }
 
 /// Reads the table of native symbols: symbol to the first version of each
-/// system that has it.
+/// system that has it. A typed value for a system in [computed] is refused: its
+/// number is computed from the vendor's file.
 ///
 /// Every entry has `since` (system id to a dotted number written as text) and
 /// `source`: for each system of `since`, and no other, a map with a `page` and
@@ -149,7 +153,10 @@ String? bcdVersion(Object? bcd) {
 ///
 /// Throws a [FormatException] whose message starts with `symbols.<name>` when
 /// the table is not that shape.
-Map<String, Map<String, String>> parseSymbols(String yamlText) {
+Map<String, Map<String, String>> parseSymbols(
+  String yamlText, {
+  Set<String> computed = const <String>{},
+}) {
   final Object? root;
   try {
     root = loadYaml(yamlText);
@@ -180,6 +187,10 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
     final YamlMap since = value['since'] as YamlMap;
     final Map<String, String> versions = <String, String>{};
     for (final MapEntry<dynamic, dynamic> s in since.entries) {
+      if (computed.contains('${s.key}')) {
+        throw FormatException(
+            '$at.since.${s.key}: a computed system, its number comes from the vendor file, not the table');
+      }
       final Object? version = s.value;
       if (version is! String || !_number.hasMatch(version)) {
         throw FormatException(
@@ -212,6 +223,10 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
         if (text is! String || text.trim().isEmpty) {
           throw FormatException('$where.$part: must be non-empty text');
         }
+      }
+      if (_movingPage.hasMatch('${verdict['page']}')) {
+        throw FormatException(
+            '$where.page: a branch moves, so the page must be a commit id, a release tag or an SDK version');
       }
       if (verdict.containsKey('note') && verdict['note'] is! String) {
         throw FormatException('$where.note: must be text');
@@ -280,13 +295,17 @@ const String _plainMemberNote = 'a member of an object with no data of its own';
 /// decoded JSON file) and the table of [symbols].
 ///
 /// The problems are `unmapped-name`, `unknown-symbol`, `no-data` and
-/// `unreadable-call`; a line with a problem has no entry.
+/// `unreadable-call`; a line with a problem has no entry. [tablePath] names the
+/// file a missing row belongs in.
 Resolved resolveCalls(
   List<String> lines,
   Model model,
   Object? bcd,
-  Map<String, Map<String, String>> symbols,
-) {
+  Map<String, Map<String, String>> symbols, {
+  String tablePath = 'native_symbols.yaml',
+  Map<String, Set<String>>? onBySymbol,
+  Set<String> computed = const <String>{},
+}) {
   final List<String> browsers = trackedIds(model, bcdKind);
   final List<String> systems = trackedIds(model, nativeKind);
   final List<LockCall> calls = <LockCall>[];
@@ -333,14 +352,28 @@ Resolved resolveCalls(
       }
       final Map<String, String>? row = symbols[rest];
       if (row == null) {
-        problems.add(Problem('unknown-symbol', '$line: the table of symbols lacks it'));
+        problems.add(Problem('unknown-symbol', '$line: no row for it in $tablePath'));
         continue;
       }
       final Map<String, String> since = <String, String>{
         for (final String id in systems)
           if (row.containsKey(id)) id: row[id]!,
       };
-      calls.add(LockCall(line, since: since.isEmpty ? null : since));
+      final Set<String>? on = onBySymbol?[rest];
+      final LockCall call = LockCall(line, since: since.isEmpty ? null : since, on: on);
+      for (final String id in systems) {
+        final bool runs = on == null || on.contains(id);
+        if (runs && !row.containsKey(id) && !isExcepted(model, call)) {
+          problems.add(Problem('missing-system-value',
+              '$line: the row in $tablePath has no $id value, so the floor of $id would not see it; '
+              'give the row a $id value, or except the call'));
+        }
+        if (!runs && row.containsKey(id) && !computed.contains(id)) {
+          problems.add(Problem('stale-system-value',
+              '$line: the row in $tablePath gives $id a value, but no file that makes the call runs on $id'));
+        }
+      }
+      calls.add(call);
       continue;
     }
     switch (kind) {
@@ -414,6 +447,19 @@ Resolved resolveCalls(
     }
   }
   return Resolved(calls, problems);
+}
+
+/// The rows of [symbols] that no native line of [lines] uses: `stale-symbol`.
+List<Problem> staleSymbols(List<String> lines, Map<String, Map<String, String>> symbols) {
+  final Set<String> used = <String>{
+    for (final String line in lines)
+      if (line.startsWith('native ')) line.split(' ').skip(2).join(' '),
+  };
+  return <Problem>[
+    for (final String name in symbols.keys)
+      if (!used.contains(name))
+        Problem('stale-symbol', 'symbols.$name: no scanned call uses it, delete the row'),
+  ];
 }
 
 /// The `(kind, id)` a range tracks, or null when it tracks nothing.
@@ -491,6 +537,10 @@ String supportedPhrase(Model model, Lock lock, String range, RangeFacts facts) {
 /// `api.` start, or the whole key of a `web need` call; null for any other
 /// call.
 String? _exceptionKey(LockCall call) {
+  const String native = 'native symbol ';
+  if (call.call.startsWith(native)) {
+    return 'native.${call.call.substring(native.length)}';
+  }
   final String? key = call.key;
   if (key == null) {
     return null;
@@ -556,6 +606,7 @@ String? minimumFor(Model model, Lock lock, String range) {
   for (final LockCall call in lock.calls ?? const <LockCall>[]) {
     final String? value = call.since?[track.$2];
     if (!_ofKind(call, track.$1) ||
+        (call.on != null && !call.on!.contains(track.$2)) ||
         value == null ||
         isExcepted(model, call) ||
         (value != 'never' && !_number.hasMatch(value))) {
@@ -818,6 +869,7 @@ void _rangeProblems(
   for (final LockCall call in calls) {
     final String? value = call.since?[track.$2];
     if (!_ofKind(call, track.$1) ||
+        (call.on != null && !call.on!.contains(track.$2)) ||
         value == null ||
         isExcepted(model, call) ||
         (value != 'never' && !_number.hasMatch(value))) {
@@ -905,8 +957,147 @@ void _checkComputed(
 /// The call lines a lock must hold: the scanned [scanned] lines and one
 /// `web need <key>` line for each need of the model, sorted as the scanner
 /// sorts.
-List<String> expectedLines(Model model, List<String> scanned) =>
-    <String>[...scanned, for (final ExtraCall need in model.extraCalls) need.line]..sort();
+List<String> expectedLines(Model model, List<String> scanned) => <String>[
+      ...scanned.where((String line) => !isFactLine(line)),
+      for (final ExtraCall need in model.extraCalls) need.line,
+    ]..sort();
+
+/// Whether a scanner line is a fact (a native call's file, an import, a use, a
+/// file) rather than a call.
+bool isFactLine(String line) =>
+    line.startsWith('native-at\t') ||
+    line.startsWith('import\t') ||
+    line.startsWith('export\t') ||
+    line.startsWith('use\t') ||
+    line.startsWith('file\t');
+
+/// The file of each `runs_on` entry's pattern, as a regular expression.
+RegExp _globOf(String pattern) => RegExp(
+      '^${pattern.split('*').map(RegExp.escape).join('[^/]*')}\$',
+    );
+
+/// The `runs_on` entry whose pattern covers [file], or null when none does.
+RunsOn? _entryOf(Model model, String file) {
+  for (final RunsOn entry in model.seams?.runsOn ?? const <RunsOn>[]) {
+    if (entry.files.any((String p) => _globOf(p).hasMatch(file))) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+/// The systems [file] runs on: its `runs_on` entry's systems, or every tracked
+/// system when no entry names it.
+Set<String> systemsOfFile(Model model, String file, List<String> systems) =>
+    (_entryOf(model, file)?.systems ?? systems).toSet();
+
+/// The problems of the `runs_on` entries against the scanned [files] and the
+/// [systems] the model tracks: a system that no range tracks, a pattern that
+/// matches no file, and a file that two entries name.
+List<Problem> runsOnProblems(Model model, List<String> files, List<String> systems) {
+  final List<Problem> problems = <Problem>[];
+  final List<RunsOn> entries = model.seams?.runsOn ?? const <RunsOn>[];
+  for (final RunsOn entry in entries) {
+    for (final String system in entry.systems) {
+      if (!systems.contains(system)) {
+        problems.add(Problem('runs-on-unknown-system',
+            'seams.runs_on: ${entry.files.join(', ')} runs on $system, which no range tracks'));
+      }
+    }
+    for (final String pattern in entry.files) {
+      if (!files.any((String f) => _globOf(pattern).hasMatch(f))) {
+        problems.add(Problem('stale-seam-entry',
+            'seams.runs_on: $pattern matches no file of the seams'));
+      }
+    }
+  }
+  for (final String file in files) {
+    final List<String> named = <String>[
+      for (final RunsOn entry in entries)
+        if (entry.files.any((String p) => _globOf(p).hasMatch(file))) entry.files.join(', '),
+    ];
+    if (named.length > 1) {
+      problems.add(Problem('runs-on-overlap', '$file is named by two entries: ${named.join(' and ')}'));
+    }
+  }
+  return problems;
+}
+
+/// The wall of `runs_on` (`narrow-file-reached`). A file that runs on fewer systems
+/// than the file it reaches may be reached only by a file that runs on no more than
+/// it. A file in a native folder may reach it only as a selector: each use of its
+/// names sits under a strict platform guard whose systems lie inside its own set.
+/// Any other reach is a problem, naming both files.
+List<Problem> narrowedProblems(Model model, List<String> facts, List<String> systems) {
+  final List<Problem> problems = <Problem>[];
+  final List<String> folders = model.seams?.native ?? const <String>[];
+  bool underSeam(String file) => folders.any((String f) => file.startsWith('$f/'));
+  bool narrowed(String file) => _entryOf(model, file) != null;
+  bool wider(String from, String to) =>
+      systemsOfFile(model, from, systems).difference(systemsOfFile(model, to, systems)).isNotEmpty;
+  for (final String fact in facts) {
+    final List<String> parts = fact.split('\t');
+    if (parts.first == 'import') {
+      final String from = parts[1];
+      final String to = parts[2];
+      if (from != to && narrowed(to) && wider(from, to) && !underSeam(from)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from imports $to, which runs on ${systemsOfFile(model, to, systems).join(', ')} only, '
+            'and $from runs on more; only a selector in a native folder may import it'));
+      }
+    } else if (parts.first == 'export') {
+      // A file may import a narrowed file, never re-export it: anything that reaches
+      // the narrowed file through this file would reach it unguarded.
+      final String from = parts[1];
+      final String to = parts[2];
+      if (from != to && narrowed(to) && wider(from, to)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from re-exports $to, which runs on ${systemsOfFile(model, to, systems).join(', ')} only, '
+            'and $from runs on more; a file may import a narrowed file, never re-export it'));
+      }
+    } else if (parts.first == 'use') {
+      final String from = parts[1];
+      final String to = parts[2];
+      final String guard = parts[3];
+      if (from == to || !narrowed(to) || !wider(from, to) || !underSeam(from)) {
+        continue;
+      }
+      final Set<String> reached = systemsOfFile(model, to, systems);
+      if (guard == '-') {
+        problems.add(Problem('narrow-file-reached',
+            '$from uses a name of $to with no platform guard; $to runs on ${reached.join(', ')} only'));
+      } else if (guard == '?') {
+        problems.add(Problem('narrow-file-reached',
+            '$from uses a name of $to under a test the wall cannot read; write Platform.isX, or several joined by ||'));
+      } else if (!guard.split(',').every(reached.contains)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from guards its use of $to with $guard, wider than $to, which runs on ${reached.join(', ')} only'));
+      }
+    }
+  }
+  return problems;
+}
+
+/// The systems each native symbol runs on, from the files that make its calls:
+/// the union of [systemsOfFile] over them. A symbol with no fact is absent, so it
+/// counts for every tracked system.
+Map<String, Set<String>> onBySymbol(Model model, List<String> facts, List<String> systems) {
+  final Map<String, Set<String>> on = <String, Set<String>>{};
+  for (final String fact in facts) {
+    if (!fact.startsWith('native-at\t')) {
+      continue;
+    }
+    final List<String> parts = fact.split('\t');
+    on.putIfAbsent(parts[1], () => <String>{}).addAll(systemsOfFile(model, parts[2], systems));
+  }
+  return on;
+}
+
+/// The files the scan saw, from the `file` facts.
+List<String> scannedFiles(List<String> scanned) => <String>[
+      for (final String line in scanned)
+        if (line.startsWith('file\t')) line.substring('file\t'.length),
+    ];
 
 /// Whether the lock's need calls hold exactly the model's needs and their
 /// reasons, line by line.

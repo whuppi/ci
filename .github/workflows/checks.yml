@@ -58,7 +58,7 @@ jobs:
           pull-number: ${{ github.event.pull_request.number }}
           variables: ${{ toJSON(vars) }}
           # support:begin runner-labels
-          runner-labels: 'macos-15 macos-15-intel ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026'
+          runner-labels: 'macos-15 macos-15-intel macos-26 ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026'
           # support:end runner-labels
           # support:begin unread
           unread: |
@@ -224,7 +224,9 @@ jobs:
           - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout_minutes: 25, class: base }
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: 60, class: base }
           - { name: "capability: iOS 15.2 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, class: base }
-          - { name: "capability: iOS 26.5 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 26.4 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.4", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 26.4.1 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.4.1", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 26.5 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
@@ -455,7 +457,7 @@ jobs:
           - { name: "capability: iOS runtimes 16 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", timeout_minutes: 140, class: pairwise }
           - { name: "capability: iOS runtimes 17 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", timeout_minutes: 170, class: pairwise }
           - { name: "capability: iOS runtimes 18 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", timeout_minutes: 230, class: pairwise }
-          - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1", timeout_minutes: 230, class: pairwise }
+          - { name: "capability: iOS runtimes 26 (macos-arm64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1", timeout_minutes: 170, class: pairwise }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:

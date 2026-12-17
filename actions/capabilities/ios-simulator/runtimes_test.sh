@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Tests: runtimes.txt
 # Proves runtimes.txt, the table of the iOS runtimes the capability accepts:
-# its lines are well formed and in order, every line is for macos-15 and has a
-# model and a major (the support tool computes every line's class: a walk is
-# pairwise, and the first and last version are rows of their own), every major's
-# lines are adjacent in the table (one walk is one row and walks its versions
-# in order), every line's major is its version's first number, no line is of a
-# version the table excludes (`# excluded version:`), and every package line
-# has its address and its sha256 in tool/versions.env: the jobs read the
-# table, so a line is all a runtime needs. The first two columns still read
-# the way install_runtime.sh and the upgrade script read them.
+# its lines are well formed and in order, every line has a runner, model, major
+# and sdk (the support tool computes every line's class: a walk is pairwise,
+# and the first and last version are rows of their own), every major's lines
+# are adjacent in the table (one walk is one row and walks its versions in
+# order), every line's major is its version's first number, its sdk is the
+# runtime's major and at most its version, its runner is the image whose
+# simulator SDKs cover that sdk (macos-15 up to 26.2, macos-26 up to 26.5), no
+# line is of a version the table excludes (`# excluded version:`), and every
+# package line has its address and its sha256 in tool/versions.env: the jobs
+# read the table, so a line is all a runtime needs. The first two columns still
+# read the way install_runtime.sh and the upgrade script read them.
 # IOS_SIMULATOR_TABLE names another table to prove (default runtimes.txt).
 # Run by `make test-tools`.
 set -euo pipefail
@@ -31,21 +33,46 @@ prev=""
 seen=" "
 while IFS= read -r line; do
   fields="$(awk -F'\t' '{ print NF }' <<< "$line")"
-  [ "$fields" = 5 ] || fail "not five tab-separated fields: $line"
+  [ "$fields" = 8 ] || fail "not eight tab-separated fields: $line"
   version="$(cut -f1 <<< "$line")"
   how="$(cut -f2 <<< "$line")"
   runner="$(cut -f3 <<< "$line")"
   model="$(cut -f4 <<< "$line")"
   major="$(cut -f5 <<< "$line")"
+  sdk="$(cut -f6 <<< "$line")"
+  class="$(cut -f7 <<< "$line")"
+  why="$(cut -f8 <<< "$line")"
   case "$version" in
     [0-9]*.[0-9]* | [0-9]*.[0-9]*.[0-9]*) ;;
     *) fail "not a version: $line" ;;
   esac
   case "$version" in *[!0-9.]*) fail "not a version: $line" ;; esac
   case "$how" in package | download) ;; *) fail "how is neither package nor download: $line" ;; esac
-  [ "$runner" = macos-15 ] || fail "runner is not macos-15: $line"
+  case "$runner" in macos-15 | macos-26) ;; *) fail "runner is neither macos-15 nor macos-26: $line" ;; esac
   [ -n "$model" ] || fail "no model: $line"
+  case "$sdk" in [0-9]*.[0-9]*) ;; *) fail "sdk is not a version: $line" ;; esac
+  case "$sdk" in *[!0-9.]*) fail "sdk is not a version: $line" ;; esac
+  [ "${sdk%%.*}" = "${version%%.*}" ] || fail "sdk $sdk is not the runtime's major ($version): $line"
+  awk -v s="$sdk" -v v="$version" 'BEGIN {
+    ns = split(s, S, "."); nv = split(v, V, ".")
+    for (i = 1; i <= 3; i++) {
+      x = (i <= ns ? S[i] : 0) + 0; y = (i <= nv ? V[i] : 0) + 0
+      if (x < y) exit 0
+      if (x > y) exit 1
+    }
+    exit 0
+  }' || fail "sdk $sdk is above version $version: $line"
+  want_runner=macos-15
+  if awk -v s="$sdk" 'BEGIN { n = split(s, S, "."); minor = (n >= 2 ? S[2] : 0) + 0; exit !(S[1] + 0 > 26 || (S[1] + 0 == 26 && minor > 2)) }'; then
+    want_runner=macos-26
+  fi
+  [ "$runner" = "$want_runner" ] || fail "runner $runner does not match the image that covers sdk $sdk: $line"
   [ "$major" = "${version%%.*}" ] || fail "major is not the version's first number ($major for $version): $line"
+  case "$class" in
+    "") [ -z "$why" ] || fail "a why with no class: $line" ;;
+    base) [ -n "$why" ] || fail "a typed class with no why: $line" ;;
+    *) fail "class is not blank or base: $line" ;;
+  esac
   case "$seen" in *" $version "*) fail "version listed twice: $version" ;; esac
   seen="$seen$version "
   if [ -n "$prev" ]; then
@@ -54,7 +81,7 @@ while IFS= read -r line; do
   fi
   prev="$version"
 done <<< "$lines"
-ok "every line has a version, how, macos-15, model and major, and the versions are unique and in order"
+ok "every line has a version, how, runner, model, major, sdk, class and why, its sdk fits its runtime and its runner, and the versions are unique and in order"
 
 # --- the majors, which are the walks ----------------------------------------
 

@@ -2,6 +2,23 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.0
+
+- **Action:** a package whose native seam holds files for different systems adds `seams.runs_on` to its `tool/support.yaml`: each entry names files (a path, or a name with `*` in its last part) and the systems they run on → list every file that runs on fewer systems than the range tracks; the wall checks the rest
+- **Breaking:** the support tool reads a package's native symbols from `tool/native_symbols.yaml` beside its model, and whuppi/ci's `data/native_symbols.yaml` is deleted → a package with `dart:ffi` lookups adds that file with the rows for the symbols it calls, its Apple and Windows rows included, and removes no other
+- **Breaking:** a typed `android` or `linux` value in a symbol table is refused, since both floors are computed from the vendor's files → delete those values; the package pins `BIONIC_REF`, the six `BIONIC_*_SHA256` values, `GLIBC_REF` and the two `GLIBC_*_SHA256` values in `tool/versions.env`
+- **Breaking:** a symbol row whose `page` names a branch, `refs/heads/`, `/main/` or `/master/`, is refused → name a commit id, a release tag or an SDK version
+- **Breaking:** a native call counts toward a range only for the systems of the files that make it, and a tracked system in that set with no value is `missing-system-value` → give the row the value or except the call; a file that no `runs_on` entry names runs on every tracked system
+- **Breaking:** a file narrowed by `runs_on` may be reached only by a file that runs on no more systems, or by a selector that tests the platform with `Platform.isX` (joined by `||`) before each use of its names → `narrow-file-reached` names both files
+- Added `native.<symbol>` as the name of a native call in an exception, so a lookup that a `providesSymbol` check guards can be excepted
+- Added the `stale-symbol` check: a row that no scanned native call uses is refused
+- Added the android floor from bionic's map files and the linux floor from glibc's abilist files, each at its pin, with `lock --system DIR` for the folder they are read from
+- Added the `bionic` and `glibc` groups to `shared-pins`: the head of platform/bionic moves when one of its six files changes, and the newest glibc tag moves with its two abilists
+- Changed the words guard to read the repository's own `tool/words.tsv` beside ci's table, and to refuse a pattern that both tables hold
+- Fixed CocoaPods, Rust and artifact cache saves failing with `Path Validation Error` — a nested post step read the outer composite's inputs, so their paths and keys come through `GITHUB_ENV` and a lint refuses that pattern
+- Fixed iOS 26.4, 26.4.1 and 26.5 failing on macos-15 — they run on macos-26, and the action chooses the image Xcode whose simulator SDK covers the runtime, setting `DEVELOPER_DIR` for its install and boot
+- Fixed the iOS runtime walk hanging after a failed `bootstatus` or after `Finished` — a terminal status other than `Finished` fails its version at once naming the status, and the command limit ends a hung `bootstatus` and the simctl calls after it
+
 ## 11.1.3
 
 - Added iOS 15.0 to `getxattr`, `setxattr` and `removexattr` in the support tool's table of native symbols: the iOS SDK declares them in `sys/xattr.h` with no availability mark, so they are there from the SDK's minimum deployment target, as the table already reads `open` and `close`

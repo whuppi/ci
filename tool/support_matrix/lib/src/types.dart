@@ -598,7 +598,11 @@ class DocLink {
 /// The folders that may call outside the package.
 class Seams {
   /// Creates the seams.
-  const Seams({this.web = const <String>[], this.native = const <String>[]});
+  const Seams({
+    this.web = const <String>[],
+    this.native = const <String>[],
+    this.runsOn = const <RunsOn>[],
+  });
 
   /// The folders that may call the browser.
   final List<String> web;
@@ -606,8 +610,25 @@ class Seams {
   /// The folders that may call the system.
   final List<String> native;
 
+  /// The files of the native folders that run on fewer systems than the range
+  /// tracks: a native call counts for the systems of the files that make it.
+  final List<RunsOn> runsOn;
+
   /// Every seam folder.
   List<String> get all => <String>[...web, ...native];
+}
+
+/// A file pattern (a path, or a name with `*` in its last part) and the systems
+/// the files it matches run on.
+class RunsOn {
+  /// Creates an entry.
+  const RunsOn(this.files, this.systems);
+
+  /// The path patterns, from the package root.
+  final List<String> files;
+
+  /// The ids the files run on, each a system a range tracks as `native/<id>`.
+  final List<String> systems;
 }
 
 /// A call the compiled program makes that no scan of the seam folders sees,

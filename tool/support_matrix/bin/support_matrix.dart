@@ -31,6 +31,7 @@ import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/runner_labels.dart';
 import 'package:support_matrix/src/scan_cache.dart';
 import 'package:support_matrix/src/space.dart';
+import 'package:support_matrix/src/system_floors.dart';
 import 'package:support_matrix/src/tables.dart';
 import 'package:support_matrix/src/types.dart';
 import 'package:support_matrix/src/unread.dart';
@@ -39,15 +40,10 @@ import 'package:support_matrix/src/verdict.dart';
 const String _usage =
     'usage: support_matrix.dart <check | write | rows | block NAME | suggest WORLD'
     ' | cell ID | doc | probe | plan | lock --flutter FILE --flutter-ref TEXT'
-    ' [--bcd FILE] [--native FILE]>'
+    ' [--bcd FILE] [--native FILE] [--system DIR]>'
     ' [--model PATH] [--no-cache]';
 
 const int _maxPerKind = 20;
-
-/// The table of native symbols a lock reads when `--native` is not given: the data
-/// file beside this tool, in whuppi/ci's tree, never the package's.
-final String _defaultSymbols =
-    '${File.fromUri(Platform.script).parent.parent.path}/data/native_symbols.yaml';
 
 /// Runs the gate on the command line [args].
 void main(List<String> args) {
@@ -60,6 +56,7 @@ int _run(List<String> args) {
   String? flutterRef;
   String? bcdFile;
   String? nativeFile;
+  String? systemPath;
   bool useCache = true;
   final List<String> positional = <String>[];
   for (int i = 0; i < args.length; i++) {
@@ -70,7 +67,8 @@ int _run(List<String> args) {
         arg == '--flutter' ||
         arg == '--flutter-ref' ||
         arg == '--bcd' ||
-        arg == '--native') {
+        arg == '--native' ||
+        arg == '--system') {
       if (i + 1 >= args.length) {
         return _usageError('$arg needs a value');
       }
@@ -84,6 +82,8 @@ int _run(List<String> args) {
           bcdFile = args[i];
         case '--native':
           nativeFile = args[i];
+        case '--system':
+          systemPath = args[i];
         default:
           flutterRef = args[i];
       }
@@ -115,8 +115,9 @@ int _run(List<String> args) {
       (flutterFile != null ||
           flutterRef != null ||
           bcdFile != null ||
-          nativeFile != null)) {
-    return _usageError('--flutter, --flutter-ref, --bcd and --native belong to lock');
+          nativeFile != null ||
+          systemPath != null)) {
+    return _usageError('--flutter, --flutter-ref, --bcd, --native and --system belong to lock');
   }
 
   final Model model;
@@ -161,7 +162,8 @@ int _run(List<String> args) {
     case 'suggest':
       return _suggest(model, positional[1]);
     case 'lock':
-      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
+      return _lock(
+        model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, systemPath, useCache);
     case 'doc':
       return _doc(model, runnerLabels);
     case 'probe':
@@ -321,8 +323,14 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
     return <String>[];
   }
   final String scanner = Platform.script.resolve('scan.dart').toFilePath();
+  // A model that narrows a file needs every import of the package, so the package's
+  // source folder is read for import edges too.
+  final List<String> args = <String>[
+    ...folders,
+    if (seams.runsOn.isNotEmpty) ...<String>['--facts', 'lib'],
+  ];
   final String? key = useCache
-      ? scanKey(folders, '.dart_tool/package_config.json', scanner)
+      ? scanKey(args, '.dart_tool/package_config.json', scanner)
       : null;
   if (key != null) {
     final List<String>? hit = readScan(key);
@@ -332,7 +340,7 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
   }
   final ProcessResult result = Process.runSync(
     Platform.resolvedExecutable,
-    <String>[_scannerProgram(scanner, useCache: useCache), ...folders],
+    <String>[_scannerProgram(scanner, useCache: useCache), ...args],
   );
   if (result.exitCode != 0) {
     stderr.write(result.stderr);
@@ -384,10 +392,12 @@ List<SourceFile> _sourceFiles(Model model) {
 
 int _lock(
   Model model,
+  String modelPath,
   String flutterFile,
   String flutterRef,
   String? bcdFile,
   String? nativeFile,
+  String? systemPath,
   bool useCache,
 ) {
   final File source = File(flutterFile);
@@ -405,7 +415,7 @@ int _lock(
   final Seams? seams = model.seams;
   if (seams != null || model.extraCalls.isNotEmpty) {
     final (int?, Lock?) withCalls =
-        _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
+        _lockCalls(model, modelPath, lock, seams, bcdFile, nativeFile, systemPath, useCache);
     if (withCalls.$1 != null) {
       return withCalls.$1!;
     }
@@ -508,10 +518,12 @@ int _lock(
 /// stops.
 (int?, Lock?) _lockCalls(
   Model model,
+  String modelPath,
   Lock lock,
   Seams? seams,
   String? bcdFile,
   String? nativeFile,
+  String? systemPath,
   bool useCache,
 ) {
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
@@ -526,6 +538,7 @@ int _lock(
   Object? bcd = const <String, Object?>{};
   final Map<String, String> sources = <String, String>{};
   Map<String, Map<String, String>> symbols = <String, Map<String, String>>{};
+  final File table = File(nativeFile ?? '${File(modelPath).parent.path}/native_symbols.yaml');
   try {
     if (bcdFile != null) {
       final File file = File(bcdFile);
@@ -541,21 +554,44 @@ int _lock(
       }
       sources['bcd'] = version;
     }
-    final File table = File(nativeFile ?? _defaultSymbols);
+    final List<ComputedSystem> computed =
+        computedSystemsOfTool(File.fromUri(Platform.script).parent.parent.path);
     if (table.existsSync()) {
-      symbols = parseSymbols(table.readAsStringSync());
-    } else if (trackedIds(model, nativeKind).isNotEmpty &&
-        lines.any((String l) => l.startsWith('native '))) {
-      stderr.writeln('support: no such file: ${table.path}');
-      return (2, null);
+      symbols = parseSymbols(
+        table.readAsStringSync(),
+        computed: <String>{for (final ComputedSystem system in computed) system.id},
+      );
     }
+    symbols = withComputedFloors(
+      symbols,
+      lines.where((String l) => l.startsWith('native ')).map((String l) => l.split(' ').skip(2).join(' ')),
+      trackedIds(model, nativeKind).toSet(),
+      systemPath == null ? null : Directory(systemPath),
+      computed,
+    );
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return (2, null);
   }
-  final Resolved resolved = resolveCalls(lines, model, bcd, symbols);
-  if (resolved.problems.isNotEmpty) {
-    _printProblems(resolved.problems);
+  final List<String> tracked = trackedIds(model, nativeKind);
+  final Resolved resolved = resolveCalls(lines, model, bcd, symbols,
+      tablePath: table.path,
+      onBySymbol: (model.seams?.runsOn ?? const <RunsOn>[]).isEmpty
+          ? null
+          : onBySymbol(model, scanned, tracked),
+      computed: <String>{
+        for (final ComputedSystem system
+            in computedSystemsOfTool(File.fromUri(Platform.script).parent.parent.path))
+          system.id,
+      });
+  final List<Problem> problems = <Problem>[
+    ...resolved.problems,
+    ...staleSymbols(lines, symbols),
+    ...runsOnProblems(model, scannedFiles(scanned), tracked),
+    ...narrowedProblems(model, scanned, tracked),
+  ];
+  if (problems.isNotEmpty) {
+    _printProblems(problems);
     return (1, null);
   }
   return (

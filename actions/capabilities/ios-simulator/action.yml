@@ -23,9 +23,12 @@ inputs:
       this repo's tool/versions.env (5.4 GB, about five minutes), any later one
       with Apple's own `xcodebuild -downloadPlatform iOS -buildVersion` (6 to 9 GB,
       no sign-in on a hosted Mac; not hash-pinned). The table also names the
-      hosted image whose Xcode can run each version. install_runtime.sh does the
-      work and creates the device ci-<version> of `model` on the runtime; the
-      device is then the only booted simulator, which is the one Flutter picks.
+      hosted image whose Xcode can run each version, and install_runtime.sh
+      chooses the image Xcode whose simulator SDK covers the runtime (setting
+      DEVELOPER_DIR for the install and the boot), or fails naming the runtime
+      and the Xcodes found. It creates the device ci-<version> of `model` on
+      the runtime; the device is then the only booted simulator, which is the
+      one Flutter picks.
     required: false
     default: ''
 
@@ -39,6 +42,9 @@ outputs:
   version:
     description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.version }}
+  developer-dir:
+    description: "DEVELOPER_DIR of the installed Xcode whose simulator SDK covers the runtime; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.developer_dir }}
 
 runs:
   using: composite
@@ -62,6 +68,7 @@ runs:
       shell: bash
       env:
         UDID: ${{ steps.runtime.outputs.udid }}
+        DEVELOPER_DIR: ${{ steps.runtime.outputs.developer_dir }}
       run: xcrun simctl bootstatus "$UDID" -b
 
     # Flutter's tool can miss the app's VM-service line on a simulator and then

@@ -1,0 +1,14 @@
+# The systems whose floor is computed from a vendor's file, never typed in a table.
+# Each names the reader of its file format, the pin the package holds for its version
+# (tool/versions.env, fetched by lock.sh), the folder of its files under `lock --system`,
+# and the parts the reader takes: the bionic libraries, or the glibc architectures.
+android:
+  reader: bionic-map
+  pin: BIONIC_REF
+  folder: bionic
+  parts: [libc, libm, libdl]
+linux:
+  reader: glibc-abilist
+  pin: GLIBC_REF
+  folder: glibc
+  parts: [x86_64, aarch64]

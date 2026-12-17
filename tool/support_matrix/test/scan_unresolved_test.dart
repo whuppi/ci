@@ -25,8 +25,10 @@ const List<String> lockArgs = <String>[
   '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
   '--bcd',
   'bcd.json',
+  '--system',
+  'system',
   '--native',
-  'data/native_symbols.yaml',
+  'native_symbols.yaml',
 ];
 
 /// A copy of the fixtures with its lock deleted, so a lock written is seen.

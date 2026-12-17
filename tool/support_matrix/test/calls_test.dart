@@ -342,6 +342,31 @@ ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
       expect(resolve(<String>['native symbol zzz']).problems.single.kind, 'unknown-symbol');
     });
 
+    test('a call counts toward a range only for the systems of its files', () {
+      final Model model = fixtureModel();
+      final Lock base = fixtureLock();
+      Lock lockWith(Set<String>? on) => Lock(
+            base.flutterRef,
+            base.cards,
+            base.ranges,
+            calls: <LockCall>[
+              LockCall('native symbol fsync',
+                  since: const <String, String>{'android': '9', 'ios': '2.0'}, on: on),
+            ],
+          );
+      expect(minimumFor(model, lockWith(null), 'android'), '9');
+      expect(minimumFor(model, lockWith(const <String>{'ios'}), 'android'), isNull,
+          reason: 'a call made only in an iOS file counts for no version of android');
+      expect(minimumFor(model, lockWith(const <String>{'ios'}), 'ios'), '2.0');
+    });
+
+    test('stale-symbol: a row no native line uses', () {
+      final List<Problem> stale = staleSymbols(<String>['native symbol fsync'], symbols);
+      expect(stale.map((Problem p) => p.kind), <String>['stale-symbol']);
+      expect(stale.single.message, startsWith('symbols.other:'));
+      expect(staleSymbols(<String>['native symbol fsync', 'native symbol other'], symbols), isEmpty);
+    });
+
     test('member and setter of a type the data lacks: no data of its own', () {
       for (final String line in <String>['web member Nope.name', 'web setter Nope.name']) {
         final LockCall call = resolve(<String>[line]).calls.single;

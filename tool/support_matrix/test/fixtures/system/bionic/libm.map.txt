@@ -1,0 +1,1 @@
+# no symbol of the fixtures is in this library

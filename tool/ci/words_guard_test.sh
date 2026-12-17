@@ -121,6 +121,29 @@ expect 0 "a plain echo and code in a script are no hit" "" --table "$dir/small.t
 printf 'Nothing to see.\n' > m.md
 expect 0 "no hit exits 0" "" m.md
 
+# A package's own tool/words.tsv, when its repository has one, is read beside the table.
+git init -q "$dir/p"
+mkdir -p "$dir/p/tool"
+printf 'pkg tier\tpackage say\n' > "$dir/p/tool/words.tsv"
+printf 'The pkg tier.\n' > "$dir/p/doc.md"
+cd "$dir/p"
+expect 1 "a hit in the package's own table names the package's table's say" \
+  'doc.md:1: "pkg tier": say package say' --table "$dir/small.tsv" doc.md
+cd "$dir/t"
+
+# A pattern in both tables is refused with exit 2, and the message names both files.
+printf '\\btiers?\\b%spackage say\n' "$tab" > "$dir/p/tool/words.tsv"
+cd "$dir/p"
+got=0
+bash "$guard" --table "$dir/small.tsv" doc.md > "$dir/out" 2> "$dir/err" || got=$?
+if [ "$got" != 2 ] || ! grep -F 'small.tsv' "$dir/err" > /dev/null || ! grep -F 'tool/words.tsv' "$dir/err" > /dev/null; then
+  echo "FAIL: a pattern in both tables: wanted exit 2 naming both files, got $got" >&2
+  sed 's/^/     /' "$dir/err" >&2
+  exit 1
+fi
+echo "ok: a pattern in both tables exits 2 and names both files"
+cd "$dir/t"
+
 # No path: the guard takes git ls-files of the repository it is run in.
 git init -q "$dir/g"
 cp "$guard" "$dir/small.tsv" "$dir/g/"

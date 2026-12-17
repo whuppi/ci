@@ -523,12 +523,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | Row | Run it locally |
 |---|---|
 | capability: iOS 15.2 (macos-arm64) | `make check-ios-runtimes RUNTIMES=15.2` |
-| capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
 | capability: iOS runtimes 15 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=15.4,15.5` |
 | capability: iOS runtimes 16 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=16.0,16.1,16.2,16.4` |
 | capability: iOS runtimes 17 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=17.0,17.0.1,17.2,17.4,17.5` |
 | capability: iOS runtimes 18 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6` |
-| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1,26.4,26.4.1` |
+| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `make check-ios-runtimes RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1` |
+| capability: iOS 26.4 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4` |
+| capability: iOS 26.4.1 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4.1` |
+| capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
 
 <details>
 <summary>All 27 cells of runtimes</summary>
@@ -559,8 +561,8 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `runtimes/check-ios-runtimes/macos/26.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
 | `runtimes/check-ios-runtimes/macos/26.2` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
 | `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS 26.4 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS 26.4.1 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS 26.5 (macos-arm64) |
 
 </details>

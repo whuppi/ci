@@ -242,7 +242,7 @@ List<String> _unreadPatterns(Object? node) {
 
 Seams _seams(Object? node) {
   final Map<String, Object?> map = _map(node, 'seams');
-  _only(map, 'seams', const <String>{'web', 'native'});
+  _only(map, 'seams', const <String>{'web', 'native', 'runs_on'});
   return Seams(
     web: map.containsKey('web')
         ? _folders(map['web'], 'seams.web')
@@ -250,8 +250,39 @@ Seams _seams(Object? node) {
     native: map.containsKey('native')
         ? _folders(map['native'], 'seams.native')
         : const <String>[],
+    runsOn: _runsOn(map['runs_on']),
   );
 }
+
+/// The `runs_on` entries of the seams: each names files and the systems they run on.
+List<RunsOn> _runsOn(Object? node) {
+  if (node == null) {
+    return const <RunsOn>[];
+  }
+  if (node is! List) {
+    throw const FormatException('seams.runs_on: must be a list');
+  }
+  final List<RunsOn> out = <RunsOn>[];
+  for (int i = 0; i < node.length; i++) {
+    final String at = 'seams.runs_on[$i]';
+    final Map<String, Object?> map = _map(node[i], at);
+    _only(map, at, const <String>{'files', 'systems'});
+    final List<String> files = _texts(map['files'], '$at.files');
+    final List<String> systems = _texts(map['systems'], '$at.systems');
+    if (files.isEmpty || systems.isEmpty) {
+      throw FormatException('$at: needs files and systems');
+    }
+    for (final String system in systems) {
+      if (!_systemId.hasMatch(system)) {
+        throw FormatException('$at.systems: "$system" is not a system id');
+      }
+    }
+    out.add(RunsOn(files, systems));
+  }
+  return out;
+}
+
+final RegExp _systemId = RegExp(r'^[a-z][a-z0-9_-]*$');
 
 List<String> _folders(Object? node, String path) {
   final List<String> folders = _texts(node, path);

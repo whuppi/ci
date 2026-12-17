@@ -187,14 +187,15 @@ range: api=newest is 37 of "24 to 37"
 
 ### lock
 
-`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
+`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE] [--system DIR]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
 
 | Option | Meaning |
 |---|---|
 | `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. |
 | `--flutter-ref TEXT` | The commit of Flutter's documentation the file comes from. The tool stores the text as it is. |
 | `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
-| `--native FILE` | The table of native symbols. The default is the table beside the tool, `data/native_symbols.yaml` in whuppi/ci's tree, never the package's. |
+| `--native FILE` | The table of native symbols. The default is `native_symbols.yaml` beside the model, in the package's own tree. A native call with no row for it is `unknown-symbol`, and the message names this file. |
+| `--system DIR` | The folder of the vendor files that the android and linux floors are computed from: `bionic/<lib>.map.txt` and `bionic/<lib>.bp` (the vendor's `Android.bp`) for `libc`, `libm` and `libdl`, and `glibc/x86_64.abilist` and `glibc/aarch64.abilist`. Needed when a range tracks `native/android` or `native/linux` and a native call exists. `lock.sh` fills it from the pins below. The binding of each system to its reader, pin, folder and parts is `data/computed_systems.yaml`, read by the tool. |
 
 `tool/support_matrix/lock.sh` runs this command with its files fetched for you. From the package root, `bash tool/support_matrix/lock.sh` reads four pins from `tool/versions.env`, downloads both files through `tool/fetch_verified.sh`, which refuses a file whose sha256 differs from its pin, and passes every argument of its own on to `lock`:
 
@@ -204,10 +205,17 @@ range: api=newest is 37 of "24 to 37"
 | `FLUTTER_PLATFORMS_SHA256` | The sha256 of that file. |
 | `MDN_BCD_VERSION` | A version of the npm package `@mdn/browser-compat-data`. Leave it out when no range tracks `bcd/...`; the script then passes no `--bcd`. |
 | `MDN_BCD_SHA256` | The sha256 of that version's tarball. |
+| `BIONIC_REF` | A full commit id of `platform/bionic`. Without it no bionic file is fetched and no android floor can be computed. |
+| `BIONIC_LIBC_MAP_SHA256`, `BIONIC_LIBM_MAP_SHA256`, `BIONIC_LIBDL_MAP_SHA256` | The sha256 of each library's map file as the server sends it: googlesource serves the file as base64 text, which is pinned and then decoded. |
+| `BIONIC_LIBC_BP_SHA256`, `BIONIC_LIBM_BP_SHA256`, `BIONIC_LIBDL_BP_SHA256` | The sha256 of each library's `Android.bp`, in the same base64 form. |
+| `GLIBC_REF` | A glibc release tag, such as `glibc-2.41`, read from sourceware's `blob_plain` at that tag. |
+| `GLIBC_X86_64_SHA256`, `GLIBC_AARCH64_SHA256` | The sha256 of each architecture's `libc.abilist`, raw bytes. |
 
 A variable that is set in the environment wins over the file, so `MDN_BCD_VERSION=... MDN_BCD_SHA256=... bash tool/support_matrix/lock.sh` tries another version for one run. `DART` names the Dart command (default `dart`).
 
-When the model has `seams`, `lock` also runs the scanner, and with `seams` or `extra_calls` it resolves every call, the scanned lines and one line for each need. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The four lock options belong to `lock`: another command given one exits 2.
+The android floor of a symbol is its `introduced=N` tag in the map file, else its block's tag, else the library's `first_version` in its `Android.bp`, which is how bionic's own `map_files.md` reads a symbol with no tag. The linux floor is the earlier `GLIBC_x.y` of the symbol in each architecture's abilist, the later of the two. A typed `android` or `linux` value in the symbol table is refused (`computed-system`): the number is computed, never typed.
+
+When the model has `seams`, `lock` also runs the scanner, and with `seams` or `extra_calls` it resolves every call, the scanned lines and one line for each need. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`), and a row of the symbol table that no call uses (`stale-symbol`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The lock options (`--flutter`, `--flutter-ref`, `--bcd`, `--native`, `--system`) belong to `lock`: another command given one exits 2.
 
 ## 4. The model, key by key
 
@@ -717,6 +725,13 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls and the model's needs differ from the lock's (a need added, removed or given another `why` is stale), or a claim names a range the lock lacks. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
+| `stale-symbol` | A row of the native symbol table is used by no scanned native call. | Delete the row. | `src/calls.dart` |
+| `narrow-file-reached` | A file that `seams.runs_on` narrows is re-exported by a file that runs on more systems than it does (a file may import it, never re-export it), or is reached by one with no strict platform guard (`Platform.isX`, or several joined by `\|\|`) that lies inside its set. Names both files. | Move the use under a guard of its systems, or narrow the reaching file. | `src/calls.dart` |
+| `stale-system-value` | A typed row value for a system that no file making the call runs on. | Delete the value. | `src/calls.dart` |
+| `stale-seam-entry` | A `seams.runs_on` pattern matches no file of the scan. | Fix or delete the entry. | `src/calls.dart` |
+| `runs-on-overlap` | A file is named by two `seams.runs_on` entries. | Keep one. | `src/calls.dart` |
+| `runs-on-unknown-system` | A `seams.runs_on` system is no tracked `native/<id>`. | Fix the id or track it. | `src/calls.dart` |
+| `missing-system-value` | A native call's row has no value for a system the model tracks, and no exception covers the call. The scan does not know which system a call's file is built for, so the call counts for every tracked system; with no value it would count for none. | Give the row a value for the system, or except the call. | `src/calls.dart` |
 | `todo-no-roadmap` | A `todo` rule's `roadmap` text is not in the roadmap file. | Add the item to the file, or fix the text. | `src/verdict.dart` |
 | `unclosed-block` | A `support:begin` line has no matching `support:end` line. | Add the end line. | `src/files.dart` |
 | `unknown-block` | A marker names a block the tool does not generate. | Use `matrix-base`, `matrix-portability`, `matrix-pairwise`, `matrix-ahead`, `fast`, `make-check`, `unread` or `readme`. | `src/files.dart` |
@@ -813,19 +828,21 @@ An exception that no scanned call matches is `stale-exception`. The pattern `Int
 
 ### The symbol table
 
-The native calls are looked up in a table of symbols, `data/native_symbols.yaml` beside the tool in whuppi/ci's tree, unless `lock --native` names another file. Its header says what a value means: "a version from which the vendor's own files prove the symbol is there. It is an upper bound on the first version, never a guess." So a value needs a page and the quoted words of that page. Every entry has `since` and `source`:
+The native calls are looked up in a table of symbols, `native_symbols.yaml` beside the model, unless `lock --native` names another file. The package holds the rows for the symbols its own code looks up, and no other row. The table is the evidence for the systems ci cannot compute: a value needs a page and the quoted words of that page, and the page must be a commit id, a release tag or an SDK named by version, never a branch (`refs/heads/`, `/main/`, `/master/` are refused). Every entry has `since` and `source`:
 
 ```yaml
-fsync:
-  since: { android: "1", ios: "2.0" }
+CFURLCreateFromFileSystemRepresentation:
+  since: { ios: "15.0", macos: "12.0" }
   source:
-    android: { page: "https://example.org/fsync-android", quote: "fsync;" }
-    ios: { page: "https://example.org/fsync-ios", quote: "introducedAt 2.0" }
+    ios: { page: "iPhoneOS27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFURL.h", quote: "CFURLRef CFURLCreateFromFileSystemRepresentation(...);" }
+    macos: { page: "MacOSX27.2.sdk: System/Library/Frameworks/CoreFoundation.framework/Headers/CFURL.h", quote: "CFURLRef CFURLCreateFromFileSystemRepresentation(...);" }
 ```
 
-- `since` maps each system id to a dotted number written as text. The ids are `android` (the API level), `ios`, `macos`, `windows` (the version number of the system, so Windows XP is `5.1`) and `linux` (the version of glibc that exports the symbol). A range tracks one of them with `tracks: native/<id>`, and its numbers are of the same kind.
-- `source` has one entry for each system in `since` and no other. Each entry has a non-empty `page` and a non-empty `quote`, and may have a `note`.
+- `since` maps each system id to a dotted number written as text: `ios`, `macos` and `windows` (the version number of the system, so Windows XP is `5.1`). `android` and `linux` are computed from the vendor's files (see the pins above) and a typed value for them is refused. A row may hold no typed value at all when the symbol is only computed, as `since: {}` with `source: {}`.
+- A range tracks a system with `tracks: native/<id>`, and its numbers are of the same kind.
+- `source` has one entry for each typed system in `since` and no other. Each entry has a non-empty `page` and a non-empty `quote`, and may have a `note`.
 - Any other key is refused. The message starts with `symbols.<name>`.
+- A native call with no row is `unknown-symbol`. A row that no scanned call uses is `stale-symbol`: delete it.
 
 ### The browser probe
 

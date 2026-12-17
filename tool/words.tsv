@@ -1,5 +1,7 @@
 
-# The words of every consumer: one word per thing. tool/words_guard.sh reads this file.
+# whuppi/ci's own words: the terms of its row model and its own renames, one word per thing.
+# A package keeps the words of its own code in its tool/words.tsv; tool/words_guard.sh reads both
+# and refuses a pattern that appears in both.
 # Columns, separated by one tab: pattern, say.
 #   pattern  a regular expression, matched case-insensitively
 #   say      what to write instead

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/scan_cache.dart';
 import 'helpers.dart';
 
@@ -280,7 +281,8 @@ void main() {
       expect(count(result, 'stale-lock'), 0, reason: '${result.stderr}');
       final List<File> files = cached(dir);
       expect(files, hasLength(1));
-      expect(lines(files.single.readAsStringSync()),
+      expect(
+          lines(files.single.readAsStringSync()).where((String l) => !isFactLine(l)),
           lines(fixture('golden/calls.txt')));
 
       final Stopwatch second = Stopwatch()..start();
@@ -295,8 +297,11 @@ void main() {
       gate(checkArgs, dir.path);
       final File file = cached(dir).single;
       final List<String> all = lines(file.readAsStringSync());
-      file.writeAsStringSync(
-          <String>[for (final String l in all.take(all.length - 1)) '$l\n'].join());
+      final int lastCall = all.lastIndexWhere((String l) => !isFactLine(l));
+      file.writeAsStringSync(<String>[
+        for (int i = 0; i < all.length; i++)
+          if (i != lastCall) '${all[i]}\n',
+      ].join());
       final ProcessResult believed = gate(checkArgs, dir.path);
       expect(count(believed, 'stale-lock'), 1, reason: '${believed.stderr}');
       final ProcessResult fresh =

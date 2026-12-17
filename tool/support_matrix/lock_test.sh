@@ -15,6 +15,7 @@
 #   the tool's exit code is the script's
 #   the download folder is gone afterwards, also after a failure
 #   a pin set in the environment wins over the file
+#   the vendor files are fetched at their pins, and the tool gets their folder
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -65,6 +66,8 @@ cat > "$ci/fetch_verified.sh" <<'STUB'
 echo "fetch $1 $2" >> "$CALL_LOG"
 if [ -n "${FETCH_FAIL:-}" ] && [[ "$1" == *"$FETCH_FAIL"* ]]; then echo "download failed: $1" >&2; exit 1; fi
 case "$1" in
+  *'?format=TEXT') printf 'LIBC {}\n' | base64 > "$3" ;;
+  *abilist) echo "GLIBC_2.17 open F" > "$3" ;;
   *.md) cp "$SERVE/supported-platforms.md" "$3" ;;
   *.tgz) cp "$SERVE/bcd.tgz" "$3" ;;
   *) echo "stub fetch: unknown $1" >&2; exit 1 ;;
@@ -135,6 +138,24 @@ run MDN_BCD_VERSION= --
 if grepcalls -q "tgz"; then fail "a tarball was fetched without MDN_BCD_VERSION"; fi
 if grepcalls -q -e "--bcd"; then fail "--bcd was passed without MDN_BCD_VERSION"; fi
 ok "without MDN_BCD_VERSION no tarball is fetched and no --bcd is passed"
+
+# --- computed systems: the vendor files are fetched at their pins ----------
+
+run BIONIC_REF=$REF_FILE BIONIC_LIBC_MAP_SHA256=$SHA_FLUTTER BIONIC_LIBM_MAP_SHA256=$SHA_FLUTTER \
+  BIONIC_LIBDL_MAP_SHA256=$SHA_FLUTTER BIONIC_LIBC_BP_SHA256=$SHA_FLUTTER \
+  BIONIC_LIBM_BP_SHA256=$SHA_FLUTTER BIONIC_LIBDL_BP_SHA256=$SHA_FLUTTER \
+  GLIBC_REF=glibc-2.41 GLIBC_X86_64_SHA256=$SHA_MDN GLIBC_AARCH64_SHA256=$SHA_MDN -- 
+[ "$code" = 0 ] || fail "a run with the vendor pins exited $code: $(cat "$dir/out")"
+grepcalls -qxF "fetch https://android.googlesource.com/platform/bionic/+/$REF_FILE/libc/libc.map.txt?format=TEXT $SHA_FLUTTER" \
+  || fail "libc's map file was not fetched at its pin: $(calls)"
+grepcalls -qxF "fetch https://android.googlesource.com/platform/bionic/+/$REF_FILE/libc/Android.bp?format=TEXT $SHA_FLUTTER" \
+  || fail "libc's Android.bp was not fetched at its pin: $(calls)"
+grepcalls -qxF "fetch https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/glibc-2.41;f=sysdeps/unix/sysv/linux/aarch64/libc.abilist $SHA_MDN" \
+  || fail "the aarch64 abilist was not fetched at its tag: $(calls)"
+grepcalls -qxF "fetch https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/glibc-2.41;f=sysdeps/unix/sysv/linux/x86_64/64/libc.abilist $SHA_MDN" \
+  || fail "the x86_64 abilist was not fetched at its tag: $(calls)"
+grepcalls -q -e "--system .*/system" || fail "the tool did not get the system folder: $(calls)"
+ok "the vendor files are fetched by their pinned URL, hash and tag, and the tool gets their folder"
 
 # --- further arguments -----------------------------------------------------
 

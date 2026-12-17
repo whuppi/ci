@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -33,11 +34,230 @@ List<String> lockArgs({bool bcd = true}) => <String>[
       '--flutter-ref',
       '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
       if (bcd) ...<String>['--bcd', 'bcd.json'],
+      '--system',
+      'system',
       '--native',
-      'data/native_symbols.yaml',
+      'native_symbols.yaml',
     ];
 
 void main() {
+  test('lock: a package with no native call and no table passes in silence', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/native_symbols.yaml').deleteSync();
+    File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync('int flush(int x) => x;\n');
+    final ProcessResult result = gate(<String>[
+      'lock',
+      '--model',
+      'support.yaml',
+      '--flutter',
+      'supported-platforms.md',
+      '--flutter-ref',
+      '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
+      '--bcd',
+      'bcd.json',
+    ], dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(result.stderr, isEmpty);
+    expect(File('${dir.path}/support.lock.json').existsSync(), isTrue);
+  });
+
+  test('lock: a native call with no value for a tracked system is a problem naming both', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync(
+        "import 'dart:ffi';\n\n"
+        "final DynamicLibrary _process = DynamicLibrary.process();\n\n"
+        "/// Opens a descriptor.\n"
+        "final int Function(int) openFd = _process\n"
+        "    .lookupFunction<Int Function(Int), int Function(int)>('open');\n");
+    File('${dir.path}/native_symbols.yaml').writeAsStringSync(
+        'open:\n  since: { ios: "15.0" }\n  source:\n    ios: { page: "p", quote: "q" }\n');
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 1, reason: '${result.stderr}');
+    expect(count(result, 'missing-system-value'), 1, reason: '${result.stderr}');
+    expect('${result.stderr}', allOf(contains('native symbol open'), contains('android')));
+  });
+
+  test('lock: a native call counts only for the systems of the files that make it', () {
+    final Directory dir = scanCopy();
+    final File model = File('${dir.path}/support.yaml');
+    model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+        '  native: [lib/src/os]\n',
+        '  native: [lib/src/os]\n  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'));
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final Map<String, Object?> lock =
+        jsonDecode(File('${dir.path}/support.lock.json').readAsStringSync()) as Map<String, Object?>;
+    final List<Map<String, Object?>> calls =
+        (lock['calls'] as List<Object?>).cast<Map<String, Object?>>();
+    final Map<String, Object?> fsync =
+        calls.firstWhere((Map<String, Object?> c) => c['call'] == 'native symbol fsync');
+    expect(fsync['on'], <String>['ios']);
+  });
+
+  group('a native call excepted by name', () {
+    /// The fixture whose flush.dart looks up `__error`, which the table gives for ios only,
+    /// with an exception block [exceptions] (empty for none).
+    Directory errnoFixture(String exceptions) {
+      final Directory dir = scanCopy();
+      File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync(
+          "import 'dart:ffi';\n\n"
+          "final DynamicLibrary _process = DynamicLibrary.process();\n\n"
+          "final int Function() errno = _process\n"
+          "    .lookupFunction<Int Function(), int Function()>('__error');\n");
+      File('${dir.path}/native_symbols.yaml').writeAsStringSync(
+          '__error:\n  since: { ios: "15.0" }\n  source:\n    ios: { page: "p", quote: "q" }\n');
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          'exceptions:', 'exceptions:\n$exceptions'));
+      return dir;
+    }
+
+    test('without the exception, the missing android value is a problem', () {
+      final ProcessResult result = gate(lockArgs(), errnoFixture('').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'missing-system-value'), greaterThanOrEqualTo(1));
+    });
+
+    test('an exception named native.<symbol> covers the call', () {
+      final ProcessResult result = gate(lockArgs(),
+          errnoFixture('  - call: [native.__error]\n    how: ignored\n    why: "detected by providesSymbol"\n').path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    });
+  });
+
+  group('runs_on validation', () {
+    /// The fixture with [block] under its native seam line.
+    Directory withBlock(String block) {
+      final Directory dir = scanCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          '  native: [lib/src/os]\n', '  native: [lib/src/os]\n$block'));
+      return dir;
+    }
+
+    test('a pattern that matches no file is a stale-seam-entry', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n    - { files: [lib/src/os/nowhere.dart], systems: [ios] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'stale-seam-entry'), 1, reason: '${result.stderr}');
+    });
+
+    test('a system no range tracks is a runs-on-unknown-system', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [windows] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'runs-on-unknown-system'), 1, reason: '${result.stderr}');
+    });
+
+    test('a file named by two entries is a runs-on-overlap', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n'
+              '    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'
+              '    - { files: ["lib/src/os/*.dart"], systems: [android] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'runs-on-overlap'), greaterThanOrEqualTo(1), reason: '${result.stderr}');
+    });
+  });
+
+  group('narrow-file-reached', () {
+    /// The fixture with `flush.dart` narrowed to iOS.
+    Directory narrowed() {
+      final Directory dir = scanCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          '  native: [lib/src/os]\n',
+          '  native: [lib/src/os]\n  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'));
+      return dir;
+    }
+
+    test('an unguarded import of a narrowed file from outside the seam is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/plain.dart').writeAsStringSync(
+          "import 'src/os/flush.dart';\n\nint plain() => 0;\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), greaterThanOrEqualTo(1));
+      expect('${result.stderr}', allOf(contains('lib/plain.dart'), contains('lib/src/os/flush.dart')));
+    });
+
+    test('a doc comment that names a narrowed file is not a use of it', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/doc.dart').writeAsStringSync(
+          "import 'flush.dart';\n\n"
+          "/// Flushes like [fsync] does, on the platforms that have it.\n"
+          'int documented() => 0;\n');
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), 0);
+    });
+
+    test('a seam file that re-exports a narrowed file is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/barrel.dart').writeAsStringSync("export 'flush.dart';\n");
+      File('${dir.path}/lib/plain.dart').writeAsStringSync(
+          "import 'src/os/barrel.dart';\n\nint plain() => fsync(1);\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect('${result.stderr}', allOf(contains('re-exports'), contains('lib/src/os/barrel.dart'),
+          contains('lib/src/os/flush.dart')));
+    });
+
+    test('an unguarded use of a narrowed file in a selector is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+          "import 'flush.dart';\n\nint fsyncAny(int fd) => fsync(fd);\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect('${result.stderr}', allOf(contains('no platform guard'), contains('lib/src/os/selector.dart')));
+    });
+
+    test('a strict guard inside the narrowed set is accepted', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+          "import 'dart:io';\n"
+          "import 'flush.dart';\n\n"
+          'int fsyncAny(int fd) {\n'
+          '  if (Platform.isIOS) return fsync(fd);\n'
+          '  return 0;\n'
+          '}\n');
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), 0);
+    });
+
+    test('a guard wider than the narrowed file, or one the wall cannot read, is refused', () {
+      for (final String test in <String>[
+        'if (Platform.isIOS || Platform.isLinux) return fsync(fd);',
+        'if (!Platform.isLinux) return fsync(fd);',
+      ]) {
+        final Directory dir = narrowed();
+        File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+            "import 'dart:io';\n"
+            "import 'flush.dart';\n\n"
+            'int fsyncAny(int fd) {\n'
+            '  $test\n'
+            '  return 0;\n'
+            '}\n');
+        final ProcessResult result = gate(lockArgs(), dir.path);
+        expect(result.exitCode, 1, reason: test);
+        expect('${result.stderr}', contains('narrow-file-reached'), reason: test);
+      }
+    });
+  });
+
+  test('lock: a row that no scanned native call uses is a stale-symbol', () {
+    final Directory dir = scanCopy();
+    final File table = File('${dir.path}/native_symbols.yaml');
+    table.writeAsStringSync('${table.readAsStringSync()}planted:\n'
+        '  since: { ios: "1.0" }\n'
+        '  source:\n'
+        '    ios: { page: "p", quote: "q" }\n');
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 1, reason: '${result.stderr}');
+    expect(count(result, 'stale-symbol'), 1);
+    expect('${result.stderr}', contains('symbols.planted'));
+  });
+
   test('check on the fixtures reports the counts and neither a stale nor a missing lock', () {
     final Directory dir = scanCopy();
     final ProcessResult result = gate(checkArgs, dir.path);

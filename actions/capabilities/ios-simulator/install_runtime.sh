@@ -63,10 +63,18 @@
 # INPUTS_RUNTIME is the runtime wanted; INPUTS_MODEL the device model ('iPhone
 # 13': the model must exist in that iOS).
 #
-# Result: when RESULT_FILE names a file, it gets three lines at the end,
+# The Xcode: xcode_select.sh reads the image's Xcode folders and chooses the
+# Xcode whose iOS Simulator SDK covers the runtime (the lowest SDK at least the
+# table's sdk for the version, the newest Xcode among those), sets
+# DEVELOPER_DIR to it for this script's `simctl` and download commands, and
+# fails before any install when no Xcode covers the runtime, naming it and the
+# Xcodes found.
+#
+# Result: when RESULT_FILE names a file, it gets four lines at the end,
 #   udid=<id of the device on the runtime>
 #   runtime=<INPUTS_RUNTIME as asked>
 #   version=<the runtime's version as simctl reports it, such as 26.0.1>
+#   developer_dir=<the chosen Xcode's DEVELOPER_DIR>
 #
 # Overrides for the offline test (install_runtime_test.sh); each default is what
 # a runner uses, so nothing changes when they are unset:
@@ -74,6 +82,7 @@
 #                             empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_FETCH       the download script (default tool/fetch_verified.sh)
 #   IOS_SIMULATOR_TABLE       the table of runtimes (default runtimes.txt beside this script)
+#   IOS_SIMULATOR_XCODE_ROOT  folder of the image's Xcode*.app (default /Applications)
 #   IOS_SIMULATOR_TMP         folder of the work folder (default RUNNER_TEMP,
 #                             else TMPDIR, else /tmp)
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
@@ -88,6 +97,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/xcode_select.sh"
 CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 
@@ -123,6 +133,15 @@ else
   esac
 fi
 [ -n "$model" ] || die "runtime $runtime needs a device model, the input model is empty"
+
+developer_dir=""
+min_sdk=""
+if [ "$mode" != newest ]; then
+  min_sdk="$(awk -F'\t' -v v="$runtime" '$0 !~ /^#/ && NF >= 6 && ($1 "") == (v "") { print $6; exit }' "$table")"
+  [ -n "$min_sdk" ] || min_sdk="$runtime"
+  developer_dir="$(select_xcode "$runtime" "$min_sdk")" || exit 1
+  export DEVELOPER_DIR="$developer_dir"
+fi
 
 work=""
 mnt=""
@@ -234,7 +253,14 @@ download_runtime() {
 }
 
 case "$mode" in
-  newest) list_runtime "" ;;
+  newest)
+    list_runtime ""
+    [ -n "$listed_id" ] || die "no iOS runtime is available on this machine"
+    min_sdk="$(awk -F'\t' -v v="$listed_version" '$0 !~ /^#/ && NF >= 6 && ($1 "") == (v "") { print $6; exit }' "$table")"
+    [ -n "$min_sdk" ] || min_sdk="$(cut -d. -f1,2 <<< "$listed_version")"
+    developer_dir="$(select_xcode "$listed_version" "$min_sdk")" || exit 1
+    export DEVELOPER_DIR="$developer_dir"
+    ;;
   *) list_runtime "$runtime" ;;
 esac
 
@@ -278,3 +304,4 @@ fi
 write_result udid "$udid"
 write_result runtime "$runtime"
 write_result version "$listed_version"
+write_result developer_dir "$developer_dir"

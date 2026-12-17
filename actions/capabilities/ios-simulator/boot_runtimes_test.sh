@@ -27,7 +27,11 @@
 #   limit     a version that hangs is ended at the walk's limit and the next
 #             version runs
 #   boot      the first boot is waited for with bootstatus -b; a device that
-#             fails to boot fails its version by name, and the walk goes on
+#             fails to boot fails its version by name, and the walk goes on; a
+#             terminal status other than Finished fails at once naming the
+#             status, progress longer than the command limit before Finished
+#             passes, and one that hangs after Finished is ended at the command
+#             limit naming the command
 #   summary   the table of results on standard output and as markdown in the
 #             step summary file named by GITHUB_STEP_SUMMARY; nothing is written
 #             when it is unset
@@ -37,6 +41,9 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/boot_runtimes.sh"
+# shellcheck source=/dev/null
+source "$here/../../../tool/ci/wait_lib.sh"
+export BOUNDED_SUBJECT=boot_runtimes_test
 
 dir=$(mktemp -d)
 trap 'rm -rf "${dir:?}"' EXIT
@@ -55,6 +62,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
+echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
@@ -66,18 +74,67 @@ case "$1 $2" in
     [ ! -e "$STATE/device_version" ] || v="$(cat "$STATE/device_version")"
     jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" '{devices: {($r): [{udid: $u}]}}' ;;
   "simctl bootstatus")
+    if [ -e "$STATE/boot_terminal_fail" ] && [ "$(cat "$STATE/boot_terminal_fail")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
+      echo "[2026-12-17 10:13:34 +0000] Status=3, isTerminal=YES, Elapsed=06:00."
+      printf '\t%s\n' "$(cat "$STATE/boot_terminal_text")"
+      echo "$$" > "$STATE/hung.pid"
+      sleep 5 &
+      echo "$!" > "$STATE/hung_child.pid"
+      wait
+    fi
+    if [ -e "$STATE/boot_finished_hang" ] && [ "$(cat "$STATE/boot_finished_hang")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=10:42."
+      printf '\tFinished\n'
+      echo "$$" > "$STATE/hung.pid"
+      sleep 5 &
+      echo "$!" > "$STATE/hung_child.pid"
+      wait
+    fi
+    if [ -e "$STATE/boot_slow" ] && [ "$(cat "$STATE/boot_slow")" = "$(cat "$STATE/current")" ]; then
+      echo "[2026-12-17 10:07:34 +0000] Status=2, isTerminal=NO, Elapsed=00:01."
+      printf '\tWaiting on Data Migration\n'
+      sleep 1
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:05."
+      printf '\tFinished\n'
+      exit 0
+    fi
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
     if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
   "simctl shutdown") ;;
-  "simctl delete") if [ "${HANG_DELETE:-}" = 1 ]; then exec sleep 30; fi ;;
+  "simctl delete") if [ "${HANG_DELETE:-}" = 1 ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi ;;
   "simctl get_app_container") echo "$STATE/safari" ;;
   *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
 esac
 STUB
 
+cat > "$dir/bin/xcodebuild" <<'STUB'
+#!/usr/bin/env bash
+folder="$(basename "$(dirname "$(dirname "${DEVELOPER_DIR:-}")")")"
+case "$1" in
+  -showsdks)
+    echo "xcode-sdks ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    sdk="$(awk -F'\t' -v f="$folder" '$1 == f { print $3 }' "$STATE/xcodes.tsv")"
+    [ -n "$sdk" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "iOS Simulator SDKs:"
+    echo "    Simulator - iOS $sdk -sdk iphonesimulator$sdk"
+    exit 0 ;;
+  -version)
+    echo "xcode-version ${DEVELOPER_DIR:-}" >> "$STATE/calls"
+    ver="$(awk -F'\t' -v f="$folder" '$1 == f { print $2 }' "$STATE/xcodes.tsv")"
+    [ -n "$ver" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
+    echo "Xcode $ver"
+    echo "Build version TEST"
+    exit 0 ;;
+esac
+echo "unexpected xcodebuild call: $*" >&2
+exit 1
+STUB
+
 cat > "$dir/bin/install" <<'STUB'
 #!/usr/bin/env bash
 echo "install $INPUTS_RUNTIME $INPUTS_MODEL" >> "$STATE/calls"
+echo "install ${DEVELOPER_DIR:-unset}" >> "$STATE/installenv"
 echo "$INPUTS_RUNTIME" > "$STATE/current"
 case " ${FAIL_INSTALL:-} " in *" $INPUTS_RUNTIME "*) echo "install failed" >&2; exit 1 ;; esac
 jq --arg v "$INPUTS_RUNTIME" 'if any(.runtimes[]; .version == $v) then . else .runtimes += [{identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($v | gsub("\\."; "-"))), version: $v, platform: "iOS", isAvailable: true}] end' \
@@ -114,23 +171,37 @@ chmod +x "$dir/bin"/*
 table="$dir/runtimes.txt"
 {
   echo "# a test table"
-  echo "# columns: version how runner model major"
-  printf '%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 'iPhone 13' 15
-  printf '%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 'iPhone 14' 16
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17
-  printf '%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18
-  printf '%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26
+  echo "# columns: version how runner model major sdk"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 15.5 package macos-15 'iPhone 13' 15 15.5
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 16.0 download macos-15 'iPhone 14' 16 16.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0 download macos-15 'iPhone 15' 17 17.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17 17.0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18 18.5
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26 26.4
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
 # versions given. Every version of the table has a disk image with its own id.
 prep() {
   local s="$dir/state-$1"
-  mkdir -p "$s"
+  mkdir -p "$s" "$s/xcodes"
   rm -rf "${dir:?}/assets" "${dir:?}/dyld"
   mkdir -p "$dir/assets" "$dir/dyld"
   : > "$s/calls"
+  : > "$s/devenv"
+  : > "$s/installenv"
+  cat > "$s/xcodes.tsv" <<'XCODES'
+Xcode_16.0.app	16.0	18.0
+Xcode_16.4.app	16.4	18.5
+Xcode_26.0.app	26.0	26.0
+Xcode_26.3.app	26.3	26.2
+Xcode_26.4.1.app	26.4.1	26.4
+Xcode_26.5.app	26.5	26.5
+Xcode_26.6.app	26.6	26.5
+XCODES
+  while IFS=$'\t' read -r folder _; do
+    mkdir -p "$s/xcodes/$folder/Contents/Developer"
+  done < "$s/xcodes.tsv"
   echo none > "$s/current"
   printf '%s\n' ${2:-} | jq -R -s '{runtimes: [split("\n")[] | select(length > 0) | {
     identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-" + gsub("\\."; "-")),
@@ -145,11 +216,14 @@ run() {
   local list="$2"
   shift 2
   status=0
-  env STATE="$STATE" PATH="$dir/bin:$PATH" \
+  # The outer hang guard: a case that waits for ever is ended here, and no
+  # case's promise is measured by how fast the whole machine happens to be.
+  bounded 20 env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
+    IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
     RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
   out="$STATE/out"
@@ -205,6 +279,8 @@ for step in "${order[@]}"; do
   prev="$n"
 done
 has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
+grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null || fail "bootstatus did not run with the selected Xcode: $(cat "$STATE/devenv")"
+grep -F -x "install $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/installenv" > /dev/null || fail "install did not run with the selected Xcode: $(cat "$STATE/installenv")"
 grep -F "Filesystem" "$out" > /dev/null || fail "the free disk is not printed: $out"
 grep -F '::group::iOS 15.5' "$out" > /dev/null && grep -F '::endgroup::' "$out" > /dev/null || fail "the version has no log group: $out"
 grep -E '^15\.5 +ok +[0-9]+ +[0-9]+$' "$out" > /dev/null || fail "the table row lacks the free disk: $out"
@@ -214,6 +290,19 @@ has_call "install 16.0 iPhone 14" || fail "the model of the line is not passed: 
 has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces and brackets is not passed whole: $(cat "$STATE/calls")"
 want_status 0 "two fetched downloads"
 ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
+
+# A walk reads the image's Xcodes once: one table of each Xcode's simulator
+# SDK and version, reused by every version of the walk.
+prep xconce "16.0 17.0 18.6"
+run xconce '16.0,17.0,18.6'
+want_status 0 "a walk of several versions"
+want_installed "16.0 17.0 18.6" "a walk of several versions"
+nxcodes="$(wc -l < "$STATE/xcodes.tsv" | tr -d ' ')"
+[ "$(grep -c '^xcode-sdks ' "$STATE/calls")" = "$nxcodes" ] \
+  || fail "xcodebuild -showsdks ran $(grep -c '^xcode-sdks ' "$STATE/calls") times for $nxcodes Xcodes in one walk: $(grep '^xcode-sdks ' "$STATE/calls")"
+[ "$(grep -c '^xcode-version ' "$STATE/calls")" = "$nxcodes" ] \
+  || fail "xcodebuild -version ran $(grep -c '^xcode-version ' "$STATE/calls") times for $nxcodes Xcodes in one walk: $(grep '^xcode-version ' "$STATE/calls")"
+ok "a walk reads each Xcode's simulator SDK and version once and reuses the table for every version"
 
 # --- removal ----------------------------------------------------------------
 
@@ -286,13 +375,31 @@ grep -F "Safari '99.9' does not begin with 15.5" "$err" > /dev/null || fail "the
 grep -E '^15\.5 +failed' "$out" > /dev/null || fail "15.5 is not recorded as failed: $out"
 ok "a failing install, a device on another runtime and a wrong Safari fail their version only, with the device and runtime still removed; the exit is 1"
 
+# --- Xcode selection --------------------------------------------------------
+
+# A runtime whose minimum SDK no Xcode on the image reaches fails before any
+# install, naming the runtime and the Xcodes found, and its removal does not
+# touch a runtime it never fetched.
+prep oldx
+rm -rf "${dir:?}/state-oldx/xcodes"
+mkdir -p "$dir/state-oldx/xcodes/Xcode_16.0.app/Contents/Developer"
+printf 'Xcode_16.0.app\t16.0\t18.0\n' > "$dir/state-oldx/xcodes.tsv"
+run oldx '18.6,16.0'
+want_status 1 "a runtime no Xcode covers"
+grep -F "18.6" "$err" > /dev/null || fail "the runtime is not named: $(cat "$err")"
+grep -F "Xcode_16.0.app" "$err" > /dev/null || fail "the Xcodes found are not named: $(cat "$err")"
+grep -F "iphonesimulator18.0" "$err" > /dev/null || fail "the SDKs found are not named: $(cat "$err")"
+want_installed "16.0" "a runtime no Xcode covers"
+grep -E '^18\.6 +failed' "$out" > /dev/null || fail "18.6 is not recorded as failed: $out"
+grep -E '^16\.0 +ok' "$out" > /dev/null || fail "16.0 did not run after the refusal: $out"
+has_call "xcrun simctl runtime delete IMG-18.6" && fail "a runtime whose Xcode was missing was deleted: $(cat "$STATE/calls")"
+ok "a runtime no Xcode covers fails before any install, naming the runtime and the Xcodes found, and the walk goes on"
+
 # --- the time limit of one version ------------------------------------------
 
 prep slow
-SECONDS=0
 run slow '16.0,17.0' HANG_BOOT=16.0 IOS_SIMULATOR_VERSION_LIMIT=3
 want_status 1 "a version that hangs"
-[ "$SECONDS" -lt 25 ] || fail "the hanging version was not ended at its limit ($SECONDS seconds)"
 want_installed "16.0 17.0" "a version that hangs does not stop the next"
 grep -E '^16\.0 +timed out after 3s' "$out" > /dev/null || fail "the timeout is not recorded: $out"
 pid="$(cat "$STATE/hung.pid")"
@@ -303,12 +410,12 @@ ok "a version that hangs is ended at the walk's limit for one version and the ne
 # --- the time limit of one version's removal -------------------------------
 
 prep rmhang "16.0"
-SECONDS=0
 run rmhang '16.0' HANG_DELETE=1 IOS_SIMULATOR_REMOVAL_LIMIT=0.5
 want_status 1 "a removal that never ends"
-[ "$SECONDS" -lt 25 ] || fail "the removal that never ends was not ended at its limit ($SECONDS seconds)"
 grep -F "did not end in 0.5 seconds" "$err" > /dev/null || { cat "$err"; fail "the removal that was ended is not named"; }
 grep -E '^16\.0 +ok, not removed' "$out" > /dev/null || { cat "$out"; fail "the removal that was ended is not recorded as not removed"; }
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the removal that was ended still runs"; fi
 ok "a removal that never ends is ended at IOS_SIMULATOR_REMOVAL_LIMIT, recorded as not removed, and the exit is 1"
 
 # --- the summary ------------------------------------------------------------
@@ -344,6 +451,52 @@ grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as fai
 has_call "xcrun simctl delete UDID-17.0" || fail "the device of the version that did not boot was not deleted: $(cat "$STATE/calls")"
 want_installed "17.0 18.6" "a device that fails to boot does not stop the next version"
 ok "a device that fails to boot fails its version, naming it, and the walk goes on"
+
+# A healthy first boot takes minutes, so progress without a terminal status is
+# not a hang and is not ended at the command limit: a boot that prints
+# non-terminal progress for longer than IOS_SIMULATOR_COMMAND_LIMIT and then
+# Finished succeeds.
+prep slowboot
+echo 17.0 > "$dir/state-slowboot/boot_slow"
+run slowboot '17.0' IOS_SIMULATOR_COMMAND_LIMIT=0.3
+want_status 0 "a boot longer than the command limit that reaches Finished"
+grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 is not recorded as ok: $out"
+ok "a boot that prints progress for longer than the command limit and then Finished succeeds"
+
+# A bootstatus that reaches a terminal status other than Finished fails its
+# version at once, naming the status text, without waiting for bootstatus to
+# end or for the command limit.
+prep term
+echo 17.0 > "$dir/state-term/boot_terminal_fail"
+echo "Data Migration Failed" > "$dir/state-term/boot_terminal_text"
+run term '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 1 "a terminal bootstatus that is not Finished"
+grep -F "Data Migration Failed" "$err" > /dev/null || fail "the terminal status text is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the terminal status: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the terminal status was not deleted: $(cat "$STATE/calls")"
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status still runs"; fi
+child="$(cat "$STATE/hung_child.pid")"
+if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
+ok "a terminal bootstatus other than Finished fails its version at once, naming the status text"
+
+# A bootstatus that prints Finished and then hangs is ended at the command
+# limit, naming the command, and its version fails.
+prep finhang
+echo 17.0 > "$dir/state-finhang/boot_finished_hang"
+run finhang '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=1
+want_status 1 "a bootstatus that hangs after Finished"
+grep -F "xcrun simctl bootstatus UDID-17.0 -b" "$err" > /dev/null || fail "the hung command is not named: $err"
+grep -F "did not end in 1 seconds" "$err" > /dev/null || fail "the command limit is not named: $err"
+grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the hung bootstatus: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the hung bootstatus was not deleted: $(cat "$STATE/calls")"
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus that hung after Finished still runs"; fi
+child="$(cat "$STATE/hung_child.pid")"
+if kill -0 "$child" 2>/dev/null; then fail "a child of the bootstatus that hung after Finished still runs"; fi
+ok "a bootstatus that hangs after Finished is ended at the command limit, naming the command"
 
 [ "$(leftovers)" = 0 ] || fail "the work folder was left behind: $(find "$dir/tmp")"
 ok "the work folder is gone after every run"
