@@ -11,6 +11,7 @@
 set -euo pipefail
 
 root="${1:-.}"
+[ -d "$root" ] && [ -r "$root" ] || { echo "required_checks: no such folder: $root" >&2; exit 2; }
 command -v yq > /dev/null 2>&1 || { echo "required_checks: yq is required to read the workflows" >&2; exit 1; }
 
 expected=""

@@ -59,6 +59,7 @@ bash "$here/check_commit_msg.sh" > "$dir/out" 2>&1 || status=$?
 status=0
 bash "$here/check_commit_msg.sh" "$dir/none" > "$dir/out" 2>&1 || status=$?
 [ "$status" = 2 ] || fail "a missing file exited $status, expected 2"
-ok "no argument and a missing file exit 2"
+grep -F "$dir/none" "$dir/out" > /dev/null || fail "the missing file is not named: $(cat "$dir/out")"
+ok "no argument and a missing file exit 2, naming the file"
 
 echo "check_commit_msg_test: all cases pass"

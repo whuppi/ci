@@ -131,4 +131,14 @@ mkdir -p "$empty/.github/workflows"
 names "$empty" > "$dir/got-empty"
 expect "a repository with no pull request workflow has no names" "$dir/want-empty" "$dir/got-empty"
 
+# A root that is not a readable folder is refused with exit 2, naming it.
+missing="$dir/no-such-root"
+status=0
+PR_CHECKS="$dir/pr-checks.yml" bash "$here/required_checks.sh" "$missing" > "$dir/out" 2> "$dir/err" || status=$?
+if [ "$status" = 2 ] && grep -F "$missing" "$dir/err" > /dev/null; then
+  ok "a missing root is refused with exit 2, naming it"
+else
+  fail "a missing root: wanted exit 2 naming $missing, got $status: $(cat "$dir/err")"
+fi
+
 echo "required_checks_test: all cases pass"

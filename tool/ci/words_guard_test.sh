@@ -153,4 +153,21 @@ git -C "$dir/g" add n.md
 cd "$dir/g"
 expect 1 "with no path it checks the tracked files, the table beside the script" 'n.md:1: "tier"'
 
+# A named path the guard cannot read is refused with exit 2, naming it, never
+# treated as an empty file.
+expect_rc() {
+  local want="$1" name="$2" needle="$3" got=0
+  shift 3
+  bash "$guard" "$@" > "$dir/out" 2> "$dir/err" || got=$?
+  if [ "$got" != "$want" ] || ! grep -F -- "$needle" "$dir/err" > /dev/null; then
+    echo "FAIL: $name: wanted exit $want naming '$needle', got $got" >&2
+    sed 's/^/     /' "$dir/out" "$dir/err" >&2
+    exit 1
+  fi
+  echo "ok: $name"
+}
+expect_rc 2 "a missing named file is refused with exit 2, naming it" "nope.md" --table "$dir/small.tsv" nope.md
+expect_rc 2 "one argument holding two paths is refused with exit 2, naming it" "a.md nope.md" --table "$dir/small.tsv" "a.md nope.md"
+expect_rc 2 "a missing --table file is refused with exit 2, naming it" "$dir/no-table.tsv" --table "$dir/no-table.tsv" a.md
+
 echo "words_guard_test: all cases pass"

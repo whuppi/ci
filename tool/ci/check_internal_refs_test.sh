@@ -87,4 +87,13 @@ bash "$here/check_internal_refs.sh" a b > /dev/null 2>&1 || status=$?
 [ "$status" = 2 ] || fail "two arguments exited $status, expected 2"
 ok "two arguments exit 2"
 
+missing="$dir/no-such-root"
+status=0
+bash "$here/check_internal_refs.sh" "$missing" > "$dir/out" 2> "$dir/err" || status=$?
+if [ "$status" = 2 ] && grep -F "$missing" "$dir/err" > /dev/null; then
+  ok "a missing root is refused with exit 2, naming it"
+else
+  fail "a missing root: wanted exit 2 naming $missing, got $status: $(cat "$dir/err")"
+fi
+
 echo "check_internal_refs_test: all cases pass"

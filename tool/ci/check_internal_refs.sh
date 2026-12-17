@@ -17,7 +17,8 @@ if [ "$#" -gt 1 ]; then
   exit 2
 fi
 root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
-cd "$root"
+[ -d "$root" ] && [ -r "$root" ] || { echo "check_internal_refs: no such folder: $root" >&2; exit 2; }
+cd "$root" || { echo "check_internal_refs: cannot enter $root" >&2; exit 2; }
 
 bad="$(grep -rnE 'uses:[[:space:]]*whuppi/ci[^@[:space:]]*@' .github/workflows/ actions/ \
   | grep -v '@main' \
