@@ -567,10 +567,21 @@ int _lock(
     stderr.writeln('support: ${error.message}');
     return (2, null);
   }
-  final Resolved resolved = resolveCalls(lines, model, bcd, symbols, tablePath: table.path);
+  final List<String> tracked = trackedIds(model, nativeKind);
+  final Resolved resolved = resolveCalls(lines, model, bcd, symbols,
+      tablePath: table.path,
+      onBySymbol: (model.seams?.runsOn ?? const <RunsOn>[]).isEmpty
+          ? null
+          : onBySymbol(model, scanned, tracked),
+      computed: <String>{
+        for (final ComputedSystem system
+            in computedSystemsOfTool(File.fromUri(Platform.script).parent.parent.path))
+          system.id,
+      });
   final List<Problem> problems = <Problem>[
     ...resolved.problems,
     ...staleSymbols(lines, symbols),
+    ...runsOnProblems(model, scannedFiles(scanned), tracked),
   ];
   if (problems.isNotEmpty) {
     _printProblems(problems);

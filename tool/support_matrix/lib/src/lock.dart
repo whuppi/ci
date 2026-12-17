@@ -64,7 +64,11 @@ class RangeFacts {
 /// One scanned call and what the data says about it.
 class LockCall {
   /// Creates a call entry.
-  const LockCall(this.call, {this.key, this.note, this.since, this.partial});
+  const LockCall(this.call, {this.key, this.note, this.since, this.partial, this.on});
+
+  /// The systems the files that make a native call run on, when the model narrows
+  /// them (`seams.runs_on`); null when every tracked system counts.
+  final Set<String>? on;
 
   /// The scanner's line, such as `web member LockManager.request`.
   final String call;
@@ -90,6 +94,7 @@ class LockCall {
         if (note != null) 'note': note,
         if (since != null) 'since': since,
         if (partial != null) 'partial': partial,
+        if (on != null) 'on': (on!.toList()..sort()),
       };
 }
 
@@ -376,6 +381,11 @@ Lock decodeLock(String json) {
                 for (final Object? id in _list(entry['partial'], '$at.partial'))
                   _text(id, '$at.partial'),
               ],
+        on: entry['on'] == null
+            ? null
+            : <String>{
+                for (final Object? id in _list(entry['on'], '$at.on')) _text(id, '$at.on'),
+              },
       ));
     }
   }

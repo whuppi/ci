@@ -303,6 +303,8 @@ Resolved resolveCalls(
   Object? bcd,
   Map<String, Map<String, String>> symbols, {
   String tablePath = 'native_symbols.yaml',
+  Map<String, Set<String>>? onBySymbol,
+  Set<String> computed = const <String>{},
 }) {
   final List<String> browsers = trackedIds(model, bcdKind);
   final List<String> systems = trackedIds(model, nativeKind);
@@ -357,14 +359,18 @@ Resolved resolveCalls(
         for (final String id in systems)
           if (row.containsKey(id)) id: row[id]!,
       };
-      final LockCall call = LockCall(line, since: since.isEmpty ? null : since);
-      // The scan does not know which system a call's file is built for, so a call
-      // with no value for a tracked system counts for it: it must be excepted.
+      final Set<String>? on = onBySymbol?[rest];
+      final LockCall call = LockCall(line, since: since.isEmpty ? null : since, on: on);
       for (final String id in systems) {
-        if (!row.containsKey(id) && !isExcepted(model, call)) {
+        final bool runs = on == null || on.contains(id);
+        if (runs && !row.containsKey(id) && !isExcepted(model, call)) {
           problems.add(Problem('missing-system-value',
               '$line: the row in $tablePath has no $id value, so the floor of $id would not see it; '
               'give the row a $id value, or except the call'));
+        }
+        if (!runs && row.containsKey(id) && !computed.contains(id)) {
+          problems.add(Problem('stale-system-value',
+              '$line: the row in $tablePath gives $id a value, but no file that makes the call runs on $id'));
         }
       }
       calls.add(call);
@@ -596,6 +602,7 @@ String? minimumFor(Model model, Lock lock, String range) {
   for (final LockCall call in lock.calls ?? const <LockCall>[]) {
     final String? value = call.since?[track.$2];
     if (!_ofKind(call, track.$1) ||
+        (call.on != null && !call.on!.contains(track.$2)) ||
         value == null ||
         isExcepted(model, call) ||
         (value != 'never' && !_number.hasMatch(value))) {
@@ -858,6 +865,7 @@ void _rangeProblems(
   for (final LockCall call in calls) {
     final String? value = call.since?[track.$2];
     if (!_ofKind(call, track.$1) ||
+        (call.on != null && !call.on!.contains(track.$2)) ||
         value == null ||
         isExcepted(model, call) ||
         (value != 'never' && !_number.hasMatch(value))) {
@@ -945,8 +953,91 @@ void _checkComputed(
 /// The call lines a lock must hold: the scanned [scanned] lines and one
 /// `web need <key>` line for each need of the model, sorted as the scanner
 /// sorts.
-List<String> expectedLines(Model model, List<String> scanned) =>
-    <String>[...scanned, for (final ExtraCall need in model.extraCalls) need.line]..sort();
+List<String> expectedLines(Model model, List<String> scanned) => <String>[
+      ...scanned.where((String line) => !isFactLine(line)),
+      for (final ExtraCall need in model.extraCalls) need.line,
+    ]..sort();
+
+/// Whether a scanner line is a fact (a native call's file, an import, a use, a
+/// file) rather than a call.
+bool isFactLine(String line) =>
+    line.startsWith('native-at\t') ||
+    line.startsWith('import\t') ||
+    line.startsWith('use\t') ||
+    line.startsWith('file\t');
+
+/// The file of each `runs_on` entry's pattern, as a regular expression.
+RegExp _globOf(String pattern) => RegExp(
+      '^${pattern.split('*').map(RegExp.escape).join('[^/]*')}\$',
+    );
+
+/// The `runs_on` entry whose pattern covers [file], or null when none does.
+RunsOn? _entryOf(Model model, String file) {
+  for (final RunsOn entry in model.seams?.runsOn ?? const <RunsOn>[]) {
+    if (entry.files.any((String p) => _globOf(p).hasMatch(file))) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+/// The systems [file] runs on: its `runs_on` entry's systems, or every tracked
+/// system when no entry names it.
+Set<String> systemsOfFile(Model model, String file, List<String> systems) =>
+    (_entryOf(model, file)?.systems ?? systems).toSet();
+
+/// The problems of the `runs_on` entries against the scanned [files] and the
+/// [systems] the model tracks: a system that no range tracks, a pattern that
+/// matches no file, and a file that two entries name.
+List<Problem> runsOnProblems(Model model, List<String> files, List<String> systems) {
+  final List<Problem> problems = <Problem>[];
+  final List<RunsOn> entries = model.seams?.runsOn ?? const <RunsOn>[];
+  for (final RunsOn entry in entries) {
+    for (final String system in entry.systems) {
+      if (!systems.contains(system)) {
+        problems.add(Problem('runs-on-unknown-system',
+            'seams.runs_on: ${entry.files.join(', ')} runs on $system, which no range tracks'));
+      }
+    }
+    for (final String pattern in entry.files) {
+      if (!files.any((String f) => _globOf(pattern).hasMatch(f))) {
+        problems.add(Problem('stale-seam-entry',
+            'seams.runs_on: $pattern matches no file of the seams'));
+      }
+    }
+  }
+  for (final String file in files) {
+    final List<String> named = <String>[
+      for (final RunsOn entry in entries)
+        if (entry.files.any((String p) => _globOf(p).hasMatch(file))) entry.files.join(', '),
+    ];
+    if (named.length > 1) {
+      problems.add(Problem('runs-on-overlap', '$file is named by two entries: ${named.join(' and ')}'));
+    }
+  }
+  return problems;
+}
+
+/// The systems each native symbol runs on, from the files that make its calls:
+/// the union of [systemsOfFile] over them. A symbol with no fact is absent, so it
+/// counts for every tracked system.
+Map<String, Set<String>> onBySymbol(Model model, List<String> facts, List<String> systems) {
+  final Map<String, Set<String>> on = <String, Set<String>>{};
+  for (final String fact in facts) {
+    if (!fact.startsWith('native-at\t')) {
+      continue;
+    }
+    final List<String> parts = fact.split('\t');
+    on.putIfAbsent(parts[1], () => <String>{}).addAll(systemsOfFile(model, parts[2], systems));
+  }
+  return on;
+}
+
+/// The files the scan saw, from the `file` facts.
+List<String> scannedFiles(List<String> scanned) => <String>[
+      for (final String line in scanned)
+        if (line.startsWith('file\t')) line.substring('file\t'.length),
+    ];
 
 /// Whether the lock's need calls hold exactly the model's needs and their
 /// reasons, line by line.

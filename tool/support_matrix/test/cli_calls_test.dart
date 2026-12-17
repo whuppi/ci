@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -74,6 +75,23 @@ void main() {
     expect(result.exitCode, 1, reason: '${result.stderr}');
     expect(count(result, 'missing-system-value'), 1, reason: '${result.stderr}');
     expect('${result.stderr}', allOf(contains('native symbol open'), contains('android')));
+  });
+
+  test('lock: a native call counts only for the systems of the files that make it', () {
+    final Directory dir = scanCopy();
+    final File model = File('${dir.path}/support.yaml');
+    model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+        '  native: [lib/src/os]\n',
+        '  native: [lib/src/os]\n  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'));
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final Map<String, Object?> lock =
+        jsonDecode(File('${dir.path}/support.lock.json').readAsStringSync()) as Map<String, Object?>;
+    final List<Map<String, Object?>> calls =
+        (lock['calls'] as List<Object?>).cast<Map<String, Object?>>();
+    final Map<String, Object?> fsync =
+        calls.firstWhere((Map<String, Object?> c) => c['call'] == 'native symbol fsync');
+    expect(fsync['on'], <String>['ios']);
   });
 
   test('lock: a row that no scanned native call uses is a stale-symbol', () {

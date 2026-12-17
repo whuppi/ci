@@ -45,6 +45,7 @@ Future<void> main(List<String> args) async {
   final AnalysisContextCollection collection =
       AnalysisContextCollection(includedPaths: folders);
   final Set<String> calls = <String>{};
+  final Set<String> facts = <String>{};
   final List<String> unresolved = <String>[];
   try {
     for (final String folder in folders) {
@@ -64,7 +65,8 @@ Future<void> main(List<String> args) async {
           return;
         }
         unresolved.addAll(_unresolvedDirectives(result));
-        result.unit.accept(_Finder(calls));
+        _importFacts(result, facts);
+        result.unit.accept(_Finder(calls, facts, result));
       }
     }
   } finally {
@@ -78,6 +80,93 @@ Future<void> main(List<String> args) async {
   final List<String> sorted = calls.toList()..sort();
   for (final String call in sorted) {
     stdout.writeln(call);
+  }
+  final List<String> ordered = facts.toList()..sort();
+  for (final String fact in ordered) {
+    stdout.writeln(fact);
+  }
+}
+
+/// The package a library URI belongs to, for a `package:` URI, else null.
+String? _packageName(Uri uri) =>
+    uri.scheme == 'package' && uri.pathSegments.isNotEmpty ? uri.pathSegments.first : null;
+
+/// The path, from the package root, of the library [uri] when it belongs to the
+/// package [own]: `lib/src/x.dart` for `package:<own>/src/x.dart`, else null.
+String? _pathOf(Uri uri, String own) {
+  if (_packageName(uri) != own) {
+    return null;
+  }
+  return 'lib/${uri.pathSegments.skip(1).join('/')}';
+}
+
+/// The system a strict platform test names, as a set, or null when the test is not
+/// one of the forms the wall reads: `Platform.isX`, or those joined by `||`.
+Set<String>? _systemsOf(Expression? test) {
+  if (test is ParenthesizedExpression) {
+    return _systemsOf(test.expression);
+  }
+  if (test is PrefixedIdentifier &&
+      test.prefix.name == 'Platform' &&
+      test.identifier.name.length > 2 &&
+      test.identifier.name.startsWith('is')) {
+    return <String>{test.identifier.name.substring(2).toLowerCase()};
+  }
+  if (test is BinaryExpression && test.operator.lexeme == '||') {
+    final Set<String>? left = _systemsOf(test.leftOperand);
+    final Set<String>? right = _systemsOf(test.rightOperand);
+    return left == null || right == null ? null : <String>{...left, ...right};
+  }
+  return null;
+}
+
+/// The systems a reference sits under: `-` for no enclosing guard, `?` for a
+/// guard the wall cannot read, else the intersection of the enclosing strict
+/// tests, sorted and joined by `,`. A guard counts only in the part it selects.
+String _guardOf(AstNode node) {
+  Set<String>? systems;
+  AstNode child = node;
+  for (AstNode? at = node.parent; at != null; child = at, at = at.parent) {
+    final Expression? test;
+    if (at is IfStatement && identical(child, at.thenStatement)) {
+      test = at.expression;
+    } else if (at is ConditionalExpression && identical(child, at.thenExpression)) {
+      test = at.condition;
+    } else {
+      continue;
+    }
+    final Set<String>? here = _systemsOf(test);
+    if (here == null) {
+      return '?';
+    }
+    systems = systems == null ? here : systems.intersection(here);
+  }
+  if (systems == null) {
+    return '-';
+  }
+  return (systems.toList()..sort()).join(',');
+}
+
+/// The import and export edges of one unit: `import <from> <to>`, for each
+/// directive that names a library of the package.
+void _importFacts(ResolvedUnitResult result, Set<String> facts) {
+  final Uri own = result.libraryElement.uri;
+  final String? name = _packageName(own);
+  final String? from = name == null ? null : _pathOf(own, name);
+  if (from == null) {
+    return;
+  }
+  facts.add('file\t$from');
+  for (final Directive directive in result.unit.directives) {
+    final Uri? target = switch (directive) {
+      ImportDirective(:final libraryImport?) => libraryImport.importedLibrary?.uri,
+      ExportDirective(:final libraryExport?) => libraryExport.exportedLibrary?.uri,
+      _ => null,
+    };
+    final String? to = target == null || name == null ? null : _pathOf(target, name);
+    if (to != null) {
+      facts.add('import\t$from\t$to');
+    }
   }
 }
 
@@ -142,11 +231,37 @@ String _declared(Element element) => element.displayName;
 
 /// Collects the lines of the calls in one resolved unit.
 class _Finder extends RecursiveAstVisitor<void> {
-  /// Creates a finder that adds its lines to [calls].
-  _Finder(this.calls);
+  /// Creates a finder of [unit] that adds its call lines to [calls] and its fact
+  /// lines to [facts].
+  _Finder(this.calls, this.facts, ResolvedUnitResult unit)
+      : _own = _packageName(unit.libraryElement.uri),
+        _from = _pathOf(unit.libraryElement.uri, _packageName(unit.libraryElement.uri) ?? '');
 
   /// The distinct lines found so far.
   final Set<String> calls;
+
+  /// The distinct fact lines found so far: native calls by file, uses across files.
+  final Set<String> facts;
+
+  final String? _own;
+
+  /// The path of the unit's library, the file its calls are made in.
+  final String? _from;
+
+  /// Records a reference to [element] from this unit when it is declared in another
+  /// library of the package, with the guard it sits under.
+  void _use(AstNode node, Element? element) {
+    final String? from = _from;
+    final String? own = _own;
+    final Uri? target = element?.library?.uri;
+    if (from == null || own == null || target == null) {
+      return;
+    }
+    final String? to = _pathOf(target, own);
+    if (to != null && to != from) {
+      facts.add('use\t$from\t$to\t${_guardOf(node)}');
+    }
+  }
 
   @override
   void visitNamedType(NamedType node) {
@@ -160,6 +275,7 @@ class _Finder extends RecursiveAstVisitor<void> {
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
     final Element? element = node.element;
+    _use(node, element);
     if (_isWeb(element)) {
       if (element is InterfaceElement) {
         calls.add('web type ${_declared(element)}');
@@ -246,7 +362,11 @@ class _Finder extends RecursiveAstVisitor<void> {
     } else if (_isIn(element, 'dart:ffi') &&
         (element!.displayName == 'lookup' ||
             element.displayName == 'lookupFunction')) {
-      calls.add('native symbol ${_text(node.argumentList)}');
+      final String symbol = _text(node.argumentList);
+      calls.add('native symbol $symbol');
+      if (_from != null) {
+        facts.add('native-at\t$symbol\t$_from');
+      }
     }
     super.visitMethodInvocation(node);
   }

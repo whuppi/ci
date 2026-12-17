@@ -5,7 +5,15 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'package:support_matrix/src/calls.dart';
 import 'helpers.dart';
+
+/// The call lines of a scan's stdout, each with its newline: the fact lines are not calls.
+String callLinesOf(Object? out) => '$out'
+    .split('\n')
+    .where((String l) => l.isNotEmpty && !isFactLine(l))
+    .map((String l) => '$l\n')
+    .join();
 
 Future<ProcessResult> scan(List<String> folders, String cwd) =>
     Process.run(
@@ -130,7 +138,20 @@ void main() {
     final ProcessResult result =
         await scan(<String>['lib/src/web', 'lib/src/os'], dir.path);
     expect(result.exitCode, 0, reason: '${result.stderr}');
-    expect(result.stdout, golden('calls'));
+    expect(callLinesOf(result.stdout), golden('calls'));
+  });
+
+  test('on the fixtures it prints the native calls by file, the imports and the uses', () async {
+    final Directory dir = scanCopy();
+    final ProcessResult result =
+        await scan(<String>['lib/src/web', 'lib/src/os'], dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final List<String> facts = '${result.stdout}'
+        .split('\n')
+        .where((String l) => isFactLine(l))
+        .toList();
+    expect(facts, contains('native-at\tfsync\tlib/src/os/flush.dart'));
+    expect(facts, contains('file\tlib/src/os/flush.dart'));
   });
 
   test('a folder that does not exist exits 2 with a message', () async {
@@ -148,7 +169,7 @@ void main() {
         final ProcessResult result = await scan(<String>['lib'], dir.path);
         expect(result.exitCode, 0, reason: '${result.stderr}');
         expect(
-          '${result.stdout}'.split('\n').where((String l) => l.isNotEmpty).toList(),
+          callLinesOf(result.stdout).split('\n').where((String l) => l.isNotEmpty).toList(),
           c.expected,
         );
       });
