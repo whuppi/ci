@@ -15,6 +15,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Added the android floor from bionic's map files and the linux floor from glibc's abilist files, each at its pin, with `lock --system DIR` for the folder they are read from
 - Added the `bionic` and `glibc` groups to `shared-pins`: the head of platform/bionic moves when one of its six files changes, and the newest glibc tag moves with its two abilists
 - Changed the words guard to read the repository's own `tool/words.tsv` beside ci's table, and to refuse a pattern that both tables hold
+- Fixed CocoaPods, Rust and artifact cache saves failing with `Path Validation Error` — a nested post step read the outer composite's inputs, so their paths and keys come through `GITHUB_ENV` and a lint refuses that pattern
 
 ## 11.1.3
 
