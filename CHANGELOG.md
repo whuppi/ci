@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 11.1.2
+
+- Added `getxattr`, `setxattr` and `removexattr` to the support tool's table of native symbols, each from macOS 10.4, the first version Apple's manual page names; the table has no iOS entry, since no source states one yet
+
 ## 11.1.1
 
 - Fixed the upgrade pull request action failing with `INPUTS_LABEL or INPUTS_LABEL_ROLE is not set` for every caller that names its label by `label-role`, since it never passed the role to its script; the scheduled pins, Flutter SDK, lockfile and action-ref upgrades and any package that calls `upgrade-check.yml` were affected
