@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 import 'package:support_matrix/src/calls.dart';
@@ -39,14 +37,29 @@ void main() {
       );
     });
 
-    test('the real table has 26 symbols', () {
-      expect(
-          parseSymbols(File('data/native_symbols.yaml').readAsStringSync()),
-          hasLength(26));
+    test("the fixture's table has 2 symbols", () {
+      expect(parseSymbols(fixture('native_symbols.yaml')), hasLength(2));
     });
 
-    test("the fixture's table has 2 symbols", () {
-      expect(parseSymbols(fixture('data/native_symbols.yaml')), hasLength(2));
+    test('a page on a branch is refused, a commit id or a tag is not', () {
+      refuses(
+        table('''
+  since: { a: "1" }
+  source:
+    a: { page: "https://example.org/+/refs/heads/main/libc.txt", quote: "q" }'''),
+        'symbols.s.source.a.page',
+      );
+      refuses(
+        table('''
+  since: { a: "1" }
+  source:
+    a: { page: "https://example.org/master/x.c", quote: "q" }'''),
+        'symbols.s.source.a.page',
+      );
+      expect(parseSymbols(table('''
+  since: { a: "1" }
+  source:
+    a: { page: "https://example.org/+/0123abcd/libc.txt", quote: "q" }''')), hasLength(1));
     });
 
     test('an entry without a source is refused', () {

@@ -64,13 +64,14 @@ Directory fixtureCopy() {
     'support.lock.json',
     'row-steps.yml',
     'supported-platforms.md',
+    'native_symbols.yaml',
     'docs/CAPABILITY_ROADMAP.md',
   ]) {
     final File target = File('${dir.path}/$name');
     target.parent.createSync(recursive: true);
     target.writeAsStringSync(fixture(name));
   }
-  for (final String name in <String>['lib', 'stubs', 'data']) {
+  for (final String name in <String>['lib', 'stubs']) {
     copyTree(Directory('$fixtureDir/$name'), Directory('${dir.path}/$name'));
   }
   File('$fixtureDir/bcd.json').copySync('${dir.path}/bcd.json');
@@ -470,7 +471,7 @@ More text a person wrote.
           '--bcd',
           'bcd.json',
           '--native',
-          'data/native_symbols.yaml',
+          'native_symbols.yaml',
         ];
 
     test('writes the golden lock, byte for byte', () {
@@ -482,21 +483,24 @@ More text a person wrote.
           fixture('golden/support.lock.json'));
     });
 
-    test('the native table defaults to the one beside the tool, so a package needs no copy', () {
+    test('the native table defaults to the one beside the model, so a package needs no flag', () {
       final Directory dir = fixtureCopy();
-      Directory('${dir.path}/data').deleteSync(recursive: true);
       final List<String> all = lockArgs();
       final List<String> defaulted = all.sublist(0, all.length - 2);
-      final File lock = File('${dir.path}/support.lock.json');
       final ProcessResult byDefault = gate(defaulted, cwd: dir.path);
       expect(byDefault.exitCode, 0, reason: '${byDefault.stderr}');
-      final String fromDefault = lock.readAsStringSync();
-      lock.deleteSync();
-      final String beside = File('data/native_symbols.yaml').absolute.path;
-      final ProcessResult named =
-          gate(<String>[...defaulted, '--native', beside], cwd: dir.path);
-      expect(named.exitCode, 0, reason: '${named.stderr}');
-      expect(lock.readAsStringSync(), fromDefault);
+      expect(File('${dir.path}/support.lock.json').readAsStringSync(),
+          fixture('golden/support.lock.json'));
+    });
+
+    test('a native call with no table beside the model names the file to create', () {
+      final Directory dir = fixtureCopy();
+      File('${dir.path}/native_symbols.yaml').deleteSync();
+      final List<String> all = lockArgs();
+      final ProcessResult result = gate(all.sublist(0, all.length - 2), cwd: dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect('${result.stderr}', contains('ERROR unknown-symbol'));
+      expect('${result.stderr}', contains('native_symbols.yaml'));
     });
 
     test('creates the folder of the lock file when it is not there', () {

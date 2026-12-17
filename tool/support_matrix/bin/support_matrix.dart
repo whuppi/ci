@@ -44,11 +44,6 @@ const String _usage =
 
 const int _maxPerKind = 20;
 
-/// The table of native symbols a lock reads when `--native` is not given: the data
-/// file beside this tool, in whuppi/ci's tree, never the package's.
-final String _defaultSymbols =
-    '${File.fromUri(Platform.script).parent.parent.path}/data/native_symbols.yaml';
-
 /// Runs the gate on the command line [args].
 void main(List<String> args) {
   exitCode = _run(args);
@@ -161,7 +156,7 @@ int _run(List<String> args) {
     case 'suggest':
       return _suggest(model, positional[1]);
     case 'lock':
-      return _lock(model, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
+      return _lock(model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, useCache);
     case 'doc':
       return _doc(model, runnerLabels);
     case 'probe':
@@ -384,6 +379,7 @@ List<SourceFile> _sourceFiles(Model model) {
 
 int _lock(
   Model model,
+  String modelPath,
   String flutterFile,
   String flutterRef,
   String? bcdFile,
@@ -405,7 +401,7 @@ int _lock(
   final Seams? seams = model.seams;
   if (seams != null || model.extraCalls.isNotEmpty) {
     final (int?, Lock?) withCalls =
-        _lockCalls(model, lock, seams, bcdFile, nativeFile, useCache);
+        _lockCalls(model, modelPath, lock, seams, bcdFile, nativeFile, useCache);
     if (withCalls.$1 != null) {
       return withCalls.$1!;
     }
@@ -508,6 +504,7 @@ int _lock(
 /// stops.
 (int?, Lock?) _lockCalls(
   Model model,
+  String modelPath,
   Lock lock,
   Seams? seams,
   String? bcdFile,
@@ -526,6 +523,7 @@ int _lock(
   Object? bcd = const <String, Object?>{};
   final Map<String, String> sources = <String, String>{};
   Map<String, Map<String, String>> symbols = <String, Map<String, String>>{};
+  final File table = File(nativeFile ?? '${File(modelPath).parent.path}/native_symbols.yaml');
   try {
     if (bcdFile != null) {
       final File file = File(bcdFile);
@@ -541,21 +539,20 @@ int _lock(
       }
       sources['bcd'] = version;
     }
-    final File table = File(nativeFile ?? _defaultSymbols);
     if (table.existsSync()) {
       symbols = parseSymbols(table.readAsStringSync());
-    } else if (trackedIds(model, nativeKind).isNotEmpty &&
-        lines.any((String l) => l.startsWith('native '))) {
-      stderr.writeln('support: no such file: ${table.path}');
-      return (2, null);
     }
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');
     return (2, null);
   }
-  final Resolved resolved = resolveCalls(lines, model, bcd, symbols);
-  if (resolved.problems.isNotEmpty) {
-    _printProblems(resolved.problems);
+  final Resolved resolved = resolveCalls(lines, model, bcd, symbols, tablePath: table.path);
+  final List<Problem> problems = <Problem>[
+    ...resolved.problems,
+    ...staleSymbols(lines, symbols),
+  ];
+  if (problems.isNotEmpty) {
+    _printProblems(problems);
     return (1, null);
   }
   return (

@@ -15,6 +15,9 @@ const String nativeKind = 'native';
 
 final RegExp _number = RegExp(r'^\d+(\.\d+)*$');
 
+/// A page that a branch or a default branch names: its text changes with the next commit.
+final RegExp _movingPage = RegExp(r'refs/heads/|/main/|/master/');
+
 /// The ids the model's ranges track for [kind] (`bcd` or `native`), in range
 /// order, each once.
 List<String> trackedIds(Model model, String kind) {
@@ -213,6 +216,10 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
           throw FormatException('$where.$part: must be non-empty text');
         }
       }
+      if (_movingPage.hasMatch('${verdict['page']}')) {
+        throw FormatException(
+            '$where.page: a branch moves, so the page must be a commit id, a release tag or an SDK version');
+      }
       if (verdict.containsKey('note') && verdict['note'] is! String) {
         throw FormatException('$where.note: must be text');
       }
@@ -280,13 +287,15 @@ const String _plainMemberNote = 'a member of an object with no data of its own';
 /// decoded JSON file) and the table of [symbols].
 ///
 /// The problems are `unmapped-name`, `unknown-symbol`, `no-data` and
-/// `unreadable-call`; a line with a problem has no entry.
+/// `unreadable-call`; a line with a problem has no entry. [tablePath] names the
+/// file a missing row belongs in.
 Resolved resolveCalls(
   List<String> lines,
   Model model,
   Object? bcd,
-  Map<String, Map<String, String>> symbols,
-) {
+  Map<String, Map<String, String>> symbols, {
+  String tablePath = 'native_symbols.yaml',
+}) {
   final List<String> browsers = trackedIds(model, bcdKind);
   final List<String> systems = trackedIds(model, nativeKind);
   final List<LockCall> calls = <LockCall>[];
@@ -333,7 +342,7 @@ Resolved resolveCalls(
       }
       final Map<String, String>? row = symbols[rest];
       if (row == null) {
-        problems.add(Problem('unknown-symbol', '$line: the table of symbols lacks it'));
+        problems.add(Problem('unknown-symbol', '$line: no row for it in $tablePath'));
         continue;
       }
       final Map<String, String> since = <String, String>{
@@ -414,6 +423,19 @@ Resolved resolveCalls(
     }
   }
   return Resolved(calls, problems);
+}
+
+/// The rows of [symbols] that no native line of [lines] uses: `stale-symbol`.
+List<Problem> staleSymbols(List<String> lines, Map<String, Map<String, String>> symbols) {
+  final Set<String> used = <String>{
+    for (final String line in lines)
+      if (line.startsWith('native ')) line.split(' ').skip(2).join(' '),
+  };
+  return <Problem>[
+    for (final String name in symbols.keys)
+      if (!used.contains(name))
+        Problem('stale-symbol', 'symbols.$name: no scanned call uses it, delete the row'),
+  ];
 }
 
 /// The `(kind, id)` a range tracks, or null when it tracks nothing.

@@ -342,6 +342,13 @@ ${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}''');
       expect(resolve(<String>['native symbol zzz']).problems.single.kind, 'unknown-symbol');
     });
 
+    test('stale-symbol: a row no native line uses', () {
+      final List<Problem> stale = staleSymbols(<String>['native symbol fsync'], symbols);
+      expect(stale.map((Problem p) => p.kind), <String>['stale-symbol']);
+      expect(stale.single.message, startsWith('symbols.other:'));
+      expect(staleSymbols(<String>['native symbol fsync', 'native symbol other'], symbols), isEmpty);
+    });
+
     test('member and setter of a type the data lacks: no data of its own', () {
       for (final String line in <String>['web member Nope.name', 'web setter Nope.name']) {
         final LockCall call = resolve(<String>[line]).calls.single;

@@ -34,10 +34,23 @@ List<String> lockArgs({bool bcd = true}) => <String>[
       '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
       if (bcd) ...<String>['--bcd', 'bcd.json'],
       '--native',
-      'data/native_symbols.yaml',
+      'native_symbols.yaml',
     ];
 
 void main() {
+  test('lock: a row that no scanned native call uses is a stale-symbol', () {
+    final Directory dir = scanCopy();
+    final File table = File('${dir.path}/native_symbols.yaml');
+    table.writeAsStringSync('${table.readAsStringSync()}planted:\n'
+        '  since: { ios: "1.0" }\n'
+        '  source:\n'
+        '    ios: { page: "p", quote: "q" }\n');
+    final ProcessResult result = gate(lockArgs(), dir.path);
+    expect(result.exitCode, 1, reason: '${result.stderr}');
+    expect(count(result, 'stale-symbol'), 1);
+    expect('${result.stderr}', contains('symbols.planted'));
+  });
+
   test('check on the fixtures reports the counts and neither a stale nor a missing lock', () {
     final Directory dir = scanCopy();
     final ProcessResult result = gate(checkArgs, dir.path);
