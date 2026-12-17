@@ -137,14 +137,17 @@ CloseHandle:
   source:
     windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle", quote: "Minimum supported client | Windows 2000 Professional [desktop apps | UWP apps]" }
 getxattr:
-  since: { macos: "10.4" }
+  since: { ios: "15.0", macos: "10.4" }
   source:
-    macos: { page: "man 2 getxattr, macOS 27.2.1 (Apple's manual page for getxattr(2), HISTORY section)", quote: "getxattr() and fgetxattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
+    ios: { page: "iPhoneOS27.3.sdk: usr/include/sys/xattr.h", quote: "ssize_t getxattr(const char *path, const char *name, void *value, size_t size, u_int32_t position, int options);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "man 2 getxattr, macOS 27.2.1 (Apple's manual page for getxattr(2), HISTORY section)", quote: "getxattr() and fgetxattr() first appeared in Mac OS X 10.4." }
 setxattr:
-  since: { macos: "10.4" }
+  since: { ios: "15.0", macos: "10.4" }
   source:
-    macos: { page: "man 2 setxattr, macOS 27.2.1 (Apple's manual page for setxattr(2), HISTORY section)", quote: "setxattr() and fsetxattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
+    ios: { page: "iPhoneOS27.3.sdk: usr/include/sys/xattr.h", quote: "int setxattr(const char *path, const char *name, const void *value, size_t size, u_int32_t position, int options);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "man 2 setxattr, macOS 27.2.1 (Apple's manual page for setxattr(2), HISTORY section)", quote: "setxattr() and fsetxattr() first appeared in Mac OS X 10.4." }
 removexattr:
-  since: { macos: "10.4" }
+  since: { ios: "15.0", macos: "10.4" }
   source:
-    macos: { page: "man 2 removexattr, macOS 27.2.1 (Apple's manual page for removexattr(2), HISTORY section)", quote: "removexattr() and fremovexattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
+    ios: { page: "iPhoneOS27.3.sdk: usr/include/sys/xattr.h", quote: "int removexattr(const char *path, const char *name, int options);", note: "declared with no availability mark, so usable from the SDK's MinimumDeploymentTarget; the same SDK marks later calls, as openat: __OSX_AVAILABLE_STARTING(__MAC_10_10, __IPHONE_8_0)" }
+    macos: { page: "man 2 removexattr, macOS 27.2.1 (Apple's manual page for removexattr(2), HISTORY section)", quote: "removexattr() and fremovexattr() first appeared in Mac OS X 10.4." }
