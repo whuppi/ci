@@ -53,6 +53,10 @@
 #           a doc, fail at their line, in any case and with spaces; a verified
 #           connection, a real known_hosts file, a word that starts with no, and
 #           a test that names them pass
+#   a post-bearing action's input names no composite input   a with: value that
+#           reads inputs. on an action of the data line's post-actions fails at
+#           its line; env. from GITHUB_ENV passes; a restore-only action and an
+#           unlisted action pass; the list is read from the data file
 #   all     every finding of every rule is printed in one run; without yq the
 #           lint refuses to run with exit 2
 # Run by `make test-tools`.
@@ -118,6 +122,7 @@ build() {
     printf '# Fixture rule data.\n'
     printf 'row-check-script\tactions/capabilities/linux-vm/check_row_for_vm.sh\n'
     printf 'runner-labels\ttool/support_matrix/data/runner_labels.txt\n'
+    printf 'post-actions\tactions/cache\n'
   } > "$dir/tool/ci/lint_data.txt"
   printf '# Keys.\n\n# Row fields: no capability reads them.\nname\n\n# Read keys: each is an input.\njava\nmake\n' > "$dir/tool/row_keys.txt"
   {
@@ -674,6 +679,49 @@ printf '#!/usr/bin/env bash\n# Does x. Talks about chrome and linux-vm.\necho x\
 lacks "generic code: words in a capability's own folder pass" "$d" "x_cap.sh:2: names the word"
 printf '#!/usr/bin/env bash\n# Does a thing with cap and linux-vm.\n' > "$d/tool/ci/capability_lib.sh"
 fails "generic code: a folder word of the tree is known without being typed" "$d" "names the word \"cap\""
+
+# --- post-bearing action: no input names a composite input ------------------
+
+# post_action <dir> <uses> <path value>: cap's action.yml with one step that
+# uses the action and gives it a path.
+post_action() {
+  local dir="$1" uses="$2" path="$3"
+  mkdir -p "$dir/actions/capabilities/cap"
+  printf 'name: cap\n' > "$dir/actions/capabilities/cap/action.yml"
+  printf 'description: a fixture\n' >> "$dir/actions/capabilities/cap/action.yml"
+  printf 'runs:\n  using: composite\n  steps:\n' >> "$dir/actions/capabilities/cap/action.yml"
+  printf '    - uses: %s\n      with:\n        path: %s\n' "$uses" "$path" >> "$dir/actions/capabilities/cap/action.yml"
+}
+
+fresh
+post_action "$d" "actions/cache@0000000000000000000000000000000000000000" 'example/${{ inputs.target }}/Pods'
+fails "post input: inputs. in a listed action's with: fails at its line" "$d" "actions/capabilities/cap/action.yml:8: with.path of the post-bearing action actions/cache is computed from inputs."
+
+fresh
+post_action "$d" "actions/cache@0000000000000000000000000000000000000000" '${{ env.CAP_CACHE_PATH }}'
+passes "post input: a value from GITHUB_ENV passes" "$d"
+
+fresh
+post_action "$d" "actions/cache/restore@0000000000000000000000000000000000000000" 'example/${{ inputs.target }}/Pods'
+passes "post input: a restore-only action is not a post-bearing action" "$d"
+
+fresh
+post_action "$d" "example/other@0000000000000000000000000000000000000000" 'example/${{ inputs.target }}/Pods'
+passes "post input: an action not on the data line passes" "$d"
+
+fresh
+post_action "$d" "example/action@0000000000000000000000000000000000000000" 'example/${{ inputs.target }}/Pods'
+{
+  printf '# Fixture rule data.\n'
+  printf 'row-check-script\tactions/capabilities/linux-vm/check_row_for_vm.sh\n'
+  printf 'runner-labels\ttool/support_matrix/data/runner_labels.txt\n'
+  printf 'post-actions\texample/action\n'
+} > "$d/tool/ci/lint_data.txt"
+fails "post input: the list is read from the data file" "$d" "actions/capabilities/cap/action.yml:8: with.path of the post-bearing action example/action is computed from inputs."
+
+fresh
+printf '# Fixture rule data.\n' > "$d/tool/ci/lint_data.txt"
+fails "post input: a missing post-actions line fails" "$d" "tool/ci/lint_data.txt:1: no post-actions line"
 
 # --- host verification: no connection turns it off ---------------------------
 

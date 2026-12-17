@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks this repository's own rules for how an action is built. Nineteen
+# Checks this repository's own rules for how an action is built. Twenty
 # rules, each a section that prints a "clean" line or every finding as
 # <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so
 # one run shows everything that is wrong. The rules of the workflows and their
@@ -90,6 +90,11 @@
 #        file of the tree, except this file and the tests (*_test.sh), which
 #        name them to prove they are absent. A connection verifies its host
 #        against a recorded key.
+#  20. a post-bearing action's input names no composite input — in
+#        actions/**/action.yml, a step whose uses names an action of the lint
+#        data file's post-actions line has no `${{ inputs.` in its `with:`:
+#        the runner evaluates a nested action's post step with the outer
+#        composite's inputs, which lack the values the action was given.
 #
 # Rules 14 to 18 do not scan this file: it names the words they look for.
 #
@@ -639,6 +644,27 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   done < <(grep -n -i -E "$verify_off_re" "$f" || true)
 done
 end_section "no connection turns host verification off"
+
+# ── 20. a post-bearing action's input names no composite input ────────
+begin "a post-bearing action's with: names no inputs. of the enclosing composite"
+post_actions="$(data_value post-actions)"
+if [ -z "$post_actions" ]; then
+  finding "$data_file" 1 "no post-actions line"
+else
+  for f in ${all_files[@]+"${all_files[@]}"}; do
+    case "$f" in actions/*/action.yml) ;; *) continue ;; esac
+    rows=$(yq -r '.runs.steps[] | select(has("uses") and has("with")) | .uses as $u | .with | to_entries[] | select(((.value | tostring) | contains("${{ inputs."))) | [((.value | line) | tostring), $u, .key] | @tsv' "$f" 2>/dev/null) || continue
+    while IFS=$'\t' read -r line uses key; do
+      [ -n "$uses" ] || continue
+      base="${uses%%@*}"
+      for action in $post_actions; do
+        [ "$base" = "$action" ] || continue
+        finding "$f" "$line" "with.$key of the post-bearing action $action is computed from inputs.; the runner evaluates a nested post step with the outer composite's inputs, so it is empty at post: write it to GITHUB_ENV in a main step and read env.<NAME>"
+      done
+    done <<<"$rows"
+  done
+fi
+end_section "every post-bearing action's input is fixed before the composite's inputs leave scope"
 
 echo ""
 if [ "$status" -eq 0 ]; then

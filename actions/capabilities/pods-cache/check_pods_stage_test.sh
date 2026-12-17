@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Proves check_pods_stage.sh offline, with stubs for fvm and pod on PATH.
-# Covers: save passes when the build writes the committed lock and fails when it writes
-# another one (the test of the pinned Flutter's lock); restore passes on a hit whose install
-# adds nothing, and fails on a miss and on a pod install that brings a pod.
+# Covers: save passes when the build writes the committed lock and a Pods/Manifest.lock
+# that resolves the same pods, and fails when it writes another lock, leaves no
+# Pods/Manifest.lock or leaves one of another resolution; restore passes on a hit whose
+# install adds nothing, and fails on a miss and on a pod install that brings a pod.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -56,6 +57,21 @@ fresh
 run save
 [ "$status" = 0 ] || fail "a save whose build keeps the lock exited $status: $(cat "$dir/out")"
 ok "save passes when the build writes the committed lock"
+
+fresh
+rm -rf "$dir/root/example/macos/Pods"
+run save
+[ "$status" = 1 ] || fail "a save whose build left no Pods folder exited $status, expected 1: $(cat "$dir/out")"
+grep -F "the build left no Pods/Manifest.lock at example/macos" "$dir/out" > /dev/null || fail "no missing Pods message: $(cat "$dir/out")"
+ok "save fails when the build leaves no Pods/Manifest.lock, and says what is missing"
+
+fresh
+printf 'PODS:\n  - other (9.9)\n' > "$dir/root/example/macos/Pods/Manifest.lock"
+run save
+[ "$status" = 1 ] || fail "a save whose Pods/Manifest.lock resolves other pods exited $status, expected 1: $(cat "$dir/out")"
+grep -F "resolves other pods than the committed Podfile.lock" "$dir/out" > /dev/null || fail "no Manifest.lock resolution message: $(cat "$dir/out")"
+grep -F "other (9.9)" "$dir/out" > /dev/null || fail "the difference is not printed: $(cat "$dir/out")"
+ok "save fails when Pods/Manifest.lock resolves other pods than the committed lock"
 
 fresh
 STUB_LOCK_CHANGE=1 run save

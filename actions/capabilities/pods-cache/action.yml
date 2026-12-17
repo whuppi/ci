@@ -51,6 +51,32 @@ runs:
         INPUTS_TARGET: ${{ inputs.target }}
       run: bash "$GITHUB_ACTION_PATH/pods_cache.sh" check
 
+    # actions/cache saves from its own post step, which the runner evaluates
+    # with the outer composite's inputs (actions/runner#2030): a path or key
+    # that names inputs. is empty there. A main step writes them to GITHUB_ENV,
+    # which every later step and every post step reads as env.
+    - name: Cache path and key
+      shell: bash
+      env:
+        PATH_VALUE: example/${{ inputs.target }}/Pods
+        KEY_VALUE: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+        RESTORE_KEYS_VALUE: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
+      run: |
+        set -euo pipefail
+        # Heredoc form with a delimiter the values cannot hold: no newline in
+        # them can inject another env entry.
+        {
+          echo "PODS_CACHE_PODS_PATH<<__PODS_CACHE_ENV__"
+          echo "$PATH_VALUE"
+          echo "__PODS_CACHE_ENV__"
+          echo "PODS_CACHE_KEY<<__PODS_CACHE_ENV__"
+          echo "$KEY_VALUE"
+          echo "__PODS_CACHE_ENV__"
+          echo "PODS_CACHE_RESTORE_KEYS<<__PODS_CACHE_ENV__"
+          echo "$RESTORE_KEYS_VALUE"
+          echo "__PODS_CACHE_ENV__"
+        } >> "$GITHUB_ENV"
+
     # Two steps, one runs. `actions/cache` saves from its OWN post step —
     # after the build, on a primary-key miss — which is the only correct
     # time to snapshot Pods/. A run that must not write uses the
@@ -64,18 +90,18 @@ runs:
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: example/${{ inputs.target }}/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
-        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
+        path: ${{ env.PODS_CACHE_PODS_PATH }}
+        key: ${{ env.PODS_CACHE_KEY }}
+        restore-keys: ${{ env.PODS_CACHE_RESTORE_KEYS }}
 
     - name: Restore CocoaPods cache (read-only)
       if: inputs.save != 'true'
       id: cache-ro
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: example/${{ inputs.target }}/Pods
-        key: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
-        restore-keys: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
+        path: ${{ env.PODS_CACHE_PODS_PATH }}
+        key: ${{ env.PODS_CACHE_KEY }}
+        restore-keys: ${{ env.PODS_CACHE_RESTORE_KEYS }}
 
     # The answer of the step that ran, as a result of the capability: a row's
     # make target reads it as PODS_CACHE_HIT.

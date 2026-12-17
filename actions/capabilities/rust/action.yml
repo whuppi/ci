@@ -16,9 +16,11 @@ description: >
   package is an input: the vendored crate paths, the artifact name pattern and
   the file that tells a build hook where the target directory is.
 
-  Nothing here writes GITHUB_ENV. The cargo settings a job needs go into a
-  file that the capability's `env-file` output names; actions/row-run sources it
-  before the make target. The vendored revisions are outputs.
+  The cargo settings a job needs go into a file that the capability's
+  `env-file` output names; actions/row-run sources it before the make target.
+  The vendored revisions are outputs. The engine cache's paths and key go into
+  GITHUB_ENV, which its post save reads with the composite's inputs still in
+  scope.
 
 inputs:
   vendor-paths:
@@ -253,6 +255,45 @@ runs:
     # 5-minute compiles anyway). The key's v-prefix is this archive's format
     # version: bump it with any change to these paths.
     #
+    # The post save of actions/cache is evaluated by the runner with the outer
+    # composite's inputs (actions/runner#2030), so the paths and key cannot name
+    # inputs. directly: this main step writes them to GITHUB_ENV, which every
+    # later step and every post step reads as env, while the inputs and step
+    # outputs are in scope.
+    - name: Engine cache paths and key
+      shell: bash
+      env:
+        PATHS_VALUE: |
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rlib
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rmeta
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.so
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.dylib
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.a
+          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.d
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.lib
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.exp
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.lib
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.pdb
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.wasm
+          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.d
+          ${{ inputs.vendor-root }}/*/target/**/.fingerprint/${{ inputs.engine-glob }}-*
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
+        KEY_VALUE: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
+      run: |
+        set -euo pipefail
+        # Heredoc with a random delimiter: a newline in a path cannot break
+        # out to inject another env entry.
+        delim="__RUST_ENGINE_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
+        {
+          echo "RUST_ENGINE_CACHE_PATHS<<$delim"
+          printf '%s\n' "$PATHS_VALUE"
+          echo "$delim"
+          echo "RUST_ENGINE_CACHE_KEY<<$delim"
+          printf '%s\n' "$KEY_VALUE"
+          echo "$delim"
+        } >> "$GITHUB_ENV"
+
     # Two steps, one runs: `actions/cache` saves from its own post step
     # (after the build, on a primary-key miss), which is what a run that MAY
     # write needs; a run that must not write uses the restore-only action,
@@ -265,45 +306,15 @@ runs:
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true' && inputs.engine-glob != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rlib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rmeta
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.so
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.dylib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.a
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.exp
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.pdb
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.wasm
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/.fingerprint/${{ inputs.engine-glob }}-*
-          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
-        key: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
+        path: ${{ env.RUST_ENGINE_CACHE_PATHS }}
+        key: ${{ env.RUST_ENGINE_CACHE_KEY }}
     - name: Restore unhashed engine artifacts (read-only)
       id: engine-ro
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true' && inputs.engine-glob != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rlib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rmeta
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.so
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.dylib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.a
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.exp
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.pdb
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.wasm
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/.fingerprint/${{ inputs.engine-glob }}-*
-          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
-        key: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
+        path: ${{ env.RUST_ENGINE_CACHE_PATHS }}
+        key: ${{ env.RUST_ENGINE_CACHE_KEY }}
 
     # ghcr-target mode: the whole tree, restored before the mtime pin below
     # (rust.sh says why the pin must run after every restore). The family is
@@ -386,8 +397,8 @@ runs:
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" cache-hit
 
     # The cargo settings for CI, as a file of export lines that actions/row-run
-    # sources before the make target (nothing here writes GITHUB_ENV). Written
-    # last, so none of them enters a cache key.
+    # sources before the make target. Written last, so none of them enters a
+    # cache key.
     - name: Cargo settings for the run
       id: env
       shell: bash

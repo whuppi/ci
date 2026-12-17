@@ -80,6 +80,30 @@ runs:
         FILES_HASH: ${{ inputs.key-files != '' && hashFiles(inputs.key-files) || '' }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" key
 
+    # actions/cache saves from its own post step, which the runner evaluates
+    # with the outer composite's inputs (actions/runner#2030): paths or a key
+    # that names inputs. is empty there. This main step writes them to
+    # GITHUB_ENV, which every later step and every post step reads as env,
+    # while the composite's inputs and step outputs are in scope.
+    - name: Cache paths and key
+      shell: bash
+      env:
+        PATHS_VALUE: ${{ inputs.paths }}
+        KEY_VALUE: ${{ steps.key.outputs.key }}
+      run: |
+        set -euo pipefail
+        # Heredoc with a random delimiter: a newline in a path cannot break
+        # out to inject another env entry.
+        delim="__ARTIFACT_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
+        {
+          echo "ARTIFACT_CACHE_PATHS<<$delim"
+          printf '%s\n' "$PATHS_VALUE"
+          echo "$delim"
+          echo "ARTIFACT_CACHE_KEY<<$delim"
+          printf '%s\n' "$KEY_VALUE"
+          echo "$delim"
+        } >> "$GITHUB_ENV"
+
     # Two steps, one runs: `actions/cache` saves from its own post step
     # (after the build, on a primary-key miss); a run that must not write
     # uses the restore-only action, which registers no post step.
@@ -87,14 +111,14 @@ runs:
       if: inputs.save == 'true'
       id: cache
       with:
-        path: ${{ inputs.paths }}
-        key: ${{ steps.key.outputs.key }}
+        path: ${{ env.ARTIFACT_CACHE_PATHS }}
+        key: ${{ env.ARTIFACT_CACHE_KEY }}
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.save != 'true'
       id: cache-ro
       with:
-        path: ${{ inputs.paths }}
-        key: ${{ steps.key.outputs.key }}
+        path: ${{ env.ARTIFACT_CACHE_PATHS }}
+        key: ${{ env.ARTIFACT_CACHE_KEY }}
 
     - name: Build when not restored
       id: build
