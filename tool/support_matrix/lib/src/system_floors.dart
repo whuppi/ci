@@ -263,6 +263,8 @@ String _read(String path) {
 /// `<folder>/<lib>.map.txt` and `<folder>/<lib>.bp` for each of its parts,
 /// and a `glibc-abilist` binding reads `<folder>/<arch>.abilist` for each part.
 /// A tracked binding with no [system] is a FormatException: the files are needed.
+/// A symbol the vendor's files do not list gets no value for that system: it is
+/// absent there, as a system missing from a typed row is.
 Map<String, Map<String, String>> withComputedFloors(
   Map<String, Map<String, String>> rows,
   Iterable<String> called,
@@ -293,10 +295,9 @@ Map<String, Map<String, String>> withComputedFloors(
       }
       for (final String name in names) {
         final String? floor = mapFloor(name, maps, blueprints, binding.parts);
-        if (floor == null) {
-          throw FormatException('symbols.$name: no symbol map of ${binding.id} lists it');
+        if (floor != null) {
+          out[name]![binding.id] = floor;
         }
-        out[name]![binding.id] = floor;
       }
     } else {
       final Map<String, String> abilists = <String, String>{
@@ -304,10 +305,9 @@ Map<String, Map<String, String>> withComputedFloors(
       };
       for (final String name in names) {
         final String? floor = abilistFloor(name, abilists);
-        if (floor == null) {
-          throw FormatException('symbols.$name: no ${binding.id} abilist of the parts has it');
+        if (floor != null) {
+          out[name]![binding.id] = floor;
         }
-        out[name]![binding.id] = floor;
       }
     }
   }

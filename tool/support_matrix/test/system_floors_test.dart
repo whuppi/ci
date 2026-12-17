@@ -122,6 +122,30 @@ void main() {
       );
     });
 
+    test('a symbol the vendor file does not list has no computed value for that system', () {
+      final Directory system = Directory.systemTemp.createTempSync('system_floors_');
+      addTearDown(() => system.deleteSync(recursive: true));
+      Directory('${system.path}/bionic').createSync();
+      for (final String name in libraries) {
+        File('${system.path}/bionic/$name.map.txt')
+            .writeAsStringSync(name == 'libc' ? lib('    open;') : '# none\n');
+        File('${system.path}/bionic/$name.bp')
+            .writeAsStringSync(blueprint('$name.map.txt', '9'));
+      }
+      final Map<String, Map<String, String>> out = withComputedFloors(
+        <String, Map<String, String>>{
+          'open': <String, String>{'ios': '15.0'},
+          'CFRelease': <String, String>{'ios': '15.0'},
+        },
+        <String>['open', 'CFRelease'],
+        <String>{'android'},
+        system,
+        const <ComputedSystem>[androidBinding],
+      );
+      expect(out['open'], <String, String>{'ios': '15.0', 'android': '9'});
+      expect(out['CFRelease'], <String, String>{'ios': '15.0'});
+    });
+
     test('a symbol with no row is left to resolveCalls to refuse', () {
       expect(
         withComputedFloors(<String, Map<String, String>>{}, <String>['zzz'], <String>{'android'},
