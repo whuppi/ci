@@ -323,8 +323,14 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
     return <String>[];
   }
   final String scanner = Platform.script.resolve('scan.dart').toFilePath();
+  // A model that narrows a file needs every import of the package, so the package's
+  // source folder is read for import edges too.
+  final List<String> args = <String>[
+    ...folders,
+    if (seams.runsOn.isNotEmpty) ...<String>['--facts', 'lib'],
+  ];
   final String? key = useCache
-      ? scanKey(folders, '.dart_tool/package_config.json', scanner)
+      ? scanKey(args, '.dart_tool/package_config.json', scanner)
       : null;
   if (key != null) {
     final List<String>? hit = readScan(key);
@@ -334,7 +340,7 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
   }
   final ProcessResult result = Process.runSync(
     Platform.resolvedExecutable,
-    <String>[_scannerProgram(scanner, useCache: useCache), ...folders],
+    <String>[_scannerProgram(scanner, useCache: useCache), ...args],
   );
   if (result.exitCode != 0) {
     stderr.write(result.stderr);
@@ -582,6 +588,7 @@ int _lock(
     ...resolved.problems,
     ...staleSymbols(lines, symbols),
     ...runsOnProblems(model, scannedFiles(scanned), tracked),
+    ...narrowedProblems(model, scanned, tracked),
   ];
   if (problems.isNotEmpty) {
     _printProblems(problems);

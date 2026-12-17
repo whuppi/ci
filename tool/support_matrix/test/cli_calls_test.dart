@@ -94,6 +94,70 @@ void main() {
     expect(fsync['on'], <String>['ios']);
   });
 
+  group('narrow-file-reached', () {
+    /// The fixture with `flush.dart` narrowed to iOS.
+    Directory narrowed() {
+      final Directory dir = scanCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          '  native: [lib/src/os]\n',
+          '  native: [lib/src/os]\n  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'));
+      return dir;
+    }
+
+    test('an unguarded import of a narrowed file from outside the seam is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/plain.dart').writeAsStringSync(
+          "import 'src/os/flush.dart';\n\nint plain() => 0;\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), greaterThanOrEqualTo(1));
+      expect('${result.stderr}', allOf(contains('lib/plain.dart'), contains('lib/src/os/flush.dart')));
+    });
+
+    test('an unguarded use of a narrowed file in a selector is refused, naming both', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+          "import 'flush.dart';\n\nint fsyncAny(int fd) => fsync(fd);\n");
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect('${result.stderr}', allOf(contains('no platform guard'), contains('lib/src/os/selector.dart')));
+    });
+
+    test('a strict guard inside the narrowed set is accepted', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+          "import 'dart:io';\n"
+          "import 'flush.dart';\n\n"
+          'int fsyncAny(int fd) {\n'
+          '  if (Platform.isIOS) return fsync(fd);\n'
+          '  return 0;\n'
+          '}\n');
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), 0);
+    });
+
+    test('a guard wider than the narrowed file, or one the wall cannot read, is refused', () {
+      for (final String test in <String>[
+        'if (Platform.isIOS || Platform.isLinux) return fsync(fd);',
+        'if (!Platform.isLinux) return fsync(fd);',
+      ]) {
+        final Directory dir = narrowed();
+        File('${dir.path}/lib/src/os/selector.dart').writeAsStringSync(
+            "import 'dart:io';\n"
+            "import 'flush.dart';\n\n"
+            'int fsyncAny(int fd) {\n'
+            '  $test\n'
+            '  return 0;\n'
+            '}\n');
+        final ProcessResult result = gate(lockArgs(), dir.path);
+        expect(result.exitCode, 1, reason: test);
+        expect('${result.stderr}', contains('narrow-file-reached'), reason: test);
+      }
+    });
+  });
+
   test('lock: a row that no scanned native call uses is a stale-symbol', () {
     final Directory dir = scanCopy();
     final File table = File('${dir.path}/native_symbols.yaml');

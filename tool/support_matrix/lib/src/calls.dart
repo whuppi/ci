@@ -1018,6 +1018,51 @@ List<Problem> runsOnProblems(Model model, List<String> files, List<String> syste
   return problems;
 }
 
+/// The wall of `runs_on` (`narrow-file-reached`). A file that runs on fewer systems
+/// than the file it reaches may be reached only by a file that runs on no more than
+/// it. A file in a native folder may reach it only as a selector: each use of its
+/// names sits under a strict platform guard whose systems lie inside its own set.
+/// Any other reach is a problem, naming both files.
+List<Problem> narrowedProblems(Model model, List<String> facts, List<String> systems) {
+  final List<Problem> problems = <Problem>[];
+  final List<String> folders = model.seams?.native ?? const <String>[];
+  bool underSeam(String file) => folders.any((String f) => file.startsWith('$f/'));
+  bool narrowed(String file) => _entryOf(model, file) != null;
+  bool wider(String from, String to) =>
+      systemsOfFile(model, from, systems).difference(systemsOfFile(model, to, systems)).isNotEmpty;
+  for (final String fact in facts) {
+    final List<String> parts = fact.split('\t');
+    if (parts.first == 'import') {
+      final String from = parts[1];
+      final String to = parts[2];
+      if (from != to && narrowed(to) && wider(from, to) && !underSeam(from)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from imports $to, which runs on ${systemsOfFile(model, to, systems).join(', ')} only, '
+            'and $from runs on more; only a selector in a native folder may import it'));
+      }
+    } else if (parts.first == 'use') {
+      final String from = parts[1];
+      final String to = parts[2];
+      final String guard = parts[3];
+      if (from == to || !narrowed(to) || !wider(from, to) || !underSeam(from)) {
+        continue;
+      }
+      final Set<String> reached = systemsOfFile(model, to, systems);
+      if (guard == '-') {
+        problems.add(Problem('narrow-file-reached',
+            '$from uses a name of $to with no platform guard; $to runs on ${reached.join(', ')} only'));
+      } else if (guard == '?') {
+        problems.add(Problem('narrow-file-reached',
+            '$from uses a name of $to under a test the wall cannot read; write Platform.isX, or several joined by ||'));
+      } else if (!guard.split(',').every(reached.contains)) {
+        problems.add(Problem('narrow-file-reached',
+            '$from guards its use of $to with $guard, wider than $to, which runs on ${reached.join(', ')} only'));
+      }
+    }
+  }
+  return problems;
+}
+
 /// The systems each native symbol runs on, from the files that make its calls:
 /// the union of [systemsOfFile] over them. A symbol with no fact is absent, so it
 /// counts for every tracked system.

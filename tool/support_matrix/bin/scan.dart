@@ -24,17 +24,28 @@ Future<void> main(List<String> args) async {
     exitCode = 2;
     return;
   }
+  // Folders before `--facts` are read for calls and facts; those after it for
+  // import edges and files only, so the wall sees every import of a package.
+  final int split = args.indexOf('--facts');
   final List<String> folders = <String>[];
-  for (final String arg in args) {
-    final Directory dir = Directory(arg);
-    if (!dir.existsSync()) {
-      stderr.writeln('scan: no such folder: $arg');
-      exitCode = 2;
-      return;
+  final List<String> factFolders = <String>[];
+  final List<String> callArgs = split < 0 ? args : args.sublist(0, split);
+  final List<String> factArgs = split < 0 ? const <String>[] : args.sublist(split + 1);
+  for (final (List<String> from, List<String> into) in <(List<String>, List<String>)>[
+    (callArgs, folders),
+    (factArgs, factFolders),
+  ]) {
+    for (final String arg in from) {
+      final Directory dir = Directory(arg);
+      if (!dir.existsSync()) {
+        stderr.writeln('scan: no such folder: $arg');
+        exitCode = 2;
+        return;
+      }
+      into.add(dir.resolveSymbolicLinksSync());
     }
-    folders.add(dir.resolveSymbolicLinksSync());
   }
-  for (final String folder in folders) {
+  for (final String folder in <String>[...folders, ...factFolders]) {
     if (_packageConfigOf(folder) == null) {
       stderr.writeln('scan: no $_packageConfig found for $folder or above it: '
           'run `dart pub get` (or `flutter pub get`) first');
@@ -43,12 +54,12 @@ Future<void> main(List<String> args) async {
     }
   }
   final AnalysisContextCollection collection =
-      AnalysisContextCollection(includedPaths: folders);
+      AnalysisContextCollection(includedPaths: <String>[...folders, ...factFolders]);
   final Set<String> calls = <String>{};
   final Set<String> facts = <String>{};
   final List<String> unresolved = <String>[];
   try {
-    for (final String folder in folders) {
+    for (final String folder in <String>[...folders, ...factFolders]) {
       final List<String> files = <String>[
         for (final FileSystemEntity entity
             in Directory(folder).listSync(recursive: true))
@@ -66,7 +77,9 @@ Future<void> main(List<String> args) async {
         }
         unresolved.addAll(_unresolvedDirectives(result));
         _importFacts(result, facts);
-        result.unit.accept(_Finder(calls, facts, result));
+        if (folders.contains(folder)) {
+          result.unit.accept(_Finder(calls, facts, result));
+        }
       }
     }
   } finally {
