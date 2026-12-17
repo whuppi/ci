@@ -3,7 +3,9 @@
 # words that were retired and what to write instead. This guard fails a file
 # that uses one again.
 #   words_guard.sh [--table <file>] [path...]
-# The table defaults to words.tsv beside this script. With no path it takes
+# The table defaults to words.tsv beside this script. When the repository has a
+# tool/words.tsv of its own, that table is read too; a pattern that appears in
+# both is refused with exit 2, naming both files. With no path it takes
 # `git ls-files`.
 #
 # What is checked: every line of *.md files; and, in Makefile, *.mk, *.sh,
@@ -40,43 +42,58 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
 if [ "${#paths[@]}" -eq 0 ]; then
-  top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
   [ -n "$top" ] || { echo "words_guard: run inside a git repo, or name the paths" >&2; exit 2; }
   cd "$top"
   while IFS= read -r f; do [ -e "$f" ] && paths+=("$f"); done < <(git ls-files -co --exclude-standard)
 fi
 [ -f "$table" ] || { echo "words_guard: no table at $table" >&2; exit 2; }
+# The package's own table, when the repository has one and it is not this table.
+tables="$table"
+if [ -n "$top" ] && [ -f "$top/tool/words.tsv" ]; then
+  this="$(cd "$(dirname "$table")" && pwd -P)/$(basename "$table")"
+  pkg="$(cd "$top/tool" && pwd -P)/words.tsv"
+  [ "$this" = "$pkg" ] || tables="$tables"$'\n'"$pkg"
+fi
 # An empty list: nothing to check.
 [ "${#paths[@]}" -gt 0 ] || exit 0
 
-WORDS_TABLE="$table" perl -e '
+WORDS_TABLES="$tables" perl -e '
   use strict;
   use warnings;
-  my $table = $ENV{WORDS_TABLE};
-
-  open(my $t, "<", $table) or do { print STDERR "words_guard: cannot read $table\n"; exit 2 };
+  my @tables = split /\n/, $ENV{WORDS_TABLES};
   my @rows;
+  my %owner;
   my $bad = 0;
-  while (my $row = <$t>) {
-    chomp $row;
-    $row =~ s/\r$//;
-    next if $row =~ /^\s*$/ || $row =~ /^\s*#/;
-    my @c = split /\t/, $row, -1;
-    if (@c != 2 || $c[0] eq "" || $c[1] eq "") {
-      print STDERR "words_guard: $table:$.: a row needs two tab-separated columns\n";
-      $bad = 1;
-      next;
+  foreach my $table (@tables) {
+    open(my $t, "<", $table) or do { print STDERR "words_guard: cannot read $table\n"; exit 2 };
+    while (my $row = <$t>) {
+      chomp $row;
+      $row =~ s/\r$//;
+      next if $row =~ /^\s*$/ || $row =~ /^\s*#/;
+      my @c = split /\t/, $row, -1;
+      if (@c != 2 || $c[0] eq "" || $c[1] eq "") {
+        print STDERR "words_guard: $table:$.: a row needs two tab-separated columns\n";
+        $bad = 1;
+        next;
+      }
+      my $re = eval { qr/$c[0]/i };
+      if (!defined $re) {
+        print STDERR "words_guard: $table:$.: invalid expression: $c[0]\n";
+        $bad = 1;
+        next;
+      }
+      if (exists $owner{$c[0]} && $owner{$c[0]} ne $table) {
+        print STDERR "words_guard: the pattern $c[0] is in both $owner{$c[0]} and $table\n";
+        $bad = 1;
+        next;
+      }
+      $owner{$c[0]} = $table;
+      push @rows, [$re, $c[1]];
     }
-    my $re = eval { qr/$c[0]/i };
-    if (!defined $re) {
-      print STDERR "words_guard: $table:$.: invalid expression: $c[0]\n";
-      $bad = 1;
-      next;
-    }
-    push @rows, [$re, $c[1]];
+    close $t;
   }
-  close $t;
   exit 2 if $bad;
 
   my $hits = 0;

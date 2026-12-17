@@ -177,7 +177,7 @@ whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to r
 - the Flutter SDK pin (`.fvmrc`) and the two-lane changelogs;
 - any package-specific machinery: a native build, its pins, its `release_hooks.sh`.
 
-Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall. `tool/commit-types.txt` sits in each package so that a standalone clone works, but it is not maintained there: its canonical copy is `tool/commit-types.txt` in this repository.
+Each clone runs `tool/ci/install_hooks.sh` once, which writes the commit-msg and pre-commit hooks into its own `.git/hooks`; each hook calls its tool through `tool/ci_tool.sh` at the package's pin, so an upgrade takes effect with no reinstall.
 
 ## The repo guard
 
