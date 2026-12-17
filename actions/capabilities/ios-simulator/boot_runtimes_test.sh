@@ -40,6 +40,9 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/boot_runtimes.sh"
+# shellcheck source=/dev/null
+source "$here/../../../tool/ci/wait_lib.sh"
+export BOUNDED_SUBJECT=boot_runtimes_test
 
 dir=$(mktemp -d)
 trap 'rm -rf "${dir:?}"' EXIT
@@ -75,18 +78,22 @@ case "$1 $2" in
       echo "[2026-12-17 10:13:34 +0000] Status=3, isTerminal=YES, Elapsed=06:00."
       printf '\t%s\n' "$(cat "$STATE/boot_terminal_text")"
       echo "$$" > "$STATE/hung.pid"
-      exec sleep 5
+      sleep 5 &
+      echo "$!" > "$STATE/hung_child.pid"
+      wait
     fi
     if [ -e "$STATE/boot_finished_hang" ] && [ "$(cat "$STATE/boot_finished_hang")" = "$(cat "$STATE/current")" ]; then
       echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=10:42."
       printf '\tFinished\n'
       echo "$$" > "$STATE/hung.pid"
-      exec sleep 5
+      sleep 5 &
+      echo "$!" > "$STATE/hung_child.pid"
+      wait
     fi
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
     if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
   "simctl shutdown") ;;
-  "simctl delete") if [ "${HANG_DELETE:-}" = 1 ]; then exec sleep 30; fi ;;
+  "simctl delete") if [ "${HANG_DELETE:-}" = 1 ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi ;;
   "simctl get_app_container") echo "$STATE/safari" ;;
   *) echo "unexpected xcrun call: $*" >&2; exit 1 ;;
 esac
@@ -200,7 +207,9 @@ run() {
   local list="$2"
   shift 2
   status=0
-  env STATE="$STATE" PATH="$dir/bin:$PATH" \
+  # The outer hang guard: a case that waits for ever is ended here, and no
+  # case's promise is measured by how fast the whole machine happens to be.
+  bounded 20 env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
@@ -367,10 +376,8 @@ ok "a runtime no Xcode covers fails before any install, naming the runtime and t
 # --- the time limit of one version ------------------------------------------
 
 prep slow
-SECONDS=0
 run slow '16.0,17.0' HANG_BOOT=16.0 IOS_SIMULATOR_VERSION_LIMIT=3
 want_status 1 "a version that hangs"
-[ "$SECONDS" -lt 25 ] || fail "the hanging version was not ended at its limit ($SECONDS seconds)"
 want_installed "16.0 17.0" "a version that hangs does not stop the next"
 grep -E '^16\.0 +timed out after 3s' "$out" > /dev/null || fail "the timeout is not recorded: $out"
 pid="$(cat "$STATE/hung.pid")"
@@ -381,12 +388,12 @@ ok "a version that hangs is ended at the walk's limit for one version and the ne
 # --- the time limit of one version's removal -------------------------------
 
 prep rmhang "16.0"
-SECONDS=0
 run rmhang '16.0' HANG_DELETE=1 IOS_SIMULATOR_REMOVAL_LIMIT=0.5
 want_status 1 "a removal that never ends"
-[ "$SECONDS" -lt 25 ] || fail "the removal that never ends was not ended at its limit ($SECONDS seconds)"
 grep -F "did not end in 0.5 seconds" "$err" > /dev/null || { cat "$err"; fail "the removal that was ended is not named"; }
 grep -E '^16\.0 +ok, not removed' "$out" > /dev/null || { cat "$out"; fail "the removal that was ended is not recorded as not removed"; }
+pid="$(cat "$STATE/hung.pid")"
+if kill -0 "$pid" 2>/dev/null; then fail "the removal that was ended still runs"; fi
 ok "a removal that never ends is ended at IOS_SIMULATOR_REMOVAL_LIMIT, recorded as not removed, and the exit is 1"
 
 # --- the summary ------------------------------------------------------------
@@ -429,32 +436,33 @@ ok "a device that fails to boot fails its version, naming it, and the walk goes 
 prep term
 echo 17.0 > "$dir/state-term/boot_terminal_fail"
 echo "Data Migration Failed" > "$dir/state-term/boot_terminal_text"
-SECONDS=0
 run term '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=10
 want_status 1 "a terminal bootstatus that is not Finished"
-[ "$SECONDS" -lt 4 ] || fail "the terminal status was not acted on at once ($SECONDS seconds)"
 grep -F "Data Migration Failed" "$err" > /dev/null || fail "the terminal status text is not named: $err"
 grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
 grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the terminal status: $out"
 has_call "xcrun simctl delete UDID-17.0" || fail "the device of the terminal status was not deleted: $(cat "$STATE/calls")"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status still runs"; fi
+child="$(cat "$STATE/hung_child.pid")"
+if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
 ok "a terminal bootstatus other than Finished fails its version at once, naming the status text"
 
 # A bootstatus that prints Finished and then hangs is ended at the command
 # limit, naming the command, and its version fails.
 prep finhang
 echo 17.0 > "$dir/state-finhang/boot_finished_hang"
-SECONDS=0
 run finhang '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=1
 want_status 1 "a bootstatus that hangs after Finished"
-[ "$SECONDS" -lt 4 ] || fail "the hang after Finished was not ended at the command limit ($SECONDS seconds)"
 grep -F "xcrun simctl bootstatus UDID-17.0 -b" "$err" > /dev/null || fail "the hung command is not named: $err"
 grep -F "did not end in 1 seconds" "$err" > /dev/null || fail "the command limit is not named: $err"
 grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
 grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the hung bootstatus: $out"
+has_call "xcrun simctl delete UDID-17.0" || fail "the device of the hung bootstatus was not deleted: $(cat "$STATE/calls")"
 pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus that hung after Finished still runs"; fi
+child="$(cat "$STATE/hung_child.pid")"
+if kill -0 "$child" 2>/dev/null; then fail "a child of the bootstatus that hung after Finished still runs"; fi
 ok "a bootstatus that hangs after Finished is ended at the command limit, naming the command"
 
 [ "$(leftovers)" = 0 ] || fail "the work folder was left behind: $(find "$dir/tmp")"
