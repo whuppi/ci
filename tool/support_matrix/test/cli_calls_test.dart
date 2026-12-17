@@ -94,6 +94,40 @@ void main() {
     expect(fsync['on'], <String>['ios']);
   });
 
+  group('runs_on validation', () {
+    /// The fixture with [block] under its native seam line.
+    Directory withBlock(String block) {
+      final Directory dir = scanCopy();
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          '  native: [lib/src/os]\n', '  native: [lib/src/os]\n$block'));
+      return dir;
+    }
+
+    test('a pattern that matches no file is a stale-seam-entry', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n    - { files: [lib/src/os/nowhere.dart], systems: [ios] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'stale-seam-entry'), 1, reason: '${result.stderr}');
+    });
+
+    test('a system no range tracks is a runs-on-unknown-system', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n    - { files: [lib/src/os/flush.dart], systems: [windows] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'runs-on-unknown-system'), 1, reason: '${result.stderr}');
+    });
+
+    test('a file named by two entries is a runs-on-overlap', () {
+      final ProcessResult result = gate(lockArgs(),
+          withBlock('  runs_on:\n'
+              '    - { files: [lib/src/os/flush.dart], systems: [ios] }\n'
+              '    - { files: ["lib/src/os/*.dart"], systems: [android] }\n').path);
+      expect(result.exitCode, 1, reason: '${result.stderr}');
+      expect(count(result, 'runs-on-overlap'), greaterThanOrEqualTo(1), reason: '${result.stderr}');
+    });
+  });
+
   group('narrow-file-reached', () {
     /// The fixture with `flush.dart` narrowed to iOS.
     Directory narrowed() {
