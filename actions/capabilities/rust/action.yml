@@ -163,6 +163,29 @@ runs:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
       run: bash "$GITHUB_ACTION_PATH/rust.sh" target-dir
 
+    # The rust-cache steps below are post-bearing, so their post saves run
+    # with the outer composite's inputs and without this action's step outputs
+    # (actions/runner#2030). A main step writes workspaces and key to GITHUB_ENV
+    # while both are in scope; the cache steps read them as env.
+    - name: Rust cache workspaces and key
+      shell: bash
+      env:
+        WORKSPACES_VALUE: ${{ steps.sub.outputs.workspaces }}
+        KEY_VALUE: ${{ inputs.cache-key }}-${{ steps.sub.outputs.revs }}
+      run: |
+        set -euo pipefail
+        # Heredoc with a random delimiter: a newline in a workspace path cannot
+        # break out to inject another env entry.
+        delim="__RUST_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
+        {
+          echo "RUST_CACHE_WORKSPACES<<$delim"
+          printf '%s\n' "$WORKSPACES_VALUE"
+          echo "$delim"
+          echo "RUST_CACHE_KEY<<$delim"
+          printf '%s\n' "$KEY_VALUE"
+          echo "$delim"
+        } >> "$GITHUB_ENV"
+
     # rust-cache caches ~/.cargo (registry, git deps) and the workspace
     # target dirs as ONE archive per key, cleaned of incremental + unused
     # artifacts before save. Why these settings; each one is load-bearing:
@@ -206,7 +229,8 @@ runs:
     # which has no such input, get an empty string, and rust-cache saves on
     # empty. A literal in `with:` is not re-evaluated. Never merge these
     # two steps into one with `save-if: ${{ inputs.save }}`, and keep
-    # their `with:` blocks identical except `save-if`.
+    # their `with:` blocks identical except `save-if`. Workspaces and key
+    # come from GITHUB_ENV for the same reason (the step above).
     # add-job-id-key is off so every job of one family (cache-key) shares
     # ONE archive: with it on rust-cache appends the job id to the key and
     # each job of a family stores its own copy of the same tree.
@@ -214,8 +238,8 @@ runs:
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true'
       with:
         prefix-key: v1-rust
-        workspaces: ${{ steps.sub.outputs.workspaces }}
-        key: ${{ inputs.cache-key }}-${{ steps.sub.outputs.revs }}
+        workspaces: ${{ env.RUST_CACHE_WORKSPACES }}
+        key: ${{ env.RUST_CACHE_KEY }}
         add-job-id-key: false
         cache-workspace-crates: true
         cache-on-failure: true
@@ -224,8 +248,8 @@ runs:
       if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true'
       with:
         prefix-key: v1-rust
-        workspaces: ${{ steps.sub.outputs.workspaces }}
-        key: ${{ inputs.cache-key }}-${{ steps.sub.outputs.revs }}
+        workspaces: ${{ env.RUST_CACHE_WORKSPACES }}
+        key: ${{ env.RUST_CACHE_KEY }}
         add-job-id-key: false
         cache-workspace-crates: true
         cache-on-failure: true
