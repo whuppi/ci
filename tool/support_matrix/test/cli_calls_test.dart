@@ -40,6 +40,26 @@ List<String> lockArgs({bool bcd = true}) => <String>[
     ];
 
 void main() {
+  test('lock: a package with no native call and no table passes in silence', () {
+    final Directory dir = scanCopy();
+    File('${dir.path}/native_symbols.yaml').deleteSync();
+    File('${dir.path}/lib/src/os/flush.dart').writeAsStringSync('int flush(int x) => x;\n');
+    final ProcessResult result = gate(<String>[
+      'lock',
+      '--model',
+      'support.yaml',
+      '--flutter',
+      'supported-platforms.md',
+      '--flutter-ref',
+      '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
+      '--bcd',
+      'bcd.json',
+    ], dir.path);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    expect(result.stderr, isEmpty);
+    expect(File('${dir.path}/support.lock.json').existsSync(), isTrue);
+  });
+
   test('lock: a row that no scanned native call uses is a stale-symbol', () {
     final Directory dir = scanCopy();
     final File table = File('${dir.path}/native_symbols.yaml');
