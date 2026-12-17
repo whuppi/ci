@@ -10,6 +10,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - **Breaking:** a symbol row whose `page` names a branch, `refs/heads/`, `/main/` or `/master/`, is refused → name a commit id, a release tag or an SDK version
 - **Breaking:** a native call counts toward a range only for the systems of the files that make it, and a tracked system in that set with no value is `missing-system-value` → give the row the value or except the call; a file that no `runs_on` entry names runs on every tracked system
 - **Breaking:** a file narrowed by `runs_on` may be reached only by a file that runs on no more systems, or by a selector that tests the platform with `Platform.isX` (joined by `||`) before each use of its names → `narrow-file-reached` names both files
+- Added `native.<symbol>` as the name of a native call in an exception, so a lookup that a `providesSymbol` check guards can be excepted
 - Added the `stale-symbol` check: a row that no scanned native call uses is refused
 - Added the android floor from bionic's map files and the linux floor from glibc's abilist files, each at its pin, with `lock --system DIR` for the folder they are read from
 - Added the `bionic` and `glibc` groups to `shared-pins`: the head of platform/bionic moves when one of its six files changes, and the newest glibc tag moves with its two abilists
