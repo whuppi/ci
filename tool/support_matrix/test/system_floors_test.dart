@@ -49,6 +49,21 @@ void main() {
       );
     });
 
+    test('a codename in introduced= is refused, naming the symbol and the value', () {
+      for (final String map in <String>[
+        'LIBC {\n  global:\n    a; # introduced=S\n};\n',
+        'LIBC_S { # introduced=S\n  global:\n    a;\n};\n',
+      ]) {
+        expect(
+          () => mapFloor('a', <String, String>{'libc': map},
+              <String, String>{'libc': blueprint('libc.map.txt', '9')}, libraries),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message',
+              allOf(contains('symbols.a'), contains('introduced=S')))),
+          reason: map,
+        );
+      }
+    });
+
     test('an architecture-only introduced tag is refused, not read as a floor', () {
       const String map = 'LIBC_N { # introduced-arm64=24 introduced-x86=24\n  global:\n    a;\n};\n';
       expect(

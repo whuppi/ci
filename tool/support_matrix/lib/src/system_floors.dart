@@ -84,6 +84,19 @@ final RegExp _firstVersion = RegExp(r'first_version:\s*"([0-9]+)"');
 /// The `introduced=N` of a comment, or null. An architecture-only tag is not one.
 String? _genericIntroduced(String comment) => _introduced.firstMatch(comment)?.group(1);
 
+final RegExp _apiLevelNumber = RegExp(r'^\d+$');
+
+/// [value] of an `introduced=` tag when it is an API level number. A codename is
+/// refused: Soong's map_files.md says a codename is one the build system knows
+/// (api_levels.json), and that file is not pinned, so it is not mapped here.
+String _apiLevel(String value, String where) {
+  if (!_apiLevelNumber.hasMatch(value)) {
+    throw FormatException('$where: introduced=$value is not an API level number; '
+        'a codename is refused, its number is not in a pinned file');
+  }
+  return value;
+}
+
 /// The balanced `{...}` block of [text] that opens at [open].
 String _block(String text, int open) {
   int depth = 0;
@@ -138,11 +151,11 @@ String? _mapFloor(String symbol, String text, String? firstVersion, String lib) 
     final String comment = entry.group(2) ?? '';
     final String? own = _genericIntroduced(comment);
     if (own != null) {
-      found.add(own);
+      found.add(_apiLevel(own, where));
     } else if (_archIntroduced.hasMatch(comment) || blockArch) {
       throw FormatException('$where: an architecture-only introduced tag is not read');
     } else if (blockTag != null) {
-      found.add(blockTag);
+      found.add(_apiLevel(blockTag, where));
     } else if (firstVersion != null) {
       found.add(firstVersion);
     } else {
