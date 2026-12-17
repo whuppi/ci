@@ -12,6 +12,12 @@
 #   flutter-platforms  FLUTTER_PLATFORMS_REF  the newest commit of flutter/website
 #                      FLUTTER_PLATFORMS_SHA256 that touches supported-platforms.md;
 #                                             the sha256 is the raw file's at it
+#   bionic             BIONIC_REF             the head commit of platform/bionic,
+#                      BIONIC_*_SHA256 (six)  moved only when a file it pins changed;
+#                                             each sha256 is of the base64 text served
+#   glibc              GLIBC_REF              the newest glibc-x.y tag of the GitHub
+#                      GLIBC_X86_64_SHA256    mirror; each sha256 is the raw abilist's
+#                      GLIBC_AARCH64_SHA256
 #
 # A version is written only when it is newer by version_lt (never a downgrade),
 # every write goes through set_kv, and a group is written whole or not at all.
@@ -210,6 +216,69 @@ if has_key FLUTTER_PLATFORMS_REF; then
       warn "flutter-platforms: the file at $new did not download, left alone"
     else
       move flutter-platforms "$old" "$new" FLUTTER_PLATFORMS_REF "$new" FLUTTER_PLATFORMS_SHA256 "$(sha256_file "$work/platforms.md")"
+    fi
+  fi
+fi
+
+# ── platform/bionic: the six files the android floor reads ────────────
+# The pin is the head commit of main, and each sha256 is that of the base64 text
+# googlesource serves, as lock.sh pins it. The group moves only when one of the six
+# texts differs from its pin, so a head that moves over unchanged files writes nothing.
+if has_key BIONIC_REF; then
+  old="$(get_kv BIONIC_REF)"
+  head="$(pins_get "https://android.googlesource.com/platform/bionic/+/refs/heads/main?format=JSON" 2>/dev/null | sed 1d | jq -r '.commit // empty' 2>/dev/null || true)"
+  if [ -z "$head" ]; then
+    warn "bionic: googlesource did not answer, left alone"
+  elif ! grep -E '^[0-9a-f]{40}$' > /dev/null <<< "$head"; then
+    refuse "bionic: malformed commit id from googlesource: '$head'"
+  else
+    bionic_args=()
+    bionic_ok=1
+    for pair in "libc/libc.map.txt BIONIC_LIBC_MAP_SHA256" "libm/libm.map.txt BIONIC_LIBM_MAP_SHA256" \
+                "libdl/libdl.map.txt BIONIC_LIBDL_MAP_SHA256" "libc/Android.bp BIONIC_LIBC_BP_SHA256" \
+                "libm/Android.bp BIONIC_LIBM_BP_SHA256" "libdl/Android.bp BIONIC_LIBDL_BP_SHA256"; do
+      path="${pair% *}"; key="${pair#* }"
+      if ! pins_get -o "$work/bionic.b64" "https://android.googlesource.com/platform/bionic/+/$head/$path?format=TEXT" 2>/dev/null \
+           || [ ! -s "$work/bionic.b64" ]; then
+        bionic_ok=0
+        break
+      fi
+      bionic_args+=("$key" "$(sha256_file "$work/bionic.b64")")
+    done
+    changed=0
+    if [ "$bionic_ok" = 0 ]; then
+      warn "bionic: a file at $head did not download, left alone"
+    else
+      for ((i = 0; i < ${#bionic_args[@]}; i += 2)); do
+        [ "$(get_kv "${bionic_args[i]}")" = "${bionic_args[i+1]}" ] || changed=1
+      done
+      if [ "$changed" = 1 ] && [ "$head" != "$old" ]; then
+        move bionic "$old" "$head" BIONIC_REF "$head" "${bionic_args[@]}"
+      fi
+    fi
+  fi
+fi
+
+# ── glibc: the release tag and the two abilist files ─────────────────
+# The newest glibc-x.y tag the GitHub mirror lists; the sha256 of each abilist is
+# its raw bytes, as lock.sh pins it.
+if has_key GLIBC_REF; then
+  old="$(get_kv GLIBC_REF)"
+  tags="$(pins_get "https://api.github.com/repos/bminor/glibc/tags?per_page=100" 2>/dev/null || true)"
+  newest="$(jq -r '.[].name' <<< "$tags" 2>/dev/null | grep -E '^glibc-[0-9]+\.[0-9]+$' | sed 's/^glibc-//' \
+    | sort -t. -k1,1n -k2,2n | tail -1 || true)"
+  if [ -z "$newest" ]; then
+    warn "glibc: GitHub's tags did not answer, left alone"
+  elif [ "glibc-$newest" != "$old" ] && version_lt "${old#glibc-}" "$newest"; then
+    base="https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/glibc-$newest"
+    if ! pins_get -o "$work/x86_64.abilist" "$base;f=sysdeps/unix/sysv/linux/x86_64/64/libc.abilist" 2>/dev/null \
+         || ! pins_get -o "$work/aarch64.abilist" "$base;f=sysdeps/unix/sysv/linux/aarch64/libc.abilist" 2>/dev/null \
+         || [ ! -s "$work/x86_64.abilist" ] || [ ! -s "$work/aarch64.abilist" ]; then
+      warn "glibc: the abilist files of glibc-$newest did not download, left alone"
+    else
+      move glibc "$old" "glibc-$newest" GLIBC_REF "glibc-$newest" \
+        GLIBC_X86_64_SHA256 "$(sha256_file "$work/x86_64.abilist")" \
+        GLIBC_AARCH64_SHA256 "$(sha256_file "$work/aarch64.abilist")"
     fi
   fi
 fi

@@ -50,6 +50,8 @@ set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"
                  || { echo "set_kv: refusing non-sha256 for $1: '$2'" >&2; return 1; } ;;
     *VERSION*) printf '%s' "$2" | grep -E '^[A-Za-z0-9._+-]+$' >/dev/null \
                  || { echo "set_kv: refusing malformed version for $1: '$2'" >&2; return 1; } ;;
+    GLIBC_REF) printf '%s' "$2" | grep -E '^glibc-[0-9]+\.[0-9]+$' >/dev/null \
+                 || { echo "set_kv: refusing non-glibc-tag for $1: '$2'" >&2; return 1; } ;;
     *_REF)     printf '%s' "$2" | grep -E '^[0-9a-f]{40}$' >/dev/null \
                  || { echo "set_kv: refusing non-commit-id for $1: '$2'" >&2; return 1; } ;;
     *)         echo "set_kv: unknown key shape '$1' (expect *_VERSION, *_SHA256_* or *_REF)" >&2; return 1 ;;

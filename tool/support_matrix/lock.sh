@@ -105,9 +105,9 @@ if [ -n "${BIONIC_REF:-}" ]; then
   fetch_text "$bionic/libc/libc.map.txt?format=TEXT" "${BIONIC_LIBC_MAP_SHA256:-}" "$work/system/bionic/libc.map.txt"
   fetch_text "$bionic/libm/libm.map.txt?format=TEXT" "${BIONIC_LIBM_MAP_SHA256:-}" "$work/system/bionic/libm.map.txt"
   fetch_text "$bionic/libdl/libdl.map.txt?format=TEXT" "${BIONIC_LIBDL_MAP_SHA256:-}" "$work/system/bionic/libdl.map.txt"
-  fetch_text "$bionic/libc/Android.bp?format=TEXT" "${BIONIC_LIBC_BP_SHA256:-}" "$work/system/bionic/libc.Android.bp"
-  fetch_text "$bionic/libm/Android.bp?format=TEXT" "${BIONIC_LIBM_BP_SHA256:-}" "$work/system/bionic/libm.Android.bp"
-  fetch_text "$bionic/libdl/Android.bp?format=TEXT" "${BIONIC_LIBDL_BP_SHA256:-}" "$work/system/bionic/libdl.Android.bp"
+  fetch_text "$bionic/libc/Android.bp?format=TEXT" "${BIONIC_LIBC_BP_SHA256:-}" "$work/system/bionic/libc.bp"
+  fetch_text "$bionic/libm/Android.bp?format=TEXT" "${BIONIC_LIBM_BP_SHA256:-}" "$work/system/bionic/libm.bp"
+  fetch_text "$bionic/libdl/Android.bp?format=TEXT" "${BIONIC_LIBDL_BP_SHA256:-}" "$work/system/bionic/libdl.bp"
 fi
 if [ -n "${GLIBC_REF:-}" ]; then
   glibc="https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/$GLIBC_REF"

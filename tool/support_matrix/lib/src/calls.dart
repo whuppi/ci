@@ -5,7 +5,6 @@ library;
 import 'package:yaml/yaml.dart';
 
 import 'lock.dart';
-import 'system_floors.dart';
 import 'types.dart';
 
 /// The data kind of the scanner's web lines.
@@ -145,7 +144,8 @@ String? bcdVersion(Object? bcd) {
 }
 
 /// Reads the table of native symbols: symbol to the first version of each
-/// system that has it.
+/// system that has it. A typed value for a system in [computed] is refused: its
+/// number is computed from the vendor's file.
 ///
 /// Every entry has `since` (system id to a dotted number written as text) and
 /// `source`: for each system of `since`, and no other, a map with a `page` and
@@ -153,7 +153,10 @@ String? bcdVersion(Object? bcd) {
 ///
 /// Throws a [FormatException] whose message starts with `symbols.<name>` when
 /// the table is not that shape.
-Map<String, Map<String, String>> parseSymbols(String yamlText) {
+Map<String, Map<String, String>> parseSymbols(
+  String yamlText, {
+  Set<String> computed = const <String>{},
+}) {
   final Object? root;
   try {
     root = loadYaml(yamlText);
@@ -184,7 +187,7 @@ Map<String, Map<String, String>> parseSymbols(String yamlText) {
     final YamlMap since = value['since'] as YamlMap;
     final Map<String, String> versions = <String, String>{};
     for (final MapEntry<dynamic, dynamic> s in since.entries) {
-      if (computedSystems.contains('${s.key}')) {
+      if (computed.contains('${s.key}')) {
         throw FormatException(
             '$at.since.${s.key}: a computed system, its number comes from the vendor file, not the table');
       }

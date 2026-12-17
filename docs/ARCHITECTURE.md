@@ -2,6 +2,8 @@
 
 How the shared CI is put together: what lives where, how a package consumes it, how a release reaches a package, and how this repository tests itself. For what you can use and how to start, read the [README](../README.md). Parts that only whuppi can do are marked as such.
 
+The principle behind every table here: **a table in ci describes ci.** A fact that a package's code needs lives in the package, or comes from the vendor's own file at a pin that the package holds and ci fetches.
+
 ## Where each thing lives
 
 Everything in a consumer repository answers one question, and the answer decides where it sits and how it is shared:

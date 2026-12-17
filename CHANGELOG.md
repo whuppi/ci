@@ -2,6 +2,16 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.0
+
+- **Breaking:** the support tool reads a package's native symbols from `tool/native_symbols.yaml` beside its model, and whuppi/ci's `data/native_symbols.yaml` is deleted → a package with `dart:ffi` lookups adds that file with the rows for the symbols it calls, its Apple and Windows rows included, and removes no other
+- **Breaking:** a typed `android` or `linux` value in a symbol table is refused, since both floors are computed from the vendor's files → delete those values; the package pins `BIONIC_REF`, the six `BIONIC_*_SHA256` values, `GLIBC_REF` and the two `GLIBC_*_SHA256` values in `tool/versions.env`
+- **Breaking:** a symbol row whose `page` names a branch, `refs/heads/`, `/main/` or `/master/`, is refused → name a commit id, a release tag or an SDK version
+- Added the `stale-symbol` check: a row that no scanned native call uses is refused
+- Added the android floor from bionic's map files and the linux floor from glibc's abilist files, each at its pin, with `lock --system DIR` for the folder they are read from
+- Added the `bionic` and `glibc` groups to `shared-pins`: the head of platform/bionic moves when one of its six files changes, and the newest glibc tag moves with its two abilists
+- Changed the words guard to read the repository's own `tool/words.tsv` beside ci's table, and to refuse a pattern that both tables hold
+
 ## 11.1.3
 
 - Added iOS 15.0 to `getxattr`, `setxattr` and `removexattr` in the support tool's table of native symbols: the iOS SDK declares them in `sys/xattr.h` with no availability mark, so they are there from the SDK's minimum deployment target, as the table already reads `open` and `close`

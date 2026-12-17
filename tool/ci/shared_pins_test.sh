@@ -415,6 +415,96 @@ done
 has "$dir/pins.env" 'PANA_VERSION="0.23.19"'
 ok "check and apply never touch or ask about a floor key, and apply still moves the other pins"
 
+# --- platform/bionic and glibc: the pins the android and linux floors read ----
+
+bionic_head=$(printf 'b%.0s' $(seq 1 40))
+bionic_paths="libc/libc.map.txt libm/libm.map.txt libdl/libdl.map.txt libc/Android.bp libm/Android.bp libdl/Android.bp"
+bionic_key() {  # path -> the key the group pins its base64 sha256 under
+  case "$1" in
+    libc/libc.map.txt) echo BIONIC_LIBC_MAP_SHA256 ;; libm/libm.map.txt) echo BIONIC_LIBM_MAP_SHA256 ;;
+    libdl/libdl.map.txt) echo BIONIC_LIBDL_MAP_SHA256 ;; libc/Android.bp) echo BIONIC_LIBC_BP_SHA256 ;;
+    libm/Android.bp) echo BIONIC_LIBM_BP_SHA256 ;; libdl/Android.bp) echo BIONIC_LIBDL_BP_SHA256 ;;
+  esac
+}
+vendor_file() { echo "$dir/vendor_$(printf '%s' "$1" | tr / _)"; }
+abilist_base="https://sourceware.org/git/?p=glibc.git;a=blob_plain;hb=refs/tags/glibc-2.41"
+vline() { grep "^$1=" "$dir/vendor.env" | sed -n 1p; }
+
+reset_vendor() {  # the head of bionic, the vendor texts at it, and glibc's tags and abilists
+  SERVE="$dir/serve"; export SERVE
+  rm -rf "$SERVE"; mkdir -p "$SERVE"
+  text "https://android.googlesource.com/platform/bionic/+/refs/heads/main?format=JSON" ")]}'
+{\"commit\":\"$bionic_head\"}"
+  for p in $bionic_paths; do
+    printf 'vendor text of %s\n' "$p" > "$(vendor_file "$p")"
+    serve "https://android.googlesource.com/platform/bionic/+/$bionic_head/$p?format=TEXT" "$(vendor_file "$p")"
+  done
+  text "https://api.github.com/repos/bminor/glibc/tags?per_page=100" \
+    '[{"name":"glibc-2.9"},{"name":"glibc-2.40"},{"name":"glibc-2.41"},{"name":"other"}]'
+  printf 'GLIBC_2.17 open F\n' > "$dir/x86.abilist"
+  printf 'GLIBC_2.2.5 open F\n' > "$dir/aarch.abilist"
+  serve "$abilist_base;f=sysdeps/unix/sysv/linux/x86_64/64/libc.abilist" "$dir/x86.abilist"
+  serve "$abilist_base;f=sysdeps/unix/sysv/linux/aarch64/libc.abilist" "$dir/aarch.abilist"
+}
+
+fresh_vendor() {  # a file whose pins are all old; $1 is the sha each bionic key holds
+  cat > "$dir/vendor.env" <<EOF
+BIONIC_REF="$old_ref"
+BIONIC_LIBC_MAP_SHA256="$1"
+BIONIC_LIBM_MAP_SHA256="$1"
+BIONIC_LIBDL_MAP_SHA256="$1"
+BIONIC_LIBC_BP_SHA256="$1"
+BIONIC_LIBM_BP_SHA256="$1"
+BIONIC_LIBDL_BP_SHA256="$1"
+GLIBC_REF="glibc-2.40"
+GLIBC_X86_64_SHA256="$old_sha"
+GLIBC_AARCH64_SHA256="$old_sha"
+EOF
+  cp "$dir/vendor.env" "$dir/before"
+  : > "$dir/asked"
+}
+
+reset_vendor; fresh_vendor "$old_sha"
+run apply "$dir/vendor.env"
+[ "$status" = 0 ] || { cat "$dir/err" >&2; fail "apply of the vendor groups exited $status"; }
+has "$dir/out" "bionic: $old_ref -> $bionic_head"
+has "$dir/out" "glibc: glibc-2.40 -> glibc-2.41"
+[ "$(vline BIONIC_REF)" = "BIONIC_REF=\"$bionic_head\"" ] || fail "bionic ref not written"
+for p in $bionic_paths; do
+  k=$(bionic_key "$p")
+  [ "$(vline "$k")" = "$k=\"$(sha256_file "$(vendor_file "$p")")\"" ] || fail "$k is not the base64 text's sha256"
+done
+[ "$(vline GLIBC_REF)" = 'GLIBC_REF="glibc-2.41"' ] || fail "glibc ref not written"
+[ "$(vline GLIBC_X86_64_SHA256)" = "GLIBC_X86_64_SHA256=\"$(sha256_file "$dir/x86.abilist")\"" ] || fail "x86_64 abilist sha256 is not the raw file's"
+ok "apply moves the bionic and glibc pins, each sha256 of the text or file the server sends"
+
+# a head that moves over the same texts writes nothing for bionic
+reset_vendor
+for p in $bionic_paths; do printf 'vendor text of %s\n' "$p" > "$(vendor_file "$p")"; done
+fresh_vendor "$(sha256_file "$(vendor_file libc/libc.map.txt)")"
+cat > "$dir/vendor.env" <<EOF
+BIONIC_REF="$old_ref"
+$(for p in $bionic_paths; do printf '%s="%s"\n' "$(bionic_key "$p")" "$(sha256_file "$(vendor_file "$p")")"; done)
+GLIBC_REF="glibc-2.41"
+GLIBC_X86_64_SHA256="$(sha256_file "$dir/x86.abilist")"
+GLIBC_AARCH64_SHA256="$(sha256_file "$dir/aarch.abilist")"
+EOF
+cp "$dir/vendor.env" "$dir/before"
+run apply "$dir/vendor.env"
+[ "$status" = 0 ] || fail "apply with an unchanged bionic exited $status"
+hasnt "$dir/out" "bionic:"
+cmp -s "$dir/before" "$dir/vendor.env" || fail "an unchanged bionic: the file changed"
+ok "a bionic head over unchanged texts writes nothing, and a glibc at its newest tag is left alone"
+
+# googlesource does not answer: the bionic group is left alone and warned
+reset_vendor; rm -f "$SERVE/$(printf '%s' "https://android.googlesource.com/platform/bionic/+/refs/heads/main?format=JSON" | tr -c 'A-Za-z0-9' _)"
+fresh_vendor "$old_sha"
+run apply "$dir/vendor.env"
+[ "$status" = 0 ] || fail "an unanswering googlesource exited $status"
+has "$dir/err" "bionic: googlesource did not answer, left alone"
+[ "$(vline BIONIC_REF)" = "BIONIC_REF=\"$old_ref\"" ] || fail "bionic ref moved without an answer"
+ok "an unanswering googlesource leaves the bionic pins and warns"
+
 # --- usage --------------------------------------------------------------------------------
 
 run bogus "$dir/pins.env"

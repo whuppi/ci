@@ -548,14 +548,20 @@ int _lock(
       }
       sources['bcd'] = version;
     }
+    final List<ComputedSystem> computed =
+        computedSystemsOfTool(File.fromUri(Platform.script).parent.parent.path);
     if (table.existsSync()) {
-      symbols = parseSymbols(table.readAsStringSync());
+      symbols = parseSymbols(
+        table.readAsStringSync(),
+        computed: <String>{for (final ComputedSystem system in computed) system.id},
+      );
     }
     symbols = withComputedFloors(
       symbols,
       lines.where((String l) => l.startsWith('native ')).map((String l) => l.split(' ').skip(2).join(' ')),
       trackedIds(model, nativeKind).toSet(),
       systemPath == null ? null : Directory(systemPath),
+      computed,
     );
   } on FormatException catch (error) {
     stderr.writeln('support: ${error.message}');

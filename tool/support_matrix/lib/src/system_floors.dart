@@ -1,14 +1,78 @@
 import 'dart:io';
 
-/// The systems whose floor is computed from the vendor's own files, never typed
-/// in a table: android from bionic's map files, linux from glibc's abilist files.
-const List<String> computedSystems = <String>['android', 'linux'];
+import 'package:yaml/yaml.dart';
 
-/// The bionic libraries whose map files a native symbol may sit in.
-const List<String> bionicLibraries = <String>['libc', 'libm', 'libdl'];
+/// A system whose floor is computed from a vendor's file, not typed in a table:
+/// the reader of that file's format, the pin that holds its version, the folder
+/// of its files under the system directory, and the parts the reader takes.
+class ComputedSystem {
+  /// Creates a binding.
+  const ComputedSystem(this.id, this.reader, this.pin, this.folder, this.parts);
 
-/// The architectures whose glibc abilist file is read; the floor is the later of them.
-const List<String> glibcArches = <String>['x86_64', 'aarch64'];
+  /// The system id a table's `since` and a range's `tracks` name.
+  final String id;
+
+  /// The format reader: `bionic-map` or `glibc-abilist`.
+  final String reader;
+
+  /// The pin in the package's `tool/versions.env` that names the vendor's version.
+  final String pin;
+
+  /// The folder of the files under the system directory.
+  final String folder;
+
+  /// The bionic libraries of `bionic-map`, or the architectures of `glibc-abilist`.
+  final List<String> parts;
+}
+
+/// The readers this tool has, by the format each one reads.
+const List<String> readers = <String>['bionic-map', 'glibc-abilist'];
+
+/// Reads the bindings of the computed systems from [yamlText], the tool's
+/// `data/computed_systems.yaml`. Throws a FormatException for a binding that is
+/// not complete or names no reader.
+List<ComputedSystem> readComputedSystems(String yamlText) {
+  final Object? root = loadYaml(yamlText);
+  if (root is! YamlMap) {
+    throw const FormatException('computed_systems: must be a map of systems');
+  }
+  final List<ComputedSystem> out = <ComputedSystem>[];
+  for (final MapEntry<dynamic, dynamic> entry in root.entries) {
+    final String id = '${entry.key}';
+    final Object? value = entry.value;
+    if (value is! YamlMap) {
+      throw FormatException('computed_systems.$id: must be a map');
+    }
+    String text(String key) {
+      final Object? v = value[key];
+      if (v is! String || v.isEmpty) {
+        throw FormatException('computed_systems.$id.$key: must be non-empty text');
+      }
+      return v;
+    }
+
+    final String reader = text('reader');
+    if (!readers.contains(reader)) {
+      throw FormatException('computed_systems.$id.reader: no reader named $reader');
+    }
+    final Object? parts = value['parts'];
+    if (parts is! YamlList || parts.isEmpty || parts.any((Object? p) => p is! String)) {
+      throw FormatException('computed_systems.$id.parts: must be a list of text');
+    }
+    out.add(ComputedSystem(
+      id,
+      reader,
+      text('pin'),
+      text('folder'),
+      <String>[for (final Object? p in parts) '$p'],
+    ));
+  }
+  return out;
+}
+
+/// The bindings the tool's data file gives, read from beside the tool.
+List<ComputedSystem> computedSystemsOfTool(String toolDirectory) =>
+    readComputedSystems(File('$toolDirectory/data/computed_systems.yaml').readAsStringSync());
 
 final RegExp _mapHeader = RegExp(r'^([A-Za-z_]\w*)\s*\{(.*)$');
 final RegExp _mapSymbol = RegExp(r'^\s+([A-Za-z_]\w*)\s*;\s*(?:#\s*(.*))?$');
@@ -36,7 +100,7 @@ String _block(String text, int open) {
   throw FormatException('unclosed block at offset $open');
 }
 
-/// The `first_version` of the ndk_library of [mapFile] in an Android.bp file.
+/// The `first_version` of the ndk_library of [mapFile] in a blueprint file.
 String? ndkFirstVersion(String blueprint, String mapFile) {
   for (final Match module in _ndkLibrary.allMatches(blueprint)) {
     final String body = _block(blueprint, module.end - 1);
@@ -47,7 +111,7 @@ String? ndkFirstVersion(String blueprint, String mapFile) {
   return null;
 }
 
-/// The floor of [symbol] in one bionic map file [text]: its symbol tag, else its
+/// The floor of [symbol] in one symbol map file [text]: its symbol tag, else its
 /// block's tag, else the library's [firstVersion]. Null when the file lacks it.
 String? _mapFloor(String symbol, String text, String? firstVersion, String lib) {
   final List<String> found = <String>[];
@@ -82,7 +146,7 @@ String? _mapFloor(String symbol, String text, String? firstVersion, String lib) 
     } else if (firstVersion != null) {
       found.add(firstVersion);
     } else {
-      throw FormatException('$where: no introduced tag and no first_version in Android.bp');
+      throw FormatException('$where: no introduced tag and no first_version in its blueprint');
     }
   }
   if (found.length > 1) {
@@ -91,17 +155,19 @@ String? _mapFloor(String symbol, String text, String? firstVersion, String lib) 
   return found.isEmpty ? null : found.single;
 }
 
-/// The android floor of [symbol]: [maps] and [blueprints] hold the text of each
-/// bionic library's map file and Android.bp, by library name. Null when no
-/// library lists the symbol; throws when two do.
-String? bionicFloor(
+/// The floor of [symbol] read by the symbol-map reader: [maps] and [blueprints]
+/// hold the text of each library's map file and blueprint, by library name, and
+/// [libraries] lists the libraries in order. Null when no library lists the
+/// symbol; throws when two do.
+String? mapFloor(
   String symbol,
   Map<String, String> maps,
   Map<String, String> blueprints,
+  List<String> libraries,
 ) {
   String? floor;
   String? from;
-  for (final String lib in bionicLibraries) {
+  for (final String lib in libraries) {
     final String? map = maps[lib];
     if (map == null) {
       continue;
@@ -153,11 +219,12 @@ String? _earliestGlibc(String symbol, String abilist) {
   return best;
 }
 
-/// The linux floor of [symbol]: the later of its earliest version in each
-/// architecture's abilist, keyed by architecture. Null when one lacks it.
-String? glibcFloor(String symbol, Map<String, String> abilists) {
+/// The floor of [symbol] read by the abilist reader: the later of its earliest
+/// version in each architecture's abilist, keyed by architecture. Null when an
+/// architecture lacks it.
+String? abilistFloor(String symbol, Map<String, String> abilists) {
   String? floor;
-  for (final String arch in glibcArches) {
+  for (final String arch in abilists.keys) {
     final String? version = _earliestGlibc(symbol, abilists[arch]!);
     if (version == null) {
       return null;
@@ -177,63 +244,58 @@ String _read(String path) {
   return file.readAsStringSync();
 }
 
-/// The computed floors of the native [rows] that [called] names, for the systems
-/// the model [tracked]. The files are read from [system]: `bionic/<lib>.map.txt`,
-/// `bionic/<lib>.Android.bp` for each bionic library, and
-/// `glibc/<arch>.abilist` for each architecture. Null [system] with a tracked
-/// computed system is a FormatException: the files are needed.
+/// The computed floors of the native [rows] that [called] names, for each of
+/// [systems] the model [tracked]. [system] is the folder of the vendor files, laid
+/// out as each binding's `folder`: a `bionic-map` binding reads
+/// `<folder>/<lib>.map.txt` and `<folder>/<lib>.bp` for each of its parts,
+/// and a `glibc-abilist` binding reads `<folder>/<arch>.abilist` for each part.
+/// A tracked binding with no [system] is a FormatException: the files are needed.
 Map<String, Map<String, String>> withComputedFloors(
   Map<String, Map<String, String>> rows,
   Iterable<String> called,
   Set<String> tracked,
   Directory? system,
+  List<ComputedSystem> systems,
 ) {
   final Map<String, Map<String, String>> out = <String, Map<String, String>>{
     for (final MapEntry<String, Map<String, String>> row in rows.entries)
       row.key: Map<String, String>.of(row.value),
   };
-  final bool android = tracked.contains('android');
-  final bool linux = tracked.contains('linux');
-  if (!android && !linux) {
-    return out;
-  }
   final Set<String> names = called.where(rows.containsKey).toSet();
-  if (names.isEmpty) {
-    return out;
-  }
-  if (system == null) {
-    throw FormatException(
-        'a computed system (${<String>[if (android) 'android', if (linux) 'linux'].join(', ')}) '
-        'needs the vendor files: pass --system DIR, which lock.sh fills from the pins');
-  }
-  final Map<String, String> maps = <String, String>{};
-  final Map<String, String> blueprints = <String, String>{};
-  if (android) {
-    for (final String lib in bionicLibraries) {
-      maps[lib] = _read('${system.path}/bionic/$lib.map.txt');
-      blueprints[lib] = _read('${system.path}/bionic/$lib.Android.bp');
+  for (final ComputedSystem binding in systems) {
+    if (!tracked.contains(binding.id) || names.isEmpty) {
+      continue;
     }
-  }
-  final Map<String, String> abilists = <String, String>{};
-  if (linux) {
-    for (final String arch in glibcArches) {
-      abilists[arch] = _read('${system.path}/glibc/$arch.abilist');
+    if (system == null) {
+      throw FormatException('a computed system (${binding.id}) needs the vendor files: '
+          'pass --system DIR, which lock.sh fills from the pin ${binding.pin}');
     }
-  }
-  for (final String name in names) {
-    if (android) {
-      final String? floor = bionicFloor(name, maps, blueprints);
-      if (floor == null) {
-        throw FormatException('symbols.$name: no bionic map file lists it');
+    final String folder = '${system.path}/${binding.folder}';
+    if (binding.reader == 'bionic-map') {
+      final Map<String, String> maps = <String, String>{};
+      final Map<String, String> blueprints = <String, String>{};
+      for (final String lib in binding.parts) {
+        maps[lib] = _read('$folder/$lib.map.txt');
+        blueprints[lib] = _read('$folder/$lib.bp');
       }
-      out[name]!['android'] = floor;
-    }
-    if (linux) {
-      final String? floor = glibcFloor(name, abilists);
-      if (floor == null) {
-        throw FormatException('symbols.$name: glibc has no version of it in an abilist');
+      for (final String name in names) {
+        final String? floor = mapFloor(name, maps, blueprints, binding.parts);
+        if (floor == null) {
+          throw FormatException('symbols.$name: no symbol map of ${binding.id} lists it');
+        }
+        out[name]![binding.id] = floor;
       }
-      out[name]!['linux'] = floor;
+    } else {
+      final Map<String, String> abilists = <String, String>{
+        for (final String arch in binding.parts) arch: _read('$folder/$arch.abilist'),
+      };
+      for (final String name in names) {
+        final String? floor = abilistFloor(name, abilists);
+        if (floor == null) {
+          throw FormatException('symbols.$name: no ${binding.id} abilist of the parts has it');
+        }
+        out[name]![binding.id] = floor;
+      }
     }
   }
   return out;
