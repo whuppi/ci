@@ -136,3 +136,15 @@ CloseHandle:
   since: { windows: "5.0" }
   source:
     windows: { page: "https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle", quote: "Minimum supported client | Windows 2000 Professional [desktop apps | UWP apps]" }
+getxattr:
+  since: { macos: "10.4" }
+  source:
+    macos: { page: "man 2 getxattr, macOS 27.2.1 (Apple's manual page for getxattr(2), HISTORY section)", quote: "getxattr() and fgetxattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
+setxattr:
+  since: { macos: "10.4" }
+  source:
+    macos: { page: "man 2 setxattr, macOS 27.2.1 (Apple's manual page for setxattr(2), HISTORY section)", quote: "setxattr() and fsetxattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
+removexattr:
+  since: { macos: "10.4" }
+  source:
+    macos: { page: "man 2 removexattr, macOS 27.2.1 (Apple's manual page for removexattr(2), HISTORY section)", quote: "removexattr() and fremovexattr() first appeared in Mac OS X 10.4.", note: "the page gives no iOS version, so iOS has no entry until a source states one" }
