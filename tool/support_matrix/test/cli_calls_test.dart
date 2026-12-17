@@ -180,6 +180,17 @@ void main() {
       expect('${result.stderr}', allOf(contains('lib/plain.dart'), contains('lib/src/os/flush.dart')));
     });
 
+    test('a doc comment that names a narrowed file is not a use of it', () {
+      final Directory dir = narrowed();
+      File('${dir.path}/lib/src/os/doc.dart').writeAsStringSync(
+          "import 'flush.dart';\n\n"
+          "/// Flushes like [fsync] does, on the platforms that have it.\n"
+          'int documented() => 0;\n');
+      final ProcessResult result = gate(lockArgs(), dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(count(result, 'narrow-file-reached'), 0);
+    });
+
     test('a seam file that re-exports a narrowed file is refused, naming both', () {
       final Directory dir = narrowed();
       File('${dir.path}/lib/src/os/barrel.dart').writeAsStringSync("export 'flush.dart';\n");

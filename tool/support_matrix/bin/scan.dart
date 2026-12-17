@@ -278,6 +278,10 @@ class _Finder extends RecursiveAstVisitor<void> {
     }
   }
 
+  /// A doc comment's reference names a declaration, and runs nothing: it is not a use.
+  @override
+  void visitCommentReference(CommentReference node) {}
+
   @override
   void visitNamedType(NamedType node) {
     final Element? element = node.element;
