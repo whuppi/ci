@@ -385,6 +385,54 @@ ${smallModel(
     expect(gate(<String>[...checkArgs, '--bcd', 'bcd.json'], dir.path).exitCode, 2);
   });
 
+  test('a missing source folder is refused with exit 2, naming it', () {
+    final Directory dir = scanCopy();
+    final File model = File('${dir.path}/support.yaml');
+    model.writeAsStringSync('${model.readAsStringSync()}\nsource: [lib, no-such-source]\n');
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(result.exitCode, 2, reason: '${result.stderr}');
+    expect(result.stderr, contains('no-such-source'));
+  });
+
+  test('lock with --native naming a missing file exits 2, naming it', () {
+    final Directory dir = scanCopy();
+    final ProcessResult result = gate(<String>[
+      'lock',
+      '--model',
+      'support.yaml',
+      '--flutter',
+      'supported-platforms.md',
+      '--flutter-ref',
+      '080d98a0314d1ea7de80d9d9f577a4b6feb08f2e',
+      '--bcd',
+      'bcd.json',
+      '--system',
+      'system',
+      '--native',
+      'no-such-native.yaml',
+    ], dir.path);
+    expect(result.exitCode, 2, reason: '${result.stderr}');
+    expect(result.stderr, contains('no-such-native.yaml'));
+  });
+
+  test('a missing seam folder is refused even when the same files were scanned before', () {
+    final Directory dir = scanCopy();
+    final Directory os = Directory('${dir.path}/lib/src/os');
+    for (final FileSystemEntity entity in os.listSync()) {
+      if (entity is File) {
+        entity.deleteSync();
+      } else if (entity is Directory) {
+        entity.deleteSync(recursive: true);
+      }
+    }
+    final ProcessResult seeded = gate(checkArgs, dir.path);
+    expect(seeded.exitCode, anyOf(0, 1), reason: '${seeded.stderr}');
+    os.deleteSync(recursive: true);
+    final ProcessResult result = gate(checkArgs, dir.path);
+    expect(result.exitCode, 2, reason: '${result.stderr}');
+    expect(result.stderr, contains('lib/src/os'));
+  });
+
   test('support_matrix.dart and lib/src/ never import the analyzer', () {
     final List<File> files = <File>[
       File('bin/support_matrix.dart'),

@@ -21,11 +21,21 @@ inputs:
     default: 'ios'
   fresh:
     description: >
-      'true' salts the exact key with the run id and attempt, so every run's save writes
-      a new archive and a restore on the same run finds it. A package never sets it: its
-      key is the lock's hash, which is what it shares between runs.
+      'true' salts the exact key with the run id and attempt, so a rerun of a
+      save stage writes a new archive; a restore stage takes the exact key the
+      save stage reported in its key input instead of rebuilding it. A package
+      never sets it: its key is the lock's hash, which is what it shares
+      between runs.
     required: false
     default: 'false'
+  key:
+    description: >
+      Exact cache key to use instead of the one computed from target, lock and
+      fresh. A staged restore passes the key the save stage reported through a
+      job output, so a rerun at another attempt still finds the archive of the
+      save stage's attempt.
+    required: false
+    default: ''
   save:
     description: >
       Whether this run may write the cache. GitHub scopes caches to the ref
@@ -39,6 +49,9 @@ outputs:
   cache-hit:
     description: "'true' when the restore took the exact key, 'false' when it came from a restore-key prefix or found nothing"
     value: ${{ steps.hit.outputs.cache-hit }}
+  key:
+    description: "The exact cache key used: computed for a save, or the key input for a restore"
+    value: ${{ steps.cache-key.outputs.key }}
 
 runs:
   using: composite
@@ -56,10 +69,11 @@ runs:
     # that names inputs. is empty there. A main step writes them to GITHUB_ENV,
     # which every later step and every post step reads as env.
     - name: Cache path and key
+      id: cache-key
       shell: bash
       env:
         PATH_VALUE: example/${{ inputs.target }}/Pods
-        KEY_VALUE: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ hashFiles(format('example/{0}/Podfile.lock', inputs.target)) }}${{ inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+        KEY_VALUE: ${{ inputs.key != '' && inputs.key || format('pods-{0}-{1}-{2}-{3}', runner.os, runner.arch, inputs.target, hashFiles(format('example/{0}/Podfile.lock', inputs.target))) }}${{ inputs.key == '' && inputs.fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}
         RESTORE_KEYS_VALUE: pods-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-
       run: |
         set -euo pipefail
@@ -76,6 +90,7 @@ runs:
           echo "$RESTORE_KEYS_VALUE"
           echo "__PODS_CACHE_ENV__"
         } >> "$GITHUB_ENV"
+        echo "key=$KEY_VALUE" >> "$GITHUB_OUTPUT"
 
     # Two steps, one runs. `actions/cache` saves from its OWN post step —
     # after the build, on a primary-key miss — which is the only correct

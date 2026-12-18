@@ -44,6 +44,9 @@ outputs:
   linux-vm-dir:
     description: "The state folder of the virtual machine when linux-vm ran, else empty; pass it to actions/row-run"
     value: ${{ steps.linux-vm.outputs.dir }}
+  stage-key:
+    description: "The exact cache key a staged pods-cache save reported, for the next stage to restore; empty when no pods cache ran"
+    value: ${{ steps.pods-cache.outputs.key }}
 
 runs:
   using: composite
@@ -97,6 +100,7 @@ runs:
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
         ROW_PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
+        ROW_STAGE_KEY: ${{ steps.row.outputs.stage-key }}
 
     # ── Always ──
     - id: fvm
@@ -198,17 +202,19 @@ runs:
       with:
         phase: restore
         name: ${{ steps.row.outputs.registry-cache }}
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}-{1}', github.run_id, github.run_attempt) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}', github.run_id) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
         fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
         path: ${{ steps.row.outputs.registry-cache-path }}
         save: ${{ steps.row.outputs.cache-save }}
 
-    - uses: whuppi/ci/actions/capabilities/pods-cache@main
+    - id: pods-cache
+      uses: whuppi/ci/actions/capabilities/pods-cache@main
       if: steps.row.outputs.pods-cache == 'true'
       with:
         target: ${{ steps.row.outputs.pods-cache-target }}
         fresh: ${{ steps.row.outputs.pods-cache-fresh }}
         save: ${{ steps.row.outputs.cache-save }}
+        key: ${{ steps.row.outputs.stage-key }}
 
     - uses: whuppi/ci/actions/capabilities/artifact-cache@main
       if: steps.row.outputs.artifact-cache == 'true'

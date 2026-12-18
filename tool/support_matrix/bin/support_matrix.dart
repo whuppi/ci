@@ -150,28 +150,36 @@ int _run(List<String> args) {
     return 2;
   }
 
-  switch (command) {
-    case 'check':
-      return _check(model, runnerLabels, useCache);
-    case 'write':
-      return _write(model, runnerLabels);
-    case 'rows':
-      return _rows(model);
-    case 'block':
-      return _block(model, positional[1]);
-    case 'suggest':
-      return _suggest(model, positional[1]);
-    case 'lock':
-      return _lock(
-        model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, systemPath, useCache);
-    case 'doc':
-      return _doc(model, runnerLabels);
-    case 'probe':
-      return _probe(model);
-    case 'plan':
-      return _plan(model, runnerLabels);
-    default:
-      return _cell(model, positional[1]);
+  try {
+    switch (command) {
+      case 'check':
+        return _check(model, runnerLabels, useCache);
+      case 'write':
+        return _write(model, runnerLabels);
+      case 'rows':
+        return _rows(model);
+      case 'block':
+        return _block(model, positional[1]);
+      case 'suggest':
+        return _suggest(model, positional[1]);
+      case 'lock':
+        return _lock(
+          model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, systemPath, useCache);
+      case 'doc':
+        return _doc(model, runnerLabels);
+      case 'probe':
+        return _probe(model);
+      case 'plan':
+        return _plan(model, runnerLabels);
+      default:
+        return _cell(model, positional[1]);
+    }
+  } on FormatException catch (error) {
+    stderr.writeln('support: ${error.message}');
+    return 2;
+  } on FileSystemException catch (error) {
+    stderr.writeln('support: ${error.message}: ${error.path}');
+    return 2;
   }
 }
 
@@ -329,8 +337,18 @@ List<String>? _scan(Seams seams, {required bool useCache}) {
     ...folders,
     if (seams.runsOn.isNotEmpty) ...<String>['--facts', 'lib'],
   ];
+  final List<String> scannedFolders = <String>[
+    ...folders,
+    if (seams.runsOn.isNotEmpty) 'lib',
+  ];
+  for (final String folder in scannedFolders) {
+    if (!Directory(folder).existsSync()) {
+      stderr.writeln('support: no such folder: $folder');
+      return null;
+    }
+  }
   final String? key = useCache
-      ? scanKey(args, '.dart_tool/package_config.json', scanner)
+      ? scanKey(scannedFolders, '.dart_tool/package_config.json', scanner)
       : null;
   if (key != null) {
     final List<String>? hit = readScan(key);
@@ -375,7 +393,7 @@ List<SourceFile> _sourceFiles(Model model) {
   for (final String folder in model.source) {
     final Directory dir = Directory(folder);
     if (!dir.existsSync()) {
-      continue;
+      throw FormatException('source: no such folder: $folder');
     }
     for (final FileSystemEntity entity in dir.listSync(recursive: true)) {
       if (entity is File && entity.path.endsWith('.dart')) {
@@ -403,6 +421,14 @@ int _lock(
   final File source = File(flutterFile);
   if (!source.existsSync()) {
     stderr.writeln('support: no such file: $flutterFile');
+    return 2;
+  }
+  if (nativeFile != null && !File(nativeFile).existsSync()) {
+    stderr.writeln('support: no such file: $nativeFile');
+    return 2;
+  }
+  if (systemPath != null && !Directory(systemPath).existsSync()) {
+    stderr.writeln('support: no such folder: $systemPath');
     return 2;
   }
   Lock lock;

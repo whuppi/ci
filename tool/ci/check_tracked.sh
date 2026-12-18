@@ -41,7 +41,8 @@ secret_exceptions=(
 # ── end of data ──────────────────────────────────────────────────────
 
 root="${1:-$(git rev-parse --show-toplevel)}"
-cd "$root"
+[ -d "$root" ] && [ -r "$root" ] || { echo "check_tracked: no such folder: $root" >&2; exit 2; }
+cd "$root" || { echo "check_tracked: cannot enter $root" >&2; exit 2; }
 
 # secret_hits <pathspec>...: the files that match, one per line. A staged check
 # reads the index's diff, the default reads the tracked files.

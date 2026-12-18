@@ -150,7 +150,15 @@ Map<String, String> permissionsOf(RowJob job) {
 /// [steps] holds the steps at column 0; each line gets six spaces.
 String rowJobsText(List<RowJob> jobs, String steps) {
   final StringBuffer out = StringBuffer();
+  final Map<String, RowJob> byId = <String, RowJob>{
+    for (final RowJob job in jobs) job.id: job,
+  };
   for (final RowJob job in jobs) {
+    final RowJob? previous = job.stageWait == null ? null : byId[job.stageWait];
+    final bool handoff = previous != null &&
+        previous.rows.length == 1 &&
+        previous.rows.single.stageKey &&
+        job.rows.length == 1;
     out.writeln('  ${job.id}:');
     out.writeln('    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
@@ -172,10 +180,14 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     out.writeln('      matrix:');
     out.writeln('        include:');
     for (final RunRow row in job.rows) {
-      out.writeln('          - { ${_matrixFields(row).join(', ')} }');
+      out.writeln('          - { ${_matrixFields(row, stageKeyFrom: handoff ? job.stageWait : null).join(', ')} }');
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
     out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
+    if (job.stage != null && job.rows.length == 1 && job.rows.single.stageKey) {
+      out.writeln('    outputs:');
+      out.writeln('      stage-key: \${{ steps.row.outputs.stage-key }}');
+    }
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {
       if (line.isNotEmpty) {
@@ -190,13 +202,15 @@ String rowJobsText(List<RowJob> jobs, String steps) {
 /// always carried them. The runner is the plan's resolved label, read at the
 /// row's own label as a literal index: zizmor's `obfuscation` audit refuses a
 /// computed index.
-List<String> _matrixFields(RunRow row) => <String>[
+List<String> _matrixFields(RunRow row, {String? stageKeyFrom}) => <String>[
       'name: "${row.name}"',
       'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${row.runner}\'] }}"',
       'make: ${row.check}',
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
       for (final MapEntry<String, String> c in row.capabilities.entries)
         '${c.key}: ${scalarOf(c.value)}',
+      if (stageKeyFrom != null)
+        'stage-key: "\${{ needs.$stageKeyFrom.outputs.stage-key }}"',
       'timeout_minutes: ${row.timeoutMinutes}',
       if (row.hung != null) 'hung: ${row.hung}',
       'class: ${rowClassName(row.rowClass)}',

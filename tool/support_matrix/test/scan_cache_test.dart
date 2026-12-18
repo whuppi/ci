@@ -109,6 +109,13 @@ void main() {
           scanKey(<String>['$base/lib/a'], '$base/missing.json', '$base/scan.dart'),
           isNotEmpty);
     });
+
+    test('a missing folder is refused, naming it', () {
+      expect(
+          () => scanKey(<String>['$base/no-such-folder'], '$base/config.json', '$base/scan.dart'),
+          throwsA(isA<FileSystemException>()
+              .having((FileSystemException e) => e.path, 'path', contains('no-such-folder'))));
+    });
   });
 
   group('snapshotKey', () {

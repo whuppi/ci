@@ -86,4 +86,15 @@ else
   exit 1
 fi
 
+# A missing changelog is refused: the check never passes a folder it could not read.
+mkdir -p "$dir/no-changelog"
+status=0
+(cd "$dir/no-changelog" && bash "$dir/tool/check_changelog_shape.sh") > "$dir/out" 2>&1 || status=$?
+if [ "$status" = 2 ] && grep -F "CHANGELOG.md" "$dir/out" > /dev/null; then
+  echo "ok: a folder with no changelog is refused with exit 2, naming CHANGELOG.md"
+else
+  echo "FAIL: a folder with no changelog: wanted exit 2 naming CHANGELOG.md, got $status: $(cat "$dir/out")" >&2
+  exit 1
+fi
+
 echo "check_changelog_shape_test: all cases pass"

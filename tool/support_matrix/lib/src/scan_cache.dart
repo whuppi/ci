@@ -62,7 +62,7 @@ String scanKey(
   for (final String folder in folders) {
     final Directory dir = Directory(folder);
     if (!dir.existsSync()) {
-      continue;
+      throw FileSystemException('no such folder', folder);
     }
     for (final FileSystemEntity entity in dir.listSync(recursive: true)) {
       if (entity is File && entity.path.endsWith('.dart')) {

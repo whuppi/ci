@@ -60,6 +60,24 @@ void main() {
           contains('"stage": "restore", "waits_for": ["rows-base-stage-save"]'));
     });
 
+    test('a one-row stage pair whose save reports no key gets no stage-key', () {
+      final List<RowJob> jobs = rowJobsOf(deriveRows(parseModel(stagedModel())).rows);
+      final String text = rowJobsText(jobs, 'steps: []\n');
+      expect(text, isNot(contains('stage-key')));
+    });
+
+    test('a one-row stage pair whose save reports a key hands it to the restore row', () {
+      final Model model = parseModel(smallModel(
+        factors: '      a: { arg: A, values: [a1, a2] }\n'
+            '      stage: { arg: STAGE, staged: true, values: { save: { stage_key: true }, restore: {} }, bases: [save] }',
+        rows: <String>['{ cell: w/t/a1/*, runner: m1, timeout_minutes: 5 }'],
+      ));
+      final List<RowJob> jobs = rowJobsOf(deriveRows(model).rows);
+      final String text = rowJobsText(jobs, 'steps: []\n');
+      expect(text, contains('    outputs:\n      stage-key: \${{ steps.row.outputs.stage-key }}\n'));
+      expect(text, contains('stage-key: "\${{ needs.rows-base-stage-save.outputs.stage-key }}"'));
+    });
+
     test('a row on the first value stays in the stage of that value alone', () {
       final Derived derived = deriveRows(parseModel(stagedModel(cell: 'w/t/a1/save')));
       expect(derived.rows.map((RunRow r) => r.stage), <String?>['save']);

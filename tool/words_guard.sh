@@ -58,6 +58,22 @@ if [ -n "$top" ] && [ -f "$top/tool/words.tsv" ]; then
 fi
 # An empty list: nothing to check.
 [ "${#paths[@]}" -gt 0 ] || exit 0
+# Every named path must be a readable file or folder: a typo or one quoted
+# argument holding two paths must be refused, never treated as an empty file.
+for p in "${paths[@]}"; do
+  if [ ! -e "$p" ]; then
+    echo "words_guard: no such path: $p" >&2
+    exit 2
+  fi
+  if [ ! -r "$p" ]; then
+    echo "words_guard: cannot read $p" >&2
+    exit 2
+  fi
+  if [ ! -f "$p" ] && [ ! -d "$p" ]; then
+    echo "words_guard: not a file or folder: $p" >&2
+    exit 2
+  fi
+done
 
 WORDS_TABLES="$tables" perl -e '
   use strict;
@@ -113,7 +129,7 @@ WORDS_TABLES="$tables" perl -e '
     elsif ($base =~ /\.dart$/) { $kind = "slash" }
     else { next }
     next unless -f $path;
-    open(my $fh, "<", $path) or next;
+    open(my $fh, "<", $path) or do { print STDERR "words_guard: cannot read $path\n"; exit 2 };
     while (my $line = <$fh>) {
       chomp $line;
       next if $line =~ /words-ok:\s*\S/;

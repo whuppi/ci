@@ -8,6 +8,7 @@
   shell: bash
   run: bash ci/tool/ci/self_package.sh ci
 - name: Run the row with this checkout's own actions
+  id: row
   uses: ./ci/actions/row
   with:
     row: ${{ toJSON(matrix) }}

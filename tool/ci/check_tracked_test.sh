@@ -122,4 +122,13 @@ bash "$here/check_tracked.sh" a b > "$dir/out" 2>&1 || status=$?
 [ "$status" = 2 ] || fail "two arguments exited $status, expected 2"
 ok "two arguments exit 2, with or without --staged"
 
+missing="$dir/no-such-root"
+status=0
+bash "$here/check_tracked.sh" "$missing" > "$dir/out" 2>&1 || status=$?
+if [ "$status" = 2 ] && grep -F "$missing" "$dir/out" > /dev/null; then
+  ok "a missing root is refused with exit 2, naming it"
+else
+  fail "a missing root: wanted exit 2 naming $missing, got $status: $(cat "$dir/out")"
+fi
+
 echo "check_tracked_test: all cases pass"

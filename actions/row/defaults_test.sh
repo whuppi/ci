@@ -44,6 +44,7 @@ xcode-key-extra
 pods-cache	false
 pods-cache-target	ios
 pods-cache-fresh	false
+stage-key	
 android-emulator	false
 android-emulator-image	
 android-emulator-firefox	false

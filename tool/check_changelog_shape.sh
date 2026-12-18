@@ -24,6 +24,14 @@ set -euo pipefail
 repo=$(git remote get-url origin 2>/dev/null | sed -E 's#^.*github\.com[:/]##; s#\.git$##') || repo=""
 repo=${repo:-"(no repository)"}
 
+# The files the check reads: CHANGELOG.md is required, CHANGELOG.pre.md is
+# read when present; a missing or unreadable named file is refused.
+for file in CHANGELOG.md CHANGELOG.pre.md; do
+  if [ "$file" = CHANGELOG.md ] || [ -e "$file" ]; then
+    [ -f "$file" ] && [ -r "$file" ] || { echo "check_changelog_shape: cannot read $file" >&2; exit 2; }
+  fi
+done
+
 limit=60
 breaking_limit=80
 bad=0

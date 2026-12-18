@@ -49,6 +49,11 @@ if [ ! -s "$REPORT" ]; then
   exit 2
 fi
 
+if [ -n "$CONSOLE" ] && { [ ! -f "$CONSOLE" ] || [ ! -r "$CONSOLE" ]; }; then
+  echo "❌ no console log at '$CONSOLE' (missing or unreadable)."
+  exit 2
+fi
+
 # Body-pass names: lines that printed "✅ <name>", marker + trailing space
 # stripped, one per line. Empty when no console log is supplied (every surface
 # that lacks the marker), which leaves the rule reading the JSON result alone.

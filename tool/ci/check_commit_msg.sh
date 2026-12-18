@@ -9,8 +9,12 @@
 # Usage: check_commit_msg.sh <message-file>   (git passes the file)
 set -euo pipefail
 
-if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+if [ "$#" -ne 1 ]; then
   echo "usage: $0 <message-file>" >&2
+  exit 2
+fi
+if [ ! -f "$1" ] || [ ! -r "$1" ]; then
+  echo "check_commit_msg: cannot read $1" >&2
   exit 2
 fi
 
