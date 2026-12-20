@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.4
+
+- Fixed the Linux Firefox install failing for floor builds that link `libdbus-glib-1.so.2`: it reads `libxul.so` with `ldd` and installs the Ubuntu package that provides each missing library, failing with the library's name when no package is known
+
 ## 12.0.3
 
 - Added `slowdowns` to a support world: a list of `at` regions and `slowdown` factors, the first match multiplying into a row's slowdown so one version class of one browser states its factor without changing the browser's other rows

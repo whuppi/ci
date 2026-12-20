@@ -37,6 +37,7 @@ cat > "$dir/build/ff/firefox/firefox" <<STUB
 #!/usr/bin/env bash
 echo "Mozilla Firefox $FIREFOX_VERSION"
 STUB
+printf 'not a real shared library\n' > "$dir/build/ff/firefox/libxul.so"
 cat > "$dir/build/gd/geckodriver" <<STUB
 #!/usr/bin/env bash
 echo "geckodriver $GECKODRIVER_VERSION (abc123 2026-01-01)"
@@ -108,7 +109,19 @@ STUB
 printf '#!/usr/bin/env bash\necho "tar $*" >> "$ORDER_LOG"\nexec /usr/bin/tar "$@"\n' > "$dir/bin/tar"
 chmod +x "$dir/bin/tar"
 printf '#!/usr/bin/env bash\n[ "$1" = -w ] && shift\nprintf "%%s\\n" "$1"\n' > "$dir/bin/cygpath"
-chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/hdiutil" "$dir/bin/cygpath"
+cat > "$dir/ldd.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "ldd $*" >> "$ORDER_LOG"
+printf '\tlinux-vdso.so.1 (0x00007ffc)\n'
+for lib in ${LDD_MISSING:-}; do
+  printf '\t%s => not found\n' "$lib"
+done
+STUB
+cat > "$dir/apt_install.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "apt_install $*" >> "$ORDER_LOG"
+STUB
+chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/hdiutil" "$dir/bin/cygpath" "$dir/ldd.sh" "$dir/apt_install.sh"
 
 # The caller's pin file, for the floor. Written through $pin, a name the
 # versions.env writer check of the shell lint does not see.
@@ -137,7 +150,8 @@ run() {
   shift 2
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
   (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
-    FIREFOX_FETCH="$dir/fetch.sh" FIREFOX_OPT_DIR="$s/opt" FIREFOX_MAC_APP="$s/Firefox Pinned.app" \
+    FIREFOX_FETCH="$dir/fetch.sh" FIREFOX_LDD="$dir/ldd.sh" FIREFOX_APT_INSTALL="$dir/apt_install.sh" \
+    FIREFOX_OPT_DIR="$s/opt" FIREFOX_MAC_APP="$s/Firefox Pinned.app" \
     FIREFOX_WIN_DRIVER_DIR="$s/gecko" FIREFOX_LOCK_DIR="$dir/tmp" FIREFOX_AS_ROOT= \
     RUNNER_TEMP="$s/runner-temp" FIREFOX_TMP="$dir/tmp" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/install_firefox.sh" > "$dir/out" 2>&1) || got=$?
@@ -183,6 +197,20 @@ has "$dir/order" "root chmod +x $s/opt/geckodriver-pinned/geckodriver"
 has "$dir/order" "root mkdir -p $s/opt/firefox-pinned/firefox/distribution"
 [ ! -f "$dir/result" ] || fail "Linux: a result file was written with RESULT_FILE empty"
 ok "Linux: writes go through the root command, and no result file is written when RESULT_FILE is empty"
+has "$dir/order" "ldd $s/opt/firefox-pinned/firefox/libxul.so"
+hasnt "$dir/order" "apt_install "
+ok "Linux: ldd reads libxul.so, and no missing library installs nothing"
+
+s="$dir/linux-libs-known"; mkdir -p "$s"
+run 0 Linux LDD_MISSING="libdbus-glib-1.so.2"
+has "$dir/order" "apt_install libdbus-glib-1-2"
+ok "Linux: a missing known library installs the package that provides it"
+
+s="$dir/linux-libs-unknown"; mkdir -p "$s"
+run 1 Linux LDD_MISSING="libmissing-1.so.9"
+has "$dir/out" "::error::firefox: libmissing-1.so.9 is not found and no package is known to provide it"
+hasnt "$dir/order" "apt_install "
+ok "Linux: a missing unknown library fails, naming the library"
 
 # --- macOS ---------------------------------------------------------------
 
