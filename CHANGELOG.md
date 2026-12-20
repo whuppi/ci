@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.7
+
+- Fixed Windows rows running every test's temp files on the image's C: drive while the workspace is on D:. The row's env file now points `TEMP` and `TMP` at a folder under `RUNNER_TEMP`; a small write and rename measured 4.5 ms on C: against 0.5 ms on D:
+
 ## 12.0.6
 
 - Fixed Linux Firefox before 124 crashing on Ubuntu 24.04 with AppArmor user-namespace restrictions — the install now exports `MOZ_ASSUME_USER_NS=0` for the row from the pinned version

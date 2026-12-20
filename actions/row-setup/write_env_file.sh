@@ -10,11 +10,18 @@
 # capability result — the path of the file the rust capability wrote its cargo
 # settings to, which another action made — and never clears the rest.
 #
+# On Windows it also points TEMP and TMP at a folder under RUNNER_TEMP. The
+# image keeps the user's temp folder on C:, while the workspace and RUNNER_TEMP
+# are on D:; measured on windows-2025-vs2026, a write and rename of a small file
+# took 4.5 ms on C: against 0.5 ms on D:, so every test that makes its files in
+# the temp folder ran on the slower disk.
+#
 # In the environment:
 #   RUNNER_TEMP     the folder of the file
 #   RUST_ENV_FILE   the rust capability's env file, or empty: a line that
 #                   sources it is written when it is set
 #   RESULT_FILE     the file that receives file=<path>
+#   RUNNER_OS       the runner's system; Windows moves TEMP and TMP
 # The file is always written, empty when nothing set it up.
 set -euo pipefail
 
@@ -27,5 +34,10 @@ file="$(run_env_file)" || { echo "::error::setup: RUNNER_TEMP names no folder, s
 [ -e "$file" ] || : > "$file"
 if [ -n "${RUST_ENV_FILE:-}" ]; then
   printf '. %q\n' "$RUST_ENV_FILE" >> "$file"
+fi
+if [ "${RUNNER_OS:-}" = Windows ]; then
+  temp="$RUNNER_TEMP/tmp"
+  mkdir -p "$temp"
+  printf 'export TEMP=%q\nexport TMP=%q\n' "$temp" "$temp" >> "$file"
 fi
 write_result file "$file"
