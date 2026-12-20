@@ -59,7 +59,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v13.0.1
           path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v13.0.1
           path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
@@ -110,7 +110,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v13.0.1
           path: .ci-tool
           persist-credentials: false
       # This job checks no caller workspace out, so on whuppi/ci the script's
@@ -149,7 +149,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v13.0.1
           path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
@@ -186,13 +186,13 @@ jobs:
           fetch-tags: true
           persist-credentials: false
       - name: Prerelease lane (CHANGELOG.pre.md)
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v13.0.1
         env:
           BRANCH: dev
         with:
           mode: --check-versions
       - name: Stable lane (CHANGELOG.md)
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v13.0.1
         env:
           BRANCH: prod
         with:
@@ -216,7 +216,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v13.0.1
           path: .ci-tool
           persist-credentials: false
       - name: On whuppi/ci the scripts are the pull request's own
