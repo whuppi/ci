@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 13.0.2
+
+- Fixed iOS simulator rows with an empty `runtime` booting a device that nothing named or waited for, so `test-device` found no phone: the device is now booted and ready and named in `IOS_SIMULATOR_UDID` and the `udid` output, as with a `runtime`
+
 ## 13.0.1
 
 - Fixed a push of new commits to a pull request with a `test-` label running that label's rows while `triage.yml` took the label off for that same push: on new commits a request label adds no rows, and they run when the label is added again

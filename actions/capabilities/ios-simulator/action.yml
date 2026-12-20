@@ -14,7 +14,9 @@ inputs:
   runtime:
     description: >
       The iOS runtime to boot. Empty (the default) boots the runner image's own
-      simulator. 'newest' is the newest runtime the machine lists as available.
+      simulator. On both paths the device is booted and ready, and named in the
+      `udid` output and in IOS_SIMULATOR_UDID. 'newest' is the newest runtime the
+      machine lists as available.
       Otherwise a version of runtimes.txt, the table beside this action (every
       released iOS from 15.2 that a hosted Mac can run); any other value is
       refused with the table's versions. A version the machine lists (18.6, or
@@ -37,8 +39,8 @@ outputs:
     description: "Path of launch_watchdog.sh; a caller runs its test command under it"
     value: ${{ steps.watchdog.outputs.path }}
   udid:
-    description: "Id of the device on the runtime; empty when `runtime` is empty"
-    value: ${{ steps.runtime.outputs.udid }}
+    description: "Id of the booted, ready device: the one made on `runtime`, or the one futureware's simulator-action boots when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.udid || steps.device.outputs.udid }}
   version:
     description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.version }}
@@ -49,10 +51,21 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
+    - id: simulator
+      uses: futureware-tech/simulator-action@c768f52966d5f70335ec77881f9806b24a52f80e # v6
       if: inputs.runtime == ''
       with:
         model: ${{ inputs.model }}
+
+    # futureware's step boots the device without waiting for it and names it
+    # in its udid output; name_device.sh waits until it is ready and names it
+    # for the row, as the runtime path does below.
+    - id: device
+      if: inputs.runtime == ''
+      shell: bash
+      env:
+        SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/name_device.sh"
 
     - id: runtime
       if: inputs.runtime != ''
