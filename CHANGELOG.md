@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.3
+
+- Added `slowdowns` to a support world: a list of `at` regions and `slowdown` factors, the first match multiplying into a row's slowdown so one version class of one browser states its factor without changing the browser's other rows
+
 ## 12.0.2
 
 - Fixed the Firefox for Android install leaving `navigator.storage.persist()` unsettled: it now writes the two Gecko prefs that answer the prompt through the GeckoView config file and sets the package as the debug app, reading both back from the device

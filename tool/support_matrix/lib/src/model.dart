@@ -815,6 +815,7 @@ World _world(
     'never',
     'independent',
     'all_combinations',
+    'slowdowns',
     'verdicts',
     'artifacts',
   });
@@ -915,6 +916,22 @@ World _world(
     }
   }
 
+  final List<SlowdownRule> slowdowns = <SlowdownRule>[];
+  if (map.containsKey('slowdowns')) {
+    final List<Object?> items = _list(map['slowdowns'], '$path.slowdowns');
+    for (int i = 0; i < items.length; i++) {
+      final String here = '$path.slowdowns[$i]';
+      final Map<String, Object?> item = _map(items[i], here);
+      _only(item, here, const <String>{'at', 'slowdown'});
+      final Region ruleAt = _region(_need(item, here, 'at'), '$here.at', valuesOf);
+      final int? slowdown = _slow(item, here);
+      if (slowdown == null) {
+        throw FormatException('${_join(here, 'slowdown')}: is missing');
+      }
+      slowdowns.add(SlowdownRule(ruleAt, slowdown));
+    }
+  }
+
   final List<Rule> rules = <Rule>[];
   if (map.containsKey('verdicts')) {
     final List<Object?> items = _list(map['verdicts'], '$path.verdicts');
@@ -934,7 +951,7 @@ World _world(
       : null;
 
   return World(name, factors, never, independent, allCombinations, rules, view,
-      artifacts: artifacts);
+      artifacts: artifacts, slowdowns: slowdowns);
 }
 
 /// The table of a world's shipped files: a file, the column that names each

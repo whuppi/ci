@@ -79,6 +79,8 @@ Expanded expandTables(Model model, {TableText? readFile}) {
             world.allCombinations,
             world.rules,
             world.view,
+            artifacts: world.artifacts,
+            slowdowns: world.slowdowns,
           )
         : world);
   }

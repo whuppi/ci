@@ -197,6 +197,32 @@ rows: []
       expect(derived.rows.single.args, <String>['SLOWDOWN=12']);
     });
 
+    test('a slowdown on Chrome\'s floor version leaves Chrome newest alone', () {
+      final Derived derived = deriveRows(parseModel('''
+runners:
+  r1: { title: one, at: { where: here }, slowdown: 6 }
+checks:
+  t: { group: pkg, title: T, world: w, timeout_minutes: 5, inner_limit_seconds: 120 }
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      where: { from: runner, values: [here] }
+      browser: { arg: BROWSER, values: [chrome, firefox] }
+      version: { arg: VERSION, values: [newest, floor] }
+    slowdowns:
+      - { at: { browser: chrome, version: floor }, slowdown: 4 }
+rows:
+  - { cell: w/t/here/chrome/newest, runner: r1 }
+  - { cell: w/t/here/chrome/floor, runner: r1 }
+'''));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows[0].args, contains('SLOWDOWN=6'));
+      expect(derived.rows[0].timeoutMinutes, 17);
+      expect(derived.rows[1].args, contains('SLOWDOWN=24'));
+      expect(derived.rows[1].timeoutMinutes, 53);
+    });
+
     test('a row\'s stated timeout_minutes takes the same sum', () {
       final Derived derived = deriveRows(parseModel(slowModel(
           runner: ', slowdown: 6',

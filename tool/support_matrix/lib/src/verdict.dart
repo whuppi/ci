@@ -215,6 +215,7 @@ WorldReport judge(
       world.rules,
       world.view,
       artifacts: world.artifacts,
+      slowdowns: world.slowdowns,
     );
     final Coverage bare = Coverage(without, cells, runIds);
     independents.add(IndependentReport(claim.factors, claim.why, <String>[
