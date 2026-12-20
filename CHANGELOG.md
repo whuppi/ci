@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.5
+
+- Fixed the Linux Firefox install refusing every Firefox since 12.0.4: it read `libxul.so` without Firefox's own folder on the library path, so Firefox's own libraries (`libgkcodecs.so`, `liblgpllibs.so`) counted as missing; only a system library can be missing now
+
 ## 12.0.4
 
 - Fixed the Linux Firefox install failing for floor builds that link `libdbus-glib-1.so.2`: it reads `libxul.so` with `ldd` and installs the Ubuntu package that provides each missing library, failing with the library's name when no package is known

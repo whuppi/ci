@@ -128,7 +128,10 @@ package_for_library() {
 
 install_missing_libraries() {
   local libxul="$1" lib ldd_out package
-  ldd_out="$("$ldd" "$libxul" 2>&1 || true)"
+  # Firefox loads its own libraries from its folder (its launcher puts the
+  # folder on the library path), so ldd reads libxul.so with that folder on
+  # the path: only a library of the system can be missing.
+  ldd_out="$(LD_LIBRARY_PATH="$(dirname "$libxul")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$ldd" "$libxul" 2>&1 || true)"
   while IFS= read -r lib; do
     [ -n "$lib" ] || continue
     if ! package="$(package_for_library "$lib")"; then
