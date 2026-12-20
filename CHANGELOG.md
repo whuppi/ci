@@ -4,7 +4,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 12.0.7
 
-- Fixed Windows rows running every test's temp files on the image's C: drive while the workspace is on D:: the row's env file points `TEMP` and `TMP` at a folder under `RUNNER_TEMP`; a small write and rename measured 4.5 ms on C: against 0.5 ms on D:
+- Fixed Windows rows running every test's temp files on the image's C: drive while the workspace is on D:. The row's env file now points `TEMP` and `TMP` at a folder under `RUNNER_TEMP`; a small write and rename measured 4.5 ms on C: against 0.5 ms on D:
 
 ## 12.0.6
 
