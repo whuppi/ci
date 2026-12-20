@@ -48,6 +48,9 @@ check "no environment at all" "$common"
 # Labels.
 check "label test-pairwise" '["base","portability","pairwise"]' EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]'
 check "label test-ahead" '["base","portability","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead"]'
+check "new commits: a request label adds no class, since triage takes it off" "$common" EVENT=pull_request ACTION=synchronize BASE_REF=dev LABELS='["test-all"]'
+check "the label added again starts its classes" "$all" EVENT=pull_request ACTION=labeled BASE_REF=dev LABELS='["test-all"]'
+check "new commits to prod still take every class" "$all" EVENT=pull_request ACTION=synchronize BASE_REF=prod LABELS='["test-pairwise"]'
 check "label test-all" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all"]'
 check "label test-sample" '["base","portability","sample"]' EVENT=pull_request BASE_REF=dev LABELS='["test-sample"]'
 check "both labels together" '["base","portability","pairwise","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead","test-pairwise"]'
