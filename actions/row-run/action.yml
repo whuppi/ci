@@ -128,7 +128,7 @@ runs:
     # Emulator path — the SAME script, executed inside the live emulator
     # by the capability's teardown-watchdog wrapper.
     # The row's time for the command the emulator runs on the host: row_limit.sh reads these.
-    - uses: whuppi/ci/actions/capabilities/android-emulator@main
+    - uses: whuppi/ci/actions/capabilities/android-emulator@v12.0.6
       if: steps.row.outputs.android-emulator == 'true'
       env:
         ROW_MAKE: ${{ steps.row.outputs.make }}
@@ -153,7 +153,7 @@ runs:
       env:
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
-    - uses: whuppi/ci/actions/capabilities/gradle-cache@main
+    - uses: whuppi/ci/actions/capabilities/gradle-cache@v12.0.6
       if: always() && steps.row.outputs.gradle-cache == 'true'
       with:
         phase: save
@@ -167,7 +167,7 @@ runs:
     # needs no input of its own.
     - name: Save Rust target (ghcr)
       if: always() && inputs.rust-ghcr-target-key != ''
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@v12.0.6
       with:
         phase: save
         save: ${{ steps.row.outputs.rust-cache-save }}
@@ -181,7 +181,7 @@ runs:
     # The key and the fallback are the ones actions/row-setup restored by.
     - name: Save the registry cache of the row
       if: steps.row.outputs.registry-cache != '' && steps.row.outputs.cache-save == 'true'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
+      uses: whuppi/ci/actions/capabilities/registry-cache@v12.0.6
       with:
         phase: save
         save: ${{ steps.row.outputs.cache-save }}

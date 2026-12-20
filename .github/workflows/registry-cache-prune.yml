@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
+          ref: v12.0.6
           path: .ci-tool
           persist-credentials: false
       - name: Delete stale versions
