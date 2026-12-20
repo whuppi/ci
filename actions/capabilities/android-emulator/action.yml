@@ -43,7 +43,10 @@ inputs:
     description: >
       'true' = install the Firefox for Android that tool/versions.env pins
       (install_firefox_android.sh) once the emulator has settled, before the
-      script runs. Linux and macOS only: a Windows run refuses it.
+      script runs, with the two Gecko prefs that answer
+      navigator.storage.persist() without a prompt set through the GeckoView
+      config file while Firefox is the debug app. Linux and macOS only: a
+      Windows run refuses it.
     required: false
     default: 'false'
   api-level:

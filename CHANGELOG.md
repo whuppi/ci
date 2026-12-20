@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.2
+
+- Fixed the Firefox for Android install leaving `navigator.storage.persist()` unsettled: it now writes the two Gecko prefs that answer the prompt through the GeckoView config file and sets the package as the debug app, reading both back from the device
+
 ## 12.0.1
 
 - Fixed a cache round trip that failed whenever only its restore was rerun ("re-run failed jobs" after a runner shortage): the registry cache's key names the run, not the attempt, and the CocoaPods restore reads the exact key its save stage reported

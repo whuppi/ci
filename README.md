@@ -122,7 +122,7 @@ A capability is switched on by a key in the row. `tool/row_keys.txt` lists every
 
 | Folder | Sets up |
 |---|---|
-| `actions/capabilities/android-emulator` | an Android emulator, API levels 21 to 37.0, and runs the script in it |
+| `actions/capabilities/android-emulator` | an Android emulator, API levels 21 to 37.0, and runs the script in it; a pinned Firefox for Android with the storage persist() prompt answered |
 | `actions/capabilities/chrome` | pinned Chrome and ChromeDriver, hash-verified |
 | `actions/capabilities/fat-volume` | a FAT32 or exFAT volume the run can write to |
 | `actions/capabilities/firefox` | pinned Firefox and geckodriver, hash-verified |
