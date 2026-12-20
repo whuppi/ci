@@ -7,17 +7,27 @@
 # tool/fetch_verified.sh, which refuses a file whose sha256 differs from the pin.
 # The package is org.mozilla.firefox.
 #
+# navigator.storage.persist() shows a permission prompt in Firefox for Android
+# and its promise stays open until someone answers it. Firefox's own tests
+# answer it through two prefs (dom.storageManager.prompt.testing and .allow),
+# which GeckoView reads from /data/local/tmp/<package>-geckoview-config.yaml
+# while the package is the current Android debug app. A package can be set as
+# the debug app whatever its android:debuggable flag says, so this reaches the
+# release APK. Firefox reads the file at every geckoview runtime start, never
+# again, so the app is force-stopped after the setup.
+#
 # Env: ANDROID_HOME (adb is under platform-tools).
 # Overrides for the offline test (install_firefox_android_test.sh); each default
 # is what a runner uses:
 #   ANDROID_EMULATOR_ADB               the adb program (default $ANDROID_HOME/platform-tools/adb)
 #   ANDROID_EMULATOR_SERIAL            the emulator's serial (default emulator-5554)
 #   ANDROID_EMULATOR_FETCH_VERIFIED    the download program (default tool/fetch_verified.sh)
-#   ANDROID_EMULATOR_FIREFOX_LIMIT     the longest the install may take (block below, default 600)
+#   ANDROID_EMULATOR_FIREFOX_LIMIT     the longest the install and the Gecko prefs setup may take (block below, default 600)
 #
 # Exits 1 with an error line when the ABI is not one that is pinned, the
-# download or its hash fails, or the install does not leave the package.
-: "${ANDROID_EMULATOR_FIREFOX_LIMIT:=600}"   # seconds the adb install may take
+# download or its hash fails, the install does not leave the package, or the
+# Gecko prefs setup is not read back from the device as written.
+: "${ANDROID_EMULATOR_FIREFOX_LIMIT:=600}"   # seconds the adb install and prefs setup may take
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -56,3 +66,44 @@ BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
 "$adb" -s "$serial" shell pm list packages "$package" | tr -d '\r' | grep -Fx "package:$package" > /dev/null \
   || die "the install ended without the package $package on the device"
 echo "android-emulator: Firefox $FIREFOX_ANDROID_VERSION ($abi) is installed as $package"
+
+config="/data/local/tmp/$package-geckoview-config.yaml"
+prefs='prefs:
+  dom.storageManager.prompt.testing: true
+  dom.storageManager.prompt.testing.allow: true'
+printf '%s\n' "$prefs" > "$tmp/geckoview-config.yaml"
+
+status=0
+BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" push "$tmp/geckoview-config.yaml" "$config" > /dev/null || status=$?
+[ "$status" = 0 ] || die "the GeckoView config could not be pushed to $config (exit $status)"
+
+status=0
+BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" shell chmod 644 "$config" > /dev/null || status=$?
+[ "$status" = 0 ] || die "the GeckoView config at $config could not be made readable (exit $status)"
+
+status=0
+out="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" shell am set-debug-app --persistent "$package" 2>&1)" || status=$?
+[ "$status" = 0 ] || die "am set-debug-app could not make $package the debug app (exit $status): $out"
+
+# A running Firefox would keep the prefs it started with, so the app is
+# stopped before anything opens the first page.
+status=0
+BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" shell am force-stop "$package" > /dev/null || status=$?
+[ "$status" = 0 ] || die "am force-stop of $package failed (exit $status)"
+
+status=0
+debug_app="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" shell settings get global debug_app 2>&1 | tr -d '\r')" || status=$?
+[ "$status" = 0 ] || die "the debug app setting could not be read back (exit $status): $debug_app"
+[ "$debug_app" = "$package" ] || die "the debug app is '$debug_app', not $package"
+
+status=0
+got="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+  "$adb" -s "$serial" shell cat "$config" 2>&1 | tr -d '\r')" || status=$?
+[ "$status" = 0 ] || die "the GeckoView config at $config could not be read back (exit $status): $got"
+[ "$got" = "$prefs" ] || die "the GeckoView config at $config does not hold the prefs written: '$got'"
+echo "android-emulator: Gecko prefs at $config are read back and $package is the debug app"

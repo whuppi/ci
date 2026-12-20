@@ -122,7 +122,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
 /// waits for concluded as the run's kind requires.
 String ifOf(RowJob job) {
   final StringBuffer text = StringBuffer(
-      "always() && contains(fromJSON(needs.plan.outputs.jobs), '${job.id}')");
+      "\${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), '${job.id}')");
   for (final String wait in job.waitsFor) {
     if (wait != job.stageWait && isRarerClass(job.rowClass)) {
       text.write(" && (github.event_name == 'pull_request' && "
@@ -132,7 +132,7 @@ String ifOf(RowJob job) {
       text.write(" && needs.$wait.result == 'success'");
     }
   }
-  return text.toString();
+  return '$text }}';
 }
 
 /// Why every rows job reads the repository: the checkout its row runs in.

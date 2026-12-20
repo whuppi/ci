@@ -49,4 +49,20 @@ void main() {
       contains('    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix\n'),
     );
   });
+
+  test('a rows job runs after a failure but not after the workflow is cancelled', () {
+    const RowJob job = RowJob(
+      id: 'rows-base',
+      rowClass: RowClass.base,
+      grant: <String, String>{},
+      waitsFor: <String>[],
+      oneAtATime: false,
+      rows: <RunRow>[],
+    );
+    expect(ifOf(job),
+        "\${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base') }}");
+    final String text = rowJobsText(<RowJob>[job], 'steps: []\n');
+    expect(text, contains('    if: \${{ !cancelled() && '));
+    expect(text, isNot(contains('    if: always()')));
+  });
 }
