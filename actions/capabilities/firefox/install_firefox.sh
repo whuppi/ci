@@ -49,6 +49,10 @@
 #   FIREFOX_LOCK_DIR      folder of the macOS install lock (default /tmp)
 #   FIREFOX_TMP           folder of the Linux and macOS work folder (default
 #                         TMPDIR, else /tmp); Windows uses RUNNER_TEMP
+#   FIREFOX_LDD           the ldd program that reads libxul.so's needs on Linux
+#                         (default ldd)
+#   FIREFOX_APT_INSTALL   the apt helper that installs a missing library's
+#                         package on Linux (default tool/ci/apt_install.sh)
 #
 # Usage: RUNNER_OS=<Linux|macOS|Windows> [INPUTS_FLOOR=<major>] install_firefox.sh
 set -euo pipefail
@@ -65,6 +69,8 @@ mac_app="${FIREFOX_MAC_APP:-/Applications/Firefox Pinned.app}"
 win_driver_dir="${FIREFOX_WIN_DRIVER_DIR:-/c/geckodriver-pinned}"
 as_root="$(as_root FIREFOX)"
 fetch="${FIREFOX_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
+ldd="${FIREFOX_LDD:-ldd}"
+apt_install="${FIREFOX_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 lock_dir="${FIREFOX_LOCK_DIR:-/tmp}"
 tmp_dir="${FIREFOX_TMP:-${TMPDIR:-/tmp}}"
 floor="${INPUTS_FLOOR:-}"
@@ -107,6 +113,33 @@ fi
 ff_sha="${!ff_var:-}"
 gd_sha="${!gd_var:-}"
 
+# Missing shared library -> Ubuntu package that provides it. One pair per line.
+# Firefox 119 and older link dbus-glib; Firefox 120 switched to GDBus (Mozilla
+# bug 1532281), so a newer build lists the library and nothing is installed.
+library_packages='
+libdbus-glib-1.so.2 libdbus-glib-1-2
+'
+
+package_for_library() {
+  local lib="$1" package
+  package="$(awk -v lib="$lib" '$1 == lib { print $2; found = 1 } END { exit !found }' <<< "$library_packages")" || return 1
+  printf '%s' "$package"
+}
+
+install_missing_libraries() {
+  local libxul="$1" lib ldd_out package
+  ldd_out="$("$ldd" "$libxul" 2>&1 || true)"
+  while IFS= read -r lib; do
+    [ -n "$lib" ] || continue
+    if ! package="$(package_for_library "$lib")"; then
+      echo "::error::firefox: $lib is not found and no package is known to provide it" >&2
+      exit 1
+    fi
+    echo "Firefox needs $lib: installing $package"
+    bash "$apt_install" "$package"
+  done < <(printf '%s\n' "$ldd_out" | awk '$2 == "=>" && $3 == "not" && $4 == "found" { print $1 }' | sort -u)
+}
+
 install_linux() {
   echo "Firefox: $ff_version (pinned, verified)"
   work=$(mktemp -d "$tmp_dir/firefox.XXXXXX")
@@ -118,6 +151,7 @@ install_linux() {
   $as_root rm -rf "$opt_dir/firefox-pinned"
   $as_root mkdir -p "$opt_dir/firefox-pinned"
   $as_root tar -xf "$archive" -C "$opt_dir/firefox-pinned"
+  install_missing_libraries "$opt_dir/firefox-pinned/firefox/libxul.so"
   bash "$fetch" "$(geckodriver_url "$gd_version" "$gd_key")" "$gd_sha" "$work/geckodriver.tar.gz"
   $as_root rm -rf "$opt_dir/geckodriver-pinned"
   $as_root mkdir -p "$opt_dir/geckodriver-pinned"
