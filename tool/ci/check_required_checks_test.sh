@@ -84,6 +84,13 @@ pages() {
 all="$(rule "gate: Checks")"
 nff='{"type":"non_fast_forward","ruleset_id":1}'
 del='{"type":"deletion","ruleset_id":1}'
+# prule <approval count> <code owners and stale dismissal> <merge method>: a live
+# pull_request rule.
+prule() {
+  printf '{"type":"pull_request","ruleset_id":1,"parameters":{"required_approving_review_count":%s,"require_code_owner_review":%s,"dismiss_stale_reviews_on_push":%s,"require_last_push_approval":false,"required_review_thread_resolution":false,"allowed_merge_methods":["%s"]}}' "$1" "$2" "$2" "$3"
+}
+# The rule of a repository that states no review rule, on dev.
+pr0="$(prule 0 false squash)"
 
 # check <name> <status wanted> <rules json> [text the output must hold]
 check() {
@@ -102,7 +109,7 @@ check() {
 }
 
 check "rules that name exactly the tree's checks, and refuse a force push and a delete, pass" 0 \
-  "$(pages "$(page "$all" "$nff" "$del")")" \
+  "$(pages "$(page "$all" "$nff" "$del" "$pr0")")" \
   "required checks of dev match the tree: 1 names"
 
 check "a required name with no job fails: it would wait forever" 1 \
@@ -131,7 +138,7 @@ check "a branch whose rules lack non_fast_forward fails: a branch must refuse a 
 # Two pages: the names on the second page count, and a name on it that no job
 # holds is found, so the second page is read and judged.
 check "a rule on the second page counts" 0 \
-  "$(pages "$(page "$(rule "gate: Checks")" "$nff" "$del")" "$(page "$(rule "gate: Checks")")")" \
+  "$(pages "$(page "$(rule "gate: Checks")" "$nff" "$del")" "$(page "$(rule "gate: Checks")" "$pr0")")" \
   "required checks of dev match the tree: 1 names"
 
 check "a name on the second page with no job is found" 1 \
@@ -149,9 +156,6 @@ ok "a failed page request fails the run"
 
 # The pull_request rule: the tree prints one from .github/reviews.yml, and the
 # live rule must hold each of its parameters.
-prule() { # prule <approval count>: a live pull_request rule with that count
-  printf '{"type":"pull_request","ruleset_id":1,"parameters":{"required_approving_review_count":%s,"require_code_owner_review":true,"dismiss_stale_reviews_on_push":true,"require_last_push_approval":false,"required_review_thread_resolution":false,"allowed_merge_methods":["merge","squash","rebase"]}}' "$1"
-}
 owned="$dir/owned"
 cp -R "$repo" "$owned"
 mkdir -p "$owned/.github"
@@ -172,19 +176,39 @@ owned_check() {
 }
 
 owned_check "a live pull_request rule that reviews.yml states passes" 0 \
-  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2)")")" \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2 true squash)")")" \
   "required checks of dev match the tree: 1 names"
 
 owned_check "a live approval count that reviews.yml does not state fails, naming the parameter" 1 \
-  "$(pages "$(page "$all" "$nff" "$del" "$(prule 1)")")" \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 1 true squash)")")" \
   "the pull_request rule on dev differs from the tree in required_approving_review_count: live 1, tree 2"
 
 owned_check "a branch with no pull_request rule fails when the tree prints one" 1 \
   "$(pages "$(page "$all" "$nff" "$del")")" \
   "the rules of dev carry 0 pull_request rules; the tree prints exactly one"
 
-check "a live pull_request rule fails when the tree states no review rule" 1 \
-  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2)")")" \
-  "the rules of dev carry a pull_request rule that the tree prints none for"
+check "with no reviews.yml, a live rule that requires reviews fails, naming the count" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 2 false squash)")")" \
+  "the pull_request rule on dev differs from the tree in required_approving_review_count: live 2, tree 0"
+
+check "a branch that takes every merge method fails, naming the merge method" 1 \
+  "$(pages "$(page "$all" "$nff" "$del" "$(prule 0 false 'merge","squash","rebase')")")" \
+  'the pull_request rule on dev differs from the tree in allowed_merge_methods: live ["merge","squash","rebase"], tree ["squash"]'
+
+# The production branch takes merge commits only.
+prod_check() { # prod_check <name> <status wanted> <merge method> <text>
+  local status=0 out
+  printf '%s\n' "$(pages "$(page "$all" "$nff" "$del" "$(prule 0 false "$3")")")" > "$dir/rules.json"
+  : > "$dir/args"
+  out="$(cd "$repo" && PATH="$dir/bin:$PATH" FAKE_RULES="$dir/rules.json" FAKE_ARGS="$dir/args" \
+    REPOSITORY=whuppi/demo BASE=prod PR_CHECKS="$repo/.ci-tool/.github/workflows/pr-checks.yml" \
+    bash "$here/check_required_checks.sh" . 2>&1)" || status=$?
+  if [ "$status" != "$2" ]; then fail "$1: exit $status, expected $2: $out"; fi
+  grep -F -- "$4" <<< "$out" > /dev/null || fail "$1: no \"$4\" in: $out"
+  ok "$1"
+}
+prod_check "prod that takes merge commits only passes" 0 merge "required checks of prod match the tree: 1 names"
+prod_check "prod that takes squash merges fails, naming the merge method" 1 squash \
+  'the pull_request rule on prod differs from the tree in allowed_merge_methods: live ["squash"], tree ["merge"]'
 
 echo "check_required_checks_test: all cases pass"

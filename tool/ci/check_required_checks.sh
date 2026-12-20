@@ -6,7 +6,9 @@
 # A branch with no required status checks fails and names the ruleset to
 # apply (print_ruleset.sh). So does a branch whose active rules lack
 # `non_fast_forward` (no force push) or `deletion` (no delete), or whose
-# pull_request rule differs from the one the tree prints from .github/reviews.yml.
+# pull_request rule differs from the one the tree prints: the review rule of
+# .github/reviews.yml, and the branch's merge method (merge commits into the
+# production branch, squash merges into every other).
 # The bypass is not compared: the rules endpoint does not return it.
 #
 # The rules come from GitHub's "Get rules for a branch" endpoint,
@@ -19,7 +21,8 @@
 # default, at most 100 a page): every page is read with --paginate --slurp, and
 # a page that fails stops the run, so no rule is ever cut off unread.
 #
-# Env: REPOSITORY  owner/name;  BASE  the target branch;  GH_TOKEN  for gh.
+# Env: REPOSITORY  owner/name;  BASE  the target branch;  GH_TOKEN  for gh;
+#      PROD_BRANCH  the production branch (default prod), as print_ruleset.sh reads it.
 # Usage: check_required_checks.sh [root]    (default root: the current directory)
 set -euo pipefail
 
@@ -56,18 +59,12 @@ for type in non_fast_forward deletion; do
   fi
 done
 
-# The one pull_request rule: the tree prints it from .github/reviews.yml (or
-# none, when the tree states no review rule), and the live rule must hold every
-# parameter the printed one states.
+# The one pull_request rule: the tree prints it for this branch, and the live
+# rule must hold every parameter the printed one states.
 printed="$(bash "$here/print_ruleset.sh" "$root" "$BASE")"
 expected_rule="$(jq -c '[.rules[] | select(.type == "pull_request")][0] // null' <<< "$printed")"
 live="$(jq -c '[.[] | select(.type == "pull_request")]' "$work/rules.json")"
-if [ "$expected_rule" = null ]; then
-  if [ "$live" != "[]" ]; then
-    echo "::error::the rules of $BASE carry a pull_request rule that the tree prints none for: remove it, or state the review rule in .github/reviews.yml"
-    status=1
-  fi
-elif [ "$(jq 'length' <<< "$live")" != 1 ]; then
+if [ "$(jq 'length' <<< "$live")" != 1 ]; then
   echo "::error::the rules of $BASE carry $(jq 'length' <<< "$live") pull_request rules; the tree prints exactly one"
   status=1
 else
