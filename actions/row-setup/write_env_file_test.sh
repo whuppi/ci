@@ -18,7 +18,7 @@ ok() { echo "ok: $1"; }
 # run [VAR=value...]: runs the script with a clean temp and output file.
 run() {
   rm -rf "$dir/temp"; mkdir -p "$dir/temp"; : > "$dir/output"
-  env -u RUST_ENV_FILE RUNNER_TEMP="$dir/temp" RESULT_FILE="$dir/output" "$@" bash "$here/write_env_file.sh"
+  env -u RUST_ENV_FILE -u RUNNER_OS RUNNER_TEMP="$dir/temp" RESULT_FILE="$dir/output" "$@" bash "$here/write_env_file.sh"
   grep -Fx "file=$dir/temp/run-env.sh" "$dir/output" > /dev/null || fail "the output does not name the file"
 }
 
@@ -60,6 +60,16 @@ rm -rf "$dir/temp"; mkdir -p "$dir/temp"; : > "$dir/output"
 env FAT_VOLUME=/mnt/x FVM_FLOOR_DART=/x/dart RUNNER_TEMP="$dir/temp" RESULT_FILE="$dir/output" bash "$here/write_env_file.sh" > /dev/null
 [ ! -s "$dir/temp/run-env.sh" ] || fail "a variable this script no longer owns was written: $(cat "$dir/temp/run-env.sh")"
 ok "FAT_VOLUME and the floor SDK are no longer this step's to write"
+
+# Windows: TEMP and TMP name a folder under RUNNER_TEMP, which exists; other
+# systems keep theirs.
+run RUNNER_OS=Windows
+[ -d "$dir/temp/tmp" ] || fail "Windows: the temp folder under RUNNER_TEMP was not made"
+( unset TEMP TMP; . "$dir/temp/run-env.sh"; [ "$TEMP" = "$dir/temp/tmp" ] && [ "$TMP" = "$dir/temp/tmp" ] ) || fail "Windows: TEMP and TMP do not name the folder under RUNNER_TEMP"
+ok "Windows: TEMP and TMP move to a folder under RUNNER_TEMP"
+run RUNNER_OS=Linux
+! grep -qE 'TEMP|TMP' "$dir/temp/run-env.sh" || fail "Linux: TEMP or TMP was written"
+ok "Linux and macOS keep their own temp folder"
 
 if env -u RUNNER_TEMP RESULT_FILE="$dir/output" bash "$here/write_env_file.sh" 2>/dev/null; then fail "no RUNNER_TEMP: the script did not fail"; fi
 ok "a missing RUNNER_TEMP fails"

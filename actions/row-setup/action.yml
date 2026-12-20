@@ -246,3 +246,4 @@ runs:
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/write_env_file.sh"
       env:
         RUST_ENV_FILE: ${{ steps.rust.outputs.env-file }}
+        RUNNER_OS: ${{ runner.os }}
