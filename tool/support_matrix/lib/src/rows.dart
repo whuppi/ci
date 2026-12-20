@@ -409,12 +409,19 @@ int _rowTimeoutMinutes(RowSpec spec, Check check, _Plan plan, int slowdown) {
 
 /// The factor a row's bounds are multiplied by: its runner's `slowdown` times the
 /// `slowdown` of every factor value on its cell that states one, a missing one
-/// counting 1. A walk row's cells differ only in the walked value, which comes
-/// from a table and carries no `slowdown`, so the first cell stands for all.
+/// counting 1, times the first matching `slowdowns` rule's factor. A walk row's
+/// cells differ only in the walked value, which comes from a table and carries
+/// no `slowdown`, so the first cell stands for all.
 int _rowSlow(Cell cell, Runner runner) {
   int slowdown = runner.slowdown ?? 1;
   for (final Factor factor in cell.world.factors) {
     slowdown *= factor.valueNamed(cell.value(factor.name)).slowdown ?? 1;
+  }
+  for (final SlowdownRule rule in cell.world.slowdowns) {
+    if (rule.at.holds(cell)) {
+      slowdown *= rule.slowdown;
+      break;
+    }
   }
   return slowdown;
 }

@@ -403,6 +403,19 @@ enum Verdict {
   untestable,
 }
 
+/// A hand-written slowdown for a region: the first rule whose region holds
+/// for a row's cell multiplies its slowdown into the row's.
+class SlowdownRule {
+  /// Creates a slowdown rule.
+  const SlowdownRule(this.at, this.slowdown);
+
+  /// The cells the rule applies to.
+  final Region at;
+
+  /// How many times slower than the rest of the model these cells are.
+  final int slowdown;
+}
+
 /// A hand-written verdict for a region.
 class Rule {
   /// Creates a rule.
@@ -467,7 +480,11 @@ class World {
     this.rules,
     this.view, {
     this.artifacts,
+    this.slowdowns = const <SlowdownRule>[],
   });
+
+  /// The written slowdown rules, in priority order.
+  final List<SlowdownRule> slowdowns;
 
   /// Where the file of the compiled artifacts is read, when the world has one.
   final ArtifactSource? artifacts;
