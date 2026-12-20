@@ -116,6 +116,12 @@ printf '\tlinux-vdso.so.1 (0x00007ffc)\n'
 for lib in ${LDD_MISSING:-}; do
   printf '\t%s => not found\n' "$lib"
 done
+# A library of Firefox's own folder resolves only with that folder on the
+# library path, as the real ldd answers.
+case ":${LD_LIBRARY_PATH:-}:" in
+  *":$(dirname "$1"):"*) printf '\tlibgkcodecs.so => %s/libgkcodecs.so (0x00007f00)\n' "$(dirname "$1")" ;;
+  *) printf '\tlibgkcodecs.so => not found\n' ;;
+esac
 STUB
 cat > "$dir/apt_install.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -199,7 +205,7 @@ has "$dir/order" "root mkdir -p $s/opt/firefox-pinned/firefox/distribution"
 ok "Linux: writes go through the root command, and no result file is written when RESULT_FILE is empty"
 has "$dir/order" "ldd $s/opt/firefox-pinned/firefox/libxul.so"
 hasnt "$dir/order" "apt_install "
-ok "Linux: ldd reads libxul.so, and no missing library installs nothing"
+ok "Linux: ldd reads libxul.so with its own folder on the path, and no missing library installs nothing"
 
 s="$dir/linux-libs-known"; mkdir -p "$s"
 run 0 Linux LDD_MISSING="libdbus-glib-1.so.2"
