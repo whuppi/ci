@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# Prints the JSON of one repository ruleset that requires the checks
-# required_checks.sh computes from a tree, on the branches named. Every
-# protected branch gets the same checks, so one ruleset covers them all; what
-# differs between dev and prod is the classes a run takes, never this list.
+# Prints the repository rulesets that require the checks required_checks.sh
+# computes from a tree, on the branches named, one compact JSON ruleset a line.
+# Every protected branch gets the same checks; what differs between dev and prod
+# is the classes a run takes, never this list, and the merge method: the
+# production branch (PROD_BRANCH, default prod) takes merge commits only, so a
+# promotion keeps the branch it came from in its history, and every other
+# branch takes squash merges only. So the production branch gets a ruleset of
+# its own, and the other branches named share one.
 # The ruleset also carries `non_fast_forward` (no force push) and `deletion`
 # (no delete) on each branch: check_required_checks.sh refuses a branch without
 # them, since the classic branch protection is not the place for them. Its one
 # pull_request rule (approvals, code owners, stale dismissal) comes from the
-# repository's .github/reviews.yml, and it carries the repository admin's bypass.
+# repository's .github/reviews.yml (no review is required when the file is
+# absent), and it carries the repository admin's bypass.
 # The merge rules and their reasons are in docs/ARCHITECTURE.md.
 #
-# Applying it stays a person's act, with an admin token, from the repository:
-#   bash .ci-tool/tool/ci/print_ruleset.sh . dev prod > ruleset.json
-#   gh api --method POST repos/OWNER/REPO/rulesets --input ruleset.json
+# Applying them stays a person's act, with an admin token, from the repository:
+#   bash .ci-tool/tool/ci/print_ruleset.sh . dev prod | while read -r ruleset; do
+#     gh api --method POST repos/OWNER/REPO/rulesets --input - <<< "$ruleset"; done
 # Printing needs no token. A tree with no computed check is refused.
 #
 # Usage: print_ruleset.sh <root> <branch>...
@@ -42,38 +47,27 @@ for f in "$root/.github/CODEOWNERS" "$root/CODEOWNERS" "$root/docs/CODEOWNERS"; 
     break
   fi
 done
-review=null
+# The review rule: .github/reviews.yml when the repository states one, else no
+# required review. A pull_request rule is printed either way, since it carries
+# the merge method.
+review_json='{"approvals":0,"code_owners":false,"dismiss_stale":false}'
 if [ -f "$reviews" ]; then
   command -v yq > /dev/null 2>&1 || { echo "print_ruleset: reading $reviews needs yq" >&2; exit 1; }
-  json="$(yq -o=json '.' "$reviews")"
+  review_json="$(yq -o=json '.' "$reviews")"
   if ! jq -e '
     type == "object"
     and ((keys - ["approvals", "code_owners", "dismiss_stale"]) | length) == 0
     and (.approvals | type == "number" and . == floor and . >= 0)
     and (.code_owners | type == "boolean")
     and (.dismiss_stale | type == "boolean")
-  ' <<< "$json" > /dev/null; then
+  ' <<< "$review_json" > /dev/null; then
     echo "print_ruleset: $reviews must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), and no other key" >&2
     exit 1
   fi
-  if [ "$(jq -r '.code_owners' <<< "$json")" = true ] && [ -z "$owners" ]; then
+  if [ "$(jq -r '.code_owners' <<< "$review_json")" = true ] && [ -z "$owners" ]; then
     echo "print_ruleset: $reviews sets code_owners: true, and $root has no CODEOWNERS file for it to read" >&2
     exit 1
   fi
-  # The three that reviews.yml does not state are this repository's choices, not
-  # GitHub defaults: GitHub's ruleset docs (docs.github.com/en/rest/repos/rules,
-  # read 2026-12-15) mark every pull_request parameter required and give none.
-  # They match what classic protection held: no last-push approval and no thread
-  # resolution. All three merge methods are listed, so the ruleset narrows none;
-  # the repository's own merge settings decide which are used.
-  review="$(jq -c '{
-    required_approving_review_count: .approvals,
-    require_code_owner_review: .code_owners,
-    dismiss_stale_reviews_on_push: .dismiss_stale,
-    require_last_push_approval: false,
-    required_review_thread_resolution: false,
-    allowed_merge_methods: ["merge", "squash", "rebase"]
-  }' <<< "$json")"
 elif [ -n "$owners" ]; then
   echo "print_ruleset: $owners names code owners, and $reviews is missing: state the review rule there (approvals, code_owners, dismiss_stale)" >&2
   exit 1
@@ -83,24 +77,51 @@ fi
 # role (id 5) may bypass every rule of the ruleset, always. This is the ruleset
 # form of classic protection's enforce_admins: false, so an admin can still push
 # a repair that the rules would refuse.
-jq -n --arg checks "$checks" --argjson review "$review" --args '
-  ($checks | split("\n") | map(select(length > 0))) as $names
-  | {
-      name: "merge rules",
-      target: "branch",
-      enforcement: "active",
-      bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}],
-      conditions: {ref_name: {include: ($ARGS.positional | map("refs/heads/" + .)), exclude: []}},
-      rules: (
-        [{type: "non_fast_forward"}, {type: "deletion"}]
-        + (if $review == null then [] else [{type: "pull_request", parameters: $review}] end)
-        + [{
-          type: "required_status_checks",
-          parameters: {
-            strict_required_status_checks_policy: false,
-            required_status_checks: ($names | map({context: .}))
+#
+# The pull_request parameters that reviews.yml does not state are this
+# repository's choices, not GitHub defaults: GitHub's ruleset docs
+# (docs.github.com/en/rest/repos/rules) mark every pull_request parameter
+# required and give none. They match what classic protection held: no last-push
+# approval and no thread resolution. The merge method is the branch's: merge
+# commits into the production branch, squash merges into every other.
+prod="${PROD_BRANCH:-prod}"
+ruleset() { # ruleset <name> <merge method> <branch>...
+  local name="$1" method="$2"
+  shift 2
+  jq -cn --arg checks "$checks" --argjson review "$review_json" --arg name "$name" --arg method "$method" --args '
+    ($checks | split("\n") | map(select(length > 0))) as $names
+    | {
+        name: $name,
+        target: "branch",
+        enforcement: "active",
+        bypass_actors: [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}],
+        conditions: {ref_name: {include: ($ARGS.positional | map("refs/heads/" + .)), exclude: []}},
+        rules: [
+          {type: "non_fast_forward"},
+          {type: "deletion"},
+          {type: "pull_request", parameters: {
+            required_approving_review_count: $review.approvals,
+            require_code_owner_review: $review.code_owners,
+            dismiss_stale_reviews_on_push: $review.dismiss_stale,
+            require_last_push_approval: false,
+            required_review_thread_resolution: false,
+            allowed_merge_methods: [$method]
+          }},
+          {
+            type: "required_status_checks",
+            parameters: {
+              strict_required_status_checks_policy: false,
+              required_status_checks: ($names | map({context: .}))
+            }
           }
-        }]
-      )
-    }
-' "$@"
+        ]
+      }
+  ' "$@"
+}
+others=()
+promotion=()
+for branch in "$@"; do
+  if [ "$branch" = "$prod" ]; then promotion+=("$branch"); else others+=("$branch"); fi
+done
+if [ "${#others[@]}" -gt 0 ]; then ruleset "merge rules" squash "${others[@]}"; fi
+if [ "${#promotion[@]}" -gt 0 ]; then ruleset "merge rules: promotions" merge "${promotion[@]}"; fi

@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 13.0.0
+
+- **Breaking:** `tool/ci/print_ruleset.sh` prints two rulesets, one a line: merge commits only into the production branch, squash merges only into every other, each with a `pull_request` rule even without `.github/reviews.yml`, and the `Required checks` job fails a branch that allows another method → delete the "merge rules" ruleset, then apply each line: `bash tool/ci/print_ruleset.sh . dev prod | while read -r r; do gh api --method POST repos/OWNER/REPO/rulesets --input - <<< "$r"; done`
+
 ## 12.0.7
 
 - Fixed Windows rows running every test's temp files on the image's C: drive while the workspace is on D:. The row's env file now points `TEMP` and `TMP` at a folder under `RUNNER_TEMP`; a small write and rename measured 4.5 ms on C: against 0.5 ms on D:

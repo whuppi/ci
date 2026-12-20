@@ -162,6 +162,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           BASE: ${{ github.base_ref }}
+          PROD_BRANCH: ${{ inputs.prod-branch }}
         run: bash .ci-tool/tool/ci/check_required_checks.sh
 
   # ── Changelog Versions ───────────────────────────────────────────
