@@ -27,7 +27,11 @@
 #   a pull_request whose BASE_REF is INPUTS_PROD_BRANCH: all classes.
 #   any other event: the classes every pull request takes.
 #   then, on a pull_request, each request label adds its classes alone. A
-#     label that adds nothing new says so in a notice; a request label on any
+#     label that adds nothing new says so in a notice. On new commits
+#     (ACTION synchronize) a request label adds nothing: triage.yml takes it
+#     off in answer to the same push, since a label asks for rows on the
+#     commits it was added to, so the rows start when it is added again. A
+#     request label on any
 #     other event is ignored and says so.
 #   then, on a pull_request or pull_request_target with UNREAD set, when every
 #     changed file (and every renamed file's old name) matches an UNREAD
@@ -151,6 +155,10 @@ if [ -n "$labels" ]; then
     [ -n "$adds" ] || continue
     if [ "$event" != pull_request ]; then
       echo "::notice::run classes: label $label changes no rows on this run: only a pull request's labels choose rows" >&2
+      continue
+    fi
+    if [ "${ACTION:-}" = synchronize ]; then
+      echo "::notice::run classes: label $label changes no rows on new commits: it is taken off, and its rows run when it is added again" >&2
       continue
     fi
     requested="$requested $label"

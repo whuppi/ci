@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 13.0.1
+
+- Fixed a push of new commits to a pull request with a `test-` label running that label's rows while `triage.yml` took the label off for that same push: on new commits a request label adds no rows, and they run when the label is added again
+
 ## 13.0.0
 
 - **Breaking:** `tool/ci/print_ruleset.sh` prints two rulesets, one a line: merge commits only into the production branch, squash merges only into every other, each with a `pull_request` rule even without `.github/reviews.yml`, and the `Required checks` job fails a branch that allows another method → delete the "merge rules" ruleset, then apply each line: `bash tool/ci/print_ruleset.sh . dev prod | while read -r r; do gh api --method POST repos/OWNER/REPO/rulesets --input - <<< "$r"; done`

@@ -194,7 +194,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | When | What runs |
 |---|---|
 | every push of a pull request | the static checks, and every base and portability row, on every system |
-| a pull request with the label `test-pairwise` or `test-all` | also the pairwise rows, once the base rows succeeded |
+| a pull request with the label `test-pairwise` or `test-all` | also the pairwise rows, once the base rows succeeded; a label asks for the commits it was added to, so a push of new commits takes it off (`triage.yml`) and runs without it until it is added again |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 | any run, for the walk rows (one per value of a table's `walk_by` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
