@@ -25,6 +25,10 @@ description: >
   and optionally GECKODRIVER_FLOOR_VERSION with
   GECKODRIVER_FLOOR_SHA256_<PLATFORM>).
 
+  On Linux, a build older than 124 gets MOZ_ASSUME_USER_NS=0 in GITHUB_ENV:
+  Ubuntu 24.04's AppArmor user-namespace restriction crashes its content
+  processes (Mozilla bug 1884347; fixed in 124 and ESR 115.10).
+
 inputs:
   floor:
     description: >
@@ -53,8 +57,9 @@ runs:
         INPUTS_PINS_FILE: ${{ inputs.pins-file }}
       run: bash "$GITHUB_ACTION_PATH/install_firefox.sh"
 
-    # The two writes below stay here, per system, because only a literal may
-    # reach GITHUB_ENV or GITHUB_PATH: install_firefox.sh never writes either.
+    # The writes below stay here, per system, because only a literal may
+    # reach GITHUB_ENV or GITHUB_PATH: install_firefox.sh writes only the fixed
+    # MOZ_ASSUME_USER_NS=0 line for Linux Firefox before 124.
     - name: Firefox environment (Linux)
       if: runner.os == 'Linux'
       shell: bash

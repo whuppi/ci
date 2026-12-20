@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 12.0.6
+
+- Fixed Linux Firefox before 124 crashing on Ubuntu 24.04 with AppArmor user-namespace restrictions — the install now exports `MOZ_ASSUME_USER_NS=0` for the row from the pinned version
+- Fixed iOS simulator rows where `xcrun` used the image's default Xcode while the runtime was booted with another — the chosen Xcode's `DEVELOPER_DIR` now reaches every later step of the row
+- Fixed phone browser opens outlasting the test runner's page-load timeout and hiding which bound failed — `PHONE_OPEN_LIMIT` now defaults to 150 seconds and retries stay inside it
+
 ## 12.0.5
 
 - Fixed the Linux Firefox install refusing every Firefox since 12.0.4: it read `libxul.so` without Firefox's own folder on the library path, so Firefox's own libraries (`libgkcodecs.so`, `liblgpllibs.so`) counted as missing; only a system library can be missing now

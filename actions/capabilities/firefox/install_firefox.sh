@@ -2,8 +2,10 @@
 # Installs the pinned Firefox and geckodriver, then writes the policy file.
 #
 # The firefox capability's logic: action.yml only runs this script and then
-# writes its two fixed literals to GITHUB_ENV and GITHUB_PATH. Run it on a
-# Linux, macOS or Windows (Git bash) runner, chosen by RUNNER_OS. It reads the
+# writes its two fixed literals to GITHUB_ENV and GITHUB_PATH; the script
+# itself adds MOZ_ASSUME_USER_NS=0 to GITHUB_ENV on Linux for Firefox before
+# 124. Run it on a Linux, macOS or Windows (Git bash) runner, chosen by
+# RUNNER_OS. It reads the
 # pins from tool/versions.env and downloads through tool/fetch_verified.sh,
 # both found from this file's own location; the download addresses come from
 # tool/ci/browser_urls.sh, which the shared pins job asks too. Firefox and geckodriver go to
@@ -32,7 +34,10 @@
 # Result: when RESULT_FILE names a file, it gets two lines at the end,
 #   executable=<path of the Firefox program>
 #   driver-dir=<folder that holds geckodriver>
-# The script never writes GITHUB_ENV or GITHUB_PATH.
+# On Linux a Firefox whose major is below 124 also appends the fixed line
+# MOZ_ASSUME_USER_NS=0 to GITHUB_ENV (when set), the workaround for Ubuntu
+# 24.04's AppArmor user-namespace restriction (see the comment at the end).
+# The script never writes GITHUB_PATH.
 #
 # INPUTS_PINS_FILE is the caller's pin file for a floor (the action's `pins-file`
 # input; default tool/versions.env in the working folder, also when empty).
@@ -270,3 +275,15 @@ echo "geckodriver: $gecko: ${gecko_version%%$'\n'*}"
 
 write_result executable "$executable"
 write_result driver-dir "$driver_dir"
+
+# Ubuntu 24.04's AppArmor unprivileged-userns restriction crashes Firefox
+# before 124: its combined clone(NEWUSER | NEWPID) succeeds while later
+# capability use is blocked (Mozilla bug 1884347); the fix was verified in
+# 124 and ESR 115.10, and ci pins no ESR, so a plain major check is enough.
+# Read the version from the pin, never from the user agent.
+# MOZ_ASSUME_USER_NS=0 skips that sandbox path and leaves the content sandbox
+# on.
+ff_major="${ff_version%%.*}"
+if [ "$RUNNER_OS" = Linux ] && [ -n "${GITHUB_ENV:-}" ] && [ "$ff_major" -lt 124 ]; then
+  printf 'MOZ_ASSUME_USER_NS=0\n' >> "$GITHUB_ENV"
+fi

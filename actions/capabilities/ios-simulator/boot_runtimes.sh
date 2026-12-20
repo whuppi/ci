@@ -232,7 +232,8 @@ bootstatus_wait() {
 # version asked for. Runs under walk_values' time limit, so it speaks by its
 # exit status. RUNNER_TEMP is this walk's work folder, not the runner's: the
 # install's results belong to one version, and the row's env file must not end
-# up naming a device this script has already shut down and deleted.
+# up naming a device this script has already shut down and deleted. GITHUB_ENV
+# is cleared for the same reason: DEVELOPER_DIR belongs to this one version.
 install_and_prove() {
   local v="$1" how model min_sdk line rest dev_dir udid runtimes id booted mm safari sv res name root depth
   line="$(line_of "$v")"
@@ -255,7 +256,7 @@ install_and_prove() {
     echo "iOS $v: not listed, the install fetches it ($how)"
     echo "$how" > "$work/got-$v"
   fi
-  INPUTS_RUNTIME="$v" INPUTS_MODEL="$model" RESULT_FILE="$res" RUNNER_TEMP="$work" bash "$install_script" || return 1
+  INPUTS_RUNTIME="$v" INPUTS_MODEL="$model" RESULT_FILE="$res" RUNNER_TEMP="$work" GITHUB_ENV='' bash "$install_script" || return 1
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
