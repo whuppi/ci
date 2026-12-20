@@ -58,7 +58,7 @@
 #                      iPhone (default booted), the emulator's serial for an Android
 #                      phone (default: adb's own choice, the only device)
 #   PHONE_OPEN_LIMIT   the seconds the script keeps trying to open the page
-#                      (default 150: the test runner gives a page 180 s to
+#                      (default 150: the test program gives a page 180 s to
 #                      load, so a bound above it would outlast its caller and
 #                      hide which failed); one call has at most 60 seconds and
 #                      a retry gets only the time the limit has left
