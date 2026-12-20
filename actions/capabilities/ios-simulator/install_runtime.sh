@@ -67,14 +67,17 @@
 # Xcode whose iOS Simulator SDK covers the runtime (the lowest SDK at least the
 # table's sdk for the version, the newest Xcode among those), sets
 # DEVELOPER_DIR to it for this script's `simctl` and download commands, and
-# fails before any install when no Xcode covers the runtime, naming it and the
-# Xcodes found.
+# writes DEVELOPER_DIR to GITHUB_ENV so every later step of the row uses the
+# same Xcode, and fails before any install when no Xcode covers the runtime,
+# naming it and the Xcodes found.
 #
 # Result: when RESULT_FILE names a file, it gets four lines at the end,
 #   udid=<id of the device on the runtime>
 #   runtime=<INPUTS_RUNTIME as asked>
 #   version=<the runtime's version as simctl reports it, such as 26.0.1>
 #   developer_dir=<the chosen Xcode's DEVELOPER_DIR>
+# When GITHUB_ENV names a file, DEVELOPER_DIR=<that developer_dir> is appended
+# to it for every later step of the row (the boot and the test).
 #
 # Overrides for the offline test (install_runtime_test.sh); each default is what
 # a runner uses, so nothing changes when they are unset:
@@ -305,3 +308,10 @@ write_result udid "$udid"
 write_result runtime "$runtime"
 write_result version "$listed_version"
 write_result developer_dir "$developer_dir"
+
+# The Xcode chosen above is the row's Xcode: every later xcrun (bootstatus,
+# Flutter's doctor and build, phone_browser.sh's simctl openurl) must use it,
+# not the image's default Xcode.
+if [ -n "${GITHUB_ENV:-}" ]; then
+  printf 'DEVELOPER_DIR=%s\n' "$developer_dir" >> "$GITHUB_ENV"
+fi

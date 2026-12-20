@@ -58,7 +58,10 @@
 #                      iPhone (default booted), the emulator's serial for an Android
 #                      phone (default: adb's own choice, the only device)
 #   PHONE_OPEN_LIMIT   the seconds the script keeps trying to open the page
-#                      (default 240); one try has 60 for each call it makes
+#                      (default 150: the test runner gives a page 180 s to
+#                      load, so a bound above it would outlast its caller and
+#                      hide which failed); one call has at most 60 seconds and
+#                      a retry gets only the time the limit has left
 #   PHONE_OPEN_PAUSE   the seconds between two tries (default 5)
 #
 # Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
@@ -92,33 +95,47 @@ done
 [ -n "$phone" ] || { echo "phone_browser: no --phone=<phone> among the arguments" >&2; exit 2; }
 [ -n "$url" ] || { echo "phone_browser: the test program passed no address" >&2; exit 2; }
 
-# Runs a command with a limit of 60 seconds. A phone that has just booted
-# refuses its commands for a while, and one that is not ready can keep a command
-# for ever.
-limited() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
+# Runs a command with the limit in its first argument, in seconds. A phone
+# that has just booted refuses its commands for a while, and one that is not
+# ready can keep a command for ever.
+limited() { local seconds="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"; }
 
 # Tries <what> until it works or PHONE_OPEN_LIMIT has passed; the last failure is
 # then this script's. <what> is a function of this script; <noun> names the
 # machine in what is said. A simulator or emulator that has just booted refuses
 # the open command for a while (its home screen is not up yet: "Operation timed
-# out"), so each try has limits of its own and the tries go on.
+# out"), so each try has limits of its own and the tries go on. call_limit is
+# the time the next call gets: at most 60 seconds, and never past the limit.
 open_until_limit() {  # noun function
-  local noun="$1" what="$2" opened started=$SECONDS
+  local noun="$1" what="$2" opened first=1 last=0 started=$SECONDS limit="${PHONE_OPEN_LIMIT:-150}" remaining pause
+  call_limit=60
   while :; do
+    remaining=$((limit - (SECONDS - started)))
+    if [ "$first" = 0 ] && [ "$remaining" -le 0 ]; then
+      echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
+      exit "$last"
+    fi
+    # Run one try even at limit 0, so its own exit code is the failure.
+    if [ "$remaining" -gt 0 ] && [ "$remaining" -lt 60 ]; then call_limit="$remaining"; else call_limit=60; fi
     opened=0
     "$what" || opened=$?
     if [ "$opened" = 0 ]; then return 0; fi
-    if [ $((SECONDS - started)) -ge "${PHONE_OPEN_LIMIT:-240}" ]; then
-      echo "phone_browser: the $noun did not open the page in ${PHONE_OPEN_LIMIT:-240}s" >&2
+    first=0
+    last="$opened"
+    remaining=$((limit - (SECONDS - started)))
+    if [ "$remaining" -le 0 ]; then
+      echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
       exit "$opened"
     fi
     echo "phone_browser: the $noun is not ready (exit $opened); trying again" >&2
-    perl -e 'select(undef, undef, undef, shift)' "${PHONE_OPEN_PAUSE:-5}"
+    pause="${PHONE_OPEN_PAUSE:-5}"
+    [ "$pause" -le "$remaining" ] || pause="$remaining"
+    perl -e 'select(undef, undef, undef, shift)' "$pause"
   done
 }
 
 open_iphone() {
-  limited "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+  limited "$call_limit" "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
 }
 
 adb=("${PHONE_ADB:-adb}")
@@ -132,7 +149,7 @@ port=""
 android_call() {  # what command...
   local what="$1" out status=0
   shift
-  out="$(limited "$@" 2>&1)" || status=$?
+  out="$(limited "$call_limit" "$@" 2>&1)" || status=$?
   if [ "$status" != 0 ]; then
     echo "phone_browser: $what failed (exit $status): $out" >&2
   fi
@@ -149,7 +166,7 @@ open_android() {
   fi
   # `am start` answers 0 for an intent it could not deliver and says why in its
   # output, so a line that starts with Error is a failure too.
-  out="$(limited "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" 2>&1)" || status=$?
+  out="$(limited "$call_limit" "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" 2>&1)" || status=$?
   printf '%s\n' "$out"
   if [ "$status" = 0 ] && printf '%s\n' "$out" | grep -E '^Error' > /dev/null; then status=1; fi
   return "$status"
@@ -188,11 +205,11 @@ close_page() {
       "${PHONE_XCRUN:-xcrun}" simctl terminate "${PHONE_DEVICE:-booted}" com.apple.mobilesafari >/dev/null 2>&1 || true
       ;;
     android-chrome | android-firefox)
-      limited "${adb[@]}" shell am force-stop "$package" >/dev/null 2>&1 || true
-      limited "${adb[@]}" reverse --remove "tcp:$port" >/dev/null 2>&1 || true
+      limited 60 "${adb[@]}" shell am force-stop "$package" >/dev/null 2>&1 || true
+      limited 60 "${adb[@]}" reverse --remove "tcp:$port" >/dev/null 2>&1 || true
       if [ "$phone" = android-chrome ]; then
-        limited "${adb[@]}" shell am clear-debug-app >/dev/null 2>&1 || true
-        limited "${adb[@]}" shell rm -f "$chrome_flags" >/dev/null 2>&1 || true
+        limited 60 "${adb[@]}" shell am clear-debug-app >/dev/null 2>&1 || true
+        limited 60 "${adb[@]}" shell rm -f "$chrome_flags" >/dev/null 2>&1 || true
       fi
       ;;
   esac

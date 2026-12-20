@@ -85,6 +85,12 @@ run 7 STUB_EXIT=7 PHONE_OPEN_LIMIT=0 -- --phone=iphone-safari "$url"
 grep -F "did not open the page in 0s" "$dir/err" > /dev/null || fail "the limit is not said"
 ok "an open command that fails past the limit fails the script with its code"
 
+started=$SECONDS
+run 7 STUB_EXIT=7 PHONE_OPEN_LIMIT=1 PHONE_OPEN_PAUSE=30 -- --phone=iphone-safari "$url"
+[ $((SECONDS - started)) -lt 5 ] || fail "a pause outlasted the open limit"
+[ "$(grep -c "^simctl openurl" "$dir/calls")" = 1 ] || fail "a retry ran after the limit: $(cat "$dir/calls")"
+ok "a pause is cut to the time left, and no retry starts past PHONE_OPEN_LIMIT"
+
 run 2 -- "$url"
 grep -F "no --phone=<phone>" "$dir/err" > /dev/null || fail "no --phone: $(cat "$dir/err")"
 run 2 -- --phone=fridge "$url"

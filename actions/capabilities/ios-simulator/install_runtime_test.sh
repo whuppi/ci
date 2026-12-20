@@ -23,7 +23,8 @@
 #              device types and creates nothing
 #   limit      a mount, a download or a short command that never ends is ended
 #              when its limit runs out
-#   result     the udid, runtime and version lines of RESULT_FILE
+#   result     the udid, runtime and version lines of RESULT_FILE, and the
+#              chosen DEVELOPER_DIR in GITHUB_ENV for every later row step
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -197,8 +198,9 @@ run() {
   : > "$STATE/calls"
   : > "$STATE/devenv"
   : > "$STATE/result"
+  : > "$STATE/env"
   status=0
-  env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" \
+  env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" GITHUB_ENV="$STATE/env" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_FETCH="$dir/bin/fetch" \
     IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
     IOS_SIMULATOR_TMP="$dir/tmp" INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' "$@" \
@@ -225,6 +227,7 @@ order() {
   done
 }
 result_has() { grep -F -x -- "$1" "$STATE/result" > /dev/null || fail "no result line '$1': $(cat "$STATE/result")"; }
+env_has() { grep -F -x -- "$1" "$STATE/env" > /dev/null || fail "no GITHUB_ENV line '$1': $(cat "$STATE/env")"; }
 nothing_fetched() {
   [ "$(count xcodebuild)" = 0 ] && [ "$(count 'fetch ')" = 0 ] && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] \
     || fail "$1 fetched or installed something: $(cat "$STATE/calls")"
@@ -242,6 +245,7 @@ result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 result_has "runtime=newest"
 result_has "version=26.0.1"
 result_has "developer_dir=$STATE/xcodes/Xcode_26.0.app/Contents/Developer"
+env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_26.0.app/Contents/Developer"
 ok "newest picks the newest available iOS runtime (not tvOS, not an unavailable 27.0), downloads nothing, and names the device by the version simctl reports"
 
 prep listed "17.5 18.6 26.0.1"
@@ -274,6 +278,7 @@ grep -F "18.5" "$STATE/err" > /dev/null || fail "the SDK found is not named: $(c
   && [ "$(count hdiutil)" = 0 ] && [ "$(count installer)" = 0 ] \
   || fail "a runtime with no covering Xcode was installed: $(cat "$STATE/calls")"
 grep -F "developer_dir=" "$STATE/result" > /dev/null && fail "a failed selection wrote a developer_dir"
+[ ! -s "$STATE/env" ] || fail "a failed selection wrote GITHUB_ENV: $(cat "$STATE/env")"
 ok "no Xcode whose simulator SDK covers the runtime fails before any install, naming the runtime and the Xcodes found"
 
 # The Xcode chosen for a runtime is the one whose simulator SDK is the closest
@@ -283,9 +288,10 @@ prep select "17.5 18.6"
 run select INPUTS_RUNTIME=18.6 INPUTS_MODEL='iPhone 16'
 ok_run "a selected Xcode"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.4.app/Contents/Developer"
+env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_16.4.app/Contents/Developer"
 [ "$(grep -c -F "devenv $STATE/xcodes/Xcode_16.4.app/Contents/Developer" "$STATE/devenv")" -ge 2 ] \
   || fail "the selected Xcode was not set in DEVELOPER_DIR for the install and the device: $(cat "$STATE/devenv")"
-ok "a runtime gets the Xcode whose simulator SDK covers it, and DEVELOPER_DIR is set for the install and the device"
+ok "a runtime gets the Xcode whose simulator SDK covers it, DEVELOPER_DIR reaches the install, the device and every later step"
 
 # The version of one Xcode neither leaks into the next nor changes a tie: a
 # higher SDK seen first, then a lower SDK, then a tie on that lower SDK whose
@@ -317,6 +323,7 @@ order "=xcrun simctl list runtimes -j" "=xcrun simctl list runtimes" "xcodebuild
 result_has "version=17.5"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a download"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
 grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
   || fail "the download ran without the selected Xcode: $(cat "$STATE/devenv")"
 ok "a version that is not listed is fetched by Apple's command after the service is started, listed afterwards, and the work folder is gone"
@@ -389,6 +396,7 @@ result_has "udid=AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
 result_has "runtime=15.5"
 result_has "version=15.5"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
 grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
   || fail "the package install ran without the selected Xcode: $(cat "$STATE/devenv")"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind: $(find "$dir/tmp")"

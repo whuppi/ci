@@ -25,10 +25,10 @@ inputs:
       no sign-in on a hosted Mac; not hash-pinned). The table also names the
       hosted image whose Xcode can run each version, and install_runtime.sh
       chooses the image Xcode whose simulator SDK covers the runtime (setting
-      DEVELOPER_DIR for the install and the boot), or fails naming the runtime
-      and the Xcodes found. It creates the device ci-<version> of `model` on
-      the runtime; the device is then the only booted simulator, which is the
-      one Flutter picks.
+      DEVELOPER_DIR for the install, the boot and every later step of the row),
+      or fails naming the runtime and the Xcodes found. It creates the device
+      ci-<version> of `model` on the runtime; the device is then the only
+      booted simulator, which is the one Flutter picks.
     required: false
     default: ''
 
@@ -68,7 +68,6 @@ runs:
       shell: bash
       env:
         UDID: ${{ steps.runtime.outputs.udid }}
-        DEVELOPER_DIR: ${{ steps.runtime.outputs.developer_dir }}
       run: xcrun simctl bootstatus "$UDID" -b
 
     # Flutter's tool can miss the app's VM-service line on a simulator and then

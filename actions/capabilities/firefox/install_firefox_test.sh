@@ -13,6 +13,8 @@
 #   floor    the floor build's addresses and hashes (geckodriver's too when the
 #            caller pins one), each refusal before any download, and an empty
 #            floor installing the pinned build
+#   env      Linux Firefox below 124 puts MOZ_ASSUME_USER_NS=0 in GITHUB_ENV;
+#            124, the pinned 162 and another system do not
 #   all      a RUNNER_OS that is not supported exits 1, and a failed download
 #            stops the script before anything is installed
 # Run by `make test-tools`.
@@ -154,8 +156,8 @@ PINS
 run() {
   local want="$1" os="$2" got=0
   shift 2
-  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
-  (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+  : > "$dir/order"; : > "$dir/out"; : > "$dir/env"; rm -f "$dir/result"
+  (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" GITHUB_ENV="$dir/env" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
     FIREFOX_FETCH="$dir/fetch.sh" FIREFOX_LDD="$dir/ldd.sh" FIREFOX_APT_INSTALL="$dir/apt_install.sh" \
     FIREFOX_OPT_DIR="$s/opt" FIREFOX_MAC_APP="$s/Firefox Pinned.app" \
     FIREFOX_WIN_DRIVER_DIR="$s/gecko" FIREFOX_LOCK_DIR="$dir/tmp" FIREFOX_AS_ROOT= \
@@ -166,6 +168,8 @@ run() {
 
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+env_has() { has "$dir/env" "$1"; }
+env_hasnt() { hasnt "$dir/env" "$1"; }
 policy_ok() { # policy_ok <policies.json>
   [ -f "$1" ] || fail "no policy file: $1"
   has "$1" '"DisableAppUpdate":true'
@@ -184,7 +188,8 @@ policy_ok "$s/opt/firefox-pinned/firefox/distribution/policies.json"
 ok "Linux: the policy file in the installation's distribution folder holds both preferences"
 has "$dir/result" "executable=$s/opt/firefox-pinned/firefox/firefox"
 has "$dir/result" "driver-dir=$s/opt/geckodriver-pinned"
-ok "Linux: the result file names the executable and the driver folder"
+env_hasnt "MOZ_ASSUME_USER_NS=0"
+ok "Linux: the result file names the executable and the driver folder, and the pinned build sets no old-Firefox env"
 has "$dir/out" "Firefox: $FIREFOX_VERSION (pinned, verified)"
 has "$dir/out" "Firefox policy: $s/opt/firefox-pinned/firefox/distribution/policies.json"
 has "$dir/out" "Mozilla Firefox $FIREFOX_VERSION"
@@ -318,6 +323,19 @@ run 0 Windows INPUTS_FLOOR=126
 has "$dir/order" "fetch $ff_site/126.0/win64/en-US/Firefox%20Setup%20126.0.exe $h3"
 has "$dir/order" "fetch $gd_site/v0.34.0/geckodriver-v0.34.0-win64.zip $h6"
 ok "floor: macOS and Windows take the keys of their own platform"
+
+# Mozilla bug 1884347: Firefox before 124 needs MOZ_ASSUME_USER_NS=0 on
+# Linux; 124 and the pinned 162 do not get it, and neither does another system.
+fresh floor-111
+run 0 Linux INPUTS_FLOOR=111 FIREFOX_FLOOR_VERSION=111.0
+env_has "MOZ_ASSUME_USER_NS=0"
+fresh floor-124
+run 0 Linux INPUTS_FLOOR=124 FIREFOX_FLOOR_VERSION=124.0
+env_hasnt "MOZ_ASSUME_USER_NS=0"
+fresh floor-111-mac
+run 0 macOS INPUTS_FLOOR=111 FIREFOX_FLOOR_VERSION=111.0
+env_hasnt "MOZ_ASSUME_USER_NS=0"
+ok "Linux Firefox below 124 exports MOZ_ASSUME_USER_NS=0 in GITHUB_ENV; 124, 162 and macOS do not"
 
 fresh floor-env
 run 0 Linux INPUTS_FLOOR=126 FIREFOX_FLOOR_VERSION=126.1
