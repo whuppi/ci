@@ -182,7 +182,7 @@ jobs:
   rows-base:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -247,7 +247,7 @@ jobs:
   rows-base-packages-write-stage-restore:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-save]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore') && needs.rows-base-packages-write-stage-save.result == 'success'
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore') && needs.rows-base-packages-write-stage-save.result == 'success' }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -279,7 +279,7 @@ jobs:
   rows-base-packages-write-stage-restore-fallback:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-packages-write-stage-restore]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore-fallback') && needs.rows-base-packages-write-stage-restore.result == 'success'
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-restore-fallback') && needs.rows-base-packages-write-stage-restore.result == 'success' }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -311,7 +311,7 @@ jobs:
   rows-base-packages-write-stage-save:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-save')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-packages-write-stage-save') }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -343,7 +343,7 @@ jobs:
   rows-base-stage-restore:
     name: ${{ matrix.name }}
     needs: [plan, rows-base-stage-save]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-restore') && needs.rows-base-stage-save.result == 'success'
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-restore') && needs.rows-base-stage-save.result == 'success' }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -374,7 +374,7 @@ jobs:
   rows-base-stage-save:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-save')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-stage-save') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -407,7 +407,7 @@ jobs:
   rows-pairwise:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -451,7 +451,7 @@ jobs:
   rows-pairwise-one-at-a-time:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise-one-at-a-time') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise-one-at-a-time') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -487,7 +487,7 @@ jobs:
   rows-portability:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -538,7 +538,7 @@ jobs:
   rows-portability-packages-write-stage-restore:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-save]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore') && needs.rows-portability-packages-write-stage-save.result == 'success'
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore') && needs.rows-portability-packages-write-stage-save.result == 'success' }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -571,7 +571,7 @@ jobs:
   rows-portability-packages-write-stage-restore-fallback:
     name: ${{ matrix.name }}
     needs: [plan, rows-portability-packages-write-stage-restore]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore-fallback') && needs.rows-portability-packages-write-stage-restore.result == 'success'
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-restore-fallback') && needs.rows-portability-packages-write-stage-restore.result == 'success' }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -604,7 +604,7 @@ jobs:
   rows-portability-packages-write-stage-save:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-save')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-packages-write-stage-save') }}
     permissions:
       contents: read  # reads the checkout the row runs in
       packages: write  # it writes the registry cache with the workflow token
@@ -637,7 +637,7 @@ jobs:
   rows-sample:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row

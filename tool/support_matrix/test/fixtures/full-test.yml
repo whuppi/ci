@@ -13,7 +13,7 @@ jobs:
   rows-ahead:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-ahead') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-ahead') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -41,7 +41,7 @@ jobs:
   rows-base:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -78,7 +78,7 @@ jobs:
   rows-pairwise:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-pairwise') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
@@ -106,7 +106,7 @@ jobs:
   rows-portability:
     name: ${{ matrix.name }}
     needs: [plan]
-    if: always() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability')
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability') }}
     permissions:
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
