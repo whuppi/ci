@@ -39,14 +39,27 @@
 #        workflows list, and every name in the workflows: input of a call of
 #        unattended-failures.yml or absorbed-failures.yml (local or at a ref),
 #        is the name: of a workflow file in .github/workflows/.
+#  11. a caller grants what the called workflow asks for — a job that calls a
+#        reusable workflow of whuppi/ci or of its own repository grants every
+#        permission a job of that workflow asks for, at its level or above:
+#        GitHub refuses the whole run at startup otherwise ("permissions can
+#        only be maintained or reduced, not elevated", GitHub's "Reuse
+#        workflows"). The grant is the job's permissions, else the workflow's;
+#        a caller that states neither takes the repository's default, which no
+#        file shows, and is not judged. A workflow of whuppi/ci is read from the
+#        tree this script is in, which is the release the callers pin.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
 # run without it, since a run: block's extent and a row's keys are never read
-# by pattern. It needs no file of whuppi/ci, so it runs at any repository's root.
+# by pattern. It reads no file of whuppi/ci but the called workflows of its own
+# tree, so it runs at any repository's root.
 #
 # Usage: lint_workflows.sh [root]    (default: the git top level)
 set -uo pipefail
+
+# The tree this script is in, found before the working directory changes.
+tool_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [ "$#" -gt 1 ]; then
   echo "usage: lint_workflows.sh [root]" >&2
@@ -503,6 +516,67 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   done < <(yq -r '(.jobs // {}) | to_entries[] | select(.value.uses != null) | .key + "\t" + .value.uses + "\t" + ((.value.with.workflows // "") | tostring)' "$f" 2>/dev/null)
 done
 end_section "every workflow named by a workflow_run or a failure watch is the name of a workflow file"
+
+# ── 11. a caller grants what the called workflow asks for ─────────────
+# permissions_of <file> <job>: the permissions that hold for the job, its own,
+# else the workflow's: "read-all", "write-all" or one "<scope> <level>" line
+# each. Status 1 when neither states any.
+permissions_of() {
+  case "$(K="$2" yq -r '.jobs[strenv(K)].permissions // .permissions | tag' "$1")" in
+    '!!map') K="$2" yq -r '.jobs[strenv(K)].permissions // .permissions | to_entries | .[] | .key + " " + .value' "$1" ;;
+    '!!str') K="$2" yq -r '.jobs[strenv(K)].permissions // .permissions' "$1" ;;
+    *) return 1 ;;
+  esac
+}
+# rank <level>: none, read and write as numbers.
+rank() { case "$1" in write) echo 2 ;; read) echo 1 ;; *) echo 0 ;; esac; }
+# granted <permissions> <scope>: the level the permissions give the scope.
+granted() {
+  case "$1" in
+    write-all) echo write ;;
+    read-all) echo read ;;
+    *) awk -v scope="$2" '$1 == scope { print $2; found = 1 } END { if (!found) print "none" }' <<<"$1" ;;
+  esac
+}
+
+begin "every job that calls a reusable workflow grants what that workflow's jobs ask for"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  while IFS=$'\t' read -r job uses; do
+    [ -n "$job" ] || continue
+    case "$uses" in
+      ./.github/workflows/*) callee="${uses#./}"; name="${callee##*/}" ;;
+      whuppi/ci/.github/workflows/*@*)
+        callee="${uses#whuppi/ci/}"
+        callee="$tool_root/${callee%%@*}"
+        name="${callee##*/}"
+        ;;
+      *) continue ;;
+    esac
+    line="$(line_of "$f" "$(key_line "$f" "$job")" "$uses")"
+    if [ ! -f "$callee" ]; then
+      finding "$f" "$line" "job $job calls $name, which the release of this tool does not have"
+      continue
+    fi
+    grant="$(permissions_of "$f" "$job")" || continue
+    # One line a scope and level asked for, with the first job that asks.
+    asked="$(while IFS= read -r called; do
+      permissions_of "$callee" "$called" | awk -v job="$called" 'NF { print $1 " " ($2 == "" ? "-" : $2) " " job }'
+    done < <(yq -r '.jobs | keys | .[]' "$callee") | awk '!seen[$1 " " $2]++')"
+    while read -r scope level called; do
+      [ -n "$scope" ] || continue
+      case "$scope" in
+        read-all | write-all)
+          case "$grant" in write-all | "$scope") ;; *) finding "$f" "$line" "job $job does not grant $scope, which job $called of $name asks for; GitHub refuses the run at startup" ;; esac
+          continue
+          ;;
+      esac
+      if [ "$(rank "$(granted "$grant" "$scope")")" -lt "$(rank "$level")" ]; then
+        finding "$f" "$line" "job $job does not grant $scope: $level, which job $called of $name asks for; GitHub refuses the run at startup"
+      fi
+    done <<<"$asked"
+  done < <(yq -r '(.jobs // {}) | to_entries[] | select(.value.uses != null) | .key + "\t" + .value.uses' "$f")
+done
+end_section "every called workflow is granted what it asks for"
 
 echo ""
 if [ "$status" -eq 0 ]; then

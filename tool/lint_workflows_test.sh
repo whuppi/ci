@@ -966,6 +966,71 @@ wall_if="$(yq '.jobs.workflow-lint.steps[] | select(.run == "bash .ci-tool/tool/
 [ "$wall_if" = false ] || fail "the wall: the step that runs lint_workflows.sh is missing or has an if: '$wall_if'"
 ok "the wall: pr-checks runs lint_workflows.sh in workflow-lint with no if"
 
+# --- a caller grants what the called workflow asks for ----------------------
+
+grant_section() {
+  awk '/^── every job that calls a reusable workflow grants/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+# caller <dir> <workflow-level permissions or empty> <job permissions or empty> <uses>
+caller() {
+  new_repo "$1"
+  {
+    printf 'name: Caller\non: push\n'
+    [ -z "$2" ] || printf 'permissions: %s\n' "$2"
+    printf 'jobs:\n  call:\n'
+    [ -z "$3" ] || printf '    permissions: %s\n' "$3"
+    printf '    uses: %s\n' "$4"
+  } > "$1/.github/workflows/caller.yml"
+  printf 'name: Called\non: workflow_call\njobs:\n  one:\n    permissions:\n      contents: read\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo one\n  two:\n    permissions:\n      issues: write\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo two\n' > "$1/.github/workflows/called.yml"
+  git -C "$1" add -A
+  lint "$1"
+}
+local_call=./.github/workflows/called.yml
+shared_call=whuppi/ci/.github/workflows/auto-close.yml@v11.0.0
+
+caller "$work/grant-short" '{}' '{ issues: write }' "$local_call"
+flagged "$(grant_section "$out")" 'job call does not grant contents: read, which job one of' "a grant that lacks a scope"
+ok "a caller that lacks a scope of one called job is flagged"
+
+caller "$work/grant-low" '{}' '{ contents: read, issues: read }' "$local_call"
+flagged "$(grant_section "$out")" 'job call does not grant issues: write' "a grant at a lower level"
+ok "a caller that grants read where a called job asks for write is flagged"
+
+caller "$work/grant-full" '{}' '{ contents: write, issues: write }' "$local_call"
+clean "$(grant_section "$out")" "a grant at or above every level"
+ok "a caller that grants every scope at least at its level passes"
+
+caller "$work/grant-workflow-level" '{ contents: read, issues: write }' '' "$local_call"
+clean "$(grant_section "$out")" "the workflow's permissions when the job states none"
+ok "the workflow's own permissions count for a job that states none"
+
+caller "$work/grant-job-overrides" '{ contents: read, issues: write }' '{ issues: write }' "$local_call"
+flagged "$(grant_section "$out")" 'does not grant contents: read' "a job's permissions replace the workflow's"
+ok "a job's own permissions replace the workflow's"
+
+caller "$work/grant-words" '{}' 'write-all' "$local_call"
+clean "$(grant_section "$out")" "write-all"
+caller "$work/grant-read-all" '{}' 'read-all' "$local_call"
+flagged "$(grant_section "$out")" 'does not grant issues: write' "read-all"
+ok "write-all grants every scope, read-all only reads"
+
+caller "$work/grant-unstated" '' '' "$local_call"
+clean "$(grant_section "$out")" "no permissions stated"
+ok "a caller that states none takes the repository's default, which no file shows"
+
+caller "$work/grant-shared" '{}' '{ issues: write }' "$shared_call"
+flagged "$(grant_section "$out")" 'does not grant contents: read' "a call of a workflow of the tool's own tree"
+ok "a call of whuppi/ci's workflow is read from the tool's tree"
+
+caller "$work/grant-shared-missing" '{}' '{}' 'whuppi/ci/.github/workflows/no-such.yml@v11.0.0'
+flagged "$(grant_section "$out")" 'no-such.yml, which the release of this tool does not have' "a called workflow that is not there"
+ok "a called workflow that the tool's tree lacks is flagged"
+
+caller "$work/grant-other" '{}' '{}' 'someone/else/.github/workflows/x.yml@v1'
+clean "$(grant_section "$out")" "a call of another repository"
+ok "another repository's workflow is not read"
+
 # --- no yq, and a root that is not a folder ---------------------------------
 
 mkdir "$work/nobin"
