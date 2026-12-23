@@ -36,7 +36,8 @@ ok() { echo "ok: $1"; }
 app="Google Chrome for Testing.app"
 mkdir -p "$dir/build/linux/chrome-linux64" "$dir/build/linux/chromedriver-linux64" \
   "$dir/build/mac/chrome-mac-arm64/$app/Contents/MacOS" "$dir/build/mac/chromedriver-mac-arm64" \
-  "$dir/build/win/chrome-win64" "$dir/build/win/chromedriver-win64"
+  "$dir/build/win/chrome-win64" "$dir/build/win/chromedriver-win64" \
+  "$dir/build/mac/chrome-mac-x64/$app/Contents/MacOS" "$dir/build/mac/chromedriver-mac-x64"
 cat > "$dir/build/linux/chrome-linux64/chrome" <<STUB
 #!/usr/bin/env bash
 echo "Google Chrome for Testing $CHROME_VERSION "
@@ -47,6 +48,10 @@ echo "ChromeDriver $CHROME_VERSION (abc123)"
 STUB
 cp "$dir/build/linux/chrome-linux64/chrome" "$dir/build/mac/chrome-mac-arm64/$app/Contents/MacOS/Google Chrome for Testing"
 cp "$dir/build/linux/chromedriver-linux64/chromedriver" "$dir/build/mac/chromedriver-mac-arm64/chromedriver"
+cp "$dir/build/linux/chrome-linux64/chrome" "$dir/build/mac/chrome-mac-x64/$app/Contents/MacOS/Google Chrome for Testing"
+cp "$dir/build/linux/chromedriver-linux64/chromedriver" "$dir/build/mac/chromedriver-mac-x64/chromedriver"
+chmod +x "$dir/build/mac/chrome-mac-x64/$app/Contents/MacOS/Google Chrome for Testing" "$dir/build/mac/chromedriver-mac-x64/chromedriver"
+(cd "$dir/build/mac" && zip -qr "$dir/serve/chrome-mac-x64.zip" chrome-mac-x64 && zip -qr "$dir/serve/chromedriver-mac-x64.zip" chromedriver-mac-x64)
 echo "chrome.exe stub" > "$dir/build/win/chrome-win64/chrome.exe"
 echo "resource" > "$dir/build/win/chrome-win64/resources.pak"
 echo "chromedriver.exe stub" > "$dir/build/win/chromedriver-win64/chromedriver.exe"
@@ -87,7 +92,15 @@ STUB
 for name in apt-get dpkg sleep; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$name" > "$dir/bin/$name"
 done
-chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/apt-get" "$dir/bin/dpkg" "$dir/bin/sleep"
+# file -b <path>: what macOS's file says of a program. A stub program here is a
+# script, so it states its machine on a line "# arch: <x86_64|arm64>"; without
+# one it is the arm64 of the runner the macOS cases stand for.
+cat > "$dir/bin/file" <<'STUB'
+#!/usr/bin/env bash
+arch="$(sed -n 's/^# arch: //p' "${@: -1}")"
+echo "Mach-O 64-bit executable ${arch:-arm64}"
+STUB
+chmod +x "$dir/fetch.sh" "$dir/asroot.sh" "$dir/bin/apt-get" "$dir/bin/dpkg" "$dir/bin/sleep" "$dir/bin/file"
 
 # The caller's pin file, for the floor. Written through $pin, a name the
 # versions.env writer check of the shell lint does not see.
@@ -102,18 +115,23 @@ CHROME_FLOOR_SHA256_MACOS_ARM64="33333333333333333333333333333333333333333333333
 CHROMEDRIVER_FLOOR_SHA256_MACOS_ARM64="4444444444444444444444444444444444444444444444444444444444444444"
 CHROME_FLOOR_SHA256_WINDOWS_X64="5555555555555555555555555555555555555555555555555555555555555555"
 CHROMEDRIVER_FLOOR_SHA256_WINDOWS_X64="6666666666666666666666666666666666666666666666666666666666666666"
+CHROME_FLOOR_SHA256_MACOS_X64="7777777777777777777777777777777777777777777777777777777777777777"
+CHROMEDRIVER_FLOOR_SHA256_MACOS_X64="8888888888888888888888888888888888888888888888888888888888888888"
 PINS
 
 # --- running the script --------------------------------------------------
 
 # run <expected exit> <system> [VAR=value...]: runs install_chrome.sh for a system in
-# the caller's folder; output in $dir/out, the order log in $dir/order, the
+# the caller's folder, on the machine the hosted runner of that system has (ARM64
+# for macOS, X64 else) unless a VAR says another; output in $dir/out, the order log in $dir/order, the
 # result file in $dir/result. The system's root folder is $s (set by the caller).
 run() {
   local want="$1" os="$2" got=0
   shift 2
   : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
-  (cd "$dir/caller" && env RUNNER_OS="$os" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
+  local arch=X64
+  if [ "$os" = macOS ]; then arch=ARM64; fi
+  (cd "$dir/caller" && env RUNNER_OS="$os" RUNNER_ARCH="$arch" RESULT_FILE="$dir/result" ORDER_LOG="$dir/order" SERVE="$dir/serve" \
     CHROME_FETCH="$dir/fetch.sh" CHROME_ROOT="$s" CHROME_AS_ROOT= \
     RUNNER_TEMP="$s/runner-temp" LOCALAPPDATA="$s/localappdata" TMPDIR="$dir/tmp" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/install_chrome.sh" > "$dir/out" 2>&1) || got=$?
@@ -186,6 +204,32 @@ hasnt "$dir/out" "already installed"
 has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/chrome-mac-arm64.zip"
 ok "macOS: another version in place is replaced"
 
+# The machine's image can hold the pinned build already, with its own Chrome at
+# the path dart test falls back to: the launcher is put in place all the same.
+fresh mac-image
+run 0 macOS
+launcher="$s/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+printf '#!/usr/bin/env bash\necho "Google Chrome 1.0.0.0 "\n' > "$launcher"
+run 0 macOS
+has "$dir/out" "already installed"
+[ -z "$(grep -F fetch "$dir/order" || true)" ] || fail "macOS: fetched although the pinned build is there"
+has "$launcher" "exec \"$s/Applications/$app/Contents/MacOS/Google Chrome for Testing\" \"\$@\""
+has "$dir/out" "Google Chrome for Testing $CHROME_VERSION"
+ok "macOS: a build already in place with another program at the launcher's path gets the launcher"
+rm -f "$launcher"
+run 0 macOS
+[ -x "$launcher" ] || fail "macOS: a missing launcher was not written"
+ok "macOS: a build already in place with no launcher gets one"
+
+# The same version built for the other machine is not the pinned build.
+for program in "$s/Applications/$app/Contents/MacOS/Google Chrome for Testing" "$s/usr/local/bin/chromedriver"; do
+  printf '# arch: x86_64\n' >> "$program"
+  run 0 macOS
+  hasnt "$dir/out" "already installed"
+  has "$dir/order" "fetch $site/$CHROME_VERSION/mac-arm64/"
+done
+ok "macOS: a build of the pinned version for another architecture is replaced, the driver too"
+
 # A lock held by another job is waited for, and given up at its limit.
 fresh mac-lock
 mkdir "$s/tmp/whuppi-chrome-install.lock"
@@ -193,6 +237,38 @@ CHROME_INSTALL_LOCK_LIMIT=0.3 CHROME_INSTALL_LOCK_PAUSE=0.05 run 1 macOS
 has "$dir/out" "another Chrome install held $s/tmp/whuppi-chrome-install.lock for 0.3 seconds"
 [ -d "$s/tmp/whuppi-chrome-install.lock" ] || fail "macOS: the lock of another job was removed"
 ok "macOS: a lock held by another job is waited for at its limit, then the script exits 1 and leaves the lock"
+
+# --- the machine's architecture ------------------------------------------
+
+fresh mac-x64
+run 0 macOS RUNNER_ARCH=X64 CHROME_AS_ROOT="$dir/asroot.sh"
+has "$dir/order" "fetch $site/$CHROME_VERSION/mac-x64/chrome-mac-x64.zip $CHROME_SHA256_MACOS_X64"
+has "$dir/order" "fetch $site/$CHROME_VERSION/mac-x64/chromedriver-mac-x64.zip $CHROMEDRIVER_SHA256_MACOS_X64"
+hasnt "$dir/order" "arm64"
+[ -x "$s/Applications/$app/Contents/MacOS/Google Chrome for Testing" ] && [ -x "$s/usr/local/bin/chromedriver" ] || fail "macOS x64: the app and chromedriver are not in place"
+ok "macOS on x64: the x64 archives and hashes, installed at the same paths"
+
+fresh mac-x64-floor
+run 0 macOS RUNNER_ARCH=X64 INPUTS_FLOOR=115
+has "$dir/order" "fetch $site/115.0.5790.170/mac-x64/chrome-mac-x64.zip 7777777777777777777777777777777777777777777777777777777777777777"
+has "$dir/order" "fetch $site/115.0.5790.170/mac-x64/chromedriver-mac-x64.zip 8888888888888888888888888888888888888888888888888888888888888888"
+ok "macOS on x64: a floor takes the x64 keys"
+
+fresh win-arm
+run 0 Windows RUNNER_ARCH=ARM64
+has "$dir/order" "fetch $site/$CHROME_VERSION/win64/chrome-win64.zip $CHROME_SHA256_WINDOWS_X64"
+ok "Windows on ARM64: the win64 build, which Windows runs under emulation"
+
+for machine in "macOS X86" "Linux ARM64" "Windows X86"; do
+  fresh no-build
+  run 1 "${machine% *}" RUNNER_ARCH="${machine#* }"
+  has "$dir/out" "::error::chrome: no pinned build for $machine"
+  [ ! -s "$dir/order" ] || fail "$machine: something was fetched"
+done
+fresh no-arch
+run 1 macOS RUNNER_ARCH=
+has "$dir/out" "::error::chrome: no pinned build for macOS"
+ok "a machine with no pinned build is refused by name before any download"
 
 # --- Windows -------------------------------------------------------------
 
@@ -334,11 +410,17 @@ done
 has "$dir/result" "executable=$s/opt/chrome-for-testing/chrome-linux/chrome"
 ok "snapshot: from 112 the links point at the binary and no launcher is written"
 
-printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\nCHROME_FLOOR_POSITION_MACOS_ARM64="885299"\nCHROME_FLOOR_POSITION_WINDOWS_X64="885298"\n%s\n' "$hashes" > "$snap_pins"
+printf 'CHROME_FLOOR_VERSION="92.0.4515.0"\nCHROME_FLOOR_POSITION="885264"\nCHROME_FLOOR_POSITION_MACOS_ARM64="885299"\nCHROME_FLOOR_POSITION_MACOS_X64="885263"\nCHROME_FLOOR_POSITION_WINDOWS_X64="885298"\n%s\n%s\n%s\n' "$hashes" \
+  'CHROME_FLOOR_SHA256_MACOS_X64="7777777777777777777777777777777777777777777777777777777777777777"' \
+  'CHROMEDRIVER_FLOOR_SHA256_MACOS_X64="8888888888888888888888888888888888888888888888888888888888888888"' > "$snap_pins"
 for os in macOS Windows; do
   fresh "snap-$os"
   run 0 "$os" INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
 done
+fresh snap-mac-x64
+run 0 macOS RUNNER_ARCH=X64 INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
+has "$dir/order" "fetch https://storage.googleapis.com/chromium-browser-snapshots/Mac/885263/chrome-mac.zip 7777777777777777777777777777777777777777777777777777777777777777"
+has "$dir/order" "fetch https://storage.googleapis.com/chromium-browser-snapshots/Mac/885263/chromedriver_mac64.zip 8888888888888888888888888888888888888888888888888888888888888888"
 ok "snapshot: a position on macOS and on Windows installs from their platform archives"
 
 for bad in 88x264 -1 "88 2" 8.5; do

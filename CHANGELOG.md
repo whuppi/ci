@@ -5,6 +5,8 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 ## 14.0.0
 
 - **Breaking:** every list a row can carry splits at any whitespace, so an entry can hold no space, and an `artifact-cache` path, ready file or key file with one is read as two → rename it to a path with no space; a list of lines keeps working
+- Fixed Chrome on an Intel Mac (`macos-15-intel`) failing with `Bad CPU type in executable`: the capability installed the arm64 build on every Mac, and now picks by the runner's architecture; a floor there needs the new `*_MACOS_X64` pins, and a machine with no build is refused by name
+- Fixed the system Chrome path on macOS keeping the machine's own Chrome when the image already held the pinned build: whatever starts Chrome from that path ran another one, `dart test` without `CHROME_EXECUTABLE` too. The launcher is now always put there, and the check asks both paths
 - Added `row-overrides` on `actions/row`, `row-setup` and `row-run`, a JSON object whose keys win over the row's, only for the caching keys (`cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh` and `pods-cache-fresh`), since an override of what a row proves would make its name and the support table untrue
 - Fixed a gate that needs `pr-checks.yml` ending red on every push and scheduled run: its title, promotion and required-checks jobs now run only on a pull request
 - Added `on_forks` on a check with a write permission: its rows also run on a fork's pull request, where GitHub lowers the token to read and `registry-cache` saves nothing

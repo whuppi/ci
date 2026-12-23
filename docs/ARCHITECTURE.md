@@ -57,7 +57,7 @@ A package states floors, and a row runs at each. The floor's build is the packag
 
 | Floor | Row key | The package pins | The make target gets |
 |---|---|---|---|
-| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also per-platform `CHROME_FLOOR_POSITION_<PLATFORM>` values, commit positions of the Chromium snapshots | the floor build as the machine's Chrome |
+| Chrome | `chrome: <major>` | `CHROME_FLOOR_VERSION` and the two hashes; below 115 also per-platform `CHROME_FLOOR_POSITION_<PLATFORM>` values, commit positions of the Chromium snapshots; `<PLATFORM>` is `LINUX_X64`, `MACOS_ARM64`, `MACOS_X64` or `WINDOWS_X64` | the floor build as the machine's Chrome |
 | Firefox | `firefox: <major>` | `FIREFOX_FLOOR_VERSION` and its hash | the floor build as the machine's Firefox |
 | Safari | `ios-simulator-runtime: <version>` | nothing: the runtimes are this repository's table | the simulator of that iOS version, whose Safari is that version |
 | The SDK | `fvm-floor: true` | `FLUTTER_FLOOR_VERSION` | `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER`, the floor SDK's programs, beside the pinned SDK |

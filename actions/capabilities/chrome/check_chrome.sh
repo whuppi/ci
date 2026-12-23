@@ -10,6 +10,10 @@
 # capability replaces, does not pass. Windows' chrome.exe prints no version to a
 # console, so there the check reads the product name and version of the file.
 #
+# It asks two paths: CHROME_EXECUTABLE, and the one `dart test` falls back to
+# when that is not set, which the capability also points at the build. Either
+# one that is another Chrome fails.
+#
 # When the row asked for a package's floor build (chrome: <major>), the pinned
 # build is not what runs, so CHROME_FLOOR names that major and the check asks
 # for CHROME_FLOOR_VERSION of the same pin file the capability read
@@ -32,6 +36,8 @@
 # Overrides for the offline test (check_chrome_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   CHROME_DRIVER      the ChromeDriver to ask (default chromedriver, on PATH)
+#   CHROME_DART_PATH   the path dart test falls back to (default: the one
+#                      package:test names for the system)
 #   CHROME_PINS        the pins file (default tool/versions.env)
 #   CHROME_SYSTEM      linux, macos or windows (default: decided from uname -s;
 #                      Git bash on Windows says MINGW or MSYS)
@@ -86,19 +92,35 @@ if [ -n "$floor" ]; then
   if [ -n "${CHROME_FLOOR_POSITION:-}" ]; then name=Chromium; fi
 fi
 
+# The path package:test uses when CHROME_EXECUTABLE is not set
+# (lib/src/runner/browser/default_settings.dart).
+dart_path="${CHROME_DART_PATH:-}"
+if [ -z "$dart_path" ]; then
+  case "$system" in
+    linux) dart_path=google-chrome ;;
+    macos) dart_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ;;
+    windows) dart_path="${LOCALAPPDATA:-}/Google/Chrome/Application/chrome.exe" ;;
+  esac
+fi
+
+# ask <path>: the program's name and version, checked against the build wanted.
+ask() {
 if [ "$system" = windows ]; then
   # The file's own product name and version: "Google Chrome for Testing" for
   # the pinned build, "Chromium" for a snapshot, as each build's resource says.
-  chrome_version="$(CHROME_FILE="$(cygpath -w "$chrome")" "${CHROME_POWERSHELL:-powershell}" -NoProfile -NonInteractive -Command '$v = (Get-Item $env:CHROME_FILE).VersionInfo; "$($v.ProductName) $($v.ProductVersion)"' | tr -d '\r')" || die "cannot read the version of $chrome"
+  chrome_version="$(CHROME_FILE="$(cygpath -w "$1")" "${CHROME_POWERSHELL:-powershell}" -NoProfile -NonInteractive -Command '$v = (Get-Item $env:CHROME_FILE).VersionInfo; "$($v.ProductName) $($v.ProductVersion)"' | tr -d '\r')" || die "cannot read the version of $1"
 else
   # `| cat`: a program that prints nothing to a console that is not a pipe.
-  chrome_version="$("$chrome" --version | cat)" || die "'$chrome --version' failed"
+  chrome_version="$("$1" --version | cat)" || die "'$1 --version' failed"
 fi
 echo "$chrome_version"
 case "$chrome_version" in
   *"$name $want"*) ;;
-  *) die "Chrome is not the $kind ${name#Google } $want: $chrome_version" ;;
+  *) die "Chrome${2:+ at $1} is not the $kind ${name#Google } $want: $chrome_version" ;;
 esac
+}
+ask "$chrome"
+if [ "$dart_path" != "$chrome" ]; then ask "$dart_path" other; fi
 
 driver_version="$("$chromedriver" --version | cat)" || die "'$chromedriver --version' failed"
 echo "$driver_version" | sed -n 1p
