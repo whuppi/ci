@@ -151,7 +151,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
-| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
+| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request`; on a push or a schedule the first three are skipped | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to whuppi/ci's `tool/labels.json` plus the repository's own labels.extra.json, in its `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` | works, not in a fork |

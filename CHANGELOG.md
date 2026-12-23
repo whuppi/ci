@@ -6,6 +6,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 - **Breaking:** every list a row can carry splits at any whitespace, so an entry can hold no space, and an `artifact-cache` path, ready file or key file with one is read as two → rename it to a path with no space; a list of lines keeps working
 - Added `row-overrides` on `actions/row`, `row-setup` and `row-run`, a JSON object whose keys win over the row's, only for the caching keys (`cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh` and `pods-cache-fresh`), since an override of what a row proves would make its name and the support table untrue
+- Fixed a gate that needs `pr-checks.yml` ending red on every push and scheduled run: its title, promotion and required-checks jobs now run only on a pull request
 - Added `on_forks` on a check with a write permission: its rows also run on a fork's pull request, where GitHub lowers the token to read and `registry-cache` saves nothing
 - Fixed `release.sh` writing a version over every `<package>:` line of the README, which broke `hooks: user_defines:` blocks in released packages; a key with indented children is now left alone, and a bare or versioned dependency line is still stamped
 

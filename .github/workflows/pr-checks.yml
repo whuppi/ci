@@ -11,6 +11,11 @@
 # themselves come from the checkout of whuppi/ci at .ci-tool; on whuppi/ci
 # its own pull requests use their own files, reached by linking .ci-tool to
 # the workspace instead of checking main out.
+#
+# A caller's workflow also runs on a push and on a schedule, where no pull
+# request is. The jobs that read one (the title, the promotion path, the rules
+# of the base branch) are skipped there; the others run on every event.
+# tool/ci/pr_checks_workflow_test.sh holds which is which.
 name: PR Checks
 
 on:
@@ -47,6 +52,7 @@ jobs:
   # ── Conventional Commits ─────────────────────────────────────────
   conventional-commit:
     name: Conventional Commit
+    if: github.event.pull_request
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
     permissions:
@@ -101,6 +107,7 @@ jobs:
   # ── Promotion Chain ──────────────────────────────────────────────
   promotion-check:
     name: Promotion Chain
+    if: github.event.pull_request
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
     permissions:
@@ -137,6 +144,7 @@ jobs:
   # with no rule is passed by nobody. Reads the rules with the run's own token.
   required-checks:
     name: Required checks
+    if: github.event.pull_request
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
     permissions:
