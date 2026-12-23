@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 14.0.1
+
+- Fixed a restored Rust cache serving the old build on Cargo 1.100, which moved every unit to `build/<package>/<hash>/`: the path packages of a restore from another revision are dropped from both layouts, so they rebuild
+- Fixed the Rust cache rebuilding the engine although its libraries were there: a library that is also a cdylib or staticlib has no hash in its file name, and its fingerprint was dropped as if the library were gone
+- Fixed the engine archive and the restored-artifacts log holding nothing of a Cargo 1.100 target folder, as both looked only in `deps/` and `.fingerprint/`
+
 ## 14.0.0
 
 - **Breaking:** every list a row can carry splits at any whitespace, so an entry can hold no space, and an `artifact-cache` path, ready file or key file with one is read as two → rename it to a path with no space; a list of lines keeps working

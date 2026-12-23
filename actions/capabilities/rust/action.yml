@@ -280,6 +280,10 @@ runs:
     # 5-minute compiles anyway). The key's v-prefix is this archive's format
     # version: bump it with any change to these paths.
     #
+    # From cargo 1.100 a unit lives whole in build/<package>/<hash>/, its
+    # libraries in out/ and its fingerprint in fingerprint/; both layouts are
+    # listed, and rust_layout_test.sh checks them against a real cargo.
+    #
     # The post save of actions/cache is evaluated by the runner with the outer
     # composite's inputs (actions/runner#2030), so the paths and key cannot name
     # inputs. directly: this main step writes them to GITHUB_ENV, which every
@@ -290,21 +294,35 @@ runs:
       env:
         PATHS_VALUE: |
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rlib
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.rlib
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rmeta
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.rmeta
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.so
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.so
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.dylib
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.dylib
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.a
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.a
           ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.d
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/lib${{ inputs.engine-glob }}.d
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.dll
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.lib
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.dll.lib
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.exp
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.dll.exp
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.lib
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.lib
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.pdb
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.pdb
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.wasm
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.wasm
           ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.d
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/out/${{ inputs.engine-glob }}.d
           ${{ inputs.vendor-root }}/*/target/**/.fingerprint/${{ inputs.engine-glob }}-*
           ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
-        KEY_VALUE: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
+          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}/*/fingerprint
+        KEY_VALUE: v3-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
       run: |
         set -euo pipefail
         # Heredoc with a random delimiter: a newline in a path cannot break

@@ -179,7 +179,9 @@ phase_drop_path_packages() {
     while IFS= read -r dir; do
       rm -rf "${dir:?}"
       dropped=$((dropped + 1))
-    done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' -path '*/.fingerprint/*' -type d -name "$name-*" -prune)
+    # Cargo before 1.100 keeps a unit in .fingerprint/<name>-<hash>, from
+    # 1.100 its fingerprint and outputs live in build/<name>/<hash>.
+    done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' -type d \( -path "*/.fingerprint/$name-*" -o -path "*/build/$name" \) -prune)
   done < <(printf '%s\n' "$names" | sort -u)
   echo "fallback restore: $dropped fingerprints of path packages dropped ($(printf '%s\n' "$names" | sort -u | grep -c .) packages); they rebuild"
 }
@@ -188,25 +190,41 @@ phase_drop_path_packages() {
 # is gone or empty: an archive saved after a partial prune, or by a run
 # that failed mid-write (failed runs save too, so the fix-up push is
 # warm). Cargo trusts the fingerprint, and rustc then fails a dependent
-# with "can't find crate". So drop every library fingerprint whose
-# `deps/lib<name>-<hash>.*` files are missing or any of them empty;
-# cargo rebuilds those units.
+# with "can't find crate". So drop every library unit that has none of its
+# libraries, or an empty one; cargo rebuilds those units. A library's file
+# carries the unit's hash, except for a unit that is also a cdylib or a
+# staticlib, whose files are named by the target alone.
 # INPUTS_VENDOR_ROOT
 phase_drop_fingerprints() {
   dropped=0
   while IFS= read -r fp; do
-    unit_dir=$(dirname "$fp")
-    profile=$(dirname "$(dirname "$unit_dir")")
-    broken=true
-    for lib in "$profile"/deps/lib*-"${unit_dir##*-}".*; do
-      [ -s "$lib" ] || { broken=true; break; }
-      broken=false
+    name="${fp##*/lib-}"
+    dir=$(dirname "$fp")
+    case "$dir" in
+      */.fingerprint/*)
+        unit="$dir"
+        deps="$(dirname "$(dirname "$dir")")/deps"
+        hash="${dir##*-}"
+        libs=("$deps"/lib*-"$hash".* "$deps/$name-$hash".dll "$deps/$name-$hash".wasm
+          "$deps/lib$name".* "$deps/$name".dll "$deps/$name".wasm)
+        ;;
+      *)  # cargo 1.100 and later: build/<package>/<hash>/{fingerprint,out}
+        unit=$(dirname "$dir")
+        libs=("$unit"/out/lib*.* "$unit"/out/*.dll "$unit"/out/*.wasm)
+        ;;
+    esac
+    found=false
+    empty=false
+    for lib in "${libs[@]}"; do
+      [ -e "$lib" ] || continue
+      found=true
+      [ -s "$lib" ] || empty=true
     done
-    if $broken; then
-      rm -rf "${unit_dir:?}"
+    if ! $found || $empty; then
+      rm -rf "${unit:?}"
       dropped=$((dropped + 1))
     fi
-  done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' -path '*/.fingerprint/*' -type f -name 'lib-*' ! -name '*.json')
+  done < <(find "$INPUTS_VENDOR_ROOT" -path '*/target/*' \( -path '*/.fingerprint/*' -o -path '*/build/*/*/fingerprint/*' \) -type f -name 'lib-*' ! -name '*.json')
   echo "library fingerprints dropped for a missing or empty library: $dropped"
 }
 
@@ -218,11 +236,24 @@ phase_drop_fingerprints() {
 phase_restored_artifacts() {
   engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
   for t in "$engine"/target/*/ "$engine"/target/*/*/; do
-    [ -d "$t/deps" ] || continue
-    so=$(find "$t/deps" -maxdepth 1 \( -name "lib${INPUTS_ENGINE_GLOB}.so" -o -name "lib${INPUTS_ENGINE_GLOB}.dylib" -o -name "${INPUTS_ENGINE_GLOB}.dll" -o -name "lib${INPUTS_ENGINE_GLOB}.a" -o -name "${INPUTS_ENGINE_GLOB}.wasm" \) 2>/dev/null | wc -l | tr -d ' ')
-    rl=$(find "$t/deps" -maxdepth 1 -name "lib${INPUTS_ENGINE_GLOB}*.rlib" 2>/dev/null | wc -l | tr -d ' ')
-    fp=$(find "$t/.fingerprint" -maxdepth 1 -name "${INPUTS_ENGINE_GLOB}-*" 2>/dev/null | wc -l | tr -d ' ')
-    echo "  ${t#"$engine"/target/}: engine outputs=$so rlibs=$rl fingerprints=$fp"
+    t="${t%/}"
+    # Libraries are in deps/ before cargo 1.100, in build/*/*/out from it.
+    dirs=()
+    for d in "$t/deps" "$t"/build/*/*/out; do
+      [ -d "$d" ] && dirs+=("$d")
+    done
+    [ "${#dirs[@]}" -gt 0 ] || continue
+    so=$(find "${dirs[@]}" -maxdepth 1 \( -name "lib${INPUTS_ENGINE_GLOB}.so" -o -name "lib${INPUTS_ENGINE_GLOB}.dylib" -o -name "${INPUTS_ENGINE_GLOB}.dll" -o -name "lib${INPUTS_ENGINE_GLOB}.a" -o -name "${INPUTS_ENGINE_GLOB}.wasm" \) | wc -l | tr -d ' ')
+    rl=$(find "${dirs[@]}" -maxdepth 1 -name "lib${INPUTS_ENGINE_GLOB}*.rlib" | wc -l | tr -d ' ')
+    old=0
+    new=0
+    if [ -d "$t/.fingerprint" ]; then
+      old=$(find "$t/.fingerprint" -maxdepth 1 -name "${INPUTS_ENGINE_GLOB}-*" | wc -l | tr -d ' ')
+    fi
+    if [ -d "$t/build" ]; then
+      new=$(find "$t/build" -mindepth 3 -maxdepth 3 -type d -path "*/build/${INPUTS_ENGINE_GLOB}/*/fingerprint" | wc -l | tr -d ' ')
+    fi
+    echo "  ${t#"$engine"/target/}/: engine outputs=$so rlibs=$rl fingerprints=$((old + new))"
   done
 }
 
