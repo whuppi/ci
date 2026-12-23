@@ -63,8 +63,7 @@ archived_patterns() {
 archived() {  # file, relative to the root
   local pattern
   while IFS= read -r pattern; do
-    # shellcheck disable=SC2254
-    case "$1" in $pattern | $pattern/*) return 0 ;; esac
+    [ -z "$(find "$root/$1" \( -path "$root/$pattern" -o -path "$root/$pattern/*" \))" ] || return 0
   done <<< "$(archived_patterns)"
   return 1
 }
