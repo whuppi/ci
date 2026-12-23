@@ -3,6 +3,10 @@
 # In the environment:
 #   INPUTS_ROW    the row, a JSON object as text, or empty
 #   INPUTS_ROW_EXTRA_KEYS  keys the caller declares its own, separated by spaces
+#   INPUTS_ROW_OVERRIDES  a JSON object as text, or empty: its keys win over the
+#                 row's, for what only the run knows (the event, the schedule);
+#                 each is a known key, and make, runner and timeout_minutes are
+#                 not overridden
 #   REQUIRE_MAKE  "true" when the caller needs a make target
 # The keys file is tool/row_keys.txt: row fields first, then, after the line
 # that starts "# Read keys", the keys that are read, each with an optional
@@ -54,6 +58,27 @@ if [ -n "$unknown" ]; then
   echo "::error::row: \"$unknown\" is not a known key" >&2
   echo "known keys: $(printf '%s ' $known)" >&2
   exit 1
+fi
+
+overrides="${INPUTS_ROW_OVERRIDES:-}"
+if [ -n "$overrides" ]; then
+  if [ "$(jq -r 'type' <<< "$overrides" 2>/dev/null || true)" != object ]; then
+    echo "::error::row-overrides: not a JSON object" >&2
+    exit 1
+  fi
+  unknown="$(jq -r --argjson known "$known_json" '[keys_unsorted[] | select(. as $k | $known | index($k) | not)] | .[0] // empty' <<< "$overrides")"
+  if [ -n "$unknown" ]; then
+    echo "::error::row-overrides: \"$unknown\" is not a known key" >&2
+    echo "known keys: $(printf '%s ' $known)" >&2
+    exit 1
+  fi
+  # The job and its limit are decided before the run starts.
+  fixed="$(jq -r 'keys_unsorted[] | select(IN("make", "runner", "timeout_minutes"))' <<< "$overrides" | sed -n 1p)"
+  if [ -n "$fixed" ]; then
+    echo "::error::row-overrides: \"$fixed\" may not be overridden" >&2
+    exit 1
+  fi
+  row="$(jq -c --argjson over "$overrides" '. + $over' <<< "$row")"
 fi
 
 out=""

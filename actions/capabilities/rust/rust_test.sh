@@ -143,7 +143,7 @@ run 1 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=true FAMILY=
 has "$dir/out" "::error::rust: cache is on and neither cache-key nor engine-key is set; an empty family would share one archive between unrelated rows"
 ok "revisions: the cache on with an empty family is refused"
 
-for bad in /abs/path vendor/../x "vendor/we ird" 'vendor/a$b'; do
+for bad in /abs/path vendor/../x 'vendor/a$b'; do
   run 1 revisions INPUTS_VENDOR_PATHS="$bad" INPUTS_CACHE=false FAMILY=
   has "$dir/out" "::error::rust: vendor path '$bad' must be relative, with letters, digits and ._/- only"
 done
@@ -152,6 +152,13 @@ has "$dir/out" "::error::rust: git has no revision for vendor path 'vendor/missi
 run 1 revisions INPUTS_VENDOR_PATHS="" INPUTS_CACHE=false FAMILY=
 has "$dir/out" "::error::rust: vendor-paths is empty"
 ok "revisions: an absolute path, a climbing path, odd characters, a path git cannot resolve and an empty list are each refused with their message"
+
+run 0 revisions INPUTS_VENDOR_PATHS="vendor/engine  vendor/tool" INPUTS_CACHE=true FAMILY=fam
+has "$dir/result" "revs=$revs"
+has "$dir/result" "engine-rev=$engine_rev"
+run 0 target-dir INPUTS_TARGET_DIR_FILE=".config/engine/target-dir" INPUTS_VENDOR_PATHS="vendor/engine vendor/tool"
+same "$dir/home/.config/engine/target-dir" "$dir/pkg/vendor/engine/target"
+ok "vendor paths separated by spaces are each a path, and the first is the engine"
 
 # --- toolchain -----------------------------------------------------------
 

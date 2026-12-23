@@ -11,9 +11,20 @@
 # The offline test (save_cache_test.sh) puts stub `oras`, `zstd` and `cygpath`
 # programs first on PATH, and sets HOME; there is no other override.
 #
-# Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file> INPUTS_PATH=<one per line>
-#        INPUTS_KEY=<key> INPUTS_NAME=<family> RUNNER_TEMP=<folder> save_cache.sh
+# On a pull request from a fork (REGISTRY_CACHE_FORK=true) GitHub lowers the
+# token to read, so nothing is saved.
+#
+# Usage: REF=<ref> FALLBACK_REF=<ref or empty> STATE=<file> INPUTS_PATH=<paths, any whitespace between>
+#        INPUTS_KEY=<key> INPUTS_NAME=<family> RUNNER_TEMP=<folder> [REGISTRY_CACHE_FORK=true] save_cache.sh
 set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/../../../tool/ci/capability_lib.sh"
+
+if [ "${REGISTRY_CACHE_FORK:-}" = true ]; then
+  echo "registry-cache: a pull request from a fork has a read-only token, so $INPUTS_NAME is not saved"
+  exit 0
+fi
 
 # An exact hit means this key already exists with these bytes.
 if [ -f "$STATE" ] && [ "$(cat "$STATE")" = true ]; then echo "exact hit on restore — nothing to save"; exit 0; fi
@@ -22,7 +33,7 @@ if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; 
 work="$tmp/registry-cache-save"; rm -rf "$work"; mkdir -p "$work"
 manifest="$work/manifest.txt"; : > "$manifest"
 while IFS= read -r p; do
-  p="${p%%#*}"; p="$(printf '%s' "$p" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"; [ -n "$p" ] || continue
+  [ -n "$p" ] || continue
   p="${p/#\~/$HOME}"
   case "$p" in
     *.ssh*|*credentials*|*.netrc*|*.gnupg*|*.docker/config.json*)
@@ -33,7 +44,7 @@ while IFS= read -r p; do
   for m in $p; do
     [ -e "$m" ] && printf '%s\n' "$m" >> "$manifest"
   done
-done <<< "$INPUTS_PATH"
+done <<< "$(list_words "$(sed 's/#.*//' <<< "$INPUTS_PATH")")"
 if [ ! -s "$manifest" ]; then echo "::warning::registry-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi
 # Windows: store symlink TARGETS (-h). Git-bash tar cannot create
 # symlinks on extract (the Flutter SDK has a few), and an archive

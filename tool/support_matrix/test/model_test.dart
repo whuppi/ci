@@ -157,6 +157,26 @@ void main() {
         'worlds.w',
       );
     });
+    test('on_forks is a flag of a check whose permissions write', () {
+      const String write = 't: { group: pkg, title: T, world: w, timeout_minutes: 5, '
+          'permissions: { packages: write }, permissions_why: "x", on_forks: true }';
+      expect(parseModel(smallModel(checks: '  $write')).checks['t']!.onForks, isTrue);
+      expect(parseModel(smallModel()).checks['t']!.onForks, isFalse);
+      expectPath(
+          smallModel(checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, on_forks: true }'),
+          'checks.t.on_forks');
+      expectPath(
+          smallModel(
+              checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, '
+                  'permissions: { contents: read }, permissions_why: "x", on_forks: true }'),
+          'checks.t.on_forks');
+      expectPath(
+          smallModel(
+              checks: '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, '
+                  'permissions: { packages: write }, permissions_why: "x", on_forks: yes-please }'),
+          'checks.t.on_forks');
+    });
+
     test('a check that states permissions says why, and a check with no permissions has no why', () {
       expectPath(
         smallModel(

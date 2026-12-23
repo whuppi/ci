@@ -169,6 +169,31 @@ run '{"make":"integration","args":"X=1"}' ''
 expect "make comes from the row's make" make integration
 expect "args comes from the row's args" args X=1
 
+# Overrides: a JSON object whose keys win over the row's.
+run '{"make":"t","cache-save":true,"java":true}' '' INPUTS_ROW_OVERRIDES='{"cache-save":false,"rust-cache":false}'
+expect "an override wins over the row's key" cache-save false
+expect "an override wins over the default" rust-cache false
+expect "a row key with no override stays" java true
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES=''
+expect "empty overrides change nothing" make t
+run '{"make":"t"}' 'mine' INPUTS_ROW_OVERRIDES='{"mine":1}'
+[ "$code" = 0 ] && ok "a key in INPUTS_ROW_EXTRA_KEYS may be overridden" || bad "a key in INPUTS_ROW_EXTRA_KEYS may be overridden" "exit $code: $(cat "$work/err")"
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES='{"cache-sav":false}'
+if [ "$code" = 1 ] && grep -qF 'row-overrides: "cache-sav" is not a known key' "$work/err"; then ok "an unknown override key is refused"
+else bad "an unknown override key is refused" "exit $code: $(cat "$work/err")"; fi
+for fixed in make runner timeout_minutes; do
+  run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES="{\"$fixed\":\"x\"}"
+  if [ "$code" = 1 ] && grep -qF "row-overrides: \"$fixed\" may not be overridden" "$work/err"; then ok "$fixed may not be overridden"
+  else bad "$fixed may not be overridden" "exit $code: $(cat "$work/err")"; fi
+done
+for text in '[1]' '"x"' 'not json'; do
+  run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES="$text"
+  [ "$code" = 1 ] && ok "overrides that are not an object are refused: $text" || bad "overrides that are not an object are refused: $text" "exit $code"
+done
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES='{"java":{"a":1}}'
+if [ "$code" = 1 ] && grep -qF '"java"' "$work/err"; then ok "an override that is not text is refused and named"
+else bad "an override that is not text is refused and named" "exit $code: $(cat "$work/err")"; fi
+
 # Every read key gets an output.
 run '' ''
 missing=""

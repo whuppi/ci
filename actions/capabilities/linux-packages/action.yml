@@ -18,5 +18,6 @@ runs:
         INPUTS_PACKAGES: ${{ inputs.packages }}
       run: |
         CI_ROOT="$GITHUB_ACTION_PATH/../../.."
-        read -r -a packages <<< "$INPUTS_PACKAGES"
+        source "$CI_ROOT/tool/ci/capability_lib.sh"
+        read -r -a packages <<< "$(list_words "$INPUTS_PACKAGES" | tr '\n' ' ')"
         bash "$CI_ROOT/tool/ci/apt_install.sh" "${packages[@]}"

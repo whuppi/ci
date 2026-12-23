@@ -40,6 +40,12 @@ set -eo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 
+# One path per line, whichever whitespace separated them: a row carries the list
+# as words.
+if [ -n "${INPUTS_VENDOR_PATHS:-}" ]; then
+  INPUTS_VENDOR_PATHS="$(list_words "$INPUTS_VENDOR_PATHS")"
+fi
+
 # INPUTS_VENDOR_PATHS INPUTS_CACHE FAMILY
 phase_revisions() {
   set -u

@@ -23,6 +23,10 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
     required: false
     default: ''
+  row-overrides:
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule); make, runner and timeout_minutes are not overridden"
+    required: false
+    default: ''
   launch-watchdog:
     description: "The launch-watchdog output of actions/row-setup: an iOS row runs its make target under it"
     required: false
@@ -72,6 +76,7 @@ runs:
       env:
         INPUTS_ROW: ${{ inputs.row }}
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
         REQUIRE_MAKE: 'true'
 
     - name: Check the make arguments

@@ -290,8 +290,10 @@ stamp_version() {
       lib/src/version.dart && rm -f lib/src/version.dart.bak
     echo "  version.dart → $ver"
   fi
-  sed -i.bak "s/  ${PKG_NAME}:.*/  ${PKG_NAME}: ^$ver/" README.md && rm -f README.md.bak
-  sed -i.bak "s/${PKG_NAME}: X\.Y\.Z/${PKG_NAME}: $ver/" README.md && rm -f README.md.bak
+  # Only a dependency line, one whose value is a version: the package's name also
+  # heads mappings (hooks: user_defines:), which a stamp would break.
+  sed -i.bak -E "s/^([[:space:]]+)${PKG_NAME}:[[:space:]]+(\^?[0-9]+\.[0-9]+\.[0-9]+[^[:space:]#]*|\^X\.Y\.Z)([[:space:]]*(#.*)?)\$/\1${PKG_NAME}: ^$ver\3/" README.md && rm -f README.md.bak
+  sed -i.bak -E "s/(^|[^A-Za-z0-9_])${PKG_NAME}: X\.Y\.Z/\1${PKG_NAME}: $ver/" README.md && rm -f README.md.bak
   # The support table's link to docs/SUPPORT.md names the tag of the pubspec's
   # version, so it moves with the version.
   if [ -n "$old" ]; then bash "$SCRIPT_DIR/stamp_doc_link.sh" "$old" "$ver" README.md; fi

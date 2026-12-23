@@ -11,6 +11,7 @@
 #   as_root <CAPABILITY> prints the command prefix for a write that needs root:
 #                        the value of <CAPABILITY>_AS_ROOT when that is set (an
 #                        empty value runs the write as the caller), else sudo
+#   list_words <text>    one word per line, split at any whitespace: a list value
 #   run_env_file         prints the env file of the run: the one file actions/row-run
 #                        sources before the row's make target. It fails, printing
 #                        nothing, when RUNNER_TEMP names no folder (an offline
@@ -71,6 +72,14 @@ source "${BASH_SOURCE[0]%/*}/wait_lib.sh"
 
 ci_root() {
   (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+}
+
+# list_words <text>: one word per line, split at any whitespace, with no pattern
+# expanded. It is the form of every list a row can carry: a row value holds no
+# newline, so a list is words separated by spaces, and a list of lines from a
+# workflow input keeps working.
+list_words() {
+  printf '%s' "${1:-}" | tr -s ' \t\r' '\n' | sed '/^$/d'
 }
 
 # The free space of the root volume, in whole gigabytes: a walk prints it after

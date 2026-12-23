@@ -51,7 +51,7 @@ chmod +x "$dir/oras.stub" "$dir/tar.stub" "$dir/cygpath.stub"
 farm() {
   mkdir -p "$1"
   local t
-  for t in bash cat cp rm mkdir sed gzip du cut date basename dirname; do ln -s "$(command -v "$t")" "$1/$t"; done
+  for t in bash cat cp rm mkdir sed gzip du cut date basename dirname tr; do ln -s "$(command -v "$t")" "$1/$t"; done
   cp "$dir/oras.stub" "$1/oras"; cp "$dir/tar.stub" "$1/tar"
   if [ "$2" = zstd ]; then ln -s "$(command -v zstd)" "$1/zstd"; fi
   if [ "$3" = cyg ]; then cp "$dir/cygpath.stub" "$1/cygpath"; fi
@@ -121,6 +121,12 @@ ok "each of the five credential patterns is refused by name, with ~ expanded, an
 
 # --- the path list and the archive ---------------------------------------
 
+run "$dir/bin-gz" 0 "$dir/data/keep.txt $tilde/cache/a.txt $dir/data/*.log"
+"$real_tar" -tPzf "$dir/pushed" | sed 's#/$##' | sort > "$dir/listed"
+want_list=$(printf '%s\n' "$dir/data/keep.txt" "$dir/home/cache/a.txt" "$dir/data/one.log" "$dir/data/two.log" | sort)
+[ "$(cat "$dir/listed")" = "$want_list" ] || { cat "$dir/listed" >&2; fail "space-separated paths"; }
+ok "paths separated by spaces are each a path, with ~ and globs expanded in every one"
+
 list="   # a comment
 $dir/data/*.log   # globbed
   ~/cache  
@@ -167,4 +173,11 @@ ok "a failed push is a warning, the fallback is not re-pointed, the script ends 
 run "$dir/bin-cyg" 0 "$dir/data/keep.txt"
 has "$dir/order" "tar --posix -h -cPf - --files-from"
 ok "with cygpath on PATH tar stores symlink targets (-h)"
+run "$dir/bin-gz" 0 "$dir/data/keep.txt" REGISTRY_CACHE_FORK=true
+[ "$(cat "$dir/out")" = "registry-cache: a pull request from a fork has a read-only token, so fam is not saved" ] || { cat "$dir/out" >&2; fail "fork skip line"; }
+[ ! -s "$dir/order" ] || fail "a fork's run archived or pushed something"
+run "$dir/bin-gz" 0 "$dir/data/keep.txt" REGISTRY_CACHE_FORK=false
+[ "$(pushes)" = 1 ] || fail "a run that is not a fork did not push"
+ok "a pull request from a fork saves nothing, with one plain line"
+
 echo "save_cache_test: all cases pass"

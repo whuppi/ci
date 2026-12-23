@@ -713,6 +713,7 @@ Check _check(
     'hung',
     'permissions',
     'permissions_why',
+    'on_forks',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -751,6 +752,14 @@ Check _check(
   if (!statesPermissions && permissionsWhy != null) {
     throw FormatException('$path.permissions_why: only a check with permissions has one');
   }
+  final Map<String, String> permissions = statesPermissions
+      ? _permissions(map['permissions'], '$path.permissions')
+      : const <String, String>{};
+  final bool onForks =
+      map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
+  if (map.containsKey('on_forks') && !permissions.values.contains('write')) {
+    throw FormatException('$path.on_forks: only a check with a write permission has one');
+  }
   return Check(
     name: name,
     local: null,
@@ -769,10 +778,9 @@ Check _check(
         map.containsKey('not_in_check') ? _string(map['not_in_check'], '$path.not_in_check') : null,
     innerLimitSeconds: innerLimitSeconds,
     hung: hung,
-    permissions: map.containsKey('permissions')
-        ? _permissions(map['permissions'], '$path.permissions')
-        : const <String, String>{},
+    permissions: permissions,
     permissionsWhy: permissionsWhy,
+    onForks: onForks,
   );
 }
 

@@ -24,6 +24,10 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
     required: false
     default: ''
+  row-overrides:
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule); make, runner and timeout_minutes are not overridden"
+    required: false
+    default: ''
 
 outputs:
   launch-watchdog:
@@ -64,6 +68,7 @@ runs:
       env:
         INPUTS_ROW: ${{ inputs.row }}
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
 
     # Deletes the files no row reads (tool/unread.txt) before any later step
     # reads the tree; a static check's row says unread: keep and reads them.

@@ -22,6 +22,10 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
     required: false
     default: ''
+  row-overrides:
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule); make, runner and timeout_minutes are not overridden"
+    required: false
+    default: ''
 
 outputs:
   stage-key:
@@ -36,11 +40,13 @@ runs:
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
+        row-overrides: ${{ inputs.row-overrides }}
 
     - uses: whuppi/ci/actions/row-run@main
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
+        row-overrides: ${{ inputs.row-overrides }}
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
         env-file: ${{ steps.setup.outputs.env-file }}
         linux-vm-dir: ${{ steps.setup.outputs.linux-vm-dir }}

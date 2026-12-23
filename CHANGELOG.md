@@ -2,6 +2,13 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 13.1.0
+
+- Added `row-overrides` on `actions/row`, `row-setup` and `row-run`: a JSON object whose keys win over the row's, so a workflow can turn cache saves off on a pull request or build cold on a schedule; `make`, `runner` and `timeout_minutes` are not overridden
+- Added `on_forks` on a check with a write permission: its rows also run on a fork's pull request, where GitHub lowers the token to read and `registry-cache` saves nothing
+- Changed every list a row can carry (rust vendor paths, artifact-cache and registry-cache paths and key files, packages) to split at any whitespace, so a row can name several; a list of lines keeps working
+- Fixed `release.sh` writing a version over every `<package>:` line of the README, which broke `hooks: user_defines:` blocks in released packages; only a dependency line is stamped
+
 ## 13.0.2
 
 - Fixed iOS simulator rows with an empty `runtime` booting a device that nothing named or waited for, so `test-device` found no phone: the device is now booted and ready and named in `IOS_SIMULATOR_UDID` and the `udid` output, as with a `runtime`
