@@ -49,7 +49,7 @@ inputs:
     required: false
     default: ''
   path:
-    description: "Paths to archive, separated by spaces or one per line; ~ is expanded"
+    description: "Paths to archive, separated by spaces or one per line, none holding a space; ~ is expanded"
     required: true
   save:
     description: >

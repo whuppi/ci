@@ -5,8 +5,9 @@
 #   INPUTS_ROW_EXTRA_KEYS  keys the caller declares its own, separated by spaces
 #   INPUTS_ROW_OVERRIDES  a JSON object as text, or empty: its keys win over the
 #                 row's, for what only the run knows (the event, the schedule);
-#                 each is a known key, and make, runner and timeout_minutes are
-#                 not overridden
+#                 only a key the keys file marks may be named, since an override
+#                 of what a row proves makes its name and the support table
+#                 untrue
 #   REQUIRE_MAKE  "true" when the caller needs a make target
 # The keys file is tool/row_keys.txt: row fields first, then, after the line
 # that starts "# Read keys", the keys that are read, each with an optional
@@ -22,6 +23,7 @@ keys_file="${1:?usage: resolve_row.sh <keys file>}"
 
 fields=""
 reads=""
+overridable=""
 read_lines=""
 part=fields
 seen_reads=false
@@ -33,6 +35,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     "#"* | "") continue ;;
   esac
   if [ "$part" = reads ]; then
+    case "$line" in "+"*) line="${line#+}"; overridable="$overridable ${line%%$'\t'*}" ;; esac
     reads="$reads ${line%%$'\t'*}"
     read_lines="$read_lines$line"$'\n'
   else
@@ -66,16 +69,11 @@ if [ -n "$overrides" ]; then
     echo "::error::row-overrides: not a JSON object" >&2
     exit 1
   fi
-  unknown="$(jq -r --argjson known "$known_json" '[keys_unsorted[] | select(. as $k | $known | index($k) | not)] | .[0] // empty' <<< "$overrides")"
-  if [ -n "$unknown" ]; then
-    echo "::error::row-overrides: \"$unknown\" is not a known key" >&2
-    echo "known keys: $(printf '%s ' $known)" >&2
-    exit 1
-  fi
-  # The job and its limit are decided before the run starts.
-  fixed="$(jq -r 'keys_unsorted[] | select(IN("make", "runner", "timeout_minutes"))' <<< "$overrides" | sed -n 1p)"
-  if [ -n "$fixed" ]; then
-    echo "::error::row-overrides: \"$fixed\" may not be overridden" >&2
+  overridable_json="$(printf '%s\n' $overridable | jq -R -s 'split("\n") | map(select(. != ""))')"
+  refused="$(jq -r --argjson allowed "$overridable_json" '[keys_unsorted[] | select(. as $k | $allowed | index($k) | not)] | .[0] // empty' <<< "$overrides")"
+  if [ -n "$refused" ]; then
+    echo "::error::row-overrides: \"$refused\" may not be overridden" >&2
+    echo "keys that may be overridden:$overridable" >&2
     exit 1
   fi
   row="$(jq -c --argjson over "$overrides" '. + $over' <<< "$row")"

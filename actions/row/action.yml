@@ -19,11 +19,11 @@ inputs:
       step.
     required: true
   row-extra-keys:
-    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
     required: false
     default: ''
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule); make, runner and timeout_minutes are not overridden"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
 

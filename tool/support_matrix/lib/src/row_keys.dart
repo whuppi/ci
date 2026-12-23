@@ -14,8 +14,9 @@ Set<String> parseRowKeys(String text) {
       continue;
     }
     // A line is the key, then after a tab the key's default, which is not
-    // this tool's to read.
-    keys.add(line.split('\t').first.trim());
+    // this tool's to read. A + before the key marks it overridable by a run.
+    final String key = line.split('\t').first.trim();
+    keys.add(key.startsWith('+') ? key.substring(1) : key);
   }
   return keys;
 }

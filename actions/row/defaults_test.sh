@@ -99,7 +99,7 @@ done <<< "$pinned"
 
 # A key the table lacks has no pinned input behind it.
 pinned_keys="$(cut -f1 <<< "$pinned")"
-listed_keys="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print $1}' "$ROOT/tool/row_keys.txt")"
+listed_keys="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{sub(/^\+/, "", $1); print $1}' "$ROOT/tool/row_keys.txt")"
 extra="$(comm -13 <(sort <<< "$pinned_keys") <(sort <<< "$listed_keys"))"
 if [ -n "$extra" ]; then
   echo "FAIL: read keys with no pinned default: $(echo "$extra" | tr '\n' ' ')" >&2

@@ -6,7 +6,7 @@ description: >
 
 inputs:
   packages:
-    description: "Package names, separated by spaces"
+    description: "Package names, separated by spaces (no name holds a space)"
     required: true
 
 runs:

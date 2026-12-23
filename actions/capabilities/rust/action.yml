@@ -26,7 +26,7 @@ inputs:
   vendor-paths:
     description: >
       The vendored crate directories, separated by spaces or one per line,
-      relative to the checkout
+      none holding a space, relative to the checkout
       (for example vendor/engine). Each is a git submodule whose revision
       keys the caches and each is a cargo workspace built into its own
       target/. The FIRST is the engine: the crate whose build resolves the

@@ -29,12 +29,12 @@ inputs:
     required: false
     default: 'artifact-cache'
   paths:
-    description: "The files the cache holds, globs separated by spaces or one per line (what the make targets produce)"
+    description: "The files the cache holds, globs separated by spaces or one per line (what the make targets produce); no glob holds a space"
     required: true
   ready-files:
     description: >
       Files that must ALL exist for the build to be skipped, separated by
-      spaces or one per line.
+      spaces or one per line; no path holds a space.
       File existence is the whole gate, which is only safe because the key
       names every input that shapes the file. Never widen this to "reuse any
       artifact lying around" or download one built on another OS.
@@ -43,16 +43,17 @@ inputs:
     description: >
       Vendored source directories (git submodules), separated by spaces or
       one per line, whose
-      revisions key the cache. Empty keys on key-files alone.
+      revisions key the cache; no path holds a space. Empty keys on key-files alone.
     required: false
     default: ''
   key-files:
-    description: "Glob patterns of files in the checkout whose contents key the cache, separated by spaces or one per line; empty hashes nothing"
+    description: "Glob patterns of files in the checkout whose contents key the cache, separated by spaces or one per line, none holding a space; empty hashes nothing"
     required: false
     default: ''
   make:
     description: >
-      Make targets that build the artifact, separated by spaces, run when a
+      Make targets that build the artifact, separated by spaces (no target
+      holds one), run when a
       ready file is missing.
     required: true
   save:

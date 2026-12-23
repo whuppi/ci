@@ -231,7 +231,7 @@ if [ -n "${check_file:-}" ]; then
     done < <(awk '
       /^[[:space:]]*#/ { comment = 1; next }
       /^[[:space:]]*$/ { next }
-      { if (comment) { part++; comment = 0 } if (part == 2) print NR "\t" $1 }
+      { if (comment) { part++; comment = 0 } if (part == 2) { sub(/^\+/, "", $1); print NR "\t" $1 } }
     ' "$keys_file")
   fi
 fi
@@ -335,6 +335,7 @@ if [ -f tool/row_keys.txt ]; then
   while IFS=$'\t' read -r key default; do
     n=$((n + 1))
     [ "$default" = false ] || continue
+    key="${key#+}"
     is_folder=0
     for folder in $folders; do
       case "$key" in "$folder" | "$folder"-*) is_folder=1 ;; esac
