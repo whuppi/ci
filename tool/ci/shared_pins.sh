@@ -114,7 +114,7 @@ if [ "$mode" = floors ]; then
   chrome_position="$(get_kv CHROME_FLOOR_POSITION)"
   firefox_floor="$(get_kv FIREFOX_FLOOR_VERSION)"
   gecko_floor="$(get_kv GECKODRIVER_FLOOR_VERSION)"
-  for platform in LINUX_X64 MACOS_ARM64 WINDOWS_X64; do
+  for platform in LINUX_X64 MACOS_ARM64 MACOS_X64 WINDOWS_X64; do
     if [ -n "$chrome_floor" ] && has_key "CHROME_FLOOR_SHA256_$platform"; then
       asset chrome "$platform" "$(chrome_url "$chrome_floor" "$platform" chrome "$chrome_position")"
     fi

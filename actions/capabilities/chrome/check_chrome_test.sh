@@ -29,8 +29,14 @@ stub() {  # <file> <text it prints>
 }
 # The Windows stubs: cygpath hands the path back; PowerShell prints the file's
 # product name and version with the carriage return it prints on Windows.
-printf '#!/usr/bin/env bash\necho "$1"\n' > "$dir/bin/cygpath"
-printf '#!/usr/bin/env bash\nprintf "%%s\\r\\n" "$STUB_FILE_VERSION"\n' > "$dir/powershell"
+printf '#!/usr/bin/env bash\necho "${@: -1}"\n' > "$dir/bin/cygpath"
+cat > "$dir/powershell" <<'STUB'
+#!/usr/bin/env bash
+case "$CHROME_FILE" in
+  */dart-chrome) printf '%s\r\n' "$STUB_DART_VERSION" ;;
+  *) printf '%s\r\n' "$STUB_FILE_VERSION" ;;
+esac
+STUB
 chmod +x "$dir/bin/cygpath" "$dir/powershell"
 
 # run <system> <chrome text> <chromedriver text> [floor major]: sets $status; output in
@@ -38,12 +44,13 @@ chmod +x "$dir/bin/cygpath" "$dir/powershell"
 # the product name and version a Windows Chrome's file carries.
 run() {
   stub "$dir/chrome" "$2"
+  stub "$dir/dart-chrome" "${DART_CHROME:-$2}"
   stub "$dir/chromedriver" "$3"
   STUB_FILE_VERSION="${2% }"
   status=0
-  PATH="$dir/bin:$PATH" CHROME_SYSTEM="$1" CHROME_EXECUTABLE="$dir/chrome" CHROME_DRIVER="$dir/chromedriver" \
+  PATH="$dir/bin:$PATH" CHROME_SYSTEM="$1" CHROME_EXECUTABLE="$dir/chrome" CHROME_DART_PATH="$dir/dart-chrome" CHROME_DRIVER="$dir/chromedriver" \
     CHROME_PINS="$dir/pins.env" CHROME_POWERSHELL="$dir/powershell" CHROME_FLOOR="${4:-}" \
-    CHROME_FLOOR_PINS="$dir/floor-pins.env" STUB_FILE_VERSION="$STUB_FILE_VERSION" \
+    CHROME_FLOOR_PINS="$dir/floor-pins.env" STUB_FILE_VERSION="$STUB_FILE_VERSION" STUB_DART_VERSION="${DART_CHROME:-$2}" \
     bash "$here/check_chrome.sh" > "$dir/out" 2> "$dir/err" || status=$?
 }
 
@@ -54,6 +61,13 @@ run linux "$pinned_chrome" "$pinned_driver"
 [ "$status" = 0 ] || fail "both pinned exited $status: $(cat "$dir/err")"
 grep -F "Google Chrome for Testing 158.0.8127.107" "$dir/out" > /dev/null && grep -F "ChromeDriver 158.0.8127.107" "$dir/out" > /dev/null || fail "the versions are not printed: $(cat "$dir/out")"
 ok "the pinned Chrome and ChromeDriver pass, and both versions are printed"
+
+for system in linux macos windows; do
+  DART_CHROME="Google Chrome 130.0.6723.58 " run "$system" "$pinned_chrome" "$pinned_driver"
+  [ "$status" = 1 ] || fail "$system: the machine's own Chrome at dart test's path exited $status, expected 1"
+  grep -F "Chrome at $dir/dart-chrome is not the pinned Chrome for Testing 158.0.8127.107: Google Chrome 130.0.6723.58" "$dir/err" > /dev/null || fail "$system: the error does not name the path: $(cat "$dir/err")"
+done
+ok "another Chrome at the path dart test falls back to fails, on each system, naming the path"
 
 run linux "Google Chrome 130.0.6723.58 " "$pinned_driver"
 [ "$status" = 1 ] || fail "the image's own Chrome exited $status, expected 1"

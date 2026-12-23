@@ -50,6 +50,22 @@ void main() {
     );
   });
 
+  test('a write grant keeps its rows off a fork unless its check runs them there', () {
+    RunRow row(String check, {required bool onForks}) => RunRow(
+        'pkg: $check (ubuntu-x64)', RowClass.base, 'ubuntu-24.04', check, const <String>[],
+        const <String, String>{}, 20, <String>[check], false,
+        grant: const <String, String>{'packages': 'write'},
+        grantWhy: 'it writes the registry cache',
+        onForks: onForks);
+    final List<RowJob> jobs =
+        rowJobsOf(<RunRow>[row('a', onForks: false), row('b', onForks: true)]);
+    expect(jobs.map((RowJob j) => j.id),
+        <String>['rows-base-packages-write', 'rows-base-packages-write-on-forks']);
+    expect(jobs.map((RowJob j) => j.sameRepository), <bool>[true, false]);
+    expect(planTableJson(jobs), contains('"same_repository": false'));
+    expect(rowJobsText(jobs, 'steps: []\n'), contains('      packages: write'));
+  });
+
   test('a rows job runs after a failure but not after the workflow is cancelled', () {
     const RowJob job = RowJob(
       id: 'rows-base',

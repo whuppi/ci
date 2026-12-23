@@ -295,6 +295,8 @@ floor_urls="
 $cft/linux64/chrome-linux64.zip
 $cft/mac-arm64/chrome-mac-arm64.zip
 $cft/win64/chrome-win64.zip
+$cft/mac-x64/chrome-mac-x64.zip
+$cft/mac-x64/chromedriver-mac-x64.zip
 $cft/linux64/chromedriver-linux64.zip
 $cft/mac-arm64/chromedriver-mac-arm64.zip
 $cft/win64/chromedriver-win64.zip
@@ -315,6 +317,10 @@ floor_file() {  # the file every floor case starts from, with every hash key
       echo "CHROMEDRIVER_FLOOR_SHA256_$p=\"$old_sha\""
       echo "GECKODRIVER_FLOOR_SHA256_$p=\"$old_sha\""
     done
+    # An Intel Mac pins Chrome alone: its Firefox and geckodriver are the
+    # universal files of the other Mac keys.
+    echo "CHROME_FLOOR_SHA256_MACOS_X64=\"$old_sha\""
+    echo "CHROMEDRIVER_FLOOR_SHA256_MACOS_X64=\"$old_sha\""
     echo 'FIREFOX_FLOOR_VERSION="126.0"'
     echo 'GECKODRIVER_FLOOR_VERSION="0.34.0"'
     for p in LINUX_X64 MACOS WINDOWS_X64; do echo "FIREFOX_FLOOR_SHA256_$p=\"$old_sha\""; done
@@ -330,17 +336,19 @@ floors_up() {  # every floor address answers 200
 floor_file; floors_up
 run_floors "$dir/pins.env"
 [ "$status" = 0 ] || { cat "$dir/err" >&2; fail "floors: exit $status"; }
-[ "$(wc -l < "$dir/out" | tr -d ' ')" = 12 ] || { cat "$dir/out" >&2; fail "floors: expected one line per asset (12)"; }
+[ "$(wc -l < "$dir/out" | tr -d ' ')" = 14 ] || { cat "$dir/out" >&2; fail "floors: expected one line per asset (14)"; }
 has "$dir/out" "chrome LINUX_X64 ok (200)"
 has "$dir/out" "chromedriver WINDOWS_X64 ok (200)"
 has "$dir/out" "firefox MACOS ok (200)"
+has "$dir/out" "chrome MACOS_X64 ok (200)"
+has "$dir/out" "chromedriver MACOS_X64 ok (200)"
 has "$dir/out" "geckodriver MACOS_ARM64 ok (200)"
 has "$dir/asked" "$ffs/linux-x86_64/en-US/firefox-126.0.tar.bz2"
 hasnt "$dir/asked" "firefox-126.0.tar.xz"
 unchanged "floors"
-[ "$(wc -l < "$dir/asked" | tr -d ' ')" = 12 ] || fail "floors: expected twelve requests"
-[ "$(grep -c -- '-sSIL' "$dir/asked")" = 12 ] || fail "floors: a request was not a HEAD request"
-[ "$(grep -c -- '-o /dev/null' "$dir/asked")" = 12 ] || fail "floors: a request wrote a file"
+[ "$(wc -l < "$dir/asked" | tr -d ' ')" = 14 ] || fail "floors: expected fourteen requests"
+[ "$(grep -c -- '-sSIL' "$dir/asked")" = 14 ] || fail "floors: a request was not a HEAD request"
+[ "$(grep -c -- '-o /dev/null' "$dir/asked")" = 14 ] || fail "floors: a request wrote a file"
 hasnt "$dir/asked" pub.dev
 hasnt "$dir/asked" registry.npmjs.org
 ok "floors sends one HEAD request per asset at the capability's address, prints a line each, and downloads and writes nothing"
@@ -410,7 +418,7 @@ for mode in check apply; do
   status=0
   ( cd "$dir" && env ASKED="$dir/asked" SERVE="$SERVE" SHARED_PINS_CURL="$dir/bin/curl" bash "$script" "$mode" "$dir/pins.env" > "$dir/out" 2> "$dir/err" ) || status=$?
   [ "$status" = 0 ] || { cat "$dir/err" >&2; fail "$mode with floor keys: exit $status"; }
-  [ "$(grep -c 'FLOOR' "$dir/pins.env")" = 15 ] || fail "$mode: a floor key was removed or added"
+  [ "$(grep -c 'FLOOR' "$dir/pins.env")" = 17 ] || fail "$mode: a floor key was removed or added"
   [ "$(grep 'FLOOR' "$dir/pins.env")" = "$(grep 'FLOOR' "$dir/before")" ] || fail "$mode: a floor key changed"
   hasnt "$dir/asked" storage.googleapis.com
   hasnt "$dir/asked" archive.mozilla.org

@@ -131,7 +131,7 @@ pkg: Unit floor (macos-arm64) [portability] | portability | macos-15 | test-unit
 pkg: Stress (ubuntu-x64) | base | ubuntu-24.04 | test-stress | - | - | 60 | native/test-stress/linux/pinned
 ```
 
-The row class is one of `base`, `portability`, `pairwise` and `ahead`; section 4 explains how a row gets it.
+The row class is one of `base`, `portability`, `pairwise`, `ahead` and `sample`; section 4 explains how a row gets it.
 
 ### block NAME
 
@@ -492,6 +492,7 @@ Any other check has these keys:
 | `not_in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Checks runs it`. |
 | `permissions` | map from GitHub scope to `read` or `write` | no | The GITHUB_TOKEN scopes the check's rows hold. Absent: the default `contents: read`. |
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
+| `on_forks` | `true` or `false` | no; only with a `write` permission | The check's rows also run on a pull request from a fork. Without it a rows job with a write grant is dropped there. With it the job stays, GitHub lowers its token to read ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): "if the workflow was triggered by a pull request event other than pull_request_target from a forked repository, and the Send write tokens to workflows from pull requests setting is not selected, the permissions are adjusted to change any write permissions to read only"), and `registry-cache` saves nothing there, with one log line. Rows with it are a job of their own, `rows-<class>-<grant>-on-forks`. Errors: `must be true or false`, `only a check with a write permission has one`. |
 
 ```yaml
 checks:
@@ -630,7 +631,8 @@ A list of the CI rows, in the order of the generated `matrix-<class>` blocks. Ea
 | `cell` | text | yes | The id of the cell the row sits on. It may end in `*` at a table factor: `android/check-android-emulator/linux/*` is one row per value of the table, each classed by the table's class column and skipped when the table's runner column names another runner; on a table that `walks` and a runner the model marks `scarce`, it is one row per walk instead, each sitting on every cell of the walk (section 4, "Walks"). |
 | `runner` | text | yes | A key of `runners`. |
 | `timeout` | whole number | no | The row's timeout in minutes. Absent: the check's, plus its `inner_limit_seconds` sum (see `inner_limit_seconds`). Not a number: `rows[0].timeout: must be a whole number`. |
-| `class` | `base`, `portability`, `pairwise`, `ahead` | no | Places the row in a rarer run than the class it computes to, and marks its name with that class. It never places it in a commoner one, and it never names the class the row already has: `rows[0].class: "base" runs the row in every run "pairwise" runs in and more; a stated class is for a rarer run only`, `rows[0].class: "pairwise" is the class the row computes to; take the key out` (`bad-row-class`). Any other text: `rows[0].class: "x" is not a row class, expected base, portability, pairwise or ahead`. A table factor's class column states the same thing per line; there, naming the class the row computes to is no error. |
+
+A row entry takes no `class` key: a row is classed by what it proves. A typed class is a table factor's class column, with a `why` column beside it, and it only makes a row commoner than the class it computes to (`bad-row-class`). The model refuses `class` on a row: `rows[0].class: a row entry takes no class; ...`.
 
 ```yaml
 rows:
@@ -641,7 +643,7 @@ rows:
 The tool derives the rest of a row from its cell:
 
 - **Name**: `<kind>: <title> (<runner title>)<mark>`. The title is the check's title, then the title of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. A factor with `title_base` names its base value too, and a table factor always names its values. A walk row's title is its `walk_title` with the walk filled in, with no check title, so `capability: iOS runtimes 18 (macos-arm64) [pairwise]`. The mark is empty, ` [portability]`, ` [pairwise]` or ` [ahead]`.
-- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when a row on an earlier runner of `runners` has the same check and the same free values, on another runner. The base is the row on the first runner of `runners` that has them, so the order of `rows` never changes a class. Otherwise `base` when at most one free factor is off its base choice, and `pairwise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. An entry may state a `class`, which then marks the row's name and appears in the matrix line; it must be rarer than the computed class, never commoner and never the same one.
+- **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when a row on an earlier runner of `runners` has the same check and the same free values, on another runner. The base is the row on the first runner of `runners` that has them, so the order of `rows` never changes a class. Otherwise `base` when at most one free factor is off its base choice, and `pairwise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. A row on a cell that an argued rule with `rests_on` judges is `sample`: it tests what the argument assumes. A table factor's class column may make a line's row commoner than the computed class, never rarer (`bad-row-class`), and the `why` column says why.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
 - **Capabilities**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `capability-conflict`.
 

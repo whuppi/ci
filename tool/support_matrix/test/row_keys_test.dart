@@ -25,6 +25,11 @@ void main() {
           <String>{'java', 'report-json', 'make'});
     });
 
+    test('the + mark before an overridable key is not part of the key', () {
+      expect(parseRowKeys('+rust-cache\ttrue\n  +cache-save\nmake\n'),
+          <String>{'rust-cache', 'cache-save', 'make'});
+    });
+
     test('one key per line, comments and blank lines skipped', () {
       expect(parseRowKeys('# the keys\nchrome\n\n  firefox  \n# more\nfat\n'),
           <String>{'chrome', 'firefox', 'fat'});

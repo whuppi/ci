@@ -54,6 +54,12 @@ write_result path "/a b/c"
 [ "$(cat "$RESULT_FILE")" = "$(printf 'version=1.2.3\npath=/a b/c')" ] || fail "result lines wrong: $(cat "$RESULT_FILE")"
 ok "write_result appends key=value lines"
 
+got="$(list_words "$(printf ' one two\tthree\nfour  \n\n')")"
+[ "$got" = "$(printf 'one\ntwo\nthree\nfour')" ] || fail "list_words split wrong: $got"
+[ -z "$(list_words '')" ] || fail "list_words printed a word for an empty list"
+(cd "$dir" && : > match.a && [ "$(list_words '*.a b')" = "$(printf '*.a\nb')" ]) || fail "list_words expanded a pattern"
+ok "list_words: any whitespace separates, blank lines vanish, no pattern is expanded"
+
 : > "$RESULT_FILE"
 write_result paths "$(printf 'one\ntwo')"
 want="$(printf 'paths<<__RESULT_paths__\none\ntwo\n__RESULT_paths__')"

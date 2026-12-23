@@ -21,7 +21,11 @@ inputs:
       of this action to actions/row-run.
     required: true
   row-extra-keys:
-    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
+    required: false
+    default: ''
+  row-overrides:
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
 
@@ -64,6 +68,7 @@ runs:
       env:
         INPUTS_ROW: ${{ inputs.row }}
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
+        INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
 
     # Deletes the files no row reads (tool/unread.txt) before any later step
     # reads the tree; a static check's row says unread: keep and reads them.

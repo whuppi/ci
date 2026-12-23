@@ -103,7 +103,24 @@ done
 run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="sub/dir-target.1 _x" FILES_HASH=h
 ok "key: a make word that starts with a dash or holds a shell character is refused; a path-like target is allowed"
 
-for bad in /abs vendor/../x "vendor/we ird" 'vendor/a$b'; do
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="vendor/engine vendor/tool" INPUTS_MAKE="build-a" FILES_HASH=abc123
+same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123"
+ok "key: key paths separated by spaces give the same key as one per line"
+
+run 0 lists INPUTS_PATHS="out/a.bin  out/*.wasm
+out/b.json" INPUTS_KEY_FILES=" build.json	tool/versions.env"
+same "$dir/result" "paths<<__RESULT_paths__
+out/a.bin
+out/*.wasm
+out/b.json
+__RESULT_paths__
+key-files<<__RESULT_key-files__
+build.json
+tool/versions.env
+__RESULT_key-files__"
+ok "lists: paths and key files separated by any whitespace come out one per line, a pattern unexpanded"
+
+for bad in /abs vendor/../x 'vendor/a$b'; do
   run 1 key INPUTS_NAME=native INPUTS_KEY_PATHS="$bad" INPUTS_MAKE="build-a" FILES_HASH=h
   has "$dir/out" "::error::artifact-cache: key path '$bad' must be relative, with letters, digits and ._/- only"
 done
@@ -153,6 +170,13 @@ same "$dir/order" "make
   word: build-b/c"
 [ -z "$(cat "$dir/out")" ] || { cat "$dir/out" >&2; fail "unexpected output of a build"; }
 ok "build: one ready file missing runs make once with every word, in order"
+
+buildrun 0 "out/a.bin out/missing.bin" "build-a
+build-b/c"
+same "$dir/order" "make
+  word: build-a
+  word: build-b/c"
+ok "build: ready files and make words separated by any whitespace are all read"
 
 buildrun 0 "" "build-a"
 same "$dir/out" "artifact-cache artifact present: skipping the build"

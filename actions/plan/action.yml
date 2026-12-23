@@ -63,7 +63,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   runner-labels:
-    description: "The hosted labels the workflow uses, separated by spaces"
+    description: "The hosted labels the workflow uses, separated by spaces (no label holds a space)"
     required: false
     default: 'ubuntu-24.04 ubuntu-24.04-arm macos-15 macos-15-intel macos-26 windows-2025-vs2026'
   own:
@@ -106,7 +106,7 @@ outputs:
     description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
     value: ${{ steps.runners.outputs.runners }}
   own:
-    description: "The hosted labels an own machine stands in for, separated by spaces; empty when none"
+    description: "The hosted labels an own machine stands in for, separated by spaces (no label holds a space); empty when none"
     value: ${{ steps.runners.outputs.own }}
 
 runs:

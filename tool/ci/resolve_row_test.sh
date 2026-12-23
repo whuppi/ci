@@ -169,6 +169,45 @@ run '{"make":"integration","args":"X=1"}' ''
 expect "make comes from the row's make" make integration
 expect "args comes from the row's args" args X=1
 
+# Overrides: a JSON object whose keys win over the row's.
+run '{"make":"t","cache-save":true,"java":true}' '' INPUTS_ROW_OVERRIDES='{"cache-save":false,"rust-cache":false}'
+expect "an override wins over the row's key" cache-save false
+expect "an override wins over the default" rust-cache false
+expect "a row key with no override stays" java true
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES=''
+expect "empty overrides change nothing" make t
+
+# Only the keys tool/row_keys.txt marks with + may be overridden: a row's other
+# keys say what the row proves, which its name and the support table repeat.
+overridable="registry-cache-fresh pods-cache-fresh cache-save rust-cache rust-cache-save artifact-cache artifact-cache-save"
+marked="$(sed -n 's/^+\([^[:space:]]*\).*/\1/p' "$keys" | sort | tr '\n' ' ')"
+want="$(printf '%s\n' $overridable | sort | tr '\n' ' ')"
+if [ "$marked" = "$want" ]; then ok "the keys marked in the keys file are the seven overridable ones"
+else bad "the keys marked in the keys file are the seven overridable ones" "marked: $marked"; fi
+for key in $overridable; do
+  run "{\"make\":\"t\",\"$key\":\"from-row\"}" '' INPUTS_ROW_OVERRIDES="{\"$key\":\"from-run\"}"
+  if [ "$code" = 0 ]; then expect "$key is overridden and wins over the row" "$key" from-run
+  else bad "$key is overridden and wins over the row" "exit $code: $(cat "$work/err")"; fi
+done
+for fixed in chrome fvm-floor ios-simulator-runtime make runner timeout_minutes java name cache-sav; do
+  run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES="{\"$fixed\":\"x\"}"
+  if [ "$code" = 1 ] && grep -qF "row-overrides: \"$fixed\" may not be overridden" "$work/err"; then ok "$fixed may not be overridden"
+  else bad "$fixed may not be overridden" "exit $code: $(cat "$work/err")"; fi
+done
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES='{"chrome":true}'
+if grep -qF "may be overridden: $overridable" "$work/err"; then ok "the refusal lists the keys that may be overridden"
+else bad "the refusal lists the keys that may be overridden" "$(cat "$work/err")"; fi
+run '{"make":"t"}' 'mine' INPUTS_ROW_OVERRIDES='{"mine":1}'
+if [ "$code" = 1 ] && grep -qF 'row-overrides: "mine" may not be overridden' "$work/err"; then ok "a key in INPUTS_ROW_EXTRA_KEYS may not be overridden"
+else bad "a key in INPUTS_ROW_EXTRA_KEYS may not be overridden" "exit $code: $(cat "$work/err")"; fi
+for text in '[1]' '"x"' 'not json'; do
+  run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES="$text"
+  [ "$code" = 1 ] && ok "overrides that are not an object are refused: $text" || bad "overrides that are not an object are refused: $text" "exit $code"
+done
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES='{"java":{"a":1}}'
+if [ "$code" = 1 ] && grep -qF '"java"' "$work/err"; then ok "an override that is not text is refused and named"
+else bad "an override that is not text is refused and named" "exit $code: $(cat "$work/err")"; fi
+
 # Every read key gets an output.
 run '' ''
 missing=""
@@ -179,7 +218,9 @@ while IFS= read -r line || [ -n "$line" ]; do
     "#"* | "") continue ;;
   esac
   if [ "$in_reads" = true ]; then
-    value "${line%%$'\t'*}" > /dev/null || missing="$missing ${line%%$'\t'*}"
+    key="${line%%$'\t'*}"
+    key="${key#+}"
+    value "$key" > /dev/null || missing="$missing $key"
   fi
 done < "$keys"
 if [ -z "$missing" ]; then ok "every read key gets an output"; else bad "every read key gets an output" "missing:$missing"; fi
@@ -187,7 +228,7 @@ if [ -z "$missing" ]; then ok "every read key gets an output"; else bad "every r
 # The keys file is the one list: every steps.row.outputs.<x> that setup and run
 # read is a key of its second part, and every key of that part is read by one
 # of the two (row passes only the row).
-listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{print $1}' "$keys" | sort)"
+listed="$(awk '/^# Read keys/{f=1;next} f && !/^#/ && NF{sub(/^\+/, "", $1); print $1}' "$keys" | sort)"
 used="$(grep -ho 'steps\.row\.outputs\.[a-z0-9_-]*' "$root/actions/row-setup/action.yml" "$root/actions/row-run/action.yml" \
   | sed 's/^steps\.row\.outputs\.//' | sort -u)"
 if [ -z "$used" ]; then bad "setup and run read keys of the file" "no steps.row.outputs found"

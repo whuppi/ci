@@ -24,7 +24,9 @@
 #   CHROME_FLOOR_VERSION                 a full version, such as 115.0.5790.170
 #   CHROME_FLOOR_SHA256_<PLATFORM>       the Chrome archive
 #   CHROMEDRIVER_FLOOR_SHA256_<PLATFORM> the ChromeDriver archive
-# <PLATFORM> is LINUX_X64, MACOS_ARM64 or WINDOWS_X64, as in the pinned keys.
+# <PLATFORM> is LINUX_X64, MACOS_ARM64, MACOS_X64 or WINDOWS_X64, picked by
+# RUNNER_OS and RUNNER_ARCH; a machine with no build is refused by name.
+# Windows on ARM64 has none of its own and runs WINDOWS_X64 under emulation.
 # A floor is refused, before any download, when the version is missing or does
 # not begin with "<floor>.", or when either hash for this platform is missing.
 #
@@ -67,7 +69,7 @@
 #   CHROME_INSTALL_LOCK_LIMIT  seconds to wait for another job's install (block below, default 600)
 #   CHROME_INSTALL_LOCK_PAUSE  seconds between two looks at the lock (block below, default 2)
 #
-# Usage: RUNNER_OS=<Linux|macOS|Windows> [INPUTS_FLOOR=<major>] install_chrome.sh
+# Usage: RUNNER_OS=<Linux|macOS|Windows> RUNNER_ARCH=<X64|ARM64> [INPUTS_FLOOR=<major>] install_chrome.sh
 : "${CHROME_INSTALL_LOCK_LIMIT:=600}"   # seconds to wait for another Chrome install to release the lock
 : "${CHROME_INSTALL_LOCK_PAUSE:=2}"     # seconds between two looks at the lock
 set -euo pipefail
@@ -85,10 +87,15 @@ fetch="${CHROME_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 floor="${INPUTS_FLOOR:-}"
 
 case "$RUNNER_OS" in
-  Linux)   platform=LINUX_X64 ;;
-  macOS)   platform=MACOS_ARM64 ;;
-  Windows) platform=WINDOWS_X64 ;;
-  *)       echo "::error::chrome: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
+  Linux | macOS | Windows) ;;
+  *) echo "::error::chrome: Unsupported OS: $RUNNER_OS" >&2; exit 1 ;;
+esac
+case "$RUNNER_OS ${RUNNER_ARCH:-}" in
+  "Linux X64")                     platform=LINUX_X64 ;;
+  "macOS ARM64")                   platform=MACOS_ARM64 ;;
+  "macOS X64")                     platform=MACOS_X64 ;;
+  "Windows X64" | "Windows ARM64") platform=WINDOWS_X64 ;;
+  *) echo "::error::chrome: no pinned build for $RUNNER_OS ${RUNNER_ARCH:-(no RUNNER_ARCH)}" >&2; exit 1 ;;
 esac
 
 # The build to install: the pinned one, or the caller's floor.
@@ -160,12 +167,19 @@ install_linux() {
   $as_root ln -sf "$driver_bin" "$root/usr/local/bin/chromedriver"
 }
 
+# built_for <machine> <program>: whether `file` names the machine among those
+# the program is built for.
+built_for() { case "$(file -b "$2" 2>/dev/null)" in *"$1"*) return 0 ;; esac; return 1; }
+
 # Runs in a subshell, so its lock is released when the install ends.
 install_macos() {
   local app="$root/Applications/Google Chrome for Testing.app"
   local bin="$app/Contents/MacOS/Google Chrome for Testing"
   local launcher="$root/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
   echo "Chrome for Testing: $version (pinned, verified)"
+  # The architecture, as the archives' folders and as `file` name it.
+  local mac=mac-arm64 machine=arm64
+  if [ "$platform" = MACOS_X64 ]; then mac=mac-x64 machine=x86_64; fi
   # Jobs can share one machine (several runners in one VM): only one
   # installs at a time, and one that finds the pinned build in place
   # leaves it alone, since another job may be running it.
@@ -180,8 +194,10 @@ install_macos() {
   local have_chrome have_driver
   have_chrome=$("$bin" --version 2>/dev/null || true)
   have_driver=$("$root/usr/local/bin/chromedriver" --version 2>/dev/null || true)
+  # Not the version alone: under Rosetta an arm64 Mac runs an x86_64 build too.
   if [ "$have_chrome" = "Google Chrome for Testing $version " ] \
-     && [ "${have_driver#ChromeDriver $version }" != "$have_driver" ] && [ -x "$launcher" ]; then
+     && [ "${have_driver#ChromeDriver $version }" != "$have_driver" ] \
+     && built_for "$machine" "$bin" && built_for "$machine" "$root/usr/local/bin/chromedriver"; then
     echo "already installed"
   else
     local work
@@ -194,7 +210,7 @@ install_macos() {
       $as_root mv "$work/chrome/chrome-mac/Chromium.app" "$root/Applications/Chromium.app"
       bin="$root/Applications/Chromium.app/Contents/MacOS/Chromium"
     else
-      $as_root mv "$work/chrome/chrome-mac-arm64/Google Chrome for Testing.app" "$app"
+      $as_root mv "$work/chrome/chrome-$mac/Google Chrome for Testing.app" "$app"
     fi
     bash "$fetch" "$(chrome_url "$version" "$platform" driver "$position")" "$driver_sha" "$work/chromedriver.zip"
     bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$work/chromedriver.zip" "$work/driver"
@@ -202,25 +218,9 @@ install_macos() {
     if [ -n "$position" ]; then
       $as_root mv "$work/driver/chromedriver_mac64/chromedriver" "$root/usr/local/bin/chromedriver"
     else
-      $as_root mv "$work/driver/chromedriver-mac-arm64/chromedriver" "$root/usr/local/bin/chromedriver"
+      $as_root mv "$work/driver/chromedriver-$mac/chromedriver" "$root/usr/local/bin/chromedriver"
     fi
     $as_root chmod +x "$root/usr/local/bin/chromedriver"
-    # dart test looks for Chrome at one hardcoded path. Put a launcher
-    # there that runs the pinned build from its own bundle, in place of
-    # whatever Chrome the machine has (a hosted image ships its own
-    # version; a bare machine has none). A launcher, not a copy or a
-    # link: Chrome finds its frameworks from the path it was started as.
-    # The app-bundle path is the path that dart test's macOS browser lookup
-    # reads; the launcher keeps that lookup on the pinned binary.
-    # curl gives the fetched file no quarantine attribute.
-    $as_root rm -rf "$root/Applications/Google Chrome.app"
-    $as_root mkdir -p "$(dirname "$launcher")"
-    if [ -n "$position" ] && [ "${version%%.*}" -lt 112 ]; then
-      printf '%s\n' '#!/bin/sh' "exec \"$bin\" --remote-debugging-port=0 \"\$@\"" | $as_root tee "$launcher" >/dev/null
-    else
-      printf '%s\n' '#!/bin/sh' "exec \"$bin\" \"\$@\"" | $as_root tee "$launcher" >/dev/null
-    fi
-    $as_root chmod +x "$launcher"
     if [ -n "$position" ]; then
       # The result's executable on macOS is this path (see the end of the
       # script), so the floor's launcher is put there: the row's target runs
@@ -231,6 +231,22 @@ install_macos() {
       $as_root chmod +x "$floor_launcher"
     fi
     rm -rf "${work:?}"
+  fi
+  # dart test falls back to this path when CHROME_EXECUTABLE is not set, and a
+  # hosted image has its own Chrome there, so every run makes sure of it. A
+  # launcher, not a copy or a link: Chrome finds its frameworks from the path
+  # it was started as. curl gives the fetched file no quarantine attribute.
+  local text port=""
+  if [ -n "$position" ]; then
+    bin="$root/Applications/Chromium.app/Contents/MacOS/Chromium"
+    if [ "${version%%.*}" -lt 112 ]; then port=" --remote-debugging-port=0"; fi
+  fi
+  text=$(printf '%s\n' '#!/bin/sh' "exec \"$bin\"$port \"\$@\"")
+  if ! printf '%s\n' "$text" | cmp -s - "$launcher" || [ ! -x "$launcher" ]; then
+    $as_root rm -rf "$root/Applications/Google Chrome.app"
+    $as_root mkdir -p "$(dirname "$launcher")"
+    printf '%s\n' "$text" | $as_root tee "$launcher" >/dev/null
+    $as_root chmod +x "$launcher"
   fi
   "$launcher" --version
 }

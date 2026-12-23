@@ -47,7 +47,13 @@ class Check {
     this.hung,
     this.permissions = const <String, String>{},
     this.permissionsWhy,
+    this.onForks = false,
   });
+
+  /// Whether the check's rows run on a pull request from a fork although their
+  /// grant writes: GitHub lowers a fork's token to read, and the capabilities
+  /// that save with it skip the save there.
+  final bool onForks;
 
   /// The GITHUB_TOKEN scopes the check's rows need, scope to `read` or
   /// `write`; empty means the default `contents: read`.
@@ -896,10 +902,14 @@ class RunRow {
     this.hung,
     this.grant = const <String, String>{},
     this.grantWhy,
+    this.onForks = false,
     this.stage,
     this.stageAfter,
     this.stageKey = false,
   });
+
+  /// The check's `on_forks`.
+  final bool onForks;
 
   /// The GITHUB_TOKEN scopes the row's job holds: its check's `permissions`;
   /// empty means the default.

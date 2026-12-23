@@ -13,7 +13,9 @@ description: >
   With `floor` set, the action installs the package's floor build instead:
   the exact version and its hashes come from the package's own
   tool/versions.env (CHROME_FLOOR_VERSION, CHROME_FLOOR_SHA256_<PLATFORM>,
-  CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>). Chrome for Testing has Chrome with
+  CHROMEDRIVER_FLOOR_SHA256_<PLATFORM>;
+  <PLATFORM> is LINUX_X64, MACOS_ARM64, MACOS_X64 or WINDOWS_X64, the
+  runner's system and architecture). Chrome for Testing has Chrome with
   its driver from 115 on; for an older floor the file also pins
       CHROME_FLOOR_POSITION, the position of a build in the Chromium snapshots,
         and the build is installed from the platform's snapshot bucket.

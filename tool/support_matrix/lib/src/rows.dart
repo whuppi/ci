@@ -344,6 +344,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           hung: check.hung,
           grant: check.permissions,
           grantWhy: check.permissionsWhy,
+          onForks: check.onForks,
           stage: stage,
           stageAfter: stageAfter,
           stageKey: staging == null ? false : staging.valueNamed(stage!).stageKey));

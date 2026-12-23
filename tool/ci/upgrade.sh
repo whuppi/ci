@@ -93,9 +93,11 @@ asset_urls() {
   printf 'dart-sdk\tlinux-x64\t%s\t%s\n' "$DART_ARCHIVE/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" "$DART_SDK_SHA256_LINUX_X64"
   printf 'chrome\tlinux-x64\t%s\t%s\n'   "$cu/linux64/chrome-linux64.zip"     "$CHROME_SHA256_LINUX_X64"
   printf 'chrome\tmacos-arm64\t%s\t%s\n' "$cu/mac-arm64/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64"
+  printf 'chrome\tmacos-x64\t%s\t%s\n'   "$cu/mac-x64/chrome-mac-x64.zip"     "$CHROME_SHA256_MACOS_X64"
   printf 'chrome\twindows-x64\t%s\t%s\n' "$cu/win64/chrome-win64.zip"         "$CHROME_SHA256_WINDOWS_X64"
   printf 'chromedriver\tlinux-x64\t%s\t%s\n'   "$cu/linux64/chromedriver-linux64.zip"     "$CHROMEDRIVER_SHA256_LINUX_X64"
   printf 'chromedriver\tmacos-arm64\t%s\t%s\n' "$cu/mac-arm64/chromedriver-mac-arm64.zip" "$CHROMEDRIVER_SHA256_MACOS_ARM64"
+  printf 'chromedriver\tmacos-x64\t%s\t%s\n'   "$cu/mac-x64/chromedriver-mac-x64.zip"     "$CHROMEDRIVER_SHA256_MACOS_X64"
   printf 'chromedriver\twindows-x64\t%s\t%s\n' "$cu/win64/chromedriver-win64.zip"         "$CHROMEDRIVER_SHA256_WINDOWS_X64"
   local fx="$FIREFOX_ARCHIVE/$FIREFOX_VERSION"
   printf 'firefox\tlinux-x64\t%s\t%s\n'   "$fx/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz" "$FIREFOX_SHA256_LINUX_X64"
@@ -413,9 +415,9 @@ if [ -n "$rust_latest" ] && [ "$rust_latest" != "$RUST_VERSION" ] && newer_than_
   [ "$MODE" = apply ] && set_kv RUST_VERSION "$rust_latest" "$VERSIONS"
 fi
 
-# ── Chrome for Testing (version + 6 verified sha256, all in versions.env) ──
+# ── Chrome for Testing (version + 8 verified sha256, all in versions.env) ──
 # chrome-for-testing publishes no digests, so each bump re-downloads and
-# self-hashes all 6 assets. The CDN prunes old versions, so this must keep
+# self-hashes all 8 assets. The CDN prunes old versions, so this must keep
 # the pin fresh or the chrome action's verified download 404s.
 manifest="$(_fetch https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json 2>/dev/null || true)"
 chrome_latest="$(jq -r '.channels.Stable.version // empty' <<< "$manifest" 2>/dev/null || true)"
@@ -424,21 +426,24 @@ if [ -n "$chrome_latest" ] && [ "$chrome_latest" != "$CHROME_VERSION" ] && newer
     u="https://storage.googleapis.com/chrome-for-testing-public/$chrome_latest"
     cl="$(sha256_of "$u/linux64/chrome-linux64.zip")";     dl="$(sha256_of "$u/linux64/chromedriver-linux64.zip")"
     cm="$(sha256_of "$u/mac-arm64/chrome-mac-arm64.zip")"; dm="$(sha256_of "$u/mac-arm64/chromedriver-mac-arm64.zip")"
+    cx="$(sha256_of "$u/mac-x64/chrome-mac-x64.zip")";     dx="$(sha256_of "$u/mac-x64/chromedriver-mac-x64.zip")"
     cw="$(sha256_of "$u/win64/chrome-win64.zip")";         dw="$(sha256_of "$u/win64/chromedriver-win64.zip")"
-    if [ -n "$cl" ] && [ -n "$dl" ] && [ -n "$cm" ] && [ -n "$dm" ] && [ -n "$cw" ] && [ -n "$dw" ]; then
-      drift=1; echo "chrome: $CHROME_VERSION -> $chrome_latest (+ 6 sha256)"
+    if [ -n "$cl" ] && [ -n "$dl" ] && [ -n "$cm" ] && [ -n "$dm" ] && [ -n "$cx" ] && [ -n "$dx" ] && [ -n "$cw" ] && [ -n "$dw" ]; then
+      drift=1; echo "chrome: $CHROME_VERSION -> $chrome_latest (+ 8 sha256)"
       set_kv CHROME_VERSION "$chrome_latest" "$VERSIONS"
       set_kv CHROME_SHA256_LINUX_X64 "$cl" "$VERSIONS"
       set_kv CHROME_SHA256_MACOS_ARM64 "$cm" "$VERSIONS"
+      set_kv CHROME_SHA256_MACOS_X64 "$cx" "$VERSIONS"
       set_kv CHROME_SHA256_WINDOWS_X64 "$cw" "$VERSIONS"
       set_kv CHROMEDRIVER_SHA256_LINUX_X64 "$dl" "$VERSIONS"
       set_kv CHROMEDRIVER_SHA256_MACOS_ARM64 "$dm" "$VERSIONS"
+      set_kv CHROMEDRIVER_SHA256_MACOS_X64 "$dx" "$VERSIONS"
       set_kv CHROMEDRIVER_SHA256_WINDOWS_X64 "$dw" "$VERSIONS"
     else
       echo "::error::chrome: $chrome_latest available but an asset download failed; bump by hand"; blocked=1
     fi
   else
-    drift=1; echo "chrome: $CHROME_VERSION -> $chrome_latest (apply fetches + verifies 6 sha256)"
+    drift=1; echo "chrome: $CHROME_VERSION -> $chrome_latest (apply fetches + verifies 8 sha256)"
   fi
 fi
 

@@ -19,7 +19,11 @@ inputs:
       step.
     required: true
   row-extra-keys:
-    description: "Keys the caller's rows carry for its own use, separated by spaces; the row check accepts them"
+    description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
+    required: false
+    default: ''
+  row-overrides:
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
 
@@ -36,11 +40,13 @@ runs:
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
+        row-overrides: ${{ inputs.row-overrides }}
 
     - uses: whuppi/ci/actions/row-run@main
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
+        row-overrides: ${{ inputs.row-overrides }}
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
         env-file: ${{ steps.setup.outputs.env-file }}
         linux-vm-dir: ${{ steps.setup.outputs.linux-vm-dir }}

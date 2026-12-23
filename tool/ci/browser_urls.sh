@@ -8,7 +8,8 @@
 # a platform it does not know. <platform> is the suffix of the pinned hash
 # keys:
 #   chrome_url <version> <platform> <chrome|driver> [<position>]
-#                                                     LINUX_X64, MACOS_ARM64, WINDOWS_X64
+#                                                     LINUX_X64, MACOS_ARM64, MACOS_X64,
+#                                                     WINDOWS_X64
 #                       With a position (the commit position of a Chromium
 #                       snapshot build, for a Chrome older than Chrome for
 #                       Testing's 115) the address is the snapshot storage's,
@@ -23,6 +24,7 @@ chrome_url() {
     case "$platform" in
       LINUX_X64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/$position"; archive=linux ;;
       MACOS_ARM64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Mac_Arm/$position"; archive=mac ;;
+      MACOS_X64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Mac/$position"; archive=mac ;;
       WINDOWS_X64) snapshots="https://storage.googleapis.com/chromium-browser-snapshots/Win_x64/$position"; archive=win ;;
       *) return 1 ;;
     esac
@@ -41,6 +43,7 @@ chrome_url() {
   case "$platform" in
     LINUX_X64)   dir=linux64 ;;
     MACOS_ARM64) dir=mac-arm64 ;;
+    MACOS_X64)   dir=mac-x64 ;;
     WINDOWS_X64) dir=win64 ;;
     *) return 1 ;;
   esac

@@ -43,7 +43,7 @@ A package's own workflow hands a row to `actions/row`. A row is a JSON object: `
           row: '{"make":"test-web","timeout_minutes":20,"chrome":true,"headless-display":true}'
 ```
 
-A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`. `row-run` ends the make target at the row's `timeout`, less what setup used, as a failed step that names it; a row without `timeout` is refused. The job's own `timeout-minutes` holds the same number, as the last guard.
+A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key of the row that `tool/row_keys.txt` lists reaches its capability; a key the file does not list fails the step, unless the caller names it in `row-extra-keys`. A list in a row (vendor paths, cache paths, packages) is words separated by spaces. A list splits at any whitespace, so an entry can hold no space. `row-overrides` is a JSON object whose keys win over the row's, for what only the run knows. It may name only the keys that change how a run caches (`cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh` and `pods-cache-fresh`), since an override of what a row proves would make its name and the support table untrue. For example, `row-overrides: '{"cache-save":${{ github.event_name != ''pull_request'' }}}'` saves caches on a push and never on a pull request. `row-run` ends the make target at the row's `timeout`, less what setup used, as a failed step that names it; a row without `timeout` is refused. The job's own `timeout-minutes` holds the same number, as the last guard.
 
 ```yaml
     strategy:
@@ -151,7 +151,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
-| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request` | works |
+| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request`; on a push or a schedule the first three are skipped | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to whuppi/ci's `tool/labels.json` plus the repository's own labels.extra.json, in its `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` | works, not in a fork |

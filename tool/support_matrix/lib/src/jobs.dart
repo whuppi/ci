@@ -20,7 +20,11 @@ class RowJob {
     this.stage,
     this.stageWait,
     this.grantWhy = '',
+    this.onForks = false,
   });
+
+  /// Whether the rows run on a fork's pull request although the grant writes.
+  final bool onForks;
 
   /// The reasons the rows state for [grant], joined; empty when the job holds
   /// no grant.
@@ -53,9 +57,10 @@ class RowJob {
   /// The rows the job holds, in table order.
   final List<RunRow> rows;
 
-  /// Whether a granted scope is `write`: a fork's token is read-only, so such a
-  /// job runs only where the run is not a pull request from a fork.
-  bool get sameRepository => grant.values.contains('write');
+  /// Whether a granted scope is `write` and the rows do not state they run on a
+  /// fork: a fork's token is read-only, so such a job runs only where the run is
+  /// not a pull request from a fork.
+  bool get sameRepository => !onForks && grant.values.contains('write');
 }
 
 /// The classes that run only on a run that names them: a pull request waits
@@ -64,7 +69,7 @@ bool isRarerClass(RowClass rowClass) => rowClassRarity(rowClass) >= 2;
 
 /// The job id of a row group.
 String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
-    [String? stage]) {
+    [String? stage, bool onForks = false]) {
   final List<String> scopes = <String>[
     for (final MapEntry<String, String> entry in grant.entries)
       '${entry.key}-${entry.value}',
@@ -72,6 +77,7 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
   return <String>[
     'rows-${rowClassName(rowClass)}',
     ...scopes,
+    if (onForks) 'on-forks',
     if (stage != null) 'stage-$stage',
     if (oneAtATime) 'one-at-a-time',
   ].join('-');
@@ -84,18 +90,21 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
   final Map<String, List<RunRow>> groups = <String, List<RunRow>>{};
   final Map<String, RunRow> first = <String, RunRow>{};
   for (final RunRow row in rows) {
-    final String id = rowJobId(row.rowClass, row.grant, row.walked, row.stage);
+    final String id =
+        rowJobId(row.rowClass, row.grant, row.walked, row.stage, row.onForks);
     groups.putIfAbsent(id, () => <RunRow>[]).add(row);
     first.putIfAbsent(id, () => row);
   }
   final List<RowJob> jobs = <RowJob>[];
   for (final String id in groups.keys) {
     final RunRow sample = first[id]!;
-    final String base = rowJobId(RowClass.base, sample.grant, false);
+    final String base =
+        rowJobId(RowClass.base, sample.grant, false, null, sample.onForks);
     final bool waits = isRarerClass(sample.rowClass) && groups.containsKey(base);
     final String? previous = sample.stageAfter == null
         ? null
-        : rowJobId(sample.rowClass, sample.grant, false, sample.stageAfter);
+        : rowJobId(sample.rowClass, sample.grant, false, sample.stageAfter,
+            sample.onForks);
     final String? stageWait = groups.containsKey(previous) ? previous : null;
     final List<String> whys = <String>{
       for (final RunRow row in groups[id]!)
@@ -106,6 +115,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       id: id,
       rowClass: sample.rowClass,
       grant: sample.grant,
+      onForks: sample.onForks,
       waitsFor: <String>[?stageWait, if (waits) base],
       oneAtATime: sample.walked,
       rows: groups[id]!,

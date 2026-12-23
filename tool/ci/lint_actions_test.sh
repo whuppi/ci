@@ -231,6 +231,10 @@ printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\nextra\n' > "
 fails "row key: a read key in no list fails, at its line" "$d" "tool/row_keys.txt:9: key extra is in none of the lists"
 
 fresh
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\n+java\nmake\n' > "$d/tool/row_keys.txt"
+passes "row key: the + mark of a key is not part of its name" "$d"
+
+fresh
 printf '#!/usr/bin/env bash\nfor key in java make; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$d/actions/capabilities/linux-vm/check_row_for_vm.sh"
 fails "row key: a key in two lists fails" "$d" "key make is in 2 lists"
 
@@ -340,6 +344,10 @@ lacks "switch key: an if with no row key is not checked" "$d" "reads steps.row.o
 fresh
 printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\nemu\tfalse\n' > "$d/tool/row_keys.txt"
 finds "switch key: a key with the default false that is no folder fails, at its line" "$d" "tool/row_keys.txt:9: key emu has the default false"
+
+fresh
+printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\njava\nmake\n+emu\tfalse\n' > "$d/tool/row_keys.txt"
+finds "switch key: a marked key with the default false is checked under its own name" "$d" "tool/row_keys.txt:9: key emu has the default false"
 
 fresh
 printf '# Keys.\n\n# Row fields.\nname\n\n# Read keys.\ncap\tfalse\ncap-extra\tfalse\nmake\n' > "$d/tool/row_keys.txt"

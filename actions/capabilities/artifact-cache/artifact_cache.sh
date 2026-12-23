@@ -18,7 +18,11 @@
 # each phase reads, and the `git` and `make` programs found on PATH, which the
 # test replaces with a stub for make.
 #
-# Usage: artifact_cache.sh key|build
+# A row carries each list as words, and a workflow input may carry it as lines:
+# every list splits at any whitespace.
+#
+# Usage: artifact_cache.sh lists|key|build
+#   lists INPUTS_PATHS INPUTS_KEY_FILES      one per line, for actions/cache and hashFiles
 #   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE FILES_HASH RUNNER_OS RUNNER_ARCH
 #   build INPUTS_READY_FILES INPUTS_MAKE INPUTS_CACHE_HIT
 set -eo pipefail
@@ -51,8 +55,15 @@ phase_key() {
     esac
     rev=$(git rev-parse "HEAD:$p") || { echo "::error::artifact-cache: git has no revision for key path '$p'" >&2; exit 1; }
     revs="$revs-$rev"
-  done <<< "$INPUTS_KEY_PATHS"
+  done <<< "$(list_words "$INPUTS_KEY_PATHS")"
   write_result key "$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH"
+}
+
+# The lists that actions/cache and hashFiles read take one entry per line only.
+# INPUTS_PATHS INPUTS_KEY_FILES
+phase_lists() {
+  write_result paths "$(list_words "$INPUTS_PATHS")"
+  write_result key-files "$(list_words "$INPUTS_KEY_FILES")"
 }
 
 # The build gate trusts a ready file by its mere existence, which is only safe
@@ -67,19 +78,20 @@ phase_build() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [ -f "$f" ] || { ready=false; break; }
-  done <<< "$INPUTS_READY_FILES"
+  done <<< "$(list_words "$INPUTS_READY_FILES")"
   if $ready; then
     echo "artifact-cache artifact present: skipping the build"
   else
-    read -r -a targets <<< "$INPUTS_MAKE"
+    read -r -a targets <<< "$(list_words "$INPUTS_MAKE" | tr '\n' ' ')"
     make "${targets[@]}"
   fi
 }
 
 case "${1:-}" in
+  lists) phase_lists ;;
   key)   phase_key ;;
   build) phase_build ;;
   *)
-    echo "usage: artifact_cache.sh key|build" >&2
+    echo "usage: artifact_cache.sh lists|key|build" >&2
     exit 2 ;;
 esac

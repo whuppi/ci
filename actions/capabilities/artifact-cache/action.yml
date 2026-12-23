@@ -29,28 +29,31 @@ inputs:
     required: false
     default: 'artifact-cache'
   paths:
-    description: "The files the cache holds, one glob per line (what the make targets produce)"
+    description: "The files the cache holds, globs separated by spaces or one per line (what the make targets produce); no glob holds a space"
     required: true
   ready-files:
     description: >
-      Files that must ALL exist for the build to be skipped, one per line.
+      Files that must ALL exist for the build to be skipped, separated by
+      spaces or one per line; no path holds a space.
       File existence is the whole gate, which is only safe because the key
       names every input that shapes the file. Never widen this to "reuse any
       artifact lying around" or download one built on another OS.
     required: true
   key-paths:
     description: >
-      Vendored source directories (git submodules), one per line, whose
-      revisions key the cache. Empty keys on key-files alone.
+      Vendored source directories (git submodules), separated by spaces or
+      one per line, whose
+      revisions key the cache; no path holds a space. Empty keys on key-files alone.
     required: false
     default: ''
   key-files:
-    description: "Glob patterns of files in the checkout whose contents key the cache, one per line; empty hashes nothing"
+    description: "Glob patterns of files in the checkout whose contents key the cache, separated by spaces or one per line, none holding a space; empty hashes nothing"
     required: false
     default: ''
   make:
     description: >
-      Make targets that build the artifact, separated by spaces, run when a
+      Make targets that build the artifact, separated by spaces (no target
+      holds one), run when a
       ready file is missing.
     required: true
   save:
@@ -70,6 +73,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Cache paths and key files as lines
+      id: lists
+      shell: bash
+      env:
+        INPUTS_PATHS: ${{ inputs.paths }}
+        INPUTS_KEY_FILES: ${{ inputs.key-files }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" lists
+
     - name: Prebuilt cache key
       id: key
       shell: bash
@@ -77,7 +88,7 @@ runs:
         INPUTS_NAME: ${{ inputs.name }}
         INPUTS_KEY_PATHS: ${{ inputs.key-paths }}
         INPUTS_MAKE: ${{ inputs.make }}
-        FILES_HASH: ${{ inputs.key-files != '' && hashFiles(inputs.key-files) || '' }}
+        FILES_HASH: ${{ steps.lists.outputs.key-files != '' && hashFiles(steps.lists.outputs.key-files) || '' }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" key
 
     # actions/cache saves from its own post step, which the runner evaluates
@@ -88,7 +99,7 @@ runs:
     - name: Cache paths and key
       shell: bash
       env:
-        PATHS_VALUE: ${{ inputs.paths }}
+        PATHS_VALUE: ${{ steps.lists.outputs.paths }}
         KEY_VALUE: ${{ steps.key.outputs.key }}
       run: |
         set -euo pipefail

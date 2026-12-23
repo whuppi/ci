@@ -271,6 +271,44 @@ get_published_versions() {
   return $rc
 }
 
+# Writes ^<version> into the README's dependency lines for this package: an
+# indented `<package>:` whose value is a version, or a bare one, whose trailing
+# comment stays. The name also heads mappings (hooks: user_defines:, a git or
+# path dependency), so a bare key with children, which a deeper next line that
+# is not blank and no comment gives away, is left alone: a value beside children
+# is not YAML.
+stamp_dependency_lines() {
+  awk -v pkg="$PKG_NAME" -v ver="$1" '
+    function indent(text) { match(text, /^[[:space:]]*/); return RLENGTH }
+    function child_follows(at, depth,    j) {
+      for (j = at + 1; j <= NR; j++) {
+        if (line[j] ~ /^[[:space:]]*(#.*)?$/) continue
+        return line[j] !~ /^[[:space:]]*```/ && indent(line[j]) > depth
+      }
+      return 0
+    }
+    { line[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        text = line[i]
+        depth = indent(text)
+        if (depth > 0 && index(substr(text, depth + 1), pkg ":") == 1) {
+          rest = substr(text, depth + length(pkg) + 2)
+          head = substr(text, 1, depth) pkg ": ^" ver
+          if (rest ~ /^[[:space:]]+(\^?[0-9]+\.[0-9]+\.[0-9]+[^[:space:]#]*|\^X\.Y\.Z)([[:space:]]*(#.*)?)?$/) {
+            sub(/^[[:space:]]+[^[:space:]#]+/, "", rest)
+            text = head rest
+          } else if (rest ~ /^([[:space:]]+(#.*)?)?$/ && !child_follows(i, depth)) {
+            text = rest ~ /#/ ? head rest : head
+          }
+        }
+        print text
+      }
+    }
+  ' README.md > README.md.stamped
+  mv README.md.stamped README.md
+}
+
 # Stamp a version string into pubspec.yaml, version.dart, and README.md.
 stamp_version() {
   local ver="$1"
@@ -290,8 +328,8 @@ stamp_version() {
       lib/src/version.dart && rm -f lib/src/version.dart.bak
     echo "  version.dart → $ver"
   fi
-  sed -i.bak "s/  ${PKG_NAME}:.*/  ${PKG_NAME}: ^$ver/" README.md && rm -f README.md.bak
-  sed -i.bak "s/${PKG_NAME}: X\.Y\.Z/${PKG_NAME}: $ver/" README.md && rm -f README.md.bak
+  stamp_dependency_lines "$ver"
+  sed -i.bak -E "s/(^|[^A-Za-z0-9_])${PKG_NAME}: X\.Y\.Z/\1${PKG_NAME}: $ver/" README.md && rm -f README.md.bak
   # The support table's link to docs/SUPPORT.md names the tag of the pubspec's
   # version, so it moves with the version.
   if [ -n "$old" ]; then bash "$SCRIPT_DIR/stamp_doc_link.sh" "$old" "$ver" README.md; fi
