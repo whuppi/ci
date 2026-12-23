@@ -7,7 +7,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Added `row-overrides` on `actions/row`, `row-setup` and `row-run`: a JSON object whose keys win over the row's, so a workflow can turn cache saves off on a pull request or build cold on a schedule; `make`, `runner` and `timeout_minutes` are not overridden
 - Added `on_forks` on a check with a write permission: its rows also run on a fork's pull request, where GitHub lowers the token to read and `registry-cache` saves nothing
 - Changed every list a row can carry (rust vendor paths, artifact-cache and registry-cache paths and key files, packages) to split at any whitespace, so a row can name several; a list of lines keeps working
-- Fixed `release.sh` writing a version over every `<package>:` line of the README, which broke `hooks: user_defines:` blocks in released packages; only a dependency line is stamped
+- Fixed `release.sh` writing a version over every `<package>:` line of the README, which broke `hooks: user_defines:` blocks in released packages; a key with indented children is now left alone, and a bare or versioned dependency line is still stamped
 
 ## 13.0.2
 
