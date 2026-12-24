@@ -203,8 +203,8 @@ runs:
 
     # ── Snapshot generation (cache miss only) ──
     # emulator.sh boots cold, waits until the framework has settled (its
-    # services published, the package manager answering), and only then
-    # kills the emulator, which saves the quick-boot snapshot. A snapshot
+    # services published, the package manager answering, a key taken), and only
+    # then kills the emulator, which saves the quick-boot snapshot. A snapshot
     # saved at sys.boot_completed holds a half-started system that every
     # later run resumes. The Windows path saves its snapshot at the end of
     # its run, long settled.

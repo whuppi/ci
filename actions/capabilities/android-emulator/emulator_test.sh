@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: emulator.sh android_emulator_limits.sh settle.sh
+# Tests: emulator.sh android_emulator_limits.sh settle.sh prepare.sh
 # Proves emulator.sh offline. Stubs of adb, the emulator and avdmanager stand in
 # a fake SDK, HOME and the temporary folder are the test's own, and a stub takes
 # the place of the teardown watchdog. Covers:
@@ -9,8 +9,9 @@
 #   run       the AVD is created only when missing; the launch flags; the order
 #             of unlock, animations, command and kill; the command's status is
 #             the script's; one more cold boot when a resumed snapshot does not
-#             settle, and the errors when that fails too, when input is refused
-#             and when the emulator dies while the command runs
+#             settle, and the errors when that fails too; a key that hangs once is
+#             asked again, one never taken is named; an emulator that dies while
+#             the command runs
 #   usage     missing arguments and missing environment
 # Run by `make test-tools`.
 set -euo pipefail
@@ -47,7 +48,13 @@ case "$*" in
   *"settings get global airplane_mode_on"*) [ -n "${NO_SETTINGS:-}" ] || printf '0\r\n' ;;
   *"getprop init.svc.bootanim"*) case "${BOOTANIM:-stopped}" in none) ;; *) printf '%s\r\n' "${BOOTANIM:-stopped}" ;; esac ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
-  *"input keyevent"*) [ -z "${PREPARE_FAIL:-}" ] || exit 1 ;;
+  *"input keyevent"*)
+    [ -z "${PREPARE_FAIL:-}" ] || exit 1
+    # INPUT_HANGS: "once" hangs the first key of the run, "always" every one.
+    case "${INPUT_HANGS:-}" in
+      once) [ -f "$STATE/hung" ] || { touch "$STATE/hung"; exec sleep 30; } ;;
+      always) exec sleep 30 ;;
+    esac ;;
 esac
 exit 0
 STUB
@@ -265,12 +272,36 @@ has "$dir/out" "emulator.sh: the emulator exited"
 has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 ok "run: an emulator that exits at once is reported as exited"
 
+# A device can have published the input service and not take a key yet: the
+# first one hangs, the next is taken, and the command runs.
 fresh
-run 1 run 'true' -- PREPARE_FAIL=1
-has "$dir/out" "::error::android-emulator: the emulator rejected input or settings after settling"
+run 0 run 'true' -- INPUT_HANGS=once ANDROID_EMULATOR_ADB_LIMIT=0.3
+[ "$(grep -c 'input keyevent 82' "$dir/log")" = 2 ] || fail "run: the key was not asked for twice"
+[ "$(grep -c '^emulator ' "$dir/log")" = 1 ] || fail "run: a slow first key cost a second boot"
+has "$dir/log" "watchdog true"
+ok "run: a first key that hangs is ended and asked again, and the command runs on the same boot"
+
+# One that never takes a key fails at the settle limit, naming the call, with the
+# crash log; on a cold boot too, and the command never runs.
+fresh
+start=$SECONDS
+run 1 run 'true' -- INPUT_HANGS=always ANDROID_EMULATOR_ADB_LIMIT=0.3 ANDROID_EMULATOR_SETTLE_LIMIT=1
+[ $((SECONDS - start)) -lt 25 ] || fail "run: a key that is never taken held the script for $((SECONDS - start))s"
+has "$dir/out" "the device did not take input and settings: 'prepare_probe' did not succeed in"
+has "$dir/out" "::error::android-emulator: the last call not taken: adb shell input keyevent 82 (a call is ended after 0.3s)"
+has "$dir/out" "::group::the phone's crash log"
+has "$dir/log" "logcat -b crash -d"
+has "$dir/out" "::error::android-emulator: the emulator did not settle on a cold boot either"
 hasnt "$dir/log" "watchdog"
 has "$dir/log" "adb -s emulator-5554 emu kill"
-ok "run: input refused after settling is an error; the emulator is stopped and the command never runs"
+ok "run: a key that is never taken is an error that names the call, and the command never runs"
+
+# A call that fails is named too.
+fresh
+run 1 snapshot -- PREPARE_FAIL=1 EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.3
+has "$dir/out" "the last call not taken: adb shell input keyevent 82"
+[ ! -e "$dir/home/.android/avd/test.avd/snapshots" ] || fail "snapshot: a partial snapshot was left"
+ok "snapshot: a device that refuses a key saves no snapshot"
 
 fresh
 run 0 run 'true' -- WD_KILL_EMU=1

@@ -23,7 +23,6 @@
 #                             teardown_watchdog.sh beside this file)
 #   ANDROID_EMULATOR_INSTALL_FIREFOX  the script that installs Firefox (default
 #                             install_firefox_android.sh beside this file)
-: "${ANDROID_EMULATOR_ADB_LIMIT:=20}"           # one adb call; a device that does not answer is ended here
 : "${ANDROID_EMULATOR_STOP_LIMIT:=60}"          # the emulator process ends after its kill, or it is killed
 : "${ANDROID_EMULATOR_STOP_PAUSE:=0.1}"         # seconds between looks at the stopping emulator
 : "${ANDROID_EMULATOR_QUIET_PAUSE:=5}"          # the quiet period before a snapshot is saved
@@ -45,6 +44,7 @@ TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/prepare.sh"
 source "$here/settle.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
@@ -131,21 +131,6 @@ alive() {
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
-# What the phone itself saw when a step on it failed: a crash of its system or
-# of an app.
-crash_log() {
-  echo "::group::the phone's crash log"
-  adb_ logcat -b crash -d 2>/dev/null | tail -60 || true
-  echo "::endgroup::"
-}
-
-prepare() {
-  adb_ shell input keyevent 82 || return 1
-  adb_ shell settings put global window_animation_scale 0.0 || return 1
-  adb_ shell settings put global transition_animation_scale 0.0 || return 1
-  adb_ shell settings put global animator_duration_scale 0.0 || return 1
-}
-
 cmd="${1:-}"
 case "$cmd" in
   snapshot)
@@ -180,7 +165,6 @@ case "$cmd" in
       launch -no-snapshot
       settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
-    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
       bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
     fi

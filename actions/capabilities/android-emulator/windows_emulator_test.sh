@@ -5,7 +5,8 @@
 #   run      the AVD is created only when missing; the snapshot flag for a cold
 #            boot, a restored cache and a miss; one more cold boot when the first
 #            hangs, and the error when that hangs too; a service that never
-#            publishes only warns; the command runs as written and its status
+#            publishes only warns; a key that hangs once is asked again, one
+#            never taken is named; the command runs as written and its status
 #            is the script's
 #   kill     adb is asked to kill the emulator, and a failure is ignored
 # Run by `make test-tools`.
@@ -53,6 +54,12 @@ case "$*" in
       after-kill) [ ! -f "$KILLED" ] || echo 1 ;;
     esac ;;
   *"service check"*) [ -n "${NO_SERVICES:-}" ] || echo "Service $6: found" ;;
+  *"input keyevent"*)
+    # INPUT_HANGS: "once" hangs the first key of the run, "always" every one.
+    case "${INPUT_HANGS:-}" in
+      once) [ -f "$LOG.hung" ] || { touch "$LOG.hung"; exec sleep 30; } ;;
+      always) exec sleep 30 ;;
+    esac ;;
 esac
 exit 0
 STUB
@@ -64,7 +71,7 @@ STUB
 run() {
   local want="$1" phase="$2" got=0
   shift 2
-  rm -rf "${dir:?}/home" "${dir:?}/killed"; mkdir -p "$dir/home"; : > "$dir/log"
+  rm -rf "${dir:?}/home" "${dir:?}/killed" "${dir:?}/log.hung"; mkdir -p "$dir/home"; : > "$dir/log"
   if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
   # The row's time, from setup's start clock taken now: the command runs under it.
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
@@ -160,6 +167,21 @@ has "$dir/out" "::warning::service 'input' never published"
 has "$dir/out" "::warning::service 'settings' never published"
 has "$dir/out" "script-ran"
 ok "run, a service that never publishes: a warning, and the command still runs"
+
+# The same for a key: the first one hangs and the next is taken; one that is
+# never taken fails at the settle limit, naming the call.
+run 0 run INPUT_HANGS=once ANDROID_EMULATOR_ADB_LIMIT=0.3
+[ "$(grep -c 'input keyevent 82' "$dir/log")" = 2 ] || fail "run: the key was not asked for twice"
+has "$dir/out" "script-ran"
+ok "run: a first key that hangs is ended and asked again, and the command runs"
+
+start=$SECONDS
+run 1 run INPUT_HANGS=always ANDROID_EMULATOR_ADB_LIMIT=0.3 ANDROID_EMULATOR_SETTLE_LIMIT=1
+[ $((SECONDS - start)) -lt 25 ] || fail "run: a key that is never taken held the script for $((SECONDS - start))s"
+has "$dir/out" "::error::android-emulator: the last call not taken: adb shell input keyevent 82 (a call is ended after 0.3s)"
+has "$dir/out" "::group::the phone's crash log"
+hasnt "$dir/out" "script-ran"
+ok "run: a key that is never taken is an error that names the call, and the command never runs"
 
 # The command is parsed as written and its status is the script's status.
 run 0 run INPUTS_SCRIPT='printf "%s\n" "a b"'

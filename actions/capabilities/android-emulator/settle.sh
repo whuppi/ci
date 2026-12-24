@@ -2,16 +2,17 @@
 # Waits for an Android emulator to settle after its boot, in one window.
 #
 # Sourced by emulator.sh beside it, never run. It uses adb_, alive and log from
-# emulator.sh, and wait_until, clock_at and clock_left from tool/ci/wait_lib.sh.
+# emulator.sh, prepare_once, prepare_failed and crash_log from prepare.sh, and
+# wait_until, clock_at and clock_left from tool/ci/wait_lib.sh.
 #
 # Why settle, not sys.boot_completed: that property reads 1 when init has
 # started the framework, while system_server is still publishing services.
 # A command sent then fails with "No service published for: input", and a
 # snapshot saved then holds a half-started system that every later run
 # resumes: input never appears, or the guest drops off adb minutes later.
-# So both commands wait for the services and the package manager first.
-: "${ANDROID_EMULATOR_SETTLE_LIMIT:=300}"       # the services, settings and package manager answer
-: "${ANDROID_EMULATOR_SETTLE_PAUSE:=1}"         # seconds between looks at the services and settings
+# So both commands wait for the services and the package manager first, and then
+# for the device to take the unlock key and the settings (prepare.sh): a
+# published service is a registered name, not a device that answers a key.
 
 service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
 # The settings command answers. prepare switches animations off through it;
@@ -73,6 +74,11 @@ package_probe() {
   adb_ shell pm path android 2>/dev/null | grep '^package:' > /dev/null || return 1
 }
 
+prepare_probe() {
+  emulator_running || return 2
+  prepare_once || return 1
+}
+
 # settle_step <subject> <limit> <pause> <probe> [args]: one wait of settle(). The
 # probe's output is discarded by wait_until, so a probe that reports the emulator
 # gone (status 2) is named here, and the step ends with that status.
@@ -85,9 +91,9 @@ settle_step() {
 }
 
 # Booted and settled within the time limits, or returns 1 with the reason. The
-# services, the settings and the package manager share one window, opened once
-# boot_completed is seen; each step is waited for with the time left in it, and
-# its expiry line names the step.
+# services, the settings, the package manager and the key share one window,
+# opened once boot_completed is seen; each step is waited for with the time left
+# in it, and its expiry line names the step.
 settle() {
   local start=$SECONDS svc deadline
   settle_step "no boot_completed" "$ANDROID_EMULATOR_BOOT_LIMIT" "$ANDROID_EMULATOR_BOOT_PAUSE" boot_probe || return 1
@@ -99,5 +105,7 @@ settle() {
   done
   settle_step "the settings command did not answer" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" settings_probe || return 1
   settle_step "the package manager did not answer" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" package_probe || return 1
+  settle_step "the device did not take input and settings" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" prepare_probe \
+    || { prepare_failed; crash_log; return 1; }
   log "settled after $((SECONDS - start))s more"
 }
