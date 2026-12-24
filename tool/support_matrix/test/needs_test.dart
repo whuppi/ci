@@ -185,6 +185,19 @@ exceptions:
           staleLockLines(run(dir, <String>['check', '--model', 'support.yaml'])), hasLength(1));
     });
 
+    test('check finds the lock of a range with needs_features current, stale when a feature changes', () {
+      final Directory dir = needsFolder(needsModel(
+          ranges: 'ranges:\n  c: { tracks: bcd/chrome, needs_features: [javascript.builtins.Promise] }'));
+      expect(lockIt(dir).exitCode, 0);
+      expect(staleLockLines(run(dir, <String>['check', '--model', 'support.yaml'])), isEmpty);
+
+      final File model = File('${dir.path}/support.yaml');
+      model.writeAsStringSync(model.readAsStringSync().replaceFirst(
+          'needs_features: [javascript.builtins.Promise]', 'needs_features: [$arrayAt]'));
+      expect(
+          staleLockLines(run(dir, <String>['check', '--model', 'support.yaml'])), hasLength(1));
+    });
+
     test('a path the data lacks is a no-data naming the key, and nothing is written', () {
       final Directory dir = needsFolder(needsModel(
           extraCalls: 'extra_calls:\n  - { key: javascript.builtins.Array.nope, why: w }'));

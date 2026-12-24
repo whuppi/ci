@@ -233,11 +233,15 @@ int _usageError(String message) {
     }
     final Set<String> have = lock.ranges.keys.toSet();
     final Set<String> want = built.ranges.keys.toSet();
+    // The features come from the compat data, which only `lock` reads; they are
+    // compared with the model's needs_features below.
+    String withoutFeatures(RangeFacts range) =>
+        jsonEncode(range.toJson()..remove('features'));
     final bool same = have.length == want.length &&
         have.containsAll(want) &&
         want.every((String name) =>
-            jsonEncode(lock.ranges[name]!.toJson()) ==
-            jsonEncode(built.ranges[name]!.toJson()));
+            withoutFeatures(lock.ranges[name]!) ==
+            withoutFeatures(built.ranges[name]!));
     if (!same) {
       return (
         null,
