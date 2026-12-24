@@ -4,6 +4,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 14.0.1
 
+- Fixed Android rows failing with `the emulator rejected input or settings after settling`, seen on Intel Macs: a key the emulator did not take within one adb call ended the row. The key and the animation settings are now asked again until the settle limit, and a failure names the call and prints the crash log
 - Fixed a restored Rust cache serving the old build on Cargo 1.100, which moved every unit to `build/<package>/<hash>/`: the path packages of a restore from another revision are dropped from both layouts, so they rebuild
 - Fixed the Rust cache rebuilding the engine although its libraries were there: a library that is also a cdylib or staticlib has no hash in its file name, and its fingerprint was dropped as if the library were gone
 - Fixed the engine archive and the restored-artifacts log holding nothing of a Cargo 1.100 target folder, as both looked only in `deps/` and `.fingerprint/`
