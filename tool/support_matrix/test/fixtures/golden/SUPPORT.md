@@ -60,21 +60,21 @@ Every call the code makes outside the package, and the first version that has it
 
 180 combinations, 144 exist: tested 7, covered 1, todo 134, no verdict 2.
 
-### `make test-web`: each target, normal and with one thing changed
+### `make test-web`: each place, normal and with one thing changed
 
 | browser / where | normal | floor | private window | no Web Locks | wasm |
 |---|---|---|---|---|---|
-| chrome / linux | 🟩 run | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo |
-| chrome / macos | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
-| chrome / windows | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
+| chrome / linux | 🟩 tested | 🟩 tested | 🟧 todo | 🟧 todo | 🟧 todo |
+| chrome / macos | 🟩 tested | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
+| chrome / windows | 🟩 tested | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | chrome / android | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | chrome / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
-| firefox / linux | 🟩 run | 🟦 pairs | 🟧 todo | 🟧 todo | 🟧 todo |
+| firefox / linux | 🟩 tested | 🟦 covered | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / macos | 🟥 **NONE** | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / windows | 🟥 **NONE** | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / android | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | firefox / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
-| safari / macos | 🟩 run | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
+| safari / macos | 🟩 tested | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 | safari / iphone | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 
 ### Rows that run
@@ -110,19 +110,19 @@ Every call the code makes outside the package, and the first version that has it
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `web/test-web/chrome/linux/newest/normal/js` | 🟩 run | pkg: Web (ubuntu-x64) |
+| `web/test-web/chrome/linux/newest/normal/js` | 🟩 tested | pkg: Web (ubuntu-x64) |
 | `web/test-web/chrome/linux/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/linux/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/newest/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/newest/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/newest/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/chrome/linux/floor/normal/js` | 🟩 run | pkg: Web floor (ubuntu-x64) |
+| `web/test-web/chrome/linux/floor/normal/js` | 🟩 tested | pkg: Web floor (ubuntu-x64) |
 | `web/test-web/chrome/linux/floor/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/linux/floor/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/floor/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/linux/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/chrome/macos/newest/normal/js` | 🟩 run | pkg: Web (macos-arm64) [portability] |
+| `web/test-web/chrome/macos/newest/normal/js` | 🟩 tested | pkg: Web (macos-arm64) [portability] |
 | `web/test-web/chrome/macos/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/macos/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/newest/private/wasm` | 🟧 todo | rule 3 |
@@ -134,7 +134,7 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/chrome/macos/floor/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/macos/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/chrome/windows/newest/normal/js` | 🟩 run | pkg: Web (windows-x64) [portability] |
+| `web/test-web/chrome/windows/newest/normal/js` | 🟩 tested | pkg: Web (windows-x64) [portability] |
 | `web/test-web/chrome/windows/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/chrome/windows/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/chrome/windows/newest/private/wasm` | 🟧 todo | rule 3 |
@@ -170,16 +170,16 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/chrome/iphone/floor/private/wasm` | 🟧 todo | rule 1 |
 | `web/test-web/chrome/iphone/floor/no-web-locks/js` | 🟧 todo | rule 1 |
 | `web/test-web/chrome/iphone/floor/no-web-locks/wasm` | 🟧 todo | rule 1 |
-| `web/test-web/firefox/linux/newest/normal/js` | 🟩 run | pkg: Web Firefox (ubuntu-x64) |
+| `web/test-web/firefox/linux/newest/normal/js` | 🟩 tested | pkg: Web Firefox (ubuntu-x64) |
 | `web/test-web/firefox/linux/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/firefox/linux/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/linux/newest/private/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/linux/newest/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/linux/newest/no-web-locks/wasm` | 🟧 todo | rule 3 |
-| `web/test-web/firefox/linux/floor/normal/js` | 🟦 pairs | every pair of its values meets in a run row |
+| `web/test-web/firefox/linux/floor/normal/js` | 🟦 covered | every pair of its values meets in a tested row |
 | `web/test-web/firefox/linux/floor/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/firefox/linux/floor/private/js` | 🟧 todo | rule 3 |
-| `web/test-web/firefox/linux/floor/private/wasm` | 🟩 run | pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise] |
+| `web/test-web/firefox/linux/floor/private/wasm` | 🟩 tested | pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise] |
 | `web/test-web/firefox/linux/floor/no-web-locks/js` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/linux/floor/no-web-locks/wasm` | 🟧 todo | rule 3 |
 | `web/test-web/firefox/macos/newest/normal/js` | 🟥 **NONE** |  |
@@ -230,7 +230,7 @@ Every call the code makes outside the package, and the first version that has it
 | `web/test-web/firefox/iphone/floor/private/wasm` | 🟧 todo | rule 1 |
 | `web/test-web/firefox/iphone/floor/no-web-locks/js` | 🟧 todo | rule 1 |
 | `web/test-web/firefox/iphone/floor/no-web-locks/wasm` | 🟧 todo | rule 1 |
-| `web/test-web/safari/macos/newest/normal/js` | 🟩 run | pkg: Web Safari (macos-arm64) |
+| `web/test-web/safari/macos/newest/normal/js` | 🟩 tested | pkg: Web Safari (macos-arm64) |
 | `web/test-web/safari/macos/newest/normal/wasm` | 🟧 todo | rule 4 |
 | `web/test-web/safari/macos/newest/private/js` | 🟧 todo | rule 3 |
 | `web/test-web/safari/macos/newest/private/wasm` | 🟧 todo | rule 3 |
@@ -261,11 +261,11 @@ Every call the code makes outside the package, and the first version that has it
 
 6 combinations, 6 exist: tested 2, todo 4.
 
-### `make test-example-android`: each target, normal and with one thing changed
+### `make test-example-android`: each place, normal and with one thing changed
 
 | host | normal | API 37 |
 |---|---|---|
-| linux | 🟩 run | 🟩 run |
+| linux | 🟩 tested | 🟩 tested |
 | macos | 🟧 todo | 🟧 todo |
 | windows | 🟧 todo | 🟧 todo |
 
@@ -287,8 +287,8 @@ Every call the code makes outside the package, and the first version that has it
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `app/test-example-android/linux/floor` | 🟩 run | int: Android (ubuntu-x64) |
-| `app/test-example-android/linux/newest` | 🟩 run | int: Android API 37 (ubuntu-x64) |
+| `app/test-example-android/linux/floor` | 🟩 tested | int: Android (ubuntu-x64) |
+| `app/test-example-android/linux/newest` | 🟩 tested | int: Android API 37 (ubuntu-x64) |
 | `app/test-example-android/macos/floor` | 🟧 todo | rule 1 |
 | `app/test-example-android/macos/newest` | 🟧 todo | rule 1 |
 | `app/test-example-android/windows/floor` | 🟧 todo | rule 1 |
@@ -300,26 +300,26 @@ Every call the code makes outside the package, and the first version that has it
 
 270 combinations, 168 exist: tested 6, upstream 60, no verdict 102.
 
-### `make test-unit`: each target, normal and with one thing changed
+### `make test-unit`: each place, normal and with one thing changed
 
 | system / cpu | normal | FAT | exFAT | floor |
 |---|---|---|---|---|
-| linux / x64 | 🟩 run | 🟩 run | 🟥 **NONE** | 🟥 **NONE** |
+| linux / x64 | 🟩 tested | 🟩 tested | 🟥 **NONE** | 🟥 **NONE** |
 | linux / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | macos / x64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
-| macos / arm64 | 🟩 run | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
-| windows / x64 | 🟩 run | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
+| macos / arm64 | 🟩 tested | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
+| windows / x64 | 🟩 tested | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | windows / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | android / x64 | 🟪 upstream | 🟪 upstream | 🟪 upstream | 🟪 upstream |
 | android / arm64 | 🟪 upstream | 🟪 upstream | 🟪 upstream | 🟪 upstream |
 | android / arm32 | 🟪 upstream | 🟪 upstream | 🟪 upstream | 🟪 upstream |
 | ios / arm64 | 🟪 upstream |  |  | 🟪 upstream |
 
-### `make test-example`: each target, normal and with one thing changed
+### `make test-example`: each place, normal and with one thing changed
 
 | system / cpu | normal | FAT | exFAT | floor |
 |---|---|---|---|---|
-| linux / x64 | 🟩 run | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
+| linux / x64 | 🟩 tested | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | linux / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | macos / x64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | macos / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
@@ -330,11 +330,11 @@ Every call the code makes outside the package, and the first version that has it
 | android / arm32 | 🟪 upstream | 🟪 upstream | 🟪 upstream | 🟪 upstream |
 | ios / arm64 | 🟪 upstream |  |  | 🟪 upstream |
 
-### `make test-stress`: each target, normal and with one thing changed
+### `make test-stress`: each place, normal and with one thing changed
 
 | system / cpu | normal | FAT | exFAT | floor |
 |---|---|---|---|---|
-| linux / x64 | 🟩 run | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
+| linux / x64 | 🟩 tested | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | linux / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | macos / x64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
 | macos / arm64 | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** | 🟥 **NONE** |
@@ -382,9 +382,9 @@ Every call the code makes outside the package, and the first version that has it
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `native/test-unit/linux/x64/default/pinned` | 🟩 run | pkg: Unit (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
+| `native/test-unit/linux/x64/default/pinned` | 🟩 tested | pkg: Unit (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
 | `native/test-unit/linux/x64/default/floor` | 🟥 **NONE** |  |
-| `native/test-unit/linux/x64/fat/pinned` | 🟩 run | pkg: Unit FAT (ubuntu-x64) |
+| `native/test-unit/linux/x64/fat/pinned` | 🟩 tested | pkg: Unit FAT (ubuntu-x64) |
 | `native/test-unit/linux/x64/fat/floor` | 🟥 **NONE** |  |
 | `native/test-unit/linux/x64/exfat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/linux/x64/exfat/floor` | 🟥 **NONE** |  |
@@ -400,13 +400,13 @@ Every call the code makes outside the package, and the first version that has it
 | `native/test-unit/macos/x64/fat/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/x64/exfat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/x64/exfat/floor` | 🟥 **NONE** |  |
-| `native/test-unit/macos/arm64/default/pinned` | 🟩 run | pkg: Unit (macos-arm64) [portability] |
+| `native/test-unit/macos/arm64/default/pinned` | 🟩 tested | pkg: Unit (macos-arm64) [portability] |
 | `native/test-unit/macos/arm64/default/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/fat/floor` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/exfat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/macos/arm64/exfat/floor` | 🟥 **NONE** |  |
-| `native/test-unit/windows/x64/default/pinned` | 🟩 run | pkg: Unit (windows-x64) [portability] |
+| `native/test-unit/windows/x64/default/pinned` | 🟩 tested | pkg: Unit (windows-x64) [portability] |
 | `native/test-unit/windows/x64/default/floor` | 🟥 **NONE** |  |
 | `native/test-unit/windows/x64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-unit/windows/x64/fat/floor` | 🟥 **NONE** |  |
@@ -438,7 +438,7 @@ Every call the code makes outside the package, and the first version that has it
 | `native/test-unit/android/arm32/exfat/floor` | 🟪 upstream | rule 1 |
 | `native/test-unit/ios/arm64/default/pinned` | 🟪 upstream | rule 1 |
 | `native/test-unit/ios/arm64/default/floor` | 🟪 upstream | rule 1 |
-| `native/test-example/linux/x64/default/pinned` | 🟩 run | int: CLI example (ubuntu-x64) |
+| `native/test-example/linux/x64/default/pinned` | 🟩 tested | int: CLI example (ubuntu-x64) |
 | `native/test-example/linux/x64/default/floor` | 🟥 **NONE** |  |
 | `native/test-example/linux/x64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-example/linux/x64/fat/floor` | 🟥 **NONE** |  |
@@ -494,7 +494,7 @@ Every call the code makes outside the package, and the first version that has it
 | `native/test-example/android/arm32/exfat/floor` | 🟪 upstream | rule 1 |
 | `native/test-example/ios/arm64/default/pinned` | 🟪 upstream | rule 1 |
 | `native/test-example/ios/arm64/default/floor` | 🟪 upstream | rule 1 |
-| `native/test-stress/linux/x64/default/pinned` | 🟩 run | pkg: Stress (ubuntu-x64) |
+| `native/test-stress/linux/x64/default/pinned` | 🟩 tested | pkg: Stress (ubuntu-x64) |
 | `native/test-stress/linux/x64/default/floor` | 🟥 **NONE** |  |
 | `native/test-stress/linux/x64/fat/pinned` | 🟥 **NONE** |  |
 | `native/test-stress/linux/x64/fat/floor` | 🟥 **NONE** |  |
@@ -557,8 +557,8 @@ Every call the code makes outside the package, and the first version that has it
 
 | Word | Means |
 |---|---|
-| 🟩 run | a Checks row runs it |
-| 🟦 pairs | no row runs it, but every pair of its values meets in a row that runs |
+| 🟩 tested | a Checks row runs it |
+| 🟦 covered | no row runs it, but every pair of its values meets in a row that runs |
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |

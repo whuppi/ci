@@ -35,12 +35,12 @@
 #                  dart pub publish
 #                  --add-pub-install
 #
-# Binary-shipping consumers add their own compile/upload jobs + the
+# Binary-shipping repositories add their own compile/upload jobs + the
 # --update-tag-hashes mode; a pure-Dart/Flutter package skips them.
 #
 # The stamped tag carries the version bump and, for a package with
 # submodules, their raw source de-registered so a `git: ref: <tag>`
-# consumer gets a self-contained checkout.
+# repository gets a self-contained checkout.
 #
 # Idempotency: every mode is safe to rerun. Existing releases are
 # skipped, duplicate snippets are detected, unchanged hashes do not
@@ -66,7 +66,7 @@ VERSION="${TAG:+${TAG#v}}"
 source "$SCRIPT_DIR/lib.sh"
 ensure_jq  # this script parses pub.dev JSON via jq
 
-# The consumer repo is the CURRENT WORKING DIRECTORY; this script lives in
+# The repository is the CURRENT WORKING DIRECTORY; this script lives in
 # the whuppi/ci checkout. Identity comes from the environment + the pubspec.
 # For a local dry run, export GITHUB_REPOSITORY yourself (owner/repo).
 #
@@ -87,9 +87,9 @@ usage() {
   cat <<EOF
 Usage: $0 <mode> [tag]
 
-Run from the consumer package root. Requires GITHUB_REPOSITORY (owner/repo)
+Run from the repository package root. Requires GITHUB_REPOSITORY (owner/repo)
 in the environment — CI sets it; export it yourself for a local dry run.
-A consumer may define extra asset hashes in tool/ci/release_hooks.sh
+A repository may define extra asset hashes in tool/ci/release_hooks.sh
 (release_extra_asset_hashes → "name<TAB>sha256" lines) for assets the
 Release API carries no digest for.
 
@@ -374,7 +374,7 @@ JQ
     echo "  $name ... ${digest:7:12}..." >&2
   done < <(gh api "repos/$REPO/releases/tags/$tag" --jq "$jq_filter" | sort)
 
-  # Optional consumer extension: tool/ci/release_hooks.sh (in the consumer
+  # Optional repository extension: tool/ci/release_hooks.sh (in the repository
   # repo, the CWD) may define release_extra_asset_hashes, printing one
   # "asset_name<TAB>sha256" line per asset the Release API carries no digest
   # for (e.g. hand-written web files hashed from the tag's tree). The hook
@@ -382,7 +382,7 @@ JQ
   # available to it.
   local extra_entries=""
   if [ -f tool/ci/release_hooks.sh ]; then
-    # shellcheck source=/dev/null  # consumer-owned; not resolvable at lint time
+    # shellcheck source=/dev/null  # repository-owned; not resolvable at lint time
     source tool/ci/release_hooks.sh
     if declare -F release_extra_asset_hashes >/dev/null; then
       local ename ehash
@@ -780,7 +780,7 @@ cmd_discover() {
   stamp_version "$version"
 
   # De-register every submodule so the tag is self-contained raw source —
-  # `git: ref:` consumers can't fetch submodules through pub. No-op when the
+  # A `git: ref:` dependency can't fetch submodules through pub. No-op when the
   # package has no .gitmodules (every pure-Dart/Flutter package).
   if [ -f .gitmodules ]; then
     local sub
@@ -810,14 +810,14 @@ cmd_discover() {
     echo "  .gitmodules removed"
   fi
 
-  # Optional consumer extension: tool/ci/release_hooks.sh (in the consumer
+  # Optional repository extension: tool/ci/release_hooks.sh (in the repository
   # repo, the CWD) may define release_stamp_tree TAG — extra tree edits that
   # belong in the stamped tag commit. whuppi/ci itself uses this to freeze
   # its internal @main refs to the tag. The hook edits files only; the
   # commit below picks the edits up. It must fail (non-zero) to abort the
   # release when its edits can't be applied completely.
   if [ -f tool/ci/release_hooks.sh ]; then
-    # shellcheck source=/dev/null  # consumer-owned; not resolvable at lint time
+    # shellcheck source=/dev/null  # repository-owned; not resolvable at lint time
     source tool/ci/release_hooks.sh
     if declare -F release_stamp_tree >/dev/null; then
       echo "=== release_stamp_tree hook ==="

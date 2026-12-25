@@ -6,13 +6,13 @@ import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
 const String _checks =
-    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { chrome: true } }';
+    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, keys: { chrome: true } }';
 
 const String _factors = '''
       a:
         arg: A
         values:
-          a1: { capabilities: { fat: yes } }
+          a1: { keys: { fat: yes } }
           a2: {}''';
 
 List<String> messages(List<Problem> problems) =>
@@ -45,13 +45,13 @@ void main() {
 
     test('an unknown key on a check is reported', () {
       expect(messages(checkRowKeys(model, <String>{'fat'})), <String>[
-        'unknown-capability: checks.t.capabilities.chrome: "chrome" is not a key the row actions know',
+        'unknown-key: checks.t.keys.chrome: "chrome" is not a key the row actions know',
       ]);
     });
 
     test('an unknown key on a factor value is reported', () {
       expect(messages(checkRowKeys(model, <String>{'chrome'})), <String>[
-        'unknown-capability: worlds.w.factors.a.values.a1.capabilities.fat: "fat" is not a key the row actions know',
+        'unknown-key: worlds.w.factors.a.values.a1.keys.fat: "fat" is not a key the row actions know',
       ]);
     });
 

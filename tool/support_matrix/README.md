@@ -81,7 +81,7 @@ How to read it:
 - A **world** is one space of choices. A **factor** is one axis of it, and a **value** is one choice on an axis. The world `native` has three factors: `check`, `system` and `sdk`. The first value of a factor is its base choice.
 - A **combination** is one value for every factor. The world has 2 checks × 3 systems × 2 SDKs = 12 combinations. A **cell** is a combination that can exist. The `never` entry removes the three combinations of `test-stress` on `floor`, so 9 cells are left. A cell has an id: the world name and its values in factor order, joined by `/`, such as `native/test-unit/linux/floor`.
 - A **check** is a `make` target. `lint-shell` has no world, so it has no cells. `test-device` is `local`: it runs on a developer's machine only, so it has no row and no cell.
-- A **row** is one CI job: a cell and the runner it runs on. Five rows sit on five cells, and those five cells get the verdict `run`.
+- A **row** is one CI job: a cell and the runner it runs on. Five rows sit on five cells, and those five cells get the verdict `tested`.
 - A **rule** is a hand-written verdict for a region of cells, here the entries under `verdicts`. The first rule judges the three cells on `windows`, the second the one cell of `test-stress` on `macos`. Together they give four cells the verdict `argued`.
 - The factor `system` comes `from: runner`: its value is a property of the runner that runs the row. The factor `sdk` has an `arg`: a row off the base choice passes `DART_SDK=floor` to `make`.
 - `not_in_check` keeps `test-stress` out of the `check:` line of the Makefile, and out of the `fast` block, because it takes an hour.
@@ -121,7 +121,7 @@ Makefile
 
 ### rows
 
-`rows` prints one line per CI row, in the order of `rows` in the model, with these columns joined by ` | `: name, row class, runner key, check, arguments (`-` when none), capabilities (`-` when none), timeout in minutes, and the ids of the cells the row sits on (a walk row lists its cells joined by commas). It exits 1 when deriving the rows raised a problem, and 0 otherwise.
+`rows` prints one line per CI row, in the order of `rows` in the model, with these columns joined by ` | `: name, row class, runner key, check, arguments (`-` when none), row keys (`-` when none), timeout in minutes, and the ids of the cells the row sits on (a walk row lists its cells joined by commas). It exits 1 when deriving the rows raised a problem, and 0 otherwise.
 
 ```text
 pkg: Unit (ubuntu-x64) | base | ubuntu-24.04 | test-unit | - | - | 20 | native/test-unit/linux/pinned
@@ -155,7 +155,7 @@ native/test-unit/macos/floor
 
 ### cell ID
 
-`cell ID` prints how to run one cell: the `make` line, the runner values the cell needs, the capabilities, and, when a factor has a range, the number its value stands for. It exits 1 when the id is no cell, when a `never` entry removes it (the message is `<id> does not exist: <why>`), when the lock has a problem, and when a template needs a number the range lacks (`no-number`).
+`cell ID` prints how to run one cell: the `make` line, the runner values the cell needs, the row keys, and, when a factor has a range, the number its value stands for. It exits 1 when the id is no cell, when a `never` entry removes it (the message is `<id> does not exist: <why>`), when the lock has a problem, and when a template needs a number the range lacks (`no-number`).
 
 ```text
 $ bash tool/ci_tool.sh tool/support_matrix/support.sh cell native/test-unit/linux/floor
@@ -173,7 +173,7 @@ On a model with ranges, the fixture's cell `app/test-example-android/linux/newes
 ```text
 make test-example-android
 runner: host=linux
-capabilities: android-emulator: true, api-level: 37
+keys: android-emulator: true, api-level: 37
 range: api=newest is 37 of "24 to 37"
 ```
 
@@ -234,7 +234,7 @@ Four kinds of text have a fixed shape:
 | name | Letters, digits, `.`, `_` and `-`, starting with a letter or a digit. Range names, runner keys, check names, world names, factor names, value names, row keys and `arg` are names. |
 | dotted number | Digits and dots, such as `15` or `15.6`. |
 | safe text | No `"`, no `\`, no `#`, no control character, and no `{` or `}` except the templates `{floor}` and `{newest}`. The tool writes this text into generated files. |
-| template | `{floor}` or `{newest}` in a safe text. Only a value title or a value capability of a factor with a `range` can hold one; elsewhere the message is `a template needs a range on the factor`. |
+| template | `{floor}` or `{newest}` in a safe text. Only a value title or a value row key of a factor with a `range` can hold one; elsewhere the message is `a template needs a range on the factor`. |
 
 ### roadmap
 
@@ -304,11 +304,11 @@ doc_link: { repository: "https://github.com/whuppi/example" }
 | Type | text, a path |
 | Default | none |
 | Meaning | A file of the row keys the CI row actions know: one key per line, blank lines and lines that start with `#` skipped. Every row key on a check or on a value must be in it. The path is read from whuppi/ci's own tree, the one this tool sits in, never from the package: a package has no copy of it. |
-| Wrong value | An empty text: `row_keys: is empty`. A missing file stops the tool with exit 2: `row_keys: <path> does not exist`. A key not in the file raises `unknown-capability`. |
+| Wrong value | An empty text: `row_keys: is empty`. A missing file stops the tool with exit 2: `row_keys: <path> does not exist`. A key not in the file raises `unknown-key`. |
 
 ### ranges
 
-A map from a range name to where its numbers come from. A range holds the supported versions of one target, such as Android or Chrome. It has one of three forms:
+A map from a range name to where its numbers come from. A range holds the supported versions of one platform, such as Android or Chrome. It has one of three forms:
 
 - **flutter**: the phrase comes from a card of Flutter's supported-platforms file. Keys: `flutter`, `tracks`.
 - **stated**: a phrase you write yourself, for a target Flutter does not list. Keys: `stated`, `arch`, `source`, `tracks`, and with `engine_of`: `engine`, `engine_version`.
@@ -441,7 +441,7 @@ The standard title for each runner key the tool knows sits in the data file `too
 | `at` | map from factor name to value | yes | The value this runner has for each factor that comes `from: runner`. |
 | `versions` | map from range name to dotted number | no | The version of the system the runner has, in each range. A range name that does not exist: `runners.x.versions.y: there is no range "y"`. |
 | `ceiling` | whole number | no | The longest job in minutes this runner takes. Absent: the hosted runners' 360. A row whose timeout is over it is `timeout-over-ceiling`; a walk that is over it is split, or its values' limits are lowered. A self-hosted runner states its own limit here. |
-| `slowdown` | whole number above 0 | no | How many times slower than a desk this machine may be. A row's `slowdown` is its runner's `slowdown` times the `slowdown` of each factor value on its cell that states one and the first matching `slowdowns` rule's factor, a missing one counting 1; a check with `inner_limit_seconds` gets it as `SLOWDOWN=<n>`. A runner with no `slowdown` cannot run a check with `inner_limit_seconds` (`no-slow`). Errors: `must be a whole number above 0`. |
+| `slowdown` | whole number above 0 | no | How many times slower than a desk this machine may be. A row's `slowdown` is its runner's `slowdown` times the `slowdown` of each factor value on its cell that states one and the first matching `slowdowns` rule's factor, a missing one counting 1; a check with `inner_limit_seconds` gets it as `SLOWDOWN=<n>`. A runner with no `slowdown` cannot run a check with `inner_limit_seconds` (`no-slowdown`). Errors: `must be a whole number above 0`. |
 | `scarce` | text | no | One line stating why the machines of this runner are scarce, with its source. A walk row (`walks`, below) is generated into the `matrix-<class>-one-at-a-time` block of its class, whose job holds `strategy.max-parallel: 1`; the other rows of a scarce runner stay in their class's own block, and a `*` row over a table factor on a scarce runner must walk or state `each` (`scarce-unwalked`). Errors: `is empty; state the reason and its source`, `must be one line without a ", a \\ or a control character`. |
 
 A row whose runner is newer than the newest number of a range it has a version in gets the row class `ahead`.
@@ -456,7 +456,7 @@ runners:
 
 A list of gitignore patterns naming the files no row reads. Git decides what a pattern matches (`git check-ignore --no-index` and `git ls-files -c -i --exclude-from`), so the meaning is git's own: a pattern without a slash matches a name at any depth, `docs/` every file under a folder, a leading `!` keeps a file an earlier pattern removed. Each pattern is non-empty text with no control character (`unread[0]: must be a non-empty pattern`).
 
-What the list does, in every row's copy of the repository, right after checkout: `actions/row-setup/drop_unread.sh` deletes every tracked file the list matches, before any step reads the tree. A row that starts reading one of them fails on its next run with "file not found", so a list that is wrong fails loudly, never silently. A folder the list names is empty to a row that loops over it. A check that verifies the content of those files is a static check: static checks are not rows, and always run.
+What the list does, in every row's copy of the repository, right after checkout: `actions/row-setup/drop_unread.sh` deletes every tracked file the list matches, before any step reads the tree. A row that starts reading one of them fails on its next run with "file not found", so a list that is wrong fails loudly, never silently. A folder the list names is empty to a row that loops over it. A check that verifies the content of those files runs in a static job, which is no row and always runs, or in a row that reads the whole tree (`unread: keep`).
 
 Two more rules, checked by `check`:
 
@@ -473,7 +473,7 @@ A model that still has `paths` is refused: `paths: replaced by unread:, the file
 
 ### checks
 
-Required. A map from a `make` target to what the target is. A check is one of two shapes.
+Required. A map from a `make` target to what the make target is. A check is one of two shapes.
 
 A local check has the key `local` and no other key (`checks.x.timeout: a local check has no other key`). It is a text that says why the check cannot run in CI, and is not empty. It has no row.
 
@@ -481,14 +481,14 @@ Any other check has these keys:
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
-| `group` | safe text | yes | The word that starts the name of its rows, such as `pkg`. A kind that is not lower-case letters, digits and hyphens is `bad-kind`. |
+| `group` | safe text | yes | The word that starts the name of its rows, such as `pkg`. A group that is not lower-case letters, digits and hyphens is `bad-group`. |
 | `title` | safe text | yes | The title in the names of its rows. An empty title, one padded with spaces, or one holding `(`, `)`, `[`, `]` or `": "` — the row-name formula's own characters — is `bad-title`. |
 | `timeout` | whole number | yes, unless `local` | The CI timeout in minutes: the job's limit, which `actions/row-run` enforces on the make target and GitHub enforces on the job. A row takes it unless the row states its own. On a walking check it is the minutes outside the walk (checkout, setup, the summary); each walk row adds its values' limits (`walk_limits`). Absent: `checks.<name>.timeout: is missing`. Every row and check writes its `timeout:` into the generated blocks. |
 | `inner_limit_seconds` | whole number of seconds above 0 | no | The longest single wait the target's own guards allow, in seconds at a desk. A row's timeout is its healthy timeout plus `ceil(inner_limit_seconds × slow / 60)` minutes, so one full expiry of the inner bound fits in the row's limit. Errors: `must be a whole number of seconds above 0`. |
 | `hung` | make target name | no; only with `inner_limit_seconds` | The target that names what never finished. When a row's target is ended at its limit, `actions/row-run` runs this target once with the row's own limit reduced by `ROW_RUN_HUNG_LIMIT`, and the row's status stays the timeout. The row's generated entry carries `hung: <target>`. Errors: `only a check with inner_limit_seconds has one`. |
 | `world` | text | no | The world whose cells the check's rows sit on: `checks.x.world: there is no world "y"`. Without it the check has no cells and no row. |
 | `at` | map from factor name to value | no | The one value of a factor the check runs at. A cell of this check with another value cannot exist. Needs `world`: `checks.x.at: the check has no world`. Errors: `the world has no such factor`, `"v" is not a value of the factor`. |
-| `capabilities` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
+| `keys` | map from row key to safe text | no | What a row of the check needs from its runner, such as `android-emulator: true`. No templates. |
 | `not_in_check` | text | no | Why the check stays out of the Makefile's `check:` line and out of the `fast` block, such as `an hour of two processes; Checks runs it`. |
 | `permissions` | map from GitHub scope to `read` or `write` | no | The GITHUB_TOKEN scopes the check's rows hold. Absent: the default `contents: read`. |
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
@@ -526,13 +526,13 @@ A world that no check names is refused: `worlds.w: no check names this world`.
 | `from` | `check` or `runner` | no | `check`: the values are the names of the checks that name this world, in the order of `checks`. `runner`: the value is a property of the runner. Without `from` the factor is a free choice of the row. Another word: `must be "check" or "runner", got "x"`. |
 | `arg` | name | no | The `make` argument a free value is passed in, as `ARG=value`. A factor has `from` or `arg`, never both: `a factor has either from or arg`. Not blank. |
 | `values` | list of names, or map from name to value info | required unless `from: check` or `values_from` | The choices. The first is the base choice. With `from: check` the key is refused: `a from: check factor takes its values from the checks`. With `values_from` the key is refused: `a factor has values or values_from, not both`. Errors: `needs at least one value`, `has a duplicate value`. |
-| `values_from` | a table map | no | Read the values from a table file instead of listing them: `{ file: <path>, value: <column>, title: "<text with {column}>", class: <column>, capabilities: { <key>: "<text with {column}>" }, walk_by: <column>, walk_title: "<text with {column}>", each: "<why>", walk_why: "<why>", walk_limits: { file: <script>, each: [<VAR>, <VAR>] } }`. Only a factor the row chooses reads a table. `file` is the path of the table, read from the folder the tool runs in; its first machine-read line names the tab-separated columns: `# columns: <name> <name> …`. `value` is the column of value names, `title` the text for each value in row names with each `{column}` filled from the line, `class` the column of row classes and `capabilities` the row keys with the same `{column}` filling. The tool knows no file name and no column meaning: the model maps them, and every column and placeholder is checked against the table's header. A column named `runner` limits each line to the rows of that runner key. The first line of the table is the base choice, and every value names itself in row names without a `title_base`. Each bad table is a `bad-table` problem. |
+| `values_from` | a table map | no | Read the values from a table file instead of listing them: `{ file: <path>, value: <column>, title: "<text with {column}>", class: <column>, keys: { <key>: "<text with {column}>" }, walk_by: <column>, walk_title: "<text with {column}>", each: "<why>", walk_why: "<why>", walk_limits: { file: <script>, each: [<VAR>, <VAR>] } }`. Only a factor the row chooses reads a table. `file` is the path of the table, read from the folder the tool runs in; its first machine-read line names the tab-separated columns: `# columns: <name> <name> …`. `value` is the column of value names, `title` the text for each value in row names with each `{column}` filled from the line, `class` the column of row classes and `keys` the row keys with the same `{column}` filling. The tool knows no file name and no column meaning: the model maps them, and every column and placeholder is checked against the table's header. A column named `runner` limits each line to the rows of that runner key. The first line of the table is the base choice, and every value names itself in row names without a `title_base`. Each bad table is a `bad-table` problem. |
 
 **Walks.** A `*` row over a table factor on a plentiful runner is one row per line, as above. On a runner the model marks `scarce`, one row per value would draw one scarce machine per value, so the table may group its lines into walks:
 
 | Key | Type | Meaning and errors |
 |---|---|---|
-| `walks` | column name | The column whose distinct values name the walks. A `*` row on a scarce runner then yields one row per walk, in the table's order: the row sits on every cell of its walk (`RunRow` holds the list of cells, and every cell of the walk gets the verdict `run` with the row's name) and hands the walk's values to the check through the factor's own `arg`, comma-joined into one word (e.g. `RUNTIMES=15.2,15.4,15.5`). A walking factor must be the last of its world and have an `arg`: `a walking factor must be the last, the \`*\` cell walks it`, `is missing, a walk hands its values to the check through the factor's own arg`. |
+| `walks` | column name | The column whose distinct values name the walks. A `*` row on a scarce runner then yields one row per walk, in the table's order: the row sits on every cell of its walk (`RunRow` holds the list of cells, and every cell of the walk gets the verdict `tested` with the row's name) and hands the walk's values to the check through the factor's own `arg`, comma-joined into one word (e.g. `RUNTIMES=15.2,15.4,15.5`). A walking factor must be the last of its world and have an `arg`: `a walking factor must be the last, the \`*\` cell walks it`, `is missing, a walk hands its values to the check through the factor's own arg`. |
 | `walk_title` | text with `{<walks>}` | The row title of a walk, such as `"iOS runtimes {major}"`; required with `walks`. Every other `{…}` is refused: `must fill the walk column as "{<walks>}"`. |
 | `each` | one line | The written reason each value stays a row of its own even on a scarce runner; a `*` row over a walking factor and `each` cannot both stand: `a factor walks or lists each, not both`. |
 | `walk_why` | one line | The written reason a walk forms on a runner the model does not mark `scarce`. Without it, walking there is `walk-not-scarce`. |
@@ -548,11 +548,11 @@ The table loader reads a walk column too: its lines must be adjacent (`walk-gap`
 | `stage_key` (a factor value) | `true` or `false` | no | A staged value whose row reports its exact cache key to the next stage through the job output `stage-key`; the next stage's row gets `stage-key` from `needs.<save-job>.outputs.stage-key`. Only a one-row stage pair hands it on; a stage without it, such as the registry-cache pair, gets no `stage-key`. Only a staged factor value may state it: `only a staged factor value reports a stage key`. |
 | `title_base` | `true` or `false` | no | Name the base value's title in row names too: the row on the base choice reads `Phone browser Safari on an iPhone` rather than `Phone browser`. The first value stays the base for the class computation. Only a factor the row chooses has a `title_base`. A `values_from` factor names its values without this key. |
 
-A value info is a map with the optional keys `title` (safe text, the text for the value in row names, default the value's name), `capabilities` (a map from row key to safe text) and, on a staged factor, `stage_key`. Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
+A value info is a map with the optional keys `title` (safe text, the text for the value in row names, default the value's name), `keys` (a map from row key to safe text) and, on a staged factor, `stage_key`. Both can hold a template when the factor has a `range`. A range given as a map has two keys: `by`, another factor of the world, and `of`, a map from each value of that factor to a range name. `of` must name exactly the values of `by`: `must name exactly the values of "browser"`.
 
 Two values of one factor with one title are `duplicate-value-title`, whether the title is the default name or a written one.
 
-The `capabilities` of a value may be chosen by another factor, in the same shape: `capabilities: { by: browser, of: { chrome: { chrome: "{floor}" }, firefox: { firefox: "{floor}" } } }`. `by` is another factor of the world, not the value's own factor and not the `from: check` factor. `of` names exactly the values of `by`, with the same message as a range's, and each inner map is a plain map of row keys (it may be empty); a template in it follows the rule above. A map is read as chosen when it has exactly the keys `by` and `of` and `of` is a map; no key of a `row_keys` file is called `by` or `of`, so the two shapes cannot be mixed up. The `unknown-capability` check reads the inner keys too.
+The `keys` of a value may be chosen by another factor, in the same shape: `keys: { by: browser, of: { chrome: { chrome: "{floor}" }, firefox: { firefox: "{floor}" } } }`. `by` is another factor of the world, not the value's own factor and not the `from: check` factor. `of` names exactly the values of `by`, with the same message as a range's, and each inner map is a plain map of row keys (it may be empty); a template in it follows the rule above. A map is read as chosen when it has exactly the keys `by` and `of` and `of` is a map; no key of a `row_keys` file is called `by` or `of`, so the two shapes cannot be mixed up. The `unknown-key` check reads the inner keys too.
 
 ```yaml
 worlds:
@@ -563,8 +563,8 @@ worlds:
       browser:
         arg: BROWSER
         values:
-          chrome:  { title: Chrome,  capabilities: { chrome: true } }
-          firefox: { title: Firefox, capabilities: { firefox: true } }
+          chrome:  { title: Chrome,  keys: { chrome: true } }
+          firefox: { title: Firefox, keys: { firefox: true } }
       where:   { from: runner, values: [linux, macos, windows] }
       version:
         arg: BROWSER_VERSION
@@ -578,8 +578,8 @@ worlds:
       api:
         range: android
         values:
-          floor:  { title: "API {floor}",  capabilities: { api-level: "{floor}" } }
-          newest: { title: "API {newest}", capabilities: { api-level: "{newest}" } }
+          floor:  { title: "API {floor}",  keys: { api-level: "{floor}" } }
+          newest: { title: "API {newest}", keys: { api-level: "{newest}" } }
 ```
 
 A **region** is a map from factor name to a value or a list of values. A cell is in the region when, for every factor named, its value is one of those listed. Errors: `the world has no such factor`, `"v" is not a value of the factor`.
@@ -610,7 +610,7 @@ all_combinations:
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
 | `at` | region | yes | The cells the rule judges. |
-| `verdict` | text | yes | `argued`, `upstream`, `todo` or `untestable`. `run` and `covered`: `"run" is computed, not written`. Another word: `"x" is not a verdict`. Section 5 says what each means. |
+| `verdict` | text | yes | `argued`, `upstream`, `todo` or `untestable`. `tested` and `covered`: `"tested" is computed, not written`. Another word: `"x" is not a verdict`. Section 5 says what each means. |
 | `why` | text | yes | The reason; not empty. |
 | `rests_on` | region with one value per factor | no | Factor values to replace, to find the cell this verdict rests on. More or fewer than one value: `rests_on.f: needs exactly one value`. |
 | `roadmap` | text, not empty | with `todo` | The item in the roadmap file that names the missing work. A `todo` without it: `a todo verdict needs one`. On any other verdict: `only a todo rule has a roadmap line`. |
@@ -645,7 +645,7 @@ The tool derives the rest of a row from its cell:
 - **Name**: `<kind>: <title> (<runner title>)<mark>`. The title is the check's title, then the title of each free factor whose value is not the base choice, so `Web` is the base row and `Web Firefox, floor` has two changes. A factor with `title_base` names its base value too, and a table factor always names its values. A walk row's title is its `walk_title` with the walk filled in, with no check title, so `capability: iOS runtimes 18 (macos-arm64) [pairwise]`. The mark is empty, ` [portability]`, ` [pairwise]` or ` [ahead]`.
 - **Class**: `ahead` when the runner's `versions` are newer than the range's newest number. Otherwise `portability` when a row on an earlier runner of `runners` has the same check and the same free values, on another runner. The base is the row on the first runner of `runners` that has them, so the order of `rows` never changes a class. Otherwise `base` when at most one free factor is off its base choice, and `pairwise` when more are. A value that the factor's `bases` names is not off base: with `bases: [chrome, firefox]` the floor of Firefox is one step from a base, as the floor of Chrome is. An `ahead` row never takes the place of the base row. A row on a cell that an argued rule with `rests_on` judges is `sample`: it tests what the argument assumes. A table factor's class column may make a line's row commoner than the computed class, never rarer (`bad-row-class`), and the `why` column says why.
 - **Arguments**: `ARG=value` for each free factor that has an `arg` and is off its base choice.
-- **Capabilities**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `capability-conflict`.
+- **Row keys**: those of the check, then those of each value of the cell, with templates filled in; the keys stay in the order they first appear. When the check and the values give one key more than one text, equal texts are one, and `true` together with one other text gives that text (the value names a specific build of what `true` asks for). Two different texts, neither of them `true`, and `false` with anything else, raise `key-conflict`.
 
 ## 5. Verdicts and problems
 
@@ -653,10 +653,10 @@ The tool derives the rest of a row from its cell:
 
 Every cell gets one verdict. The tool tries these in order and stops at the first that fits:
 
-| CellVerdict | A cell gets it when |
+| Verdict | A cell gets it when |
 |---|---|
-| `run` | A row sits on the cell. |
-| `covered` | No row sits on it, but every counted pair of its values is shown together by some run cell. A pair of factors counts unless an `independent` entry names it. The document calls this word `pairs`. |
+| `tested` | A row sits on the cell. |
+| `covered` | No row sits on it, but every counted pair of its values is shown together by some tested cell. A pair of factors counts unless an `independent` entry names it. |
 | `argued` | A rule with `verdict: argued` is the first whose region holds. Not run; the rule's `why` is the reason. |
 | `upstream` | A rule with `verdict: upstream` is the first that holds. The layer below the package promises it. |
 | `todo` | A rule with `verdict: todo` is the first that holds. A gap to close; the rule's `roadmap` names it in the roadmap file. |
@@ -664,7 +664,7 @@ Every cell gets one verdict. The tool tries these in order and stops at the firs
 
 A cell that no row, no pair and no rule judges has no verdict, which is the problem `no-verdict`. A cell that a `never` entry removes is not a cell, so it has no verdict and no problem. A rule that is not the first to hold for any cell is `stale-rule`.
 
-The summary line counts verdicts with these names: `run 7, covered 1, argued 24, todo 110, no verdict 2`.
+The summary line counts verdicts with these names: `tested 7, covered 1, argued 24, todo 110, no verdict 2`.
 
 ### Problems
 
@@ -679,12 +679,12 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-plan` | `tool/support.plan.json` does not exist or differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `no-timeout-key` | A job holds a `matrix-` block and does not set `timeout-minutes: ${{ matrix.timeout_minutes }}` at the job's own indent, so its rows' limits are never enforced by GitHub. | Add the line to the job, then run `write`. | `src/files.dart` |
 | `bad-phrase` | `lock`: the phrase of a range names no number. | Fix the card's `supported` text or the range's `stated`. | `src/lock.dart` |
-| `bad-kind` | A check's `group` is not lower-case letters, digits and hyphens, which the shared CI's workflow lint sorts job names by. | Write the kind in that shape. | `src/names.dart` |
+| `bad-group` | A check's `group` is not lower-case letters, digits and hyphens, which the shared CI's workflow lint sorts job names by. | Write the group in that shape. | `src/names.dart` |
 | `bad-title` | A check, value or runner title is empty, starts or ends with a space, or holds `(`, `)`, `[`, `]` or `": "`: the row-name formula's own characters. | Rewrite the title without them. | `src/names.dart` |
 | `bad-row-class` | A row states a `class` that places it in a commoner run than the one it computes to, or names that class again; or a table's class column says the same for its line. | State a rarer class, take the key out, or fix the table line. | `src/rows.dart` |
-| `bad-table` | A `values_from` table has no `# columns:` line, holds no line of values or no column the model maps, gives a line another number of fields, names a value twice, names a value that is not a name, gives a class word outside the four, gives a walk-column value that is empty or not a name, or fills a title or capability text that is not safe text. | Fix the table file or the mapping. | `src/tables.dart` |
+| `bad-table` | A `values_from` table has no `# columns:` line, holds no line of values or no column the model maps, gives a line another number of fields, names a value twice, names a value that is not a name, gives a class word outside the four, gives a walk-column value that is empty or not a name, or fills a title or row key text that is not safe text. | Fix the table file or the mapping. | `src/tables.dart` |
 | `rests-on-missing` | A rule's `rests_on` points at a cell that does not exist. | Fix the `rests_on` region. | `src/verdict.dart` |
-| `rests-on-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge the target cell, or point `rests_on` at a run cell. | `src/verdict.dart` |
+| `rests-on-unjudged` | The cell a rule rests on has no verdict, or rests on another cell itself. | Judge that cell, or point `rests_on` at a run cell. | `src/verdict.dart` |
 | `argued-no-rests-on` | A rule with `verdict: argued` names no `rests_on`, so it rests on no cell the tool can look at. | Name the run cell it rests on in `rests_on`, or make the rule `todo` or a row. | `src/verdict.dart` |
 | `rests-on-leaves-pairs` | An unseen value pair of an argued cell involves neither factor its `rests_on` swaps, so the cell's `rests_on` says nothing about it. | Add a run cell that shows the pair, or swap one of its factors in `rests_on`. | `src/verdict.dart` |
 | `rests-on-other-artifact` | An argued cell and its `rests_on` cell ship different files, so one run cannot vouch for the other. | Name a `rests_on` cell that ships the same file, or make the rule `todo`. | `src/verdict.dart` |
@@ -692,7 +692,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `exception-unrun` | A detected exception names a variant that no run row's cell has. | Run a row on the variant, or remove the exception. | `src/calls.dart` |
 | `call-above-floor` | A scanned call has its first version after the floor of a flutter or stated range that tracks it, or has none (`never`), also in a computed range. | Raise the floor, remove the call, or add an exception. | `src/calls.dart` |
 | `call-outside-seam` | A file under `source` and outside every seam folder imports `dart:ffi`, `dart:js_interop`, `dart:js_interop_unsafe` or `package:web`. | Move the call into a seam folder. | `src/calls.dart` |
-| `capability-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |
+| `key-conflict` | Two values of a cell, or the check and a value, give one row key two texts. | Rename a key or change a value. | `src/rows.dart` |
 | `check-not-run` | A check with a world, not local, has no row. | Add a row, or make the check `local`. | `src/rows.dart` |
 | `duplicate-row` | One cell and runner are listed twice. | Delete one entry. | `src/rows.dart` |
 | `duplicate-row-name` | Two rows would have one name. | Change a title so the names differ. | `src/rows.dart` |
@@ -721,7 +721,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stage-mixed-class` | The stages of one cell group (the same values in every other factor) are in more than one class. A stage's row takes the class of its own cell, so one group with two classes has no single job to wait in. | State every stage in the factor's `bases`, or give the stages rows of their own. | `src/rows.dart` |
 | `walk-no-limits` | A walking factor names no `walk_limits`, or its script declares one of the named variables in no block line. The walk's rows take their check's minutes alone, so a walk that runs its values longer than that is not bounded. | Name the script and the variables in `walk_limits`, and declare each in the script's block of limit lines. | `src/tables.dart` |
 | `timeout-over-ceiling` | A row's timeout is over its runner's `ceiling` (360 for a runner that states none): the job would be cancelled by the platform before its own limit. The message names the row and its minutes. | Split the walk, lower the values' limits, or state a `ceiling` the runner has. | `src/rows.dart` |
-| `no-slow` | A check states `inner_limit_seconds` and its row's runner states no `slowdown`. The row still runs, at a slow of 1, so its bound is not scaled for the machine. | State `slowdown` on the runner. | `src/rows.dart` |
+| `no-slowdown` | A check states `inner_limit_seconds` and its row's runner states no `slowdown`. The row still runs, at a slowdown of 1, so its bound is not scaled for the machine. | State `slowdown` on the runner. | `src/rows.dart` |
 | `stale-block` | A block in a generated file differs from what the model yields. | Run `write`. | `support_matrix.dart` |
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
 | `stale-floor` | The `floor` of a computed range is not above what the calls already need. | Delete the `floor` and its `why`. | `src/calls.dart` |
@@ -742,7 +742,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-unread` | `check`: `tool/unread.txt` differs from the model's `unread` list, or exists when the model has none. | Run `write`. | `support_matrix.dart` |
 | `unread-matches-nothing` | `check`: a pattern of `unread` matches no tracked file, by `git ls-files -c -i --exclude-from`. | Take the pattern out, or fix it. | `support_matrix.dart` |
 | `unread-matches-workflow` | `check`: a pattern of `unread` matches a tracked file under `.github/workflows/`, or a tracked `action.yml` or `action.yaml`. | Take the pattern out; a row reads those files. | `support_matrix.dart` |
-| `unknown-capability` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
+| `unknown-key` | A row key is not in the `row_keys` file. | Fix the key, or add it to the file. | `src/row_keys.dart` |
 | `unknown-card` | `lock`: a range's `flutter` card is not in Flutter's file. | Fix the name. | `src/lock.dart` |
 | `unknown-runner` | A row names a runner not in `runners`. | Fix the key. | `src/rows.dart` |
 | `unknown-symbol` | `lock`: a native symbol is not in the symbol table. | Add the symbol to the table with its page and quote. | `src/calls.dart` |
@@ -751,7 +751,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 
 ## 6. Ranges and the lock
 
-A range is a name for the supported versions of one target. The lock keeps the numbers of every range, so `check` needs no network.
+A range is a name for the supported versions of one platform. The lock keeps the numbers of every range, so `check` needs no network.
 
 A range gets its phrase from one of two places: the `supported` attribute of a card in Flutter's file (`flutter`), or the model's own `stated`. A computed range has no phrase. The tool reads the phrase like this, after it replaces each `[words](address)` by `words`:
 
@@ -766,7 +766,7 @@ A number in a part is the first number in brackets, or else the first dotted num
 How a range gives a number:
 
 - A range has one floor. For a flutter or stated range it is the lock's floor. For a computed range it is the greatest first version among its unexcepted calls (the minimum, section 7), raised to the model's `floor` when that is greater; it is none when there is neither, or no lock. The floor is never stored in the lock. Every reader takes it from there: the template `{floor}`, the `range:` line of `cell`, the README block, the document and the check of calls. `newest` is the lock's number only, and a computed range has none.
-- A template `{floor}` or `{newest}` in a value title or capability becomes that number. When the range has no such number, the row or cell raises `no-number`. So a computed range has a `{floor}` and no `{newest}`.
+- A template `{floor}` or `{newest}` in a value title or row key becomes that number. When the range has no such number, the row or cell raises `no-number`. So a computed range has a `{floor}` and no `{newest}`.
 - A value named `floor` or `newest`, in a factor with a range, prints a `range:` line in `cell` when the range has that number. The tool gives a value of any other name no number.
 - `check` holds the calls to the floor. A computed range is said as `<floor> and newer` in the README line and the document, and the document's source cell says `the package's own calls`, with `; raised to <floor>: <why>` when the model's `floor` is the one that counts.
 
@@ -898,7 +898,7 @@ test-support-browser:
 
 (`test-tools` in the real file has other lines too; only this one belongs to the support tool.) The one variable a developer may set is `DART`, the Dart command: `make test-tools DART=/path/to/dart`. A value with arguments works, because the guard tests only its first word. `test-support-browser` needs Chrome and is not part of `check`.
 
-To run the gate itself on a package, from the package root:
+To run the check itself on a package, from the package root:
 
 ```text
 bash tool/ci_tool.sh tool/support_matrix/support.sh check

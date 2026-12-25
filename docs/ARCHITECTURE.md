@@ -6,7 +6,7 @@ The principle behind every table here: **a table in ci describes ci.** A fact th
 
 ## Where each thing lives
 
-Everything in a consumer repository answers one question, and the answer decides where it sits and how it is shared:
+Everything in a repository answers one question, and the answer decides where it sits and how it is shared:
 
 > **Does a human run this locally, or does only CI run it?**
 
@@ -25,13 +25,13 @@ Everything in a consumer repository answers one question, and the answer decides
 ```
 
 - **CI-only and shared: reference `@v`.** GitHub delivers it and nothing is copied, so it cannot drift. This is most of whuppi/ci (see *Two consumption mechanisms* and *The release surface*).
-- **Local and shared: fetch by pin.** A `make` target cannot call a reusable workflow, so a shared gate that runs locally has to be a file on the machine. It is not committed to the package: `tool/ci_tool.sh` fetches the release the workflows pin into a git-ignored folder, so a package's tools and its pin move together.
-- **Specific: own it** (see *What stays consumer-side*).
+- **Local and shared: fetch by pin.** A `make` target cannot call a reusable workflow, so a shared check that runs locally has to be a file on the machine. It is not committed to the package: `tool/ci_tool.sh` fetches the release the workflows pin into a git-ignored folder, so a package's tools and its pin move together.
+- **Specific: own it** (see *What stays repository-side*).
 
 The folder names carry a boundary:
 
-- **`tool/`** holds what a consumer runs through make, fetched with the release it pins: the gates and helpers, `versions.env`, `fetch_verified.sh`, and the wrapper `ci_tool.sh` that fetches them. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
-- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A consumer never gets one as a file: it runs from the checkout or the action.
+- **`tool/`** holds what a repository runs through make, fetched with the release it pins: the checks and helpers, `versions.env`, `fetch_verified.sh`, and the wrapper `ci_tool.sh` that fetches them. Every downloaded binary goes through `fetch_verified.sh`, which fails closed unless the bytes match the sha256 pinned in `versions.env`.
+- **`tool/ci/`** holds this repository's own scripts (release_hooks, the upgrade job, the emulator reconciler, the action rules, the shared library `lib.sh`), which a make target or an action may call. A repository never gets one as a file: it runs from the checkout or the action.
 
 ### How a package runs a tool
 
@@ -75,9 +75,9 @@ Five more folders have a place of their own:
 
 ## Two consumption mechanisms
 
-**Reusable workflows** (`workflow_call`). A consumer's workflow file is a thin caller. It owns the `on:` triggers, the `concurrency` group and any privileged-trigger `zizmor: ignore` comment, and it calls a workflow here with `uses: whuppi/ci/.github/workflows/<name>.yml@vX.Y.Z`. The callee owns the jobs. A caller job must grant the union of the callee jobs' permissions. Callees take a `runner` string input and no `workflow_dispatch` choice menu: the menu belongs on the caller's side.
+**Reusable workflows** (`workflow_call`). A repository's workflow file is a thin caller. It owns the `on:` triggers, the `concurrency` group and any privileged-trigger `zizmor: ignore` comment, and it calls a workflow here with `uses: whuppi/ci/.github/workflows/<name>.yml@vX.Y.Z`. The callee owns the jobs. A caller job must grant the union of the callee jobs' permissions. Callees take a `runner` string input and no `workflow_dispatch` choice menu: the menu belongs on the caller's side.
 
-**Composite actions.** A consumer's own workflows (its fast-gate `ci.yml`, its cross-target `full-test.yml`) call `whuppi/ci/actions/row@vX.Y.Z`, which sets up capabilities and runs a Makefile target. The Makefile is the single source of truth for what CI runs, so the same command runs locally and in CI.
+**Composite actions.** A repository's own workflows (its fast-gate `ci.yml`, its cross-target `full-test.yml`) call `whuppi/ci/actions/row@vX.Y.Z`, which sets up capabilities and runs a Makefile target. The Makefile is the single source of truth for what CI runs, so the same command runs locally and in CI.
 
 ## row, the orchestration contract
 
@@ -85,7 +85,7 @@ Five more folders have a place of their own:
 
 ### The row
 
-A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `row-setup` and of `row-run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the key of `row-overrides` when it names it, else the row's, else the key's default. `row-overrides` is for what only the run knows, such as the event or the schedule. It may name only the keys that `tool/row_keys.txt` marks with `+` (`cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh` and `pods-cache-fresh`), which change how a run caches and never what it proves, since an override of what a row proves would make its name and the support table untrue; `resolve_row.sh` refuses any other key, one of `row-extra-keys` too. `tool/row_keys.txt` lists the keys. A key of the row that it does not list fails the step, unless the caller names it in `row-extra-keys`. A list a row carries is words separated by spaces, since a row value holds no newline; a list of lines keeps working, and either way the list splits at any whitespace, so an entry can hold no space. A test holds that list equal to the `steps.row.outputs` that `row-setup` and `row-run` read. A new capability is therefore one key in that file and no edit in any consumer's workflow.
+A workflow hands over a row whole: `row: ${{ toJSON(matrix) }}`. The first step of `row-setup` and of `row-run` is `tool/ci/resolve_row.sh`, which gives every later step its value: the key of `row-overrides` when it names it, else the row's, else the key's default. `row-overrides` is for what only the run knows, such as the event or the schedule. It may name only the keys that `tool/row_keys.txt` marks with `+` (`cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh` and `pods-cache-fresh`), which change how a run caches and never what it proves, since an override of what a row proves would make its name and the support table untrue; `resolve_row.sh` refuses any other key, one of `row-extra-keys` too. `tool/row_keys.txt` lists the keys. A key of the row that it does not list fails the step, unless the caller names it in `row-extra-keys`. A list a row carries is words separated by spaces, since a row value holds no newline; a list of lines keeps working, and either way the list splits at any whitespace, so an entry can hold no space. A test holds that list equal to the `steps.row.outputs` that `row-setup` and `row-run` read. A new capability is therefore one key in that file and no edit in any repository's workflow.
 
 What `row-setup` learns and the make target needs travels in one file, `$RUNNER_TEMP/run-env.sh`. Each capability appends its own results to it as it runs — `write_result` of `tool/ci/capability_lib.sh` writes one `export <FOLDER>_<KEY>` line per result, the capability's folder and the result's key in upper case, an underscore for a hyphen or a dot (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`, `FAT_VOLUME_PATH`, `FVM_FLOOR_DART`) — and `row-setup`'s last step adds the one thing that is not a capability's result: the path of the file the Rust capability wrote its cargo settings to. That step outputs the path as `env-file`, and `row-run` sources it before it calls make, on the direct, emulator and `linux-vm` paths alike (the file is copied into the guest and sourced there at the same path). A result of several lines reaches the step output alone, and one name belongs to one capability, so a key written twice holds the later answer. A value every later step of the row needs, such as the chosen Xcode's `DEVELOPER_DIR` or `MOZ_ASSUME_USER_NS` for Firefox before 124, is written to `GITHUB_ENV`; the capability results only the make target needs stay in the run's env file.
 
@@ -118,9 +118,9 @@ Capabilities are independent actions under `actions/capabilities/`, each setting
 
 A row with `linux-vm` runs on a third path beside the direct one and the emulator one. `row-setup` refuses the keys that cannot work in the machine (`linux-vm/check_row_for_vm.sh`) and boots it after `fvm`. `row-run` hands the same run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package into the guest at the paths they have on the runner and runs the script there. The machine is stopped when the run ends, also after a failure.
 
-**The Android emulator** carries a teardown watchdog. On CPU-starved CI emulators Flutter's teardown hangs (adb force-stop on Binder IPC, a fire-and-forget DDS shutdown). The watchdog kills the stuck teardown, and a reconciler (`tool/ci/reconcile_test_json.sh`) decides pass or fail from the machine JSON report plus the captured console, not from the killed process's exit code. The report path is an input (`report-json`, default `test-results/int-android.json`) that the consumer's make target must write to.
+**The Android emulator** carries a teardown watchdog. On CPU-starved CI emulators Flutter's teardown hangs (adb force-stop on Binder IPC, a fire-and-forget DDS shutdown). The watchdog kills the stuck teardown, and a reconciler (`tool/ci/reconcile_test_json.sh`) decides pass or fail from the machine JSON report plus the captured console, not from the killed process's exit code. The report path is an input (`report-json`, default `test-results/int-android.json`) that the repository's make target must write to.
 
-**An iOS simulator row** carries a launch watchdog (`ios-simulator/launch_watchdog.sh`, named by the capability's output and applied by `actions/row` as a prefix to the run). Flutter's tool learns the VM service's address from one line of the simulator's live log and waits for it with no limit. When the app prints that line before the log stream has attached, the tool stays at "Waiting for VM Service port to be available..." until the job's limit. When that line stays the last output for `IOS_SIMULATOR_LAUNCH_LIMIT` seconds (default 120), the watchdog ends the run and the app in the simulator, says so in the log, and starts the target again, up to `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target must run Flutter with `-v` on CI. A run that ends by itself, with any exit code, is never started again, so a real failure is never retried. The race is [flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed in the tool from Flutter 3.51 on; the watchdog goes when no consumer pins an older Flutter.
+**An iOS simulator row** carries a launch watchdog (`ios-simulator/launch_watchdog.sh`, named by the capability's output and applied by `actions/row` as a prefix to the run). Flutter's tool learns the VM service's address from one line of the simulator's live log and waits for it with no limit. When the app prints that line before the log stream has attached, the tool stays at "Waiting for VM Service port to be available..." until the job's limit. When that line stays the last output for `IOS_SIMULATOR_LAUNCH_LIMIT` seconds (default 120), the watchdog ends the run and the app in the simulator, says so in the log, and starts the target again, up to `IOS_LAUNCH_RESTARTS` times (default 2). It reads a trace line, so the target must run Flutter with `-v` on CI. A run that ends by itself, with any exit code, is never started again, so a real failure is never retried. The race is [flutter/flutter#181771](https://github.com/flutter/flutter/issues/181771), fixed in the tool from Flutter 3.51 on; the watchdog goes when no repository pins an older Flutter.
 
 ### Time limits
 
@@ -143,7 +143,7 @@ A hang is caught by the code that knows what it waits for, and it names the thin
 
 ### Script access: two paths, never crossed
 
-A composite action reads its own repository's files through `GITHUB_ACTION_PATH`. The runner materializes the whole action repository under `_actions/…`, separate from any consumer checkout. The depth from an action file to the repository root:
+A composite action reads its own repository's files through `GITHUB_ACTION_PATH`. The runner materializes the whole action repository under `_actions/…`, separate from any repository checkout. The depth from an action file to the repository root:
 
 | Action file | Repo root |
 |---|---|
@@ -152,27 +152,27 @@ A composite action reads its own repository's files through `GITHUB_ACTION_PATH`
 
 Each such `run:` block sets a `CI_ROOT` from that depth, sources `"$CI_ROOT/tool/versions.env"` and calls the tool scripts through it. `row-setup` and `row-run` sit one level higher, so their root is `$GITHUB_ACTION_PATH/../..`: both read `tool/row_keys.txt` through `tool/ci/resolve_row.sh`. The YAML of `actions/row` reads no repository file.
 
-To run the shared `release.sh`, prefer the `release-tool` action over a workspace checkout, in every workflow, reusable or consumer-authored. It runs the script from the action cache in the consumer's working directory, so (a) its ref is Dependabot-bumpable like any action (a checkout step's `with: ref:` is not), and (b) nothing shared sits in the workspace to leak into a stamped release tree or a pub tarball. The remaining `.ci-tool/` checkout pattern is for reusable-workflow jobs that need several tool files at once (the workflow lint of `pr-checks.yml` needs `versions.env`, `lint_shell` and the commit-types fallback). As defense in depth, release.sh's discover excludes `.ci-tool` from the stamped tree even though nothing should put it there.
+To run the shared `release.sh`, prefer the `release-tool` action over a workspace checkout, in every workflow, reusable or repository-authored. It runs the script from the action cache in the repository's working directory, so (a) its ref is Dependabot-bumpable like any action (a checkout step's `with: ref:` is not), and (b) nothing shared sits in the workspace to leak into a stamped release tree or a pub tarball. The remaining `.ci-tool/` checkout pattern is for reusable-workflow jobs that need several tool files at once (the workflow lint of `pr-checks.yml` needs `versions.env`, `lint_shell` and the commit-types fallback). As defense in depth, release.sh's discover excludes `.ci-tool` from the stamped tree even though nothing should put it there.
 
 ## The versioned release and the ref stamp
 
-whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Consumers pin exact versions and upgrade one repository at a time through a grouped Dependabot pull request that runs that consumer's own CI. That is the whole reason for versioned releases: a shared-CI change lands in each consumer on its own schedule, tested by the pull request that adopts it, never all at once.
+whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Repositories pin exact versions and upgrade one repository at a time through a grouped Dependabot pull request that runs that repository's own CI. That is the whole reason for versioned releases: a shared-CI change lands in each repository on its own schedule, tested by the pull request that adopts it, never all at once.
 
-The subtlety is internal self-consistency. whuppi/ci's own cross-references (row to its capabilities, a reusable workflow to its `.ci-tool` checkout) must resolve to the same version the consumer pinned. On `main` every internal ref says `@main` (and `ref: main`), so the repository is self-consistent for anyone who consumes `@main` and for its own pull request checks. At release time `self-release.yml` (or `make release` locally) runs the shared `tool/ci/release.sh --discover`. Its `release_stamp_tree` hook (in `tool/ci/release_hooks.sh`) rewrites, in a detached commit, every `@main` to `@vX.Y.Z` and every `whuppi/ci` checkout's `ref: main` to `ref: vX.Y.Z`. The commit is tagged and the release is created. The recipe to cut one is in [`UPDATING.md`](UPDATING.md).
+The subtlety is internal self-consistency. whuppi/ci's own cross-references (row to its capabilities, a reusable workflow to its `.ci-tool` checkout) must resolve to the same version the repository pinned. On `main` every internal ref says `@main` (and `ref: main`), so the repository is self-consistent for anyone who consumes `@main` and for its own pull request checks. At release time `self-release.yml` (or `make release` locally) runs the shared `tool/ci/release.sh --discover`. Its `release_stamp_tree` hook (in `tool/ci/release_hooks.sh`) rewrites, in a detached commit, every `@main` to `@vX.Y.Z` and every `whuppi/ci` checkout's `ref: main` to `ref: vX.Y.Z`. The commit is tagged and the release is created. The recipe to cut one is in [`UPDATING.md`](UPDATING.md).
 
 `main` never carries the ref stamp. The `internal-refs-are-main` job of `checks.yml` fails any pull request that hand-writes a version tag into an internal ref, so a stamped ref cannot leak back onto `main` and freeze the internals at an old release. The refs name `whuppi/ci` literally, so a fork's release stamps `@vX.Y.Z` onto refs that still point at the whuppi repository.
 
-Because these first-party refs are `@main` or `@vX.Y.Z` and not SHA-pinned, zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml` sets a `ref-pin` policy for `whuppi/ci/*` only: the tag or branch ref is the pin, and the ref stamp makes it exact at release. Every third-party action still requires a SHA. Consumers carry the same one-line config so their own `@vX.Y.Z` pins pass the same gate.
+Because these first-party refs are `@main` or `@vX.Y.Z` and not SHA-pinned, zizmor's blanket `unpinned-uses` policy would reject them. `.github/zizmor.yml` sets a `ref-pin` policy for `whuppi/ci/*` only: the tag or branch ref is the pin, and the ref stamp makes it exact at release. Every third-party action still requires a SHA. Repositories carry the same one-line config so their own `@vX.Y.Z` pins pass the same gate.
 
 ## The release surface
 
-One engine, `tool/ci/release.sh`, releases every repository: consumers run it through the release-tool action, and this repository runs it directly. It is changelog-driven: a two-lane model (`CHANGELOG.md` and `CHANGELOG.pre.md`) for packages, a single lane (`CHANGELOG.md` on `main`) for this repository. It gates on "one new version at the top; every heading below is tagged", discovers the version, stamps a tag commit and creates the release.
+One engine, `tool/ci/release.sh`, releases every repository: repositories run it through the release-tool action, and this repository runs it directly. It is changelog-driven: a two-lane model (`CHANGELOG.md` and `CHANGELOG.pre.md`) for packages, a single lane (`CHANGELOG.md` on `main`) for this repository. It gates on "one new version at the top; every heading below is tagged", discovers the version, stamps a tag commit and creates the release.
 
 A release starts when a push adds a version heading. A heading that carries the line `<!-- release: hold -->` starts none, and takes bullets over as many pull requests as the work needs, until a push removes the line. Per-repository tree edits at stamp time are the `release_stamp_tree` hook in each repository's `tool/ci/release_hooks.sh` (this repository: the internal-ref freeze; pdf_manipulator: extra asset hashes). The mode tables live in each script's header; read those, not a copy here.
 
-## What stays consumer-side
+## What stays repository-side
 
-whuppi/ci owns the jobs and the shared supply chain. The consumer owns what to run them on and what to run:
+whuppi/ci owns the jobs and the shared supply chain. The repository owns what to run them on and what to run:
 
 - triggers, concurrency groups, test matrices and the Makefile;
 - the `.github/` manifests (`labeler.yml`, `actionlint.yaml`, `CODEOWNERS`, `dependabot.yml`, `zizmor.yml`, and `labels.extra.json` for the labels of its own domain; the labels every repository carries are in `tool/labels.json`);
@@ -239,4 +239,4 @@ This is the sequence for the repository `whuppi/ci` itself. Another owner who fo
 
 ### Steady state
 
-A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each consumer's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its CI runs like any pull request's: the fast gate, and the base and portability rows. Add `test-pairwise` or `test-all` when the release touches the rarer rows, and merge when green. Consumers upgrade independently, and old pins keep working.
+A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each repository's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its CI runs like any pull request's: the fast gate, and the base and portability rows. Add `test-pairwise` or `test-all` when the release touches the rarer rows, and merge when green. Repositories upgrade independently, and old pins keep working.

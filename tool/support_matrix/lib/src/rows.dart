@@ -22,7 +22,7 @@ class Derived {
 /// null when they conflict: equal texts are one, and `true` gives way to a
 /// specific text, the build of what `true` asks for. [had] is null when the
 /// key is not set yet.
-String? refineCapability(String? had, String value) {
+String? refineKey(String? had, String value) {
   if (had == null || had == value || (had == 'true' && value != 'false')) {
     return value;
   }
@@ -69,7 +69,7 @@ class _Plan {
   final String? argWord;
 }
 
-/// Derives each spec's class, name, arguments and capability keys.
+/// Derives each spec's class, name, arguments and row keys.
 ///
 /// A spec with a problem yields no row, except a row over its runner's ceiling,
 /// which keeps its row so its check still has one. A spec whose cell ends in `*` is one
@@ -183,8 +183,8 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           fill(factor, cell, factor.valueNamed(cell.value(factor.name)).title) ??
               '',
       ];
-      final Map<String, String> capabilities =
-          Map<String, String>.of(check.capabilities);
+      final Map<String, String> keys =
+          Map<String, String>.of(check.keys);
       final List<Problem> conflicts = <Problem>[];
       for (final Cell atCell in cellsFound) {
         for (final Factor factor in world.factors) {
@@ -193,16 +193,16 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           }
           final Map<String, String> more = factor
               .valueNamed(atCell.value(factor.name))
-              .capabilitiesFor(atCell.value);
+              .keysFor(atCell.value);
           for (final MapEntry<String, String> entry in more.entries) {
             final String value = fill(factor, atCell, entry.value) ?? '';
-            final String? had = capabilities[entry.key];
-            final String? refined = refineCapability(had, value);
+            final String? had = keys[entry.key];
+            final String? refined = refineKey(had, value);
             if (refined == null) {
-              conflicts.add(Problem('capability-conflict',
+              conflicts.add(Problem('key-conflict',
                   '$who: ${entry.key} is "$had" and "$value"'));
             } else {
-              capabilities[entry.key] = refined;
+              keys[entry.key] = refined;
             }
           }
         }
@@ -340,7 +340,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         stageClasses.putIfAbsent(group, () => <RowClass>{}).add(rowClass);
       }
       rows.add(RunRow(name, rowClass, spec.runner, check.name, args,
-          capabilities, timeoutMinutes, cellIds, plan.cells != null,
+          keys, timeoutMinutes, cellIds, plan.cells != null,
           hung: check.hung,
           grant: check.permissions,
           grantWhy: check.permissionsWhy,

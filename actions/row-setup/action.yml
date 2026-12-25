@@ -7,7 +7,7 @@ description: >
   its own steps, then actions/row-run.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
-  release tag in each release commit, so a consumer calling this action
+  release tag in each release commit, so a repository calling this action
   @vX.Y.Z gets capability refs that also say @vX.Y.Z. Never hand-write a
   version tag into a ref below.
 
@@ -71,7 +71,7 @@ runs:
         INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
 
     # Deletes the files no row reads (tool/unread.txt) before any later step
-    # reads the tree; a static check's row says unread: keep and reads them.
+    # reads the tree; a row that reads the whole tree says unread: keep.
     - shell: bash
       env:
         ROW_UNREAD: ${{ steps.row.outputs.unread }}

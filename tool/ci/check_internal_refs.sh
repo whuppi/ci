@@ -5,7 +5,7 @@
 # commit, so a version tag that leaks back into main would freeze an internal
 # reference at an old release. It fails when a `uses:` key of a workflow or an
 # action names this repository at anything but @main (a commented example, which
-# shows a consumer the pin, is not a `uses:` key), and when a checkout of this
+# shows a repository the pin, is not a `uses:` key), and when a checkout of this
 # repository in a workflow names a ref that is not main. `make check-internal-refs`
 # runs it.
 #

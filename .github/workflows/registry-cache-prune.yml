@@ -1,7 +1,7 @@
 # Reusable retention for the registry-cache capability. GHCR never evicts, so a
 # package that receives a new archive on every key change grows forever
 # unless something deletes old versions. This deletes every version of the
-# consumer's cache package that is older than `retention-days` — except
+# repository's cache package that is older than `retention-days` — except
 # versions carrying a fallback tag (`*-latest`), which are the warm source
 # the next run reads — and every untagged version (a re-pointed fallback
 # leaves the previous manifest untagged). The work is
@@ -43,7 +43,7 @@ jobs:
     runs-on: ${{ inputs.runner }}
     permissions:
       contents: read  # the whuppi/ci checkout holds the script
-      packages: write  # list + delete versions of the consumer's cache package
+      packages: write  # list + delete versions of the repository's cache package
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

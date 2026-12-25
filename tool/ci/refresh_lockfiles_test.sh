@@ -86,7 +86,7 @@ make_repo "$dir/repo3" nolocks
 run "$dir/repo3"
 [ "$status" = 0 ] || fail "no lockfiles exited $status: $(cat "$dir/out")"
 [ ! -s "$dir/calls" ] || fail "a call was made: $(cat "$dir/calls")"
-grep -F "what a fresh consumer resolves):" "$dir/body.md" > /dev/null || fail "no body: $(cat "$dir/body.md")"
+grep -F "what a fresh repository resolves):" "$dir/body.md" > /dev/null || fail "no body: $(cat "$dir/body.md")"
 ok "no lockfile writes a body with an empty list and ends well"
 
 status=0

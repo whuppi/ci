@@ -32,15 +32,15 @@ const String browserFactors = '''
       browser:
         arg: BROWSER
         values:
-          chrome:  { capabilities: { chrome: true } }
-          firefox: { capabilities: { firefox: true } }
+          chrome:  { keys: { chrome: true } }
+          firefox: { keys: { firefox: true } }
       version:
         arg: BROWSER_VERSION
         range: { by: browser, of: { chrome: c, firefox: f } }
         values:
           newest: {}
           floor:
-            capabilities:
+            keys:
               by: browser
               of:
                 chrome:  { chrome: "{floor}" }
@@ -188,21 +188,21 @@ claims:
     });
   });
 
-  group('capabilities chosen by another factor', () {
+  group('keys chosen by another factor', () {
     test('a value is read with its by and of', () {
       final Model model = parseModel(browserModel());
       final FactorValue floor = model.worlds.single.factors
           .firstWhere((Factor f) => f.name == 'version')
           .valueNamed('floor');
-      expect(floor.capabilitiesBy, 'browser');
-      expect(floor.capabilitiesOf['firefox'], <String, String>{'firefox': '{floor}'});
-      expect(floor.capabilities, isEmpty);
+      expect(floor.keysBy, 'browser');
+      expect(floor.keysOf['firefox'], <String, String>{'firefox': '{floor}'});
+      expect(floor.keys, isEmpty);
     });
 
     test('a plain map of row keys stays valid', () {
       expect(
         () => parseModel(browserModel(
-            factors: browserFactors.replaceFirst('newest: {}', 'newest: { capabilities: { k: v } }'))),
+            factors: browserFactors.replaceFirst('newest: {}', 'newest: { keys: { k: v } }'))),
         returnsNormally,
       );
     });
@@ -212,25 +212,25 @@ claims:
         browserModel(
             factors: browserFactors.replaceFirst(
                 '                firefox: { firefox: "{floor}" }', '')),
-        'worlds.w.factors.version.values.floor.capabilities.of: must name exactly the values of "browser"',
+        'worlds.w.factors.version.values.floor.keys.of: must name exactly the values of "browser"',
       );
     });
 
     test('by names a factor of the world', () {
       expectMessage(
         browserModel(factors: browserFactors.replaceFirst('by: browser\n', 'by: nothing\n')),
-        'worlds.w.factors.version.values.floor.capabilities.by: the world has no other factor "nothing"',
+        'worlds.w.factors.version.values.floor.keys.by: the world has no other factor "nothing"',
       );
     });
 
     test('by is not the factor itself nor the check factor', () {
       expectMessage(
         browserModel(factors: browserFactors.replaceFirst('by: browser\n', 'by: version\n')),
-        'worlds.w.factors.version.values.floor.capabilities.by: the world has no other factor "version"',
+        'worlds.w.factors.version.values.floor.keys.by: the world has no other factor "version"',
       );
       expectMessage(
         browserModel(factors: browserFactors.replaceFirst('by: browser\n', 'by: check\n')),
-        'worlds.w.factors.version.values.floor.capabilities.by: may not be the from: check factor "check"',
+        'worlds.w.factors.version.values.floor.keys.by: may not be the from: check factor "check"',
       );
     });
 
@@ -246,30 +246,30 @@ claims:
       expectMessage(
         browserModel(factors: browserFactors.replaceFirst(
             '        range: { by: browser, of: { chrome: c, firefox: f } }\n', '')),
-        'worlds.w.factors.version.values.floor.capabilities.of.chrome.chrome: a template needs a range on the factor',
+        'worlds.w.factors.version.values.floor.keys.of.chrome.chrome: a template needs a range on the factor',
       );
     });
   });
 
   group('a specific text refines true', () {
     test('equal texts are one, true gives way, two texts conflict', () {
-      expect(refineCapability(null, '115'), '115');
-      expect(refineCapability('115', '115'), '115');
-      expect(refineCapability('true', '115'), '115');
-      expect(refineCapability('115', 'true'), '115');
-      expect(refineCapability('115', '126'), isNull);
-      expect(refineCapability('false', 'true'), isNull);
-      expect(refineCapability('true', 'false'), isNull);
-      expect(refineCapability('false', '115'), isNull);
-      expect(refineCapability('115', 'false'), isNull);
+      expect(refineKey(null, '115'), '115');
+      expect(refineKey('115', '115'), '115');
+      expect(refineKey('true', '115'), '115');
+      expect(refineKey('115', 'true'), '115');
+      expect(refineKey('115', '126'), isNull);
+      expect(refineKey('false', 'true'), isNull);
+      expect(refineKey('true', 'false'), isNull);
+      expect(refineKey('false', '115'), isNull);
+      expect(refineKey('115', 'false'), isNull);
     });
 
     test('the floor row of Chrome asks for build 115 under one key', () {
       final Model model = parseModel(browserModel());
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.problems, isEmpty);
-      expect(derived.rows[0].capabilities, <String, String>{'chrome': '115'});
-      expect(derived.rows[1].capabilities, <String, String>{'firefox': '126'});
+      expect(derived.rows[0].keys, <String, String>{'chrome': '115'});
+      expect(derived.rows[1].keys, <String, String>{'firefox': '126'});
     });
 
     test('the newest row keeps true', () {
@@ -278,17 +278,17 @@ claims:
         '{ cell: w/t/firefox/newest, runner: m1, timeout_minutes: 5 }',
       ]));
       final Derived derived = deriveRows(model, lockOf(model));
-      expect(derived.rows[0].capabilities, <String, String>{'chrome': 'true'});
+      expect(derived.rows[0].keys, <String, String>{'chrome': 'true'});
     });
 
-    test('two texts that are not true stay a capability-conflict', () {
+    test('two texts that are not true stay a key-conflict', () {
       final Model model = parseModel(browserModel(
         factors: browserFactors.replaceFirst(
-            'chrome:  { capabilities: { chrome: true } }',
-            'chrome:  { capabilities: { chrome: "100" } }'),
+            'chrome:  { keys: { chrome: true } }',
+            'chrome:  { keys: { chrome: "100" } }'),
       ));
       final Derived derived = deriveRows(model, lockOf(model));
-      expect(derived.problems.map((Problem p) => p.kind), <String>['capability-conflict']);
+      expect(derived.problems.map((Problem p) => p.kind), <String>['key-conflict']);
       expect(derived.problems.single.message, contains('chrome is "100" and "115"'));
     });
 
@@ -327,7 +327,7 @@ claims:
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(
           '${result.stdout}'.split('\n'),
-          contains('capabilities: chrome: 115'));
+          contains('keys: chrome: 115'));
     });
   });
 }

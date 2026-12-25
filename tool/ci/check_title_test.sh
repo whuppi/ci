@@ -42,7 +42,7 @@ TITLE='feat: a thing' CHECK_TITLE_TYPES="$dir/none.txt" bash "$here/check_title.
 [ "$status" = 1 ] || fail "a missing types file exited $status, expected 1"
 ok "a missing types file fails"
 
-# The consumer override: a package with its own tool/commit-types.txt wins
+# The repository override: a package with its own tool/commit-types.txt wins
 # over the file of the repository that holds the script; without one the
 # script's own repository answers.
 mkdir -p "$dir/ci/tool/ci" "$dir/ws/tool"

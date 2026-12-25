@@ -24,7 +24,7 @@ portability
 # own name; timeout is the row's limit in minutes, which actions/row-run enforces;
 # hung is the make target that names what never finished when the row is ended;
 # unread is drop (the files of tool/unread.txt are deleted before the row runs)
-# or keep (a static check, which reads them).
+# or keep (a row that reads the whole tree).
 make
 args
 timeout_minutes

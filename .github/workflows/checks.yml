@@ -116,7 +116,7 @@ jobs:
   action-yaml-parse:
     name: "static: Action YAML parse"
     # actionlint covers .github/workflows only; parse the composite action.yml
-    # files too so a malformed capability action fails the PR, not a consumer.
+    # files too so a malformed capability action fails the PR, not a repository.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -152,7 +152,7 @@ jobs:
   pin-availability:
     name: "static: Pin availability"
     # HEADs every pinned asset so a pruned pin fails the PR, before it fails a
-    # consumer's build. (This job lived in the package's pr-checks; the pins
+    # repository's build. (This job lived in the package's pr-checks; the pins
     # live in whuppi/ci now, so the check does too.)
     runs-on: ubuntu-24.04
     timeout-minutes: 15

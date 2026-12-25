@@ -51,7 +51,7 @@ phase="${1:?usage: fvm.sh version | tool | sdk | floor}"
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 
-# This action's files live in the whuppi/ci checkout, not the consumer
+# This action's files live in the whuppi/ci checkout, not the repository
 # workspace.
 CI_ROOT="$(ci_root)"
 

@@ -1,5 +1,5 @@
 # Reusable label sync — makes the repo's labels match tool/labels.json of
-# whuppi/ci (taken from the checkout at .ci-tool) plus the consumer's own
+# whuppi/ci (taken from the checkout at .ci-tool) plus the repository's own
 # .github/labels.extra.json. The caller triggers this on a push that touches
 # labels.extra.json, and via dispatch. Creates
 # missing, recolours and redescribes changed, deletes any label not listed.

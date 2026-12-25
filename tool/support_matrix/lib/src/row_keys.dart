@@ -1,4 +1,4 @@
-/// Checks the capability keys of a model against the keys the row actions know.
+/// Checks the row keys of a model against the keys the row actions know.
 library;
 
 import 'dart:io';
@@ -42,30 +42,30 @@ Set<String> readRowKeys(String path) {
   return parseRowKeys(file.readAsStringSync());
 }
 
-/// One `unknown-capability` problem for each capability key of [model], on a
+/// One `unknown-key` problem for each row key of [model], on a
 /// check or on a factor value, that is not in [known].
 List<Problem> checkRowKeys(Model model, Set<String> known) {
   final List<Problem> problems = <Problem>[];
-  void inspect(String at, Map<String, String> capabilities) {
-    for (final String key in capabilities.keys) {
+  void inspect(String at, Map<String, String> keys) {
+    for (final String key in keys.keys) {
       if (!known.contains(key)) {
-        problems.add(Problem('unknown-capability',
+        problems.add(Problem('unknown-key',
             '$at.$key: "$key" is not a key the row actions know'));
       }
     }
   }
 
   for (final Check check in model.checks.values) {
-    inspect('checks.${check.name}.capabilities', check.capabilities);
+    inspect('checks.${check.name}.keys', check.keys);
   }
   for (final World world in model.worlds) {
     for (final Factor factor in world.factors) {
       for (final FactorValue value in factor.values) {
         final String at =
-            'worlds.${world.name}.factors.${factor.name}.values.${value.name}.capabilities';
-        inspect(at, value.capabilities);
+            'worlds.${world.name}.factors.${factor.name}.values.${value.name}.keys';
+        inspect(at, value.keys);
         for (final MapEntry<String, Map<String, String>> of
-            in value.capabilitiesOf.entries) {
+            in value.keysOf.entries) {
           inspect('$at.of.${of.key}', of.value);
         }
       }

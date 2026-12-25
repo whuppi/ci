@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ────────────────────────────────────────────────────────────────────
-# upgrade_pana.sh — the consumer-side upgrade radar for ONE pin: pana.
+# upgrade_pana.sh — the repository-side upgrade radar for ONE pin: pana.
 #
 # A package runs it through tool/ci_tool.sh at the release its workflows pin
 # (docs/ARCHITECTURE.md). Edit it here, in whuppi/ci: a package holds no copy of it.
 #
-# A consumer repo pins exactly one tool version of its own: PANA_VERSION in
+# A repository pins exactly one tool version of its own: PANA_VERSION in
 # tool/versions.env, read by tool/platforms_gate.sh. The pin exists so the
 # platform gate runs the SAME pana pub.dev runs — a stale pin means the gate
 # quietly stops predicting the verdict it exists to predict. This script is
@@ -16,7 +16,7 @@
 # Not to be confused with whuppi/ci's OWN tool/ci/upgrade.sh, which watches the
 # five binary pins whuppi/ci itself owns (fvm, Chrome, bore, zizmor,
 # actionlint), sources tool/lib.sh, and is run from the ci tree, never copied. This script
-# is its consumer-side counterpart: self-contained, one pin, no lib.sh.
+# is its repository-side counterpart: self-contained, one pin, no lib.sh.
 #
 # CHECK ONLY — no apply mode, no auto-PR machinery. A scheduled run going red
 # is the whole signal: it tells a human to bump one line. An apply mode can be

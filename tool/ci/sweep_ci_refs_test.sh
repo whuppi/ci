@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Proves sweep_ci_refs.sh offline: a stub gh answers the latest release and a
-# throwaway consumer repository holds versioned whuppi/ci refs beside a
+# throwaway repository holds versioned whuppi/ci refs beside a
 # third-party pin. Covers: refs of every whuppi/ci path move to the latest
 # release and the rewritten files are staged; @main refs are left; a tag that
 # is not vN.N.N (empty, or crafted with a shell metacharacter) fails before

@@ -16,7 +16,7 @@ String tableModel({
           value: level
           title: "API {level}"
           class: class
-          capabilities: { api-level: "{level}" }''',
+          keys: { api-level: "{level}" }''',
   String factorExtra = '',
   String runners = '''
   u1: { title: here, at: { where: linux } }
@@ -84,13 +84,13 @@ List<String> rowLines(Model model) => deriveRows(model)
 
 void main() {
   group('the table file', () {
-    test('a good table fills values, labels, capabilities and classes in order', () {
+    test('a good table fills values, labels, keys and classes in order', () {
       final Expanded result = filled(tableModel());
       expect(result.problems, isEmpty);
       final Factor level = result.model.worlds.single.factors.last;
       expect(level.valueNames, <String>['21', '22', '30']);
       expect(level.valueNamed('21').title, 'API 21');
-      expect(level.valueNamed('21').capabilities,
+      expect(level.valueNamed('21').keys,
           <String, String>{'api-level': '21'});
       expect(level.valueNamed('21').tableClass, RowClass.base);
       expect(level.valueNamed('22').tableClass, isNull);

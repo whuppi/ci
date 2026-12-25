@@ -12,7 +12,7 @@
 #   adb side: https://github.com/flutter/flutter/issues/187785
 #   dds side: https://github.com/flutter/flutter/issues/187984
 #
-# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the consumer's report path,
+# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the repository's report path,
 # workspace-relative), GITHUB_WORKSPACE (default: the current folder),
 # INPUTS_RECONCILE (default true).
 # Exits with the reconciler's status; the command's own exit code is ignored.

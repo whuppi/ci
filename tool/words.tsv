@@ -18,7 +18,7 @@
 \bmatrix rows?\b	row
 \b(oldest|lowest|minimum) (supported )?(version|build|release)\b	floor
 \bmake-target (input|key)\b	the row key make, or the make target
-\bfleets?\b	consumers, or the package repositories
+\bfleets?\b	repositories, or the package repositories
 \boci[- _]cache\b	registry-cache (the capability's name; write registry cache in prose)
 \bready-to-test\b	test-base (the label that runs the base rows)
 \btool/support/	tool/support_matrix/ (the support tool's folder)
@@ -44,3 +44,10 @@
 \.whuppi-ci\b	.ci-tool
 \bSLOW=	SLOWDOWN=
 needs:\s*\[?\s*\{\s*(key|why|at):	extra_calls: (the calls no scan sees; a list of { key, why })
+🟩 run\b	🟩 tested (the verdict word)
+🟦 pairs\b	🟦 covered (the verdict word)
+\bunknown-capability\b	unknown-key
+\bcapability-conflict\b	key-conflict
+\bcapabilities:\s*\{	keys: (the row keys of a check or a value, in a model)
+\bbad-kind\b	bad-group
+\bno-slow\b(?!down)	no-slowdown

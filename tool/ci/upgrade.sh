@@ -2,7 +2,7 @@
 # The upgrade job — the ONE place that watches every pinned tool/binary version
 # whuppi/ci owns and can bump automatically. self-upgrade.yml runs `apply`
 # daily and opens a single reviewed PR with whatever drifted; a whuppi/ci
-# release then carries the bump to every consumer.
+# release then carries the bump to every repository.
 #
 # Watched here (clean upstream, real churn — all in tool/versions.env):
 #   fvm tool      FVM_VERSION + 5 sha256         leoafarias/fvm
@@ -21,7 +21,7 @@
 #
 # Owned elsewhere by design (NOT here):
 #   GitHub-action SHAs             Dependabot (.github/dependabot.yml, this repo)
-#   Flutter SDK (.fvmrc), lockfiles  consumer repos, via reusable upgrade-check.yml
+#   Flutter SDK (.fvmrc), lockfiles  repositories, via reusable upgrade-check.yml
 #
 # JSON is parsed with jq — gh's embedded `--jq` for gh-api responses,
 # ensure_jq + jq for curl'd manifests. In-place version bumps stay targeted

@@ -95,7 +95,7 @@ inputs:
       every test and bin executable, and the cargo registry. rust-cache keeps
       only crate-named artifacts, so a family with hundreds of integration
       test binaries rebuilt them on every warm run, and the whole tree is
-      gigabytes, fine on GHCR (public, uncapped, pruned by the consumer), not
+      gigabytes, fine on GHCR (public, uncapped, pruned by the repository), not
       on the 10 GB Actions cache. Keyed on the vendored revisions with a
       `-latest` fallback, so a bump rebuilds only what changed. The save half
       runs from actions/row-run, which takes the ghcr-target-* outputs.

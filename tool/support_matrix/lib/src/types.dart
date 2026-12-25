@@ -41,7 +41,7 @@ class Check {
     required this.timeoutMinutes,
     required this.world,
     required this.at,
-    required this.capabilities,
+    required this.keys,
     required this.notInCheck,
     this.innerLimitSeconds,
     this.hung,
@@ -94,8 +94,8 @@ class Check {
   /// everywhere in its world.
   final Map<String, String> at;
 
-  /// Capability keys the check extraCalls, as text.
-  final Map<String, String> capabilities;
+  /// The row keys the check needs, as text.
+  final Map<String, String> keys;
 
   /// Why `make check` leaves the check out, or null when it is in.
   final String? notInCheck;
@@ -104,15 +104,15 @@ class Check {
   bool get isLocal => local != null;
 }
 
-/// One value of a factor, with its title and the capabilities it extraCalls.
+/// One value of a factor, with its title and the row keys it needs.
 class FactorValue {
   /// Creates a value.
   const FactorValue(
     this.name,
     this.title,
-    this.capabilities, {
-    this.capabilitiesBy,
-    this.capabilitiesOf = const <String, Map<String, String>>{},
+    this.keys, {
+    this.keysBy,
+    this.keysOf = const <String, Map<String, String>>{},
     this.tableClass,
     this.tableWhy,
     this.tableRunner,
@@ -135,15 +135,15 @@ class FactorValue {
   /// The text for it in row names.
   final String title;
 
-  /// Capability keys a row on this value extraCalls, as text; empty when
-  /// [capabilitiesBy] picks them.
-  final Map<String, String> capabilities;
+  /// The row keys a row on this value needs, as text; empty when
+  /// [keysBy] picks them.
+  final Map<String, String> keys;
 
-  /// The factor whose value picks the capabilities, when one does.
-  final String? capabilitiesBy;
+  /// The factor whose value picks the keys, when one does.
+  final String? keysBy;
 
-  /// Value of [capabilitiesBy] to the capability keys a row extraCalls.
-  final Map<String, Map<String, String>> capabilitiesOf;
+  /// Value of [keysBy] to the row keys a row needs.
+  final Map<String, Map<String, String>> keysOf;
 
   /// The row class the table's class column gives this value, when a table
   /// factor read one. It may only make the row commoner than the table's
@@ -162,11 +162,11 @@ class FactorValue {
   /// a walk column; the table loader fills it, and one walk shares one row.
   final String? tableWalk;
 
-  /// The capability keys a row on this value extraCalls, where [valueOf] gives the
+  /// The row keys a row on this value needs, where [valueOf] gives the
   /// row's value for a factor name.
-  Map<String, String> capabilitiesFor(String Function(String factor) valueOf) {
-    final String? by = capabilitiesBy;
-    return by == null ? capabilities : capabilitiesOf[valueOf(by)]!;
+  Map<String, String> keysFor(String Function(String factor) valueOf) {
+    final String? by = keysBy;
+    return by == null ? keys : keysOf[valueOf(by)]!;
   }
 }
 
@@ -207,8 +207,8 @@ class FactorRange {
 class TableSource {
   /// Creates a table mapping: [value] is the column of value names, [title]
   /// the title text with `{column}` placeholders (the value's name when
-  /// absent), [classColumn] the column of row classes and [capabilities]
-  /// capability texts with `{column}` placeholders. [walks] is the column a
+  /// absent), [classColumn] the column of row classes and [keys]
+  /// row key texts with `{column}` placeholders. [walks] is the column a
   /// scarce runner walks in walks, [walkTitle] the row title of a walk,
   /// [each] the reason one value is one row even on a scarce runner, and
   /// [walkWhy] the reason a walk forms on a runner the model does not
@@ -216,7 +216,7 @@ class TableSource {
   const TableSource(this.file, this.value,
       {this.title,
       this.classColumn,
-      this.capabilities = const <String, String>{},
+      this.keys = const <String, String>{},
       this.walks,
       this.walkTitle,
       this.each,
@@ -236,8 +236,8 @@ class TableSource {
   /// The column whose text is each value's row class, when the table gives one.
   final String? classColumn;
 
-  /// Capability key to its text with `{column}` placeholders.
-  final Map<String, String> capabilities;
+  /// Row key to its text with `{column}` placeholders.
+  final Map<String, String> keys;
 
   /// The column whose distinct values name the walks a scarce runner runs,
   /// one row per walk; null when the factor lists no walks.
@@ -268,7 +268,7 @@ class TableSource {
         value,
         title: title,
         classColumn: classColumn,
-        capabilities: capabilities,
+        keys: keys,
         walks: walks,
         walkTitle: walkTitle,
         each: each,
@@ -405,7 +405,7 @@ enum Verdict {
   /// Not proven yet; a roadmap item says so.
   todo,
 
-  /// The cell cannot exist.
+  /// The cell exists and cannot be tested.
   untestable,
 }
 
@@ -801,7 +801,7 @@ class Model {
   /// job unchanged; null when the model has no rows jobs to write.
   final String? rowSteps;
 
-  /// The path of the file that lists the capability keys the row actions
+  /// The path of the file that lists the row keys the row actions
   /// know, one per line, when the model names one.
   final String? rowKeys;
 
@@ -895,7 +895,7 @@ class RunRow {
     this.runner,
     this.check,
     this.args,
-    this.capabilities,
+    this.keys,
     this.timeoutMinutes,
     this.cells,
     this.walked, {
@@ -946,8 +946,8 @@ class RunRow {
   /// values to the check as one comma-joined word.
   final List<String> args;
 
-  /// The capability keys the row extraCalls, as text.
-  final Map<String, String> capabilities;
+  /// The row keys the row needs, as text.
+  final Map<String, String> keys;
 
   /// The job's timeout_minutes in minutes: the row's own, else the check's, else for
   /// a walk row the check's minutes outside the walk plus its values' limits;

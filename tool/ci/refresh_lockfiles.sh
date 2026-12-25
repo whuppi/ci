@@ -36,7 +36,7 @@ done < <(git ls-files -co --exclude-standard ':(glob)**/pubspec.lock' | grep -v 
 # double-quoted sed.
 bt=$(printf '\140')
 {
-  echo "Routine lockfile refresh to the latest in-range (what a fresh consumer resolves):"
+  echo "Routine lockfile refresh to the latest in-range (what a fresh repository resolves):"
   echo
   git diff --name-only -- ':(glob)**/pubspec.lock' | sed "s/.*/- ${bt}&${bt}/"
   echo

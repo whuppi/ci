@@ -1,14 +1,14 @@
 name: Release tool
 description: >
   Run the shared release.sh (from this action's own whuppi/ci copy) in the
-  consumer's working directory. Preferred over checking whuppi/ci out into the
+  repository's working directory. Preferred over checking whuppi/ci out into the
   workspace: the ref is Dependabot-bumpable like any action, and the script
   runs from the runner's action cache, so nothing shared can leak into the
-  consumer's stamped release tree or pub tarball.
+  repository's stamped release tree or pub tarball.
 
   Env contract (set on the calling step): BRANCH for --check-versions /
   --gate / --discover; BEFORE + AFTER for --gate; GH_TOKEN for every mode
-  that talks to GitHub. GITHUB_REPOSITORY is set by the runner. A consumer
+  that talks to GitHub. GITHUB_REPOSITORY is set by the runner. A repository
   tool/ci/release_hooks.sh (resolved against the working directory) extends
   asset hashing — see release.sh's header.
 

@@ -21,7 +21,7 @@ reviews:
         main must be @main (the release stamps them) — flag a hand-written @vN.
     - path: "actions/**"
       instructions: >
-        Composite actions run on consumers' runners across Linux/macOS/Windows.
+        Composite actions run on repositories' runners across Linux/macOS/Windows.
         Check shell safety (set -euo pipefail, quoted expansions), bash 3.2
         portability (macOS ships 3.2 — no case-modification expansions, no
         mapfile, no associative arrays), and that GITHUB_PATH / GITHUB_ENV
@@ -43,14 +43,14 @@ personality:
   tone: professional
   extra_instructions: |
     whuppi/ci is the shared CI foundation every whuppi Flutter/Dart package
-    depends on to build and release. A bug here breaks every consumer, so weigh
+    depends on to build and release. A bug here breaks every repository, so weigh
     workflow-security and supply-chain issues heaviest — this repo is the trust
     root for everything downstream.
 
     Key facts:
     - Reusable workflows + composite actions (row + capabilities,
       release-tool, plan, debug-ssh), consumed cross-repo and pinned to
-      an exact tag by each consumer.
+      an exact tag by each repository.
     - Pinned, sha256-verified tool supply chain (tool/versions.env) with a daily
       upgrade job (self-upgrade.yml).
     - Versioned releases via internal-ref stamping (the release_stamp_tree hook

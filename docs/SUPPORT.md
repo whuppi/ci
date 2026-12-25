@@ -10,80 +10,80 @@ None.
 
 66 combinations, 20 exist: tested 20.
 
-### `make check-support-browser`: each target, normal and with one thing changed
+### `make check-support-browser`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
+| linux / host | 🟩 tested |
 
-### `make check-firefox`: each target, normal and with one thing changed
-
-| system / where | normal |
-|---|---|
-| linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟩 run |
-| windows / host | 🟩 run |
-
-### `make check-chrome`: each target, normal and with one thing changed
+### `make check-firefox`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟩 run |
-| windows / host | 🟩 run |
+| linux / host | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
 
-### `make check-safari`: each target, normal and with one thing changed
-
-| system / where | normal |
-|---|---|
-| macos / host | 🟩 run |
-
-### `make check-linux-packages`: each target, normal and with one thing changed
+### `make check-chrome`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
+| linux / host | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
 
-### `make check-silent-mirror`: each target, normal and with one thing changed
-
-| system / where | normal |
-|---|---|
-| linux / host | 🟩 run |
-
-### `make check-hw-accel`: each target, normal and with one thing changed
+### `make check-safari`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
+| macos / host | 🟩 tested |
 
-### `make check-sdk-floor`: each target, normal and with one thing changed
-
-| system / where | normal |
-|---|---|
-| linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟩 run |
-| windows / host | 🟩 run |
-
-### `make check-unpack-zip`: each target, normal and with one thing changed
+### `make check-linux-packages`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| windows / host | 🟩 run |
+| linux / host | 🟩 tested |
 
-### `make check-rust-vm`: each target, normal and with one thing changed
-
-| system / where | normal |
-|---|---|
-| linux / ubuntu-20.04 | 🟩 run |
-
-### `make check-rust`: each target, normal and with one thing changed
+### `make check-silent-mirror`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
+| linux / host | 🟩 tested |
+
+### `make check-hw-accel`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 tested |
+
+### `make check-sdk-floor`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
+
+### `make check-unpack-zip`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| windows / host | 🟩 tested |
+
+### `make check-rust-vm`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / ubuntu-20.04 | 🟩 tested |
+
+### `make check-rust`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 tested |
 
 ### Rows that run
 
@@ -126,26 +126,26 @@ None.
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `capabilities/check-support-browser/linux/host` | 🟩 run | capability: Support probe in a browser (ubuntu-x64) |
-| `capabilities/check-firefox/linux/host` | 🟩 run | capability: Firefox (ubuntu-x64) |
-| `capabilities/check-firefox/linux/ubuntu-20.04` | 🟩 run | capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-firefox/macos/host` | 🟩 run | capability: Firefox (macos-arm64) [portability] |
-| `capabilities/check-firefox/windows/host` | 🟩 run | capability: Firefox (windows-x64) [portability] |
-| `capabilities/check-chrome/linux/host` | 🟩 run | capability: Chrome (ubuntu-x64) |
-| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 run | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-chrome/macos/host` | 🟩 run | capability: Chrome (macos-arm64) [portability]; capability: Chrome (macos-x64) [portability] |
-| `capabilities/check-chrome/windows/host` | 🟩 run | capability: Chrome (windows-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
-| `capabilities/check-safari/macos/host` | 🟩 run | capability: Safari (macos-arm64) |
-| `capabilities/check-linux-packages/linux/host` | 🟩 run | capability: Linux packages (ubuntu-x64) |
-| `capabilities/check-silent-mirror/linux/host` | 🟩 run | capability: Silent mirror (ubuntu-x64) |
-| `capabilities/check-hw-accel/linux/host` | 🟩 run | capability: Hardware acceleration (ubuntu-x64) |
-| `capabilities/check-sdk-floor/linux/host` | 🟩 run | capability: SDK floor (ubuntu-x64) |
-| `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 run | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-sdk-floor/macos/host` | 🟩 run | capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (macos-x64) [portability] |
-| `capabilities/check-sdk-floor/windows/host` | 🟩 run | capability: SDK floor (windows-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
-| `capabilities/check-unpack-zip/windows/host` | 🟩 run | capability: Unpack zip (windows-x64) |
-| `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 run | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-rust/linux/host` | 🟩 run | capability: Rust on a host (ubuntu-x64) |
+| `capabilities/check-support-browser/linux/host` | 🟩 tested | capability: Support probe in a browser (ubuntu-x64) |
+| `capabilities/check-firefox/linux/host` | 🟩 tested | capability: Firefox (ubuntu-x64) |
+| `capabilities/check-firefox/linux/ubuntu-20.04` | 🟩 tested | capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `capabilities/check-firefox/macos/host` | 🟩 tested | capability: Firefox (macos-arm64) [portability] |
+| `capabilities/check-firefox/windows/host` | 🟩 tested | capability: Firefox (windows-x64) [portability] |
+| `capabilities/check-chrome/linux/host` | 🟩 tested | capability: Chrome (ubuntu-x64) |
+| `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 tested | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `capabilities/check-chrome/macos/host` | 🟩 tested | capability: Chrome (macos-arm64) [portability]; capability: Chrome (macos-x64) [portability] |
+| `capabilities/check-chrome/windows/host` | 🟩 tested | capability: Chrome (windows-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
+| `capabilities/check-safari/macos/host` | 🟩 tested | capability: Safari (macos-arm64) |
+| `capabilities/check-linux-packages/linux/host` | 🟩 tested | capability: Linux packages (ubuntu-x64) |
+| `capabilities/check-silent-mirror/linux/host` | 🟩 tested | capability: Silent mirror (ubuntu-x64) |
+| `capabilities/check-hw-accel/linux/host` | 🟩 tested | capability: Hardware acceleration (ubuntu-x64) |
+| `capabilities/check-sdk-floor/linux/host` | 🟩 tested | capability: SDK floor (ubuntu-x64) |
+| `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 tested | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `capabilities/check-sdk-floor/macos/host` | 🟩 tested | capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (macos-x64) [portability] |
+| `capabilities/check-sdk-floor/windows/host` | 🟩 tested | capability: SDK floor (windows-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
+| `capabilities/check-unpack-zip/windows/host` | 🟩 tested | capability: Unpack zip (windows-x64) |
+| `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 tested | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `capabilities/check-rust/linux/host` | 🟩 tested | capability: Rust on a host (ubuntu-x64) |
 
 </details>
 
@@ -153,13 +153,13 @@ None.
 
 9 combinations, 9 exist: tested 9.
 
-### `make check-registry-cache`: each target, normal and with one thing changed
+### `make check-registry-cache`: each place, normal and with one thing changed
 
 | system | normal | restore | restore-fallback |
 |---|---|---|---|
-| linux | 🟩 run | 🟩 run | 🟩 run |
-| macos | 🟩 run | 🟩 run | 🟩 run |
-| windows | 🟩 run | 🟩 run | 🟩 run |
+| linux | 🟩 tested | 🟩 tested | 🟩 tested |
+| macos | 🟩 tested | 🟩 tested | 🟩 tested |
+| windows | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -180,15 +180,15 @@ None.
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `registry/check-registry-cache/linux/save` | 🟩 run | capability: Registry cache save (ubuntu-x64) |
-| `registry/check-registry-cache/linux/restore` | 🟩 run | capability: Registry cache restore (ubuntu-x64) |
-| `registry/check-registry-cache/linux/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (ubuntu-x64) |
-| `registry/check-registry-cache/macos/save` | 🟩 run | capability: Registry cache save (macos-arm64) [portability] |
-| `registry/check-registry-cache/macos/restore` | 🟩 run | capability: Registry cache restore (macos-arm64) [portability] |
-| `registry/check-registry-cache/macos/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (macos-arm64) [portability] |
-| `registry/check-registry-cache/windows/save` | 🟩 run | capability: Registry cache save (windows-x64) [portability] |
-| `registry/check-registry-cache/windows/restore` | 🟩 run | capability: Registry cache restore (windows-x64) [portability] |
-| `registry/check-registry-cache/windows/restore-fallback` | 🟩 run | capability: Registry cache restore-fallback (windows-x64) [portability] |
+| `registry/check-registry-cache/linux/save` | 🟩 tested | capability: Registry cache save (ubuntu-x64) |
+| `registry/check-registry-cache/linux/restore` | 🟩 tested | capability: Registry cache restore (ubuntu-x64) |
+| `registry/check-registry-cache/linux/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (ubuntu-x64) |
+| `registry/check-registry-cache/macos/save` | 🟩 tested | capability: Registry cache save (macos-arm64) [portability] |
+| `registry/check-registry-cache/macos/restore` | 🟩 tested | capability: Registry cache restore (macos-arm64) [portability] |
+| `registry/check-registry-cache/macos/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (macos-arm64) [portability] |
+| `registry/check-registry-cache/windows/save` | 🟩 tested | capability: Registry cache save (windows-x64) [portability] |
+| `registry/check-registry-cache/windows/restore` | 🟩 tested | capability: Registry cache restore (windows-x64) [portability] |
+| `registry/check-registry-cache/windows/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (windows-x64) [portability] |
 
 </details>
 
@@ -196,11 +196,11 @@ None.
 
 2 combinations, 2 exist: tested 2.
 
-### `make check-pods-cache`: each target, normal and with one thing changed
+### `make check-pods-cache`: each place, normal and with one thing changed
 
 | system | normal | restore |
 |---|---|---|
-| macos | 🟩 run | 🟩 run |
+| macos | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -214,8 +214,8 @@ None.
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `pods/check-pods-cache/macos/save` | 🟩 run | capability: CocoaPods cache save (macos-arm64) |
-| `pods/check-pods-cache/macos/restore` | 🟩 run | capability: CocoaPods cache restore (macos-arm64) |
+| `pods/check-pods-cache/macos/save` | 🟩 tested | capability: CocoaPods cache save (macos-arm64) |
+| `pods/check-pods-cache/macos/restore` | 🟩 tested | capability: CocoaPods cache restore (macos-arm64) |
 
 </details>
 
@@ -223,19 +223,19 @@ None.
 
 6 combinations, 6 exist: tested 4, argued 2.
 
-### `make check-chrome-floor`: each target, normal and with one thing changed
+### `make check-chrome-floor`: each place, normal and with one thing changed
 
 | system | normal |
 |---|---|
-| linux | 🟩 run |
-| macos | 🟩 run |
-| windows | 🟩 run |
+| linux | 🟩 tested |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
 
-### `make check-firefox-floor`: each target, normal and with one thing changed
+### `make check-firefox-floor`: each place, normal and with one thing changed
 
 | system | normal |
 |---|---|
-| linux | 🟩 run |
+| linux | 🟩 tested |
 | macos | 🟨 argued |
 | windows | 🟨 argued |
 
@@ -261,10 +261,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `floors/check-chrome-floor/linux` | 🟩 run | capability: Chrome floor (ubuntu-x64) |
-| `floors/check-chrome-floor/macos` | 🟩 run | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
-| `floors/check-chrome-floor/windows` | 🟩 run | argued, sampled by capability: Chrome floor (windows-x64) [sample] |
-| `floors/check-firefox-floor/linux` | 🟩 run | capability: Firefox floor (ubuntu-x64) |
+| `floors/check-chrome-floor/linux` | 🟩 tested | capability: Chrome floor (ubuntu-x64) |
+| `floors/check-chrome-floor/macos` | 🟩 tested | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
+| `floors/check-chrome-floor/windows` | 🟩 tested | argued, sampled by capability: Chrome floor (windows-x64) [sample] |
+| `floors/check-firefox-floor/linux` | 🟩 tested | capability: Firefox floor (ubuntu-x64) |
 | `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
 | `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
 
@@ -274,12 +274,12 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 18 combinations, 4 exist: tested 4.
 
-### `make check-phone-browser`: each target, normal and with one thing changed
+### `make check-phone-browser`: each place, normal and with one thing changed
 
 | system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 |
 |---|---|---|---|---|
-| linux |  | 🟩 run | 🟩 run |  |
-| macos | 🟩 run |  |  | 🟩 run |
+| linux |  | 🟩 tested | 🟩 tested |  |
+| macos | 🟩 tested |  |  | 🟩 tested |
 
 ### Rows that run
 
@@ -304,10 +304,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 run | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) |
-| `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 run | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
-| `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 run | capability: Phone browser Safari on an iPhone (macos-arm64) |
-| `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 run | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) |
+| `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 tested | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) |
+| `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 tested | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
+| `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 tested | capability: Phone browser Safari on an iPhone (macos-arm64) |
+| `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 tested | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) |
 
 </details>
 
@@ -315,14 +315,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 12 combinations, 8 exist: tested 7, argued 1.
 
-### `make check-fat-volume`: each target, normal and with one thing changed
+### `make check-fat-volume`: each place, normal and with one thing changed
 
 | system / where | normal | exFAT |
 |---|---|---|
-| linux / host | 🟩 run | 🟩 run |
-| linux / ubuntu-20.04 | 🟨 argued | 🟩 run |
-| macos / host | 🟩 run | 🟩 run |
-| windows / host | 🟩 run | 🟩 run |
+| linux / host | 🟩 tested | 🟩 tested |
+| linux / ubuntu-20.04 | 🟨 argued | 🟩 tested |
+| macos / host | 🟩 tested | 🟩 tested |
+| windows / host | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -355,14 +355,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `volumes/check-fat-volume/linux/host/fat` | 🟩 run | capability: FAT volume (ubuntu-x64) |
-| `volumes/check-fat-volume/linux/host/exfat` | 🟩 run | capability: FAT volume exFAT (ubuntu-x64) |
+| `volumes/check-fat-volume/linux/host/fat` | 🟩 tested | capability: FAT volume (ubuntu-x64) |
+| `volumes/check-fat-volume/linux/host/exfat` | 🟩 tested | capability: FAT volume exFAT (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟨 argued | rule 1 |
-| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 run | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
-| `volumes/check-fat-volume/macos/host/fat` | 🟩 run | capability: FAT volume (macos-arm64) [portability] |
-| `volumes/check-fat-volume/macos/host/exfat` | 🟩 run | capability: FAT volume exFAT (macos-arm64) [portability] |
-| `volumes/check-fat-volume/windows/host/fat` | 🟩 run | capability: FAT volume (windows-x64) [portability] |
-| `volumes/check-fat-volume/windows/host/exfat` | 🟩 run | capability: FAT volume exFAT (windows-x64) [portability] |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 tested | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
+| `volumes/check-fat-volume/macos/host/fat` | 🟩 tested | capability: FAT volume (macos-arm64) [portability] |
+| `volumes/check-fat-volume/macos/host/exfat` | 🟩 tested | capability: FAT volume exFAT (macos-arm64) [portability] |
+| `volumes/check-fat-volume/windows/host/fat` | 🟩 tested | capability: FAT volume (windows-x64) [portability] |
+| `volumes/check-fat-volume/windows/host/exfat` | 🟩 tested | capability: FAT volume exFAT (windows-x64) [portability] |
 
 </details>
 
@@ -370,23 +370,23 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 12 combinations, 8 exist: tested 8.
 
-### `make check-row`: each target, normal and with one thing changed
+### `make check-row`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟩 run |
-| windows / host | 🟩 run |
+| linux / host | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
 
-### `make check-ci-tool`: each target, normal and with one thing changed
+### `make check-ci-tool`: each place, normal and with one thing changed
 
 | system / where | normal |
 |---|---|
-| linux / host | 🟩 run |
-| linux / ubuntu-20.04 | 🟩 run |
-| macos / host | 🟩 run |
-| windows / host | 🟩 run |
+| linux / host | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
 
 ### Rows that run
 
@@ -415,14 +415,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `row/check-row/linux/host` | 🟩 run | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability] |
-| `row/check-row/linux/ubuntu-20.04` | 🟩 run | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-row/macos/host` | 🟩 run | action: row (macos-arm64) [portability]; action: row (macos-x64) [portability] |
-| `row/check-row/windows/host` | 🟩 run | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
-| `row/check-ci-tool/linux/host` | 🟩 run | action: ci_tool wrapper (ubuntu-x64) |
-| `row/check-ci-tool/linux/ubuntu-20.04` | 🟩 run | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-ci-tool/macos/host` | 🟩 run | action: ci_tool wrapper (macos-arm64) [portability] |
-| `row/check-ci-tool/windows/host` | 🟩 run | action: ci_tool wrapper (windows-x64) [portability] |
+| `row/check-row/linux/host` | 🟩 tested | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability] |
+| `row/check-row/linux/ubuntu-20.04` | 🟩 tested | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-row/macos/host` | 🟩 tested | action: row (macos-arm64) [portability]; action: row (macos-x64) [portability] |
+| `row/check-row/windows/host` | 🟩 tested | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
+| `row/check-ci-tool/linux/host` | 🟩 tested | action: ci_tool wrapper (ubuntu-x64) |
+| `row/check-ci-tool/linux/ubuntu-20.04` | 🟩 tested | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-ci-tool/macos/host` | 🟩 tested | action: ci_tool wrapper (macos-arm64) [portability] |
+| `row/check-ci-tool/windows/host` | 🟩 tested | action: ci_tool wrapper (windows-x64) [portability] |
 
 </details>
 
@@ -430,11 +430,11 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 17 combinations, 17 exist: tested 17.
 
-### `make check-android-emulator`: each target, normal and with one thing changed
+### `make check-android-emulator`: each place, normal and with one thing changed
 
 | system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| linux | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+| linux | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -463,23 +463,23 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `android/check-android-emulator/linux/21` | 🟩 run | capability: Android emulator API 21 (ubuntu-x64) |
-| `android/check-android-emulator/linux/22` | 🟩 run | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/23` | 🟩 run | capability: Android emulator API 23 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/24` | 🟩 run | capability: Android emulator API 24 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/25` | 🟩 run | capability: Android emulator API 25 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/26` | 🟩 run | capability: Android emulator API 26 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/27` | 🟩 run | capability: Android emulator API 27 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/28` | 🟩 run | capability: Android emulator API 28 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/29` | 🟩 run | capability: Android emulator API 29 (ubuntu-x64) |
-| `android/check-android-emulator/linux/30` | 🟩 run | capability: Android emulator API 30 (ubuntu-x64) |
-| `android/check-android-emulator/linux/31` | 🟩 run | capability: Android emulator API 31 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/32` | 🟩 run | capability: Android emulator API 32 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/33` | 🟩 run | capability: Android emulator API 33 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/34` | 🟩 run | capability: Android emulator API 34 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/35` | 🟩 run | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/36` | 🟩 run | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/37.0` | 🟩 run | capability: Android emulator API 37.0 (ubuntu-x64) |
+| `android/check-android-emulator/linux/21` | 🟩 tested | capability: Android emulator API 21 (ubuntu-x64) |
+| `android/check-android-emulator/linux/22` | 🟩 tested | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/23` | 🟩 tested | capability: Android emulator API 23 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/24` | 🟩 tested | capability: Android emulator API 24 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/25` | 🟩 tested | capability: Android emulator API 25 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/26` | 🟩 tested | capability: Android emulator API 26 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/27` | 🟩 tested | capability: Android emulator API 27 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/28` | 🟩 tested | capability: Android emulator API 28 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/29` | 🟩 tested | capability: Android emulator API 29 (ubuntu-x64) |
+| `android/check-android-emulator/linux/30` | 🟩 tested | capability: Android emulator API 30 (ubuntu-x64) |
+| `android/check-android-emulator/linux/31` | 🟩 tested | capability: Android emulator API 31 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/32` | 🟩 tested | capability: Android emulator API 32 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/33` | 🟩 tested | capability: Android emulator API 33 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/34` | 🟩 tested | capability: Android emulator API 34 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/35` | 🟩 tested | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/36` | 🟩 tested | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/37.0` | 🟩 tested | capability: Android emulator API 37.0 (ubuntu-x64) |
 
 </details>
 
@@ -487,11 +487,11 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 1 combinations, 1 exist: tested 1.
 
-### `make check-ios-simulator`: each target, normal and with one thing changed
+### `make check-ios-simulator`: each place, normal and with one thing changed
 
 | system | normal |
 |---|---|
-| macos | 🟩 run |
+| macos | 🟩 tested |
 
 ### Rows that run
 
@@ -504,7 +504,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `simulators/check-ios-simulator/macos` | 🟩 run | capability: iOS simulator, newest runtime (macos-arm64) |
+| `simulators/check-ios-simulator/macos` | 🟩 tested | capability: iOS simulator, newest runtime (macos-arm64) |
 
 </details>
 
@@ -512,11 +512,11 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 27 combinations, 27 exist: tested 27.
 
-### `make check-ios-runtimes`: each target, normal and with one thing changed
+### `make check-ios-runtimes`: each place, normal and with one thing changed
 
 | system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| macos | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run | 🟩 run |
+| macos | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -537,33 +537,33 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Cell | CellVerdict | From |
 |---|---|---|
-| `runtimes/check-ios-runtimes/macos/15.2` | 🟩 run | capability: iOS 15.2 (macos-arm64) |
-| `runtimes/check-ios-runtimes/macos/15.4` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/15.5` | 🟩 run | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/16.0` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/16.1` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/16.2` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/16.4` | 🟩 run | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/17.0` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/17.0.1` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/17.2` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/17.4` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/17.5` | 🟩 run | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.0` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.2` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.3.1` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.4` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.5` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/18.6` | 🟩 run | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.0` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.0.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.2` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 run | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
-| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 run | capability: iOS 26.4 (macos-arm64) |
-| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 run | capability: iOS 26.4.1 (macos-arm64) |
-| `runtimes/check-ios-runtimes/macos/26.5` | 🟩 run | capability: iOS 26.5 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/15.2` | 🟩 tested | capability: iOS 15.2 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/15.4` | 🟩 tested | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/15.5` | 🟩 tested | capability: iOS runtimes 15 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.0` | 🟩 tested | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.1` | 🟩 tested | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.2` | 🟩 tested | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/16.4` | 🟩 tested | capability: iOS runtimes 16 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.0` | 🟩 tested | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.0.1` | 🟩 tested | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.2` | 🟩 tested | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.4` | 🟩 tested | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/17.5` | 🟩 tested | capability: iOS runtimes 17 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.0` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.1` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.2` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.3.1` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.4` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.5` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/18.6` | 🟩 tested | capability: iOS runtimes 18 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.0` | 🟩 tested | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.0.1` | 🟩 tested | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.1` | 🟩 tested | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.2` | 🟩 tested | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.3.1` | 🟩 tested | capability: iOS runtimes 26 (macos-arm64) [pairwise] |
+| `runtimes/check-ios-runtimes/macos/26.4` | 🟩 tested | capability: iOS 26.4 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 tested | capability: iOS 26.4.1 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/26.5` | 🟩 tested | capability: iOS 26.5 (macos-arm64) |
 
 </details>
 
@@ -571,8 +571,8 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Word | Means |
 |---|---|
-| 🟩 run | a Checks row runs it |
-| 🟦 pairs | no row runs it, but every pair of its values meets in a row that runs |
+| 🟩 tested | a Checks row runs it |
+| 🟦 covered | no row runs it, but every pair of its values meets in a row that runs |
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |

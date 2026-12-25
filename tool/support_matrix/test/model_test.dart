@@ -60,7 +60,7 @@ void main() {
       expect(model.checks['test-unit']!.isLocal, isFalse);
     });
 
-    test('a factor keeps its values, labels, capabilities and source', () {
+    test('a factor keeps its values, labels, keys and source', () {
       final World web = model.worlds.first;
       expect(web.factors.map((Factor f) => f.name),
           <String>['check', 'browser', 'where', 'version', 'variant', 'compiler']);
@@ -70,9 +70,9 @@ void main() {
       expect(browser.valueNames, <String>['chrome', 'firefox', 'safari']);
       expect(browser.arg, 'BROWSER');
       expect(browser.values.last.title, 'Safari');
-      expect(browser.values.last.capabilities, <String, String>{'safari': 'true'});
+      expect(browser.values.last.keys, <String, String>{'safari': 'true'});
       expect(web.factors[2].from, FactorSource.runner);
-      expect(web.factors[4].values.first.capabilities, isEmpty);
+      expect(web.factors[4].values.first.keys, isEmpty);
       expect(web.factors[4].values.first.title, 'normal');
       final World native = model.worlds.last;
       expect(native.factors.first.valueNames,

@@ -1077,7 +1077,7 @@ int _rows(Model model) {
       row.runner,
       row.check,
       row.args.isEmpty ? '-' : row.args.join(' '),
-      row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
+      row.keys.isEmpty ? '-' : _keyText(row.keys),
       '${row.timeoutMinutes}',
       row.cells.join(','),
     ].join(' | '));
@@ -1086,7 +1086,7 @@ int _rows(Model model) {
   return derived.problems.isEmpty ? 0 : 1;
 }
 
-String _capabilityText(Map<String, String> capabilities) => capabilities.entries
+String _keyText(Map<String, String> keys) => keys.entries
     .map((MapEntry<String, String> e) => '${e.key}: ${e.value}')
     .join(', ');
 
@@ -1177,8 +1177,8 @@ int _cell(Model model, String id) {
   final StringBuffer make = StringBuffer('make ${check.name}');
   final List<String> runner = <String>[];
   final List<String> ranges = <String>[];
-  final Map<String, String> capabilities =
-      Map<String, String>.of(check.capabilities);
+  final Map<String, String> keys =
+      Map<String, String>.of(check.keys);
   for (int i = 0; i < world.factors.length; i++) {
     final Factor factor = world.factors[i];
     final String value = cell.values[i];
@@ -1199,15 +1199,15 @@ int _cell(Model model, String id) {
     final String? rangeName = rangeNameFor(factor, cell.value);
     final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
     for (final MapEntry<String, String> entry
-        in factor.valueNamed(value).capabilitiesFor(cell.value).entries) {
+        in factor.valueNamed(value).keysFor(cell.value).entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         _printProblems(
             <Problem>[noNumber(model, lock, rangeName, entry.value, id)!]);
         return 1;
       }
-      capabilities[entry.key] =
-          refineCapability(capabilities[entry.key], filled) ?? filled;
+      keys[entry.key] =
+          refineKey(keys[entry.key], filled) ?? filled;
     }
     final String? number = switch (value) {
       'floor' => rangeName == null ? null : effectiveFloor(model, lock, rangeName),
@@ -1223,8 +1223,8 @@ int _cell(Model model, String id) {
   if (runner.isNotEmpty) {
     stdout.writeln('runner: ${runner.join(', ')}');
   }
-  if (capabilities.isNotEmpty) {
-    stdout.writeln('capabilities: ${_capabilityText(capabilities)}');
+  if (keys.isNotEmpty) {
+    stdout.writeln('keys: ${_keyText(keys)}');
   }
   ranges.forEach(stdout.writeln);
   return 0;

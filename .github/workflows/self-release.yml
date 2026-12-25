@@ -1,6 +1,6 @@
 # whuppi/ci's own release cut. A GitHub release IS the artifact — no
 # compile/upload/publish. Runs the SHARED tool/ci/release.sh from this repo's
-# own checkout — the same engine consumers run via the release-tool action —
+# own checkout — the same engine repositories run via the release-tool action —
 # so gate/discover/notes behavior is identical everywhere. The one ci-specific
 # piece — freezing internal @main refs to the tag — is the release_stamp_tree
 # hook in tool/ci/release_hooks.sh. main never carries the stamp: the stamped

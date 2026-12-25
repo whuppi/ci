@@ -6,7 +6,7 @@
 # Shell portability + correctness gate — the "zizmor for shell". It lints the
 # git repo at the CURRENT directory, so it runs both ways: `make check` in
 # whuppi/ci (linting itself) and the reusable pr-checks workflow (cd'd into the
-# consumer checkout, linting the consumer). Eight checks:
+# repository checkout, linting the repository). Eight checks:
 #   1. shellcheck     — correctness, quoting, broad portability.
 #   2. bash 4.0+ scan — catches macOS-bash-3.2 breaks. macOS is frozen on bash
 #        3.2, so a bash 4.0+ feature under `shell: bash` there is a fatal "bad
@@ -24,7 +24,7 @@
 #   5. versions.env single-writer — only set_kv may write the sourced pin file.
 #   6. no inline lint suppressions — a finding is fixed at its cause, never
 #        silenced next to the line. The check rejects the inline markers of
-#        every linter a consumer runs (shellcheck's per-line disable, zizmor's
+#        every linter a repository runs (shellcheck's per-line disable, zizmor's
 #        per-line ignore, actionlint's disable comment, the Dart analyzer's
 #        ignore and ignore-for-file comments, Python's noqa and type-ignore
 #        comments) in every tracked file except Markdown, which names them

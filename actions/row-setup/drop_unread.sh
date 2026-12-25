@@ -5,13 +5,13 @@
 # support tool check the list). Prints nothing when the list is absent.
 # Usage: drop_unread.sh [repository directory, default .]
 # Env: ROW_UNREAD, the row's unread key: drop (the default) deletes; keep, a
-# static check's, deletes nothing; any other value is an error.
+# row that reads the whole tree, deletes nothing; any other value is an error.
 set -euo pipefail
 
 dir="${1:-.}"
 case "${ROW_UNREAD:-drop}" in
   drop) ;;
-  keep) [ -f "$dir/tool/unread.txt" ] && echo "::notice::unread: kept, this is a static check, which reads them"; exit 0 ;;
+  keep) [ -f "$dir/tool/unread.txt" ] && echo "::notice::unread: kept, this row reads the whole tree"; exit 0 ;;
   *) echo "::error::unread: the row's unread is '${ROW_UNREAD}', not drop or keep" >&2; exit 1 ;;
 esac
 list="$dir/tool/unread.txt"

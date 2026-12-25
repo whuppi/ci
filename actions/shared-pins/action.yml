@@ -1,12 +1,12 @@
 name: Shared pins
 description: >
   Run the shared shared_pins.sh (from this action's own whuppi/ci copy) in the
-  consumer's working directory: it finds the newest value of each shared pin
-  the consumer's tool/versions.env holds (pana, the MDN browser-compat data,
+  repository's working directory: it finds the newest value of each shared pin
+  the repository's tool/versions.env holds (pana, the MDN browser-compat data,
   the Flutter supported-platforms page) and, in apply mode, writes it. Each
   move is printed as `<name>: <old> -> <new>`. A pin the file lacks is left
   alone. The script runs from the runner's action cache, so nothing shared
-  can leak into the consumer's tree. After the moves, `floors` (on by default)
+  can leak into the repository's tree. After the moves, `floors` (on by default)
   asks that each floor Chrome and Firefox build the file pins can still be
   downloaded; a floor is never moved.
 

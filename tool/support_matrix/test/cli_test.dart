@@ -616,7 +616,7 @@ More text a person wrote.
   });
 
   group('cell', () {
-    test('prints the make line, the runner and the capabilities of a web cell', () {
+    test('prints the make line, the runner and the keys of a web cell', () {
       final ProcessResult result = gate(<String>[
         ...fixtureArgs('cell'),
         'web/test-web/firefox/linux/newest/private/js',
@@ -625,22 +625,22 @@ More text a person wrote.
       expect(lines(result.stdout), <String>[
         'make test-web BROWSER=firefox VARIANT=private',
         'runner: where=linux',
-        'capabilities: firefox: true',
+        'keys: firefox: true',
       ]);
     });
 
-    test('prints the capabilities of a native cell', () {
+    test('prints the keys of a native cell', () {
       final ProcessResult result = gate(
           <String>[...fixtureArgs('cell'), 'native/test-unit/linux/x64/fat/pinned']);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
         'make test-unit',
         'runner: system=linux, cpu=x64',
-        'capabilities: fat-volume: fat',
+        'keys: fat-volume: fat',
       ]);
     });
 
-    test('a cell without capabilities has two lines', () {
+    test('a cell without keys has two lines', () {
       final ProcessResult result = gate(
           <String>[...fixtureArgs('cell'), 'native/test-unit/linux/x64/default/floor']);
       expect(lines(result.stdout), <String>[
@@ -658,14 +658,14 @@ More text a person wrote.
       expect(result.stderr, contains("does not exist: Safari exists on Apple's systems only"));
     });
 
-    test('a cell with a range prints its resolved capabilities and range line', () {
+    test('a cell with a range prints its resolved keys and range line', () {
       final ProcessResult result = gate(
           <String>[...fixtureArgs('cell'), 'app/test-example-android/linux/floor']);
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
         'make test-example-android',
         'runner: host=linux',
-        'capabilities: android-emulator: true, api-level: 24',
+        'keys: android-emulator: true, api-level: 24',
         'range: api=floor is 24 of "24 to 37"',
       ]);
     });
@@ -681,7 +681,7 @@ ${smallModel(factors: '''
       a:
         range: l
         values:
-          floor: { capabilities: { ver: "{floor}" } }
+          floor: { keys: { ver: "{floor}" } }
           newest: {}''')}''');
       File('${dir.path}/cards.md').writeAsStringSync('');
       final ProcessResult locked = gate(<String>[
@@ -699,7 +699,7 @@ ${smallModel(factors: '''
       expect(result.exitCode, 0, reason: '${result.stderr}');
       expect(lines(result.stdout), <String>[
         'make t',
-        'capabilities: ver: 80',
+        'keys: ver: 80',
         'range: a=floor is 80 of "80 and newer"',
       ]);
     });
@@ -715,7 +715,7 @@ ${smallModel(factors: '''
       a:
         range: l
         values:
-          floor: { capabilities: { ver: "{floor}" } }''')}''');
+          floor: { keys: { ver: "{floor}" } }''')}''');
       File('${dir.path}/cards.md').writeAsStringSync('');
       final ProcessResult locked = gate(<String>[
         'lock',

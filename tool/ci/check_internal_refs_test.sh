@@ -36,7 +36,7 @@ jobs:
           ref: v1.0.0
 YAML
   cat > "$dir/$1/actions/row/action.yml" <<'YAML'
-# A consumer pins it like this:
+# A repository pins it like this:
 #   uses: whuppi/ci/actions/row@v1.2.3
 runs:
   steps:

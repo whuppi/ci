@@ -1,6 +1,6 @@
 # Capability Roadmap
 
-What the shared CI covers, what stays with the consumer on purpose, and what is
+What the shared CI covers, what stays with the repository on purpose, and what is
 planned. Statuses: **DONE**, **PLANNED**, **WONT_DO** (with the reason). A row
 that works for whuppi repositories only says so; the README table "Using this
 outside whuppi" has the short version.
@@ -11,14 +11,14 @@ outside whuppi" has the short version.
 
 | What | Status | Notes |
 |---|---|---|
-| PR quality gates (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; consumer commit-types override wins over the shared list |
+| PR quality checks (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; repository commit-types override wins over the shared list |
 | Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; its privileged jobs never run in a fork; it assigns no one unless the caller passes `assignee` |
 | Fix-released lifecycle | DONE | `auto-close.yml`; `fix-released` stays only when a maintainer's or a bot's comment names a stable release, the window is the `days-before-reminder` and `days-after-reminder` inputs (4 and 3), a `keep open` line reopens and sets `kept-open`; it mentions no one unless the caller passes `maintainers-mention` |
 | Label sync to `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; never in a fork |
 | One auto-retry of failed runs | DONE | `retry.yml`; never in a fork. A failed job is run once more, a job that passed its `timeout-minutes` counts as failed (its annotation says so), and a job GitHub never gave a machine is run again up to four attempts |
 | A record of every failure the retry absorbed | DONE | `absorbed-failures.yml` + `tool/ci/absorbed_failures.sh`: weekly, from the Actions API, one issue per repo under the absorbed ledger's label (`ledger-absorbed`); never part of the privileged retry. The same run prints `tool/ci/timeout_report.sh`: each job's limit beside its slowest successful run |
-| Consumer Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
-| A consumer's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
+| Repository Flutter-SDK + lockfile refresh PRs | DONE | `upgrade-check.yml`; `upgrade-sdk` / `upgrade-locks` labels |
+| A repository's pinned versions, raised by one shared job | DONE | `upgrade-check.yml` with `pins: true`: `actions/shared-pins` raises the pins every package shares (pana, MDN's compat data, the commit of Flutter's platforms file), then the package's own `tool/ci/upgrade.sh` runs when it has one, then the support lock and the generated files are made again; one draft pull request under `upgrade-pins` |
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary-shipping package authors its own release workflow around the same `release-tool` steps |
 | No logic in a workflow | DONE | Every `run:` block of every workflow is a short call of a script in `tool/ci/` with its test; `tool/lint_workflows.sh` reads every workflow. `upgrade-check.yml` makes each upgrade pull request through `actions/upgrade-pr` |
@@ -62,7 +62,7 @@ outside whuppi" has the short version.
 | A large pinned file, watched without a daily download | DONE | `large_asset_urls` in `tool/ci/upgrade.sh`: the Ubuntu 20.04 image of `linux-vm` gets a HEAD request each day; its sha256 is verified at every boot. Nothing raises it: 20.04 has left standard support |
 | The makers' tables behind a support lock, fetched by pin | DONE | `tool/support_matrix/lock.sh`: Flutter's platforms file and MDN's compat data through `fetch_verified.sh`, then the tool's `lock` |
 | Immutable versioned releases with internal-ref stamping | DONE | `self-release.yml` (auto) runs the shared `release.sh` + the `release_stamp_tree` hook (`release_hooks.sh`); `make release` manual fallback; guarded by checks.yml |
-| Grouped consumer upgrade PRs | DONE | each consumer's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
+| Grouped repository upgrade PRs | DONE | each repository's Dependabot `whuppi-ci` group (pattern `whuppi/ci*`) |
 | Git hooks as tools, installed per clone | DONE | `tool/ci/install_hooks.sh` installs the commit-msg and pre-commit hooks, which call `check_commit_msg.sh` and `check_tracked.sh` through `tool/ci_tool.sh`; `tool/commit-types.txt` is read from the pinned release unless a package keeps its own |
 | Tools run by pin, no copies in a package | DONE | `tool/ci_tool.sh` (the one file a package commits) fetches the release its workflows pin into `.ci-tool/<ref>/` and runs `analyze_core`, `lint_shell`, `platforms_gate`, `verify_web_gate`, `verify_web_gate_dart`, `upgrade_pana`, `check_changelog_shape` and the rest from there; pr-checks fails a package whose `ci_tool.sh` differs from the pinned release |
 | A package's support model, computed and generated | DONE | `tool/support_matrix/`: cells, verdicts, rows, the floor from the package's own outside calls, `docs/SUPPORT.md`, the README block and the workflow matrix blocks; `tool/support_matrix/README.md` |
@@ -72,9 +72,9 @@ outside whuppi" has the short version.
 | Linux on arm64 | DONE | fvm is pinned for `ubuntu-24.04-arm`, and `check-row` runs there |
 | A pin is a default | DONE | `tool/pins.sh`: the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv`; runs on this repository in `make check` |
-| Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
+| Dual-compiler web check (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a repository's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
-| Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |
+| Moving major tag (`@v1`) | WONT_DO | A moving tag updates every repository at once, untested — the exact failure the versioned model exists to prevent |
 | The iOS 15.6 simulator runtime, for Safari's floor | WONT_DO | Apple published no 15.6 simulator: its index of simulator downloads lists 15.0, 15.2, 15.4 and 15.5. The nearest runtime, 15.5, runs: see the row for the iOS runtimes |
 | The iOS 15.0 simulator runtime | WONT_DO | Apple's package installs and macOS 15 refuses it: "The iOS 15.0 simulator runtime is not supported on hosts after macOS 14.99.0." `macos-15` is the oldest hosted image. 15.2, 15.4 and 15.5 run |
 
@@ -88,4 +88,4 @@ outside whuppi" has the short version.
 | A floor SDK inside `linux-vm` | DONE | The host's fvm capability installs the floor SDK into the SDK cache, which `run_row_in_vm.sh` copies into the guest at the same path, so `FVM_FLOOR_DART` and `FVM_FLOOR_FLUTTER` run there |
 | A capability's results for a make target | DONE | `write_result` of `tool/ci/capability_lib.sh` puts each result of a script under `actions/capabilities/` into the run's env file as `<FOLDER>_<KEY>` (`IOS_SIMULATOR_UDID`, `RUST_CACHE_HIT`, `ARTIFACT_CACHE_CACHE_HIT`, `ANDROID_EMULATOR_LEVEL`, `FAT_VOLUME_PATH`), which `actions/row-run` sources before the target and copies into a `linux-vm` guest. A result of several lines reaches the step output alone, and one key holds the last answer of that capability. `rust` answers `cache-hit` and names its settings file `env-file`, `artifact-cache` answers through its build step, `android-emulator` names the level and the image it chose, and the runner image's version became `runner-image` so the emulator's own version keeps its name |
 | The iOS runtimes as walked rows | DONE | `tool/support.yaml` marks `macos-15` scarce and the runtime table walks by its `major` column: one row per major, `make check-ios-runtimes RUNTIMES=<versions>` walking that walk with `boot_runtimes.sh`, in the pairwise class, and the walk rows sitting in `matrix-<class>-one-at-a-time` blocks whose jobs hold `strategy.max-parallel: 1`. `runtimes_test.sh` holds every line's major to its version's first number and the walks to adjacent lines; the support tool refuses a split or mixed walk (`walk-gap`, `walk-mixed-class`). The newest runtime stays one base row (`make check-ios-simulator`), the Android levels one row each on the plentiful Ubuntu runner, and the class's rows job runs when the classes job says the run takes that class |
-| Shared pana platform-gate | DONE | `tool/platforms_gate.sh` reads the platforms a package claims from its pubspec `platforms:`, runs the pinned pana on a copy without that block so pana infers them from the imports, and fails naming a claimed platform the code does not support; path dependencies are rewritten in the copy |
+| Shared pana platform check | DONE | `tool/platforms_gate.sh` reads the platforms a package claims from its pubspec `platforms:`, runs the pinned pana on a copy without that block so pana infers them from the imports, and fails naming a claimed platform the code does not support; path dependencies are rewritten in the copy |

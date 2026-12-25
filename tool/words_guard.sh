@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Words check: every consumer says one word per thing, and tool/words.tsv lists the
+# Words check: every repository says one word per thing, and tool/words.tsv lists the
 # words that were retired and what to write instead. This guard fails a file
 # that uses one again.
 #   words_guard.sh [--table <file>] [path...]
