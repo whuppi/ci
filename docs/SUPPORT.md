@@ -152,7 +152,7 @@ None.
 <details>
 <summary>All 20 cells of capabilities</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `capabilities/check-support-browser/linux/host` | 🟩 tested | capability: Support probe in a browser (ubuntu-x64) |
 | `capabilities/check-firefox/linux/host` | 🟩 tested | capability: Firefox (ubuntu-x64) |
@@ -206,7 +206,7 @@ None.
 <details>
 <summary>All 9 cells of registry</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `registry/check-registry-cache/linux/save` | 🟩 tested | capability: Registry cache save (ubuntu-x64) |
 | `registry/check-registry-cache/linux/restore` | 🟩 tested | capability: Registry cache restore (ubuntu-x64) |
@@ -240,7 +240,7 @@ None.
 <details>
 <summary>All 2 cells of pods</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `pods/check-pods-cache/macos/save` | 🟩 tested | capability: CocoaPods cache save (macos-arm64) |
 | `pods/check-pods-cache/macos/restore` | 🟩 tested | capability: CocoaPods cache restore (macos-arm64) |
@@ -287,7 +287,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 6 cells of floors</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `floors/check-chrome-floor/linux` | 🟩 tested | capability: Chrome floor (ubuntu-x64) |
 | `floors/check-chrome-floor/macos` | 🟩 tested | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
@@ -330,7 +330,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 4 cells of phones</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 tested | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) |
 | `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 tested | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
@@ -381,7 +381,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 8 cells of volumes</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `volumes/check-fat-volume/linux/host/fat` | 🟩 tested | capability: FAT volume (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/host/exfat` | 🟩 tested | capability: FAT volume exFAT (ubuntu-x64) |
@@ -441,7 +441,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 8 cells of row</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `row/check-row/linux/host` | 🟩 tested | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability] |
 | `row/check-row/linux/ubuntu-20.04` | 🟩 tested | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
@@ -489,7 +489,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 17 cells of android</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `android/check-android-emulator/linux/21` | 🟩 tested | capability: Android emulator API 21 (ubuntu-x64) |
 | `android/check-android-emulator/linux/22` | 🟩 tested | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
@@ -530,7 +530,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 1 cells of simulators</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `simulators/check-ios-simulator/macos` | 🟩 tested | capability: iOS simulator, newest runtime (macos-arm64) |
 
@@ -563,7 +563,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 <details>
 <summary>All 27 cells of runtimes</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `runtimes/check-ios-runtimes/macos/15.2` | 🟩 tested | capability: iOS 15.2 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/15.4` | 🟩 tested | capability: iOS runtimes 15 (macos-arm64) [pairwise] |

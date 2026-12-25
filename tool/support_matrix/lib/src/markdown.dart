@@ -565,7 +565,7 @@ void _cells(StringBuffer out, WorldReport report) {
   out.writeln('<summary>All ${report.verdicts.length} cells of '
       '${report.world.name}</summary>');
   out.writeln();
-  _table(out, <String>['Cell', 'CellVerdict', 'From'], <List<String>>[
+  _table(out, <String>['Cell', 'Verdict', 'From'], <List<String>>[
     for (final CellVerdict verdict in report.verdicts)
       <String>[
         _cell(verdict.cell.id, code: true),

@@ -63,6 +63,7 @@ void main() {
   group('the document', () {
     test('on the fixtures equals the golden document, byte for byte', () {
       expect(fixtureDoc(), fixture('golden/SUPPORT.md'));
+      expect(fixtureDoc(), contains('| Cell | Verdict | From |'));
     });
 
     test('for every rule, the count in its line is the number of its cell lines', () {

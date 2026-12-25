@@ -122,7 +122,7 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 144 cells of web</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `web/test-web/chrome/linux/newest/normal/js` | 🟩 tested | pkg: Web (ubuntu-x64) |
 | `web/test-web/chrome/linux/newest/normal/wasm` | 🟧 todo | rule 4 |
@@ -299,7 +299,7 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 6 cells of app</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `app/test-example-android/linux/floor` | 🟩 tested | int: Android (ubuntu-x64) |
 | `app/test-example-android/linux/newest` | 🟩 tested | int: Android API 37 (ubuntu-x64) |
@@ -394,7 +394,7 @@ Every call the code makes outside the package, and the first version that has it
 <details>
 <summary>All 168 cells of native</summary>
 
-| Cell | CellVerdict | From |
+| Cell | Verdict | From |
 |---|---|---|
 | `native/test-unit/linux/x64/default/pinned` | 🟩 tested | pkg: Unit (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
 | `native/test-unit/linux/x64/default/floor` | 🟥 **NONE** |  |

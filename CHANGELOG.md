@@ -4,6 +4,8 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 15.0.0
 
+<!-- release: hold -->
+
 Every check of a support model now states what it proves, and one word names one thing.
 
 - **Breaking:** every check of `tool/support.yaml`, a `local` one too, states `kind` and `subject` or names its proofs in `proves:`, and the tool refuses a check without them → add them to each check, then `make support-write`
