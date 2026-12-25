@@ -61,6 +61,21 @@ Repository-specific asset hashing belongs in the repository's own `tool/ci/relea
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
+## Moving to 15.0.0
+
+Do these in the pull request that bumps the `whuppi/ci` pins; `make support` fails until they are done.
+
+1. In `tool/support.yaml`, rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
+2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
+3. Give every `sync` and `budget` proof a `write:`, a make target that exists. The tool runs `make -n` on it. A check that compares two hand-written sides is a `lint`.
+4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc`, needs `keys: { unread: keep }`.
+5. A proof of an `artifact` needs a release workflow under `.github/workflows` (`release.yml` or another file with `release` in its name); the document says which workflow runs the check's make target, or that none does.
+6. A `lock` command of your own that passes `--flutter` and `--flutter-ref` together is unchanged. A model with no `flutter:` range may now leave `FLUTTER_PLATFORMS_REF` out of `tool/versions.env`.
+7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.
+8. Your prose is read against the new words: `capabilities: {`, `unknown-capability`, `capability-conflict`, `bad-kind`, `no-slow` and the old verdict cells are refused by `tool/words_guard.sh`. <!-- words-ok: names the retired words -->
+
+Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `fvm: false` in its `keys`, and its run script sets no `DART` and runs no `flutter doctor`. Such a row cannot run inside `linux-vm`, and it cannot set `fvm-floor: true`.
+
 ## When a pinned asset breaks
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.

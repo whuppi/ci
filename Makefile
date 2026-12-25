@@ -69,7 +69,7 @@ check-ios-simulator:
 # One walk of runtimes.txt, run in order on one Mac: the rows of the model's
 # `runtime` factor pass RUNTIMES. A walk takes its class from the ends of its
 # table (the support tool computes it). A walk row runs one machine at a time,
-# in the matrix-<class>-one-at-a-time blocks.
+# in the rows-<class>-one-at-a-time jobs.
 check-ios-runtimes:
 	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # A floor build: the major is read from the pin file the row's package gives

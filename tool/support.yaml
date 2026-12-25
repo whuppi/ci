@@ -193,7 +193,7 @@ worlds:
   # its class's one-at-a-time job, where the workflow holds the machine to one
   # at a time. The walks are the table's `major` column; runtimes_test.sh
   # holds that column true, and the tool refuses a split or mixed walk
-  # (`walk-gap`, `walk-mixed-class`).
+  # (`walk-gap`).
   runtimes:
     view: [system]
     factors:
