@@ -3,6 +3,8 @@
 # line's two systems defines (objdump -p, "Version definitions", of
 # libgcc_s.so.1 and libstdc++.so.6 of each image, x86_64 and aarch64), and the
 # names with no number both define. Both systems of a line agree on every value.
+# At 2.28 the glibcxx 3.4.25 is read from debian:10 and almalinux:8; auditwheel's
+# manylinux-policy.json says 3.4.24 for manylinux_2_28.
 # A floor with no line is refused: add one by reading two systems at that glibc,
 # never from memory. A loader feature newer than every floor here
 # (GLIBC_ABI_DT_RELR is glibc 2.36) is in no line, so the check refuses it.
