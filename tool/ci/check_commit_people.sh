@@ -16,7 +16,8 @@
 #                                 says, one exact `Name <address>` a line
 # The hook reads both from the working tree. A range is judged by the copies of
 # its base, never by its own, so that a pull request cannot switch the check off
-# for itself; a change to them applies after it is merged.
+# for itself; a change to them applies after it is merged. The form of a pull
+# request's own copies is checked too, and a malformed one exits 2.
 #
 # What is judged:
 #   - the author and committer: the name against the list's names, the address
@@ -74,22 +75,67 @@ case "${1:-}" in
   *) usage ;;
 esac
 
-# package_file <path>: sets content to the package's file, from the working tree
-# (the hook) or from the base commit (a range), and present to whether it is there.
+# package_file <commit or empty> <path>: sets content to the package's file, of
+# the commit or, with none, of the working tree, and present to whether it is there.
 package_file() {
   content="" present=""
-  if [ "$mode" = message ]; then
-    [ -e "$top/$1" ] || return 0  # passes: the package keeps no such file
-    [ -f "$top/$1" ] && [ -r "$top/$1" ] || refuse "cannot read $top/$1"
-    content="$(cat "$top/$1")"
+  if [ -z "$1" ]; then
+    [ -e "$top/$2" ] || return 0  # passes: the package keeps no such file
+    [ -f "$top/$2" ] && [ -r "$top/$2" ] || refuse "cannot read $top/$2"
+    content="$(cat "$top/$2")"
   else
-    git cat-file -e "$base:$1" 2>/dev/null || return 0  # passes: the base has no such file
-    content="$(git show "$base:$1")" || refuse "cannot read $1 of $base"
+    git cat-file -e "$1:$2" 2>/dev/null || return 0  # passes: that commit has no such file
+    content="$(git show "$1:$2")" || refuse "cannot read $2 of $1"
   fi
   present=1
 }
 
+# malformed <file> <line or empty> <what is wrong>: refuses, naming the copy
+# that `copy` describes and, for the base's, who can fix it.
+malformed() {
+  local at="$1" fix=""
+  [ -z "$2" ] || at="$1 line $2"
+  [ "$copy" != " (the base branch's copy)" ] || fix=". A maintainer fixes it on the base branch"
+  refuse "$at$copy: $3$fix"
+}
+
+# parse_switch: reads content as the switch file and sets switch.
+parse_switch() {
+  local row line=0 rows=0
+  while IFS= read -r row; do
+    line=$((line + 1))
+    row="${row%$'\r'}"
+    case "$row" in
+      "" | "#"*) ;;
+      check=on | check=off)
+        rows=$((rows + 1))
+        [ "$rows" -eq 1 ] || malformed "$SWITCH" "$line" "a second check= row; the file holds one"
+        switch="${row#check=}"
+        ;;
+      *) malformed "$SWITCH" "$line" "the one row is check=on or check=off, not '$row'" ;;
+    esac
+  done <<< "$content"
+  [ "$rows" -eq 1 ] || malformed "$SWITCH" "" "no row check=on or check=off"
+}
+
+# parse_allow: reads content as the allow file and adds its rows to allowed.
+parse_allow() {
+  local row line=0
+  while IFS= read -r row; do
+    line=$((line + 1))
+    row="${row%$'\r'}"
+    case "$row" in
+      "" | "#"*) ;;
+      *" <"*">") allowed="$allowed"$'\n'"$row" ;;
+      *) malformed "$ALLOW" "$line" "a row is 'Name <address>', not '$row'" ;;
+    esac
+  done <<< "$content"
+}
+
+# The files that judge: the base's for a range, the working tree's for the hook.
+rules_of="" copy=""
 if [ "$mode" = range ]; then
+  rules_of="$base" copy=" (the base branch's copy)"
   changed=""
   for file in "$SWITCH" "$ALLOW"; do
     at_base="$(git ls-tree "$base" -- "$file")"
@@ -101,34 +147,27 @@ if [ "$mode" = range ]; then
   fi
 fi
 
-package_file "$SWITCH"
-if [ -n "$present" ]; then
-  switch="" rows=0
-  while IFS= read -r row; do
-    row="${row%$'\r'}"
-    case "$row" in
-      "" | "#"*) ;;
-      check=on | check=off) switch="${row#check=}" rows=$((rows + 1)) ;;
-      *) refuse "$SWITCH: the one row is check=on or check=off, not '$row'" ;;
-    esac
-  done <<< "$content"
-  [ "$rows" -eq 1 ] || refuse "$SWITCH: exactly one row, check=on or check=off, not $rows"
-  if [ "$switch" = off ]; then
-    echo "commit people: switched off by $SWITCH"
-    exit 0  # passes: the package's tracked switch, which a maintainer merged, says off
-  fi
+switch=on
+package_file "$rules_of" "$SWITCH"
+[ -z "$present" ] || parse_switch
+allowed="$DEFAULT_ALLOW"
+package_file "$rules_of" "$ALLOW"
+[ -z "$present" ] || parse_allow
+
+# The pull request's own copies never judge it. Their form alone is checked, so
+# that a broken file is not merged; a subshell keeps what they hold out.
+if [ "$mode" = range ]; then
+  copy=" (the pull request's copy)"
+  package_file "$head" "$SWITCH"
+  [ -z "$present" ] || (parse_switch)
+  package_file "$head" "$ALLOW"
+  [ -z "$present" ] || (parse_allow)
 fi
 
-allowed="$DEFAULT_ALLOW"
-package_file "$ALLOW"
-while IFS= read -r row; do
-  row="${row%$'\r'}"
-  case "$row" in
-    "" | "#"*) ;;
-    *" <"*">") allowed="$allowed"$'\n'"$row" ;;
-    *) refuse "$ALLOW: a row is 'Name <address>', not '$row'" ;;
-  esac
-done <<< "$content"
+if [ "$switch" = off ]; then
+  echo "commit people: switched off by $SWITCH"
+  exit 0  # passes: the package's tracked switch, which a maintainer merged, says off
+fi
 
 tools_file="${CHECK_PEOPLE_TOOLS:-$(ci_root)/tool/ai-tools.txt}"
 [ -f "$tools_file" ] && [ -r "$tools_file" ] || refuse "cannot read the list $tools_file"

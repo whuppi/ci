@@ -41,4 +41,4 @@ A person can commit under exactly a tool's name. A package can allow them in `co
 
 A package switches the check off with the one row `check=off` in `commit-people.conf` in its `tool/` folder; `check=on`, or no file, leaves it on.
 
-A pull request is judged by the copies of these two files on its base branch, never its own, so a change to them applies after it is merged; the commit-msg hook reads your working tree.
+A pull request is judged by the copies of these two files on its base branch, never its own, so a change to them applies after it is merged; the commit-msg hook reads your working tree. A pull request whose own copy of either file is malformed fails, although that copy is not used.

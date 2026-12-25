@@ -41,7 +41,8 @@ address *+claude[bot]@users.noreply.github.com
 # https://github.com/openai/codex/blob/e4a3612/codex-rs/core/src/commit_attribution.rs
 name Codex
 address noreply@openai.com
-# Authors `OpenAI Codex` and `OpenAI <noreply@openai.com>`, found by
+# Authors `OpenAI Codex` and `OpenAI <noreply@openai.com>`, seen in a search
+# result, not in one commit; found by
 # https://api.github.com/search/commits?q=author-email%3Anoreply%40openai.com
 name OpenAI Codex
 name OpenAI
@@ -60,7 +61,8 @@ address *+chatgpt-codex-connector[bot]@users.noreply.github.com
 # https://github.com/abdulsamadsalaudeen91-alt/Spoonity/commit/aa8460d5a5043bdcbac49d4d9c83100f9bd3c8ab
 name Copilot
 name GitHub Copilot
-# `copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`:
+# `copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`, seen in
+# a search result, not in one commit:
 # https://app.semanticdiff.com/gh/mlflow/mlflow/commit/3d822622811b53c793b40079cb9f4d387dd13d0c
 name copilot-swe-agent[bot]
 address *+copilot@users.noreply.github.com

@@ -195,6 +195,35 @@ done
 ok "a switch file with another value, key, count of rows or a trailing space exits 2"
 plain_base
 
+# A pull request's own copies are never used to judge it, but their form is
+# checked, so a broken file cannot be merged.
+plain_base
+in_range tool/commit-people.conf '# mine\ncheck=of\n'
+run_range
+expect 2 'a pull request that adds a malformed switch file exits 2' "tool/commit-people.conf line 2 (the pull request's copy)"
+plain_base
+in_range tool/commit-people-allow.txt '# mine\n\nAda ada@example.com\n'
+run_range
+expect 2 'a pull request that adds a malformed allow file exits 2' "tool/commit-people-allow.txt line 3 (the pull request's copy)"
+on_base tool/commit-people.conf 'check=off\n'
+printf 'check=on\ncheck=on\n' > "$repo/tool/commit-people.conf"
+git -C "$repo" commit -q -am 'chore: break the switch'
+run_range
+expect 2 'a broken copy is refused when the base switches the check off too' "line 2 (the pull request's copy)"
+plain_base
+in_range tool/commit-people.conf 'check=off\n'
+commit 'feat: x' GIT_AUTHOR_NAME=Codex
+run_range
+expect 1 'a pull request with a well-formed check=off is still judged by the base' 'the author names a tool'
+for file in commit-people.conf commit-people-allow.txt; do
+  on_base "tool/$file" 'nonsense\n'
+  commit 'feat: x'
+  run_range
+  expect 2 "a base that already holds a malformed $file exits 2" "tool/$file line 1 (the base branch's copy)"
+  expect 2 'and says who fixes it' 'A maintainer fixes it on the base branch'
+done
+plain_base
+
 # One bad commit among good ones: only it is named.
 reset_range
 commit 'feat: one'
