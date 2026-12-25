@@ -241,4 +241,15 @@ else
   else bad "every read key is used by setup or run" "unused: $unused_keys"; fi
 fi
 
+# The fvm capability installs the floor SDK, so a row may not ask for the floor
+# with no SDK; either alone, and both on, pass.
+run '{"make":"t","fvm":false,"fvm-floor":true}' ""
+if [ "$code" = 1 ] && grep -F 'fvm-floor: true needs fvm: true' "$work/err" > /dev/null && [ ! -s "$work/out" ]; then
+  ok "fvm false with fvm-floor true is refused, and nothing is written"
+else bad "fvm false with fvm-floor true is refused" "exit $code: $(cat "$work/err")"; fi
+for row in '{"make":"t","fvm":false}' '{"make":"t","fvm-floor":true}' '{"make":"t","fvm":true,"fvm-floor":true}'; do
+  run "$row" ""
+  if [ "$code" = 0 ]; then ok "$row passes"; else bad "$row passes" "$(cat "$work/err")"; fi
+done
+
 echo "resolve_row_test: all cases pass"

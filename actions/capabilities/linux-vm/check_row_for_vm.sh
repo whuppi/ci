@@ -88,7 +88,7 @@ for key in java safari hw-accel android-emulator android-emulator-image android-
 done
 
 if [ "${ROW_FVM:-}" = false ]; then
-  echo "::error::linux-vm: a row with fvm: false does not run inside the machine yet: the machine is given the host's SDK cache" >&2
+  echo "::error::linux-vm: a row with fvm: false does not run inside the machine yet: run_row_in_vm.sh needs the SDK cache that the fvm capability makes" >&2
   exit 1
 fi
 
