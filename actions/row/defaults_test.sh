@@ -27,6 +27,7 @@ hung
 unread	drop
 api-level	
 free-disk-space	false
+fvm	true
 fvm-floor	false
 java	false
 chrome	false

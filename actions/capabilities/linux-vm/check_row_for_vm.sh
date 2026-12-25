@@ -17,6 +17,8 @@
 # Works in the machine:
 #   make, args, timeout_minutes, hung, unread, linux-vm, linux-packages   the target, its arguments, its limit, what names a hang, the machine
 #   free-disk-space, cache-save, cache-backend   host steps, unchanged by the machine
+#   fvm               `true` (the default) only: the machine is given the SDK
+#                     cache the host's fvm capability made
 #   fvm-floor         the host's fvm capability installs the floor SDK into
 #                     the SDK cache, which run_row_in_vm.sh copies into the
 #                     guest at the same path, so FVM_FLOOR_DART and
@@ -47,7 +49,7 @@
 set -euo pipefail
 
 works=""
-for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
+for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
@@ -84,6 +86,11 @@ for key in java safari hw-accel android-emulator android-emulator-image android-
     *) bad="$bad $key" ;;
   esac
 done
+
+if [ "${ROW_FVM:-}" = false ]; then
+  echo "::error::linux-vm: a row with fvm: false does not run inside the machine yet: the machine is given the host's SDK cache" >&2
+  exit 1
+fi
 
 if [ "${RUNNER_OS:-}" != Linux ] || [ "${RUNNER_ARCH:-}" != X64 ]; then
   echo "::error::linux-vm: the machine runs on a Linux X64 runner only, this one is ${RUNNER_OS:-unknown} ${RUNNER_ARCH:-unknown}" >&2
