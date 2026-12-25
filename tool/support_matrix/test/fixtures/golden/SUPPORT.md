@@ -56,6 +56,20 @@ Every call the code makes outside the package, and the first version that has it
 | `symbol close` |  | 1 | 2.0 |  |
 | `symbol fsync` |  | 1 | 2.0 |  |
 
+## Proofs
+
+| Proof | Kind | Subject | Data | Writer | Check | Rows |
+|---|---|---|---|---|---|---|
+| `lint-shell` | lint | source |  |  | `lint-shell` | no row |
+| `analyze` | build | source |  |  | `analyze` | no row |
+| `test-guards` | lint | source |  |  | `test-guards` | no row |
+| `test-unit` | test | product |  |  | `test-unit` | pkg: Unit (ubuntu-x64); pkg: Unit (macos-arm64) [portability]; pkg: Unit (windows-x64) [portability]; pkg: Unit FAT (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
+| `test-web` | test | product |  |  | `test-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web floor (ubuntu-x64); pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise] |
+| `test-example` | test | product |  |  | `test-example` | int: CLI example (ubuntu-x64) |
+| `test-stress` | test | product |  |  | `test-stress` | pkg: Stress (ubuntu-x64) |
+| `test-example-android` | test | product |  |  | `test-example-android` | int: Android (ubuntu-x64); int: Android API 37 (ubuntu-x64) |
+| `test-example-device` | test | product |  |  | `test-example-device` | a developer's machine only |
+
 ## World: web
 
 180 combinations, 144 exist: tested 7, covered 1, todo 134, no verdict 2.

@@ -6,6 +6,34 @@
 
 None.
 
+## Proofs
+
+| Proof | Kind | Subject | Data | Writer | Check | Rows |
+|---|---|---|---|---|---|---|
+| `check-support-browser` | test | product |  |  | `check-support-browser` | capability: Support probe in a browser (ubuntu-x64) |
+| `check-firefox` | test | product |  |  | `check-firefox` | capability: Firefox (ubuntu-x64); capability: Firefox (macos-arm64) [portability]; capability: Firefox (windows-x64) [portability]; capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `check-chrome` | test | product |  |  | `check-chrome` | capability: Chrome (ubuntu-x64); capability: Chrome (macos-arm64) [portability]; capability: Chrome (windows-x64) [portability]; capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64); capability: Chrome (macos-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
+| `check-safari` | test | product |  |  | `check-safari` | capability: Safari (macos-arm64) |
+| `check-linux-packages` | test | product |  |  | `check-linux-packages` | capability: Linux packages (ubuntu-x64) |
+| `check-silent-mirror` | test | product |  |  | `check-silent-mirror` | capability: Silent mirror (ubuntu-x64) |
+| `check-registry-cache` | test | product |  |  | `check-registry-cache` | capability: Registry cache save (ubuntu-x64); capability: Registry cache restore (ubuntu-x64); capability: Registry cache restore-fallback (ubuntu-x64); capability: Registry cache save (macos-arm64) [portability]; capability: Registry cache restore (macos-arm64) [portability]; capability: Registry cache restore-fallback (macos-arm64) [portability]; capability: Registry cache save (windows-x64) [portability]; capability: Registry cache restore (windows-x64) [portability]; capability: Registry cache restore-fallback (windows-x64) [portability] |
+| `check-pods-cache` | test | product |  |  | `check-pods-cache` | capability: CocoaPods cache save (macos-arm64); capability: CocoaPods cache restore (macos-arm64) |
+| `check-hw-accel` | test | product |  |  | `check-hw-accel` | capability: Hardware acceleration (ubuntu-x64) |
+| `check-sdk-floor` | test | product |  |  | `check-sdk-floor` | capability: SDK floor (ubuntu-x64); capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64); capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (windows-x64) [portability]; capability: SDK floor (macos-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
+| `check-unpack-zip` | test | product |  |  | `check-unpack-zip` | capability: Unpack zip (windows-x64) |
+| `check-fat-volume` | test | product |  |  | `check-fat-volume` | capability: FAT volume (ubuntu-x64); capability: FAT volume exFAT (ubuntu-x64); capability: FAT volume (macos-arm64) [portability]; capability: FAT volume exFAT (macos-arm64) [portability]; capability: FAT volume (windows-x64) [portability]; capability: FAT volume exFAT (windows-x64) [portability]; capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
+| `check-chrome-floor` | test | product |  |  | `check-chrome-floor` | capability: Chrome floor (ubuntu-x64); capability: Chrome floor (macos-arm64) [sample]; capability: Chrome floor (windows-x64) [sample] |
+| `check-rust-vm` | test | product |  |  | `check-rust-vm` | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `rust` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
+| `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
+| `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
+| `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
+| `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
+| `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
+| `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64) |
+| `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
+| `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64) |
+
 ## World: capabilities
 
 66 combinations, 20 exist: tested 20.

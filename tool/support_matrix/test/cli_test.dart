@@ -339,7 +339,7 @@ More text a person wrote.
       final File model = File('${dir.path}/support.yaml');
       model.writeAsStringSync(model
           .readAsStringSync()
-          .replaceFirst('world: web, timeout_minutes: 30 }', 'world: web, timeout_minutes: 45 }')
+          .replaceFirst('subject: product, timeout_minutes: 30 }', 'subject: product, timeout_minutes: 45 }')
           .replaceFirst('runner: ubuntu-24.04,        timeout_minutes: 30 }', 'runner: ubuntu-24.04 }'));
       final ProcessResult rows = gate(fixtureArgs('rows'), cwd: dir.path);
       expect(rows.exitCode, 0, reason: '${rows.stderr}');

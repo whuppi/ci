@@ -4,6 +4,7 @@ library;
 
 import 'calls.dart';
 import 'lock.dart';
+import 'proofs.dart';
 import 'types.dart';
 import 'verdict.dart';
 
@@ -48,8 +49,9 @@ String renderDoc(
   Lock? lock,
   List<RunRow> rows,
   List<WorldReport> reports,
-  List<Problem> problems,
-) {
+  List<Problem> problems, {
+  Releases releases = const Releases(<String>[], <String, List<String>>{}),
+}) {
   final StringBuffer out = StringBuffer();
   out.writeln(_banner(model));
   out.writeln();
@@ -64,11 +66,67 @@ String renderDoc(
     _calls(out, model, lock, bcdKind, 'Browser calls', seams?.web ?? const <String>[]);
     _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
+  _proofTable(out, model, rows, releases);
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);
   }
   out.write(_meanings);
   return out.toString();
+}
+
+/// Writes one line for each proof, with what decides it, what it examines, its data,
+/// its writer, the check and the rows that run it, and, when the model proves an
+/// artifact, the release workflows that run the check.
+void _proofTable(
+    StringBuffer out, Model model, List<RunRow> rows, Releases releases) {
+  final bool artifacts = model.checks.values.any((Check c) =>
+      c.proofs.any((Proof p) => p.subject == Subject.artifact));
+  final List<List<String>> body = <List<String>>[];
+  for (final Check check in model.checks.values) {
+    final List<String> run = <String>[
+      for (final RunRow row in rows)
+        if (row.check == check.name) row.name,
+    ];
+    final String where = run.isNotEmpty
+        ? run.join('; ')
+        : check.isLocal
+            ? 'a developer\'s machine only'
+            : 'no row';
+    for (final Proof proof in check.proofs) {
+      final List<String> released =
+          releases.runs[check.name] ?? const <String>[];
+      body.add(<String>[
+        _cell(proof.name, code: true),
+        _cell(proof.kind?.name ?? 'none'),
+        _cell(proof.subject?.name ?? 'none'),
+        proof.data.map((String d) => _cell(d, code: true)).join(' '),
+        proof.write == null ? '' : _cell(proof.write!, code: true),
+        _cell(check.name, code: true),
+        _cell(where),
+        if (artifacts)
+          proof.subject != Subject.artifact
+              ? ''
+              : released.isEmpty
+                  ? 'no release job runs it'
+                  : released.map((String f) => _cell(f, code: true)).join(' '),
+      ]);
+    }
+  }
+  if (body.isEmpty) {
+    return;
+  }
+  out.writeln('## Proofs');
+  out.writeln();
+  _table(out, <String>[
+    'Proof',
+    'Kind',
+    'Subject',
+    'Data',
+    'Writer',
+    'Check',
+    'Rows',
+    if (artifacts) 'Release',
+  ], body);
 }
 
 /// One table cell: [text] with `|` written as `\|` and, unless it is [code],

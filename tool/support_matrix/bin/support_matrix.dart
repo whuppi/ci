@@ -26,6 +26,7 @@ import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/names.dart';
 import 'package:support_matrix/src/probe.dart';
+import 'package:support_matrix/src/proofs.dart';
 import 'package:support_matrix/src/row_keys.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/runner_labels.dart';
@@ -703,6 +704,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     if (rowKeysPath != null)
       ...checkRowKeys(model, readRowKeys(treeRowKeysPath(rowKeysPath))),
     ...checkRunnerLabels(model, runnerLabels),
+    ...proofProblems(model),
     ...checkNames(model, derived.rows),
     ...derived.problems,
     ...unrunExceptions(model, derived.rows),
@@ -746,6 +748,7 @@ String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
       analysis.derived.rows,
       analysis.reports,
       analysis.problems,
+      releases: readReleases(),
     );
 
 int _check(Model model, Map<String, String> runnerLabels, bool useCache) {

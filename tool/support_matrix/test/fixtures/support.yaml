@@ -45,15 +45,15 @@ claims:          # the README's table, one line per target
   - { target: "macOS, as a Dart tool", range: dart-macos }
 
 checks:
-  lint-shell:   { group: static, title: Shell lint, timeout_minutes: 10 }
-  analyze:      { group: static, title: Analyze, timeout_minutes: 15 }
-  test-guards:  { group: guard, title: Guards, timeout_minutes: 10 }
-  test-unit:    { group: pkg, title: Unit, world: native, timeout_minutes: 20 }
-  test-web:     { group: pkg, title: Web, world: web, timeout_minutes: 30 }
-  test-example: { group: int, title: CLI example, world: native, timeout_minutes: 15 }
-  test-stress:  { group: pkg, title: Stress, world: native, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Checks runs it" }
-  test-example-android: { group: int, title: Android, world: app, timeout_minutes: 40, keys: { android-emulator: true } }
-  test-example-device: { local: "needs a phone the developer plugs in" }
+  lint-shell:   { group: static, title: Shell lint, kind: lint, subject: source, timeout_minutes: 10 }
+  analyze:      { group: static, title: Analyze, kind: build, subject: source, timeout_minutes: 15 }
+  test-guards:  { group: guard, title: Guards, kind: lint, subject: source, timeout_minutes: 10 }
+  test-unit:    { group: pkg, title: Unit, world: native, kind: test, subject: product, timeout_minutes: 20 }
+  test-web:     { group: pkg, title: Web, world: web, kind: test, subject: product, timeout_minutes: 30 }
+  test-example: { group: int, title: CLI example, world: native, kind: test, subject: product, timeout_minutes: 15 }
+  test-stress:  { group: pkg, title: Stress, world: native, kind: test, subject: product, timeout_minutes: 60, not_in_check: "an hour of two processes on one folder; Checks runs it" }
+  test-example-android: { group: int, title: Android, world: app, kind: test, subject: product, timeout_minutes: 40, keys: { android-emulator: true } }
+  test-example-device: { local: "needs a phone the developer plugs in", kind: test, subject: product }
 
 worlds:
   web:

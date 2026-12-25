@@ -30,6 +30,65 @@ class Runner {
   final int? slowdown;
 }
 
+/// What decides whether a proof passes, and so what a person does when it is
+/// red for a good reason.
+enum ProofKind {
+  /// The package's own toolchain accepts it: analyse, compile, link, package.
+  build,
+
+  /// The product's own code runs and assertions decide.
+  test,
+
+  /// A rule of ours read against files, without running the product.
+  lint,
+
+  /// Two things of ours say the same, one side written by a writer.
+  sync,
+
+  /// A measured cost compared with a reference number.
+  budget,
+
+  /// A pinned program or data set that takes no part in the build decides.
+  outside,
+}
+
+/// What a proof examines.
+enum Subject {
+  /// Tracked files as text.
+  source,
+
+  /// The built thing, running.
+  product,
+
+  /// A file that ships: the pub archive, a release asset, an APK.
+  artifact,
+
+  /// A statement a reader relies on: a README, a changelog, a guide.
+  doc,
+}
+
+/// One thing a check proves: one pass or fail, one name.
+class Proof {
+  /// Creates a proof.
+  const Proof(this.name,
+      {this.kind, this.subject, this.data = const <String>[], this.write});
+
+  /// The proof's name; the check's name when the check is one proof.
+  final String name;
+
+  /// What decides it; null when the model states none, which is `no-kind`.
+  final ProofKind? kind;
+
+  /// What it examines; null when the model states none, which is `no-kind`.
+  final Subject? subject;
+
+  /// The tracked files that are its data.
+  final List<String> data;
+
+  /// The make target that writes the side a sync or budget proof compares with.
+  final String? write;
+}
+
 /// A `make` target the gate knows about.
 class Check {
   /// Creates a check.
@@ -43,6 +102,7 @@ class Check {
     required this.at,
     required this.keys,
     required this.notInCheck,
+    this.proofs = const <Proof>[],
     this.innerLimitSeconds,
     this.hung,
     this.permissions = const <String, String>{},
@@ -65,6 +125,9 @@ class Check {
 
   /// The `make` target.
   final String name;
+
+  /// What the check proves, one entry or one per `proves:` line.
+  final List<Proof> proofs;
 
   /// The longest single wait the target's own guards allow, in seconds at a
   /// desk; null when the check states none.

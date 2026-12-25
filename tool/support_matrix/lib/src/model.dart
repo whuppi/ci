@@ -681,8 +681,9 @@ Check _check(
   }
   if (map.containsKey('local')) {
     for (final String key in map.keys) {
-      if (key != 'local') {
-        throw FormatException('${_join(path, key)}: a local check has no other key');
+      if (key != 'local' && !_proofKeys.contains(key)) {
+        throw FormatException(
+            '${_join(path, key)}: a local check has no key but local and what it proves');
       }
     }
     final String why = _string(map['local'], '$path.local');
@@ -699,9 +700,11 @@ Check _check(
       at: const <String, String>{},
       keys: const <String, String>{},
       notInCheck: null,
+      proofs: _proofs(name, map, path),
     );
   }
   _only(map, path, const <String>{
+    ..._proofKeys,
     'group',
     'title',
     'timeout_minutes',
@@ -776,12 +779,91 @@ Check _check(
         : <String, String>{},
     notInCheck:
         map.containsKey('not_in_check') ? _string(map['not_in_check'], '$path.not_in_check') : null,
+    proofs: _proofs(name, map, path),
     innerLimitSeconds: innerLimitSeconds,
     hung: hung,
     permissions: permissions,
     permissionsWhy: permissionsWhy,
     onForks: onForks,
   );
+}
+
+/// The keys of a check that say what it proves.
+const Set<String> _proofKeys = <String>{
+  'kind',
+  'subject',
+  'data',
+  'write',
+  'proves',
+};
+
+/// What the check named [name] proves: the entries of its `proves`, or one
+/// proof of its own name. A proof with no kind or subject is kept, so that
+/// every one is reported at once.
+List<Proof> _proofs(String name, Map<String, Object?> map, String path) {
+  if (!map.containsKey('proves')) {
+    return <Proof>[_proof(name, map, path)];
+  }
+  for (final String key in _proofKeys) {
+    if (key != 'proves' && map.containsKey(key)) {
+      throw FormatException(
+          '$path.$key: a check has kind and subject or proves, not both');
+    }
+  }
+  final List<Object?> items = _list(map['proves'], '$path.proves');
+  final Set<String> seen = <String>{};
+  final List<Proof> proofs = <Proof>[];
+  for (int i = 0; i < items.length; i++) {
+    final String at = '$path.proves[$i]';
+    final Map<String, Object?> item = _map(items[i], at);
+    _only(item, at, const <String>{'name', 'kind', 'subject', 'data', 'write'});
+    final String proofName =
+        _name(_string(_need(item, at, 'name'), '$at.name'), '$at.name');
+    if (!seen.add(proofName)) {
+      throw FormatException('$at.name: "$proofName" is listed twice');
+    }
+    proofs.add(_proof(proofName, item, at));
+  }
+  return proofs.isEmpty ? <Proof>[Proof(name)] : proofs;
+}
+
+Proof _proof(String name, Map<String, Object?> map, String path) {
+  final List<String> data = map.containsKey('data')
+      ? _texts(map['data'], '$path.data')
+      : <String>[];
+  for (final String file in data) {
+    if (file.startsWith('/') ||
+        file.startsWith('-') ||
+        file.split('/').contains('..')) {
+      throw FormatException(
+          '$path.data: "$file" is not a path inside the repository');
+    }
+  }
+  return Proof(
+    name,
+    kind: map.containsKey('kind')
+        ? _oneOf(ProofKind.values, map['kind'], '$path.kind', 'kind')
+        : null,
+    subject: map.containsKey('subject')
+        ? _oneOf(Subject.values, map['subject'], '$path.subject', 'subject')
+        : null,
+    data: data,
+    write: map.containsKey('write')
+        ? _name(_string(map['write'], '$path.write'), '$path.write')
+        : null,
+  );
+}
+
+/// The value of [values] named by [node], a closed list.
+T _oneOf<T extends Enum>(List<T> values, Object? node, String at, String what) {
+  final String text = _string(node, at);
+  for (final T value in values) {
+    if (value.name == text) {
+      return value;
+    }
+  }
+  throw FormatException(
+      '$at: "$text" is not a $what (${values.map((T v) => v.name).join(', ')})');
 }
 
 /// Reads a check's `permissions`: a map of a GitHub scope to `read` or `write`.
