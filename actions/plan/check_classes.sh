@@ -36,7 +36,7 @@ esac
 if [ "$unread" = true ]; then
   jq -e 'length == 0' <<< "$classes" > /dev/null 2>&1 || die "the run is unread, so its classes must be [], the action said '$classes'"
   echo "plan: the run is unread, so it takes no class"
-  exit 0
+  exit 0  # passes: an unread run takes no class, which was checked above
 fi
 first="$(jq -r '.[0] // "none"' <<< "$classes")"
 second="$(jq -r '.[1] // "none"' <<< "$classes")"

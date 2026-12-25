@@ -17,8 +17,8 @@ DART="${DART:-dart}"
 # DART is a command line (e.g. "fvm dart"); split it once.
 read -ra dart_cmd <<< "$DART"
 if ! command -v "${dart_cmd[0]}" >/dev/null 2>&1; then
-  echo "note: no Dart SDK ($DART); CI runs web_report_check_test.sh"
-  exit 0
+  echo "FAIL: cannot run web_report_check_test.sh: no Dart SDK ($DART)" >&2
+  exit 1
 fi
 
 fail() { echo "FAIL: $1" >&2; exit 1; }

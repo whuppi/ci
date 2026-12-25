@@ -158,7 +158,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   [ -f "$dir/${name%.sh}_test.sh" ] && continue
   covered=0
   for t in "$dir"/*_test.sh; do
-    [ -f "$t" ] || continue
+    [ -f "$t" ] || continue  # passes: a pattern that matched no test
     listed=$(sed -n -E 's/^#[[:space:]]*Tests:[[:space:]]*(.*)$/\1/p' "$t")
     case " $listed " in *" $name "*) covered=1 ;; esac
   done
@@ -194,7 +194,7 @@ begin "every read key of tool/row_keys.txt is decided in the row check script"
 keys_file=tool/row_keys.txt
 data_file=tool/ci/lint_data.txt
 data_value() {  # name: the value of a line of the data file
-  [ -f "$data_file" ] || return 0
+  [ -f "$data_file" ] || return 0  # passes: a missing data file is a finding of its own below
   awk -F'\t' -v k="$1" '$0 !~ /^#/ && $1 == k { print $2; exit }' "$data_file"
 }
 if [ ! -f "$keys_file" ]; then
@@ -606,7 +606,7 @@ while IFS=$'\t' read -r name df dl; do
   dir="${df%/*}"
   tested=0
   for t in "$dir"/*_test.sh; do
-    [ -f "$t" ] || continue
+    [ -f "$t" ] || continue  # passes: a pattern that matched no test
     if grep -qE "(^|[^A-Za-z0-9_])${name}=" "$t"; then tested=1; break; fi
   done
   [ "$tested" -eq 1 ] || finding "$df" "$dl" "$name is declared, and no *_test.sh beside it sets it"

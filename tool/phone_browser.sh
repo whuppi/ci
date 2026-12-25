@@ -119,7 +119,7 @@ open_until_limit() {  # noun function
     if [ "$remaining" -gt 0 ] && [ "$remaining" -lt 60 ]; then call_limit="$remaining"; else call_limit=60; fi
     opened=0
     "$what" || opened=$?
-    if [ "$opened" = 0 ]; then return 0; fi
+    if [ "$opened" = 0 ]; then return 0; fi  # passes: the try succeeded
     first=0
     last="$opened"
     remaining=$((limit - (SECONDS - started)))
@@ -223,6 +223,6 @@ else
   # pipes open; a signal ends it and closes the page.
   tail -f /dev/null >/dev/null 2>&1 &
   waiter=$!
-  trap 'kill "$waiter" 2>/dev/null || true; close_page; exit 0' TERM INT HUP
+  trap 'kill "$waiter" 2>/dev/null || true; close_page; exit 0' TERM INT HUP  # passes: the test program ended the browser, which is its normal end
   wait "$waiter"
 fi

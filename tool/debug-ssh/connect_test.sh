@@ -128,7 +128,7 @@ ok "with - the line is read from standard input"
 
 run 1 "$LINE" NO_ARTIFACT=1
 case "$out" in *"ended without opening a tunnel"*) ;; *) fail "a run with no tunnel: $out" ;; esac
-[ ! -s "$work/log" ] || [ -z "$(grep '^ssh ' "$work/log" || true)" ] || fail "ssh ran for a run with no tunnel"
+[ ! -s "$work/log" ] || [ -z "$(grep '^ssh ' "$work/log" || true)" ] || fail "ssh ran for a run with no tunnel"  # passes: a test assertion: a failed grep is the passing case
 ok "a run that ends without a tunnel fails with the reason"
 
 echo "connect_test: all cases pass"

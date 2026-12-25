@@ -46,7 +46,7 @@ for prog in bash sleep uname python3 kill; do
   ln -s "$found" "$dir/bare/$prog"
 done
 for prog in sh true; do
-  found=$(command -v "$prog") || continue
+  found=$(command -v "$prog") || { echo "FAIL: $prog is not installed" >&2; exit 1; }
   ln -s "$found" "$dir/bare/$prog"
 done
 

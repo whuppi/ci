@@ -160,16 +160,17 @@ ios_index_versions() {  # index file -> versions
 # `# excluded version:` lines name (no hosted Mac runs them) are skipped. The
 # other way round too: a line of runtimes.txt whose version the index no longer
 # holds is reported as `ios-runtime <version> is in runtimes.txt and no longer
-# in Apple's index`, since the capability can no longer fetch it. An unreachable
-# index is a warning; an index with no version in it is an error, since the
-# reading then proves nothing.
+# in Apple's index`, since the capability can no longer fetch it. An index that
+# cannot be fetched, or holds no version, is an error: the check then has nothing
+# to judge.
 check_ios_runtimes() {
   local index found=0 bad=0 version major listed
   index="$(mktemp)"
-  if ! _fetch "$IOS_RUNTIME_INDEX_URL" -o "$index" 2>/dev/null; then
+  # The size too: a curl of macOS ends 0 on a file:// fetch that failed with --retry.
+  if ! _fetch "$IOS_RUNTIME_INDEX_URL" -o "$index" 2>/dev/null || [ ! -s "$index" ]; then
     rm -f "$index"
-    echo "::warning::ios-runtime: Apple's index could not be fetched (transient?): $IOS_RUNTIME_INDEX_URL" >&2
-    return 0
+    echo "::error::ios-runtime: Apple's index could not be fetched: $IOS_RUNTIME_INDEX_URL" >&2
+    return 1
   fi
   while IFS= read -r version; do
     found=1
@@ -226,7 +227,7 @@ verify_pinned() {
       echo "::error::verify-pinned: $tool $plat REPOINT, pinned $want now $got: $url" >&2; t=1
     fi
   done < <(asset_urls)
-  [ "$t" -eq 0 ] && { echo "verify-pinned: all pinned assets present and matching."; return 0; }
+  [ "$t" -eq 0 ] && { echo "verify-pinned: all pinned assets present and matching."; return 0; }  # passes: every pinned asset was read and matched
   echo "::error::verify-pinned: a pinned asset is gone or changed; do NOT bump, investigate" >&2
   return 1
 }
@@ -249,9 +250,9 @@ check_availability() {
 }
 
 # Each check runs alone, then exits.
-if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi
-if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi
-if [ "$MODE" = check-ios-runtimes ]; then check_ios_runtimes && exit 0; exit 1; fi
+if [ "$MODE" = verify-pinned ]; then verify_pinned && exit 0; exit 1; fi  # passes: the check's verdict is the exit code
+if [ "$MODE" = check-availability ]; then check_availability && exit 0; exit 1; fi  # passes: the check's verdict is the exit code
+if [ "$MODE" = check-ios-runtimes ]; then check_ios_runtimes && exit 0; exit 1; fi  # passes: the check's verdict is the exit code
 
 # ── fvm tool (version + 5 verified sha256, all in versions.env) ──────
 fvm_latest="$(gh_latest_tag leoafarias/fvm | sed 's/^v//')"

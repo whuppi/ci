@@ -52,13 +52,13 @@ if [ -z "$own" ]; then
   echo "::error::android-emulator: no x86_64 system image for API level $level; the levels that have one:$known" >&2
   exit 1
 fi
-if [ -z "$want" ] || [ "$want" = "$own" ]; then answer "$own"; exit 0; fi
+if [ -z "$want" ] || [ "$want" = "$own" ]; then answer "$own"; exit 0; fi  # passes: the level's own image is the one asked for
 
 tags="$own"
 while IFS=$'\t' read -r l tag _; do
   case "$l" in '' | '#'*) continue ;; esac
   if [ "$l" = "$level" ]; then
-    if [ "$tag" = "$want" ]; then answer "$tag"; exit 0; fi
+    if [ "$tag" = "$want" ]; then answer "$tag"; exit 0; fi  # passes: the level has the image asked for
     tags="$tags $tag"
   fi
 done < "$extra"

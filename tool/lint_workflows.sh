@@ -357,13 +357,13 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   jobname=""; ids=(); conds=(); slines=()
   flush_job() {
     local n=${#ids[@]} i ref
-    [ "$n" -ge 3 ] || return 0
+    [ "$n" -ge 3 ] || return 0  # passes: a job with no step after the first two has none to gate
     local gates="" g
     for g in "${ids[0]}" "${ids[1]}"; do
       case "$g" in "-" | row | *[!a-zA-Z0-9_-]*) continue ;; esac
       gates="$gates $g"
     done
-    [ -n "${gates// /}" ] || return 0
+    [ -n "${gates// /}" ] || return 0  # passes: a job gated by nothing is not judged by this rule
     local clean=1 gated=0 first_line="" first_cond="" gate_ref=""
     i=2
     while [ "$i" -lt "$n" ]; do
@@ -376,7 +376,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
       if [ -z "$first_line" ]; then first_line="${slines[i]}"; first_cond="${conds[i]}"; gate_ref="$ref"; fi
       i=$((i + 1))
     done
-    [ "$clean" = 1 ] && [ "$gated" -gt 0 ] || return 0
+    [ "$clean" = 1 ] && [ "$gated" -gt 0 ] || return 0  # passes: not every later step is gated on one output
     finding "$f" "$(line_of "$f" "$first_line" "$first_cond")" "$jobname: every step after the first two is gated on steps.$gate_ref.outputs — a job decides whether it runs before it is given a machine: gate it with a job-level if or give it a matrix from a job's output"
   }
   while IFS=$'\t' read -r j _ sid sif sline; do

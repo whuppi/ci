@@ -945,7 +945,7 @@ n2=$((n2 + 1))
 d="$work/k$n2"
 mkdir -p "$d"
 (cd "$root_repo" && git ls-files -co --exclude-standard -z) | while IFS= read -r -d '' f; do
-  [ -e "$root_repo/$f" ] || continue
+  [ -e "$root_repo/$f" ] || continue  # passes: a deleted file git still lists
   mkdir -p "$d/$(dirname "$f")"
   cp -p "$root_repo/$f" "$d/$f"
 done

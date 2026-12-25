@@ -98,7 +98,7 @@ fi
 
 if [ -n "${DRY_RUN:-}" ]; then
   printf '%s\n\n--- window ---\n%s\n' "$body" "$window"
-  exit 0
+  exit 0  # passes: a dry run prints and writes nothing
 fi
 
 # GitHub creates an unknown label on an issue, grey and undescribed, so the

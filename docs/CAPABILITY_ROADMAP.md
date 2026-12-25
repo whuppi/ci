@@ -72,6 +72,8 @@ outside whuppi" has the short version.
 | Linux on arm64 | DONE | fvm is pinned for `ubuntu-24.04-arm`, and `check-row` runs there |
 | A pin is a default | DONE | `tool/pins.sh`: the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv`; runs on this repository in `make check` |
+| A check never passes by skipping | DONE | `tool/lint_shell.sh` asks every early success for its reason (`# passes: <reason>`), and a missing tool fails a check (`docs/ARCHITECTURE.md`) |
+| The symbol ceiling of a Linux library | DONE | `tool/check_glibc_ceiling.sh` with `tool/glibc_floors.tsv`: glibc 2.17, 2.28, 2.31, 2.34 and 2.35, x86_64 and aarch64. It proves that a library can load at the floor, not that it behaves there |
 | Dual-compiler web gate (dart2js + dart2wasm) | DONE | `verify_web_gate.sh`; a consumer's `verify-web` compiles the example under both, so a wasm-only break (non-exhaustive JSAny switch, unsound interop `as`) fails at PR time — pana's wasm tag is an import heuristic, not a compile |
 | Org-level community defaults | DONE | `whuppi/.github` holds the code of conduct, accessibility page, contributing guide and issue and pull request templates; a repo with its own file keeps it |
 | Moving major tag (`@v1`) | WONT_DO | A moving tag updates every consumer at once, untested — the exact failure the versioned model exists to prevent |

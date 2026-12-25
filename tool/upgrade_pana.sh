@@ -84,7 +84,7 @@ fi
 
 if [ "$PANA_VERSION" = "$latest" ]; then
   echo "upgrade_pana: OK — pana pin $PANA_VERSION is current (pub.dev latest stable)."
-  exit 0
+  exit 0  # passes: the pin already holds the latest release
 fi
 
 echo "upgrade_pana: DRIFT — the pana pin no longer matches pub.dev."

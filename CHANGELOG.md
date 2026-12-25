@@ -2,6 +2,15 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 15.0.0
+
+<!-- release: hold -->
+
+- **Breaking:** `lint_shell.sh` fails each early `exit 0` or `return 0`, and each `|| continue` or `|| true` on a test for a file, folder, tool or tag, that has no `# passes: <reason>` comment → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
+- **Breaking:** `lint_shell.sh` fails when `shellcheck` or `yq` is not installed, where it skipped that check with a warning → install both on each machine that runs the lint
+- Added `tool/check_glibc_ceiling.sh`: a Linux library that asks for a newer glibc, libgcc or libstdc++ than a floor allows fails, with the versions and symbols named, and the floors are a table of this repository
+- Fixed release and upgrade steps that passed without doing their work — stamping asset hashes with no `gh`, Release or assets, the Flutter SDK bump with no release index or pin, and `--check-versions` with no `CHANGELOG.md` now fail
+
 ## 14.0.0
 
 - **Breaking:** every list a row can carry splits at any whitespace, so an entry can hold no space, and an `artifact-cache` path, ready file or key file with one is read as two → rename it to a path with no space; a list of lines keeps working

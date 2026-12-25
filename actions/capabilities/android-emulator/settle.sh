@@ -19,7 +19,7 @@ service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: fou
 # so what is waited for is the command itself, which every level has.
 settings_answer() {
   case "$(adb_ shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" in
-    0|1|null) return 0 ;;
+    0|1|null) return 0 ;;  # passes: a probe answers yes: the command answered
     *) return 1 ;;
   esac
 }
@@ -45,7 +45,7 @@ why_not_settled() {
 # is not yet, and 2 when the emulator process has died, which ends the wait at
 # once with the line that says so.
 emulator_running() {
-  alive && return 0
+  alive && return 0  # passes: a probe answers yes: the emulator runs
   return 2
 }
 

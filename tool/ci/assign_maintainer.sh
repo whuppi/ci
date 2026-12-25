@@ -18,7 +18,7 @@ set -euo pipefail
 
 if [ -z "${ASSIGNEE:-}" ]; then
   echo "assign-maintainer: no assignee was given; nothing is assigned"
-  exit 0
+  exit 0  # passes: no assignee is configured, which is the off switch
 fi
 if [ "${EVENT_NAME:-}" = "issues" ]; then
   NUM="${ISSUE_NUM:-}"

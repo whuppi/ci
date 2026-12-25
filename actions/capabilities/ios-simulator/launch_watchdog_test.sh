@@ -11,7 +11,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
 cleanup() {
-  [ ! -f "$dir/pids" ] || while read -r p; do kill -KILL "$p" 2>/dev/null || true; done < "$dir/pids"
+  [ ! -f "$dir/pids" ] || while read -r p; do kill -KILL "$p" 2>/dev/null || true; done < "$dir/pids"  # passes: cleanup, with no process file when nothing was started
   rm -rf "$dir"
 }
 trap cleanup EXIT

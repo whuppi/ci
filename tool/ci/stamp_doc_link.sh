@@ -18,7 +18,7 @@ from="$1"
 to="$2"
 readme="${3:-README.md}"
 [ -n "$from" ] && [ -n "$to" ] || { echo "stamp_doc_link: a version is empty" >&2; exit 2; }
-[ -f "$readme" ] || exit 0
+[ -f "$readme" ] || exit 0  # passes: a repository with no README has no link to stamp
 
 # The version is matched as plain text: a dot in it is a dot.
 from_plain=$(printf '%s' "$from" | sed 's/[.[\*^$|]/\\&/g')

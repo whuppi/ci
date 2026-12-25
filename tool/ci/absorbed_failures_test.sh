@@ -65,7 +65,7 @@ chmod +x "$dir/gh"
 
 # check NAME COMMAND...: runs the command; its status is the verdict.
 check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
-has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
 lacks() { ! has "$1" "$2"; }
 refused() { ! GH="$dir/gh" bash "$here/absorbed_failures.sh" "o/r;x" 7 "Checks" 2>/dev/null; }
 

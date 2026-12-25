@@ -44,7 +44,7 @@ result() { # result <true|false>
   write_result installed "$1"
 }
 
-if command -v oras >/dev/null 2>&1 && [ -f "$marker" ]; then result false; exit 0; fi
+if command -v oras >/dev/null 2>&1 && [ -f "$marker" ]; then result false; exit 0; fi  # passes: this pinned oras is already installed
 source "$CI_ROOT/tool/versions.env"
 case "$(uname -s)" in
   Linux*)  OS=linux ;;

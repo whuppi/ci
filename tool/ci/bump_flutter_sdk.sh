@@ -5,7 +5,8 @@
 # stable release names the one entry whose version is taken. A value that is
 # not an exact three-part number is refused, because it is interpolated into
 # the rewrite below. Files under vendor/ are never touched. With no index, no
-# version, or nothing to change, the run says the pin is current and ends well.
+# version or no pin to read, the run fails and names what is missing; with
+# nothing to change it says the pin is current and ends well.
 #
 # Env: RELEASES_FILE  read the index from this file (default unset)
 #      RELEASES_URL  otherwise fetch it from here (default the Google index)
@@ -29,12 +30,14 @@ if [ -n "$latest" ] && ! printf '%s' "$latest" | grep -E '^[0-9]+\.[0-9]+\.[0-9]
   echo "::error::implausible flutter version from upstream: '$latest'" >&2
   exit 1
 fi
-if [ -z "$latest" ] || [ -z "$cur" ] || [ "$cur" = "$latest" ]; then
+[ -n "$latest" ] || { echo "::error::cannot bump the Flutter SDK: no stable version could be read from the release index $url" >&2; exit 1; }
+[ -n "$cur" ] || { echo "::error::cannot bump the Flutter SDK: .fvmrc has no flutter pin" >&2; exit 1; }
+if [ "$cur" = "$latest" ]; then
   echo "Flutter SDK already current ($cur)."
-  exit 0
+  exit 0  # passes: the pin already holds the latest stable release
 fi
 echo "flutter: $cur -> $latest"
 while IFS= read -r f; do
-  [ -f "$f" ] || continue
+  [ -f "$f" ] || continue  # passes: a deleted file git still lists
   sed -i.bak "s/\"flutter\": *\"[^\"]*\"/\"flutter\": \"$latest\"/" "$f" && rm -f "$f.bak"
 done < <(git ls-files -co --exclude-standard ':(glob)**/.fvmrc' | grep -v '^vendor/')

@@ -23,10 +23,10 @@ msg="$(head -n 1 "$1")"
 release_merge='^Merge (branch |remote-tracking branch ).*(dev|hotfix)'
 
 case "$msg" in
-  "Revert "*) exit 0 ;;
+  "Revert "*) exit 0 ;;  # passes: git writes a revert's title
   "Merge "*)
     if [[ "$msg" =~ $release_merge ]]; then
-      exit 0
+      exit 0  # passes: a release merge has git's own title
     fi
     echo "ERROR: Merge commits are not allowed." >&2
     echo "  Use GitHub PRs for branch-to-branch promotions." >&2

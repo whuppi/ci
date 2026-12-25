@@ -195,7 +195,7 @@ install_package() {
   mkdir -p "$mnt"
   bounded "$IOS_SIMULATOR_INSTALL_LIMIT" hdiutil attach -nobrowse -mountpoint "$mnt" "$dmg" >/dev/null || die "hdiutil attach failed"
   for f in "$mnt"/*.pkg; do
-    [ -e "$f" ] || continue
+    [ -e "$f" ] || continue  # passes: a pattern that matched no file; an empty result fails below
     pkg="$f"
     count=$((count + 1))
   done
@@ -243,7 +243,7 @@ download_runtime() {
     if [ "$status" -eq 0 ]; then
       # xcodebuild writes its progress with carriage returns, thousands to a line.
       tr '\r' '\n' < "$work/download.log" | tail -n 3
-      return 0
+      return 0  # passes: the download succeeded
     fi
     if [ "$attempt" -eq 1 ] && [ "$status" -eq 70 ] && grep -F 'Unable to connect to simulator' "$work/download.log" > /dev/null; then
       echo "iOS $runtime: the simulator service was not up; trying once more"

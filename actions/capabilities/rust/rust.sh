@@ -218,7 +218,7 @@ phase_drop_fingerprints() {
 phase_restored_artifacts() {
   engine=$(sed -n 1p <<< "$INPUTS_VENDOR_PATHS")
   for t in "$engine"/target/*/ "$engine"/target/*/*/; do
-    [ -d "$t/deps" ] || continue
+    [ -d "$t/deps" ] || continue  # passes: a target folder that holds no build
     so=$(find "$t/deps" -maxdepth 1 \( -name "lib${INPUTS_ENGINE_GLOB}.so" -o -name "lib${INPUTS_ENGINE_GLOB}.dylib" -o -name "${INPUTS_ENGINE_GLOB}.dll" -o -name "lib${INPUTS_ENGINE_GLOB}.a" -o -name "${INPUTS_ENGINE_GLOB}.wasm" \) 2>/dev/null | wc -l | tr -d ' ')
     rl=$(find "$t/deps" -maxdepth 1 -name "lib${INPUTS_ENGINE_GLOB}*.rlib" 2>/dev/null | wc -l | tr -d ' ')
     fp=$(find "$t/.fingerprint" -maxdepth 1 -name "${INPUTS_ENGINE_GLOB}-*" 2>/dev/null | wc -l | tr -d ' ')
@@ -289,7 +289,7 @@ phase_cargo_env() {
 # no cache ran, which writes no result.
 # INPUTS_CACHE_HIT
 phase_cache_hit() {
-  [ -n "${INPUTS_CACHE_HIT:-}" ] || return 0
+  [ -n "${INPUTS_CACHE_HIT:-}" ] || return 0  # passes: no cache step ran, so there is no hit to report
   write_result cache-hit "$INPUTS_CACHE_HIT"
 }
 

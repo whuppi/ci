@@ -141,6 +141,14 @@ A hang is caught by the code that knows what it waits for, and it names the thin
 - **The numbers are set by hand**, each from a measurement. `tool/ci/timeout_report.sh`, run weekly by `absorbed-failures.yml`, prints each job's limit beside its slowest successful run and judges nothing.
 - **The walls:** the support tool refuses a check without `timeout`; `tool/lint_workflows.sh` refuses a job with steps and no `timeout-minutes`; `tool/ci/lint_actions.sh` refuses a limit outside its block, a name declared twice or never read, a limit no test lets expire, and any other way to end a command; `tool/lint_shell.sh` refuses a `curl` without `--max-time`.
 
+### A check never passes by skipping
+
+A check that cannot find what it needs to run (a base tag, a tool, a file, a folder) fails and names what is missing. It never passes by skipping: a green run means that something was judged. The model refuses a rule that judges nothing, `actions/gate` lets a planned job be skipped only when a job it waits for did not succeed, and in a script `tool/lint_shell.sh` makes every early success a line that carries its reason, `# passes: <reason>`: an early `exit 0` or `return 0`, and a `|| continue` or `|| true` on a line that looks for a file, a folder, a tool or a git tag. No lint can know what a script needs, so the reason is for a reader to judge; write one only when the early success is true, and otherwise make the check fail. The lint itself fails when `shellcheck` or `yq` is missing, and this repository's `make check` fails when a Dart SDK, actionlint or pipx is.
+
+### The symbol ceiling of a Linux library
+
+A library built on a newer system than its users' loads nowhere older, and the build says nothing. `tool/check_glibc_ceiling.sh --glibc <x.y> <library>...`, run by a package through `tool/ci_tool.sh`, reads the versions each library asks of the system, in the manner of Python's auditwheel, and fails on a newer `GLIBC_`, `GCC_`, `GLIBCXX_` or `CXXABI_` version than the floor allows, or on a name with no number (`GLIBC_ABI_DT_RELR`, `GLIBC_PRIVATE`) the floor's systems do not have. The floor is the package's own pin and the argument is its only input. What `libgcc_s` and `libstdc++` hold at a glibc is a fact of the world, so it is this repository's table, `tool/glibc_floors.tsv`, one line a floor and a machine, read from two systems at that glibc; a floor with no line is refused. It reads with `readelf`, `llvm-readelf` or `objdump`, so it checks a Linux library on any developer's machine. It proves that a library can load at the floor, not that it behaves there: a row that runs it does.
+
 ### Script access: two paths, never crossed
 
 A composite action reads its own repository's files through `GITHUB_ACTION_PATH`. The runner materializes the whole action repository under `_actions/…`, separate from any consumer checkout. The depth from an action file to the repository root:

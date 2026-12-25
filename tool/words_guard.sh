@@ -56,8 +56,8 @@ if [ -n "$top" ] && [ -f "$top/tool/words.tsv" ]; then
   pkg="$(cd "$top/tool" && pwd -P)/words.tsv"
   [ "$this" = "$pkg" ] || tables="$tables"$'\n'"$pkg"
 fi
-# An empty list: nothing to check.
-[ "${#paths[@]}" -gt 0 ] || exit 0
+# An empty list means the check read nothing: refused.
+[ "${#paths[@]}" -gt 0 ] || { echo "words_guard: cannot run: no file to check" >&2; exit 2; }
 # Every named path must be a readable file or folder: a typo or one quoted
 # argument holding two paths must be refused, never treated as an empty file.
 for p in "${paths[@]}"; do
