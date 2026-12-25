@@ -73,7 +73,7 @@ void main() {
       expect(model.ranges['c']!.why, 'reason');
     });
 
-    test('extraCalls tracks', () {
+    test('needs tracks', () {
       expectMessage(modelWithRanges('  a: { arch: x }'), 'ranges.a.tracks: is missing');
     });
 

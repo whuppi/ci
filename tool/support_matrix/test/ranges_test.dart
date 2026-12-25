@@ -263,7 +263,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
           runners: '  m1: { title: here, at: { where: here }, versions: { r: "26.04" } }'));
     });
 
-    test('a range entry extraCalls flutter, or all three stated parts', () {
+    test('a range entry needs flutter, or all three stated parts', () {
       expectPath('ranges:\n  r: { stated: "1 to 2", arch: x }\n${smallModel()}',
           'ranges.r.source');
       expectPath('ranges:\n  r: { flutter: A, arch: x }\n${smallModel()}',

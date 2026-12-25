@@ -438,13 +438,13 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
       continue;
     }
     final String command = <String>['make ${row.check}', ...row.args].join(' ');
-    final String extraCalls = <String>[
+    final String keys = <String>[
       for (final MapEntry<String, String> e in row.keys.entries)
         if (e.value != 'true') '${e.key}: ${e.value}',
     ].join(', ');
     body.add(<String>[
       _cell(row.name),
-      '${_cell(command, code: true)}${extraCalls.isEmpty ? '' : _cell(' with $extraCalls')}',
+      '${_cell(command, code: true)}${keys.isEmpty ? '' : _cell(' with $keys')}',
     ]);
   }
   _table(out, <String>['Row', 'Run it locally'], body);

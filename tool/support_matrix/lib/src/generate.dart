@@ -40,7 +40,7 @@ class Generated {
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
 /// numbers of the model's ranges. [pubspec] is the text of `pubspec.yaml`,
-/// which a model with `doc_link` extraCalls; see [docLinkLine].
+/// which a model with `doc_link` needs; see [docLinkLine].
 Generated generateBlocks(
   Model model,
   List<RunRow> rows, [

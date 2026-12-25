@@ -96,7 +96,7 @@ Model parseModel(String yamlText,
       throw const FormatException('doc_link: needs doc');
     }
     if (claims.isEmpty) {
-      throw const FormatException('doc_link: extraCalls claims');
+      throw const FormatException('doc_link: needs claims');
     }
     final Map<String, Object?> map = _map(top['doc_link'], 'doc_link');
     _only(map, 'doc_link', const <String>{'repository'});
@@ -117,7 +117,7 @@ Model parseModel(String yamlText,
       throw const FormatException('probe: is empty');
     }
     if (!top.containsKey('seams') && !top.containsKey('extra_calls')) {
-      throw const FormatException('probe: extraCalls seams or extraCalls');
+      throw const FormatException('probe: needs seams or extra_calls');
     }
   }
 
@@ -302,7 +302,7 @@ List<ExtraCall> _needs(Object? node) {
   final List<Object?> items = _list(node, 'extra_calls');
   final List<ExtraCall> out = <ExtraCall>[];
   for (int i = 0; i < items.length; i++) {
-    final String at = 'extraCalls[$i]';
+    final String at = 'extra_calls[$i]';
     final Map<String, Object?> item = _map(items[i], at);
     _only(item, at, const <String>{'key', 'why'});
     final String key = _string(_need(item, at, 'key'), '$at.key');

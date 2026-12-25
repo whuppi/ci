@@ -547,6 +547,27 @@ More text a person wrote.
       expect(gate(<String>['lock', '--model', 'support.yaml', '--flutter', 'x']).exitCode, 2);
     });
 
+    test('a model with a flutter: range needs the two flags', () {
+      final ProcessResult result = gate(<String>['lock', '--model', 'support.yaml']);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('a range has flutter:'));
+    });
+
+    test('a model with no flutter: range locks with neither flag', () {
+      final Directory dir = Directory.systemTemp.createTempSync('support_lock_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/support.yaml').writeAsStringSync(
+          'lock: support.lock.json\n'
+          'ranges:\n'
+          '  chrome: { stated: "124 and newer", arch: x64, source: "https://example.org" }\n'
+          '${smallModel()}');
+      final ProcessResult result =
+          gate(<String>['lock', '--model', 'support.yaml'], cwd: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(File('${dir.path}/support.lock.json').readAsStringSync(),
+          contains('"ref": ""'));
+    });
+
     test('check without the lock file is a missing-lock, and derives nothing', () {
       final Directory dir = fixtureCopy();
       File('${dir.path}/support.lock.json').deleteSync();

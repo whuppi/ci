@@ -187,11 +187,11 @@ range: api=newest is 37 of "24 to 37"
 
 ### lock
 
-`lock --flutter FILE --flutter-ref TEXT [--bcd FILE] [--native FILE] [--system DIR]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
+`lock [--flutter FILE --flutter-ref TEXT] [--bcd FILE] [--native FILE] [--system DIR]` writes the lock file named by the model's `lock` key, prints its path and exits 0. It creates the folder of that file when it is not there.
 
 | Option | Meaning |
 |---|---|
-| `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. |
+| `--flutter FILE` | Flutter's supported-platforms page, a Markdown file with `<PlatformCard ... />` cards. The tool reads the attributes `name`, `arch` and `supported` of each card. Needed only when a range has `flutter:`; give it with `--flutter-ref`, or neither. |
 | `--flutter-ref TEXT` | The commit of Flutter's documentation the file comes from. The tool stores the text as it is. |
 | `--bcd FILE` | The browser compat data, one JSON file. It must have `__meta.version`, which the tool stores as `sources.bcd`. Required when the model has `seams` and a range has `tracks: bcd/...`. |
 | `--native FILE` | The table of native symbols. The default is `native_symbols.yaml` beside the model, in the package's own tree. A native call with no row for it is `unknown-symbol`, and the message names this file. |
@@ -201,7 +201,7 @@ range: api=newest is 37 of "24 to 37"
 
 | Pin | Holds |
 |---|---|
-| `FLUTTER_PLATFORMS_REF` | A full commit id of `flutter/website`. The script fetches `sites/docs/src/content/reference/supported-platforms.md` at that commit. |
+| `FLUTTER_PLATFORMS_REF` | A full commit id of `flutter/website`. The script fetches `sites/docs/src/content/reference/supported-platforms.md` at that commit. Leave it out when no range has `flutter:`; the script then fetches no Flutter file. |
 | `FLUTTER_PLATFORMS_SHA256` | The sha256 of that file. |
 | `MDN_BCD_VERSION` | A version of the npm package `@mdn/browser-compat-data`. Leave it out when no range tracks `bcd/...`; the script then passes no `--bcd`. |
 | `MDN_BCD_SHA256` | The sha256 of that version's tarball. |
@@ -215,7 +215,7 @@ A variable that is set in the environment wins over the file, so `MDN_BCD_VERSIO
 
 The android floor of a symbol is its `introduced=N` tag in the map file, else its block's tag, else the library's `first_version` in its `Android.bp`, which is how bionic's own `map_files.md` reads a symbol with no tag. The linux floor is the earlier `GLIBC_x.y` of the symbol in each architecture's abilist, the later of the two. A typed `android` or `linux` value in the symbol table is refused (`computed-system`): the number is computed, never typed.
 
-When the model has `seams`, `lock` also runs the scanner, and with `seams` or `extra_calls` it resolves every call, the scanned lines and one line for each need. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`), and a row of the symbol table that no call uses (`stale-symbol`); it writes nothing then. It exits 2 when `--flutter`, `--flutter-ref` or the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The lock options (`--flutter`, `--flutter-ref`, `--bcd`, `--native`, `--system`) belong to `lock`: another command given one exits 2.
+When the model has `seams`, `lock` also runs the scanner, and with `seams` or `extra_calls` it resolves every call, the scanned lines and one line for each need. It exits 1 on a card the file lacks (`unknown-card`), a phrase with no number (`bad-phrase`), and any call it cannot resolve (`unmapped-name`, `unknown-symbol`, `no-data`, `unreadable-call`), and a row of the symbol table that no call uses (`stale-symbol`); it writes nothing then. It exits 2 when a `flutter:` range is given no `--flutter` and `--flutter-ref`, when only one of the two is given, when the `--bcd` a range needs is missing, when a named file does not exist, or when the scanner fails. The lock options (`--flutter`, `--flutter-ref`, `--bcd`, `--native`, `--system`) belong to `lock`: another command given one exits 2.
 
 ## 4. The model, key by key
 
@@ -392,13 +392,13 @@ names:
   locks: Navigator.locks
 ```
 
-### needs
+### extra_calls
 
 A list of calls the compiled program makes that no scan of the seam folders sees. Dart's compiler to JavaScript writes calls of its own, such as `Array.prototype.at` where an async function rethrows. A browser without them runs the program wrongly, so they count toward a range's floor. Each entry is a map; the list may be used with or without `seams`.
 
 | Key | Type | Required | Meaning and errors |
 |---|---|---|---|
-| `key` | text | yes | The path of the call in the compat data, such as `javascript.builtins.Array.at`. An empty text: `needs[0].key: is empty`. A path with an empty part: `has an empty part`. A path that starts with `api.`: `a browser API of the package's own code belongs in a seam folder, where the scan finds it`. A path listed twice: `is listed twice`. |
+| `key` | text | yes | The path of the call in the compat data, such as `javascript.builtins.Array.at`. An empty text: `extra_calls[0].key: is empty`. A path with an empty part: `has an empty part`. A path that starts with `api.`: `a browser API of the package's own code belongs in a seam folder, where the scan finds it`. A path listed twice: `is listed twice`. |
 | `why` | text | yes | What makes the compiled program call it; not empty. It is the note of the call in the lock and in the document. |
 
 ```yaml

@@ -2,7 +2,7 @@
 ///
 /// A table file holds one line per value, its columns tab-separated, and a
 /// machine-read header line naming the columns in order:
-/// `# columns: <name> <name> …`. The model maps the columns it extraCalls — which
+/// `# columns: <name> <name> …`. The model maps the columns it needs — which
 /// names the values, which labels them, which classes them, which keys
 /// they set — and a column named `runner` limits its line to that runner's
 /// rows. The tool knows no row key, no file name and no column meaning.

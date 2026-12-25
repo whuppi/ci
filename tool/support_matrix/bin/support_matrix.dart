@@ -2,8 +2,8 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID`, `doc`, `probe` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
-/// [--native FILE]`, each with the option `--model PATH` and the flag
+/// `cell ID`, `doc`, `probe` and `lock [--flutter FILE --flutter-ref TEXT] [--bcd FILE]
+/// [--native FILE]` (Flutter's file only when a range has `flutter:`), each with the option `--model PATH` and the flag
 /// `--no-cache`, which makes `lock` and `check` scan again instead of reading
 /// the cached scan. Exits 0 when clean,
 /// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
@@ -40,7 +40,7 @@ import 'package:support_matrix/src/verdict.dart';
 
 const String _usage =
     'usage: support_matrix.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | doc | probe | plan | lock --flutter FILE --flutter-ref TEXT'
+    ' | cell ID | doc | probe | plan | lock [--flutter FILE --flutter-ref TEXT]'
     ' [--bcd FILE] [--native FILE] [--system DIR]>'
     ' [--model PATH] [--no-cache]';
 
@@ -109,8 +109,8 @@ int _run(List<String> args) {
   if (positional.length != expected) {
     return _usageError('wrong number of arguments for $command');
   }
-  if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
-    return _usageError('lock extraCalls --flutter and --flutter-ref');
+  if (command == 'lock' && (flutterFile == null) != (flutterRef == null)) {
+    return _usageError('lock needs --flutter and --flutter-ref together');
   }
   if (command != 'lock' &&
       (flutterFile != null ||
@@ -164,8 +164,13 @@ int _run(List<String> args) {
       case 'suggest':
         return _suggest(model, positional[1]);
       case 'lock':
+        if (flutterFile == null &&
+            model.ranges.values.any((RangeSource r) => r.flutter != null)) {
+          return _usageError(
+              'lock needs --flutter and --flutter-ref: a range has flutter: (lock.sh reads FLUTTER_PLATFORMS_REF)');
+        }
         return _lock(
-          model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, systemPath, useCache);
+          model, modelPath, flutterFile, flutterRef, bcdFile, nativeFile, systemPath, useCache);
       case 'doc':
         return _doc(model, runnerLabels);
       case 'probe':
@@ -202,7 +207,7 @@ int _usageError(String message) {
 }
 
 /// The model's lock, or null with no problem when the model has neither
-/// ranges, seams nor extraCalls; a missing lock is a `missing-lock` problem, and one that
+/// ranges, seams nor extra calls; a missing lock is a `missing-lock` problem, and one that
 /// is not what the model's ranges and the lock's own cards yield is a
 /// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
 (Lock?, List<Problem>) _loadLock(Model model) {
@@ -412,15 +417,15 @@ List<SourceFile> _sourceFiles(Model model) {
 int _lock(
   Model model,
   String modelPath,
-  String flutterFile,
-  String flutterRef,
+  String? flutterFile,
+  String? flutterRef,
   String? bcdFile,
   String? nativeFile,
   String? systemPath,
   bool useCache,
 ) {
-  final File source = File(flutterFile);
-  if (!source.existsSync()) {
+  final File? source = flutterFile == null ? null : File(flutterFile);
+  if (source != null && !source.existsSync()) {
     stderr.writeln('support: no such file: $flutterFile');
     return 2;
   }
@@ -434,7 +439,12 @@ int _lock(
   }
   Lock lock;
   try {
-    lock = buildLock(model, parseCards(source.readAsStringSync()), flutterRef);
+    lock = buildLock(
+        model,
+        source == null
+            ? <String, Map<String, String>>{}
+            : parseCards(source.readAsStringSync()),
+        flutterRef ?? '');
   } on LockProblem catch (error) {
     _printProblems(<Problem>[error.problem]);
     return 1;
@@ -520,7 +530,7 @@ int _lock(
 /// compat data file [bcdFile], or the exit code when it stops.
 (int?, Lock?) _lockEngines(Lock lock, List<String> ids, String? bcdFile) {
   if (bcdFile == null) {
-    return (_usageError('lock extraCalls --bcd: a range has engine_of'), null);
+    return (_usageError('lock needs --bcd: a range has engine_of'), null);
   }
   final File file = File(bcdFile);
   if (!file.existsSync()) {
@@ -554,7 +564,7 @@ int _lock(
   bool useCache,
 ) {
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
-    return (_usageError('lock extraCalls --bcd: a range tracks bcd/...'), null);
+    return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
   }
   final List<String>? scanned =
       seams == null ? <String>[] : _scan(seams, useCache: useCache);
