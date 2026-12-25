@@ -1,5 +1,6 @@
 # Reusable PR quality gates. Callers own the triggers + concurrency; this file
-# owns the jobs. Jobs: conventional-commit title, promotion chain, required
+# owns the jobs. Jobs: conventional-commit title and the authors of the pull
+# request's commits, promotion chain, required
 # checks (the target branch's rules against the jobs of this file and of the
 # caller's gates), changelog versions (both lanes), and workflow lint (zizmor
 # security + actionlint correctness + shell portability) over the CONSUMER's
@@ -56,10 +57,11 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 5
     permissions:
-      contents: read  # checkout only; reads the commit-types list
+      contents: read  # checkout only; reads the commit-types list and the commits
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0   # every commit of the pull request is judged
           persist-credentials: false
       - if: github.repository != 'whuppi/ci'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,6 +79,12 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
         run: bash .ci-tool/tool/ci/check_title.sh
+      - name: Check who authored the commits
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .ci-tool/tool/ci/check_commit_people.sh --range "$BASE_SHA" "$HEAD_SHA"
 
   # ── Tracked files ────────────────────────────────────────────────
   tracked-files:

@@ -10,3 +10,4 @@ actions/capabilities/rust/rust.sh	one function per phase of the rust capability,
 actions/capabilities/ios-simulator/boot_runtimes.sh	one function for each phase of the walk: install and prove, remove, and the bootstatus watch that reads its terminal status
 actions/capabilities/ios-simulator/install_runtime.sh	one function per install path (package, download, device) behind the Xcode choice and input checks
 tool/lint_shell.sh	one section for each rule, each independent of the others and scanning the same file list; a new rule is a new section, and it is one file because a package runs it by its path
+tool/ci/check_commit_people.sh	one judgement for the commit-msg hook and the pull request: both modes read the same rules and share every matching function, so a split would be two halves of one rule

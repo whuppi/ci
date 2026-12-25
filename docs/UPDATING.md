@@ -65,6 +65,16 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
 
+## Moving to 15.0.0
+
+A commit that a tool authored, committed or is named in by a trailer now fails: the commit-msg hook refuses it, and so does the `Conventional Commit` job of `pr-checks.yml` for every commit of a pull request. A clone that has the hooks needs no reinstall, and no ruleset changes: the check is a step of a job that is already there.
+
+- The tools are the rows of `tool/ai-tools.txt`; a row needs a comment with the page or public commit it was read from.
+- A `name` row is a whole name a tool writes, so `Claude Dupont` passes. A person or a bot that commits under exactly a row's name goes in `commit-people-allow.txt` in the package's `tool/` folder, one exact `Name <address>` a line. The GitHub Actions bot and Dependabot are allowed by the check itself.
+- `check=off` in `commit-people.conf` in the package's `tool/` folder switches the check off; no file, or `check=on`, leaves it on.
+- A pull request is judged by the copies of both files on its base branch, so a change to them applies after it is merged.
+- A package's `CONTRIBUTING.md` links [`COMMIT_PEOPLE.md`](COMMIT_PEOPLE.md), with the lines at its top.
+
 ## Moving a support model to 11.1.x
 
 The support model gains three things; none is required.

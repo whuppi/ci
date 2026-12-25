@@ -61,6 +61,7 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 
 ## Rules that fail a pull request
 
+- **A person authors every commit and answers for it.** No tool is the author, the committer, or named in a trailer ([`docs/COMMIT_PEOPLE.md`](docs/COMMIT_PEOPLE.md)).
 - **Internal refs say `@main`, never a version tag.** `self-release.yml` stamps them at release; `checks.yml` rejects hand-written tags.
 - **Every `run:` step is bash** (a `shell: bash` on the step or in the workflow defaults), bash 3.2 and BSD-portable, as the header of `tool/lint_shell.sh` says.
 - **Untrusted event data flows through `env:`**, never interpolated as `${{ }}` inside a `run:` block.
