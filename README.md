@@ -243,7 +243,8 @@ bash tool/ci/print_ruleset.sh /path/to/your/package dev prod |
 
 - **A branch with no rules fails** until its ruleset is applied.
 - The rulesets also refuse a force push and a delete on every branch they name. The classic branch protection need not carry those.
-- The branch names are inputs of `pull-request.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`), `hotfix-prefix` (default `hotfix/`). `actions/plan` reads `prod-branch` too.
+- The branch names are inputs of `pull-request.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`), `hotfix-prefix` (default `hotfix/`).
+- The promotion chain reads all three, and `actions/plan` reads `prod-branch`.
 - Who reviews, who is exempt and how a maintainer is added: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#merge-rules).
 
 <details>
@@ -257,7 +258,7 @@ The `Required checks` job of `pull-request.yml` reads the active rules of the ta
 |:---|:---|
 | a required name with no job | the pull request waits forever |
 | a computed name with no rule | nobody must pass it |
-| a live review rule that differs from the one the tree prints | the review rule comes from your `.github/reviews.yml`, the merge method from the branch |
+| a live review rule that differs from the one the tree prints | the review rule comes from your `.github/reviews.yml` (no file, no required review), the merge method from the branch |
 | active rules without the force push rule (`non_fast_forward`) or the delete rule (`deletion`) | the branch is not protected |
 
 A pull request's own token can read rulesets, which is why the rules live there. Who can bypass a ruleset is not compared: GitHub does not return it.
@@ -285,6 +286,9 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `actions/shared-pins` | raises the pins that every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; you can call one directly |
 
+- When a row on a phone fails, `actions/row` keeps the phone's pictures as the artifact `phone-screens-<the row's name>`, for seven days. Your job needs no new permission for it.
+- If you call `row-setup` and `row-run` yourself, upload `test-results/` yourself.
+
 <details>
 <summary><b>🧰 what <code>actions/plan</code> puts out, and how <code>actions/gate</code> judges</b></summary>
 
@@ -310,6 +314,7 @@ A job reads its machine as `fromJSON(needs.<plan job>.outputs.runners)[<label>]`
 | that the plan does not list | be skipped |
 | that is static | succeed |
 | the plan itself | succeed, or the gate fails |
+| of the ahead class, that failed or was cancelled | nothing: the gate prints a warning and does not fail for it |
 
 With a plan, the gate also takes `jobs: ${{ needs.plan.outputs.jobs }}` and reads `tool/support.plan.json` from the workspace, so it runs after a checkout. Given no `jobs`, every needed job must succeed.
 
@@ -321,7 +326,7 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 
 | Capability | Sets up |
 |:---|:---|
-| `android-emulator` | an Android emulator, API levels 21 to 37.0, and runs the script in it; a pinned Firefox for Android with the storage persist() prompt answered |
+| `android-emulator` | an Android emulator, API levels 21 to 37.0, and runs the script in it; a pinned Firefox for Android when the row asks for it |
 | `chrome` | pinned Chrome and ChromeDriver, hash-verified |
 | `firefox` | pinned Firefox and geckodriver, hash-verified |
 | `safari` | Safari with remote automation on, macOS only |
@@ -342,6 +347,13 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 | `registry-cache` | a cache stored in the GitHub Container Registry |
 
 Each lives in `actions/capabilities/<name>`.
+
+On a phone, the Android emulator or the iPhone simulator:
+
+- A page that loads and is not drawn fails the row by name.
+- On Android, the screen is saved every 20 seconds while the row's command runs. A failed row keeps the newest four pictures.
+- Firefox for Android opens without its welcome screen, and with the storage `persist()` prompt answered.
+- Chrome on Android 13 or later is granted the notification permission before the page opens.
 
 **Before you use `registry-cache`** (a row with `cache-backend` set to `ghcr`):
 
@@ -470,7 +482,7 @@ The labels that the automations act on:
 - on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners
 - for auto-close: `fix-released` and `kept-open`
 
-A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the unit of compatibility.
+A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the unit of compatibility. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#this-repository-once) says what a fork changes.
 
 ---
 
