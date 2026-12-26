@@ -8,11 +8,11 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 A green check means that something was judged, every check of a support model states what it proves, a commit a tool authored is refused, and one word names one thing.
 
-- **Breaking:** `lint_shell.sh` fails each early `exit 0` or `return 0`, and each `|| continue` or `|| true` on a test for a file, folder, tool or tag, that has no `# passes: <reason>` comment → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
+- **Breaking:** `lint_shell.sh` fails each explicit early success with no `# passes: <reason>` comment: an `exit` or `return` of 0, a variable or nothing, and `|| continue`, `|| true`, `|| :`, `|| break` or `&& continue` on a look for a file, folder, tool or tag → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
 - **Breaking:** the commit-msg hook and `pr-checks.yml` fail a commit whose author, committer or trailer is a tool of `tool/ai-tools.txt`; it catches what tools write by default → set `since=` in `tool/commit-people.conf` to your pin move; see `commit-people-allow.txt` for a person
 - **Breaking:** `lint_shell.sh` fails when `shellcheck` or `yq` is not installed, where it skipped that check with a warning → install both on each machine that runs the lint
 - **Breaking:** every check of `tool/support.yaml`, a `local` one too, states `kind` and `subject` or names its proofs in `proves:`, and the tool refuses a check without them → add them to each check, then `make support-write`
-- **Breaking:** a `sync` or `budget` proof with no `write:`, a writer the Makefile lacks, untracked or deleted `data:`, a doc proof without `keys: { unread: keep }` and an artifact proof with no release workflow are refused → fix each named problem
+- **Breaking:** a `sync` or `budget` proof with no `write:`, a writer the Makefile lacks, untracked or deleted `data:`, a doc proof without `keys: { unread: keep }` and an artifact proof that no release job runs are refused → fix each named problem
 - **Breaking:** the row-key map `capabilities:` of a model is `keys:`, and the problems `unknown-capability` and `capability-conflict` are `unknown-key` and `key-conflict` → rename the map on checks, values and `values_from`
 - **Breaking:** the support document says `tested` and `covered` instead of `run` and `pairs`, and the words guard refuses the retired words → run `make support-write` and fix any line the guard names
 - Changed the upgrade pull request to replace `tool/ci_tool.sh` with the new tag's copy when it moves the pin; a move made by hand copies it by hand
