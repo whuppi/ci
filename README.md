@@ -159,8 +159,9 @@ jobs:
     uses: whuppi/ci/.github/workflows/pr-checks.yml@vX.Y.Z
   gate:
     name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
-    # every other job of this workflow
-    needs: [plan, pull-request-checks, test-web]
+    # replace YOUR-JOBS with every other job of this workflow.
+    # the support tool writes this list, between its gate-needs markers
+    needs: [plan, pull-request-checks, YOUR-JOBS]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -217,7 +218,7 @@ bash tool/ci_tool.sh tool/lint_shell.sh
 
 - Your Makefile names the tools that it calls.
 - `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from the release that you pin.
-- When the upgrade pull request of `upgrade-check.yml` moves the pin, it replaces the file too.
+- With `sweepActions: true`, the pull request of `upgrade-check.yml` that moves the pin copies the new file too. Without it, copy the file yourself when you move the pin.
 
 ---
 
@@ -250,7 +251,7 @@ bash tool/ci/print_ruleset.sh /path/to/your/package dev prod |
 
 <br>
 
-The `Required checks` job of `pull-request.yml` reads the rules of the target branch, every page of them, and compares them with the names that the tree computes. It fails with one line for each mismatch:
+The `Required checks` job of `pull-request.yml` reads the active rules of the target branch, every page of them, and compares them with the names that the tree computes. It fails with one line for each mismatch:
 
 | It finds | Why that is wrong |
 |:---|:---|
@@ -259,7 +260,7 @@ The `Required checks` job of `pull-request.yml` reads the rules of the target br
 | a live review rule that differs from the one the tree prints | the review rule comes from your `.github/reviews.yml`, the merge method from the branch |
 | active rules without the force push rule (`non_fast_forward`) or the delete rule (`deletion`) | the branch is not protected |
 
-A pull request's own token can read rulesets, which is why the rules live there.
+A pull request's own token can read rulesets, which is why the rules live there. Who can bypass a ruleset is not compared: GitHub does not return it.
 
 </details>
 
@@ -297,6 +298,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `runners` | a JSON object: each hosted runner label, and the machine it means in this run. That is the label itself, or your own Mac standing in for it |
 | `unread` | `true` when the run takes no class, because every changed file is unread |
 | `classes` | the row classes that this run takes. This repository's own `checks.yml` reads it |
+| `own` | the hosted labels that a machine of your own stands in for, with spaces between them. Empty when there is none |
 
 A job reads its machine as `fromJSON(needs.<plan job>.outputs.runners)[<label>]`.
 
@@ -356,8 +358,8 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 |:---|:---|:---|
 | `pr-checks.yml` | the jobs that read the tree: tracked files, changelog versions, workflow and shell lint | every event of your checks workflow |
 | `pull-request.yml` | the jobs that read the pull request: its title and its commits' authors, the promotion chain, the required checks against the base branch's ruleset | `pull_request` |
-| `release.yml` | release trigger, discover, publish to pub.dev | `push` (changelog) |
-| `upgrade-check.yml` | pull requests that refresh the Flutter SDK and the lockfile | `schedule` |
+| `release.yml` | release trigger, discover, publish to pub.dev | `push` (changelog), `workflow_dispatch` |
+| `upgrade-check.yml` | one pull request per kind: the Flutter SDK pin, the lockfiles and, when you opt in, the pins of `tool/versions.env` and every action ref | `schedule` |
 | `triage.yml` | labels and assigns, and takes the `test-` labels off | `issues`, `pull_request_target` |
 | `labels.yml` | syncs labels to `tool/labels.json` plus your own `labels.extra.json`, in your `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` |
 | `auto-close.yml` | holds the `fix-released` label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` |
@@ -384,7 +386,7 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 |:---|:---|
 | the label is set, and no comment by a maintainer or a bot names that release's version | takes the label off. A reporter's comment, a prerelease and a draft do not count |
 | a prerelease carries the fix | a comment only, never the label. That comment is posted from outside this repository |
-| the label stays | reminds after `days-before-reminder` (default 4), closes after `days-after-reminder` more (default 3). Every notice states the window |
+| the label stays | reminds after `days-before-reminder` idle days (default 4), closes `days-after-reminder` days later (default 3). Any comment starts the count again |
 | a reply whose line begins `keep open` | reopens the issue if the sweep closed it, takes the label off and sets `kept-open`, which a maintainer clears by hand |
 | a maintainer's own `keep open` | nothing |
 
@@ -424,7 +426,8 @@ A tag never moves under you. You pin an exact version everywhere, and you upgrad
 
 - A release is an immutable version tag, cut from `CHANGELOG.md`.
 - There is no moving major tag. It would change under every repository at once, untested.
-- Dependabot opens one grouped pull request that raises every `whuppi/ci` ref together. That pull request runs your own CI before it merges.
+- Dependabot opens one grouped pull request that raises the `whuppi/ci` refs of your workflows. That pull request runs your own CI before it merges.
+- Dependabot never reads a `uses:` inside a composite action. If you have one, call `upgrade-check.yml` with `sweepActions: true`: one job then owns every action ref.
 - An old pin keeps working.
 
 | A change in | Means |
