@@ -21,6 +21,8 @@ ok() { echo "ok: $1"; }
 printf 'feat\nfix\n' > "$dir/types.txt"
 # The check reads who git would commit as, so it runs in a repository of its own.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# A tool's shell exports these, and they would decide who every commit is by.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 git init -q "$dir/repo"
 git -C "$dir/repo" config user.name 'Ada Person'
 git -C "$dir/repo" config user.email ada@example.com

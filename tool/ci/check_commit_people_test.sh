@@ -18,6 +18,8 @@ script="$here/check_commit_people.sh"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# A tool's shell exports these, and they would decide who every commit is by.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -149,10 +151,10 @@ ok "a tool's address is offered no allow line"
 on_base tool/commit-people-allow.txt '# a colleague\nClaude <claude.martin@example.com>\n'
 commit 'feat: x' GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=claude.martin@example.com
 run_range
-expect 0 'a base with the allow line passes that person' 'each authored by a person'
+expect 0 'a base with the allow line passes that person' 'none names a tool'
 commit $'feat: x\n\nCo-authored-by: Claude <claude.martin@example.com>'
 run_range
-expect 0 'the allow line holds in a trailer too' 'each authored by a person'
+expect 0 'the allow line holds in a trailer too' 'none names a tool'
 commit 'feat: x' GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=other@example.com
 run_range
 expect 1 'the line allows that pair alone' 'the author names a tool'
@@ -291,8 +293,12 @@ git -C "$repo" add work.txt
 apply 'git commit -m'
 [ "$(git -C "$repo" log -1 --format=%B)" = 'feat: x' ] || fail "the hook's fix left: $(git -C "$repo" log -1 --format=%B)"
 ok "the printed hook fix commits the message without the line"
-hook 'feat: x\n\n# Co-authored-by: Codex <noreply@openai.com>\n# ------------------------ >8 ------------------------\nCo-authored-by: Codex <noreply@openai.com>\n'
+hook 'feat: x\n\n# Please enter the commit message for your changes.\n# Co-authored-by: Codex <noreply@openai.com>\n# ------------------------ >8 ------------------------\nCo-authored-by: Codex <noreply@openai.com>\n'
 [ "$status" = 0 ] || fail "git's comment lines and the diff below the scissors are judged: $(cat "$dir/out")"
+hook 'feat: x\n\n# Co-authored-by: Codex <noreply@openai.com>\n'
+[ "$status" = 1 ] || fail "a kept # line with a tool's address passed: $(cat "$dir/out")"
+hook 'feat: x\n\nx -- >8 --\nCo-authored-by: Codex <noreply@openai.com>\n'
+[ "$status" = 1 ] || fail "a line that only looks like the scissors cut the message: $(cat "$dir/out")"
 ok "comment lines and the text below the scissors line are not judged"
 
 # The hook reads the package's files from the working tree, committed or not.
@@ -302,11 +308,11 @@ hook 'feat: x\n' GIT_AUTHOR_NAME=Codex
 expect 0 'the hook obeys the working tree switch' 'commit people: switched off by tool/commit-people.conf'
 printf 'nonsense\n' > "$repo/tool/commit-people.conf"
 hook 'feat: x\n'
-expect 2 'a malformed switch stops the hook with exit 2' 'the one row is check=on or check=off'
+expect 2 'a malformed switch stops the hook with exit 2' 'a row is check=on, check=off or since=<commit>'
 rm "$repo/tool/commit-people.conf"
 printf 'Codex <ada@example.com>\n' > "$repo/tool/commit-people-allow.txt"
 hook 'feat: x\n' GIT_AUTHOR_NAME=Codex
-expect 0 'the hook obeys the working tree allow file' 'each authored by a person'
+expect 0 'the hook obeys the working tree allow file' 'none names a tool'
 rm "$repo/tool/commit-people-allow.txt"
 
 # The real hook path: git gives the hook the identity of --author.
@@ -332,10 +338,92 @@ status=0
 [ "$status" = 2 ] || fail "a malformed list exited $status, expected 2: $(cat "$dir/out")"
 ok "wrong arguments, a missing message, an unknown rev and a malformed list exit 2"
 
+reset_range
+# --- trailer forms --------------------------------------------------------------
+bad 'a space before the colon' 'co-authored-by trailer' $'feat: x\n\nCo-authored-by : Codex <noreply@openai.com>'
+bad 'a continuation line' 'co-authored-by trailer' $'feat: x\n\nCo-authored-by: A Person\n <noreply@openai.com>'
+for key in Co-developed-by Authored-by Suggested-by Acked-by Tested-by On-behalf-of; do
+  bad "a $key trailer" "$(printf '%s' "$key" | tr 'A-Z' 'a-z') trailer" $'feat: x\n\n'"$key"': Codex <p@example.com>'
+done
+bad "a tool's address on a line of prose" line $'feat: x\n\nsee the log of <noreply@anthropic.com> for more'
+bad "a tool's address with a tag" 'co-authored-by trailer' $'feat: x\n\nCo-authored-by: A Person <noreply+x@anthropic.com>'
+good 'a person with an address that looks like no tool' $'feat: x\n\nsee <ada+x@example.com>'
+
+# --- the disclosure lines take the tool as a value, never a word of prose ---------
+good "a 'Generated with' line about a cursor" $'feat: x\n\nGenerated with cursor-based pagination helpers'
+good 'an Assisted-by of a person called Claude' $'feat: x\n\nAssisted-by: Claude Dupont <c@x.fr>'
+good 'an Assisted-by of a person called Devin' $'feat: x\n\nAssisted-by: Devin Shah'
+bad 'Reported-by of a bare tool name' 'reported-by trailer' $'feat: x\n\nReported-by: Devin'
+grep -F "write their address too, as 'Devin <address>'" "$dir/out" > /dev/null || fail "no real way to allow a name with no address: $(cat "$dir/out")"
+grep -F 'Devin <Devin>' "$dir/out" > /dev/null && fail "the allow line offered is not one: $(cat "$dir/out")"
+ok 'a name with no address is offered a line that can be written'
+bad 'a disclosure of a tool' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Code'
+bad 'a disclosure with a version' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Sonnet 5.5'
+bad 'a disclosure of a dotted model' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude 3.5 Sonnet'
+bad 'a disclosure of a Mythos model' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Mythos 5'
+bad 'a markdown link to a tool' "'Generated with' line" $'feat: x\n\nGenerated with [Claude Code](https://claude.com/claude-code)'
+
+# --- the pull request's own commits, and the floor ------------------------------
+reset_range
+commit 'feat: x' GIT_AUTHOR_NAME=Codex GIT_COMMITTER_NAME=Codex
+status=0
+(cd "$repo" && bash "$script" --pull-request "$base" "$base") > "$dir/out" 2>&1 || status=$?
+[ "$status" = 1 ] || fail "an empty pull request range passed: $(cat "$dir/out")"
+grep -F 'nothing was judged' "$dir/out" > /dev/null || fail "the empty range is not named: $(cat "$dir/out")"
+ok "an empty range in the workflow's mode fails and says it judged nothing"
+
+# The merge commit of a pull request: its head's commits alone, though base moved.
+reset_range
+git -C "$repo" checkout -q -b tool
+commit 'feat: x' GIT_AUTHOR_NAME=Codex GIT_COMMITTER_NAME=Codex
+head=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" checkout -q -
+git -C "$repo" checkout -q -b newer
+commit 'chore: moved' GIT_AUTHOR_NAME=Ada
+git -C "$repo" merge -q --no-ff -m 'Merge the pull request' "$head"
+status=0
+(cd "$repo" && bash "$script" --pull-request "$base" "$head") > "$dir/out" 2>&1 || status=$?
+[ "$status" = 1 ] || fail "the merge commit's range was not judged: $(cat "$dir/out")"
+grep -F '1 checked' "$dir/out" > /dev/null || [ "$(grep -c 'names a tool: Codex' "$dir/out")" -ge 1 ] || fail "the head's commit was not judged: $(cat "$dir/out")"
+git -C "$repo" checkout -q -
+git -C "$repo" branch -q -D tool newer
+ok "a pull request's merge commit gives exactly the commits the pull request brings"
+
+# since=: what is not newer than the commit is not judged.
+reset_range
+commit 'feat: old' GIT_AUTHOR_NAME=Codex GIT_COMMITTER_NAME=Codex
+since=$(git -C "$repo" rev-parse HEAD)
+commit 'feat: new' GIT_AUTHOR_NAME=Ada
+mkdir -p "$repo/tool"
+printf 'check=on\nsince=%s\n' "$since" > "$repo/tool/commit-people.conf"
+git -C "$repo" add tool/commit-people.conf
+git -C "$repo" commit -q -m 'chore: since'
+status=0
+(cd "$repo" && bash "$script" --range "$base" HEAD) > "$dir/out" 2>&1 || status=$?
+[ "$status" = 0 ] || fail "history before since= was judged when the base has no conf: $(cat "$dir/out")"
+grep -F 'not judged' "$dir/out" > /dev/null || fail "the commits left out are not counted: $(cat "$dir/out")"
+ok "since= of the pull request's conf is used when the base has none"
+printf 'check=on\nsince=nothex\n' > "$repo/tool/commit-people.conf"
+git -C "$repo" commit -q -a -m 'chore: bad since'
+status=0
+(cd "$repo" && bash "$script" --range "$base" HEAD) > "$dir/out" 2>&1 || status=$?
+[ "$status" = 2 ] || fail "a since= that is no commit id: exit $status: $(cat "$dir/out")"
+ok "a since= that is no commit id is refused"
+reset_range
+rm -rf "$repo/tool"
+
+# The bots' identities are the ones their commits carry.
+grep -F 'git config user.email "github-actions[bot]@users.noreply.github.com"' "$here/../../actions/upgrade-pr/upgrade_pr.sh" > /dev/null \
+  || fail "the upgrade job's identity changed; the default allow list must follow"
+grep -F "github-actions[bot] <github-actions[bot]@users.noreply.github.com>'" "$script" > /dev/null \
+  || grep -F 'github-actions[bot] <github-actions[bot]@users.noreply.github.com>' "$script" > /dev/null \
+  || fail "the default allow list lacks the upgrade job's identity"
+ok "the default allow list holds the upgrade job's own identity"
+
 # The step of the pull request job is a proof of this repository's model, with
 # its kind and subject, and its make target runs the script the step runs.
 root="$here/../.."
-step='run: bash .ci-tool/tool/ci/check_commit_people.sh --range'
+step='run: bash .ci-tool/tool/ci/check_commit_people.sh --pull-request'
 grep -F "$step" "$root/.github/workflows/pr-checks.yml" > /dev/null || fail "pr-checks.yml no longer runs the check"
 grep -E '^  check-commit-people: +\{.*kind: lint, subject: source' "$root/tool/support.yaml" > /dev/null || fail "tool/support.yaml lacks the check-commit-people proof with its kind and subject"
 grep -A1 '^check-commit-people:' "$root/Makefile" | grep -F 'tool/ci/check_commit_people.sh --range' > /dev/null || fail "make check-commit-people does not run the check"

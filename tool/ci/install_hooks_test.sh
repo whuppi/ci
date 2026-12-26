@@ -15,6 +15,10 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 ci="$(cd "$here/../.." && pwd)"
 export CI_TOOL_ROOT="$ci"
+# The commit-msg hook reads who git would commit as, so the test names a person,
+# whatever the machine's own git config holds (a runner holds none).
+export GIT_AUTHOR_NAME='Ada Person' GIT_AUTHOR_EMAIL=ada@example.com
+export GIT_COMMITTER_NAME='Ada Person' GIT_COMMITTER_EMAIL=ada@example.com
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 

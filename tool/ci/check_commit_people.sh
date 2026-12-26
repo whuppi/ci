@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Checks that a person authors every commit: no tool is the author, the
-# committer, or named in a trailer of the message. The person who commits
-# answers for the change; a pull request's description is where tool use is told,
-# and this check does not read it.
+# Catches what tools write by default: a tool as the author or the committer, or
+# named in a trailer of the message. It is a convention check, not a control
+# against a person who means to hide one, who deletes a line. A pull request's
+# description is where tool use is told, and this check does not read it.
 #
 # The tools are the rows of tool/ai-tools.txt beside this script's tree. A name
 # row is a whole name a tool writes, any case, never a word inside a longer
@@ -10,26 +10,37 @@
 # and never a person, it is found as whole words.
 #
 # A package has two tracked files of its own:
-#   tool/commit-people.conf       the switch: the one row `check=on` or
-#                                 `check=off`; no file is on
+#   tool/commit-people.conf       the switch, `check=on` or `check=off` (no file
+#                                 is on), and optionally `since=<commit>`: that
+#                                 commit and what is before it are not judged
 #   tool/commit-people-allow.txt  people and bots that pass whatever the list
 #                                 says, one exact `Name <address>` a line
 # The hook reads both from the working tree. A range is judged by the copies of
-# its base, never by its own, so that a pull request cannot switch the check off
-# for itself; a change to them applies after it is merged. The form of a pull
-# request's own copies is checked too, and a malformed one exits 2.
+# its base, so that a pull request does not switch the check off for itself by
+# accident; a change to them applies after it is merged. One case reads the
+# pull request's own: `since` when the base has no conf file yet, so that the
+# first promotion of a package that just turned the rule on judges only what
+# came after. The form of a pull request's own copies is checked too, and a
+# malformed one exits 2.
 #
 # What is judged:
 #   - the author and committer: the name against the list's names, the address
 #     against its address patterns;
-#   - the trailers Co-authored-by, Signed-off-by, Reviewed-by, Reported-by and
-#     Helped-by: the name and address the same way;
+#   - the person trailers Co-authored-by, Signed-off-by, Reviewed-by,
+#     Reported-by, Helped-by, Co-developed-by, Authored-by, Suggested-by,
+#     Acked-by, Tested-by and On-behalf-of: the name and address the same way,
+#     with a continuation line read as part of its trailer;
 #   - the trailers Assisted-by, Generated-by and Generated-with, and a line that
-#     starts `Generated with` (after any emoji or symbol): the list's names found
-#     in the value.
+#     starts `Generated with` (after any emoji or symbol): a value that is a
+#     tool's full name, or begins with one followed by a separator;
+#   - the address of a tool, in any line of the message.
 # A tool named anywhere else in the message passes.
 #
 # Usage: check_commit_people.sh --range <base> <head>   (every commit of base..head)
+#        check_commit_people.sh --pull-request <base sha> <head sha>   (the
+#                                 workflow: the pull request's own commits, from
+#                                 the merge commit checked out when it is one of
+#                                 them; a range with no commit fails)
 #        check_commit_people.sh --message <file>        (the commit-msg hook: the
 #                                 identity git is about to write, and the message)
 # Exit:  0 all commits pass or the switch is off, 1 a commit fails, 2 it cannot
@@ -42,14 +53,17 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/capability_lib.sh"
 
-# The bots every repository has, each exactly as GitHub writes its commits.
+# The bots every repository has, each exactly as their commits are written: the
+# GitHub Actions bot by its account id, and without it, as the upgrade job
+# (actions/upgrade-pr) and the release write it.
 DEFAULT_ALLOW='github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+github-actions[bot] <github-actions[bot]@users.noreply.github.com>
 dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>'
 SWITCH=tool/commit-people.conf
 ALLOW=tool/commit-people-allow.txt
 
 usage() {
-  echo "usage: $0 --range <base> <head> | $0 --message <file>" >&2
+  echo "usage: $0 --range <base> <head> | --pull-request <base> <head> | --message <file>" >&2
   exit 2
 }
 refuse() {
@@ -57,7 +71,23 @@ refuse() {
   exit 2
 }
 
+pull_request=""
 case "${1:-}" in
+  --pull-request)
+    [ "$#" -eq 3 ] || usage
+    mode=range base="$2" head="$3" pull_request=1
+    git rev-parse --git-dir > /dev/null 2>&1 || refuse "run inside a git repository"
+    for rev in "$base" "$head"; do
+      git rev-parse -q --verify "$rev^{commit}" > /dev/null || refuse "no commit '$rev' in this clone"
+    done
+    # The checked-out merge commit of a pull request has the base tip first and
+    # its head second, which is exactly what the pull request brings: an old base
+    # sha, or a branch updated from its base, adds nothing to it.
+    second="$(git rev-parse -q --verify 'HEAD^2' 2>/dev/null)" || second=""
+    if [ "$second" = "$(git rev-parse "$head")" ]; then
+      base="$(git rev-parse 'HEAD^1')" head="$second"
+    fi
+    ;;
   --range)
     [ "$#" -eq 3 ] || usage
     mode=range base="$2" head="$3"
@@ -99,9 +129,9 @@ malformed() {
   refuse "$at$copy: $3$fix"
 }
 
-# parse_switch: reads content as the switch file and sets switch.
+# parse_switch: reads content as the switch file and sets switch and since.
 parse_switch() {
-  local row line=0 rows=0
+  local row line=0 rows=0 sinces=0
   while IFS= read -r row; do
     line=$((line + 1))
     row="${row%$'\r'}"
@@ -112,7 +142,13 @@ parse_switch() {
         [ "$rows" -eq 1 ] || malformed "$SWITCH" "$line" "a second check= row; the file holds one"
         switch="${row#check=}"
         ;;
-      *) malformed "$SWITCH" "$line" "the one row is check=on or check=off, not '$row'" ;;
+      since=?*)
+        sinces=$((sinces + 1))
+        [ "$sinces" -eq 1 ] || malformed "$SWITCH" "$line" "a second since= row; the file holds one"
+        since="${row#since=}"
+        [[ "$since" =~ ^[0-9a-f]{7,40}$ ]] || malformed "$SWITCH" "$line" "since= takes a commit id, not '$since'"
+        ;;
+      *) malformed "$SWITCH" "$line" "a row is check=on, check=off or since=<commit>, not '$row'" ;;
     esac
   done <<< "$content"
   [ "$rows" -eq 1 ] || malformed "$SWITCH" "" "no row check=on or check=off"
@@ -147,8 +183,9 @@ if [ "$mode" = range ]; then
   fi
 fi
 
-switch=on
+switch=on since=""
 package_file "$rules_of" "$SWITCH"
+base_has_switch="$present"
 [ -z "$present" ] || parse_switch
 allowed="$DEFAULT_ALLOW"
 package_file "$rules_of" "$ALLOW"
@@ -160,6 +197,11 @@ if [ "$mode" = range ]; then
   copy=" (the pull request's copy)"
   package_file "$head" "$SWITCH"
   [ -z "$present" ] || (parse_switch)
+  if [ -z "$base_has_switch" ] && [ -n "$present" ]; then
+    # The base has no conf yet: only since= is taken from the pull request.
+    since="$(sed -n 's/^since=\([0-9a-f]*\).*/\1/p' <<< "$content")"
+    [ -z "$since" ] || echo "commit people: the base branch has no $SWITCH yet; since=$since of the pull request's copy is used"
+  fi
   package_file "$head" "$ALLOW"
   [ -z "$present" ] || (parse_allow)
 fi
@@ -194,7 +236,9 @@ alternatives() {
 }
 tool_names="$(alternatives "$names")"
 whole_name="^($tool_names)\$"
-in_a_value="(^|[^[:alnum:]_])($tool_names)(\$|[^[:alnum:]_])"
+# A disclosure value is the tool: its full name, then the end or a separator.
+# Never a word inside prose, so `cursor-based` and `Claude Dupont` pass.
+disclosed="^[][[:space:]*_\`[]*($tool_names)(\$|[[:space:]]*[]()<:,;]|\.([[:space:]]|\$)|[[:space:]]+v?[0-9])"
 whole_address="^($(alternatives "$addresses"))\$"
 
 # matches <regular expression> <text>, any case.
@@ -215,6 +259,15 @@ shell_quoted() {
 }
 
 bad=0
+
+# tool_address <address>: whether it is a tool's, with or without a +tag.
+tool_address() {
+  local untagged
+  matches "$whole_address" "$1" && return 0  # passes: the address is in the list
+  [[ "$1" =~ ^([^@+]+)\+[^@]*(@.*)$ ]] || return 1
+  untagged="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+  matches "$whole_address" "$untagged"
+}
 
 # offence <field> <value> <line or empty>: names it once, with the fix.
 offence() {
@@ -250,12 +303,21 @@ identity() {
   local field="$1" name="$2" address="$3" line="$4" whole by_address=""
   whole="$name <$address>"
   is_allowed "$whole" && return 0  # passes: the package or GitHub's bots allow this exact identity
-  matches "$whole_address" "$address" && by_address=1
+  tool_address "$address" && by_address=1
   if [ -n "$by_address" ] || matches "$whole_name" "$name"; then
-    offence "$field" "$whole" "$line"
+    if [ "$address" = "$name" ]; then
+      offence "$field" "$name" "$line"
+    else
+      offence "$field" "$whole" "$line"
+    fi
     if [ -z "$by_address" ]; then
-      echo "  If this is a person, a maintainer adds this line to $ALLOW on the base branch:" >&2
-      echo "    $whole" >&2
+      if [ "$address" = "$name" ]; then
+        echo "  If this is a person, write their address too, as '$name <address>';" >&2
+        echo "  a maintainer then adds that exact line to $ALLOW on the base branch." >&2
+      else
+        echo "  If this is a person, a maintainer adds this line to $ALLOW on the base branch:" >&2
+        echo "    $whole" >&2
+      fi
     fi
   fi
 }
@@ -268,59 +330,84 @@ written_identity() {
   identity "$1" "${ident% <*}" "${address%>}" ""
 }
 
-# message_trailers <message>: judges every trailer and `Generated with` line.
-message_trailers() {
-  local line kind key said value name address
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    kind="" key=""
-    shopt -s nocasematch
-    case "$line" in
-      co-authored-by:*) kind=person key="co-authored-by" ;;
-      signed-off-by:*) kind=person key="signed-off-by" ;;
-      reviewed-by:*) kind=person key="reviewed-by" ;;
-      reported-by:*) kind=person key="reported-by" ;;
-      helped-by:*) kind=person key="helped-by" ;;
-      assisted-by:*) kind=tool key="assisted-by" ;;
-      generated-by:*) kind=tool key="generated-by" ;;
-      generated-with:*) kind=tool key="generated-with" ;;
-      [[:space:]]*) ;;
-      *)
-        said="${line#"${line%%[a-zA-Z]*}"}"
-        case "$said" in "generated with "*) kind=line ;; esac
-        ;;
-    esac
-    shopt -u nocasematch
-    value="${line#*:}"
-    value="${value#"${value%%[![:space:]]*}"}"
-    address=""
-    if [[ "$value" == *'<'*'>'* ]]; then
-      address="${value#*<}"
-      address="${address%%>*}"
+# addresses_of <line>: a tool's address in any line of the message is a tool.
+addresses_of() {
+  local rest="$1" token seen=""
+  while [[ "$rest" =~ ([^[:space:]\<\>\(\)\",\;]+@[^[:space:]\<\>\(\)\",\;]+) ]]; do
+    token="${BASH_REMATCH[1]}"
+    rest="${rest#*"$token"}"
+    token="${token%.}"
+    if tool_address "$token" && ! is_allowed "${1%% <*} <$token>" && [ -z "$seen" ]; then
+      seen=1
+      offence "line" "$1" "$1"
     fi
-    case "$kind" in
-      person)
-        if [ -n "$address" ]; then
-          name="${value%%<*}"
-          name="${name%"${name##*[![:space:]]}"}"
-        else
-          name="$value" address="$value"
-        fi
-        identity "$key trailer" "$name" "$address" "$line"
-        ;;
-      tool)
-        is_allowed "$value" && continue
-        if matches "$in_a_value" "$value" || { [ -n "$address" ] && matches "$whole_address" "$address"; }; then
-          offence "$key trailer" "$value" "$line"
-        fi
-        ;;
-      line)
-        if matches "$in_a_value" "$said"; then
-          offence "'Generated with' line" "$line" "$line"
-        fi
-        ;;
+  done
+}
+
+# judge_line <line>: one unfolded line of a message.
+judge_line() {
+  local line="$1" key="" kind="" said value name address
+  if [[ "$line" =~ ^([A-Za-z][A-Za-z-]*)[[:space:]]*:[[:space:]]*(.*)$ ]]; then
+    key="$(printf '%s' "${BASH_REMATCH[1]}" | tr 'A-Z' 'a-z')"
+    value="${BASH_REMATCH[2]}"
+    case "$key" in
+      co-authored-by | signed-off-by | reviewed-by | reported-by | helped-by | co-developed-by | authored-by | suggested-by | acked-by | tested-by | on-behalf-of) kind=person ;;
+      assisted-by | generated-by | generated-with) kind=tool ;;
     esac
+  fi
+  if [ -z "$kind" ]; then
+    said="${line#"${line%%[a-zA-Z]*}"}"
+    shopt -s nocasematch
+    case "$said" in "generated with "*) kind=line value="${said#* * }" ;; esac
+    shopt -u nocasematch
+  fi
+  address=""
+  if [[ "${value:-}" == *'<'*'>'* ]]; then
+    address="${value#*<}"
+    address="${address%%>*}"
+  fi
+  case "$kind" in
+    person)
+      if [ -n "$address" ]; then
+        name="${value%%<*}"
+        name="${name%"${name##*[![:space:]]}"}"
+      else
+        name="$value" address="$value"
+      fi
+      identity "$key trailer" "$name" "$address" "$line"
+      ;;
+    tool)
+      is_allowed "$value" && return 0  # passes: the allow file names this exact value
+      if matches "$disclosed" "$value" || { [ -n "$address" ] && tool_address "$address"; }; then
+        offence "$key trailer" "$value" "$line"
+      fi
+      ;;
+    line)
+      if matches "$disclosed" "$value" || { [ -n "$address" ] && tool_address "$address"; }; then
+        offence "'Generated with' line" "$line" "$line"
+      else
+        addresses_of "$line"
+      fi
+      ;;
+    *) addresses_of "$line" ;;
+  esac
+}
+
+# message_trailers <message>: judges every line, a continuation joined to its
+# trailer as git reads it.
+message_trailers() {
+  local raw held="" trailer=""
+  while IFS= read -r raw; do
+    raw="${raw%$'\r'}"
+    if [ -n "$trailer" ] && [[ "$raw" =~ ^[[:space:]]+[^[:space:]] ]]; then
+      held="$held ${raw#"${raw%%[![:space:]]*}"}"
+      continue
+    fi
+    [ -z "$held" ] || judge_line "$held"
+    held="$raw" trailer=""
+    [[ "$raw" =~ ^[A-Za-z][A-Za-z-]*[[:space:]]*: ]] && trailer=1
   done <<< "$1"
+  [ -z "$held" ] || judge_line "$held"
 }
 
 # next_field: sets field to the first line of record and drops it from record.
@@ -330,8 +417,20 @@ next_field() {
 }
 
 count=0
+skipped=0
 if [ "$mode" = range ]; then
-  total="$(git rev-list --count "$base..$head")" || refuse "cannot list the commits of $base..$head"
+  all="$(git rev-list --count "$base..$head")" || refuse "cannot list the commits of $base..$head"
+  if [ -n "$pull_request" ] && [ "$all" -eq 0 ]; then
+    echo "::error::commit people: $base..$head holds no commit, so nothing was judged" >&2
+    exit 1
+  fi
+  older=()
+  if [ -n "$since" ]; then
+    git rev-parse -q --verify "$since^{commit}" > /dev/null || refuse "since=$since of $SWITCH is no commit of this clone"
+    older=("^$since")
+  fi
+  total="$(git rev-list --count "$base..$head" ${older[@]+"${older[@]}"})" || refuse "cannot list the commits of $base..$head"
+  skipped=$((all - total))
   short_base="$(git rev-parse --short "$base")"
   # One git process for the whole range: a promotion holds hundreds of commits.
   while IFS= read -r -d '' record; do
@@ -347,7 +446,7 @@ if [ "$mode" = range ]; then
     next_field
     identity committer "$name" "$field" ""
     message_trailers "$record"
-  done < <(git log -z --reverse --no-show-signature --no-notes --format='%h%n%an%n%ae%n%cn%n%ce%n%B' "$base..$head")
+  done < <(git log -z --reverse --no-show-signature --no-notes --format='%h%n%an%n%ae%n%cn%n%ce%n%B' "$base..$head" ${older[@]+"${older[@]}"})
   [ "$count" -eq "$total" ] || refuse "read $count of the $total commits of $base..$head"
 else
   count=1
@@ -356,13 +455,21 @@ else
   committer="$(git var GIT_COMMITTER_IDENT)" || refuse "git has no committer identity to judge"
   written_identity author "$author"
   written_identity committer "$committer"
-  # What git will keep of the message: not the diff below the scissors line of
-  # `commit --verbose`, nor the comment lines.
-  message_trailers "$(sed '/^. -* >8 -*$/,$d' "$message_file" | git stripspace --strip-comments)"
+  # What git keeps of the message: not the diff below its own scissors line, and,
+  # when the file is the editor's template, not the comment lines. `git commit -m`
+  # and `-F` keep lines that start with #, so those are judged.
+  kept="$(sed '/^# -\{24\} >8 -\{24\}$/,$d' "$message_file")"
+  if grep -qE '^# (Please enter the commit message|Changes to be committed|On branch )' <<< "$kept"; then
+    kept="$(git stripspace --strip-comments <<< "$kept")"
+  fi
+  message_trailers "$kept"
 fi
 
 if [ "$bad" -ne 0 ]; then
-  echo "A person authors every commit; tool use belongs in the pull request's description." >&2
+  echo "A commit is a person's: tool use belongs in the pull request's description." >&2
   exit 1
 fi
-echo "commit people: $count checked, each authored by a person"
+if [ "$skipped" -gt 0 ]; then
+  echo "commit people: $skipped commits are not newer than since=$since and were not judged"
+fi
+echo "commit people: $count checked, none names a tool as author, committer or trailer"

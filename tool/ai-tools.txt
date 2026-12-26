@@ -12,6 +12,8 @@
 #
 # Every row says where the tool writes that identity: a vendor page or source,
 # or a public commit that carries it. A row without such a source does not go in.
+# A block that rests on one commit in one user's repository says "seen": that
+# somebody typed the identity is proved, not that the tool writes it.
 # A person who commits under exactly a row's name passes with a line in the package's
 # tool/commit-people-allow.txt.
 
@@ -25,7 +27,12 @@ name Claude Opus *
 name Claude Sonnet *
 name Claude Haiku *
 name Claude Fable *
-# Author `claude <noreply@anthropic.com>`:
+name Claude Mythos *
+# The dotted model names of before, such as `Claude 3.5 Sonnet`.
+name Claude 3* Sonnet
+name Claude 3* Opus
+name Claude 3* Haiku
+# Author `claude <noreply@anthropic.com>`, seen:
 # https://github.com/sebyx07/git-history/commit/c8fe5c9c667ec8138de51b8a8b6a48c32bb14bf0
 name Claude
 address noreply@anthropic.com
@@ -82,6 +89,8 @@ address cursoragent@cursor.com
 # ── Devin ───────────────────────────────────────────────────────────────────
 # Authors `Devin AI`, `Devin` and `devin-ai-integration[bot]`, one address:
 # https://github.com/FriaKlassiker/fria-klassiker/commit/406f2b955e38748bb487ee9f799d6f2d1f7d3bf1
+# and the bare `Devin` at the same address:
+# https://github.com/gaudinfrederic/oeis-A084030/commit/9918491e291a6a6b752d5385b8f51fa83de252df
 name Devin AI
 name Devin
 name devin-ai-integration[bot]
@@ -92,7 +101,8 @@ address *+devin-ai-integration[bot]@users.noreply.github.com
 # https://github.com/NiREvil/vless/commit/b9e77fcd4ce4c71a99874726f1e56eb30b904172
 name google-labs-jules[bot]
 address *+google-labs-jules[bot]@users.noreply.github.com
-# Author `gemini-code-assist[bot]` or `Gemini 4 Neon`, same address:
+# Author `gemini-code-assist[bot]` or `Gemini 4 Neon`, same address, `Gemini 4
+# Neon` seen:
 # https://github.com/Tproplay/Pvz-Fusion-Translation-Lite/commit/454fea823038757390b4625980687baea9e0ac00
 name gemini-code-assist[bot]
 name Gemini 4 Neon
