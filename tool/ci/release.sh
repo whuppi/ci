@@ -344,14 +344,14 @@ stamp_asset_hashes() {
   local tag="$1"
   local hash_file="lib/src/hook/asset_hashes.dart"
 
-  [ -f "$hash_file" ] || { echo "  no $hash_file — nothing to stamp"; return 1; }
+  [ -f "$hash_file" ] || { echo "::error::cannot stamp the asset hashes: there is no $hash_file in $(pwd)" >&2; return 1; }
   if ! command -v gh &>/dev/null; then
     echo "::error::cannot hash the release assets: the gh CLI is not installed" >&2
-    return 2
+    return 1
   fi
   if ! gh api "repos/$REPO/releases/tags/$tag" --silent 2>/dev/null; then
     echo "::error::cannot hash the release assets: there is no GitHub Release for $tag" >&2
-    return 2
+    return 1
   fi
 
   # All release assets with digests (native + WASM), excluding source archives.
@@ -385,14 +385,16 @@ JQ
     # shellcheck source=/dev/null  # repository-owned; not resolvable at lint time
     source tool/ci/release_hooks.sh
     if declare -F release_extra_asset_hashes >/dev/null; then
-      local ename ehash
+      local ename ehash hooked
+      hooked=$(release_extra_asset_hashes) \
+        || { echo "::error::release_extra_asset_hashes of tool/ci/release_hooks.sh failed" >&2; return 1; }
       while IFS=$'\t' read -r ename ehash; do
         [ -z "$ename" ] && continue
         printf '%s' "$ehash" | grep -E '^[0-9a-f]{64}$' >/dev/null \
           || { echo "::error::release_extra_asset_hashes produced a non-sha256 for $ename" >&2; return 1; }
         extra_entries+="  '$ename': '$ehash',"$'\n'
         echo "  $ename ... ${ehash:0:12}... (hook)" >&2
-      done < <(release_extra_asset_hashes)
+      done <<< "$hooked"
     fi
   fi
 
@@ -401,7 +403,7 @@ JQ
 
   if [ -z "$all_entries" ]; then
     echo "::error::cannot hash the release assets: the Release of $tag holds none" >&2
-    return 2
+    return 1
   fi
 
   # Replace only the lines between the markers, preserve everything else.
@@ -494,7 +496,7 @@ commits_collapsible() {
   else
     commits=$(git log "$to" --oneline --no-decorate 2>/dev/null || true)
   fi
-  [ -z "$commits" ] && return
+  [ -z "$commits" ] && return  # passes: a range with no commits has no lines in the notes
 
   local count list
   count=$(grep -c . <<< "$commits" || true)
@@ -515,7 +517,7 @@ prev_same_type_tag() {
   local ver="${current#v}"
   local tags
   tags=$(git tag --sort=version:refname)
-  [ -z "$tags" ] && return
+  [ -z "$tags" ] && return  # passes: a repository with no tag has no list of versions
 
   local result="" tag
   for tag in $tags; do
@@ -900,10 +902,8 @@ cmd_update_tag_hashes() {
 
   git fetch origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || true
 
-  local stamped=0
-  stamp_asset_hashes "$TAG" || stamped=$?
-  [ "$stamped" != 2 ] || return 1
-  [ "$stamped" = 0 ] || { echo "No hashes to stamp — tag unchanged."; return 0; }  # passes: a package with no asset_hashes.dart stamps none
+  # The mode exists only to stamp hashes, so having none to stamp is a failure.
+  stamp_asset_hashes "$TAG" || return 1
 
   git_ci_identity
   git add lib/src/hook/asset_hashes.dart
