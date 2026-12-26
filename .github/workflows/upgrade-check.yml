@@ -1,4 +1,4 @@
-# Reusable consumer upgrade — things a consuming repo owns that its
+# Reusable repository upgrade — things a repository owns that its
 # updater doesn't cover here, each in its own reviewed PR:
 #   flutter-sdk  — the Flutter SDK pin (every .fvmrc in the repo) → latest stable.
 #   lockfiles    — every committed pubspec.lock outside vendor/ refreshed to
@@ -20,7 +20,7 @@
 # (workflows) and a sweep (composites) is the ugly half-and-half we refuse. The
 # action-refs job owns ALL action refs — workflow and composite, whuppi/ci and
 # third-party — in one PR. Dependabot is left owning ONLY pub deps (its one
-# competency nothing else here covers). A consumer opts in with
+# competency nothing else here covers). A repository opts in with
 # `sweepActions: true` + CI_ACTIONS_TOKEN (a Workflows-scope PAT — GITHUB_TOKEN
 # can't write .github/workflows/) and drops the whole `github-actions` ecosystem
 # from its Dependabot config.
@@ -31,7 +31,7 @@
 # checkout of whuppi/ci at .ci-tool.
 #
 # The shared tool/binary pins (fvm, Chrome, bore, zizmor, actionlint, pinact)
-# reach consumers through a whuppi/ci release + the action-refs whuppi/ci bump;
+# reach repositories through a whuppi/ci release + the action-refs whuppi/ci bump;
 # whuppi/ci owns their versions via self-upgrade.yml.
 name: Upgrade Check
 
@@ -47,7 +47,7 @@ on:
         required: false
         default: 'dev'
       sweepActions:
-        # Opt in to the action-refs job. Off by default so a consumer that
+        # Opt in to the action-refs job. Off by default so a repository that
         # hasn't set up CI_ACTIONS_TOKEN keeps its old Dependabot-only shape.
         type: boolean
         required: false
@@ -91,7 +91,7 @@ jobs:
           path: .ci-tool
           persist-credentials: false
 
-      # Own label, distinct from any consumer-local `upgrade-pins` job —
+      # Own label, distinct from any repository-local `upgrade-pins` job —
       # existing-PR detection is label-keyed, so shared and local upgrade
       # PRs must never share a label.
       - name: Prepare branch
@@ -153,7 +153,7 @@ jobs:
           label-role: lock-refresh
           label-text: "Auto: lockfile refresh"
 
-      # Resolve against the SDK pinned on current branch — what a fresh consumer builds on.
+      # Resolve against the SDK pinned on current branch — what a fresh repository builds on.
       - uses: whuppi/ci/actions/capabilities/fvm@main
 
       - name: Refresh lockfiles to latest in-range

@@ -11,7 +11,7 @@
 #
 # Reads PINACT_VERSION from tool/versions.env two folders above this script.
 # Env: GITHUB_TOKEN is read by pinact for its tag-to-SHA lookups
-# Runs in the consumer repository (current directory).
+# Runs in the repository (current directory).
 #
 # Usage: pin_third_party_actions.sh
 set -euo pipefail

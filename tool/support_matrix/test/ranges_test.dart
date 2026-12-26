@@ -99,15 +99,15 @@ void main() {
       a:
         range: r
         values:
-          a1: { title: "v{floor}", capabilities: { ver: "{floor}" } }
-          a2: { title: "v{newest}", capabilities: { ver: "{newest}" } }''',
+          a1: { title: "v{floor}", keys: { ver: "{floor}" } }
+          a2: { title: "v{newest}", keys: { ver: "{newest}" } }''',
         rows: <String>[oneFactor('a1'), oneFactor('a2')],
       ));
       final Derived derived = deriveRows(model, lockOf(model));
       expect(derived.problems, isEmpty);
       expect(derived.rows.last.name, 'pkg: T v24.04 (here)');
-      expect(derived.rows.last.capabilities, <String, String>{'ver': '24.04'});
-      expect(derived.rows.first.capabilities, <String, String>{'ver': '20.04'});
+      expect(derived.rows.last.keys, <String, String>{'ver': '24.04'});
+      expect(derived.rows.first.keys, <String, String>{'ver': '20.04'});
     });
 
     test('no-number: a template for a number the range lacks skips the row', () {
@@ -133,7 +133,7 @@ void main() {
       a:
         range: s
         values:
-          a1: { capabilities: { ver: "{newest}" } }''',
+          a1: { keys: { ver: "{newest}" } }''',
       ));
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.problems.map((Problem p) => p.kind), <String>['no-number']);
@@ -151,7 +151,7 @@ ranges:
       a:
         range: l
         values:
-          a1: { title: "v{floor}", capabilities: { ver: "{floor}" } }''';
+          a1: { title: "v{floor}", keys: { ver: "{floor}" } }''';
 
       test('has the model floor in the template of a row', () {
         final Model model = parseModel(
@@ -159,7 +159,7 @@ ranges:
         final Derived derived = deriveRows(model, lockOf(model));
         expect(derived.problems, isEmpty);
         expect(derived.rows.single.name, 'pkg: T (here)');
-        expect(derived.rows.single.capabilities, <String, String>{'ver': '80'});
+        expect(derived.rows.single.keys, <String, String>{'ver': '80'});
       });
 
       test('has the model floor in the fast block', () {
@@ -176,7 +176,7 @@ ranges:
   l: { stated: "70 and newer", arch: x, source: "https://example.org" }
 ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         final Derived derived = deriveRows(model, lockOf(model));
-        expect(derived.rows.single.capabilities, <String, String>{'ver': '70'});
+        expect(derived.rows.single.keys, <String, String>{'ver': '70'});
       });
     });
 
@@ -247,8 +247,8 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         'worlds.w.factors.a.values.a1.title',
       );
       expectPath(
-        ranged(factors: '      a: { values: { a1: { capabilities: { k: "{newest}" } } } }'),
-        'worlds.w.factors.a.values.a1.capabilities.k',
+        ranged(factors: '      a: { values: { a1: { keys: { k: "{newest}" } } } }'),
+        'worlds.w.factors.a.values.a1.keys.k',
       );
       expectAccepted(ranged(
           factors: '      a: { range: r, values: { a1: { title: "v{floor}" } } }'));
@@ -263,7 +263,7 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
           runners: '  m1: { title: here, at: { where: here }, versions: { r: "26.04" } }'));
     });
 
-    test('a range entry extraCalls flutter, or all three stated parts', () {
+    test('a range entry needs flutter, or all three stated parts', () {
       expectPath('ranges:\n  r: { stated: "1 to 2", arch: x }\n${smallModel()}',
           'ranges.r.source');
       expectPath('ranges:\n  r: { flutter: A, arch: x }\n${smallModel()}',
@@ -287,8 +287,8 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       expectPath(
           ranged(
               checks:
-                  "  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { $bad: x } }"),
-          'checks.t.capabilities.bad name');
+                  "  t: { group: pkg, title: T, world: w, timeout_minutes: 5, keys: { $bad: x } }"),
+          'checks.t.keys.bad name');
       expectPath('ranges:\n  $bad: { flutter: A }\n${smallModel()}', 'ranges.bad name');
       expectPath(
           smallModel()
@@ -316,15 +316,15 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
         expectPath(
             ranged(
                 checks:
-                    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { k: "$bad" } }'),
-            'checks.t.capabilities.k');
+                    '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, keys: { k: "$bad" } }'),
+            'checks.t.keys.k');
         expectPath(ranged(factors: '      a: { range: r, values: { a1: { title: "$bad" } } }'),
             'worlds.w.factors.a.values.a1.title');
         expectPath(
             ranged(
                 factors:
-                    '      a: { range: r, values: { a1: { capabilities: { k: "$bad" } } } }'),
-            'worlds.w.factors.a.values.a1.capabilities.k');
+                    '      a: { range: r, values: { a1: { keys: { k: "$bad" } } } }'),
+            'worlds.w.factors.a.values.a1.keys.k');
       });
     }
 

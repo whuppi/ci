@@ -130,7 +130,7 @@ if [ "$mode" = floors ]; then
       asset firefox "$platform" "$(firefox_url "$firefox_floor" "$platform")"
     fi
   done
-  exit "$refused"
+  exit "$refused"  # passes: 1 when an asset was refused
 fi
 
 ensure_jq
@@ -152,7 +152,7 @@ move() {
   while [ "$#" -ge 2 ]; do
     key="$1"
     if has_key "$key"; then
-      set_kv "$key" "$2" "$copy" || { refuse "$name: $key was refused, the group is left as it was"; return 0; }
+      set_kv "$key" "$2" "$copy" || { refuse "$name: $key was refused, the group is left as it was"; return 0; }  # passes: the refusal is recorded, and the group is left as it was
     fi
     shift 2
   done

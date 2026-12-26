@@ -23,11 +23,11 @@ source "$here/../../../tool/ci/capability_lib.sh"
 
 if [ "${REGISTRY_CACHE_FORK:-}" = true ]; then
   echo "registry-cache: a pull request from a fork has a read-only token, so $INPUTS_NAME is not saved"
-  exit 0
+  exit 0  # passes: a fork's token cannot write, which the line above says
 fi
 
 # An exact hit means this key already exists with these bytes.
-if [ -f "$STATE" ] && [ "$(cat "$STATE")" = true ]; then echo "exact hit on restore — nothing to save"; exit 0; fi
+if [ -f "$STATE" ] && [ "$(cat "$STATE")" = true ]; then echo "exact hit on restore — nothing to save"; exit 0; fi  # passes: the key already holds these bytes
 tmp="$RUNNER_TEMP"
 if command -v cygpath >/dev/null 2>&1; then tmp="$(cygpath -u "$RUNNER_TEMP")"; fi
 work="$tmp/registry-cache-save"; rm -rf "$work"; mkdir -p "$work"
@@ -45,7 +45,7 @@ while IFS= read -r p; do
     [ -e "$m" ] && printf '%s\n' "$m" >> "$manifest"
   done
 done <<< "$(list_words "$(sed 's/#.*//' <<< "$INPUTS_PATH")")"
-if [ ! -s "$manifest" ]; then echo "::warning::registry-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi
+if [ ! -s "$manifest" ]; then echo "::warning::registry-cache: nothing to save for $INPUTS_NAME (no listed path exists)"; exit 0; fi  # passes: a cache is an optimisation, and the warning names what it did not save
 # Windows: store symlink TARGETS (-h). Git-bash tar cannot create
 # symlinks on extract (the Flutter SDK has a few), and an archive
 # is only ever restored on the OS that saved it (the key names it).

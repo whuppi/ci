@@ -8,25 +8,25 @@ Maintenance recipes: who bumps which pin, how a release is cut, and how to chang
 |---|---|---|
 | Tool and binary pins (`tool/versions.env`, the Dart SDK of the checks included) | `self-upgrade.yml`, a daily pull request | Review the hashes, merge, cut a release |
 | The Ubuntu 20.04 cloud image of `capabilities/linux-vm` (and its sha256, in `tool/versions.env`) | by hand, as a decision: 20.04 has left standard support and nothing newer is published, so the upgrade job only checks each day that the file can still be downloaded | Nothing, unless the file is gone |
-| A consumer's **pub dependencies** (every package folder) | the consumer's **Dependabot** (pub ecosystem only, one entry per folder) | Review and merge its grouped pull requests |
+| A repository's **pub dependencies** (every package folder) | the repository's **Dependabot** (pub ecosystem only, one entry per folder) | Review and merge its grouped pull requests |
 | **Every action `uses:` ref**, whuppi/ci and third-party, in workflows and composites | the `action-refs` job of the reusable `upgrade-check.yml` (opt-in) | Review and merge the one bump pull request it opens |
-| A consumer's Flutter SDK and lockfiles | the reusable `upgrade-check.yml`: the flutter-sdk job bumps every `.fvmrc` in the repository (each app folder carries its own), and the lockfiles job refreshes every committed `pubspec.lock` outside `vendor/` | Nothing here |
+| A repository's Flutter SDK and lockfiles | the reusable `upgrade-check.yml`: the flutter-sdk job bumps every `.fvmrc` in the repository (each app folder carries its own), and the lockfiles job refreshes every committed `pubspec.lock` outside `vendor/` | Nothing here |
 
 A pin bump merged to `main` reaches nobody until a release is cut. Merging and releasing are separate, deliberate steps.
 
 ### One owner for every action ref
 
-Dependabot's github-actions updater never reads `uses:` refs inside a composite `action.yml` ([dependabot/dependabot-core#6704](https://github.com/dependabot/dependabot-core/issues/6704), open). A consumer's vendored `row/action.yml`, and any third-party action pinned inside a composite, is invisible to it. Splitting action updates between Dependabot (workflows) and a sweep (composites) would also split the whuppi/ci pin, which the `pin-availability` gate rejects. So the opt-in `action-refs` job owns all of it: every `uses:` ref in `.github`, workflow and composite alike. It sweeps every whuppi/ci ref to the latest release (uniform by construction) and pins every third-party action to the latest SHA with `pinact`, which reads composites. Dependabot is left with pub dependencies only, the one thing nothing else here covers.
+Dependabot's github-actions updater never reads `uses:` refs inside a composite `action.yml` ([dependabot/dependabot-core#6704](https://github.com/dependabot/dependabot-core/issues/6704), open). A repository's vendored `row/action.yml`, and any third-party action pinned inside a composite, is invisible to it. Splitting action updates between Dependabot (workflows) and a sweep (composites) would also split the whuppi/ci pin, which the `pin-availability` gate rejects. So the opt-in `action-refs` job owns all of it: every `uses:` ref in `.github`, workflow and composite alike. It sweeps every whuppi/ci ref to the latest release (uniform by construction) and pins every third-party action to the latest SHA with `pinact`, which reads composites. Dependabot is left with pub dependencies only, the one thing nothing else here covers.
 
-A consumer opts in by calling the reusable workflow with `sweepActions: true`, passing `CI_ACTIONS_TOKEN`, and dropping the whole `github-actions` ecosystem from its Dependabot config. The token is a personal access token with the Workflows scope, because the sweep writes `.github/workflows/`, which `GITHUB_TOKEN` cannot. Store it as an organization secret of the owner's organization.
+A repository opts in by calling the reusable workflow with `sweepActions: true`, passing `CI_ACTIONS_TOKEN`, and dropping the whole `github-actions` ecosystem from its Dependabot config. The token is a personal access token with the Workflows scope, because the sweep writes `.github/workflows/`, which `GITHUB_TOKEN` cannot. Store it as an organization secret of the owner's organization.
 
 ## Cutting a release
 
 **Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. Set it in the environment's settings.
 
-1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. The heading's number follows the rules in the README: MAJOR when a consumer must change, MINOR for additions, PATCH for fixes and pin bumps.
+1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
 2. `self-release.yml` fires on the changelog push. It runs the shared `tool/ci/release.sh`, whose `release_stamp_tree` hook stamps every internal `@main` to `@vX.Y.Z` in a detached commit, tags it and creates the release. `main` never carries the stamp.
-3. Each consumer's Dependabot opens one grouped pull request (after its cooldown), and the consumer's own CI tests the bump before it merges.
+3. Each repository's Dependabot opens one grouped pull request (after its cooldown), and the repository's own CI tests the bump before it merges.
 
 **Manual fallback:** `make release` cuts a release from your own machine with your own login, so no token is needed. Use it if the token lapses, or to cut without a changelog push. Never tag `main` by hand: the tag must point at the stamped commit.
 
@@ -39,27 +39,56 @@ A consumer opts in by calling the reusable workflow with `sweepActions: true`, p
    - `make test-tools` finds the tests by their names, and `tool/ci/lint_actions.sh` says what the folder still lacks.
    - The check carries `timeout` (minutes, from a measured run), and every wait its scripts make has a limit in the block at the script's top (`: "${<FOLDER>_<WHAT>_LIMIT:=<seconds>}"   # what it waits for`), with a test that lets it expire. `docs/ARCHITECTURE.md`, "Time limits", has the levels.
    - Decide whether the key works inside `linux-vm`. When it does not, add it to the list in `actions/capabilities/linux-vm/check_row_for_vm.sh`.
-4. Run `make check`, then cut a MINOR release. Consumers opt in by a key in a row; the change is additive and nothing breaks.
+4. Run `make check`, then cut a MINOR release. Repositories opt in by a key in a row; the change is additive and nothing breaks.
 
 ## Changing an interface
 
-Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `actions/row` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a consumer's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what consumers must change. Adding an optional input with a safe default is MINOR.
+Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `actions/row` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a repository's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what repositories must change. Adding an optional input with a safe default is MINOR.
 
 ## Editing the shared release script
 
-`tool/ci/release.sh` runs inside every consumer's release. Before you merge a behavior change, prove parity or intent on a real consumer checkout:
+`tool/ci/release.sh` runs inside every repository's release. Before you merge a behavior change, prove parity or intent on a real repository checkout:
 
 ```bash
-cd ../<consumer> && export GITHUB_REPOSITORY=<owner>/<consumer>
+cd ../<repository> && export GITHUB_REPOSITORY=<owner>/<repository>
 BRANCH=dev  bash ../ci/tool/ci/release.sh --check-versions
 BRANCH=prod bash ../ci/tool/ci/release.sh --check-versions
 ```
 
-Consumer-specific asset hashing belongs in the consumer's own `tool/ci/release_hooks.sh` (`release_extra_asset_hashes` prints `name<TAB>sha256` lines), never in the shared script.
+Repository-specific asset hashing belongs in the repository's own `tool/ci/release_hooks.sh` (`release_extra_asset_hashes` prints `name<TAB>sha256` lines), never in the shared script.
 
 ## Editing the hooks or commit types
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
+
+## Moving to 15.0.0
+
+Do steps 1 to 4 on a branch of your own that also carries the bump of the `whuppi/ci` pins; a step left out turns its check red. Do not add them to the sweep's pull request (`chore/action-refs`): that branch is made anew from the base and pushed with force every day, so your commits are gone the next day; close that pull request instead. A Dependabot pull request keeps a branch once another author has pushed to it.
+
+This one move is still by hand: the upgrade job that runs for it is the old release's, which does not copy `tool/ci_tool.sh`. From 15.0.0 the sweep's pull request copies it.
+
+1. Copy the new `tool/ci_tool.sh` into the package (`check_ci_tool.sh` prints the line that does it). The new shell lint reads it too, and the old copy has early successes without a reason. From the next move on, the upgrade pull request copies it; when you move the pin by hand, copy it with the line `check_ci_tool.sh` prints.
+2. Shell lint. Install `shellcheck` and mikefarah's `yq` (not the Python wrapper of the same name, which `apt-get install yq` gives on Ubuntu) on every machine that runs it: a missing tool now fails the lint where it was skipped. Every explicit early success needs a `# passes: <reason>` comment on its line: an `exit` or `return` with 0, a variable or nothing, and a `|| continue`, `|| true`, `|| :`, `|| break` or `&& continue` on a test for a file, folder, tool or tag; a final statement needs none only under `set -e`. Where the script cannot say why it may pass, make it fail and name what is missing.
+3. The support model, `tool/support.yaml`; `make support` fails until it is done:
+   1. Rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
+   2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
+   3. Give every `sync` and `budget` proof a `write:`, a make target that exists. The tool runs `make -n` on it.
+   4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc`, needs `keys: { unread: keep }`.
+   5. A proof of an `artifact` needs a release workflow under `.github/workflows` (`release.yml` or another file with `release` in its name); and a job of one must run the check's make target (`make <target>` in a step that is not switched off or allowed to fail); the shared `release.yml` runs none, so a package that only calls it gives the proof the subject it has.
+   6. A model with no `flutter:` range may leave `FLUTTER_PLATFORMS_REF` out of `tool/versions.env`.
+   7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.
+4. Words. `tool/words_guard.sh` now refuses `capabilities: {`, `unknown-capability`, `capability-conflict`, `bad-kind`, `no-slow` and the old verdict cells in your prose. <!-- words-ok: names the retired words -->
+
+A commit that a tool authored, committed or is named in by a trailer now fails: the commit-msg hook refuses it, and so does the `Conventional Commit` job of `pr-checks.yml` for the commits a pull request brings. It catches what tools write by default and is not a control against a person who hides one; review of `.github/` is what holds, so add a `CODEOWNERS` line for it. A clone that has the hooks needs no reinstall, and no ruleset changes: the check is a step of a job that is already there. So, in any order:
+
+- The tools are the rows of `tool/ai-tools.txt`; a row needs a comment with the page or public commit it was read from.
+- A `name` row is a whole name a tool writes, so `Claude Dupont` passes. A person or a bot that commits under exactly a row's name goes in `commit-people-allow.txt` in the package's `tool/` folder, one exact `Name <address>` a line. The GitHub Actions bot and Dependabot are allowed by the check itself.
+- `check=off` in `commit-people.conf` in the package's `tool/` folder switches the check off; no file, or `check=on`, leaves it on.
+- Set `since=<the commit that moves your pin>` in `commit-people.conf`, so that history from before the rule is not judged, or a promotion pull request fails on commits nobody can rewrite. When the base branch has no `commit-people.conf` yet, the pull request's `since=` is used.
+- A pull request is judged by the copies of both files on its base branch, so a change to them applies after it is merged.
+- A package's `CONTRIBUTING.md` links [`COMMIT_PEOPLE.md`](COMMIT_PEOPLE.md), with the lines at its top.
+
+Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `fvm: false` in its `keys`, and its run script sets no `DART` and runs no `flutter doctor`; such a row cannot run inside `linux-vm`, and it cannot set `fvm-floor: true`. A package that ships Linux libraries may run `bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc <x.y> <library>...` on them.
 
 ## When a pinned asset breaks
 

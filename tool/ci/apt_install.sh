@@ -65,7 +65,7 @@ for attempt in 1 2 3; do
   if [ "$index" = 0 ] &&
      bounded "$APT_DOWNLOAD_LIMIT" sudo apt-get "${lock[@]}" install -y --download-only "$@"; then
     sudo apt-get "${lock[@]}" install -y --no-download "$@"
-    exit 0
+    exit 0  # passes: the download and the install both succeeded
   fi
   echo "apt: attempt $attempt failed or ran past its limit (index ${APT_UPDATE_LIMIT}s, download ${APT_DOWNLOAD_LIMIT}s)"
   drop_first_mirror || echo "apt: no other mirror to move to; trying the same one again"

@@ -35,12 +35,12 @@
 #                  dart pub publish
 #                  --add-pub-install
 #
-# Binary-shipping consumers add their own compile/upload jobs + the
+# Binary-shipping repositories add their own compile/upload jobs + the
 # --update-tag-hashes mode; a pure-Dart/Flutter package skips them.
 #
 # The stamped tag carries the version bump and, for a package with
 # submodules, their raw source de-registered so a `git: ref: <tag>`
-# consumer gets a self-contained checkout.
+# repository gets a self-contained checkout.
 #
 # Idempotency: every mode is safe to rerun. Existing releases are
 # skipped, duplicate snippets are detected, unchanged hashes do not
@@ -66,7 +66,7 @@ VERSION="${TAG:+${TAG#v}}"
 source "$SCRIPT_DIR/lib.sh"
 ensure_jq  # this script parses pub.dev JSON via jq
 
-# The consumer repo is the CURRENT WORKING DIRECTORY; this script lives in
+# The repository is the CURRENT WORKING DIRECTORY; this script lives in
 # the whuppi/ci checkout. Identity comes from the environment + the pubspec.
 # For a local dry run, export GITHUB_REPOSITORY yourself (owner/repo).
 #
@@ -87,9 +87,9 @@ usage() {
   cat <<EOF
 Usage: $0 <mode> [tag]
 
-Run from the consumer package root. Requires GITHUB_REPOSITORY (owner/repo)
+Run from the repository package root. Requires GITHUB_REPOSITORY (owner/repo)
 in the environment — CI sets it; export it yourself for a local dry run.
-A consumer may define extra asset hashes in tool/ci/release_hooks.sh
+A repository may define extra asset hashes in tool/ci/release_hooks.sh
 (release_extra_asset_hashes → "name<TAB>sha256" lines) for assets the
 Release API carries no digest for.
 
@@ -257,7 +257,7 @@ get_published_versions() {
     "https://pub.dev/api/packages/$PKG_NAME" 2>/dev/null) || status=000
   if [ "$status" = "404" ]; then
     rm -f "$body"
-    return 0
+    return 0  # passes: a package never published has no version
   fi
   if [ "$status" != "200" ]; then
     rm -f "$body"
@@ -316,7 +316,7 @@ stamp_version() {
   # the tag and the changelog are the only version records. Nothing to stamp.
   if [ ! -f pubspec.yaml ]; then
     echo "  no pubspec.yaml — version lives in the tag + changelog only"
-    return 0
+    return 0  # passes: a repository with no pubspec has no version to stamp
   fi
   local old
   old="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | sed -n 1p)"
@@ -344,13 +344,13 @@ stamp_asset_hashes() {
   local tag="$1"
   local hash_file="lib/src/hook/asset_hashes.dart"
 
-  [ -f "$hash_file" ] || { echo "  no $hash_file — nothing to stamp"; return 1; }
+  [ -f "$hash_file" ] || { echo "::error::cannot stamp the asset hashes: there is no $hash_file in $(pwd)" >&2; return 1; }
   if ! command -v gh &>/dev/null; then
-    echo "  ⚠ gh CLI not found — skipping asset hashes"
+    echo "::error::cannot hash the release assets: the gh CLI is not installed" >&2
     return 1
   fi
   if ! gh api "repos/$REPO/releases/tags/$tag" --silent 2>/dev/null; then
-    echo "  ⚠ No GitHub Release for $tag — skipping asset hashes"
+    echo "::error::cannot hash the release assets: there is no GitHub Release for $tag" >&2
     return 1
   fi
 
@@ -374,7 +374,7 @@ JQ
     echo "  $name ... ${digest:7:12}..." >&2
   done < <(gh api "repos/$REPO/releases/tags/$tag" --jq "$jq_filter" | sort)
 
-  # Optional consumer extension: tool/ci/release_hooks.sh (in the consumer
+  # Optional repository extension: tool/ci/release_hooks.sh (in the repository
   # repo, the CWD) may define release_extra_asset_hashes, printing one
   # "asset_name<TAB>sha256" line per asset the Release API carries no digest
   # for (e.g. hand-written web files hashed from the tag's tree). The hook
@@ -382,17 +382,19 @@ JQ
   # available to it.
   local extra_entries=""
   if [ -f tool/ci/release_hooks.sh ]; then
-    # shellcheck source=/dev/null  # consumer-owned; not resolvable at lint time
+    # shellcheck source=/dev/null  # repository-owned; not resolvable at lint time
     source tool/ci/release_hooks.sh
     if declare -F release_extra_asset_hashes >/dev/null; then
-      local ename ehash
+      local ename ehash hooked
+      hooked=$(release_extra_asset_hashes) \
+        || { echo "::error::release_extra_asset_hashes of tool/ci/release_hooks.sh failed" >&2; return 1; }
       while IFS=$'\t' read -r ename ehash; do
         [ -z "$ename" ] && continue
         printf '%s' "$ehash" | grep -E '^[0-9a-f]{64}$' >/dev/null \
           || { echo "::error::release_extra_asset_hashes produced a non-sha256 for $ename" >&2; return 1; }
         extra_entries+="  '$ename': '$ehash',"$'\n'
         echo "  $ename ... ${ehash:0:12}... (hook)" >&2
-      done < <(release_extra_asset_hashes)
+      done <<< "$hooked"
     fi
   fi
 
@@ -400,7 +402,7 @@ JQ
   all_entries=$(printf '%s\n%s' "$release_entries" "$extra_entries" | sed '/^$/d')
 
   if [ -z "$all_entries" ]; then
-    echo "  ⚠ No assets to hash — skipping"
+    echo "::error::cannot hash the release assets: the Release of $tag holds none" >&2
     return 1
   fi
 
@@ -494,7 +496,7 @@ commits_collapsible() {
   else
     commits=$(git log "$to" --oneline --no-decorate 2>/dev/null || true)
   fi
-  [ -z "$commits" ] && return
+  [ -z "$commits" ] && return  # passes: a range with no commits has no lines in the notes
 
   local count list
   count=$(grep -c . <<< "$commits" || true)
@@ -514,8 +516,8 @@ prev_same_type_tag() {
   local current="$1"
   local ver="${current#v}"
   local tags
-  tags=$(git tag --sort=version:refname 2>/dev/null) || true
-  [ -z "$tags" ] && return
+  tags=$(git tag --sort=version:refname)
+  [ -z "$tags" ] && return  # passes: a repository with no tag has no list of versions
 
   local result="" tag
   for tag in $tags; do
@@ -559,11 +561,11 @@ build_pubdev_changelog() {
 
   # Is this version published, or the one being deployed right now?
   _is_yes() {
-    [[ "$1" == "$ver" ]] && return 0
+    [[ "$1" == "$ver" ]] && return 0  # passes: a predicate answers yes
     if [ -n "$published" ]; then
       local pv
       while IFS= read -r pv; do
-        [[ "$pv" == "$1" ]] && return 0
+        [[ "$pv" == "$1" ]] && return 0  # passes: a predicate answers yes
       done <<< "$published"
     fi
     return 1
@@ -572,7 +574,7 @@ build_pubdev_changelog() {
   # Fold the buffered NO-version entries into the current YES section.
   # Reads $unpub_buf / $cur_yes / $workdir from the enclosing scope.
   _flush_unpub() {
-    [ -n "$unpub_buf" ] && [ -n "$cur_yes" ] || return 0
+    [ -n "$unpub_buf" ] && [ -n "$cur_yes" ] || return 0  # passes: nothing was buffered
     {
       echo ""
       echo "<details><summary>Also includes unpublished changes</summary>"
@@ -738,7 +740,7 @@ cmd_discover() {
   if [ ! -f "$file" ]; then
     gh_output "has_release" "false"
     echo "No $file found"
-    return 0
+    return 0  # passes: a lane with no changelog has no release
   fi
 
   local version
@@ -746,7 +748,7 @@ cmd_discover() {
   if [ -z "$version" ] || ! valid_semver "$version"; then
     gh_output "has_release" "false"
     echo "No valid version heading in $file"
-    return 0
+    return 0  # passes: a changelog with no version heading has no release
   fi
 
   local tag="v$version"
@@ -758,12 +760,12 @@ cmd_discover() {
   if [[ "$file" == "CHANGELOG.md" && "$is_pre" == "true" ]]; then
     echo "Skipping prerelease $version on $branch."
     gh_output "has_release" "false"
-    return 0
+    return 0  # passes: a prerelease is not released from this lane
   fi
   if [[ "$file" == "CHANGELOG.pre.md" && "$is_pre" == "false" ]]; then
     echo "Skipping stable $version on $branch."
     gh_output "has_release" "false"
-    return 0
+    return 0  # passes: a stable version is not released from this lane
   fi
 
   # Idempotent: skip if the release already exists.
@@ -772,7 +774,7 @@ cmd_discover() {
     gh_output "tag" "$tag"
     gh_output "version" "$version"
     gh_output "has_release" "true"
-    return 0
+    return 0  # passes: the release is already made
   fi
 
   # ── Stamp the tree: version + de-register any submodules ──
@@ -780,7 +782,7 @@ cmd_discover() {
   stamp_version "$version"
 
   # De-register every submodule so the tag is self-contained raw source —
-  # `git: ref:` consumers can't fetch submodules through pub. No-op when the
+  # A `git: ref:` dependency can't fetch submodules through pub. No-op when the
   # package has no .gitmodules (every pure-Dart/Flutter package).
   if [ -f .gitmodules ]; then
     local sub
@@ -810,14 +812,14 @@ cmd_discover() {
     echo "  .gitmodules removed"
   fi
 
-  # Optional consumer extension: tool/ci/release_hooks.sh (in the consumer
+  # Optional repository extension: tool/ci/release_hooks.sh (in the repository
   # repo, the CWD) may define release_stamp_tree TAG — extra tree edits that
   # belong in the stamped tag commit. whuppi/ci itself uses this to freeze
   # its internal @main refs to the tag. The hook edits files only; the
   # commit below picks the edits up. It must fail (non-zero) to abort the
   # release when its edits can't be applied completely.
   if [ -f tool/ci/release_hooks.sh ]; then
-    # shellcheck source=/dev/null  # consumer-owned; not resolvable at lint time
+    # shellcheck source=/dev/null  # repository-owned; not resolvable at lint time
     source tool/ci/release_hooks.sh
     if declare -F release_stamp_tree >/dev/null; then
       echo "=== release_stamp_tree hook ==="
@@ -900,14 +902,15 @@ cmd_update_tag_hashes() {
 
   git fetch origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || true
 
-  stamp_asset_hashes "$TAG" || { echo "No hashes to stamp — tag unchanged."; return 0; }
+  # The mode exists only to stamp hashes, so having none to stamp is a failure.
+  stamp_asset_hashes "$TAG" || return 1
 
   git_ci_identity
   git add lib/src/hook/asset_hashes.dart
 
   if git diff --cached --quiet; then
     echo "  Asset hashes unchanged — tag already up to date"
-    return 0
+    return 0  # passes: the tag already holds these hashes
   fi
 
   git -c user.name="$CI_BOT_NAME" -c user.email="$CI_BOT_EMAIL" \
@@ -957,7 +960,7 @@ cmd_stamp_readme() {
   echo "=== Flattening README <picture> banner for pub.dev ==="
   if ! grep -qE '^[[:space:]]*<picture>[[:space:]]*$' README.md; then
     echo "  no <picture> banner; nothing to flatten"
-    return 0
+    return 0  # passes: a README with no banner has nothing to flatten
   fi
   # Match <picture>/<source> only as a tag alone on its line (the banner),
   # never a mention inside comment prose.
@@ -988,7 +991,7 @@ append_release_note() {
 
   if grep -qF "$marker" <<< "$existing"; then
     echo "Snippet '$marker' already present — skipping"
-    return 0
+    return 0  # passes: the note is already in the release
   fi
 
   local notes_file
@@ -1085,8 +1088,9 @@ cmd_check_versions() {
   file=$(lane_changelog_file "$branch")
 
   if [ ! -f "$file" ]; then
+    [ "$file" != CHANGELOG.md ] || { echo "::error::cannot check the versions: CHANGELOG.md is missing" >&2; return 1; }
     echo "✓ no $file — nothing to check"
-    return 0
+    return 0  # passes: a repository with one lane keeps no CHANGELOG.pre.md
   fi
 
   # Tags are the source of truth; a shallow CI checkout may lack them.
@@ -1120,7 +1124,7 @@ cmd_check_versions() {
   fi
   if [ "$total" -le 1 ]; then
     echo "✓ $file: $total version heading(s) — nothing below the top to check"
-    return 0
+    return 0  # passes: one heading or none leaves nothing below the top
   fi
 
   # Pub.dev versions — fetched once, and only if some heading carries the

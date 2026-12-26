@@ -110,7 +110,7 @@ walk_entries() {
       *) printf '%s\n' "$entry" ;;
     esac
   done
-  return "$status"
+  return "$status"  # passes: the status says whether every entry was accepted
 }
 
 # walk_values <list> <install_fn> <remove_fn> <value_limit> <remove_limit>: walks
@@ -142,8 +142,8 @@ walk_values() {
   fi
   _walk_entries="$(walk_entries "$_walk_list")" || return 2
   [ -n "$_walk_entries" ] || {
-    echo "walk: the list names no value; nothing to walk"
-    return 0
+    echo "::error::walk: the list names no value, so there is nothing to walk" >&2
+    return 2
   }
 
   while IFS= read -r _walk_value; do
@@ -189,7 +189,7 @@ walk_values() {
     } >> "$GITHUB_STEP_SUMMARY"
   fi
 
-  return "$_walk_failed"
+  return "$_walk_failed"  # passes: 1 when a value of the walk failed
 }
 
 as_root() {
@@ -216,11 +216,11 @@ capability_of() {
 }
 
 write_result() {
-  [ -n "${RESULT_FILE:-}" ] || return 0
+  [ -n "${RESULT_FILE:-}" ] || return 0  # passes: outside an action there is no result file
   case "$2" in
     *$'\n'*)
       printf '%s<<__RESULT_%s__\n%s\n__RESULT_%s__\n' "$1" "$1" "$2" "$1" >> "$RESULT_FILE"
-      return 0
+      return 0  # passes: the result is written
       ;;
     *) printf '%s=%s\n' "$1" "$2" >> "$RESULT_FILE" ;;
   esac
@@ -232,8 +232,8 @@ write_result() {
   # written is named and never fails the capability: the result reached the
   # workflow, and a target that cannot see it says so itself.
   local folder env line
-  folder="$(capability_of "${BASH_SOURCE[1]:-}")" || return 0
-  env="$(run_env_file)" || return 0
+  folder="$(capability_of "${BASH_SOURCE[1]:-}")" || return 0  # passes: a script of no capability has no result for a target
+  env="$(run_env_file)" || return 0  # passes: outside a runner there is no environment file, as the comment above says
   line="$(printf 'export %s_%s=%q' \
     "$(printf '%s' "$folder" | tr 'a-z-.' 'A-Z__')" \
     "$(printf '%s' "$1" | tr 'a-z-.' 'A-Z__')" "$2")"

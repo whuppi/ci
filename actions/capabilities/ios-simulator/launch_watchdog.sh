@@ -15,7 +15,7 @@
 # The race is https://github.com/flutter/flutter/issues/181771, fixed in the
 # tool by https://github.com/flutter/flutter/pull/193142, which is in Flutter
 # 3.51 and not in 3.50. This watchdog does by restarting what that fix does by
-# waiting for the log stream before the launch; it goes when no consumer pins a
+# waiting for the log stream before the launch; it goes when no repository pins a
 # Flutter older than the fix.
 #
 # Run by row as a prefix on a row that boots a simulator (the
@@ -111,7 +111,7 @@ while [ "$attempt" -le "$total" ]; do
     wait "$pid" || code=$?
     # follow_file returns once the command has ended, after its last line
     wait "$follow_pid"
-    exit "$code"
+    exit "$code"  # passes: the status of the command it watched
   fi
 
   echo "::warning::iOS launch lost the VM service line: no output for ${still}s after \"$MARK\"; ending this launch (start $attempt of $total)"

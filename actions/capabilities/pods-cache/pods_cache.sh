@@ -44,7 +44,7 @@ case "${1:-}" in
     echo "pods-cache: example/$target/Podfile.lock is there; the archive is keyed on it"
     ;;
   hit)
-    [ -n "${INPUTS_CACHE_HIT:-}" ] || exit 0
+    [ -n "${INPUTS_CACHE_HIT:-}" ] || exit 0  # passes: no cache step ran, so there is no hit to report
     write_result cache-hit "$INPUTS_CACHE_HIT"
     ;;
   *)

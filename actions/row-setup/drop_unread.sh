@@ -5,17 +5,17 @@
 # support tool check the list). Prints nothing when the list is absent.
 # Usage: drop_unread.sh [repository directory, default .]
 # Env: ROW_UNREAD, the row's unread key: drop (the default) deletes; keep, a
-# static check's, deletes nothing; any other value is an error.
+# row that reads the whole tree, deletes nothing; any other value is an error.
 set -euo pipefail
 
 dir="${1:-.}"
 case "${ROW_UNREAD:-drop}" in
   drop) ;;
-  keep) [ -f "$dir/tool/unread.txt" ] && echo "::notice::unread: kept, this is a static check, which reads them"; exit 0 ;;
+  keep) [ -f "$dir/tool/unread.txt" ] && echo "::notice::unread: kept, this row reads the whole tree"; exit 0 ;;  # passes: a row that reads the whole tree keeps the unread files
   *) echo "::error::unread: the row's unread is '${ROW_UNREAD}', not drop or keep" >&2; exit 1 ;;
 esac
 list="$dir/tool/unread.txt"
-[ -f "$list" ] || exit 0
+[ -f "$list" ] || exit 0  # passes: a repository with no unread list drops nothing
 if ! git -C "$dir" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   echo "::error::unread: $dir holds tool/unread.txt but is not a git work tree" >&2
   exit 1

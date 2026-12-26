@@ -23,7 +23,7 @@ build_xcode_table() {
   printf '# dev\tlabel\tsdk\tversion\n'
   for app in "$root"/Xcode_*.app "$root"/Xcode.app; do
     dev="$app/Contents/Developer"
-    [ -d "$dev" ] || continue
+    [ -d "$dev" ] || continue  # passes: a pattern that matched no Xcode
     real="$(cd "$dev" && pwd -P)"
     case "$seen" in
       *$'\n'"$real"$'\n'*) continue ;;

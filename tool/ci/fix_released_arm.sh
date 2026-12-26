@@ -55,7 +55,7 @@ done <<< "$stable"
 if [ -z "$named" ]; then
   gh issue edit "$NUM" --repo "$REPO" --remove-label "$fixed"
   gh issue comment "$NUM" --repo "$REPO" --body 'Taken off fix-released: say which stable release carries the fix, by its version (a prerelease does not count), then set the label again.'
-  exit 0
+  exit 0  # passes: the label is taken off and the author is asked for the release
 fi
 
 gh issue comment "$NUM" --repo "$REPO" --body "Marked fix-released: closes after $window days without a reply. Still need it open? Reply with a line that begins \`keep open: your reason\` (example: keep open: still crashes on Android 14). If the fix works, you can close it yourself. A maintainer's keep open does not count: a maintainer clears \`kept-open\` by hand."

@@ -71,7 +71,7 @@ avd_target_ok() {
 }
 
 ensure_avd() {
-  [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0
+  [ -f "$ANDROID_AVD_HOME/test.ini" ] && [ -d "$ANDROID_AVD_HOME/test.avd" ] && return 0  # passes: the AVD is already made
   local avdmgr tag pkg
   tag="$(bash "$here/image_tag.sh" "$API" "${INPUTS_IMAGE:-}")" || return 1
   pkg="system-images;android-${API};${tag};x86_64"
@@ -195,7 +195,7 @@ case "$cmd" in
       dmesg 2>/dev/null | tail -20 || true
     fi
     stop
-    exit "$status"
+    exit "$status"  # passes: the status of the boot wait that stopped the emulator
     ;;
   *)
     echo "usage: emulator.sh snapshot | run <command>"

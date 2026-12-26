@@ -67,7 +67,7 @@ reclaim_folder() {
   if [ "$(depth_under "$root" "$folder")" != "$depth" ] || [ "$named" != 1 ] ||
     [ -n "$(printf '%s' "$rel" | tr -d 'A-Za-z0-9._/-')" ]; then
     echo "kept: $folder is not the $depth-deep folder ending $ending this walk removes under $root"
-    return 0
+    return 0  # passes: a folder of another shape is named and kept, never removed
   fi
   if [ "$protected" = sip ]; then
     sip="$(csrutil status 2>/dev/null || true)"
@@ -112,8 +112,8 @@ reclaim_new() {
     [ -n "$folder" ] || continue
     d="$(depth_under "$root" "$folder")"
     [ "$d" -lt "$depth" ] || continue
-    [ -d "$folder" ] && [ -z "$(ls -A "$folder")" ] || continue
+    [ -d "$folder" ] && [ -z "$(ls -A "$folder")" ] || continue  # passes: only an emptied folder is removed
     reclaim_folder "$v" "$root" "$d" any none "$limit" "$as_cmd" "$folder" || bad=1
   done <<< "$(sort -r <<< "$new")"
-  return "$bad"
+  return "$bad"  # passes: 1 when a folder could not be reclaimed
 }

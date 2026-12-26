@@ -654,12 +654,12 @@ printf 'name: x\ndescription: a fixture\nruns:\n  using: composite\n  steps:\n  
 fails_with "no logic: control flow in a local composite action at any path fails" "$d" ".github/actions/x/action.yml:9: run: block has control flow"
 
 fresh_repo
-printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          for i in 1 2; do echo "$i"; done\n' > "$d/.github/workflows/consumer-facing.yml"
-fails_with "no logic: control flow in a workflow of any trigger fails" "$d" ".github/workflows/consumer-facing.yml:9: run: block has control flow"
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          for i in 1 2; do echo "$i"; done\n' > "$d/.github/workflows/repository-facing.yml"
+fails_with "no logic: control flow in a workflow of any trigger fails" "$d" ".github/workflows/repository-facing.yml:9: run: block has control flow"
 
 fresh_repo
-printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          echo ${{ inputs.value }}\n' > "$d/.github/workflows/consumer-facing.yml"
-fails_with "no logic: a GitHub expression in a run block of a workflow fails" "$d" ".github/workflows/consumer-facing.yml:9: run: block has a GitHub expression"
+printf 'name: x\non:\n  workflow_call: {}\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: |\n          echo ${{ inputs.value }}\n' > "$d/.github/workflows/repository-facing.yml"
+fails_with "no logic: a GitHub expression in a run block of a workflow fails" "$d" ".github/workflows/repository-facing.yml:9: run: block has a GitHub expression"
 
 fresh_repo
 mkdir -p "$d/actions/capabilities/cap"
@@ -703,7 +703,7 @@ printf 'name: other\non: push\njobs:\n  b:\n    name: Other gate\n    timeout-mi
 fails_with "names: a workflow with a push trigger is read" "$d" "job b is named 'Other gate'"
 
 fresh_repo
-printf 'name: consumer\non:\n  workflow_call:\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/consumer.yml"
+printf 'name: repository\non:\n  workflow_call:\njobs:\n  b:\n    name: Other gate\n    timeout-minutes: 5\n    steps:\n      - run: echo x\n' > "$d/.github/workflows/repository.yml"
 lacks_text "names: a workflow with only workflow_call is not read" "$d" "job b"
 
 # --- finding lines: a header before the keys does not move them ------------
@@ -945,7 +945,7 @@ n2=$((n2 + 1))
 d="$work/k$n2"
 mkdir -p "$d"
 (cd "$root_repo" && git ls-files -co --exclude-standard -z) | while IFS= read -r -d '' f; do
-  [ -e "$root_repo/$f" ] || continue
+  [ -e "$root_repo/$f" ] || continue  # passes: a deleted file git still lists
   mkdir -p "$d/$(dirname "$f")"
   cp -p "$root_repo/$f" "$d/$f"
 done

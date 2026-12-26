@@ -7,7 +7,7 @@
 # type one of the lines of the types file. A package that carries its own
 # tool/commit-types.txt wins; the file of the repository that holds this
 # script is the shared fallback, which is what the reusable pr-checks gate
-# wants: the consumer list first, whuppi/ci's list behind it.
+# wants: the repository list first, whuppi/ci's list behind it.
 #
 # Env: TITLE, the title to check.
 #

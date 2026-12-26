@@ -113,19 +113,19 @@ open_until_limit() {  # noun function
     remaining=$((limit - (SECONDS - started)))
     if [ "$first" = 0 ] && [ "$remaining" -le 0 ]; then
       echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
-      exit "$last"
+      exit "$last"  # passes: the status of the last look, which did not open the page
     fi
     # Run one try even at limit 0, so its own exit code is the failure.
     if [ "$remaining" -gt 0 ] && [ "$remaining" -lt 60 ]; then call_limit="$remaining"; else call_limit=60; fi
     opened=0
     "$what" || opened=$?
-    if [ "$opened" = 0 ]; then return 0; fi
+    if [ "$opened" = 0 ]; then return 0; fi  # passes: the try succeeded
     first=0
     last="$opened"
     remaining=$((limit - (SECONDS - started)))
     if [ "$remaining" -le 0 ]; then
       echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
-      exit "$opened"
+      exit "$opened"  # passes: the status of the last look, which did not open the page
     fi
     echo "phone_browser: the $noun is not ready (exit $opened); trying again" >&2
     pause="${PHONE_OPEN_PAUSE:-5}"
@@ -223,6 +223,6 @@ else
   # pipes open; a signal ends it and closes the page.
   tail -f /dev/null >/dev/null 2>&1 &
   waiter=$!
-  trap 'kill "$waiter" 2>/dev/null || true; close_page; exit 0' TERM INT HUP
+  trap 'kill "$waiter" 2>/dev/null || true; close_page; exit 0' TERM INT HUP  # passes: the test program ended the browser, which is its normal end
   wait "$waiter"
 fi

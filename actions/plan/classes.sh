@@ -65,7 +65,7 @@ if [ "$labels" = null ]; then labels=""; fi
 if [ "${EVENT:-}" = pull_request ] && [ "${ACTION:-}" = edited ]; then
   echo "::notice::plan: an edited pull request takes no row class; only the static checks run" >&2
   echo '[]'
-  exit 0
+  exit 0  # passes: an edited pull request takes no row class
 fi
 if [ -n "$labels" ]; then
   if ! jq -e 'type == "array" and all(.[]; type == "string")' <<< "$labels" > /dev/null 2>&1; then
@@ -184,7 +184,7 @@ if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -
     if [ -z "$requested" ]; then
       echo "::notice::run classes: every changed file is unread ($count files), so no row runs" >&2
       echo '[]'
-      exit 0
+      exit 0  # passes: every changed file is unread and no class was asked
     fi
     echo "::notice::run classes: every changed file is unread ($count files); rows run because of$requested" >&2
   fi

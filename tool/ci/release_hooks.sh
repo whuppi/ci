@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# whuppi/ci's OWN consumer-extension file for the shared release.sh — used
+# whuppi/ci's OWN repository-extension file for the shared release.sh — used
 # when ci releases ITSELF. (A package repo's hook file lives in that repo's
 # own tool/ci/, resolved against the working directory; this one is never
-# sourced for consumer releases.) Source, don't execute.
+# sourced for repository releases.) Source, don't execute.
 #
 # The stamp (why this hook exists)
 # ────────────────────────────────
@@ -12,7 +12,7 @@
 # so the repo is self-consistent for anyone consuming `@main` and for its
 # own PR checks. At release time this hook rewrites every `@main` (and every
 # whuppi/ci checkout `ref: main`) to the release tag inside release.sh's
-# detached release commit — main never carries the stamp. Result: a consumer
+# detached release commit — main never carries the stamp. Result: a repository
 # calling any file `@v1.2.0` gets internal refs that also say `v1.2.0`,
 # byte-for-byte — the tag is the compatibility unit and internals can't skew
 # from it.
@@ -28,7 +28,7 @@
 release_stamp_tree() {
   local tag="$1" f
   while IFS= read -r f; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || continue  # passes: a deleted file git still lists
     awk -v tag="$tag" '
       { line = $0 }
       line ~ /^[[:space:]]*repository:[[:space:]]*whuppi\/ci[[:space:]]*$/ { inblk = 1 }

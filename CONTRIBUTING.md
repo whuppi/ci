@@ -8,12 +8,12 @@ Contributions are welcome. Every package that pins a release of this repository 
 git clone https://github.com/whuppi/ci.git
 cd ci
 make hooks     # installs commit-msg and pre-commit into .git/hooks (run once)
-make check     # the full local gate
+make check     # the full local check
 ```
 
-**You need:** bash, git, and `yq` or python3 with PyYAML for the YAML parse. `shellcheck` and `actionlint` make the local gate stricter when installed; CI enforces them (and zizmor) regardless.
+**You need:** bash, git, `shellcheck`, mikefarah's `yq` (the YAML parse also takes python3 with PyYAML), `actionlint`, `pipx` (it runs zizmor) and a Dart SDK. `make check` fails and names the one that is missing.
 
-The gates, each runnable alone while you work. `make check` runs all of them but `make pins-check`:
+The checks, each runnable alone while you work. `make check` runs all of them but `make pins-check`:
 
 - `make lint-shell`: shellcheck and the bash-3.2 and BSD-portability scans (`tool/lint_shell.sh`).
 - `make lint-actions`: YAML parse, actionlint, zizmor, the workflow rules and the action rules.
@@ -25,7 +25,7 @@ The gates, each runnable alone while you work. `make check` runs all of them but
 
 Run `make check`. It runs the changelog shape check, the shell lint (`tool/lint_shell.sh`: shellcheck, bash-3.2 scan, BSD-coreutils scan, workflow-shell check, `versions.env` single writer, no inline suppressions, pipes read to the end, a total time limit on every fetch), the workflow and action YAML parse, actionlint, zizmor, the workflow rules (`tool/lint_workflows.sh`), the action rules (`tool/ci/lint_actions.sh`), the support model's check and every offline test. It must pass. Fix the cause of a finding; do not suppress it.
 
-Beyond the gate:
+Beyond the check:
 
 - Run the tests after every change. A failing test or analyzer error means the work is not done.
 - Never silence a finding with `// ignore:`, `# noqa` or `--no-verify`, and never skip the git hooks.
@@ -44,7 +44,7 @@ Beyond the gate:
 
 ## How a pull request moves
 
-All pull requests target `main`. This repository has no dev/prod chain: consumers pin release tags, so the tag is the promotion gate.
+All pull requests target `main`. This repository has no dev/prod chain: repositories pin release tags, so a tag is what promotes a change.
 
 ```
 your branch ──PR──► main
@@ -53,14 +53,15 @@ your branch ──PR──► main
                      ↓      pin availability, internal-refs-are-@main, rows)
                      ↓ PR title: Conventional Commits (feat: / fix: / etc.)
                      ↓ squash-merge when green
-                     ↓ a release reaches consumers only when the maintainer
+                     ↓ a release reaches repositories only when the maintainer
                        cuts one (changelog PR → self-release)
 ```
 
-Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A bad merge cannot break anyone until a release is cut, and each consumer adopts a release through its own tested Dependabot pull request.
+Merging to `main` ships nothing by itself, because repositories pin `@vX.Y.Z`. A bad merge cannot break anyone until a release is cut, and each repository adopts a release through its own tested Dependabot pull request.
 
 ## Rules that fail a pull request
 
+- **A person authors every commit and answers for it.** No tool is the author, the committer, or named in a trailer ([`docs/COMMIT_PEOPLE.md`](docs/COMMIT_PEOPLE.md)).
 - **Internal refs say `@main`, never a version tag.** `self-release.yml` stamps them at release; `checks.yml` rejects hand-written tags.
 - **Every `run:` step is bash** (a `shell: bash` on the step or in the workflow defaults), bash 3.2 and BSD-portable, as the header of `tool/lint_shell.sh` says.
 - **Untrusted event data flows through `env:`**, never interpolated as `${{ }}` inside a `run:` block.
@@ -74,7 +75,7 @@ Merging to `main` ships nothing by itself, because consumers pin `@vX.Y.Z`. A ba
 | Change | Where |
 |---|---|
 | a new capability | `actions/capabilities/<name>/action.yml`, wired into `setup` as an `if:`-gated call; the steps are in [`docs/UPDATING.md`](docs/UPDATING.md) |
-| a new reusable workflow | `.github/workflows/`, `workflow_call` only, since consumers own the triggers and the concurrency |
+| a new reusable workflow | `.github/workflows/`, `workflow_call` only, since repositories own the triggers and the concurrency |
 | a git hook | `tool/ci/check_commit_msg.sh` or `tool/ci/check_tracked.sh`; the installer is `tool/ci/install_hooks.sh` |
 | a commit type | `tool/commit-types.txt`, the canonical copy |
 

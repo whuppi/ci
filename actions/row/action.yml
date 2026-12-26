@@ -5,7 +5,7 @@ description: >
   the two calls them itself instead of this action.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
-  release tag in each release commit, so a consumer calling this action
+  release tag in each release commit, so a repository calling this action
   @vX.Y.Z gets internal refs that also say @vX.Y.Z. Never hand-write a
   version tag into a ref below.
 

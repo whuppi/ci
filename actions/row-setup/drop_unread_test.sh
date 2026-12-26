@@ -81,14 +81,14 @@ err="$(cd "$dir" && bash "$script" "$dir/plain" 2>&1 > /dev/null)" || status=$?
 grep -F "::error::unread: $dir/plain holds tool/unread.txt but is not a git work tree" <<< "$err" > /dev/null || fail "no message naming the folder: $err"
 ok "a folder with a list that is no repository fails the step, and is named"
 
-# A static check's row says unread: keep: nothing is removed, and it says so.
+# A row that reads the whole tree says unread: keep: nothing is removed, and it says so.
 mkdir -p "$dir/keep/tool"
 echo a > "$dir/keep/README.md"
 printf '*.md\n' > "$dir/keep/tool/unread.txt"
 (cd "$dir/keep" && git init -q && git add -A)
 out="$(cd "$dir/keep" && ROW_UNREAD=keep bash "$script")"
-[ -f "$dir/keep/README.md" ] || fail "a static check's row lost README.md"
-grep -F "::notice::unread: kept, this is a static check" <<< "$out" > /dev/null || fail "no kept notice: $out"
+[ -f "$dir/keep/README.md" ] || fail "a row that reads the whole tree lost README.md"
+grep -F "::notice::unread: kept, this row reads the whole tree" <<< "$out" > /dev/null || fail "no kept notice: $out"
 ok "unread: keep removes nothing and says so"
 
 # An unknown value fails before anything is removed.

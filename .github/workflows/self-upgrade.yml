@@ -2,7 +2,7 @@
 # tool/versions.env that Dependabot can't see (fvm, Chrome+driver, bore, zizmor,
 # actionlint), with recomputed sha256s. Opens ONE reviewed PR against main.
 # Merging it and cutting a whuppi/ci release is what carries the bump to every
-# consumer (through their grouped Dependabot PR).
+# repository (through their grouped Dependabot PR).
 name: Self Upgrade
 
 on:

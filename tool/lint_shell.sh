@@ -6,7 +6,7 @@
 # Shell portability + correctness gate — the "zizmor for shell". It lints the
 # git repo at the CURRENT directory, so it runs both ways: `make check` in
 # whuppi/ci (linting itself) and the reusable pr-checks workflow (cd'd into the
-# consumer checkout, linting the consumer). Eight checks:
+# repository checkout, linting the repository). Nine checks:
 #   1. shellcheck     — correctness, quoting, broad portability.
 #   2. bash 4.0+ scan — catches macOS-bash-3.2 breaks. macOS is frozen on bash
 #        3.2, so a bash 4.0+ feature under `shell: bash` there is a fatal "bad
@@ -24,7 +24,7 @@
 #   5. versions.env single-writer — only set_kv may write the sourced pin file.
 #   6. no inline lint suppressions — a finding is fixed at its cause, never
 #        silenced next to the line. The check rejects the inline markers of
-#        every linter a consumer runs (shellcheck's per-line disable, zizmor's
+#        every linter a repository runs (shellcheck's per-line disable, zizmor's
 #        per-line ignore, actionlint's disable comment, the Dart analyzer's
 #        ignore and ignore-for-file comments, Python's noqa and type-ignore
 #        comments) in every tracked file except Markdown, which names them
@@ -45,8 +45,14 @@
 #   8. a fetch has a total limit — a curl command that sets no --max-time can
 #        hang on a stalled transfer until the job's own limit ends the step.
 #        A continued command (a trailing backslash) is read as one line.
+#   9. an early success says why it passes — a `# passes: <reason>` comment on
+#        each early success and on each `|| continue` or `|| true` of a test for
+#        a file, folder, tool or tag (docs/ARCHITECTURE.md, "A check never
+#        passes by skipping").
 #
-# Both scans are plain grep: never paste a flagged construct verbatim into a
+# A check whose own tool is missing (shellcheck, yq) fails and names it.
+#
+# The scans of 2 and 4 are plain grep: never paste a flagged construct verbatim into a
 # comment (grep can't tell code from comment) — name it, as this header does.
 set -uo pipefail
 
@@ -55,15 +61,14 @@ set -uo pipefail
 # Lints the git repo at the CURRENT directory — cd into the repo to lint first.
 git rev-parse --show-toplevel >/dev/null 2>&1 || { echo "lint_shell: run inside a git repo" >&2; exit 2; }
 
-# A missing tool skips ONLY its own check, with a loud warning — it never
-# aborts the run, so an absent shellcheck or yq still lets the grep scans run
-# and doesn't block the other checks. CI preinstalls both and enforces the full
-# set, so nothing is silently lost there.
-skip_note() {  # tool  install-hint
-  echo "  ⚠ SKIPPED — '$1' not found ($2). CI enforces this; install to run it locally." >&2
-}
-
 status=0
+
+# A check whose tool is missing cannot run, so the lint fails and names it; it
+# never passes by skipping. The other checks still run.
+missing_tool() {  # tool  install-hint
+  echo "  cannot run: '$1' is not installed ($2)" >&2
+  status=1
+}
 
 # What the scans inspect: the shell scripts and the .github YAML (workflow and
 # composite-action run: blocks) that git lists, tracked or new and not ignored.
@@ -84,7 +89,7 @@ while IFS= read -r f; do scan_files+=("$f"); done < <(git ls-files -co --exclude
 # -x follows sourced files; warning severity (notes stay advisory).
 echo "── shellcheck (tracked *.sh) ──"
 if ! command -v shellcheck >/dev/null 2>&1; then
-  skip_note shellcheck "brew install shellcheck / apt-get install shellcheck"
+  missing_tool shellcheck "brew install shellcheck / apt-get install shellcheck"
 elif [ "${#sh_files[@]}" -gt 0 ]; then
   if shellcheck -x -S warning "${sh_files[@]}"; then
     echo "  clean"
@@ -124,12 +129,17 @@ fi
 # workflow's defaults.run.shell. yq reads the effective shell properly.
 echo "── workflow run steps are bash (Windows safety) ──"
 if ! command -v yq >/dev/null 2>&1; then
-  skip_note yq "brew install yq / snap install yq (mikefarah Go build) / choco install yq"
+  missing_tool yq "brew install yq / snap install yq (mikefarah Go build) / choco install yq"
 else
   nonbash=0
   for wf in .github/workflows/*.yml; do
-    [ -e "$wf" ] || continue
-    bad=$(yq '(.defaults.run.shell // "") as $d | .jobs[] | select(.steps) | .steps[] | select(has("run")) | select((.shell // $d) != "bash") | (.name // .id // "unnamed")' "$wf" 2>/dev/null || true)
+    [ -e "$wf" ] || continue  # passes: a repository with no workflows has no run step
+    if ! bad=$(yq '(.defaults.run.shell // "") as $d | .jobs[] | select(.steps) | .steps[] | select(has("run")) | select((.shell // $d) != "bash") | (.name // .id // "unnamed")' "$wf" 2>&1); then
+      echo "  ${wf#./} — yq cannot read it (mikefarah's yq is needed, not the Python wrapper of the same name):" >&2
+      printf '%s\n' "$bad" | sed 's/^/    /' >&2
+      nonbash=1
+      continue
+    fi
     if [ -n "$bad" ]; then
       echo "  ${wf#./} — run step(s) not on bash (set shell: bash or defaults.run.shell):" >&2
       printf '%s\n' "$bad" | sed 's/^/    /' >&2
@@ -268,10 +278,188 @@ else
   status=1
 fi
 
+# ── 9. every early success says why it passes ────────────────────────
+# A check that cannot find what it needs fails and names what is missing
+# (docs/ARCHITECTURE.md). No lint can know what a script needs, so this one
+# makes every early success a reviewed line that carries its reason: an early
+# `exit 0` or `return 0`, and a `|| continue` or `|| true` on a line that looks
+# for a file, a folder, a tool or a git tag. The marker is a comment on the same
+# line, `# passes: <reason>`. A script's last statement and a function's last
+# statement are not early. Text in quotes and in here-documents is not code,
+# except on a trap line, whose quoted text runs.
+echo "── every early success carries a reason (# passes:) ──"
+early_scan='
+  function push(s) { stack[++sp] = s }
+  function pop() { if (sp > 0) sp-- }
+  function top() { return sp > 0 ? stack[sp] : "c" }
+  # The code of one line: strings, comments and here-document bodies removed.
+  function strip(line,    out, i, n, c, s, rest, d, w, trapline) {
+    out = ""; comment = ""; n = length(line); i = 1
+    trapline = (sp == 0 && line ~ /^[ \t]*trap[ \t]/)
+    while (i <= n) {
+      c = substr(line, i, 1); s = top()
+      if (s == "s") { if (c == "\047") { pop(); if (trapline) out = out ";" } else if (trapline) out = out c; i++; continue }
+      if (s == "a") { if (c == "\\") { i += 2; continue }; if (c == "\047") pop(); i++; continue }
+      if (s == "d") {
+        if (c == "\\") { i += 2; continue }
+        if (c == "\"") { pop(); out = out "\""; i++; continue }
+        if (substr(line, i, 2) == "$(") { push("p"); out = out "$("; i += 2; continue }
+        if (trapline) out = out c
+        i++; continue
+      }
+      if (c == "\\") { out = out substr(line, i, 2); i += 2; continue }
+      if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;&|(]/)) { comment = substr(line, i); break }
+      if (substr(line, i, 2) == "$\047") { push("a"); out = out "\047"; i += 2; continue }
+      if (c == "\047") { push("s"); out = out (trapline ? ";" : "\047"); i++; continue }
+      if (c == "\"") { push("d"); out = out "\""; i++; continue }
+      if (substr(line, i, 2) == "$(") { push("p"); out = out "$("; i += 2; continue }
+      if (s == "p" && c == "(") push("p")
+      else if (s == "p" && c == ")") pop()
+      if (substr(line, i, 2) == "<<" && substr(line, i + 2, 1) != "<" && substr(line, i - 1, 1) != "<") {
+        rest = substr(line, i + 2); d = 0
+        if (substr(rest, 1, 1) == "-") { d = 1; rest = substr(rest, 2) }
+        sub(/^[ \t]*/, "", rest)
+        w = ""
+        if (arithmetic(out)) w = ""
+        else if (substr(rest, 1, 1) == "\047" && match(substr(rest, 2), /^[^\047]+\047/)) w = substr(rest, 2, RLENGTH - 1)
+        else if (substr(rest, 1, 1) == "\"" && match(substr(rest, 2), /^[^"]+"/)) w = substr(rest, 2, RLENGTH - 1)
+        else if (match(rest, /^\\?[A-Za-z_][^ \t;|&<>()"\047]*/)) { w = substr(rest, 1, RLENGTH); gsub(/\\/, "", w) }
+        if (w != "") { nh++; hword[nh] = w; hdash[nh] = d }
+      }
+      out = out c; i++
+    }
+    return out
+  }
+  # Whether the code so far ends inside (( )), where << is a shift.
+  function arithmetic(so_far,    a, b, t) {
+    t = so_far; a = gsub(/\(\(/, "", t); t = so_far; b = gsub(/\)\)/, "", t)
+    return a > b
+  }
+  function next_code(i,    j) { for (j = i + 1; j <= count; j++) if (code[j] ~ /[^ \t]/) return j; return 0 }
+  # Whether the closing brace that starts line j closes a function body.
+  function closes_function(j,    k, depth, fn, m, x) {
+    depth = 0
+    for (k = 1; k <= j; k++) {
+      m = code[k]
+      while (match(m, /(^|[ \t;)|&])[{}]($|[ \t;)|&])/)) {
+        x = substr(m, RSTART, RLENGTH)
+        if (x ~ /[{]/) {
+          depth++
+          fn[depth] = (code[k] ~ /[A-Za-z0-9_][ \t]*\(\)[ \t]*[{]|^[ \t]*function[ \t]/ || (k > 1 && code[k - 1] ~ /[A-Za-z0-9_][ \t]*\(\)[ \t]*$/))
+        } else {
+          if (k == j) return fn[depth]
+          if (depth > 0) depth--
+        }
+        m = substr(m, RSTART + (RLENGTH > 1 ? RLENGTH - 1 : 1))
+      }
+    }
+    return 0
+  }
+  function report(i, what) {
+    if (note[i] ~ /#[ \t]*passes:[ \t]*[^ \t]/) return
+    print file ":" i ": " what ": " raw[i]
+  }
+  # Whether the early success at code[i] is the last statement of its script
+  # or of its function, with nothing but `;` before it on the line.
+  # The code before line i ends in an operator that makes line i conditional.
+  function conditional(i,    k) {
+    for (k = i - 1; k >= 1; k--) if (code[k] ~ /[^ \t]/) return code[k] ~ /([|][|]|&&|[|])[ \t]*$/
+    return 0
+  }
+  # A final statement is exempt only in a script that stops at the first
+  # failure, so that reaching the line says that everything above passed.
+  function is_last(i,    j) {
+    if (!errexit || conditional(i)) return 0
+    if (code[i] !~ /(^|;)[ \t]*(exit|return)([ \t]+(0|""|"?[$][^ \t;}]*"?))?[ \t]*;?([ \t]*[}])?[ \t]*$/) return 0
+    if (code[i] ~ /(&&|[|][|])[ \t]*(exit|return)([ \t]|;|$)/) return 0
+    if (code[i] ~ /[}][ \t]*$/)
+      return code[i] ~ /return([ \t]+[^;]*)?;[ \t]*[}]/ && code[i] ~ /^[ \t]*[A-Za-z0-9_]+[ \t]*\(\)[ \t]*[{]/
+    j = next_code(i)
+    if (code[i] ~ /exit([ \t]+[^ \t;]+)?[ \t]*;?[ \t]*$/) return j == 0
+    return j > 0 && code[j] ~ /^[ \t]*[}]/ && closes_function(j)
+  }
+  function judge(    i, m, p) {
+    errexit = 0
+    for (i = 1; i <= count; i++)
+      if (code[i] ~ /(^|[;&|({][ \t]*)set[ \t]+(-[A-Za-z]*e|-o[ \t]+errexit)/ || code[i] ~ /(^|[;&|({][ \t]*)set[ \t]+(-[A-Za-z]+[ \t]+)*-[A-Za-z]*e/) errexit = 1
+    if (file ~ /\.ya?ml$/) errexit = 1
+    for (i = 1; i <= count; i++) {
+      m = code[i]
+      if (m ~ /(^[ \t]*((then|do|else)[ \t]+)?|[;&|({)!][ \t]*|[ \t](then|do|else)[ \t]+)(exit|return)[ \t]+0([ \t]*($|[;)}&|]))/ && !is_last(i))
+        report(i, "early success")
+      else {
+        # A status that is not a written 0: no word at all, a variable, or a
+        # quoted word. After || it carries the failure on, so it is not one.
+        p = m; gsub(/[|][|][ \t]*(exit|return)/, "|| failed", p)
+        if (p ~ /(^[ \t]*((then|do|else)[ \t]+)?|[;&|({)!][ \t]*|[ \t](then|do|else)[ \t]+)(exit|return)([ \t]*($|[;)}&|])|[ \t]+("|\$))/ && !conditional(i))
+          if (!is_last(i)) report(i, "a success nothing states")
+      }
+      if ((m ~ /[|][|][ \t]*(continue|true|break|:)([^[:alnum:]_]|$)/ || m ~ /&&[ \t]*continue([^[:alnum:]_]|$)/) &&
+          (m ~ /\[\[?[ \t]+(![ \t]+)?-[a-hkprstuwxLNOGS][ \t]/ ||
+           m ~ /(^|[^[:alnum:]_.-])test[ \t]+(![ \t]+)?-[a-hkprstuwxLNOGS][ \t]/ ||
+           m ~ /command[ \t]+-v/ ||
+           m ~ /(^|[;&|(!{]|[ \t](if|then|do|else|while))[ \t]*(which|type|hash)[ \t]/ ||
+           m ~ /(^|[^[:alnum:]_.-])git([ \t]+-C[ \t]+[^ \t]+)?[ \t]+(rev-parse|tag|show-ref|ls-remote)([^[:alnum:]_-]|$)/))
+        report(i, "a failed look passes")
+    }
+  }
+  FNR == 1 { if (count) judge(); count = 0; sp = 0; nh = 0; file = FILENAME }
+  {
+    count = FNR; raw[FNR] = $0; code[FNR] = ""; note[FNR] = ""
+    if (nh > 0) {
+      t = $0; if (hdash[1]) sub(/^\t+/, "", t)
+      if (t == hword[1]) { for (i = 1; i < nh; i++) { hword[i] = hword[i + 1]; hdash[i] = hdash[i + 1] } nh-- }
+      next
+    }
+    code[FNR] = strip($0); note[FNR] = comment
+  }
+  END { if (count) judge() }
+'
+# A run: block of a workflow or an action is a script too (GitHub runs a bash
+# step with -e), so each YAML file is read with only its run: blocks in place,
+# every other line empty, which keeps the line numbers.
+run_blocks='
+  inblock {
+    if ($0 ~ /^[ \t]*$/) { print ""; next }
+    n = match($0, /[^ \t]/) - 1
+    if (n > indent) { print substr($0, indent + 3); next }
+    inblock = 0
+  }
+  /^[ \t]*(-[ \t]+)?run:[ \t]*[|>][-+]?[ \t]*$/ { indent = index($0, "run:") - 1; inblock = 1; print ""; next }
+  /^[ \t]*(-[ \t]+)?run:[ \t]+[^|> \t]/ { line = $0; sub(/^[ \t]*(-[ \t]+)?run:[ \t]+/, "", line); print line; next }
+  { print "" }
+'
+scan_dir=$(mktemp -d)
+early_files=(/dev/null)
+while IFS= read -r f; do
+  [ -f "$f" ] || continue  # passes: a file git lists that the tree lost has nothing to judge
+  early_files+=("$f")
+done < <(git ls-files -co --exclude-standard '*.sh')
+while IFS= read -r f; do
+  [ -f "$f" ] || continue  # passes: a file git lists that the tree lost has nothing to judge
+  mkdir -p "$scan_dir/$(dirname "$f")"
+  awk "$run_blocks" "$f" > "$scan_dir/$f" || { echo "  cannot read the run: blocks of $f" >&2; status=1; }
+  early_files+=("$scan_dir/$f")
+done < <(git ls-files -co --exclude-standard '.github' 'action.yml' 'action.yaml' '*/action.yml' '*/action.yaml' | grep -E '\.ya?ml$')
+scanned=0
+unsaid=$(awk "$early_scan" "${early_files[@]}") || scanned=$?
+unsaid=${unsaid//"$scan_dir/"/}
+rm -rf "${scan_dir:?}"
+if [ "$scanned" -ne 0 ]; then
+  echo "  the scan of the early successes failed (awk exit $scanned): nothing was judged" >&2
+  status=1
+elif [ -z "$unsaid" ]; then
+  echo "  clean — every early success says why it passes"
+else
+  echo "  an early success with no reason (remove it, so that the check fails and names what is missing, or end the line with # passes: <reason>):" >&2
+  printf '%s\n' "$unsaid" | sed 's/^/    /' >&2
+  status=1
+fi
+
 echo ""
 if [ "$status" -eq 0 ]; then
   echo "Shell lint passed."
 else
   echo "Shell lint FAILED." >&2
 fi
-exit "$status"
+exit "$status"  # passes: 1 when a check found something

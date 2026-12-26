@@ -130,7 +130,8 @@ String smallModel({
       c: { arg: C, values: [c1, c2] }''',
   String extra = '',
   List<String> rows = const <String>[],
-  String checks = '  t: { group: pkg, title: T, world: w, timeout_minutes: 5 }',
+  String checks =
+      '  t: { group: pkg, title: T, world: w, kind: test, subject: product, timeout_minutes: 5 }',
   String runners = '  m1: { title: here, at: { where: here } }',
 }) {
   return '''

@@ -4,6 +4,8 @@
 # The decision: a revert passes; a merge commit passes only from a dev or
 # hotfix branch, and any other merge fails with the rule in its message; any
 # other message passes when its first line is a title check_title.sh accepts.
+# A tool named as the author or in a trailer fails whatever the title is (the
+# rules are check_commit_people_test.sh's).
 # Covers: a valid title, a title of an unknown form (failing with the title in
 # the message), a revert, a release merge, a branch merge, a body after a valid
 # first line, a missing message file and no argument (exit 2). Run by
@@ -17,6 +19,14 @@ trap 'rm -rf "$dir"' EXIT
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 printf 'feat\nfix\n' > "$dir/types.txt"
+# The check reads who git would commit as, so it runs in a repository of its own.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# A tool's shell exports these, and they would decide who every commit is by.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+git init -q "$dir/repo"
+git -C "$dir/repo" config user.name 'Ada Person'
+git -C "$dir/repo" config user.email ada@example.com
+cd "$dir/repo"
 
 # check <message>: writes it to $dir/msg, runs the check; sets $status, output in $dir/out.
 check() {
@@ -52,6 +62,17 @@ ok "a merge of another branch fails with the rule"
 check 'feat: ok\n\nbody text that is not a title'
 [ "$status" = 0 ] || fail "a body after a valid first line exited $status: $(cat "$dir/out")"
 ok "only the first line is checked"
+
+for m in 'feat: x\n\nCo-authored-by: Codex <noreply@openai.com>' 'Revert "feat: x"\n\nAssisted-by: Claude' "Merge branch 'dev'\n\nAssisted-by: Claude"; do
+  check "$m"
+  [ "$status" = 1 ] || fail "a tool in the message '$m' exited $status: $(cat "$dir/out")"
+done
+ok "a message that names a tool fails, a revert and a release merge too"
+
+status=0
+GIT_AUTHOR_NAME=Codex bash "$here/check_commit_msg.sh" "$dir/msg" > "$dir/out" 2>&1 || status=$?
+[ "$status" = 1 ] || fail "a tool author exited $status: $(cat "$dir/out")"
+ok "a tool as the author fails"
 
 status=0
 bash "$here/check_commit_msg.sh" > "$dir/out" 2>&1 || status=$?

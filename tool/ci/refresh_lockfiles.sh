@@ -23,7 +23,7 @@ set -euo pipefail
 fvm="${FVM:-fvm}"
 
 while IFS= read -r f; do
-  [ -f "$f" ] || continue
+  [ -f "$f" ] || continue  # passes: a deleted file git still lists
   d="$(dirname "$f")"
   if grep -Eq '^[[:space:]]+sdk:[[:space:]]*flutter' "$d/pubspec.yaml"; then
     ( cd "$d" && "$fvm" flutter pub upgrade ) || { echo "::error::pub upgrade failed in $d"; exit 1; }
@@ -36,7 +36,7 @@ done < <(git ls-files -co --exclude-standard ':(glob)**/pubspec.lock' | grep -v 
 # double-quoted sed.
 bt=$(printf '\140')
 {
-  echo "Routine lockfile refresh to the latest in-range (what a fresh consumer resolves):"
+  echo "Routine lockfile refresh to the latest in-range (what a fresh repository resolves):"
   echo
   git diff --name-only -- ':(glob)**/pubspec.lock' | sed "s/.*/- ${bt}&${bt}/"
   echo

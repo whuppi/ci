@@ -151,7 +151,7 @@ fi
 # install_sdk <version>: leaves the SDK at $cache/<version>/dart-sdk, verified.
 install_sdk() {
   local v="$1" base part zip sum want got
-  [ -x "$cache/$v/dart-sdk/bin/dart" ] && return 0
+  [ -x "$cache/$v/dart-sdk/bin/dart" ] && return 0  # passes: this SDK is already there
   base="https://storage.googleapis.com/dart-archive/channels/stable/release/$v/sdk/dartsdk-$os-$arch-release.zip"
   mkdir -p "$cache"
   part=$(mktemp -d "$cache/.part.XXXXXX")
@@ -183,7 +183,7 @@ make_copy() {
   local v="$1" copy="$2" f
   mkdir -p "$copy"
   while IFS= read -r -d '' f; do
-    [ -e "$f" ] || [ -L "$f" ] || continue
+    [ -e "$f" ] || [ -L "$f" ] || continue  # passes: a deleted file git still lists
     mkdir -p "$copy/$(dirname "$f")"
     cp -pP "$f" "$copy/$f"
   done < <(git ls-files -z)

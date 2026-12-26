@@ -67,7 +67,7 @@ if [ "$conclusion" = "cancelled" ]; then
 fi
 if [ "$conclusion" != "failure" ] && [ -z "$timed" ]; then
   echo "retry_run: run $run ended '$conclusion'; a cancelled or green run is never re-run"
-  exit 0
+  exit 0  # passes: a cancelled or green run is never re-run
 fi
 
 # rows: job id<TAB>conclusion<TAB>never-got-a-runner<TAB>steps-count

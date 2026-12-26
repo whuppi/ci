@@ -3,7 +3,7 @@
 Lanes: a repository with one lane keeps its CHANGELOG.md alone, headings
 `## X.Y.Z`. A package with a prerelease lane also keeps CHANGELOG.pre.md,
 under the same rules. A release is cut from the top heading by the release
-workflow; consumers pin an exact version tag.
+workflow; repositories pin an exact version tag.
 
 THE RELEASED TAG IS THE FLOOR
   Before any edit, fetch the tags and read the changelog as it stands at
@@ -19,7 +19,7 @@ THE RELEASED TAG IS THE FLOOR
 VERSION NUMBERS ARE SEMVER — the bullets decide the number
   Write the entry FIRST, then read it back; the bullets dictate the bump:
   • Any **Breaking:** bullet → MAJOR. No exceptions — not "it's tiny",
-    not "nobody uses that knob". Caret consumers (^X.Y.Z) auto-upgrade
+    not "nobody uses that knob". Caret dependents (^X.Y.Z) auto-upgrade
     through minors and patches, so a breaking minor/patch ambushes them.
     Before 1.0, a breaking bullet bumps the MINOR instead.
   • Added / Changed capability → MINOR (PATCH before 1.0).

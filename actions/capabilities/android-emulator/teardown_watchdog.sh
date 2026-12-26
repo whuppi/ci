@@ -12,7 +12,7 @@
 #   adb side: https://github.com/flutter/flutter/issues/187785
 #   dds side: https://github.com/flutter/flutter/issues/187984
 #
-# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the consumer's report path,
+# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the repository's report path,
 # workspace-relative), GITHUB_WORKSPACE (default: the current folder),
 # INPUTS_RECONCILE (default true).
 # Exits with the reconciler's status; the command's own exit code is ignored.
@@ -102,7 +102,7 @@ kill_stuck_dds() {
   if [ "$size" != "$DDS_LOG_PREV" ]; then
     DDS_LOG_PREV="$size"
     DDS_IDLE_PREV=""
-    return 0
+    return 0  # passes: the log still grows, so nothing is idle yet
   fi
   for dvmpid in $(pgrep -f dartvm 2>/dev/null); do
     live=0; cand=""
@@ -174,9 +174,9 @@ wait $FOLLOW_PID 2>/dev/null || true
 echo ""
 if [ "$RECONCILE_ON" != true ]; then
   echo "command exit was $EXIT (reconcile is off: it is the result)"
-  exit "$EXIT"
+  exit "$EXIT"  # passes: with reconcile off the command's own status is the result
 fi
 echo "raw command exit was $EXIT (ignored — reconciling from the JSON report)"
 WS="${GITHUB_WORKSPACE:-.}"
 bash "$RECONCILE" "$WS/$REPORT_JSON" "$OUT"
-exit $?
+exit $?  # passes: the status of the reconciler, which judged the report

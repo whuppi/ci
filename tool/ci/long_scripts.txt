@@ -1,7 +1,7 @@
 # Scripts over 300 lines, one per line: <path><TAB><reason>. A script over 300
 # lines that is not here, a line for a script that is not over 300 lines, and a
 # line with no reason are findings of tool/ci/lint_actions.sh (its long-script rule).
-tool/ci/release.sh	its modes, outputs and hooks are a contract with every consumer's release; split by mode is planned
+tool/ci/release.sh	its modes, outputs and hooks are a contract with every repository's release; split by mode is planned
 tool/ci/upgrade.sh	one watcher for each pinned tool, each with its bump block and its asset addresses, behind four modes; it is the only writer of tool/versions.env
 tool/ci/lint_actions.sh	one section for each rule, each independent of the others; a new rule is a new section
 tool/lint_workflows.sh	one section for each workflow rule, each independent of the others and reading the same file list; a new rule is a new section
@@ -9,3 +9,5 @@ tool/ci/shared_pins.sh	one section for each pin group (pana, mdn-bcd, flutter-pl
 actions/capabilities/rust/rust.sh	one function per phase of the rust capability, in the order action.yml runs them, each holding the reason its steps run then and the variables it reads
 actions/capabilities/ios-simulator/boot_runtimes.sh	one function for each phase of the walk: install and prove, remove, and the bootstatus watch that reads its terminal status
 actions/capabilities/ios-simulator/install_runtime.sh	one function per install path (package, download, device) behind the Xcode choice and input checks
+tool/lint_shell.sh	one section for each rule, each independent of the others and scanning the same file list; a new rule is a new section, and it is one file because a package runs it by its path
+tool/ci/check_commit_people.sh	one judgement for the commit-msg hook and the pull request: both modes read the same rules and share every matching function, so a split would be two halves of one rule

@@ -3,9 +3,9 @@
 # the repository is a throwaway git repo with .fvmrc files at the root, in a
 # subpackage, and under vendor/. Covers: a newer stable rewrites every
 # .fvmrc outside vendor; the pin already current changes nothing and ends
-# well; an index that cannot be read says current and ends well; a version
-# that is not a plain number fails before any file is touched; a .fvmrc with
-# no flutter key says current; the .bak files are gone afterwards. Run by
+# well; an index that cannot be read fails and names it; a version that is not
+# a plain number fails before any file is touched; a .fvmrc with no flutter
+# key fails; the .bak files are gone afterwards. Run by
 # `make test-tools`.
 set -euo pipefail
 
@@ -56,9 +56,9 @@ ok "the pin already current changes nothing and ends well"
 
 status=0
 (cd "$repo" && RELEASES_URL="file://$dir/none.json" bash "$here/bump_flutter_sdk.sh") > "$dir/out" 2>&1 || status=$?
-[ "$status" = 0 ] || fail "an unreadable index exited $status"
-grep -F "Flutter SDK already current" "$dir/out" > /dev/null || fail "no word: $(cat "$dir/out")"
-ok "an index that cannot be read says current and ends well"
+[ "$status" = 1 ] || fail "an unreadable index exited $status"
+grep -F "no stable version could be read" "$dir/out" > /dev/null || fail "no word: $(cat "$dir/out")"
+ok "an index that cannot be read fails and names it"
 
 index h2 '3.36.0` rm -rf /'
 run
@@ -70,8 +70,8 @@ ok "a version that is not a plain number fails before any file is touched"
 printf '{"dart": "3.5.0"}\n' > "$repo/.fvmrc"
 index h3 3.36.0
 run
-[ "$status" = 0 ] || fail "no flutter key exited $status: $(cat "$dir/out")"
-grep -F "Flutter SDK already current ()." "$dir/out" > /dev/null || fail "no word: $(cat "$dir/out")"
-ok "a .fvmrc with no flutter key says current"
+[ "$status" = 1 ] || fail "no flutter key exited $status: $(cat "$dir/out")"
+grep -F "no flutter pin" "$dir/out" > /dev/null || fail "no word: $(cat "$dir/out")"
+ok "a .fvmrc with no flutter key fails and names it"
 
 echo "bump_flutter_sdk_test: all cases pass"

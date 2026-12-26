@@ -4,7 +4,8 @@
 # commit passes only when it merges a dev or hotfix branch (the release flow);
 # any other merge is refused, since branch-to-branch moves go through pull
 # requests. Every other message is checked for its first line by check_title.sh,
-# so the type list has one implementation.
+# so the type list has one implementation. Before all of that, every message
+# passes check_commit_people.sh: a person authors every commit.
 #
 # Usage: check_commit_msg.sh <message-file>   (git passes the file)
 set -euo pipefail
@@ -19,14 +20,19 @@ if [ ! -f "$1" ] || [ ! -r "$1" ]; then
 fi
 
 here="$(cd "$(dirname "$0")" && pwd)"
+
+# Who authors the commit and whom its trailers name, for every message, a merge
+# or a revert included.
+bash "$here/check_commit_people.sh" --message "$1"
+
 msg="$(head -n 1 "$1")"
 release_merge='^Merge (branch |remote-tracking branch ).*(dev|hotfix)'
 
 case "$msg" in
-  "Revert "*) exit 0 ;;
+  "Revert "*) exit 0 ;;  # passes: git writes a revert's title
   "Merge "*)
     if [[ "$msg" =~ $release_merge ]]; then
-      exit 0
+      exit 0  # passes: a release merge has git's own title
     fi
     echo "ERROR: Merge commits are not allowed." >&2
     echo "  Use GitHub PRs for branch-to-branch promotions." >&2

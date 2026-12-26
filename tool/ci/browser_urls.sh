@@ -38,7 +38,7 @@ chrome_url() {
         esac ;;
       *) return 1 ;;
     esac
-    return 0
+    return 0  # passes: the address was printed
   fi
   case "$platform" in
     LINUX_X64)   dir=linux64 ;;

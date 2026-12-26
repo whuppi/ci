@@ -24,7 +24,7 @@ version_lt() {  # a b -> true when dotted version a < b (numeric per field; BSD-
   for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
     local x="${a[i]:-0}" y="${b[i]:-0}"
     x="${x%%[!0-9]*}"; y="${y%%[!0-9]*}"
-    if ((10#${x:-0} < 10#${y:-0})); then return 0; fi
+    if ((10#${x:-0} < 10#${y:-0})); then return 0; fi  # passes: a comparison answers yes
     if ((10#${x:-0} > 10#${y:-0})); then return 1; fi
   done
   return 1
@@ -38,7 +38,7 @@ newer_than_pin() {  # tool pin latest -> true when latest is not below pin
     echo "$1: pinned $2, upstream answers $3, which is lower: the pin is left"
     return 1
   fi
-  return 0
+  return 0  # passes: the answer is not lower than the pin
 }
 
 set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"

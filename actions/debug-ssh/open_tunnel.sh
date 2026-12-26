@@ -64,14 +64,14 @@ report() {
   BORE_PORT=$(grep -o 'bore\.pub:[0-9]*' "$tmp/bore.log" | cut -d: -f2 | sed -n 1p || true)
   if [ -z "$BORE_PORT" ]; then
     cat "$tmp/bore.log"
-    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::bore tunnel failed — continuing without SSH"; exit 0; fi
+    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::bore tunnel failed — continuing without SSH"; exit 0; fi  # passes: the caller set optional, so SSH may be missing
     echo "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH" >&2; exit 1
   fi
 
   host_key="$(cut -d' ' -f1-2 "$key_file" 2>/dev/null || true)"
   if [[ ! "$host_key" =~ $key_re ]]; then
     echo "::error::debug-ssh: $key_file does not hold an ed25519 host key; the runner cannot be pinned" >&2
-    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::runner host key missing — continuing without SSH"; exit 0; fi
+    if [ "$INPUTS_OPTIONAL" = true ]; then echo "::warning::runner host key missing — continuing without SSH"; exit 0; fi  # passes: the caller set optional, so SSH may be missing
     exit 1
   fi
   known_line="[bore.pub]:$BORE_PORT $host_key"

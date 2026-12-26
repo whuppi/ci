@@ -26,11 +26,11 @@ case "$system" in
   Linux) ;;
   Darwin)
     echo "hw-accel: macOS has Hypervisor.framework built in; nothing to check"
-    exit 0
+    exit 0  # passes: macOS has the hypervisor built in
     ;;
   MINGW* | MSYS* | CYGWIN*)
     echo "hw-accel: Windows has WHPX built in; nothing to check"
-    exit 0
+    exit 0  # passes: Windows has WHPX built in
     ;;
   *) die "this system is not known: $system" ;;
 esac

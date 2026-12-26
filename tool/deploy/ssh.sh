@@ -52,7 +52,7 @@ ssh_check() {  # status: names a refused host key, or passes the status on
     die "the host key of $SERVER_IP does not match server.host_key: refusing to deploy to $SERVER_IP"
   fi
   cat "$SSH_ERR" >&2
-  return "$status"
+  return "$status"  # passes: the status of the ssh command
 }
 
 ssh_run() {  # command...: runs it on the server; standard input passes through

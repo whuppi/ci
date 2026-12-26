@@ -4,7 +4,7 @@
 # cannot act: take it off with a comment; on a dependabot push: post a
 # recreate notice. REST API
 # throughout (fork-PR compatible); file-path labels via actions/labeler
-# reading the CONSUMER's .github/labeler.yml. The label, assign and revoke
+# reading the REPOSITORY's .github/labeler.yml. The label, assign and revoke
 # decisions live in tool/ci scripts, taken from the checkout of whuppi/ci each
 # job makes at .ci-tool.
 #

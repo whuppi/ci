@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
@@ -21,12 +21,15 @@ test-guards:
 # Every offline test of this repository: each *_test.sh that git lists (tracked
 # or new), in path order, one at a time; the first failure stops the run. Then
 # the Python test, the words guard on this repository, and the Dart suite of
-# tool/support_matrix when a Dart SDK is there. A new test is picked up by its name.
+# tool/support_matrix, which needs a Dart SDK. A new test is picked up by its name.
 test-tools:
-	@set -e; for t in $$(git ls-files -co --exclude-standard '*_test.sh' | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
+	@set -e; list=$$(git ls-files -co --exclude-standard '*_test.sh') || { echo "cannot list the tests: git ls-files failed" >&2; exit 1; }; \
+	[ -n "$$list" ] || { echo "cannot list the tests: git lists no *_test.sh" >&2; exit 1; }; \
+	for t in $$(printf '%s\n' "$$list" | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
-	@if command -v $${DART%% *} >/dev/null 2>&1; then cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test; else echo "note: no Dart SDK ($$DART); CI runs the support gate's tests"; fi
+	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the support gate's tests: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }
+	@cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test
 
 # A capability's own check, on a machine that has the capability (a runner after
 # the capability set it up, or a developer's own): `make check-firefox` runs
@@ -69,7 +72,7 @@ check-ios-simulator:
 # One walk of runtimes.txt, run in order on one Mac: the rows of the model's
 # `runtime` factor pass RUNTIMES. A walk takes its class from the ends of its
 # table (the support tool computes it). A walk row runs one machine at a time,
-# in the matrix-<class>-one-at-a-time blocks.
+# in the rows-<class>-one-at-a-time jobs.
 check-ios-runtimes:
 	@RUNTIMES="$(RUNTIMES)" bash actions/capabilities/ios-simulator/boot_runtimes.sh
 # A floor build: the major is read from the pin file the row's package gives
@@ -83,6 +86,11 @@ check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
 check-title:
 	@bash tool/ci/check_title.sh
+# Who authored the commits of the branch, as the job of pr-checks.yml judges a pull
+# request's: BASE is the branch the pull request is for.
+BASE ?= origin/main
+check-commit-people:
+	@bash tool/ci/check_commit_people.sh --range $(BASE) HEAD
 
 # The support file of this repository against what was generated from it:
 # the lists of checks.yml and docs/SUPPORT.md. `make support-write` rewrites them.
@@ -122,7 +130,7 @@ lint-shell:
 # Workflow + composite-action YAML parse, then actionlint + zizmor if present,
 # then the shape of the workflows and actions (tool/lint_workflows.sh), then
 # this repository's own rules for an action (tool/ci/lint_actions.sh).
-# Each external tool degrades to a note when missing — CI enforces the full set.
+# A missing tool is a failure that names it: a check never passes by skipping.
 lint-actions:
 	@files=$$(git ls-files -co --exclude-standard '.github/workflows/*.yml' 'actions/*/action.yml' 'actions/*/*/action.yml' | while IFS= read -r f; do [ -f "$$f" ] && echo "$$f"; done); \
 	if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then \
@@ -130,10 +138,12 @@ lint-actions:
 	elif command -v yq >/dev/null 2>&1; then \
 	  for f in $$files; do yq -e '.' "$$f" >/dev/null || exit 1; done; echo "YAML parse: OK (yq)"; \
 	else \
-	  echo "no python3+yaml or yq — CI enforces the YAML parse"; \
+	  echo "cannot parse the YAML: no python3 with yaml and no yq (brew install yq / snap install yq)" >&2; exit 1; \
 	fi
-	@if command -v actionlint >/dev/null 2>&1; then actionlint -color && echo "actionlint: OK"; else echo "actionlint not installed — CI enforces it"; fi
-	@if command -v pipx >/dev/null 2>&1; then source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/; else echo "pipx/zizmor not installed — CI enforces it"; fi
+	@command -v actionlint >/dev/null 2>&1 || { echo "cannot run actionlint: it is not installed (brew install actionlint)" >&2; exit 1; }
+	@actionlint -color && echo "actionlint: OK"
+	@command -v pipx >/dev/null 2>&1 || { echo "cannot run zizmor: pipx is not installed (brew install pipx / apt-get install pipx)" >&2; exit 1; }
+	@source tool/versions.env && pipx run "zizmor==$$ZIZMOR_VERSION" --persona=auditor .github/ actions/
 	@bash tool/lint_workflows.sh
 	@bash tool/ci/lint_actions.sh
 

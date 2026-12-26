@@ -115,13 +115,13 @@ ok "a line of the table whose version the index no longer holds is named once an
 # --- the index itself ---------------------------------------------------------
 
 run "$dir/missing.plist"
-[ "$status" = 0 ] || fail "an index that cannot be fetched exited $status, expected 0"
-grep -F "::warning::ios-runtime: Apple's index could not be fetched" "$dir/err" > /dev/null || fail "no warning for an unreachable index: $(cat "$dir/err")"
+[ "$status" = 1 ] || fail "an index that cannot be fetched exited $status, expected 1"
+grep -F "::error::ios-runtime: Apple's index could not be fetched" "$dir/err" > /dev/null || fail "no error for an unreachable index: $(cat "$dir/err")"
 index "$dir/none.plist" "tvOS 99.4 Simulator Runtime|99.4"
 run "$dir/none.plist"
 [ "$status" = 1 ] || fail "an index with no iOS version exited $status, expected 1"
 grep -F "no iOS version could be read" "$dir/err" > /dev/null || fail "no error for an unreadable index: $(cat "$dir/err")"
-ok "an index that cannot be fetched warns, one with no iOS version fails"
+ok "an index that cannot be fetched fails, and so does one with no iOS version"
 
 after="$(cd "$repo" && find . -type f -exec cksum {} + | sort)"
 [ "$before" = "$after" ] || fail "a file of the repository changed"

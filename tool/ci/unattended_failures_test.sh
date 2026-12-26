@@ -83,7 +83,7 @@ count() { printf '%s\n' "$1" | grep -c "$2" || true; }
 
 # check NAME COMMAND...: runs the command; its status is the verdict.
 check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
-has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
 lacks() { ! has "$1" "$2"; }
 equals() { [ "$1" = "$2" ]; }
 no_change() { lacks "$1" "issue create" && lacks "$1" "issue edit" && lacks "$1" "issue comment" && lacks "$1" "issue close" && lacks "$1" "label create"; }

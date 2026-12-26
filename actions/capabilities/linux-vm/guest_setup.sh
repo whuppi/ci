@@ -52,7 +52,7 @@ TABLE
 
 if [ "${1:-}" = --list ]; then
   table | cut -d'|' -f1
-  exit 0
+  exit 0  # passes: --list prints the table and does nothing else
 fi
 [ $# -gt 0 ] || { echo "usage: guest_setup.sh --list | <key>..." >&2; exit 2; }
 

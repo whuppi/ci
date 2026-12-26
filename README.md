@@ -22,7 +22,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 ### What an owner needs
 
 - Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
-- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
+- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` once (a checkout of this repository at that tag has it; from then on the upgrade pull request of `upgrade-check.yml` replaces it when it moves the pin), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `actions/plan` reads them; a repository without such variables behaves as if the Mac controller were not there.
 - The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
@@ -106,16 +106,16 @@ bash tool/ci_tool.sh tool/support_matrix/support.sh check
 
 | Folder | What it does | Who calls it |
 |---|---|---|
-| `actions/row` | takes a row, runs `actions/row-setup`, then `actions/row-run` | a consumer |
-| `actions/row-setup` | sets up every capability the row names | a consumer that needs steps of its own between `row-setup` and `row-run`; `row` |
+| `actions/row` | takes a row, runs `actions/row-setup`, then `actions/row-run` | a repository |
+| `actions/row-setup` | sets up every capability the row names | a repository that needs steps of its own between `row-setup` and `row-run`; `row` |
 | `actions/row-run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then the cache saves | the same; `row` |
-| `actions/plan` | decides what a run takes: the sorted JSON array `jobs` of the plan table's job ids its row classes name, which each generated rows job's `if` checks for its own id; `runners`, one JSON object per hosted label that a job reads as `fromJSON(needs.<plan job>.outputs.runners)[<label>]`, the label itself or an own Mac standing in for it; `unread`; and `classes`, which `actions/plan/check_classes.sh` in `checks.yml` reads, to be dropped when no reader is left | a consumer; `checks.yml`; `mac-runner-selftest.yml` |
-| `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a consumer; `release.yml`, `self-release.yml` |
-| `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a consumer |
-| `actions/shared-pins` | raises the pins every consumer shares | only the reusable `upgrade-check.yml` |
+| `actions/plan` | decides what a run takes: the sorted JSON array `jobs` of the plan table's job ids its row classes name, which each generated rows job's `if` checks for its own id; `runners`, one JSON object per hosted label that a job reads as `fromJSON(needs.<plan job>.outputs.runners)[<label>]`, the label itself or an own Mac standing in for it; `unread`; and `classes`, which `actions/plan/check_classes.sh` in `checks.yml` reads, to be dropped when no reader is left | a repository; `checks.yml`; `mac-runner-selftest.yml` |
+| `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | a repository; `release.yml`, `self-release.yml` |
+| `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | a repository |
+| `actions/shared-pins` | raises the pins every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
-| `actions/gate` | judges a gate job's needed jobs against the plan and names each one that fails: a job the plan lists must succeed (skipped only when a job it waits for did not succeed), a job it does not list must be skipped, a static job must succeed, and a plan that did not succeed fails | a consumer's gate job, with `needs: ${{ toJSON(needs) }}` and `jobs: ${{ needs.plan.outputs.jobs }}`; the gate needs `plan`, and reads `tool/support.plan.json` from the workspace, so it runs after the checkout step |
-| `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; three consumers call some directly |
+| `actions/gate` | judges a gate job's needed jobs against the plan and names each one that fails: a job the plan lists must succeed (skipped only when a job it waits for did not succeed), a job it does not list must be skipped, a static job must succeed, and a plan that did not succeed fails | a repository's gate job, with `needs: ${{ toJSON(needs) }}` and `jobs: ${{ needs.plan.outputs.jobs }}`; the gate needs `plan`, and reads `tool/support.plan.json` from the workspace, so it runs after the checkout step |
+| `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; three repositories call some directly |
 
 ### Capabilities
 
@@ -147,7 +147,7 @@ A capability is switched on by a key in the row. `tool/row_keys.txt` lists every
 
 ### Reusable workflows
 
-A consumer's `.github/workflows/*.yml` are thin callers that own the triggers and the concurrency; the jobs live here. The last column says whether the workflow does anything for an owner other than whuppi.
+A repository's `.github/workflows/*.yml` are thin callers that own the triggers and the concurrency; the jobs live here. The last column says whether the workflow does anything for an owner other than whuppi.
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
@@ -159,7 +159,7 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 | `absorbed-failures.yml` | one issue that records every failure the retry absorbed, and a report of each job's limit beside its slowest successful run; the caller names the workflows in its required `workflows:` input, for example `Checks` | `schedule`, `workflow_dispatch` | works |
 | `unattended-failures.yml` | one issue while the newest schedule or development-branch push run of a workflow is red; it closes when they are green; the caller names the workflows in its required `workflows:` input, for example `Checks` | `schedule`, `workflow_dispatch` | works |
 | `upgrade-check.yml` | Flutter-SDK and lockfile refresh PRs | `schedule` | works |
-| `release.yml` | gate, discover, publish to pub.dev | `push` (changelog) | works |
+| `release.yml` | release trigger, discover, publish to pub.dev | `push` (changelog) | works |
 | `cache-cleanup.yml` | delete a closed PR's caches (keeps the quota for the default branch) | `pull_request` (closed) | works, not in a fork |
 | `registry-cache-prune.yml` | delete old versions of the ghcr cache package (`registry-cache` retention) | `schedule`, `workflow_dispatch` | works, not in a fork |
 | `mac-runner-selftest.yml` | prove the organization's own Mac runner: the pick, a job in a throwaway VM, its network limits (`mac-runner/README.md`) | `workflow_dispatch` | runs in this repository only |
@@ -170,25 +170,28 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 
 | Where | What it is |
 |---|---|
-| `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
+| `tool/versions.env` | the version and sha256 pins of every binary a capability or a script downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
 | `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.ci-tool/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
+| `tool/check_glibc_ceiling.sh` | fails a Linux library that asks for a newer glibc, libgcc or libstdc++ than the floor given (`bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc 2.28 <library>...`); the limits of each glibc are `tool/glibc_floors.tsv` |
+| `tool/lint_shell.sh` | shellcheck, the portability scans and the rule that an early success states its reason (`# passes: <reason>`); a package runs it on its own scripts |
 | `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
+| `tool/ai-tools.txt` | the tools no commit may be authored by or name in a trailer (`tool/ci/check_commit_people.sh`, [`docs/COMMIT_PEOPLE.md`](docs/COMMIT_PEOPLE.md)); in a package's `tool/` folder, its own `commit-people-allow.txt` allows exact `Name <address>` pairs and its `commit-people.conf` switches the check off |
 | `tool/secrets/secrets.sh` | the one secrets tool of a repository: it checks, sets, lists, uploads, materialises and compares the declared secrets between a vault and a CI store, through the adapters in `tool/secrets/vault/` and `tool/secrets/store/` (`docs/SECRETS.md`) |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
 
 ## How a version reaches a package
 
-Releases are immutable version tags cut from `CHANGELOG.md`. Merging a pull request that adds a new top heading makes `self-release.yml` cut the tag, or `make release` does it locally. There is no moving major tag: it would change under every consumer at once, untested. A consumer pins an exact version everywhere and upgrades on its own: Dependabot opens one grouped pull request that bumps every `whuppi/ci` ref together, and that pull request runs the consumer's own CI before it merges. An old pin keeps working.
+Releases are immutable version tags cut from `CHANGELOG.md`. Merging a pull request that adds a new top heading makes `self-release.yml` cut the tag, or `make release` does it locally. There is no moving major tag: it would change under every repository at once, untested. A repository pins an exact version everywhere and upgrades on its own: Dependabot opens one grouped pull request that bumps every `whuppi/ci` ref together, and that pull request runs the repository's own CI before it merges. An old pin keeps working.
 
-`MAJOR` means a consumer must change its caller stubs or its Makefile contract. `MINOR` is additive (a new capability, input or workflow). `PATCH` is fixes and pin bumps.
+`MAJOR` means a repository must change its caller stubs or its Makefile contract. `MINOR` is additive (a new capability, input or workflow). `PATCH` is fixes and pin bumps.
 
 Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are stamped to the same tag at release, so nothing resolves to another version. How the stamp works is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Who owns and who bumps each pin is the table in [`docs/UPDATING.md`](docs/UPDATING.md).
 
 ## This repository
 
-`main` plus version tags: there is no dev/prod promotion chain, since consumers pin tags and a promotion chain would guard nothing here.
+`main` plus version tags: there is no dev/prod promotion chain, since repositories pin tags and a promotion chain would guard nothing here.
 
-`make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the workflow and action rules, the support model's check and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
+`make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor, the workflow and action rules, the support model's check and every offline test. It needs `shellcheck`, mikefarah's `yq` (or python3 with PyYAML for the YAML parse), `actionlint`, `pipx` and a Dart SDK, and fails naming the one that is missing. `make pins-check` sends a HEAD request to every pinned asset.
 
 ## Docs
 
@@ -196,7 +199,7 @@ Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are st
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Where does each thing live (local or CI-only, shared or specific), how do consumption, the file stamp and the ref stamp, and the release model fit together, and what is the setup of a new repository? |
 | [`docs/UPDATING.md`](docs/UPDATING.md) | Who bumps which pin, how is a capability added, an interface changed, a release cut? |
-| [`docs/CAPABILITY_ROADMAP.md`](docs/CAPABILITY_ROADMAP.md) | What is shared, what stays with the consumer, what is planned? |
+| [`docs/CAPABILITY_ROADMAP.md`](docs/CAPABILITY_ROADMAP.md) | What is shared, what stays with the repository, what is planned? |
 | [`mac-runner/README.md`](mac-runner/README.md) | How do I run macOS jobs on my own Mac? |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How do I change this repository safely? |
 | [`SECURITY.md`](SECURITY.md) | What is the supply-chain threat model? |

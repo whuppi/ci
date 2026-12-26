@@ -133,8 +133,8 @@ build() {
   printf '# Excused.\nother\tneeds a device no hosted runner has\n' > "$dir/tool/ci/unproven_capabilities.txt"
   # The model names the capabilities a check runs: cap by its key, linux-vm by a world's value.
   {
-    printf 'checks:\n  check-cap:\n    capabilities: { cap: true }\n'
-    printf 'worlds:\n  w:\n    factors:\n      where:\n        values:\n          host: { capabilities: { linux-vm: ubuntu } }\n'
+    printf 'checks:\n  check-cap:\n    keys: { cap: true }\n'
+    printf 'worlds:\n  w:\n    factors:\n      where:\n        values:\n          host: { keys: { linux-vm: ubuntu } }\n'
   } > "$dir/tool/support.yaml"
 }
 
@@ -262,17 +262,17 @@ printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "capability verdict: a workflow job that calls a capability proves nothing" "$d" "actions/capabilities/other:1: no check"
 
 fresh
-printf 'checks:\n  check-cap:\n    capabilities: { cap: true, linux-vm: true }\n  check-other:\n    capabilities: { other: true }\n' > "$d/tool/support.yaml"
+printf 'checks:\n  check-cap:\n    keys: { cap: true, linux-vm: true }\n  check-other:\n    keys: { other: true }\n' > "$d/tool/support.yaml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 passes "capability verdict: a check that names a capability proves it" "$d"
 
 fresh
-printf 'checks:\n  check-cap:\n    capabilities: { cap: true, linux-vm: true }\n  check-other:\n    capabilities: { other-floor: "92" }\n' > "$d/tool/support.yaml"
+printf 'checks:\n  check-cap:\n    keys: { cap: true, linux-vm: true }\n  check-other:\n    keys: { other-floor: "92" }\n' > "$d/tool/support.yaml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 passes "capability verdict: a check's key that starts with the capability's name and a dash proves it" "$d"
 
 fresh
-printf 'checks:\n  check-cap:\n    capabilities: { cap: true, linux-vm: true }\n  check-other:\n    capabilities: { otherwise: true }\n' > "$d/tool/support.yaml"
+printf 'checks:\n  check-cap:\n    keys: { cap: true, linux-vm: true }\n  check-other:\n    keys: { otherwise: true }\n' > "$d/tool/support.yaml"
 printf '# Excused.\n' > "$d/tool/ci/unproven_capabilities.txt"
 fails "capability verdict: a key that only starts with the capability's name proves nothing" "$d" "actions/capabilities/other:1: no check"
 

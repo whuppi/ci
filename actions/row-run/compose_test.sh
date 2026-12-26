@@ -28,9 +28,9 @@ fvm flutter doctor -v || true
 echo "::endgroup::"
 make "$1" "${args[@]+"${args[@]}"}"'
 
-compose() { # compose <runner temp> <env file>: writes $dir/make-run.sh
+compose() { # compose <runner temp> <env file> [the row's fvm key]: writes $dir/make-run.sh
   rm -f "$dir/make-run.sh"
-  RUN_SCRIPT="$dir/make-run.sh" RUNNER_TEMP="$1" INPUTS_ENV_FILE="$2" bash "$here/compose.sh"
+  RUN_SCRIPT="$dir/make-run.sh" RUNNER_TEMP="$1" INPUTS_ENV_FILE="$2" ROW_FVM="${3-true}" bash "$here/compose.sh"
 }
 same() { # same <file> <expected text>
   printf '%s\n' "$2" > "$dir/want"
@@ -55,6 +55,17 @@ ARGS_FILE=/var/run\ temp/x/make-args.txt
 . /tmp/dir\ with\ space/env.sh
 '"$tail_text" "(b) env file with a space: the written script differs from the expected text"
 ok "env file with a space in its path: the expected script, with CI_TOOL_ROOT before the env file"
+
+# (c) a row with fvm: false installed no SDK: no DART line and no doctor
+compose "/var/run temp/x" "" false
+same "$dir/make-run.sh" '#!/usr/bin/env bash
+ARGS_FILE=/var/run\ temp/x/make-args.txt
+'"$ct"'
+set -uo pipefail
+args=()
+while IFS= read -r line; do args+=("$line"); done < "$ARGS_FILE"
+make "$1" "${args[@]+"${args[@]}"}"' "(c) fvm false: the written script differs from the expected text"
+ok "fvm false: no DART line and no flutter doctor, then make"
 
 [ -x "$dir/make-run.sh" ] || fail "the written script is not executable"
 ok "the written script is executable"

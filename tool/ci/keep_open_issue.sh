@@ -33,7 +33,7 @@ kept=$(jq -r '.[] | select(.role == "kept-stage") | .name' "$labels")
 stale=$(jq -r '.[] | select(.role == "closing-mark") | .name' "$labels")
 
 first=$(grep -inE -m1 '^[[:space:]]*keep open' <<< "${BODY:-}" | cut -d: -f1 || true)
-[ -n "$first" ] || exit 0
+[ -n "$first" ] || exit 0  # passes: the comment asks for nothing
 
 reason=$(tail -n +"$first" <<< "$BODY" \
   | sed -E '1s/^[[:space:]]*[Kk][Ee][Ee][Pp] [Oo][Pp][Ee][Nn]//' \

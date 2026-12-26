@@ -21,7 +21,7 @@
 # fails at PR time, not in a user's build.
 #
 # The showcase is the right thing to compile: it exercises the public API the
-# way a consumer does, so anything web-hostile that a consumer would hit is
+# way a repository does, so anything web-hostile that a repository would hit is
 # reachable from it. A package whose showcase is deliberately native (it spawns
 # a process, reads a file) has no business claiming web, and this gate says so
 # by failing.
@@ -36,7 +36,7 @@
 #   DART        Dart command — REQUIRED, no fallback. The caller (the Makefile
 #               target) passes it; a missing one fails loud, never guesses.
 #   WEB_ENTRY   Entrypoint to compile, relative to the package root.
-#               Default: example/main.dart — the consumers' showcase convention.
+#               Default: example/main.dart — the repositories' showcase convention.
 # Run from the package root.
 # ────────────────────────────────────────────────────────────────────
 set -euo pipefail

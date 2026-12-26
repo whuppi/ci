@@ -83,7 +83,7 @@ if command -v jq >/dev/null 2>&1; then
   mkdir -p "$pkg/tool/ci"
   cp "$tool/ci/wait_lib.sh" "$pkg/tool/ci/"
   printf 'name: fixture\nplatforms:\n  linux:\n' > "$pkg/pubspec.yaml"
-  # The fixture stands for a consumer's pin file; its name is held in a
+  # The fixture stands for a repository's pin file; its name is held in a
   # variable so lint_shell.sh's single-writer scan (the real file) does not
   # read this write as a second writer.
   pin_file="$pkg/tool/versions"".env"

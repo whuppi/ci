@@ -24,7 +24,7 @@ for label in $requests; do
     gone="$gone \`$label\`"
   fi
 done
-[ -n "$gone" ] || exit 0
+[ -n "$gone" ] || exit 0  # passes: no label was taken off, so there is nothing to say
 gh api "repos/$REPO/issues/$PR/comments" \
   -f "body=Removed${gone}: new commits were pushed. Add the label again when they are ready." \
   --silent 2> /dev/null || true
