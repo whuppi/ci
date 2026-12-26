@@ -2,10 +2,10 @@
 ///
 /// A table file holds one line per value, its columns tab-separated, and a
 /// machine-read header line naming the columns in order:
-/// `# columns: <name> <name> …`. The model maps the columns it extraCalls — which
-/// names the values, which labels them, which classes them, which capabilities
+/// `# columns: <name> <name> …`. The model maps the columns it needs — which
+/// names the values, which labels them, which classes them, which keys
 /// they set — and a column named `runner` limits its line to that runner's
-/// rows. The tool knows no capability, no file name and no column meaning.
+/// rows. The tool knows no row key, no file name and no column meaning.
 library;
 
 import 'dart:io';
@@ -200,7 +200,7 @@ Factor _fill(
     if (table.classColumn != null) table.classColumn!,
     if (table.walks != null) table.walks!,
     if (table.title != null) ..._needs(table.title!, hasRange: hasRange),
-    for (final String text in table.capabilities.values)
+    for (final String text in table.keys.values)
       ..._needs(text, hasRange: hasRange),
   ]) {
     if (!columnSet.contains(mapped)) {
@@ -270,20 +270,20 @@ Factor _fill(
           '$at.values_from.file: $path line $lineOf: the title "$title" $labelRefusal'));
       continue;
     }
-    final Map<String, String> caps = <String, String>{};
-    String? capRefusal;
-    for (final MapEntry<String, String> entry in table.capabilities.entries) {
+    final Map<String, String> keys = <String, String>{};
+    String? refusal;
+    for (final MapEntry<String, String> entry in table.keys.entries) {
       final String filled = _fillText(entry.value, cell, hasRange: hasRange);
       final String? why = _refuse(filled, templates: hasRange);
       if (why != null) {
-        capRefusal = '${entry.key}: "$filled" $why';
+        refusal = '${entry.key}: "$filled" $why';
         break;
       }
-      caps[entry.key] = filled;
+      keys[entry.key] = filled;
     }
-    if (capRefusal != null) {
+    if (refusal != null) {
       problems.add(Problem('bad-table',
-          '$at.values_from.file: $path line $lineOf: the capability $capRefusal'));
+          '$at.values_from.file: $path line $lineOf: the row key $refusal'));
       continue;
     }
     final String? runner =
@@ -306,7 +306,7 @@ Factor _fill(
     values.add(FactorValue(
       name,
       title,
-      caps,
+      keys,
       tableClass: valueClass,
       tableWhy: tableWhy,
       tableRunner: runner == null || runner.isEmpty ? null : runner,

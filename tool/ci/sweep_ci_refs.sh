@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sweeps every versioned whuppi/ci action ref in .github to the latest release.
 #
-# A consumer that pins whuppi/ci must keep all its refs on one version, or the
+# A repository that pins whuppi/ci must keep all its refs on one version, or the
 # pin splits and one file runs internals of another release. @main refs carry
 # no version and are left untouched. The new tag is checked to be an exact
 # vN.N.N before it reaches the rewrite: it is interpolated into a sed, and a
@@ -9,7 +9,7 @@
 # rewrites are staged, so the pull request step adds exactly them.
 #
 # Env: GH_TOKEN is read by gh
-# Runs in the consumer repository (current directory); .github is its folder.
+# Runs in the repository (current directory); .github is its folder.
 #
 # Usage: sweep_ci_refs.sh
 set -euo pipefail

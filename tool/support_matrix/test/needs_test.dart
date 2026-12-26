@@ -18,7 +18,7 @@ final String script = File('bin/support_matrix.dart').absolute.path;
 const String arrayAt = 'javascript.builtins.Array.at';
 
 String needsModel({
-  String extraCalls = '''
+  String calls = '''
 extra_calls:
   - { key: javascript.builtins.Array.at, why: "dart2js calls it where an async function rethrows" }
   - { key: javascript.builtins.Promise, why: "an async function is a promise" }''',
@@ -27,7 +27,7 @@ ranges:
   c: { tracks: bcd/chrome }''',
   String top = '',
 }) =>
-    'lock: tool/support.lock.json\n$ranges\n$extraCalls\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
+    'lock: tool/support.lock.json\n$ranges\n$calls\n$top\n${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}';
 
 void expectMessage(String yaml, String message) {
   expect(
@@ -93,7 +93,7 @@ List<String> staleLockLines(ProcessResult result) => <String>[
     ];
 
 void main() {
-  group('the extraCalls key', () {
+  group('the extra_calls key', () {
     test('reads key and why in order', () {
       final Model model = parseModel(needsModel());
       expect(model.extraCalls.map((ExtraCall n) => n.key),
@@ -108,29 +108,42 @@ void main() {
     });
 
     test('refuses an empty key, an empty part and an api. path', () {
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "", why: w }'),
-          'extraCalls[0].key: is empty');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "javascript..at", why: w }'),
-          'extraCalls[0].key: "javascript..at" has an empty part');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: "javascript.", why: w }'),
-          'extraCalls[0].key: "javascript." has an empty part');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: api.IDBFactory.open, why: w }'),
-          "extraCalls[0].key: a browser API of the package's own code belongs in a seam folder, where the scan finds it");
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: "", why: w }'),
+          'extra_calls[0].key: is empty');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: "javascript..at", why: w }'),
+          'extra_calls[0].key: "javascript..at" has an empty part');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: "javascript.", why: w }'),
+          'extra_calls[0].key: "javascript." has an empty part');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: api.IDBFactory.open, why: w }'),
+          "extra_calls[0].key: a browser API of the package's own code belongs in a seam folder, where the scan finds it");
     });
 
     test('needs a key and a why, and takes no other key', () {
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { why: w }'), 'extraCalls[0].key: is missing');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b }'), 'extraCalls[0].why: is missing');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: "" }'),
-          'extraCalls[0].why: is empty');
-      expectMessage(needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: w, more: 1 }'),
-          'extraCalls[0].more: is not a known key');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { why: w }'), 'extra_calls[0].key: is missing');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: a.b }'), 'extra_calls[0].why: is missing');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: a.b, why: "" }'),
+          'extra_calls[0].why: is empty');
+      expectMessage(needsModel(calls: 'extra_calls:\n  - { key: a.b, why: w, more: 1 }'),
+          'extra_calls[0].more: is not a known key');
+    });
+
+    // A rename that rewrites code and tests together cannot slip past this one:
+    // the key an error names must be a key the model wrote.
+    test('the path of an error names a key the model wrote', () {
+      final String yaml =
+          needsModel(calls: 'extra_calls:\n  - { key: "", why: w }');
+      expect(
+          () => parseModel(yaml),
+          throwsA(isA<FormatException>().having(
+              (FormatException e) => yaml.contains('${e.message.split('[').first}:'),
+              'names a written key',
+              isTrue)));
     });
 
     test('refuses a key listed twice', () {
       expectMessage(
-          needsModel(extraCalls: 'extra_calls:\n  - { key: a.b, why: w }\n  - { key: a.b, why: v }'),
-          'extraCalls[1].key: "a.b" is listed twice');
+          needsModel(calls: 'extra_calls:\n  - { key: a.b, why: w }\n  - { key: a.b, why: v }'),
+          'extra_calls[1].key: "a.b" is listed twice');
     });
 
     test('an exception may name the full key of a need', () {
@@ -142,7 +155,7 @@ exceptions:
     });
   });
 
-  group('lock and check with extraCalls', () {
+  group('lock and check with extra_calls', () {
     test('lock writes one call per need, and the floor of Chrome is 92', () {
       final Directory dir = needsFolder(needsModel());
       final ProcessResult locked = lockIt(dir);
@@ -187,7 +200,7 @@ exceptions:
 
     test('a path the data lacks is a no-data naming the key, and nothing is written', () {
       final Directory dir = needsFolder(needsModel(
-          extraCalls: 'extra_calls:\n  - { key: javascript.builtins.Array.nope, why: w }'));
+          calls: 'extra_calls:\n  - { key: javascript.builtins.Array.nope, why: w }'));
       final ProcessResult locked = lockIt(dir);
       expect(locked.exitCode, 1);
       expect(locked.stderr,
@@ -259,7 +272,7 @@ exceptions:
 
   group('the probe', () {
     test('has an entry for a global member and a global, and none for another path', () {
-      final Model model = parseModel('probe: p.dart\n${needsModel(extraCalls: '''
+      final Model model = parseModel('probe: p.dart\n${needsModel(calls: '''
 extra_calls:
   - { key: javascript.builtins.Array.at, why: w }
   - { key: javascript.builtins.Promise, why: w }

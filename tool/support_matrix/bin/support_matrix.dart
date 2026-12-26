@@ -2,8 +2,8 @@
 /// is proven or argued, and writes the blocks the model generates.
 ///
 /// The commands are `check`, `write`, `rows`, `block NAME`, `suggest WORLD`,
-/// `cell ID`, `doc`, `probe` and `lock --flutter FILE --flutter-ref TEXT [--bcd FILE]
-/// [--native FILE]`, each with the option `--model PATH` and the flag
+/// `cell ID`, `doc`, `probe` and `lock [--flutter FILE --flutter-ref TEXT] [--bcd FILE]
+/// [--native FILE]` (Flutter's file only when a range has `flutter:`), each with the option `--model PATH` and the flag
 /// `--no-cache`, which makes `lock` and `check` scan again instead of reading
 /// the cached scan. Exits 0 when clean,
 /// 1 on problems, 2 on a usage error or an unreadable model; `doc` exits 0
@@ -26,6 +26,7 @@ import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/names.dart';
 import 'package:support_matrix/src/probe.dart';
+import 'package:support_matrix/src/proofs.dart';
 import 'package:support_matrix/src/row_keys.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/runner_labels.dart';
@@ -39,7 +40,7 @@ import 'package:support_matrix/src/verdict.dart';
 
 const String _usage =
     'usage: support_matrix.dart <check | write | rows | block NAME | suggest WORLD'
-    ' | cell ID | doc | probe | plan | lock --flutter FILE --flutter-ref TEXT'
+    ' | cell ID | doc | probe | plan | lock [--flutter FILE --flutter-ref TEXT]'
     ' [--bcd FILE] [--native FILE] [--system DIR]>'
     ' [--model PATH] [--no-cache]';
 
@@ -108,8 +109,8 @@ int _run(List<String> args) {
   if (positional.length != expected) {
     return _usageError('wrong number of arguments for $command');
   }
-  if (command == 'lock' && (flutterFile == null || flutterRef == null)) {
-    return _usageError('lock extraCalls --flutter and --flutter-ref');
+  if (command == 'lock' && (flutterFile == null) != (flutterRef == null)) {
+    return _usageError('lock needs --flutter and --flutter-ref together');
   }
   if (command != 'lock' &&
       (flutterFile != null ||
@@ -163,8 +164,13 @@ int _run(List<String> args) {
       case 'suggest':
         return _suggest(model, positional[1]);
       case 'lock':
+        if (flutterFile == null &&
+            model.ranges.values.any((RangeSource r) => r.flutter != null)) {
+          return _usageError(
+              'lock needs --flutter and --flutter-ref: a range has flutter: (lock.sh reads FLUTTER_PLATFORMS_REF)');
+        }
         return _lock(
-          model, modelPath, flutterFile!, flutterRef!, bcdFile, nativeFile, systemPath, useCache);
+          model, modelPath, flutterFile, flutterRef, bcdFile, nativeFile, systemPath, useCache);
       case 'doc':
         return _doc(model, runnerLabels);
       case 'probe':
@@ -201,7 +207,7 @@ int _usageError(String message) {
 }
 
 /// The model's lock, or null with no problem when the model has neither
-/// ranges, seams nor extraCalls; a missing lock is a `missing-lock` problem, and one that
+/// ranges, seams nor extra calls; a missing lock is a `missing-lock` problem, and one that
 /// is not what the model's ranges and the lock's own cards yield is a
 /// `stale-lock` problem; one that cannot be read or parsed is `bad-lock`.
 (Lock?, List<Problem>) _loadLock(Model model) {
@@ -411,15 +417,15 @@ List<SourceFile> _sourceFiles(Model model) {
 int _lock(
   Model model,
   String modelPath,
-  String flutterFile,
-  String flutterRef,
+  String? flutterFile,
+  String? flutterRef,
   String? bcdFile,
   String? nativeFile,
   String? systemPath,
   bool useCache,
 ) {
-  final File source = File(flutterFile);
-  if (!source.existsSync()) {
+  final File? source = flutterFile == null ? null : File(flutterFile);
+  if (source != null && !source.existsSync()) {
     stderr.writeln('support: no such file: $flutterFile');
     return 2;
   }
@@ -433,7 +439,12 @@ int _lock(
   }
   Lock lock;
   try {
-    lock = buildLock(model, parseCards(source.readAsStringSync()), flutterRef);
+    lock = buildLock(
+        model,
+        source == null
+            ? <String, Map<String, String>>{}
+            : parseCards(source.readAsStringSync()),
+        flutterRef ?? '');
   } on LockProblem catch (error) {
     _printProblems(<Problem>[error.problem]);
     return 1;
@@ -519,7 +530,7 @@ int _lock(
 /// compat data file [bcdFile], or the exit code when it stops.
 (int?, Lock?) _lockEngines(Lock lock, List<String> ids, String? bcdFile) {
   if (bcdFile == null) {
-    return (_usageError('lock extraCalls --bcd: a range has engine_of'), null);
+    return (_usageError('lock needs --bcd: a range has engine_of'), null);
   }
   final File file = File(bcdFile);
   if (!file.existsSync()) {
@@ -553,7 +564,7 @@ int _lock(
   bool useCache,
 ) {
   if (bcdFile == null && trackedIds(model, bcdKind).isNotEmpty) {
-    return (_usageError('lock extraCalls --bcd: a range tracks bcd/...'), null);
+    return (_usageError('lock needs --bcd: a range tracks bcd/...'), null);
   }
   final List<String>? scanned =
       seams == null ? <String>[] : _scan(seams, useCache: useCache);
@@ -703,6 +714,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     if (rowKeysPath != null)
       ...checkRowKeys(model, readRowKeys(treeRowKeysPath(rowKeysPath))),
     ...checkRunnerLabels(model, runnerLabels),
+    ...proofProblems(model),
     ...checkNames(model, derived.rows),
     ...derived.problems,
     ...unrunExceptions(model, derived.rows),
@@ -746,6 +758,7 @@ String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
       analysis.derived.rows,
       analysis.reports,
       analysis.problems,
+      releases: readReleases(),
     );
 
 int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
@@ -1077,7 +1090,7 @@ int _rows(Model model) {
       row.runner,
       row.check,
       row.args.isEmpty ? '-' : row.args.join(' '),
-      row.capabilities.isEmpty ? '-' : _capabilityText(row.capabilities),
+      row.keys.isEmpty ? '-' : _keyText(row.keys),
       '${row.timeoutMinutes}',
       row.cells.join(','),
     ].join(' | '));
@@ -1086,7 +1099,7 @@ int _rows(Model model) {
   return derived.problems.isEmpty ? 0 : 1;
 }
 
-String _capabilityText(Map<String, String> capabilities) => capabilities.entries
+String _keyText(Map<String, String> keys) => keys.entries
     .map((MapEntry<String, String> e) => '${e.key}: ${e.value}')
     .join(', ');
 
@@ -1177,8 +1190,8 @@ int _cell(Model model, String id) {
   final StringBuffer make = StringBuffer('make ${check.name}');
   final List<String> runner = <String>[];
   final List<String> ranges = <String>[];
-  final Map<String, String> capabilities =
-      Map<String, String>.of(check.capabilities);
+  final Map<String, String> keys =
+      Map<String, String>.of(check.keys);
   for (int i = 0; i < world.factors.length; i++) {
     final Factor factor = world.factors[i];
     final String value = cell.values[i];
@@ -1199,15 +1212,15 @@ int _cell(Model model, String id) {
     final String? rangeName = rangeNameFor(factor, cell.value);
     final RangeFacts? facts = rangeName == null ? null : lock?.ranges[rangeName];
     for (final MapEntry<String, String> entry
-        in factor.valueNamed(value).capabilitiesFor(cell.value).entries) {
+        in factor.valueNamed(value).keysFor(cell.value).entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         _printProblems(
             <Problem>[noNumber(model, lock, rangeName, entry.value, id)!]);
         return 1;
       }
-      capabilities[entry.key] =
-          refineCapability(capabilities[entry.key], filled) ?? filled;
+      keys[entry.key] =
+          refineKey(keys[entry.key], filled) ?? filled;
     }
     final String? number = switch (value) {
       'floor' => rangeName == null ? null : effectiveFloor(model, lock, rangeName),
@@ -1223,8 +1236,8 @@ int _cell(Model model, String id) {
   if (runner.isNotEmpty) {
     stdout.writeln('runner: ${runner.join(', ')}');
   }
-  if (capabilities.isNotEmpty) {
-    stdout.writeln('capabilities: ${_capabilityText(capabilities)}');
+  if (keys.isNotEmpty) {
+    stdout.writeln('keys: ${_keyText(keys)}');
   }
   ranges.forEach(stdout.writeln);
   return 0;

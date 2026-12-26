@@ -14,14 +14,14 @@ body:
     id: why
     attributes:
       label: What's your use case?
-      placeholder: Which consumer repos need this? What problem does it solve, and how are you working around it today?
+      placeholder: Which repositories need this? What problem does it solve, and how are you working around it today?
 
   - type: dropdown
     id: scope
     attributes:
-      label: Shared or consumer-side?
-      description: Does this belong in the shared CI (every consumer benefits), or is it specific to one repo?
+      label: Shared or repository-side?
+      description: Does this belong in the shared CI (every repository benefits), or is it specific to one repo?
       options:
-        - Shared — multiple consumers would use it
+        - Shared — multiple repositories would use it
         - Not sure
-        - Consumer-specific (might stay in that repo)
+        - Repository-specific (might stay in that repo)

@@ -504,7 +504,7 @@ String? fillForRange(Model model, Lock? lock, String? rangeName, String text) =>
     );
 
 /// The `no-number` problem for [text] at [where], when the range [rangeName]
-/// lacks a number a template of [text] extraCalls; else null.
+/// lacks a number a template of [text] needs; else null.
 Problem? noNumber(
   Model model,
   Lock? lock,

@@ -1,8 +1,8 @@
 # Reusable release pipeline for a pure-Dart/Flutter package: gate → discover →
 # git-install-note → publish. All release logic lives in tool/ci/release.sh,
 # invoked through the release-tool action (which runs it from the action cache,
-# never from inside the consumer workspace). No compile/upload jobs — a package
-# with no shipped binaries skips them (a binary-shipping consumer authors its
+# never from inside the repository workspace). No compile/upload jobs — a package
+# with no shipped binaries skips them (a binary-shipping repository authors its
 # own workflow around the same release-tool steps).
 #
 # The caller resolves the lane (dev/prod) and passes it as `branch`, carries

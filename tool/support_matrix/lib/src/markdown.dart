@@ -4,6 +4,7 @@ library;
 
 import 'calls.dart';
 import 'lock.dart';
+import 'proofs.dart';
 import 'types.dart';
 import 'verdict.dart';
 
@@ -24,8 +25,8 @@ const String _meanings = '''## What the words mean
 
 | Word | Means |
 |---|---|
-| 🟩 run | a Checks row runs it |
-| 🟦 pairs | no row runs it, but every pair of its values meets in a row that runs |
+| 🟩 tested | a Checks row runs it |
+| 🟦 covered | no row runs it, but every pair of its values meets in a row that runs |
 | 🟨 argued | not run; a rule below gives the reason |
 | 🟪 upstream | the layer below us promises it |
 | 🟧 todo | a gap we mean to close; it has a line in the roadmap |
@@ -48,8 +49,9 @@ String renderDoc(
   Lock? lock,
   List<RunRow> rows,
   List<WorldReport> reports,
-  List<Problem> problems,
-) {
+  List<Problem> problems, {
+  Releases releases = const Releases(<String>[], <String, List<String>>{}),
+}) {
   final StringBuffer out = StringBuffer();
   out.writeln(_banner(model));
   out.writeln();
@@ -64,11 +66,67 @@ String renderDoc(
     _calls(out, model, lock, bcdKind, 'Browser calls', seams?.web ?? const <String>[]);
     _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
+  _proofTable(out, model, rows, releases);
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);
   }
   out.write(_meanings);
   return out.toString();
+}
+
+/// Writes one line for each proof, with what decides it, what it examines, its data,
+/// its writer, the check and the rows that run it, and, when the model proves an
+/// artifact, the release workflows that run the check.
+void _proofTable(
+    StringBuffer out, Model model, List<RunRow> rows, Releases releases) {
+  final bool artifacts = model.checks.values.any((Check c) =>
+      c.proofs.any((Proof p) => p.subject == Subject.artifact));
+  final List<List<String>> body = <List<String>>[];
+  for (final Check check in model.checks.values) {
+    final List<String> run = <String>[
+      for (final RunRow row in rows)
+        if (row.check == check.name) row.name,
+    ];
+    final String where = run.isNotEmpty
+        ? run.join('; ')
+        : check.isLocal
+            ? 'a developer\'s machine only'
+            : 'no row';
+    for (final Proof proof in check.proofs) {
+      final List<String> released =
+          releases.runs[check.name] ?? const <String>[];
+      body.add(<String>[
+        _cell(proof.name, code: true),
+        _cell(proof.kind?.name ?? 'none'),
+        _cell(proof.subject?.name ?? 'none'),
+        proof.data.map((String d) => _cell(d, code: true)).join(' '),
+        proof.write == null ? '' : _cell(proof.write!, code: true),
+        _cell(check.name, code: true),
+        _cell(where),
+        if (artifacts)
+          proof.subject != Subject.artifact
+              ? ''
+              : released.isEmpty
+                  ? 'no release job runs it'
+                  : released.map((String f) => _cell(f, code: true)).join(' '),
+      ]);
+    }
+  }
+  if (body.isEmpty) {
+    return;
+  }
+  out.writeln('## Proofs');
+  out.writeln();
+  _table(out, <String>[
+    'Proof',
+    'Kind',
+    'Subject',
+    'Data',
+    'Writer',
+    'Check',
+    'Rows',
+    if (artifacts) 'Release',
+  ], body);
 }
 
 /// One table cell: [text] with `|` written as `\|` and, unless it is [code],
@@ -98,8 +156,8 @@ void _table(StringBuffer out, List<String> head, List<List<String>> body) {
 /// The verdict word of [verdict]; null is a cell nothing judges.
 String _word(Verdict? verdict) => switch (verdict) {
       null => '🟥 **NONE**',
-      Verdict.tested => '🟩 run',
-      Verdict.covered => '🟦 pairs',
+      Verdict.tested => '🟩 tested',
+      Verdict.covered => '🟦 covered',
       Verdict.argued => '🟨 argued',
       Verdict.upstream => '🟪 upstream',
       Verdict.todo => '🟧 todo',
@@ -322,7 +380,7 @@ void _grid(
   Map<String, CellVerdict> byId,
   String check,
 ) {
-  out.writeln('### `make $check`: each target, normal and with one thing '
+  out.writeln('### `make $check`: each place, normal and with one thing '
       'changed');
   out.writeln();
 
@@ -380,13 +438,13 @@ void _runRows(StringBuffer out, World world, List<RunRow> rows) {
       continue;
     }
     final String command = <String>['make ${row.check}', ...row.args].join(' ');
-    final String extraCalls = <String>[
-      for (final MapEntry<String, String> e in row.capabilities.entries)
+    final String keys = <String>[
+      for (final MapEntry<String, String> e in row.keys.entries)
         if (e.value != 'true') '${e.key}: ${e.value}',
     ].join(', ');
     body.add(<String>[
       _cell(row.name),
-      '${_cell(command, code: true)}${extraCalls.isEmpty ? '' : _cell(' with $extraCalls')}',
+      '${_cell(command, code: true)}${keys.isEmpty ? '' : _cell(' with $keys')}',
     ]);
   }
   _table(out, <String>['Row', 'Run it locally'], body);
@@ -427,7 +485,7 @@ void _rules(StringBuffer out, World world, WorldReport report) {
     }
     out.writeln();
     out.writeln(assumed[i].isEmpty
-        ? 'Rule ${i + 1} is argued by its `rests_on` cell; every pair of its cells is shown by a run cell.'
+        ? 'Rule ${i + 1} is argued by its `rests_on` cell; every pair of its cells is shown by a tested cell.'
         : 'Rule ${i + 1} is argued by its `rests_on` cell and assumes these pairs do not interact: '
             '${assumed[i].join('; ')}.');
   }
@@ -496,7 +554,7 @@ String _from(CellVerdict verdict) {
     Verdict.tested when verdict.sampled =>
       'argued, sampled by ${verdict.rows.join('; ')}',
     Verdict.tested => verdict.rows.join('; '),
-    Verdict.covered => 'every pair of its values meets in a run row',
+    Verdict.covered => 'every pair of its values meets in a tested row',
     _ => rule == null ? '' : 'rule ${rule + 1}',
   };
 }
@@ -507,7 +565,7 @@ void _cells(StringBuffer out, WorldReport report) {
   out.writeln('<summary>All ${report.verdicts.length} cells of '
       '${report.world.name}</summary>');
   out.writeln();
-  _table(out, <String>['Cell', 'CellVerdict', 'From'], <List<String>>[
+  _table(out, <String>['Cell', 'Verdict', 'From'], <List<String>>[
     for (final CellVerdict verdict in report.verdicts)
       <String>[
         _cell(verdict.cell.id, code: true),

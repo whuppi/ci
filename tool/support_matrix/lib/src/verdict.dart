@@ -15,7 +15,7 @@ typedef RangeCheck = List<Problem> Function(String range, String other);
 
 /// Gives each existing cell of [world] a verdict and collects what is wrong.
 ///
-/// A cell is `run` when a row sits on it, `covered` when run cells show all
+/// A cell is `tested` when a row sits on it, `covered` when tested cells show all
 /// its counted value pairs, else it takes the first rule whose region holds.
 /// [rows] are the derived rows; those on the world's cells are its run cells.
 /// [roadmapText] is the text a `todo` rule's `roadmap` must occur in.

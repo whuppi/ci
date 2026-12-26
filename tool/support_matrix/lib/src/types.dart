@@ -30,6 +30,65 @@ class Runner {
   final int? slowdown;
 }
 
+/// What decides whether a proof passes, and so what a person does when it is
+/// red for a good reason.
+enum ProofKind {
+  /// The package's own toolchain accepts it: analyse, compile, link, package.
+  build,
+
+  /// The product's own code runs and assertions decide.
+  test,
+
+  /// A rule of ours read against files, without running the product.
+  lint,
+
+  /// Two things of ours say the same, one side written by a writer.
+  sync,
+
+  /// A measured cost compared with a reference number.
+  budget,
+
+  /// A pinned program or data set that takes no part in the build decides.
+  outside,
+}
+
+/// What a proof examines.
+enum Subject {
+  /// Tracked files as text.
+  source,
+
+  /// The built thing, running.
+  product,
+
+  /// A file that ships: the pub archive, a release asset, an APK.
+  artifact,
+
+  /// A statement a reader relies on: a README, a changelog, a guide.
+  doc,
+}
+
+/// One thing a check proves: one pass or fail, one name.
+class Proof {
+  /// Creates a proof.
+  const Proof(this.name,
+      {this.kind, this.subject, this.data = const <String>[], this.write});
+
+  /// The proof's name; the check's name when the check is one proof.
+  final String name;
+
+  /// What decides it; null when the model states none, which is `no-kind`.
+  final ProofKind? kind;
+
+  /// What it examines; null when the model states none, which is `no-kind`.
+  final Subject? subject;
+
+  /// The tracked files that are its data.
+  final List<String> data;
+
+  /// The make target that writes the side a sync or budget proof compares with.
+  final String? write;
+}
+
 /// A `make` target the gate knows about.
 class Check {
   /// Creates a check.
@@ -41,8 +100,9 @@ class Check {
     required this.timeoutMinutes,
     required this.world,
     required this.at,
-    required this.capabilities,
+    required this.keys,
     required this.notInCheck,
+    this.proofs = const <Proof>[],
     this.innerLimitSeconds,
     this.hung,
     this.permissions = const <String, String>{},
@@ -65,6 +125,9 @@ class Check {
 
   /// The `make` target.
   final String name;
+
+  /// What the check proves, one entry or one per `proves:` line.
+  final List<Proof> proofs;
 
   /// The longest single wait the target's own guards allow, in seconds at a
   /// desk; null when the check states none.
@@ -94,8 +157,8 @@ class Check {
   /// everywhere in its world.
   final Map<String, String> at;
 
-  /// Capability keys the check extraCalls, as text.
-  final Map<String, String> capabilities;
+  /// The row keys the check needs, as text.
+  final Map<String, String> keys;
 
   /// Why `make check` leaves the check out, or null when it is in.
   final String? notInCheck;
@@ -104,15 +167,15 @@ class Check {
   bool get isLocal => local != null;
 }
 
-/// One value of a factor, with its title and the capabilities it extraCalls.
+/// One value of a factor, with its title and the row keys it needs.
 class FactorValue {
   /// Creates a value.
   const FactorValue(
     this.name,
     this.title,
-    this.capabilities, {
-    this.capabilitiesBy,
-    this.capabilitiesOf = const <String, Map<String, String>>{},
+    this.keys, {
+    this.keysBy,
+    this.keysOf = const <String, Map<String, String>>{},
     this.tableClass,
     this.tableWhy,
     this.tableRunner,
@@ -135,15 +198,15 @@ class FactorValue {
   /// The text for it in row names.
   final String title;
 
-  /// Capability keys a row on this value extraCalls, as text; empty when
-  /// [capabilitiesBy] picks them.
-  final Map<String, String> capabilities;
+  /// The row keys a row on this value needs, as text; empty when
+  /// [keysBy] picks them.
+  final Map<String, String> keys;
 
-  /// The factor whose value picks the capabilities, when one does.
-  final String? capabilitiesBy;
+  /// The factor whose value picks the keys, when one does.
+  final String? keysBy;
 
-  /// Value of [capabilitiesBy] to the capability keys a row extraCalls.
-  final Map<String, Map<String, String>> capabilitiesOf;
+  /// Value of [keysBy] to the row keys a row needs.
+  final Map<String, Map<String, String>> keysOf;
 
   /// The row class the table's class column gives this value, when a table
   /// factor read one. It may only make the row commoner than the table's
@@ -162,11 +225,11 @@ class FactorValue {
   /// a walk column; the table loader fills it, and one walk shares one row.
   final String? tableWalk;
 
-  /// The capability keys a row on this value extraCalls, where [valueOf] gives the
+  /// The row keys a row on this value needs, where [valueOf] gives the
   /// row's value for a factor name.
-  Map<String, String> capabilitiesFor(String Function(String factor) valueOf) {
-    final String? by = capabilitiesBy;
-    return by == null ? capabilities : capabilitiesOf[valueOf(by)]!;
+  Map<String, String> keysFor(String Function(String factor) valueOf) {
+    final String? by = keysBy;
+    return by == null ? keys : keysOf[valueOf(by)]!;
   }
 }
 
@@ -207,8 +270,8 @@ class FactorRange {
 class TableSource {
   /// Creates a table mapping: [value] is the column of value names, [title]
   /// the title text with `{column}` placeholders (the value's name when
-  /// absent), [classColumn] the column of row classes and [capabilities]
-  /// capability texts with `{column}` placeholders. [walks] is the column a
+  /// absent), [classColumn] the column of row classes and [keys]
+  /// row key texts with `{column}` placeholders. [walks] is the column a
   /// scarce runner walks in walks, [walkTitle] the row title of a walk,
   /// [each] the reason one value is one row even on a scarce runner, and
   /// [walkWhy] the reason a walk forms on a runner the model does not
@@ -216,7 +279,7 @@ class TableSource {
   const TableSource(this.file, this.value,
       {this.title,
       this.classColumn,
-      this.capabilities = const <String, String>{},
+      this.keys = const <String, String>{},
       this.walks,
       this.walkTitle,
       this.each,
@@ -236,8 +299,8 @@ class TableSource {
   /// The column whose text is each value's row class, when the table gives one.
   final String? classColumn;
 
-  /// Capability key to its text with `{column}` placeholders.
-  final Map<String, String> capabilities;
+  /// Row key to its text with `{column}` placeholders.
+  final Map<String, String> keys;
 
   /// The column whose distinct values name the walks a scarce runner runs,
   /// one row per walk; null when the factor lists no walks.
@@ -268,7 +331,7 @@ class TableSource {
         value,
         title: title,
         classColumn: classColumn,
-        capabilities: capabilities,
+        keys: keys,
         walks: walks,
         walkTitle: walkTitle,
         each: each,
@@ -405,7 +468,7 @@ enum Verdict {
   /// Not proven yet; a roadmap item says so.
   todo,
 
-  /// The cell cannot exist.
+  /// The cell exists and cannot be tested.
   untestable,
 }
 
@@ -801,7 +864,7 @@ class Model {
   /// job unchanged; null when the model has no rows jobs to write.
   final String? rowSteps;
 
-  /// The path of the file that lists the capability keys the row actions
+  /// The path of the file that lists the row keys the row actions
   /// know, one per line, when the model names one.
   final String? rowKeys;
 
@@ -895,7 +958,7 @@ class RunRow {
     this.runner,
     this.check,
     this.args,
-    this.capabilities,
+    this.keys,
     this.timeoutMinutes,
     this.cells,
     this.walked, {
@@ -946,8 +1009,8 @@ class RunRow {
   /// values to the check as one comma-joined word.
   final List<String> args;
 
-  /// The capability keys the row extraCalls, as text.
-  final Map<String, String> capabilities;
+  /// The row keys the row needs, as text.
+  final Map<String, String> keys;
 
   /// The job's timeout_minutes in minutes: the row's own, else the check's, else for
   /// a walk row the check's minutes outside the walk plus its values' limits;

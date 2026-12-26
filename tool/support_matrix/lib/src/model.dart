@@ -96,7 +96,7 @@ Model parseModel(String yamlText,
       throw const FormatException('doc_link: needs doc');
     }
     if (claims.isEmpty) {
-      throw const FormatException('doc_link: extraCalls claims');
+      throw const FormatException('doc_link: needs claims');
     }
     final Map<String, Object?> map = _map(top['doc_link'], 'doc_link');
     _only(map, 'doc_link', const <String>{'repository'});
@@ -117,7 +117,7 @@ Model parseModel(String yamlText,
       throw const FormatException('probe: is empty');
     }
     if (!top.containsKey('seams') && !top.containsKey('extra_calls')) {
-      throw const FormatException('probe: extraCalls seams or extraCalls');
+      throw const FormatException('probe: needs seams or extra_calls');
     }
   }
 
@@ -302,7 +302,7 @@ List<ExtraCall> _needs(Object? node) {
   final List<Object?> items = _list(node, 'extra_calls');
   final List<ExtraCall> out = <ExtraCall>[];
   for (int i = 0; i < items.length; i++) {
-    final String at = 'extraCalls[$i]';
+    final String at = 'extra_calls[$i]';
     final Map<String, Object?> item = _map(items[i], at);
     _only(item, at, const <String>{'key', 'why'});
     final String key = _string(_need(item, at, 'key'), '$at.key');
@@ -681,8 +681,9 @@ Check _check(
   }
   if (map.containsKey('local')) {
     for (final String key in map.keys) {
-      if (key != 'local') {
-        throw FormatException('${_join(path, key)}: a local check has no other key');
+      if (key != 'local' && !_proofKeys.contains(key)) {
+        throw FormatException(
+            '${_join(path, key)}: a local check has no key but local and what it proves');
       }
     }
     final String why = _string(map['local'], '$path.local');
@@ -697,17 +698,19 @@ Check _check(
       timeoutMinutes: 0,
       world: null,
       at: const <String, String>{},
-      capabilities: const <String, String>{},
+      keys: const <String, String>{},
       notInCheck: null,
+      proofs: _proofs(name, map, path),
     );
   }
   _only(map, path, const <String>{
+    ..._proofKeys,
     'group',
     'title',
     'timeout_minutes',
     'world',
     'at',
-    'capabilities',
+    'keys',
     'not_in_check',
     'inner_limit_seconds',
     'hung',
@@ -771,17 +774,96 @@ Check _check(
     timeoutMinutes: _int(_need(map, path, 'timeout_minutes'), '$path.timeout_minutes'),
     world: world,
     at: at,
-    capabilities: map.containsKey('capabilities')
-        ? _capabilities(map['capabilities'], '$path.capabilities', false)
+    keys: map.containsKey('keys')
+        ? _keys(map['keys'], '$path.keys', false)
         : <String, String>{},
     notInCheck:
         map.containsKey('not_in_check') ? _string(map['not_in_check'], '$path.not_in_check') : null,
+    proofs: _proofs(name, map, path),
     innerLimitSeconds: innerLimitSeconds,
     hung: hung,
     permissions: permissions,
     permissionsWhy: permissionsWhy,
     onForks: onForks,
   );
+}
+
+/// The keys of a check that say what it proves.
+const Set<String> _proofKeys = <String>{
+  'kind',
+  'subject',
+  'data',
+  'write',
+  'proves',
+};
+
+/// What the check named [name] proves: the entries of its `proves`, or one
+/// proof of its own name. A proof with no kind or subject is kept, so that
+/// every one is reported at once.
+List<Proof> _proofs(String name, Map<String, Object?> map, String path) {
+  if (!map.containsKey('proves')) {
+    return <Proof>[_proof(name, map, path)];
+  }
+  for (final String key in _proofKeys) {
+    if (key != 'proves' && map.containsKey(key)) {
+      throw FormatException(
+          '$path.$key: a check has kind and subject or proves, not both');
+    }
+  }
+  final List<Object?> items = _list(map['proves'], '$path.proves');
+  final Set<String> seen = <String>{};
+  final List<Proof> proofs = <Proof>[];
+  for (int i = 0; i < items.length; i++) {
+    final String at = '$path.proves[$i]';
+    final Map<String, Object?> item = _map(items[i], at);
+    _only(item, at, const <String>{'name', 'kind', 'subject', 'data', 'write'});
+    final String proofName =
+        _name(_string(_need(item, at, 'name'), '$at.name'), '$at.name');
+    if (!seen.add(proofName)) {
+      throw FormatException('$at.name: "$proofName" is listed twice');
+    }
+    proofs.add(_proof(proofName, item, at));
+  }
+  return proofs.isEmpty ? <Proof>[Proof(name)] : proofs;
+}
+
+Proof _proof(String name, Map<String, Object?> map, String path) {
+  final List<String> data = map.containsKey('data')
+      ? _texts(map['data'], '$path.data')
+      : <String>[];
+  for (final String file in data) {
+    if (file.startsWith('/') ||
+        file.startsWith('-') ||
+        file.split('/').contains('..')) {
+      throw FormatException(
+          '$path.data: "$file" is not a path inside the repository');
+    }
+  }
+  return Proof(
+    name,
+    kind: map.containsKey('kind')
+        ? _oneOf(ProofKind.values, map['kind'], '$path.kind', 'kind')
+        : null,
+    subject: map.containsKey('subject')
+        ? _oneOf(Subject.values, map['subject'], '$path.subject', 'subject')
+        : null,
+    data: data,
+    write: map.containsKey('write')
+        ? _name(_string(map['write'], '$path.write'), '$path.write')
+        : null,
+  );
+}
+
+/// The value of [values] named by [node], a closed list.
+T _oneOf<T extends Enum>(List<T> values, Object? node, String at, String what) {
+  final String text = _string(node, at);
+  for (final T value in values) {
+    if (value.name == text) {
+      return value;
+    }
+  }
+  throw FormatException(
+      '$at: "$text" is not a $what (${values.map((T v) => v.name).join(', ')})');
 }
 
 /// Reads a check's `permissions`: a map of a GitHub scope to `read` or `write`.
@@ -848,7 +930,7 @@ World _world(
   for (final Factor factor in factors) {
     _checkRange(factor, factors, '$path.factors.${factor.name}.range');
     _checkListed(factor, factors, '$path.factors.${factor.name}.listed');
-    _checkCapabilities(factor, factors, '$path.factors.${factor.name}');
+    _checkKeys(factor, factors, '$path.factors.${factor.name}');
     if (factor.table?.walks != null && factor != factors.last) {
       throw FormatException(
           '$path.factors.${factor.name}.walk_by: a walking factor must be the last, the `*` cell walks it');
@@ -1200,7 +1282,7 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'title', 'capabilities', 'slowdown', 'stage_key'});
+      _only(info, at, const <String>{'title', 'keys', 'slowdown', 'stage_key'});
       _name(entry.key, at);
       final int? slowdown = _slow(info, at);
       final bool stageKey = info.containsKey('stage_key')
@@ -1213,20 +1295,20 @@ Factor _factor(
           ? _safe(_string(info['title'], '$at.title'), '$at.title',
               templates: range != null)
           : entry.key;
-      final Object? caps = info['capabilities'];
-      if (_isChosen(caps)) {
-        final String capsAt = '$at.capabilities';
-        final Map<String, Object?> chosen = _map(caps, capsAt);
-        final Map<String, Object?> ofIn = _map(chosen['of'], '$capsAt.of');
+      final Object? stated = info['keys'];
+      if (_isChosen(stated)) {
+        final String keysAt = '$at.keys';
+        final Map<String, Object?> chosen = _map(stated, keysAt);
+        final Map<String, Object?> ofIn = _map(chosen['of'], '$keysAt.of');
         values.add(FactorValue(
           entry.key,
           title,
           const <String, String>{},
-          capabilitiesBy: _string(chosen['by'], '$capsAt.by'),
-          capabilitiesOf: <String, Map<String, String>>{
+          keysBy: _string(chosen['by'], '$keysAt.by'),
+          keysOf: <String, Map<String, String>>{
             for (final MapEntry<String, Object?> of in ofIn.entries)
-              of.key: _capabilities(
-                  of.value, '$capsAt.of.${of.key}', range != null),
+              of.key: _keys(
+                  of.value, '$keysAt.of.${of.key}', range != null),
           },
           slowdown: slowdown,
           stageKey: stageKey,
@@ -1235,8 +1317,8 @@ Factor _factor(
         values.add(FactorValue(
           entry.key,
           title,
-          info.containsKey('capabilities')
-              ? _capabilities(caps, '$at.capabilities', range != null)
+          info.containsKey('keys')
+              ? _keys(stated, '$at.keys', range != null)
               : const <String, String>{},
           slowdown: slowdown,
           stageKey: stageKey,
@@ -1284,7 +1366,7 @@ Factor _factor(
       staged: staged);
 }
 
-/// Whether [node] is a capabilities map chosen by another factor: exactly the
+/// Whether [node] is a keys map chosen by another factor: exactly the
 /// keys `by` and `of`, `of` being a map. No row key is called `by` or `of`.
 bool _isChosen(Object? node) =>
     node is YamlMap &&
@@ -1292,16 +1374,16 @@ bool _isChosen(Object? node) =>
     node.containsKey('by') &&
     node['of'] is YamlMap;
 
-/// Throws unless the `by` of every value's chosen capabilities in [factor] is
+/// Throws unless the `by` of every value's chosen keys in [factor] is
 /// another factor of the world, not the check factor, and its `of` names
 /// exactly that factor's values.
-void _checkCapabilities(Factor factor, List<Factor> factors, String path) {
+void _checkKeys(Factor factor, List<Factor> factors, String path) {
   for (final FactorValue value in factor.values) {
-    final String? by = value.capabilitiesBy;
+    final String? by = value.keysBy;
     if (by == null) {
       continue;
     }
-    final String at = '$path.values.${value.name}.capabilities';
+    final String at = '$path.values.${value.name}.keys';
     final List<Factor> found = <Factor>[
       for (final Factor f in factors)
         if (f.name == by && f != factor) f,
@@ -1313,7 +1395,7 @@ void _checkCapabilities(Factor factor, List<Factor> factors, String path) {
       throw FormatException('$at.by: may not be the from: check factor "$by"');
     }
     final Set<String> values = found.first.valueNames.toSet();
-    final Set<String> named = value.capabilitiesOf.keys.toSet();
+    final Set<String> named = value.keysOf.keys.toSet();
     if (values.length != named.length || !values.containsAll(named)) {
       throw FormatException('$at.of: must name exactly the values of "$by"');
     }
@@ -1555,7 +1637,7 @@ bool _flag(Object? node, String path) {
 }
 
 /// Reads a factor's `values_from` map: the file, the value column, the title
-/// text, the class column, the capability texts and the walk keys. The tool
+/// text, the class column, the row key texts and the walk keys. The tool
 /// names no column and knows no file meaning; the model maps them, and each
 /// column and `{column}` placeholder is checked against the table when it is
 /// read. A factor that walks names the column whose distinct values are its
@@ -1567,7 +1649,7 @@ TableSource _tableSource(Object? node, String path) {
     'value',
     'title',
     'class',
-    'capabilities',
+    'keys',
     'walk_by',
     'walk_title',
     'each',
@@ -1624,8 +1706,8 @@ TableSource _tableSource(Object? node, String path) {
     classColumn: map.containsKey('class')
         ? _name(_string(map['class'], '$path.class'), '$path.class')
         : null,
-    capabilities: map.containsKey('capabilities')
-        ? _tableCapabilities(map['capabilities'], '$path.capabilities')
+    keys: map.containsKey('keys')
+        ? _tableKeys(map['keys'], '$path.keys')
         : const <String, String>{},
     walks: walks,
     walkTitle: walkTitle,
@@ -1654,10 +1736,10 @@ WalkLimits _walkLimits(Object? node, String path) {
   return WalkLimits(file, each);
 }
 
-/// The `capabilities` of a `values_from`: a name to a text holding table
+/// The `keys` of a `values_from`: a name to a text holding table
 /// `{column}` placeholders (and range templates), checked when the table is
 /// read rather than as safe text here.
-Map<String, String> _tableCapabilities(Object? node, String path) {
+Map<String, String> _tableKeys(Object? node, String path) {
   final Map<String, String> map = _textMap(node, path);
   for (final String key in map.keys) {
     _name(key, '$path.$key');
@@ -1705,8 +1787,8 @@ List<String> _texts(Object? node, String path) {
   ];
 }
 
-/// Capability keys and texts; the texts may hold templates when [templates].
-Map<String, String> _capabilities(Object? node, String path, bool templates) {
+/// row keys and texts; the texts may hold templates when [templates].
+Map<String, String> _keys(Object? node, String path, bool templates) {
   final Map<String, String> map = _textMap(node, path);
   for (final MapEntry<String, String> entry in map.entries) {
     final String at = '$path.${entry.key}';

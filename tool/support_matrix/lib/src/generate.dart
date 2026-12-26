@@ -40,7 +40,7 @@ class Generated {
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
 /// numbers of the model's ranges. [pubspec] is the text of `pubspec.yaml`,
-/// which a model with `doc_link` extraCalls; see [docLinkLine].
+/// which a model with `doc_link` needs; see [docLinkLine].
 Generated generateBlocks(
   Model model,
   List<RunRow> rows, [
@@ -57,9 +57,9 @@ Generated generateBlocks(
   final List<RowJob> jobs = rowJobsOf(rows);
   final List<String> fast = <String>[];
   for (final Check check in notInCheck) {
-    final Map<String, String>? capabilities =
-        _baseCapabilities(model, check, problems, lock);
-    if (capabilities == null) {
+    final Map<String, String>? keys =
+        _baseKeys(model, check, problems, lock);
+    if (keys == null) {
       continue;
     }
     // A quick line runs on the first runner, so a check with an inner bound
@@ -79,7 +79,7 @@ Generated generateBlocks(
       'make: ${check.name}',
       if (inner != null) 'args: "SLOWDOWN=$slowdown"',
       if (check.group == 'static') 'unread: keep',
-      for (final MapEntry<String, String> c in capabilities.entries)
+      for (final MapEntry<String, String> c in keys.entries)
         '${c.key}: ${scalarOf(c.value)}',
       'timeout_minutes: $timeoutMinutes',
     ].join(', ')} }');
@@ -182,18 +182,18 @@ String _cell(String text) => text.replaceAll('|', r'\|');
 String _lines(List<String> lines) =>
     lines.isEmpty ? '' : '${lines.join('\n')}\n';
 
-/// The capabilities of [check]'s base cell, or null after a problem.
-Map<String, String>? _baseCapabilities(
+/// The keys of [check]'s base cell, or null after a problem.
+Map<String, String>? _baseKeys(
   Model model,
   Check check,
   List<Problem> problems,
   Lock? lock,
 ) {
-  final Map<String, String> capabilities =
-      Map<String, String>.of(check.capabilities);
+  final Map<String, String> keys =
+      Map<String, String>.of(check.keys);
   final String? worldName = check.world;
   if (worldName == null) {
-    return capabilities;
+    return keys;
   }
   final World world = model.worlds.firstWhere((World w) => w.name == worldName);
   final Runner? first = model.runners.values.isEmpty
@@ -232,15 +232,15 @@ Map<String, String>? _baseCapabilities(
     }
     final String? rangeName = rangeNameFor(factor, valueOf);
     for (final MapEntry<String, String> entry
-        in factor.valueNamed(values[i]).capabilitiesFor(valueOf).entries) {
+        in factor.valueNamed(values[i]).keysFor(valueOf).entries) {
       final String? filled = fillForRange(model, lock, rangeName, entry.value);
       if (filled == null) {
         problems.add(
             noNumber(model, lock, rangeName, entry.value, check.name)!);
         return null;
       }
-      capabilities[entry.key] = refineCapability(capabilities[entry.key], filled) ?? filled;
+      keys[entry.key] = refineKey(keys[entry.key], filled) ?? filled;
     }
   }
-  return capabilities;
+  return keys;
 }

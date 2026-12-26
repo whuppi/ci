@@ -15,7 +15,8 @@
 # output goes to $GITHUB_OUTPUT: the row's value when the row has the key,
 # else the key's default, else empty. A key of the row that is in neither part
 # of the file nor in INPUTS_ROW_EXTRA_KEYS exits 1, and so does a missing make target when
-# REQUIRE_MAKE is true. Nothing is written when the exit is not 0.
+# REQUIRE_MAKE is true, and so does a row that asks for the floor SDK with fvm
+# false. Nothing is written when the exit is not 0.
 set -euo pipefail
 
 keys_file="${1:?usage: resolve_row.sh <keys file>}"
@@ -81,6 +82,8 @@ fi
 
 out=""
 make_value=""
+fvm_value=""
+floor_value=""
 while IFS=$'\t' read -r key value; do
   [ -n "$key" ] || continue
   if [ "$(jq -r --arg k "$key" 'has($k)' <<< "$row")" = true ]; then
@@ -97,6 +100,8 @@ while IFS=$'\t' read -r key value; do
     value="${value%x}"
   fi
   [ "$key" = make ] && make_value="$value"
+  [ "$key" = fvm ] && fvm_value="$value"
+  [ "$key" = fvm-floor ] && floor_value="$value"
   case "$value" in
     *$'\n'*)
       delim="ROW_$RANDOM$RANDOM$RANDOM$RANDOM"
@@ -111,6 +116,10 @@ done <<< "$read_lines"
 
 if [ "${REQUIRE_MAKE:-}" = true ] && [ -z "$make_value" ]; then
   echo "::error::row: no make target" >&2
+  exit 1
+fi
+if [ "$fvm_value" = false ] && [ "$floor_value" = true ]; then
+  echo "::error::row: fvm-floor: true needs fvm: true, since the fvm capability installs the floor SDK" >&2
   exit 1
 fi
 printf '%s' "$out" >> "$GITHUB_OUTPUT"

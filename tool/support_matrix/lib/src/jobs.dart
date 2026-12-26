@@ -217,7 +217,7 @@ List<String> _matrixFields(RunRow row, {String? stageKeyFrom}) => <String>[
       'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${row.runner}\'] }}"',
       'make: ${row.check}',
       if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
-      for (final MapEntry<String, String> c in row.capabilities.entries)
+      for (final MapEntry<String, String> c in row.keys.entries)
         '${c.key}: ${scalarOf(c.value)}',
       if (stageKeyFrom != null)
         'stage-key: "\${{ needs.$stageKeyFrom.outputs.stage-key }}"',

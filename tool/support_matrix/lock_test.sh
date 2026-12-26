@@ -10,7 +10,8 @@
 #   without MDN_BCD_VERSION no tarball is fetched and no --bcd is passed
 #   the downloads are asked for by the pinned URL and hash
 #   further arguments are passed on
-#   a missing or malformed ref exits 2 before any fetch, naming the key
+#   a malformed ref exits 2 before any fetch, naming the key
+#   without FLUTTER_PLATFORMS_REF no Flutter file is fetched and no --flutter is passed
 #   a failed fetch stops before the tool runs
 #   the tool's exit code is the script's
 #   the download folder is gone afterwards, also after a failure
@@ -166,11 +167,6 @@ ok "further arguments are passed on"
 
 # --- a bad ref -------------------------------------------------------------
 
-run FLUTTER_PLATFORMS_REF= --
-[ "$code" = 2 ] || fail "an empty ref exited $code, not 2"
-grep -q "FLUTTER_PLATFORMS_REF" "$dir/out" || fail "the message does not name the key: $(cat "$dir/out")"
-[ ! -s "$dir/calls.log" ] || fail "something ran after an empty ref: $(calls)"
-
 run FLUTTER_PLATFORMS_REF=main --
 [ "$code" = 2 ] || fail "a branch name as ref exited $code, not 2"
 grep -q "FLUTTER_PLATFORMS_REF" "$dir/out" || fail "the message does not name the key: $(cat "$dir/out")"
@@ -179,7 +175,15 @@ grep -q "FLUTTER_PLATFORMS_REF" "$dir/out" || fail "the message does not name th
 run FLUTTER_PLATFORMS_REF=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA --
 [ "$code" = 2 ] || fail "an upper-case ref exited $code, not 2"
 [ ! -s "$dir/calls.log" ] || fail "something ran after a bad ref: $(calls)"
-ok "a missing or malformed ref exits 2 before any fetch, naming the key"
+ok "a malformed ref exits 2 before any fetch, naming the key"
+
+# --- no ref: no Flutter file -------------------------------------------------
+
+run FLUTTER_PLATFORMS_REF= --
+[ "$code" = 0 ] || fail "a run without the ref exited $code: $(cat "$dir/out")"
+if grepcalls -q "flutter/website"; then fail "Flutter's file was fetched without a ref: $(calls)"; fi
+if grepcalls -q -e "--flutter"; then fail "--flutter was passed without a ref: $(calls)"; fi
+ok "without FLUTTER_PLATFORMS_REF no Flutter file is fetched or passed"
 
 # --- a failed fetch --------------------------------------------------------
 

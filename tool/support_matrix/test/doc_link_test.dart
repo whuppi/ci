@@ -135,7 +135,7 @@ void main() {
       expectPath(linked('doc_link: { repository: 3 }\n'), 'doc_link.repository: must be text');
       expectPath(linked('doc_link: { repository: "" }\n'), 'doc_link.repository: is empty');
       expectPath(linked('doc_link: {}\n', doc: ''), 'doc_link: needs doc');
-      expectPath(linked('doc_link: {}\n', claims: ''), 'doc_link: extraCalls claims');
+      expectPath(linked('doc_link: {}\n', claims: ''), 'doc_link: needs claims');
     });
 
     test('the gate puts the pubspec\'s version in the block it prints', () {

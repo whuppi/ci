@@ -27,7 +27,7 @@ worlds:
       fs:
         values:
           f1: {}
-          f2: { title: FS two, capabilities: { fat: yes } }
+          f2: { title: FS two, keys: { fat: yes } }
           f3: { title: k2 }
     never:
       - { at: { where: there, kind: k2 }, why: not there }
@@ -46,7 +46,7 @@ List<String> kindsOf(Derived derived) =>
 
 void main() {
   group('deriveRows', () {
-    test('the fixture rows: names, arguments and capabilities', () {
+    test('the fixture rows: names, arguments and keys', () {
       final Derived derived = deriveRows(fixtureModel(), fixtureLock());
       expect(derived.rows, hasLength(16));
       final RunRow firefox = derived.rows
@@ -54,7 +54,7 @@ void main() {
       expect(firefox.runner, 'ubuntu-24.04');
       expect(firefox.check, 'test-web');
       expect(firefox.args, <String>['BROWSER=firefox']);
-      expect(firefox.capabilities, <String, String>{'firefox': 'true'});
+      expect(firefox.keys, <String, String>{'firefox': 'true'});
       expect(firefox.timeoutMinutes, 30);
       expect(firefox.rowClass, RowClass.base);
       expect(derived.problems.map((Problem p) => p.kind), isEmpty);
@@ -78,7 +78,7 @@ void main() {
       expect(row.rowClass, RowClass.base);
       expect(row.name, 'pkg: T k2 (one)');
       expect(row.args, <String>['KIND=k2']);
-      expect(row.capabilities, isEmpty);
+      expect(row.keys, isEmpty);
       expect(row.cells, <String>['w/t/here/k2/f1']);
     });
 
@@ -89,7 +89,7 @@ void main() {
       final RunRow row = derived.rows.single;
       expect(row.rowClass, RowClass.pairwise);
       expect(row.name, 'pkg: T k2, FS two (one) [pairwise]');
-      expect(row.capabilities, <String, String>{'fat': 'yes'});
+      expect(row.keys, <String, String>{'fat': 'yes'});
     });
 
     test('a value named in bases does not count as away', () {
@@ -175,13 +175,13 @@ void main() {
       expect(derived.rows.last.name, 'pkg: T k2 (three) [sample]');
     });
 
-    test('capabilities of the check come before those of the values', () {
+    test('keys of the check come before those of the values', () {
       final Derived derived = derive(rowsModel(
         checks:
-            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { chrome: true } }',
+            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, keys: { chrome: true } }',
         rows: <String>[spec('w/t/here/k1/f2', 'r1')],
       ));
-      expect(derived.rows.single.capabilities.entries.map((e) => e.key),
+      expect(derived.rows.single.keys.entries.map((e) => e.key),
           <String>['chrome', 'fat']);
     });
   });
@@ -257,13 +257,13 @@ void main() {
       expect(derived.problems.first.message, contains('pkg: T k2 (one)'));
     });
 
-    test('capability-conflict', () {
+    test('key-conflict', () {
       final Derived derived = derive(rowsModel(
         checks:
-            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, capabilities: { fat: no } }',
+            '  t: { group: pkg, title: T, world: w, timeout_minutes: 5, keys: { fat: no } }',
         rows: <String>[spec('w/t/here/k1/f2', 'r1')],
       ));
-      expect(kindsOf(derived), contains('capability-conflict'));
+      expect(kindsOf(derived), contains('key-conflict'));
       expect(derived.problems.first.message, contains('fat'));
     });
 

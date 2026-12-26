@@ -6,10 +6,20 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 <!-- release: hold -->
 
+Every check of a support model now states what it proves, and one word names one thing.
+
 - **Breaking:** `lint_shell.sh` fails each early `exit 0` or `return 0`, and each `|| continue` or `|| true` on a test for a file, folder, tool or tag, that has no `# passes: <reason>` comment → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
 - **Breaking:** `lint_shell.sh` fails when `shellcheck` or `yq` is not installed, where it skipped that check with a warning → install both on each machine that runs the lint
+- **Breaking:** every check of `tool/support.yaml`, a `local` one too, states `kind` and `subject` or names its proofs in `proves:`, and the tool refuses a check without them → add them to each check, then `make support-write`
+- **Breaking:** a `sync` or `budget` proof with no `write:`, a writer the Makefile lacks, untracked or deleted `data:`, a doc proof without `keys: { unread: keep }` and an artifact proof with no release workflow are refused → fix each named problem
+- **Breaking:** the row-key map `capabilities:` of a model is `keys:`, and the problems `unknown-capability` and `capability-conflict` are `unknown-key` and `key-conflict` → rename the map on checks, values and `values_from`
+- **Breaking:** the support document says `tested` and `covered` instead of `run` and `pairs`, and the words guard refuses the retired words → run `make support-write` and fix any line the guard names
 - Added `tool/check_glibc_ceiling.sh`: a Linux library that asks for a newer glibc, libgcc or libstdc++ than a floor allows fails, with the versions and symbols named, and the floors are a table of this repository
+- Added the row key `fvm` (default `true`): a row with `fvm: false` installs no Flutter SDK, and its run script sets no `DART` and runs no `flutter doctor`; it cannot run in `linux-vm` or ask for `fvm-floor`
+- Added a table of proofs to the support document, with each proof's data, writer and rows, and the release workflow that runs each proof of an artifact
+- Changed `lock` to need no Flutter file when no range has `flutter:`, so such a repository may leave `FLUTTER_PLATFORMS_REF` out
 - Fixed release and upgrade steps that passed without doing their work — stamping asset hashes with no `gh`, Release or assets, the Flutter SDK bump with no release index or pin, and `--check-versions` with no `CHANGELOG.md` now fail
+- Fixed messages and key paths of the support tool that said `extraCalls` where they meant `needs` or `extra_calls`
 
 ## 14.0.0
 

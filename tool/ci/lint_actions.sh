@@ -241,12 +241,12 @@ end_section "every read key is in exactly one list"
 begin "every capability is proven by a job or excused with a reason"
 excuses=tool/ci/unproven_capabilities.txt
 # The model is the one home of what a check runs: a capability is proven when a
-# check of tool/support.yaml names it in its capabilities (at any depth, a world's
+# check of tool/support.yaml names it in its keys (at any depth, a world's
 # values too), by its own key or a key that starts with its name and a dash, so a
 # floor key proves the capability it floors. `make support` keeps the generated rows true to it.
 keys=""
 if [ -f tool/support.yaml ]; then
-  keys=$(yq -r '[.. | .capabilities? | select(. != null) | keys | .[]] | unique | .[]' tool/support.yaml 2>/dev/null) || keys=""
+  keys=$(yq -r '[.. | .keys? | select(. != null) | keys | .[]] | unique | .[]' tool/support.yaml 2>/dev/null) || keys=""
 fi
 caps=()
 for f in ${all_files[@]+"${all_files[@]}"}; do

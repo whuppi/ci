@@ -99,7 +99,7 @@ phase_toolchain() {
   rustc --version
 }
 
-# ONE cargo target dir for every build path in the job: the consumer
+# ONE cargo target dir for every build path in the job: the repository
 # hook (a build inside Gradle or Xcode), a release cross-compiler script
 # and `cargo test` all land in the engine's target/. Same triple + profile
 # + features = same artifact, reused; and rust-cache persists that
