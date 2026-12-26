@@ -84,7 +84,7 @@ A commit that a tool authored, committed or is named in by a trailer now fails: 
 - The tools are the rows of `tool/ai-tools.txt`; a row needs a comment with the page or public commit it was read from.
 - A `name` row is a whole name a tool writes, so `Claude Dupont` passes. A person or a bot that commits under exactly a row's name goes in `commit-people-allow.txt` in the package's `tool/` folder, one exact `Name <address>` a line. The GitHub Actions bot and Dependabot are allowed by the check itself.
 - `check=off` in `commit-people.conf` in the package's `tool/` folder switches the check off; no file, or `check=on`, leaves it on.
-- Set `since=<the commit that moves your pin>` in `commit-people.conf`, so that history from before the rule is not judged, or a promotion pull request fails on commits nobody can rewrite. When the base branch has no `commit-people.conf` yet, the pull request's `since=` is used.
+- Set `since=<the commit that moves your pin>` in `commit-people.conf`, so that history from before the rule is not judged, or a promotion pull request fails on commits nobody can rewrite. A package whose pull requests are squashed names the tip of its base branch instead: the squash leaves the pull request's own commits out of that branch, and the check refuses to run in a clone that lacks the named commit. When the base branch has no `commit-people.conf` yet, the pull request's `since=` is used.
 - A pull request is judged by the copies of both files on its base branch, so a change to them applies after it is merged.
 - A package's `CONTRIBUTING.md` links [`COMMIT_PEOPLE.md`](COMMIT_PEOPLE.md), with the lines at its top.
 

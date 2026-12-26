@@ -44,6 +44,6 @@ A package switches the check off with `check=off` in `commit-people.conf` in its
 
 ## From which commit on
 
-A `since=<commit>` row beside it means that commit, and what is older, are not judged. A package sets it to the commit at which it moved its pin, so that history from before the rule, which nobody can rewrite, does not fail its first promotion.
+A `since=<commit>` row beside it means that commit, and what is older, are not judged. A package sets it to the commit at which it moved its pin, or, when its pull requests are squashed, to the tip of its base branch at that time, so that history from before the rule, which nobody can rewrite, does not fail its first promotion.
 
 A pull request is judged by the copies of these two files on its base branch, so a change to them applies after it is merged; this stops an accident, not a person. The one exception: when the base branch has no `commit-people.conf` yet, `since=` of the pull request's copy is used, which is how the first promotion after a package turned the rule on passes. The commit-msg hook reads your working tree. A pull request whose own copy of either file is malformed fails, although that copy is not used.

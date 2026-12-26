@@ -11,6 +11,7 @@
 #             the script's; one more cold boot when a resumed snapshot does not
 #             settle, and the errors when that fails too, when input is refused
 #             and when the emulator dies while the command runs
+#             the browser's proof before the command and its report after a failure
 #   usage     missing arguments and missing environment
 # Run by `make test-tools`.
 set -euo pipefail
@@ -81,6 +82,12 @@ if [ -n "${WD_HANG:-}" ]; then sleep 30; fi
 if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 0.1; fi
 exit "${CMD_EXIT:-0}"
 STUB
+# The browser's proof and report: logs which was asked for, exits PAGE_EXIT.
+cat > "$dir/browser_page.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "browser_page $1" >> "$LOG"
+exit "${PAGE_EXIT:-0}"
+STUB
 chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/$clt/bin/avdmanager" "$dir/watchdog.sh"
 
 # fresh: a new home, temporary folder and call log.
@@ -98,7 +105,7 @@ run() {
   # The row's time, from setup's start clock taken now: the command runs under it.
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
   env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
-    ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" \
+    ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" ANDROID_EMULATOR_BROWSER_PAGE="$dir/browser_page.sh" \
     ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
@@ -243,6 +250,24 @@ run 1 run 'true' -- INPUTS_FIREFOX_ANDROID=true INSTALL_EXIT=1 ANDROID_EMULATOR_
 has "$dir/log" "adb -s emulator-5554 emu kill"
 hasnt "$dir/log" "watchdog"
 ok "run: Firefox is installed only for a row that asks, before the command; a failed install stops the emulator and the command never runs"
+
+# The browser's page is proved after the install and before the command. A page
+# that does not load stops the emulator, and the command never runs. A command
+# that fails gets the browser's report while the phone is up, and keeps its status.
+fresh
+run 3 run 'true' -- INPUTS_FIREFOX_ANDROID=true CMD_EXIT=3 ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
+grep -E '^(adb .*emu kill|install_firefox|browser_page|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
+printf 'install_firefox\nbrowser_page prove\nwatchdog true [report=test-results/x.json]\nbrowser_page report\nemu kill\n' > "$dir/want"
+cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: the browser's proof and report are not around the command"; }
+fresh
+run 0 run 'true' --
+hasnt "$dir/log" "browser_page report"
+fresh
+run 1 run 'true' -- PAGE_EXIT=1
+has "$dir/log" "browser_page prove"
+has "$dir/log" "adb -s emulator-5554 emu kill"
+hasnt "$dir/log" "watchdog"
+ok "run: the browser's page is proved before the command, a page that does not load stops the run, and a failed command gets the browser's report"
 
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh
