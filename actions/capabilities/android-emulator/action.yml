@@ -14,6 +14,10 @@ description: >
   The snapshot is clean OS state — no app data. Apps install fresh.
   Disable with avd-cache: false. Force cold boot with cold-boot: true.
 
+  A browser the row asks for has loaded a page before the script runs. Its
+  screen is saved every 20 seconds while the script runs, and a script that
+  fails leaves the newest four pictures in test-results/ (Linux and macOS).
+
   Teardown watchdog: on SwiftShader emulators (macOS Intel), Flutter's
   teardown hangs because the CPU-starved guest can't be reached. Two
   sibling causes — adb stopApp()/uninstallApp() blocking on Binder IPC,
@@ -42,7 +46,9 @@ inputs:
   firefox-android:
     description: >
       'true' = install the Firefox for Android that tool/versions.env pins
-      (install_firefox_android.sh) once the emulator has settled, before the
+      (install_firefox_android.sh; phone_browser.sh skips its welcome screen,
+      after which Firefox may send Mozilla the usage data it sends for any user,
+      read from its source and not observed) once the emulator has settled, before the
       script runs, with the two Gecko prefs that answer
       navigator.storage.persist() without a prompt set through the GeckoView
       config file while Firefox is the debug app. Linux and macOS only: a

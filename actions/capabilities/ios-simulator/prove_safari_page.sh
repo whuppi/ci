@@ -14,7 +14,8 @@
 # saves a screenshot as test-results/ios-simulator-page.png in the folder it
 # runs in, the folder of a row's results.
 #
-# Env: IOS_SIMULATOR_UDID, the booted device.
+# Env: IOS_SIMULATOR_UDID, the booted device; ROW_SCREENS_ARTIFACT as page_lib.sh
+# reads it.
 # Usage: prove_safari_page.sh
 set -euo pipefail
 
@@ -41,6 +42,7 @@ report() {
   mkdir -p test-results
   if simctl io "$udid" screenshot "$shot"; then
     echo "ios-simulator: the screen is in $shot"
+    page_kept
   else
     echo "ios-simulator: the screen could not be saved" >&2
   fi

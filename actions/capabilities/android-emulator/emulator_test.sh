@@ -11,7 +11,8 @@
 #             the script's; one more cold boot when a resumed snapshot does not
 #             settle, and the errors when that fails too, when input is refused
 #             and when the emulator dies while the command runs
-#             the browser's proof before the command and its report after a failure
+#             the browser's proof before the command and its report after a failure;
+#             the watch of its screens beside the command, ended before the stop
 #   usage     missing arguments and missing environment
 # Run by `make test-tools`.
 set -euo pipefail
@@ -36,7 +37,11 @@ cat > "$sdk/platform-tools/adb" <<'STUB'
 #!/usr/bin/env bash
 echo "adb $*" >> "$LOG"
 case "$*" in
-  *"emu kill"*) touch "$STATE/kill" ;;
+  *"emu kill"*)
+    for p in "$STATE/watch.pid" "$STATE/watch-child.pid"; do
+      if [ -s "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null; then echo "the watch outlived the command" >> "$LOG"; fi
+    done
+    touch "$STATE/kill" ;;
   *"getprop sys.boot_completed"*)
     [ -z "${ADB_HANGS:-}" ] || exec sleep 30
     case "${BOOT_MODE:-ok}" in
@@ -78,6 +83,10 @@ STUB
 cat > "$dir/watchdog.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
+if [ -n "${WD_AWAITS_WATCH:-}" ]; then
+  until [ -s "$STATE/watch-child.pid" ]; do sleep 0.05; done
+  kill -0 "$(cat "$STATE/watch.pid")" && echo "the watch runs" >> "$LOG"
+fi
 if [ -n "${WD_HANG:-}" ]; then sleep 30; fi
 if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 0.1; fi
 exit "${CMD_EXIT:-0}"
@@ -86,14 +95,26 @@ STUB
 cat > "$dir/browser_page.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "browser_page $1" >> "$LOG"
+if [ "$1" = watch ]; then
+  mkdir -p test-results
+  echo picture > test-results/android-browser-screen-000001.png
+  echo half > test-results/.android-browser.part
+  echo $$ > "$STATE/watch.pid"
+  [ -z "${WATCH_FAILS:-}" ] || exit 1
+  [ -z "${WATCH_STUBBORN:-}" ] || trap '' TERM
+  # A child of its own, as the real watch has its adb call and its sleep.
+  sleep 120 &
+  echo $! > "$STATE/watch-child.pid"
+  while :; do sleep 0.1; done
+fi
 exit "${PAGE_EXIT:-0}"
 STUB
 chmod +x "$sdk/platform-tools/adb" "$sdk/emulator/emulator" "$sdk/cmdline-tools/$clt/bin/avdmanager" "$dir/watchdog.sh"
 
 # fresh: a new home, temporary folder and call log.
 fresh() {
-  rm -rf "${dir:?}/home" "${dir:?}/tmp" "${dir:?}/state"
-  mkdir -p "$dir/home" "$dir/tmp" "$dir/state"
+  rm -rf "${dir:?}/home" "${dir:?}/tmp" "${dir:?}/state" "${dir:?}/work"
+  mkdir -p "$dir/home" "$dir/tmp" "$dir/state" "$dir/work"
   : > "$dir/log"
 }
 # run <expected exit> <args...> -- [VAR=value...]: output in $dir/out, calls in $dir/log.
@@ -104,11 +125,15 @@ run() {
   shift
   # The row's time, from setup's start clock taken now: the command runs under it.
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
-  env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
+  # Through a pipe, as a step's output is read: it ends when no process holds it.
+  set +e
+  (cd "$dir/work" && env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
     ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" ANDROID_EMULATOR_BROWSER_PAGE="$dir/browser_page.sh" \
     ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     INPUTS_REPORT_JSON=test-results/x.json "$@" \
-    bash "$here/emulator.sh" ${args[@]+"${args[@]}"} > "$dir/out" 2>&1 || got=$?
+    bash "$here/emulator.sh" ${args[@]+"${args[@]}"}) 2>&1 | cat > "$dir/out"
+  got=${PIPESTATUS[0]}
+  set -e
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want for: ${args[*]-}"; }
 }
 
@@ -254,9 +279,10 @@ ok "run: Firefox is installed only for a row that asks, before the command; a fa
 # The browser's page is proved after the install and before the command. A page
 # that does not load stops the emulator, and the command never runs. A command
 # that fails gets the browser's report while the phone is up, and keeps its status.
+# The watch of the screens starts with the command, in no order between the two.
 fresh
 run 3 run 'true' -- INPUTS_FIREFOX_ANDROID=true CMD_EXIT=3 ANDROID_EMULATOR_INSTALL_FIREFOX="$dir/install_firefox.sh"
-grep -E '^(adb .*emu kill|install_firefox|browser_page|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
+grep -E '^(adb .*emu kill|install_firefox|browser_page (prove|report)|watchdog)' "$dir/log" | sed 's/^adb -s emulator-5554 //' > "$dir/steps"
 printf 'install_firefox\nbrowser_page prove\nwatchdog true [report=test-results/x.json]\nbrowser_page report\nemu kill\n' > "$dir/want"
 cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: the browser's proof and report are not around the command"; }
 fresh
@@ -268,6 +294,43 @@ has "$dir/log" "browser_page prove"
 has "$dir/log" "adb -s emulator-5554 emu kill"
 hasnt "$dir/log" "watchdog"
 ok "run: the browser's page is proved before the command, a page that does not load stops the run, and a failed command gets the browser's report"
+
+# The screens of the browser are watched only while the command runs. Whatever
+# the watch does, the command's status is the result, and the watch and its
+# child are gone before the emulator is stopped.
+screen="$dir/work/test-results/android-browser-screen-000001.png"
+fresh
+run 0 run 'true' -- WD_AWAITS_WATCH=1
+has "$dir/log" "the watch runs"
+hasnt "$dir/log" "the watch outlived the command"
+[ ! -e "$screen" ] || fail "run: a command that succeeded left the screens"
+awk '/browser_page prove/ { p = NR } /browser_page watch/ { w = NR } /emu kill/ { k = NR } END { exit !(p < w && w < k) }' "$dir/log" \
+  || fail "run: the watch is not between the proof and the stop: $(cat "$dir/log")"
+fresh
+run 3 run 'true' -- WD_AWAITS_WATCH=1 CMD_EXIT=3
+hasnt "$dir/log" "the watch outlived the command"
+[ -s "$screen" ] || fail "run: a command that failed lost its screens"
+[ ! -e "$dir/work/test-results/.android-browser.part" ] || fail "run: half of a picture was left"
+fresh
+run 3 run 'true' -- WATCH_FAILS=1 CMD_EXIT=3
+fresh
+run 0 run 'true' -- WATCH_FAILS=1
+ok "run: the screens are watched while the command runs, kept only when it failed, and the result is the command's"
+
+fresh
+run 0 run 'true' -- WD_AWAITS_WATCH=1 WATCH_STUBBORN=1 ANDROID_EMULATOR_WATCH_STOP_LIMIT=0.3
+has "$dir/out" "android-emulator: the watch of the browser: 'watch_gone' did not succeed in 0.3 seconds"
+hasnt "$dir/log" "the watch outlived the command"
+ok "run: a watch that ignores its end is killed at ANDROID_EMULATOR_WATCH_STOP_LIMIT, and the result stays the command's"
+
+# A step ends when nothing holds its output any more. The watch's child lives two
+# minutes when nobody ends it, and run reads the output to its end.
+fresh
+started=$SECONDS
+run 0 run 'true' -- WD_AWAITS_WATCH=1
+[ $((SECONDS - started)) -lt 60 ] || fail "run: the step's output was held open after the run"
+if kill -0 "$(cat "$dir/state/watch-child.pid")" 2>/dev/null; then fail "run: the watch's child outlived the run"; fi
+ok "run: nothing of the watch holds the step's output open"
 
 # A resumed snapshot that does not settle: one more boot, cold.
 fresh

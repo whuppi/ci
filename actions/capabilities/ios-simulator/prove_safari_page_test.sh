@@ -27,6 +27,7 @@ case "$*" in
     [ -z "${NO_PAGE:-}" ] || exit 0
     curl -fsS --max-time 10 "$4"
     curl -fsS --max-time 10 "${4}loaded"
+    for second in 1 2 3 4 5; do curl -fsS --max-time 10 "${4}frames/$second/60"; done
     ;;
   "simctl terminate"*) ;;
   *)
@@ -53,22 +54,25 @@ run() {
 }
 
 run 0 DEVICE-1
-has "$dir/out" "ios-simulator: iphone-safari loaded the page after"
+has "$dir/out" "ios-simulator: iphone-safari loaded and drew the page after"
 has "$dir/calls" "simctl openurl DEVICE-1 http://localhost:"
 has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
 hasnt "$dir/calls" "screenshot"
 ok "a page that loads passes, on the device the environment names, and Safari is closed"
 
 run 1 DEVICE-1 NO_PAGE=1 IOS_SIMULATOR_PAGE_LIMIT=0.5
-has "$dir/out" "::error::ios-simulator: iphone-safari did not load a page of this machine in"
+has "$dir/out" "::error::ios-simulator: iphone-safari did not show a page of this machine in"
 has "$dir/out" "ci-26.2 (DEVICE-1) (Booted)"
 has "$dir/out" "SpringBoard: a fault"
 has "$dir/out" "ios-simulator: the screen is in test-results/ios-simulator-page.png"
 [ -s "$dir/work/test-results/ios-simulator-page.png" ] || fail "no screenshot in test-results/"
+hasnt "$dir/out" "artifact"
+run 1 DEVICE-1 NO_PAGE=1 IOS_SIMULATOR_PAGE_LIMIT=0.5 ROW_SCREENS_ARTIFACT=phone-screens-a-row
+has "$dir/out" "kept as the artifact phone-screens-a-row of this run"
 ok "a page that does not load fails at the limit with the devices, the screen and the system log"
 
 run 1 DEVICE-1 NO_PAGE=1 MUTE=1 IOS_SIMULATOR_PAGE_LIMIT=0.5
-has "$dir/out" "::error::ios-simulator: iphone-safari did not load a page of this machine in"
+has "$dir/out" "::error::ios-simulator: iphone-safari did not show a page of this machine in"
 has "$dir/out" "ios-simulator: the screen could not be saved"
 has "$dir/calls" "log show"
 ok "a simulator that answers nothing is asked for every part, and the page's error stands"

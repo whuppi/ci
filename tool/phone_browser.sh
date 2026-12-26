@@ -50,7 +50,27 @@
 # /data/local/tmp/chrome-command-line when it is the debug app, so the script
 # writes `--disable-fre --no-first-run --no-default-browser-check` there and runs
 # `am set-debug-app --persistent com.android.chrome`. Firefox loads the page
-# behind its welcome screen, so it needs no switch. Closing force-stops the
+# behind its welcome screen, which covers it until someone taps through it, at
+# every start. Every screenshot then shows that screen, and on some boots of the
+# phone the page gets its first few animation frames and then no more, though it is
+# told that it is visible. The intent therefore carries Mozilla's own switch
+# for a measured run, `--ez performancetest true`. In Firefox 162.0, the pinned
+# version, mobile/android/fenix/app/src/main/java/org/mozilla/fenix/automation/AutomatedLaunch.kt
+# says of it: "In both cases the onboarding flow and other startup interruptions
+# are disabled so drivers and measurement runs can proceed without human
+# interaction." It holds on an emulator with no more conditions. Read that file
+# again when the pin moves. That file also marks the welcome screen as finished,
+# and Firefox holds back its usage data until then (FenixApplication.kt, one
+# folder up), so at a later start it may send Mozilla what it sends for any
+# user: read from the source, not observed.
+#
+# On Android 13 and later Chrome asks, over the middle of the page, to be let
+# show notifications. The script gives Chrome that permission before it opens the
+# page, and it stays after. It is Android's permission of the app, not the site's: a site
+# still reads Notification.permission as "default" and has to ask the user, as
+# it does without the grant.
+#
+# Closing force-stops the
 # package, removes the forwarding and, for Chrome, takes the switch back.
 #
 # Env:
@@ -141,8 +161,30 @@ open_iphone() {
 adb=("${PHONE_ADB:-adb}")
 if [ -n "${PHONE_DEVICE:-}" ]; then adb+=(-s "$PHONE_DEVICE"); fi
 chrome_flags=/data/local/tmp/chrome-command-line
+notifications=android.permission.POST_NOTIFICATIONS
 package=""
 port=""
+extras=()
+
+# Lets Chrome show notifications, so that it does not ask for it over the page.
+# Android has the permission from level 33 on, and a Chrome built for an older
+# level does not ask for it: both are read from the phone, so a grant that fails
+# is always a fault.
+grant_notifications() {
+  local level wanted
+  level="$(limited "$call_limit" "${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" || level=""
+  case "$level" in
+    "" | *[!0-9]*) echo "phone_browser: the phone's API level could not be read: '$level'" >&2; return 1 ;;
+  esac
+  [ "$level" -ge 33 ] || return 0  # passes: below level 33 an app needs no permission for it, and asks for none
+  wanted="$(limited "$call_limit" "${adb[@]}" shell dumpsys package "$package")" ||
+    { echo "phone_browser: the permissions of $package could not be read" >&2; return 1; }
+  case "$wanted" in
+    *"$notifications"*) ;;
+    *) return 0 ;;  # passes: this Chrome does not ask for the permission
+  esac
+  android_call "the grant of Chrome's notification permission" "${adb[@]}" shell pm grant "$package" "$notifications"
+}
 
 # One call of a try, said by name with what it printed when it fails, so a
 # phone that keeps refusing shows why in the test program's browser output.
@@ -163,10 +205,11 @@ open_android() {
   if [ "$phone" = android-chrome ]; then
     android_call "the write of Chrome's flags" "${adb[@]}" shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $chrome_flags && chmod 755 $chrome_flags" || return $?
     android_call "am set-debug-app" "${adb[@]}" shell am set-debug-app --persistent "$package" || return $?
+    grant_notifications || return $?
   fi
   # `am start` answers 0 for an intent it could not deliver and says why in its
   # output, so a line that starts with Error is a failure too.
-  out="$(limited "$call_limit" "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" 2>&1)" || status=$?
+  out="$(limited "$call_limit" "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" ${extras[@]+"${extras[@]}"} 2>&1)" || status=$?
   printf '%s\n' "$out"
   if [ "$status" = 0 ] && printf '%s\n' "$out" | grep -E '^Error' > /dev/null; then status=1; fi
   return "$status"
@@ -179,7 +222,7 @@ case "$phone" in
   android-chrome | android-firefox)
     case "$phone" in
       android-chrome) package=com.android.chrome ;;
-      android-firefox) package=org.mozilla.firefox ;;
+      android-firefox) package=org.mozilla.firefox extras=(--ez performancetest true) ;;
     esac
     port="$(printf '%s\n' "$url" | sed -n 's#^https*://[^/:]*:\([0-9][0-9]*\).*$#\1#p')"
     [ -n "$port" ] || { echo "phone_browser: the address $url has no port to forward" >&2; exit 2; }
@@ -193,7 +236,6 @@ case "$phone" in
     exit 2
     ;;
 esac
-echo "phone_browser: $phone has the page $url"
 
 # The test program ends this script when the suite is done, as it ends a
 # browser, and then waits for its page to let go of the connection. A browser
@@ -215,7 +257,9 @@ close_page() {
   esac
 }
 
+has_page="phone_browser: $phone has the page $url"
 if [ -n "${PHONE_WAIT:-}" ]; then
+  echo "$has_page"
   $PHONE_WAIT
   close_page
 else
@@ -224,5 +268,7 @@ else
   tail -f /dev/null >/dev/null 2>&1 &
   waiter=$!
   trap 'kill "$waiter" 2>/dev/null || true; close_page; exit 0' TERM INT HUP  # passes: the test program ended the browser, which is its normal end
+  # Said after the trap is set: who reads it may end this script at once.
+  echo "$has_page"
   wait "$waiter"
 fi
