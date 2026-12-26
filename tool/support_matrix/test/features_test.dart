@@ -1,6 +1,9 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'package:support_matrix/src/calls.dart';
@@ -30,7 +33,88 @@ Map<String, Object?> featureData() => <String, Object?>{
       },
     };
 
+/// A temporary folder holding the compat data of [featureData], with a second
+/// feature, and a model whose one computed range needs a feature.
+Directory lockedCopy() {
+  final Directory dir = Directory.systemTemp.createTempSync('features_');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final Map<String, Object?> data = featureData();
+  final Map<String, Object?> feat = data['feat']! as Map<String, Object?>;
+  feat['y'] = feat['x'];
+  data['__meta'] = <String, Object?>{'version': '1.0.0'};
+  File('${dir.path}/bcd.json').writeAsStringSync(jsonEncode(data));
+  writeModel(dir);
+  return dir;
+}
+
+void writeModel(Directory dir,
+    {String needs = ', needs_features: [feat.x]', String arch = 'JavaScript'}) {
+  File('${dir.path}/support.yaml').writeAsStringSync("""
+lock: support.lock.json
+ranges:
+  w: { tracks: bcd/chrome, arch: "$arch"$needs }
+runners:
+  m1: { title: here, at: { where: here } }
+checks:
+  t: { group: pkg, title: T, world: w, kind: test, subject: product, timeout_minutes: 5 }
+worlds:
+  w:
+    factors:
+      check: { from: check }
+      where: { from: runner, values: [here] }
+rows:
+  - { cell: w/t/here, runner: m1, timeout_minutes: 5 }
+""");
+}
+
+ProcessResult tool(Directory dir, List<String> args) => Process.runSync(
+      Platform.resolvedExecutable,
+      <String>[
+        File('bin/support_matrix.dart').absolute.path,
+        ...args,
+        '--model',
+        'support.yaml',
+      ],
+      workingDirectory: dir.path,
+    );
+
 void main() {
+  group('a lock with features', () {
+    Directory written() {
+      final Directory dir = lockedCopy();
+      final ProcessResult locked =
+          tool(dir, <String>['lock', '--bcd', 'bcd.json']);
+      expect(locked.exitCode, 0, reason: '${locked.stderr}');
+      expect(File('${dir.path}/support.lock.json').readAsStringSync(),
+          contains('"feat.x": "120"'));
+      return dir;
+    }
+
+    test('is current for write and check when nothing changed', () {
+      final Directory dir = written();
+      final ProcessResult write = tool(dir, <String>['write']);
+      expect(write.exitCode, 0, reason: '${write.stderr}');
+      final ProcessResult check = tool(dir, <String>['check']);
+      expect(check.exitCode, 0, reason: '${check.stderr}');
+    });
+
+    for (final (String name, String needs, String arch)
+        in <(String, String, String)>[
+      ('a feature is added', ', needs_features: [feat.x, feat.y]', 'JavaScript'),
+      ('a feature is replaced', ', needs_features: [feat.y]', 'JavaScript'),
+      ('the list is removed', '', 'JavaScript'),
+      ('the range changes otherwise', ', needs_features: [feat.x]', 'WebAssembly'),
+    ]) {
+      test('is stale when $name', () {
+        final Directory dir = written();
+        writeModel(dir, needs: needs, arch: arch);
+        final ProcessResult check = tool(dir, <String>['check']);
+        expect(check.exitCode, 1);
+        expect('${check.stderr}', contains('ERROR stale-lock'));
+      });
+    }
+  });
+
   group('needs_features', () {
     test('a feature raises its own range\'s floor and no other range\'s', () {
       final Model model = featuresModel();
