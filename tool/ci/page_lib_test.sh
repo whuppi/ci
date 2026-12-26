@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Tests: page_lib.sh page_server.py
+# Proves prove_page offline, with the real server and the real phone_browser.sh.
+# A stub stands in for xcrun; its open command plays the phone's browser with
+# curl. Cases: a page that runs its script passes and the browser is closed; an
+# open command that succeeds and loads nothing fails at the limit, as does a
+# page that is fetched and never runs; a page that is stuck after its first open
+# is opened again, each try twice as long as the one before; an open command that keeps failing is
+# shown with what it said; a machine that cannot serve a page is named; a
+# browser that does not close is ended at PAGE_CLOSE_LIMIT. No case leaves a
+# process or a file behind.
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+mkdir -p "$dir/bin" "$dir/tmp" "$dir/nopython"
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
+hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+
+# BROWSER: loads (asks for the page and what its script asks for), fetches (the
+# page alone), nothing, stuck-once (nothing, then loads), refuses (the open command itself fails).
+cat > "$dir/bin/xcrun" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$2" in
+  openurl)
+    url="$4"
+    case "$BROWSER" in
+      refuses) echo "the device refused the address" >&2; exit 60 ;;
+      nothing) exit 0 ;;
+      stuck-once) [ "$(grep -c '^simctl openurl' "$CALLS")" -gt 1 ] || exit 0 ;;
+    esac
+    curl -fsS --max-time 10 -A "a phone" "$url" > "$PAGE_COPY"
+    [ "$BROWSER" = fetches ] || curl -fsS --max-time 10 -A "a phone" "${url}loaded"
+    ;;
+  terminate) if [ -n "${CLOSE_HANGS:-}" ]; then sleep 30; fi ;;
+esac
+STUB
+chmod +x "$dir/bin/xcrun"
+printf '#!/usr/bin/env bash\necho "no python here" >&2\nexit 1\n' > "$dir/nopython/python3"
+chmod +x "$dir/nopython/python3"
+
+cat > "$dir/caller.sh" <<'CALLER'
+set -euo pipefail
+source "$LIB"
+report() { curl -fsS --max-time 10 -A "the report" "http://localhost:$1/from-the-report"; echo "report for port $1, browser closed: $(grep -c terminate "$CALLS" || true)"; }
+prove_page iphone-safari "$LIMIT" 0.1 report
+CALLER
+
+# run <expected exit> <browser> <limit> [VAR=value...]
+run() {
+  local want="$1" browser="$2" limit="$3" status=0
+  shift 3
+  : > "$dir/calls"
+  env LIB="$here/page_lib.sh" CALLS="$dir/calls" PAGE_COPY="$dir/page" TMPDIR="$dir/tmp" \
+    PHONE_XCRUN="$dir/bin/xcrun" PHONE_DEVICE=DEVICE-1 PHONE_OPEN_PAUSE=0.1 PAGE_SUBJECT=a-phone \
+    BROWSER="$browser" LIMIT="$limit" ${@+"$@"} bash "$dir/caller.sh" > "$dir/out" 2>&1 || status=$?
+  [ "$status" = "$want" ] || { cat "$dir/out" >&2; fail "exit $status, expected $want, for a browser that $browser"; }
+  [ -z "$(ls -A "$dir/tmp")" ] || fail "files were left behind: $(ls "$dir/tmp")"
+  if pgrep -f "$dir/tmp" > /dev/null; then fail "a server was left running"; fi
+}
+
+run 0 loads 20
+has "$dir/out" "a-phone: iphone-safari loaded the page after"
+has "$dir/out" ": a phone"
+has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
+hasnt "$dir/out" "report for port"
+has "$dir/page" 'new Image().src = "/loaded"'
+ok "a page that runs its script passes, and the browser is closed"
+
+run 1 nothing 0.5
+has "$dir/out" "::error::a-phone: iphone-safari did not load a page of this machine in"
+has "$dir/out" "(limit 0.5s): the browser never asked for the page"
+has "$dir/out" "phone_browser: iphone-safari has the page"
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the report was not made with the port and the browser open"; }
+has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
+ok "an open command that succeeds and loads nothing fails at the limit, and the report comes while the browser is open"
+
+# The first open answers that it worked and loads nothing; the second loads.
+run 0 stuck-once 20 PAGE_TRY_LIMIT=0.3
+has "$dir/out" "::warning::a-phone: iphone-safari opened a page of this machine and did not load it in 0.3s: the browser never asked for the page; opening it again"
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the stuck try has no report made while the browser was open"; }
+grep -E '^a-phone: iphone-safari loaded the page after [0-9]+s: a phone$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the browser that loaded the page is not named"; }
+hasnt "$dir/out" "::error::"
+printf 'openurl\nterminate\nopenurl\nterminate\n' > "$dir/want"
+cut -d' ' -f2 "$dir/calls" | cmp -s - "$dir/want" || fail "the browser was not closed between two tries: $(cat "$dir/calls")"
+ok "a page that was opened and never loads is reported, closed and opened again, and the proof passes"
+
+run 1 nothing 6 PAGE_TRY_LIMIT=0.2
+has "$dir/out" "did not load it in 0.2s"
+has "$dir/out" "did not load it in 0.4s"
+has "$dir/out" "::error::a-phone: iphone-safari did not load a page of this machine in"
+ok "each try gets twice the time of the one before, and the limit ends them all"
+
+run 1 fetches 1
+has "$dir/out" "the browser asked for the page, and the page's script never ran"
+ok "a page that is fetched and never runs fails, and the error says so"
+
+run 1 refuses 0.5
+has "$dir/out" "the browser never asked for the page"
+has "$dir/out" "the device refused the address"
+has "$dir/out" "report for port"
+ok "an open command that keeps failing is shown with what it said"
+
+run 1 loads 20 PATH="$dir/nopython:$PATH"
+has "$dir/out" "::error::a-phone: this machine could not serve a page: no python here"
+[ ! -s "$dir/calls" ] || fail "a page was opened with no server: $(cat "$dir/calls")"
+ok "a machine that cannot serve the page is named, and nothing is opened"
+
+run 0 loads 20 CLOSE_HANGS=1 PAGE_CLOSE_LIMIT=0.5
+has "$dir/out" "a-phone: closing the browser: 'page_opener_gone' did not succeed in 0.5 seconds"
+ok "a browser that does not close is ended at PAGE_CLOSE_LIMIT, and the proof stands"
+
+echo "page_lib_test: all cases pass"

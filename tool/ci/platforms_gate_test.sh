@@ -6,7 +6,8 @@
 # platform not inferred is named; no platforms: block refused before pana runs;
 # the snapshot loses the platforms: block while the working tree keeps it; a
 # path override becomes an absolute path in the snapshot; an override with no
-# dependency is refused; a pana that never ends ends at its limit; the flutter
+# dependency is refused; the overrides of pubspec_overrides.yaml, which pana sets
+# aside, replace the pubspec's own; a pana that never ends ends at its limit; the flutter
 # plugin's platforms: block stays. Run by `make check`.
 set -euo pipefail
 
@@ -128,6 +129,30 @@ grep -q "dependency_overrides path 'bar' has no matching dependency" "$dir/f.out
 if grep -q "pub global run" "$dir/calls"; then fail "(f) pana ran"; fi
 BODY=""
 ok "(f) an override with no dependency: exit 1 naming it, pana never run"
+
+# k. pana sets pubspec_overrides.yaml aside, so its path override is written into
+# the snapshot's pubspec. The section replaces the pubspec's own, as pub reads it,
+# and an override of a package this one does not name is no fault.
+BODY=$'dependencies:\n  foo: ^1.0.0\n  baz: ^2.0.0\ndependency_overrides:\n  baz:\n    path: ../baz\n'
+write_pubspec
+printf 'dependency_overrides:\n  # not on pub.dev yet\n  foo:\n    path: ../foo\n  transitive:\n    path: ../transitive\n' > "$pkg/pubspec_overrides.yaml"
+run_gate k "$ALL"
+[ "$status" = 0 ] || fail "(k) exit $status: $(cat "$dir/k.out")"
+sed -n '/^dependencies:/,/^dependency_overrides:/p' "$dir/seen.yaml" > "$dir/seen-deps.yaml"
+grep -q "^    path: /.*/foo$" "$dir/seen-deps.yaml" || fail "(k) foo is not a path to an absolute foo: $(cat "$dir/seen.yaml")"
+grep -qx "  baz: ^2.0.0" "$dir/seen-deps.yaml" || fail "(k) the pubspec's own override of baz was used beside the file's section: $(cat "$dir/seen.yaml")"
+if grep -q "transitive" "$dir/seen.yaml"; then fail "(k) an override of no dependency reached the snapshot"; fi
+ok "(k) a path override of pubspec_overrides.yaml reaches the snapshot, in place of the pubspec's own section"
+
+# l. a pubspec_overrides.yaml with no such section leaves the pubspec's own in use
+printf 'workspace:\n' > "$pkg/pubspec_overrides.yaml"
+run_gate l "$ALL"
+rm "$pkg/pubspec_overrides.yaml"
+[ "$status" = 0 ] || fail "(l) exit $status: $(cat "$dir/l.out")"
+sed -n '/^dependencies:/,/^dependency_overrides:/p' "$dir/seen.yaml" > "$dir/seen-deps.yaml"
+grep -q "^    path: /.*/baz$" "$dir/seen-deps.yaml" || fail "(l) the pubspec's own override was dropped: $(cat "$dir/seen.yaml")"
+BODY=""
+ok "(l) a pubspec_overrides.yaml with no dependency_overrides leaves the pubspec's section in use"
 
 # g. a pana that never ends ends at its limit with the named failure
 hang=1

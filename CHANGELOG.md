@@ -2,6 +2,15 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 15.0.2
+
+- Fixed iPhone simulator rows failing with "Simulator device failed to open" before any test ran — the row's command now starts once Safari has loaded a page, within ten minutes, or the setup fails and says how far the page came
+- Fixed Android browser rows ending in "Timed out waiting for browser to load test suite" with an empty crash log — the browser loads a page before the command, within five minutes, and a failure prints its log, the screen's activity and the machine's load
+- Fixed a phone's browser that takes an address and never asks for it holding a row until its tests time out — during that proof the page is closed and opened again, with a warning
+- Fixed a failed phone page leaving nothing to look at — a screenshot is saved in `test-results/`, as `ios-simulator-page.png` or `android-browser-page.png`
+- Fixed `platforms_gate.sh` failing a package whose dependency is not on pub.dev yet and is a path in `pubspec_overrides.yaml`, a file pana sets aside — the gate now uses its path overrides, in place of the pubspec's own as pub does
+- Fixed the advice on `since=` in `commit-people.conf` for squashed pull requests — name the tip of the base branch, since the squash drops the commit that moves the pin
+
 ## 15.0.1
 
 - Fixed `write` and `check` always answering `stale-lock` for a range with `needs_features`, since they compared the lock with one rebuilt without its features — nothing changes for a repository

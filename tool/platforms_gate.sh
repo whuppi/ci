@@ -104,7 +104,8 @@ rsync -a \
 
 # In the SNAPSHOT only: the platforms: block is removed (pana would trust it),
 # and path dependencies are made absolute, because pana strips
-# dependency_overrides before it resolves. A dependency_overrides entry that is
+# dependency_overrides before it resolves and sets pubspec_overrides.yaml aside.
+# A dependency_overrides entry, of either file, that is
 # a path override turns the same-named dependency into that path; a path
 # dependency with a relative path is resolved against the package root.
 # flutter: plugin: platforms: is not the top-level block and stays.
@@ -152,6 +153,21 @@ if "dependency_overrides" in spans:
         if lines[h] == "  " + name + ":" and len(body) == 1 and re.match(r"^    path: \S", body[0]):
             overrides[name] = absolute(body[0][len("    path: "):].strip())
             edits.append((h + 1, j, ["    path: " + overrides[name]]))
+# pub reads the section of pubspec_overrides.yaml in place of the pubspec's
+# whole section, never beside it. The file also holds overrides of packages this
+# one does not name, so a name with no matching dependency is no fault there.
+local = os.path.join(os.path.dirname(path), "pubspec_overrides.yaml")
+from_file = False
+if os.path.exists(local):
+    local_lines = open(local).read().split("\n")
+    local_spans = top_level(local_lines)
+    if "dependency_overrides" in local_spans:
+        from_file = True
+        overrides = {}
+        for name, h, j in entries(local_lines, *local_spans["dependency_overrides"]):
+            body = local_lines[h + 1:j]
+            if len(body) == 1 and re.match(r"^    path: \S", body[0]):
+                overrides[name] = absolute(body[0][len("    path: "):].strip())
 seen = set()
 for section in ("dependencies", "dev_dependencies"):
     if section not in spans:
@@ -166,7 +182,7 @@ for section in ("dependencies", "dev_dependencies"):
             if m and not m.group(1).startswith("/"):
                 edits.append((k, k + 1, ["    path: " + absolute(m.group(1).strip())]))
 for name in overrides:
-    if name not in seen:
+    if name not in seen and not from_file:
         sys.stderr.write("platforms_gate: FAIL — dependency_overrides path '%s' has no matching dependency in dependencies: or dev_dependencies:\n" % name)
         sys.exit(1)
 if "platforms" in spans and re.match(r"^platforms:\s*(#.*)?$", lines[spans["platforms"][0]]):

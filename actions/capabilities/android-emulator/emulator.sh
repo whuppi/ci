@@ -5,8 +5,10 @@
 #   emulator.sh snapshot          cold boot, settle, kill: the kill saves the
 #                                 quick-boot snapshot the cache archives
 #   emulator.sh run <command>     boot (from the snapshot when there is one),
-#                                 settle, unlock, animations off, run <command>
-#                                 through teardown_watchdog.sh, kill
+#                                 settle, unlock, animations off, prove that the
+#                                 row's browser loads a page when it asks for one
+#                                 (browser_page.sh), run <command> through
+#                                 teardown_watchdog.sh, kill
 #
 # Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), INPUTS_IMAGE (the
 # system image's tag; empty is image_tag.sh's rule), SNAP_FLAG for `run`
@@ -23,7 +25,8 @@
 #                             teardown_watchdog.sh beside this file)
 #   ANDROID_EMULATOR_INSTALL_FIREFOX  the script that installs Firefox (default
 #                             install_firefox_android.sh beside this file)
-: "${ANDROID_EMULATOR_ADB_LIMIT:=20}"           # one adb call; a device that does not answer is ended here
+#   ANDROID_EMULATOR_BROWSER_PAGE     the script that proves the browser of the row
+#                             (default browser_page.sh beside this file)
 : "${ANDROID_EMULATOR_STOP_LIMIT:=60}"          # the emulator process ends after its kill, or it is killed
 : "${ANDROID_EMULATOR_STOP_PAUSE:=0.1}"         # seconds between looks at the stopping emulator
 : "${ANDROID_EMULATOR_QUIET_PAUSE:=5}"          # the quiet period before a snapshot is saved
@@ -48,6 +51,7 @@ source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/settle.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
+BROWSER_PAGE="${ANDROID_EMULATOR_BROWSER_PAGE:-$here/browser_page.sh}"
 
 # An adb command sent to a device that is neither up nor gone can wait without
 # end (seen on a hosted runner at API 24 and 25: the wait for boot_completed sat
@@ -184,11 +188,16 @@ case "$cmd" in
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
       bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
     fi
+    bash "$BROWSER_PAGE" prove || { crash_log; stop; exit 1; }
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
     PATH="$SDK/platform-tools:$PATH" bash "$here/../../row-run/row_limit.sh" bash "$WATCHDOG" "$2"
     status=$?
-    if [ "$status" != 0 ] && alive; then crash_log; fi
+    if [ "$status" != 0 ] && alive; then
+      crash_log
+      # The report never changes the result, which is the command's.
+      bash "$BROWSER_PAGE" report || log "the browser's report could not be made"
+    fi
     if ! alive; then
       echo "::error::android-emulator: the emulator process exited while the command ran; its last output:" >&2
       tail -80 "$TMP/emulator-stdout.log"

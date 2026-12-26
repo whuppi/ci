@@ -4,6 +4,8 @@ description: >
   macOS: boots via simulator-action, or, with `runtime`, a device on the iOS
   runtime asked for, which the action finds or installs first. Linux/Windows:
   not supported (requires Xcode).
+  The device has loaded a page of the Mac in Safari before the action ends; one
+  that does not in ten minutes fails the action, with a screenshot in test-results/.
   A launch that loses Flutter's VM-service line is ended and started again.
 
 inputs:
@@ -82,6 +84,13 @@ runs:
       env:
         UDID: ${{ steps.runtime.outputs.udid }}
       run: xcrun simctl bootstatus "$UDID" -b
+
+    # A booted device can refuse to open a page, or open one and never load it,
+    # for minutes; the row's command starts once Safari has loaded one.
+    - shell: bash
+      env:
+        IOS_SIMULATOR_UDID: ${{ steps.runtime.outputs.udid || steps.device.outputs.udid }}
+      run: bash "$GITHUB_ACTION_PATH/prove_safari_page.sh"
 
     # Flutter's tool can miss the app's VM-service line on a simulator and then
     # waits for ever; row runs its target under this watchdog, whose
