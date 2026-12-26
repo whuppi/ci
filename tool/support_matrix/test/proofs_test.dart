@@ -63,7 +63,7 @@ ProcessResult run(Directory dir, String command) => Process.runSync(
 List<String> proofErrors(Directory dir) => '${run(dir, 'check').stderr}'
     .split('\n')
     .where((String line) => RegExp(
-            r'^ERROR (no-kind|no-writer|unknown-writer|untracked-data|unread-data|doc-unread|no-release-workflow):')
+            r'^ERROR (no-kind|no-writer|unknown-writer|untracked-data|unread-data|doc-unread|no-release-workflow|not-released):')
         .hasMatch(line))
     .toList();
 
@@ -81,8 +81,8 @@ List<String?> problems(String check,
 List<String> table(Directory dir) {
   final String doc = '${run(dir, 'doc').stdout}';
   final List<String> lines = doc.split('\n');
-  final int start = lines.indexOf('## Proofs');
-  return lines.sublist(start + 2, lines.indexOf('', start + 2));
+  final int start = lines.indexWhere((String l) => l.startsWith('| Proof |'));
+  return lines.sublist(start, lines.indexOf('', start));
 }
 
 const String release = '''
@@ -118,6 +118,11 @@ void main() {
   });
 
   group('writers', () {
+    test('a file or a folder of that name is no target', () {
+      final List<String> errors = proofErrors(
+          repo(model('kind: sync, subject: source, write: docs')));
+      expect(errors.single, contains('it has no recipe'));
+    });
     test('a sync and a budget proof name one', () {
       expect(
           problems(
@@ -134,6 +139,24 @@ void main() {
   });
 
   group('data', () {
+    test('a git that cannot list what the rows delete is a problem', () {
+      final Directory dir = repo(
+          model('kind: lint, subject: source, data: [data/list.txt]'));
+      final String git = '${Process.runSync('which', <String>['git']).stdout}'.trim();
+      final Directory bin = Directory('${dir.path}/bin')..createSync();
+      final File stub = File('${bin.path}/git')
+        ..writeAsStringSync(
+            '#!/bin/sh\ncase "\$*" in *"-c -i"*) echo boom >&2; exit 128;; esac\nexec "$git" "\$@"\n');
+      Process.runSync('chmod', <String>['+x', stub.path]);
+      final ProcessResult result = Process.runSync(
+          Platform.resolvedExecutable,
+          <String>[script, 'check', '--model', 'support.yaml'],
+          workingDirectory: dir.path,
+          environment: <String, String>{
+            'PATH': '${bin.path}:${Platform.environment['PATH']}'
+          });
+      expect('${result.stderr}', contains('cannot tell which files the rows delete'));
+    });
     test('a file git does not track', () {
       expect(problems('kind: lint, subject: source, data: [data/none.txt]'),
           <String>['untracked-data']);
@@ -171,37 +194,79 @@ void main() {
           <String>['no-release-workflow']);
     });
 
-    String cell(String workflow, {String name = 't', String yaml = check}) {
+    /// The problems of the check named [name] with [workflow] as the release
+    /// workflow, and [more] files.
+    List<String?> released(String workflow,
+        {String name = 't',
+        Map<String, String> more = const <String, String>{}}) {
       final Directory dir = repo(
-          model(yaml).replaceAll('  t: {', '  $name: {').replaceAll('w/t/', 'w/$name/'),
-          files: <String, String>{'.github/workflows/release.yml': workflow});
-      expect(proofErrors(dir), isEmpty);
-      return table(dir).last.split(' | ').last.replaceAll(' |', '');
+          model(check)
+              .replaceAll('  t: {', '  $name: {')
+              .replaceAll('w/t/', 'w/$name/'),
+          files: <String, String>{
+            '.github/workflows/release.yml': workflow,
+            ...more
+          });
+      return proofErrors(dir).map(kindOfError).toList();
     }
 
-    test('lists the workflow that runs the target', () {
-      expect(cell(release), '`.github/workflows/release.yml`');
+    String job(String step, {String jobKeys = '', String stepKeys = ''}) => '''
+on: { push: {} }
+jobs:
+  ship:
+    runs-on: ubuntu-24.04
+$jobKeys    steps:
+      - run: '$step'
+$stepKeys''';
+
+    test('passes when a job runs the target, and names the workflow', () {
+      expect(released(release), isEmpty);
+      final Directory dir = repo(model(check),
+          files: <String, String>{'.github/workflows/release.yml': release});
+      expect(table(dir).last,
+          contains('`.github/workflows/release.yml` |'));
     });
-    test('says when no release job runs it', () {
-      expect(cell(release.replaceAll('make RELEASE=out t', 'make other')),
-          'no release job runs it');
+    test('fails when the workflow runs something else', () {
+      expect(released(release.replaceAll('make RELEASE=out t', 'make other')),
+          <String>['not-released']);
     });
-    test('fills the matrix of the job', () {
+    test('does not count a line that runs nothing', () {
+      for (final String step in <String>[
+        'make -n t',
+        'make --dry-run t',
+        'make t || true',
+        'make t || :',
+        'echo make-t',
+      ]) {
+        expect(released(job(step)), <String>['not-released'], reason: step);
+      }
+      expect(released(job('make t', jobKeys: '    if: false\n')),
+          <String>['not-released']);
+      expect(released(job('make t', stepKeys: '        if: \${{ false }}\n')),
+          <String>['not-released']);
+      expect(
+          released(job('make t', stepKeys: '        continue-on-error: true\n')),
+          <String>['not-released']);
+      expect(released(job('make t', jobKeys: '    continue-on-error: true\n')),
+          <String>['not-released']);
+      expect(released(job('make t')), isEmpty);
+    });
+    test('fills the matrix of the job, without what exclude takes out', () {
       const String workflow = '''
 jobs:
   compile:
     strategy:
       matrix:
-        include:
-          - { name: linux }
+        name: [linux, mac]
+        exclude:
+          - { name: mac }
     steps:
       - uses: whuppi/ci/actions/row@v1
         with:
           row: '{"make":"compile-\${{ matrix.name }}"}'
 ''';
-      expect(cell(workflow, name: 'compile-linux'),
-          '`.github/workflows/release.yml`');
-      expect(cell(workflow, name: 'compile-mac'), 'no release job runs it');
+      expect(released(workflow, name: 'compile-linux'), isEmpty);
+      expect(released(workflow, name: 'compile-mac'), <String>['not-released']);
     });
     test('reads the make of with and of a row taken from the matrix', () {
       const String workflow = '''
@@ -212,7 +277,28 @@ jobs:
       - uses: whuppi/ci/actions/row@v1
         with: { row: '\${{ toJSON(matrix) }}' }
 ''';
-      expect(cell(workflow), '`.github/workflows/release.yml`');
+      expect(released(workflow), isEmpty);
+    });
+    test('follows a workflow of this repository that a job calls', () {
+      const String caller = '''
+jobs:
+  ship:
+    uses: ./.github/workflows/build.yml
+''';
+      expect(released(caller), <String>['not-released']);
+      expect(
+          released(caller, more: <String, String>{
+            '.github/workflows/build.yml': release,
+          }),
+          isEmpty);
+    });
+    test('the shared reusable release runs no make target', () {
+      const String caller = '''
+jobs:
+  release:
+    uses: whuppi/ci/.github/workflows/release.yml@v15.0.0
+''';
+      expect(released(caller), <String>['not-released']);
     });
   });
 

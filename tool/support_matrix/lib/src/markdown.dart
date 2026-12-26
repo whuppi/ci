@@ -91,7 +91,9 @@ void _proofTable(
         ? run.join('; ')
         : check.isLocal
             ? 'a developer\'s machine only'
-            : 'no row';
+            : check.notInCheck == null
+                ? 'no row, in make check'
+                : 'no row and not in make check: what runs it is claimed, not checked';
     for (final Proof proof in check.proofs) {
       final List<String> released =
           releases.runs[check.name] ?? const <String>[];
@@ -115,7 +117,11 @@ void _proofTable(
   if (body.isEmpty) {
     return;
   }
-  out.writeln('## Proofs');
+  out.writeln('## Proofs: claimed, not checked');
+  out.writeln();
+  out.writeln('The model states the name, kind and subject of each proof. What '
+      '`make check` checks is its writer, its data files and, for an artifact, '
+      'the release job that runs it.');
   out.writeln();
   _table(out, <String>[
     'Proof',

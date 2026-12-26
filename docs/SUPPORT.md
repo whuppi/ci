@@ -6,7 +6,9 @@
 
 None.
 
-## Proofs
+## Proofs: claimed, not checked
+
+The model states the name, kind and subject of each proof. What `make check` checks is its writer, its data files and, for an artifact, the release job that runs it.
 
 | Proof | Kind | Subject | Data | Writer | Check | Rows |
 |---|---|---|---|---|---|---|
@@ -26,7 +28,7 @@ None.
 | `check-rust-vm` | test | product |  |  | `check-rust-vm` | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `rust` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
-| `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row |
+| `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
 | `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
 | `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
 | `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |

@@ -63,21 +63,53 @@ Releases readReleases() {
     if (jobs is! Map) {
       continue;
     }
-    for (final Object? job in jobs.values) {
-      if (job is! Map) {
-        continue;
-      }
-      for (final Map<String, String> matrix in _combinations(job)) {
-        for (final String target in _targetsOf(job, matrix)) {
-          runs.putIfAbsent(target, () => <String>{}).add('$_workflows/$file');
-        }
-      }
-    }
+    _addRuns(jobs, '$_workflows/$file', runs, <String>{file});
   }
   return Releases(files, <String, List<String>>{
     for (final MapEntry<String, Set<String>> entry in runs.entries)
       entry.key: entry.value.toList()..sort(),
   });
+}
+
+/// Adds to [runs] the targets the jobs of one workflow run, and those of the
+/// workflows of this repository they call. [seen] stops a call loop. A job that
+/// is switched off, or whose failure is allowed, runs nothing that counts.
+void _addRuns(Map<Object?, Object?> jobs, String path,
+    Map<String, Set<String>> runs, Set<String> seen) {
+  for (final Object? job in jobs.values) {
+    if (job is! Map || _off(job)) {
+      continue;
+    }
+    final Object? called = job['uses'];
+    if (called is String && called.startsWith('./$_workflows/')) {
+      final String name = called.split('/').last;
+      final File file = File('$_workflows/$name');
+      if (seen.add(name) && file.existsSync()) {
+        final Object? root = loadYaml(file.readAsStringSync());
+        final Object? inner = root is Map ? root['jobs'] : null;
+        if (inner is Map) {
+          _addRuns(inner, path, runs, seen);
+        }
+      }
+      continue;
+    }
+    for (final Map<String, String> matrix in _combinations(job)) {
+      for (final String target in _targetsOf(job, matrix)) {
+        runs.putIfAbsent(target, () => <String>{}).add(path);
+      }
+    }
+  }
+}
+
+/// Whether a job or step runs for nothing: switched off by a literal
+/// `if: false`, or allowed to fail.
+bool _off(Map<Object?, Object?> node) {
+  final Object? condition = node['if'];
+  if (condition != null &&
+      RegExp(r'^\s*(\$\{\{\s*)?false(\s*\}\})?\s*$').hasMatch('$condition')) {
+    return true;
+  }
+  return '${node['continue-on-error']}' == 'true';
 }
 
 /// The values each run of [job]'s matrix gives, one map per combination; one
@@ -114,6 +146,17 @@ List<Map<String, String>> _combinations(Map<Object?, Object?> job) {
     ];
     found = hasAxis ? <Map<String, String>>[...found, ...added] : added;
   }
+  final Object? exclude = matrix['exclude'];
+  if (exclude is List) {
+    found = <Map<String, String>>[
+      for (final Map<String, String> combination in found)
+        if (!exclude.any((Object? item) =>
+            item is Map &&
+            item.entries.every((MapEntry<Object?, Object?> e) =>
+                combination['${e.key}'] == '${e.value}')))
+          combination,
+    ];
+  }
   return found;
 }
 
@@ -136,7 +179,7 @@ Set<String> _targetsOf(
     return targets;
   }
   for (final Object? step in steps) {
-    if (step is! Map) {
+    if (step is! Map || _off(step)) {
       continue;
     }
     final Object? run = step['run'];
@@ -192,6 +235,18 @@ List<String> _commandTargets(String line) {
     if (words[i] != 'make') {
       continue;
     }
+    // A dry run or a question runs nothing, and a command whose failure is
+    // swallowed decides nothing.
+    final List<String> rest = words.sublist(i + 1);
+    if (rest.any((String w) => RegExp(
+            r'^(-[a-zA-Z]*[nqt][a-zA-Z]*|--just-print|--dry-run|--recon|--question|--touch)$')
+        .hasMatch(w))) {
+      continue;
+    }
+    final int or = rest.indexOf('||');
+    if (or >= 0 && or + 1 < rest.length && (rest[or + 1] == 'true' || rest[or + 1] == ':')) {
+      continue;
+    }
     for (int j = i + 1; j < words.length; j++) {
       final String word = words[j];
       if (word == '-C' || word == '-f') {
@@ -217,7 +272,13 @@ List<String> _commandTargets(String line) {
 List<Problem> proofProblems(Model model) {
   final List<Problem> problems = <Problem>[];
   final Map<String, String?> writers = <String, String?>{};
-  final Set<String> deleted = _deletedByRows(model);
+  Set<String> deleted = const <String>{};
+  try {
+    deleted = _deletedByRows(model);
+  } on StateError catch (error) {
+    problems.add(Problem('unread-data',
+        'cannot tell which files the rows delete (unread:): ${error.message}'));
+  }
   Releases? releases;
   for (final Check check in model.checks.values) {
     final bool hasRows = check.world != null;
@@ -269,6 +330,9 @@ List<Problem> proofProblems(Model model) {
         if (releases.files.isEmpty) {
           problems.add(Problem('no-release-workflow',
               '$at: it proves an artifact and no release workflow was found in $_workflows'));
+        } else if (releases.runs[check.name] == null) {
+          problems.add(Problem('not-released',
+              '$at: it proves an artifact and no job of ${releases.files.map((String f) => '$_workflows/$f').join(', ')} runs make ${check.name}'));
         }
       }
     }
@@ -281,6 +345,10 @@ String? _makeRefusal(String target) {
   final ProcessResult result =
       Process.runSync('make', <String>['-n', '--', target]);
   if (result.exitCode == 0) {
+    // make answers 0 for a file or a folder of that name with no recipe.
+    if (RegExp(r"Nothing to be done for|' is up to date").hasMatch('${result.stdout}')) {
+      return 'it has no recipe, so it writes nothing';
+    }
     return null;
   }
   final String error = '${result.stderr}'.trim();
@@ -312,8 +380,6 @@ Set<String> _deletedByRows(Model model) {
     final File patterns = File('${dir.path}/patterns.txt')
       ..writeAsStringSync(<String>[for (final String p in unread) '$p\n'].join());
     return trackedMatches(patterns.path).toSet();
-  } on StateError {
-    return const <String>{};
   } finally {
     dir.deleteSync(recursive: true);
   }

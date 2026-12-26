@@ -56,13 +56,15 @@ Every call the code makes outside the package, and the first version that has it
 | `symbol close` |  | 1 | 2.0 |  |
 | `symbol fsync` |  | 1 | 2.0 |  |
 
-## Proofs
+## Proofs: claimed, not checked
+
+The model states the name, kind and subject of each proof. What `make check` checks is its writer, its data files and, for an artifact, the release job that runs it.
 
 | Proof | Kind | Subject | Data | Writer | Check | Rows |
 |---|---|---|---|---|---|---|
-| `lint-shell` | lint | source |  |  | `lint-shell` | no row |
-| `analyze` | build | source |  |  | `analyze` | no row |
-| `test-guards` | lint | source |  |  | `test-guards` | no row |
+| `lint-shell` | lint | source |  |  | `lint-shell` | no row, in make check |
+| `analyze` | build | source |  |  | `analyze` | no row, in make check |
+| `test-guards` | lint | source |  |  | `test-guards` | no row, in make check |
 | `test-unit` | test | product |  |  | `test-unit` | pkg: Unit (ubuntu-x64); pkg: Unit (macos-arm64) [portability]; pkg: Unit (windows-x64) [portability]; pkg: Unit FAT (ubuntu-x64); pkg: Unit (ubuntu-x64) [ahead] |
 | `test-web` | test | product |  |  | `test-web` | pkg: Web (ubuntu-x64); pkg: Web (macos-arm64) [portability]; pkg: Web (windows-x64) [portability]; pkg: Web Firefox (ubuntu-x64); pkg: Web Safari (macos-arm64); pkg: Web floor (ubuntu-x64); pkg: Web Firefox, floor, private window, wasm (ubuntu-x64) [pairwise] |
 | `test-example` | test | product |  |  | `test-example` | int: CLI example (ubuntu-x64) |
