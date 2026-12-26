@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
@@ -84,6 +84,11 @@ check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
 check-title:
 	@bash tool/ci/check_title.sh
+# Who authored the commits of the branch, as the job of pr-checks.yml judges a pull
+# request's: BASE is the branch the pull request is for.
+BASE ?= origin/main
+check-commit-people:
+	@bash tool/ci/check_commit_people.sh --range $(BASE) HEAD
 
 # The support file of this repository against what was generated from it:
 # the lists of checks.yml and docs/SUPPORT.md. `make support-write` rewrites them.

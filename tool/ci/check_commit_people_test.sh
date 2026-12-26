@@ -332,4 +332,13 @@ status=0
 [ "$status" = 2 ] || fail "a malformed list exited $status, expected 2: $(cat "$dir/out")"
 ok "wrong arguments, a missing message, an unknown rev and a malformed list exit 2"
 
+# The step of the pull request job is a proof of this repository's model, with
+# its kind and subject, and its make target runs the script the step runs.
+root="$here/../.."
+step='run: bash .ci-tool/tool/ci/check_commit_people.sh --range'
+grep -F "$step" "$root/.github/workflows/pr-checks.yml" > /dev/null || fail "pr-checks.yml no longer runs the check"
+grep -E '^  check-commit-people: +\{.*kind: lint, subject: source' "$root/tool/support.yaml" > /dev/null || fail "tool/support.yaml lacks the check-commit-people proof with its kind and subject"
+grep -A1 '^check-commit-people:' "$root/Makefile" | grep -F 'tool/ci/check_commit_people.sh --range' > /dev/null || fail "make check-commit-people does not run the check"
+ok "the pull request step is a proof of the model, with its kind, subject and make target"
+
 echo "check_commit_people_test: all cases pass"
