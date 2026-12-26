@@ -10,6 +10,12 @@
 # allows, or for a name with no number (a loader feature such as
 # GLIBC_ABI_DT_RELR, or GLIBC_PRIVATE) that the floor's systems do not have.
 #
+# What the loader reads decides. A version whose entry is flagged WEAK may be
+# missing, so it asks nothing. A weak symbol is not enough: with a version that is
+# not flagged weak, an older loader refuses the library (GNU ld and lld leave the
+# flag off). A library that packs its relocations (DT_RELR) needs glibc 2.36
+# even when it asks for no GLIBC_ABI_DT_RELR.
+#
 #   bash tool/check_glibc_ceiling.sh --glibc <x.y> <library>...
 #
 # The floor is the caller's number: a package keeps it in its own pins. What the
@@ -58,12 +64,12 @@ needed_versions() {
     "$readelf_bin" -V -W "$1" | awk '
       /^Version needs section/ { on = 1; next }
       /^Version (symbols|definition) section/ { on = 0 }
-      on && match($0, /Name: [^ ]+/) { print substr($0, RSTART + 6, RLENGTH - 6) }'
+      on && !/Flags: WEAK/ && match($0, /Name: [^ ]+/) { print substr($0, RSTART + 6, RLENGTH - 6) }'
   else
     "$objdump_bin" -p "$1" | awk '
       /^Version References:/ { on = 1; next }
       on && /^[^ \t]/ { on = 0 }
-      on && /^[ \t]+0x/ { print $NF }'
+      on && /^[ \t]+0x/ && $2 != "0x02" { print $NF }'
   fi
 }
 
@@ -78,16 +84,29 @@ versioned_symbols() {
   fi
 }
 
+# Whether the library's dynamic section packs relative relocations.
+packs_relocations() {
+  local dynamic
+  if [ "$reader" = readelf ]; then
+    dynamic=$("$readelf_bin" -d -W "$1") || cannot "$reader could not read $1"
+    [[ "$dynamic" == *"(RELR)"* ]]
+  else
+    dynamic=$("$objdump_bin" -p "$1") || cannot "$reader could not read $1"
+    grep -qE '^ +RELR +0x' <<<"$dynamic"
+  fi
+}
+
 # True when version $1 (X.Y[.Z]) is above $2, part by part.
 above() {
   local -a a b
   local i
+  [[ "$1" =~ ^[0-9]+(\.[0-9]+)*$ && "$2" =~ ^[0-9]+(\.[0-9]+)*$ ]] || cannot "'$1' or '$2' is not a version number"
   IFS=. read -r -a a <<<"$1"
   IFS=. read -r -a b <<<"$2"
   for i in 0 1 2 3; do
     if [ "$((10#${a[i]:-0}))" -ne "$((10#${b[i]:-0}))" ]; then
       [ "$((10#${a[i]:-0}))" -gt "$((10#${b[i]:-0}))" ]
-      return
+      return  # passes: the status of the comparison of the first part that differs
     fi
   done
   return 1
@@ -167,5 +186,9 @@ for lib in "$@"; do
       fi
     fi
   done <<<"$versions"
+  if packs_relocations "$lib" && ! grep -qx 'GLIBC_ABI_DT_RELR' <<<"$versions" && above 2.36 "$floor"; then
+    echo "::error::$(basename "$lib") packs its relative relocations (DT_RELR), which needs glibc 2.36, above the glibc $floor floor" >&2
+    bad=1
+  fi
 done
 exit "$bad"

@@ -21,6 +21,7 @@ cat >"$work/readelf" <<'EOF'
 case "$1" in
   -V) cat "$3.needs" ;;
   --dyn-syms) cat "$3.syms" ;;
+  -d) [ ! -f "$3.dyn" ] || cat "$3.dyn" ;;
 esac
 EOF
 cat >"$work/objdump" <<'EOF'
@@ -121,6 +122,28 @@ run "the line of the library's own machine is taken: GCC_11.0 is at glibc 2.34 o
   "(aarch64): needs glibc 2.34, libgcc 11.0" 2.34 "$lib"
 elf "$lib" $x86
 run "and is above it on x86_64" 1 "above the GCC_7.0.0 that a glibc 2.34 system has" 2.34 "$lib"
+
+# A version flagged WEAK may be missing, so it asks nothing; a weak symbol with a
+# version that is not flagged weak still stops an older loader.
+needs "$lib" GLIBC_2.28 GLIBC_2.34
+sed 's/Name: GLIBC_2.34  Flags: none/Name: GLIBC_2.34  Flags: WEAK/' "$lib.needs" >"$lib.needs.tmp" && mv "$lib.needs.tmp" "$lib.needs"
+syms "$lib" close_range@GLIBC_2.34
+run "a version flagged weak asks nothing" 0 "needs glibc 2.28;" 2.28 "$lib"
+needs "$lib" GLIBC_2.28 GLIBC_2.34
+run "a version not flagged weak asks, whatever its symbol's binding" 1 "asks for GLIBC_2.34" 2.28 "$lib"
+
+# A library that packs its relocations needs glibc 2.36 though it asks for no name.
+needs "$lib" GLIBC_2.28
+syms "$lib" free@GLIBC_2.28
+printf ' 0x0000000000000024 (RELR)               0x428\n' >"$lib.dyn"
+run "packed relocations fail a floor below 2.36" 1 "DT_RELR), which needs glibc 2.36, above the glibc 2.28 floor" 2.28 "$lib"
+printf ' 0x000000000000000f (RPATH)              Library rpath: [x]\n' >"$lib.dyn"
+run "a library that packs nothing passes" 0 "needs glibc 2.28" 2.28 "$lib"
+rm "$lib.dyn"
+
+# A version that is no number stops the check, and is not read as above the floor.
+needs "$lib" GLIBC_2.28 GLIBC_2.x
+run "a version that is no number cannot be judged" 2 "is not a version number" 2.28 "$lib"
 
 # Several libraries: every one is checked, and one above fails the run.
 good="$work/good.so"
