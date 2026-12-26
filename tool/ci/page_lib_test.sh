@@ -4,7 +4,8 @@
 # A stub stands in for xcrun; its open command plays the phone's browser with
 # curl. Cases: a page that runs its script passes and the browser is closed; an
 # open command that succeeds and loads nothing fails at the limit, as does a
-# page that is fetched and never runs; a page that is stuck after its first open
+# page that is fetched and never runs; a page that loads and gets no frames fails
+# by name, and one with frames passes; a page that is stuck after its first open
 # is opened again, each try twice as long as the one before; an open command that keeps failing is
 # shown with what it said; a machine that cannot serve a page is named; a
 # browser that does not close is ended at PAGE_CLOSE_LIMIT. No case leaves a
@@ -22,7 +23,8 @@ ok() { echo "ok: $1"; }
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 
-# BROWSER: loads (asks for the page and what its script asks for), fetches (the
+# BROWSER: loads (asks for the page and what its script asks for, with the
+# frames of FRAMES in its seconds), fetches (the
 # page alone), nothing, stuck-once (nothing, then loads), refuses (the open command itself fails).
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
@@ -37,6 +39,12 @@ case "$2" in
     esac
     curl -fsS --max-time 10 -A "a phone" "$url" > "$PAGE_COPY"
     [ "$BROWSER" = fetches ] || curl -fsS --max-time 10 -A "a phone" "${url}loaded"
+    [ "$BROWSER" != fetches ] || exit 0
+    second=0
+    for frames in ${FRAMES:-60 60 60 60 60}; do
+      second=$((second + 1))
+      curl -fsS --max-time 10 -A "a phone" "${url}frames/$second/$frames"
+    done
     ;;
   terminate) if [ -n "${CLOSE_HANGS:-}" ]; then sleep 30; fi ;;
 esac
@@ -66,15 +74,16 @@ run() {
 }
 
 run 0 loads 20
-has "$dir/out" "a-phone: iphone-safari loaded the page after"
+has "$dir/out" "a-phone: iphone-safari loaded and drew the page after"
 has "$dir/out" ": a phone"
 has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
 hasnt "$dir/out" "report for port"
 has "$dir/page" 'new Image().src = "/loaded"'
+has "$dir/page" 'new Image().src = "/frames/"'
 ok "a page that runs its script passes, and the browser is closed"
 
 run 1 nothing 0.5
-has "$dir/out" "::error::a-phone: iphone-safari did not load a page of this machine in"
+has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
 has "$dir/out" "(limit 0.5s): the browser never asked for the page"
 has "$dir/out" "phone_browser: iphone-safari has the page"
 grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the report was not made with the port and the browser open"; }
@@ -85,7 +94,7 @@ ok "an open command that succeeds and loads nothing fails at the limit, and the 
 run 0 stuck-once 20 PAGE_TRY_LIMIT=0.3
 has "$dir/out" "::warning::a-phone: iphone-safari opened a page of this machine and did not load it in 0.3s: the browser never asked for the page; opening it again"
 grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the stuck try has no report made while the browser was open"; }
-grep -E '^a-phone: iphone-safari loaded the page after [0-9]+s: a phone$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the browser that loaded the page is not named"; }
+grep -E '^a-phone: iphone-safari loaded and drew the page after [0-9]+s: a phone$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the browser that loaded the page is not named"; }
 hasnt "$dir/out" "::error::"
 printf 'openurl\nterminate\nopenurl\nterminate\n' > "$dir/want"
 cut -d' ' -f2 "$dir/calls" | cmp -s - "$dir/want" || fail "the browser was not closed between two tries: $(cat "$dir/calls")"
@@ -94,12 +103,33 @@ ok "a page that was opened and never loads is reported, closed and opened again,
 run 1 nothing 6 PAGE_TRY_LIMIT=0.2
 has "$dir/out" "did not load it in 0.2s"
 has "$dir/out" "did not load it in 0.4s"
-has "$dir/out" "::error::a-phone: iphone-safari did not load a page of this machine in"
+has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
 ok "each try gets twice the time of the one before, and the limit ends them all"
 
 run 1 fetches 1
 has "$dir/out" "the browser asked for the page, and the page's script never ran"
 ok "a page that is fetched and never runs fails, and the error says so"
+
+# Loaded, and no frames: the limit and the try have time left, so it is the
+# page's own limit that ends the wait, and the page is opened one time.
+started=$SECONDS
+run 1 loads 60 PAGE_DRAWN_LIMIT=2 FRAMES="4 0 0 0 0 0 0 0"
+[ $((SECONDS - started)) -lt 40 ] || fail "a page with no frames was waited for past PAGE_DRAWN_LIMIT"
+has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
+has "$dir/out" "the page loaded and is not drawn; something covers it or the browser does not render it (frames in each second: 4 0 0 0 0 0 0 0)"
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "a page that is not drawn has no report"; }
+[ "$(grep -c '^simctl openurl' "$dir/calls")" = 1 ] || fail "a page that is not drawn was opened again: $(cat "$dir/calls")"
+ok "a page that loads and gets no frames after the first four fails by name at PAGE_DRAWN_LIMIT, with the report"
+
+run 1 loads 60 PAGE_DRAWN_LIMIT=2 FRAMES="60 60 60 0 0 0 0 0"
+has "$dir/out" "the page loaded and is not drawn; something covers it or the browser does not render it (frames in each second: 60 60 60 0 0 0 0 0)"
+ok "a page that is drawn for a few seconds and then covered fails by name too"
+
+# The slowest page that was drawn on a phone, and one that starts late.
+run 0 loads 60 FRAMES="11 28 29 28 39"
+run 0 loads 60 FRAMES="0 0 3 12 10 11 9"
+run 1 loads 60 PAGE_DRAWN_LIMIT=2 FRAMES="1 1 1 1 1 1 1 1"
+ok "a slow page and one that starts late pass, and a frame a second is not a page that is drawn"
 
 run 1 refuses 0.5
 has "$dir/out" "the browser never asked for the page"

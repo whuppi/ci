@@ -2,7 +2,20 @@
 
 prove_page of page_lib.sh starts it. The page asks for /loaded from a script of
 its own, so a /loaded in the record means that the browser fetched the page and
-ran it, where a / alone means that it only fetched it.
+ran it, where a / alone means that it only fetched it. After each second the
+page asks for /frames/<second>/<count>, the animation frames it had in it, and
+the server adds a line /drawn to the record after five seconds in a row that
+each had a frame and had 30 together.
+
+A page that something covers can still load, run its timers and be told that it
+is visible, and get no more frames. Firefox for Android behind its welcome screen
+did that on two boots of an emulator in five: 2 to 4 frames in the first second
+and none after it, at every start of that boot. A page that is drawn had 60 in
+each second there, and 11 in its slowest. 30 in five seconds is far from both, and a slow
+phone reaches it too. Five seconds in a row, because a busy phone can draw the
+page for a moment before the screen comes that covers it.
+
+The judgement is here and not in the page, so a test can give the counts.
 
 Usage: page_server.py <requests file> <port file>
 
@@ -14,20 +27,48 @@ ended.
 
 import os
 import socketserver
+import re
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler
 
 PAGE = b"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>page check</title></head>
-<body><h1>page check</h1><script>new Image().src = "/loaded";</script></body></html>
+<body><h1>page check</h1><script>
+new Image().src = "/loaded";
+var frames = 0, second = 0;
+function frame() { frames++; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+setInterval(function () { new Image().src = "/frames/" + ++second + "/" + frames; frames = 0; }, 1000);
+</script></body></html>
 """
+
+
+# The frames of each second by its number, since two requests of a phone can
+# arrive in the other order.
+seconds = {}
+lock = threading.Lock()
+
+
+def drawn(last):
+    """Whether five seconds in a row, <last> among them, had their frames."""
+    for first in range(last - 4, last + 1):
+        counts = [seconds.get(second, 0) for second in range(first, first + 5)]
+        if min(counts) > 0 and sum(counts) >= 30:
+            return True
+    return False
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         agent = self.headers.get("User-Agent", "no user agent")
-        with open(sys.argv[1], "a") as requests:
+        frames = re.fullmatch(r"/frames/(\d+)/(\d+)", self.path)
+        with lock, open(sys.argv[1], "a") as requests:
             requests.write(self.path + "\t" + agent + "\n")
+            if frames:
+                seconds[int(frames.group(1))] = int(frames.group(2))
+                if drawn(int(frames.group(1))):
+                    requests.write("/drawn\t" + agent + "\n")
         body = PAGE if self.path == "/" else b""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

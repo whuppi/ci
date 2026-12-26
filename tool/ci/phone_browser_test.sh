@@ -103,6 +103,8 @@ ok "no --phone, an unknown phone and no address are usage errors"
 # ── Android emulator phones ─────────────────────────────────────────────
 # The stub adb records its arguments. ADB_FAIL_FIRST: the first reverse calls
 # fail with 9; ADB_AM_OUT and ADB_AM_EXIT: what `am start` says and answers.
+# ADB_LEVEL: the phone's API level (default 35); ADB_NO_REQUEST: Chrome does not
+# ask for the notification permission; ADB_GRANT_REFUSED: its grant fails.
 cat > "$dir/adb" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
@@ -112,6 +114,9 @@ case "$*" in
     if [ -n "${ADB_FAIL_FIRST:-}" ] && [ "$n" -le "$ADB_FAIL_FIRST" ]; then exit 9; fi
     ;;
   *"am start"*) printf '%s\n' "${ADB_AM_OUT:-Complete}"; exit "${ADB_AM_EXIT:-0}" ;;
+  *"getprop ro.build.version.sdk"*) printf '%s\r\n' "${ADB_LEVEL-35}" ;;
+  *"dumpsys package"*) [ -n "${ADB_NO_REQUEST:-}" ] || echo "      android.permission.POST_NOTIFICATIONS" ;;
+  *"pm grant"*) if [ -n "${ADB_GRANT_REFUSED:-}" ]; then echo "java.lang.SecurityException: not granted" >&2; exit 255; fi ;;
   *"set-debug-app"*) if [ -n "${ADB_DEBUG_REFUSED:-}" ]; then echo "java.lang.SecurityException: refused" >&2; exit 255; fi ;;
 esac
 exit "${ADB_EXIT:-0}"
@@ -120,18 +125,25 @@ chmod +x "$dir/adb"
 
 flags=/data/local/tmp/chrome-command-line
 chrome_write="shell echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > $flags && chmod 755 $flags"
-want_start() { printf "shell am start -W -a android.intent.action.VIEW -p %s -d '%s'" "$1" "$url"; }
+want_start() {
+  printf "shell am start -W -a android.intent.action.VIEW -p %s -d '%s'" "$1" "$url"
+  if [ "$1" = org.mozilla.firefox ]; then printf ' --ez performancetest true'; fi
+}
 
 arun() {  # like run, with the stub adb
   local want="$1"; shift
   run "$want" PHONE_ADB="$dir/adb" "$@"
 }
 
+grant="shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS"
 arun 0 -- --user-data-dir=/tmp/x --phone=android-chrome "$url" --headless
 cat > "$dir/want" <<WANT
 reverse tcp:53124 tcp:53124
 $chrome_write
 shell am set-debug-app --persistent com.android.chrome
+shell getprop ro.build.version.sdk
+shell dumpsys package com.android.chrome
+$grant
 $(want_start com.android.chrome)
 shell am force-stop com.android.chrome
 reverse --remove tcp:53124
@@ -142,6 +154,21 @@ cmp -s "$dir/calls" "$dir/want" || { diff "$dir/want" "$dir/calls" >&2 || true; 
 grep -F "waited" "$dir/out" > /dev/null || fail "android-chrome: the script did not wait after opening"
 ok "android-chrome: the port is forwarded, the first-run switch set, the page opened by an intent that names the package and quotes the address, then closed and the switch taken back"
 
+# Chrome's notification prompt covers the page from API level 33 on.
+arun 0 ADB_LEVEL=33 -- --phone=android-chrome "$url"
+grep -Fx "$grant" "$dir/calls" > /dev/null || fail "level 33: the permission is not granted: $(cat "$dir/calls")"
+arun 0 ADB_LEVEL=32 ADB_GRANT_REFUSED=1 -- --phone=android-chrome "$url"
+if grep -F "pm grant" "$dir/calls" > /dev/null; then fail "level 32: a permission that does not exist is granted: $(cat "$dir/calls")"; fi
+arun 0 ADB_NO_REQUEST=1 ADB_GRANT_REFUSED=1 -- --phone=android-chrome "$url"
+if grep -F "pm grant" "$dir/calls" > /dev/null; then fail "a Chrome that asks for no permission is granted one: $(cat "$dir/calls")"; fi
+ok "android-chrome: the notification permission is granted from level 33 on, to a Chrome that asks for it"
+arun 255 ADB_GRANT_REFUSED=1 PHONE_OPEN_LIMIT=0 -- --phone=android-chrome "$url"
+grep -F "phone_browser: the grant of Chrome's notification permission failed (exit 255): java.lang.SecurityException: not granted" "$dir/err" > /dev/null || fail "a refused grant is not named: $(cat "$dir/err")"
+if grep -F "am start" "$dir/calls" > /dev/null; then fail "a refused grant still opened the page"; fi
+arun 1 ADB_LEVEL= PHONE_OPEN_LIMIT=0 -- --phone=android-chrome "$url"
+grep -F "the phone's API level could not be read" "$dir/err" > /dev/null || fail "an unread level is not named: $(cat "$dir/err")"
+ok "android-chrome: a grant that is refused and a level that cannot be read fail by name, and no page is opened"
+
 arun 0 -- --phone=android-firefox "$url"
 cat > "$dir/want" <<WANT
 reverse tcp:53124 tcp:53124
@@ -150,7 +177,7 @@ shell am force-stop org.mozilla.firefox
 reverse --remove tcp:53124
 WANT
 cmp -s "$dir/calls" "$dir/want" || { diff "$dir/want" "$dir/calls" >&2 || true; fail "android-firefox: the adb calls differ"; }
-ok "android-firefox: the port is forwarded, the page opened in org.mozilla.firefox with no first-run switch, then closed"
+ok "android-firefox: the port is forwarded, the page opened in org.mozilla.firefox with the switch that skips its welcome screen, then closed"
 
 arun 0 PHONE_DEVICE=emulator-5554 -- --phone=android-chrome "$url"
 [ "$(grep -vc '^-s emulator-5554 ' "$dir/calls")" = 0 ] || fail "PHONE_DEVICE did not name the emulator in every call: $(cat "$dir/calls")"

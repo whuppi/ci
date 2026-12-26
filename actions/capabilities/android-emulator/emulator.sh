@@ -8,7 +8,9 @@
 #                                 settle, unlock, animations off, prove that the
 #                                 row's browser loads a page when it asks for one
 #                                 (browser_page.sh), run <command> through
-#                                 teardown_watchdog.sh, kill
+#                                 teardown_watchdog.sh while browser_page.sh
+#                                 saves that browser's screens, kill. The
+#                                 screens stay only when <command> failed.
 #
 # Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), INPUTS_IMAGE (the
 # system image's tag; empty is image_tag.sh's rule), SNAP_FLAG for `run`
@@ -29,6 +31,7 @@
 #                             (default browser_page.sh beside this file)
 : "${ANDROID_EMULATOR_STOP_LIMIT:=60}"          # the emulator process ends after its kill, or it is killed
 : "${ANDROID_EMULATOR_STOP_PAUSE:=0.1}"         # seconds between looks at the stopping emulator
+: "${ANDROID_EMULATOR_WATCH_STOP_LIMIT:=5}"     # the browser's watch ends after TERM, or it is killed
 : "${ANDROID_EMULATOR_QUIET_PAUSE:=5}"          # the quiet period before a snapshot is saved
 set -uo pipefail
 
@@ -143,6 +146,32 @@ crash_log() {
   echo "::endgroup::"
 }
 
+# The watch of the browser's screens beside the row's command. Job control gives
+# it a process group of its own, so its end reaches its sleep and its adb call.
+# It writes to a file: a process that held the step's output would keep the step
+# alive. Nothing it does changes the command's result.
+watch_pid=""
+start_watch() {
+  set -m
+  bash "$BROWSER_PAGE" watch > "$TMP/browser-watch.log" 2>&1 < /dev/null &
+  watch_pid=$!
+  set +m
+}
+
+watch_gone() { ! kill -0 -- "-$watch_pid" 2>/dev/null; }
+
+end_watch() {
+  [ -n "$watch_pid" ] || return 0  # passes: no watch was started, or it has been ended
+  kill -TERM -- "-$watch_pid" 2>/dev/null || true
+  WAIT_SUBJECT="android-emulator: the watch of the browser" \
+    wait_until "$ANDROID_EMULATOR_WATCH_STOP_LIMIT" "$ANDROID_EMULATOR_STOP_PAUSE" watch_gone || true
+  kill -KILL -- "-$watch_pid" 2>/dev/null || true
+  wait "$watch_pid" 2>/dev/null || true
+  watch_pid=""
+  rm -f test-results/.android-browser.part
+}
+trap end_watch EXIT
+
 prepare() {
   adb_ shell input keyevent 82 || return 1
   adb_ shell settings put global window_animation_scale 0.0 || return 1
@@ -189,10 +218,13 @@ case "$cmd" in
       bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
     fi
     bash "$BROWSER_PAGE" prove || { crash_log; stop; exit 1; }
+    start_watch
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
     PATH="$SDK/platform-tools:$PATH" bash "$here/../../row-run/row_limit.sh" bash "$WATCHDOG" "$2"
     status=$?
+    end_watch
+    if [ "$status" = 0 ]; then rm -f test-results/android-browser-screen-*.png; fi
     if [ "$status" != 0 ] && alive; then
       crash_log
       # The report never changes the result, which is the command's.

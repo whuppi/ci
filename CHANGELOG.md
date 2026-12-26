@@ -15,6 +15,11 @@ A green gate has always judged everything its pull request must pass: an edit of
 - Changed `actions/gate` to judge a workflow with no plan: given no `jobs`, every needed job must succeed
 - Fixed a pull request showing "All checks have passed" while its rows were queued or red, after an edit of its title or description — the edit's run skipped every row and ended with a green `gate: Checks`, the required check
 - Fixed the retry running a failed run of a commit that a newer push had replaced, whose new attempt cancelled the jobs of the newer commit — a pull request's run is run again only while its commit is the head of a pull request
+- Fixed Firefox for Android showing its welcome screen over every test page, which on some boots of the emulator got no animation frames, so a test that waited for one hung — `phone_browser.sh` now opens Firefox without that screen, and a phone page that loads and is not drawn fails the row by name
+- Fixed Chrome on an Android 13 or later emulator asking for notifications over the middle of every test page — `phone_browser.sh` grants Chrome that permission before it opens the page, and a grant that fails is named
+- Fixed the report of a failed Android browser row showing the phone's home screen, since the test program had closed the browser — the screen is saved every 20 seconds while the command runs, and a failed row keeps the newest four, named by their UTC time
+- Fixed the pictures of a failed phone row being lost with the machine — `actions/row` uploads them as the artifact `phone-screens-<the row's name>`, kept for seven days, for the Android emulator and the iPhone simulator, and the job needs no new permission
+- Fixed a phone's browser staying open when the test program ended `phone_browser.sh` right after it said that the phone has the page — it now says so after it can be ended cleanly
 
 ## 15.1.0
 

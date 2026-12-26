@@ -3,6 +3,8 @@ description: >
   Orchestrator. Sets up capabilities then runs a make target: actions/row-setup
   followed by actions/row-run. A package that must run steps of its own between
   the two calls them itself instead of this action.
+  A row that fails on a phone keeps the phone's pictures for a week, as an
+  artifact of the run; a package that calls the two halves uploads test-results/ itself.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
   release tag in each release commit, so a repository calling this action
@@ -35,14 +37,26 @@ outputs:
 runs:
   using: composite
   steps:
+    # The name of the artifact a failed row keeps its phone's pictures in. Both
+    # halves get it, so the report of a failure can say where the pictures are.
+    - id: screens
+      shell: bash
+      env:
+        INPUTS_ROW: ${{ inputs.row }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_name.sh"
+
     - id: setup
       uses: whuppi/ci/actions/row-setup@main
+      env:
+        ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
 
     - uses: whuppi/ci/actions/row-run@main
+      env:
+        ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
@@ -53,3 +67,19 @@ runs:
         rust-ghcr-target-key: ${{ steps.setup.outputs.rust-ghcr-target-key }}
         rust-ghcr-target-fallback: ${{ steps.setup.outputs.rust-ghcr-target-fallback }}
         rust-ghcr-target-paths: ${{ steps.setup.outputs.rust-ghcr-target-paths }}
+
+    # A failure of either half: failure() reads the result of this action's own
+    # steps. A row's command and the phones' reports run in the workspace, the
+    # folder these paths start from. The upload uses the runner's own token, so
+    # the caller's job needs no permission for it.
+    - name: Keep the phone's pictures
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.screens.outputs.name }}
+        path: |
+          test-results/android-browser-*.png
+          test-results/ios-simulator-*.png
+        if-no-files-found: ignore
+        overwrite: true
+        retention-days: 7
