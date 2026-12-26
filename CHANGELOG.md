@@ -4,8 +4,6 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 15.0.1
 
-<!-- release: hold -->
-
 - Fixed `write` and `check` always answering `stale-lock` for a range with `needs_features`, since they compared the lock with one rebuilt without its features — nothing changes for a repository
 - Fixed three tests that passed with the fault they guard against still in place: a pull request judged from an older base commit, a dotted model name as a commit's author, and `make test-tools` finding no test — nothing changes for a repository
 
