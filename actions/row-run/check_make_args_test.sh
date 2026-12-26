@@ -12,7 +12,7 @@ accept() { # name, text, expected file content (printf %b form)
   local out="$work/out.txt" want got
   rm -f "$out"
   if ! bash "$here/check_make_args.sh" "$2" "$out" 2>"$work/err.txt"; then
-    bad "$1" "refused: $(cat "$work/err.txt")"; return
+    bad "$1" "refused: $(cat "$work/err.txt")"; return  # passes: bad has printed the failure and exited
   fi
   want="$(printf '%b' "$3")"
   got="$(cat "$out")"

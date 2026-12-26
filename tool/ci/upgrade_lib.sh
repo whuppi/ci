@@ -38,7 +38,7 @@ newer_than_pin() {  # tool pin latest -> true when latest is not below pin
     echo "$1: pinned $2, upstream answers $3, which is lower: the pin is left"
     return 1
   fi
-  return 0
+  return 0  # passes: the answer is not lower than the pin
 }
 
 set_kv() {  # KEY value file — replace the KEY="old" line with KEY="new"

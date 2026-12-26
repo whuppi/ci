@@ -31,7 +31,7 @@ source "$here/../../tool/ci/capability_lib.sh"
 file="$(run_env_file)" || { echo "::error::setup: RUNNER_TEMP names no folder, so this run has no env file" >&2; exit 1; }
 # Made when nothing has written it yet, never cleared: write_result may have
 # put a capability's results in it already.
-[ -e "$file" ] || : > "$file"
+[ -e "$file" ] || : > "$file"  # passes: a file that exists already is left as it is
 if [ -n "${RUST_ENV_FILE:-}" ]; then
   printf '. %q\n' "$RUST_ENV_FILE" >> "$file"
 fi

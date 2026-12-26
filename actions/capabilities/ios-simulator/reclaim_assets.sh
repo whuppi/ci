@@ -115,5 +115,5 @@ reclaim_new() {
     [ -d "$folder" ] && [ -z "$(ls -A "$folder")" ] || continue  # passes: only an emptied folder is removed
     reclaim_folder "$v" "$root" "$d" any none "$limit" "$as_cmd" "$folder" || bad=1
   done <<< "$(sort -r <<< "$new")"
-  return "$bad"
+  return "$bad"  # passes: 1 when a folder could not be reclaimed
 }

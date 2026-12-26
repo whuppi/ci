@@ -584,4 +584,4 @@ if [ "$status" -eq 0 ]; then
 else
   echo "Workflow rules FAILED." >&2
 fi
-exit "$status"
+exit "$status"  # passes: 1 when a rule found something

@@ -14,5 +14,5 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../tool/ci/capability_lib.sh"
 
 file="$(run_env_file)" || { echo "::error::setup: RUNNER_TEMP names no folder, so this run has no env file" >&2; exit 1; }
-[ -e "$file" ] || : > "$file"
+[ -e "$file" ] || : > "$file"  # passes: a file that exists already is left as it is
 printf 'export SETUP_START_CLOCK=%s\n' "$(clock_at)" >> "$file"

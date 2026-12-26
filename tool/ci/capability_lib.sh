@@ -110,7 +110,7 @@ walk_entries() {
       *) printf '%s\n' "$entry" ;;
     esac
   done
-  return "$status"
+  return "$status"  # passes: the status says whether every entry was accepted
 }
 
 # walk_values <list> <install_fn> <remove_fn> <value_limit> <remove_limit>: walks
@@ -189,7 +189,7 @@ walk_values() {
     } >> "$GITHUB_STEP_SUMMARY"
   fi
 
-  return "$_walk_failed"
+  return "$_walk_failed"  # passes: 1 when a value of the walk failed
 }
 
 as_root() {

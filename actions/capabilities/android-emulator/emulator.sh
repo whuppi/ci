@@ -195,7 +195,7 @@ case "$cmd" in
       dmesg 2>/dev/null | tail -20 || true
     fi
     stop
-    exit "$status"
+    exit "$status"  # passes: the status of the boot wait that stopped the emulator
     ;;
   *)
     echo "usage: emulator.sh snapshot | run <command>"

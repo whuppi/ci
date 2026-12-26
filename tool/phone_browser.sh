@@ -113,7 +113,7 @@ open_until_limit() {  # noun function
     remaining=$((limit - (SECONDS - started)))
     if [ "$first" = 0 ] && [ "$remaining" -le 0 ]; then
       echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
-      exit "$last"
+      exit "$last"  # passes: the status of the last look, which did not open the page
     fi
     # Run one try even at limit 0, so its own exit code is the failure.
     if [ "$remaining" -gt 0 ] && [ "$remaining" -lt 60 ]; then call_limit="$remaining"; else call_limit=60; fi
@@ -125,7 +125,7 @@ open_until_limit() {  # noun function
     remaining=$((limit - (SECONDS - started)))
     if [ "$remaining" -le 0 ]; then
       echo "phone_browser: the $noun did not open the page in ${limit}s" >&2
-      exit "$opened"
+      exit "$opened"  # passes: the status of the last look, which did not open the page
     fi
     echo "phone_browser: the $noun is not ready (exit $opened); trying again" >&2
     pause="${PHONE_OPEN_PAUSE:-5}"

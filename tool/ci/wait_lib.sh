@@ -107,7 +107,7 @@ bounded() {
     sleep 0.05
   done
   wait "$pid" || status=$?
-  return "$status"
+  return "$status"  # passes: the status of the command that was waited for
 }
 
 # wait_until <limit> <pause> <command…>: see the header.

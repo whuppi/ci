@@ -81,7 +81,7 @@ settle_step() {
   shift 3
   WAIT_SUBJECT="$subject" wait_until "$limit" "$pause" "$@" || status=$?
   if [ "$status" = 2 ]; then log "the emulator exited"; fi
-  return "$status"
+  return "$status"  # passes: the status of the wait it ran
 }
 
 # Booted and settled within the time limits, or returns 1 with the reason. The

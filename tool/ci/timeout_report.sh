@@ -81,12 +81,12 @@ report_workflow() {
   name_c=$(clean "$wf")
   id=$($GH api "repos/$repo/actions/workflows" --paginate --jq ".workflows[] | select(.name == \"$name_c\") | .id" 2>/dev/null | sed -n 1p)
   case "$id" in
-    ''|*[!0-9]*) printf '`%s`: no workflow of that name\n\n' "$name_c"; return ;;
+    ''|*[!0-9]*) printf '`%s`: no workflow of that name\n\n' "$name_c"; return ;;  # passes: this report judges nothing, it says what it could not read
   esac
   runs_json=$($GH api "repos/$repo/actions/workflows/$id/runs?status=success&per_page=100" 2>/dev/null) || runs_json=""
-  printf '%s' "$runs_json" | jq -e '.workflow_runs' >/dev/null 2>&1 || { printf '`%s`: could not read its runs\n\n' "$name_c"; return; }
+  printf '%s' "$runs_json" | jq -e '.workflow_runs' >/dev/null 2>&1 || { printf '`%s`: could not read its runs\n\n' "$name_c"; return; }  # passes: this report judges nothing, it says what it could not read
   count=$(printf '%s' "$runs_json" | jq '.workflow_runs | length')
-  [ "$count" -gt 0 ] || { printf '`%s`: no successful runs\n\n' "$name_c"; return; }
+  [ "$count" -gt 0 ] || { printf '`%s`: no successful runs\n\n' "$name_c"; return; }  # passes: this report judges nothing, it says what it found
   from=$(printf '%s' "$runs_json" | jq -r '[.workflow_runs[].created_at] | min | .[:10]')
   to=$(printf '%s' "$runs_json" | jq -r '[.workflow_runs[].created_at] | max | .[:10]')
   printf '`%s`: slowest of %s successful runs, %s to %s\n\n' "$name_c" "$count" "$from" "$to"
@@ -108,7 +108,7 @@ report_workflow() {
     done
   if [ ! -s "$rows" ]; then
     printf 'no successful job in those runs\n\n'
-    return
+    return  # passes: this report judges nothing, it says what it found
   fi
 
   # the slowest run of each job, and how many runs the job passed in
@@ -158,4 +158,4 @@ main() {
 main "$@" > "$tmp/report.md"
 cat "$tmp/report.md"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$tmp/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
-exit 0
+exit 0  # passes: this report judges nothing, a job over its limit is not a failure

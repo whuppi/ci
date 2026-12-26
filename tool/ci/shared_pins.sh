@@ -130,7 +130,7 @@ if [ "$mode" = floors ]; then
       asset firefox "$platform" "$(firefox_url "$firefox_floor" "$platform")"
     fi
   done
-  exit "$refused"
+  exit "$refused"  # passes: 1 when an asset was refused
 fi
 
 ensure_jq

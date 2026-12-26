@@ -134,7 +134,12 @@ else
   nonbash=0
   for wf in .github/workflows/*.yml; do
     [ -e "$wf" ] || continue  # passes: a repository with no workflows has no run step
-    bad=$(yq '(.defaults.run.shell // "") as $d | .jobs[] | select(.steps) | .steps[] | select(has("run")) | select((.shell // $d) != "bash") | (.name // .id // "unnamed")' "$wf" 2>/dev/null || true)
+    if ! bad=$(yq '(.defaults.run.shell // "") as $d | .jobs[] | select(.steps) | .steps[] | select(has("run")) | select((.shell // $d) != "bash") | (.name // .id // "unnamed")' "$wf" 2>&1); then
+      echo "  ${wf#./} — yq cannot read it (mikefarah's yq is needed, not the Python wrapper of the same name):" >&2
+      printf '%s\n' "$bad" | sed 's/^/    /' >&2
+      nonbash=1
+      continue
+    fi
     if [ -n "$bad" ]; then
       echo "  ${wf#./} — run step(s) not on bash (set shell: bash or defaults.run.shell):" >&2
       printf '%s\n' "$bad" | sed 's/^/    /' >&2
@@ -314,14 +319,21 @@ early_scan='
         rest = substr(line, i + 2); d = 0
         if (substr(rest, 1, 1) == "-") { d = 1; rest = substr(rest, 2) }
         sub(/^[ \t]*/, "", rest)
-        if (match(rest, /^["\047\\]?[A-Za-z_][A-Za-z0-9_]*/)) {
-          w = substr(rest, 1, RLENGTH); gsub(/["\047\\]/, "", w)
-          nh++; hword[nh] = w; hdash[nh] = d
-        }
+        w = ""
+        if (arithmetic(out)) w = ""
+        else if (substr(rest, 1, 1) == "\047" && match(substr(rest, 2), /^[^\047]+\047/)) w = substr(rest, 2, RLENGTH - 1)
+        else if (substr(rest, 1, 1) == "\"" && match(substr(rest, 2), /^[^"]+"/)) w = substr(rest, 2, RLENGTH - 1)
+        else if (match(rest, /^\\?[A-Za-z_][^ \t;|&<>()"\047]*/)) { w = substr(rest, 1, RLENGTH); gsub(/\\/, "", w) }
+        if (w != "") { nh++; hword[nh] = w; hdash[nh] = d }
       }
       out = out c; i++
     }
     return out
+  }
+  # Whether the code so far ends inside (( )), where << is a shift.
+  function arithmetic(so_far,    a, b, t) {
+    t = so_far; a = gsub(/\(\(/, "", t); t = so_far; b = gsub(/\)\)/, "", t)
+    return a > b
   }
   function next_code(i,    j) { for (j = i + 1; j <= count; j++) if (code[j] ~ /[^ \t]/) return j; return 0 }
   # Whether the closing brace that starts line j closes a function body.
@@ -349,21 +361,40 @@ early_scan='
   }
   # Whether the early success at code[i] is the last statement of its script
   # or of its function, with nothing but `;` before it on the line.
+  # The code before line i ends in an operator that makes line i conditional.
+  function conditional(i,    k) {
+    for (k = i - 1; k >= 1; k--) if (code[k] ~ /[^ \t]/) return code[k] ~ /([|][|]|&&|[|])[ \t]*$/
+    return 0
+  }
+  # A final statement is exempt only in a script that stops at the first
+  # failure, so that reaching the line says that everything above passed.
   function is_last(i,    j) {
-    if (code[i] !~ /(^|;)[ \t]*(exit|return)[ \t]+0[ \t]*;?([ \t]*[}])?[ \t]*$/) return 0
-    if (code[i] ~ /(&&|[|][|])[ \t]*(exit|return)[ \t]+0[ \t]*;?[ \t]*$/) return 0
+    if (!errexit || conditional(i)) return 0
+    if (code[i] !~ /(^|;)[ \t]*(exit|return)([ \t]+(0|""|"?[$][^ \t;}]*"?))?[ \t]*;?([ \t]*[}])?[ \t]*$/) return 0
+    if (code[i] ~ /(&&|[|][|])[ \t]*(exit|return)([ \t]|;|$)/) return 0
     if (code[i] ~ /[}][ \t]*$/)
-      return code[i] ~ /return[ \t]+0[ \t]*;[ \t]*[}]/ && code[i] ~ /^[ \t]*[A-Za-z0-9_]+[ \t]*\(\)[ \t]*[{]/
+      return code[i] ~ /return([ \t]+[^;]*)?;[ \t]*[}]/ && code[i] ~ /^[ \t]*[A-Za-z0-9_]+[ \t]*\(\)[ \t]*[{]/
     j = next_code(i)
-    if (code[i] ~ /exit[ \t]+0[ \t]*;?[ \t]*$/) return j == 0
+    if (code[i] ~ /exit([ \t]+[^ \t;]+)?[ \t]*;?[ \t]*$/) return j == 0
     return j > 0 && code[j] ~ /^[ \t]*[}]/ && closes_function(j)
   }
-  function judge(    i, m) {
+  function judge(    i, m, p) {
+    errexit = 0
+    for (i = 1; i <= count; i++)
+      if (code[i] ~ /(^|[;&|({][ \t]*)set[ \t]+(-[A-Za-z]*e|-o[ \t]+errexit)/ || code[i] ~ /(^|[;&|({][ \t]*)set[ \t]+(-[A-Za-z]+[ \t]+)*-[A-Za-z]*e/) errexit = 1
+    if (file ~ /\.ya?ml$/) errexit = 1
     for (i = 1; i <= count; i++) {
       m = code[i]
-      if (m ~ /(^|[;&|({)!]|[ \t](then|do|else))[ \t]*(exit|return)[ \t]+0([ \t]*($|[;)}&|]))/ && !is_last(i))
+      if (m ~ /(^[ \t]*((then|do|else)[ \t]+)?|[;&|({)!][ \t]*|[ \t](then|do|else)[ \t]+)(exit|return)[ \t]+0([ \t]*($|[;)}&|]))/ && !is_last(i))
         report(i, "early success")
-      if (m ~ /[|][|][ \t]*(continue|true)([^[:alnum:]_]|$)/ &&
+      else {
+        # A status that is not a written 0: no word at all, a variable, or a
+        # quoted word. After || it carries the failure on, so it is not one.
+        p = m; gsub(/[|][|][ \t]*(exit|return)/, "|| failed", p)
+        if (p ~ /(^[ \t]*((then|do|else)[ \t]+)?|[;&|({)!][ \t]*|[ \t](then|do|else)[ \t]+)(exit|return)([ \t]*($|[;)}&|])|[ \t]+("|\$))/ && !conditional(i))
+          if (!is_last(i)) report(i, "a success nothing states")
+      }
+      if ((m ~ /[|][|][ \t]*(continue|true|break|:)([^[:alnum:]_]|$)/ || m ~ /&&[ \t]*continue([^[:alnum:]_]|$)/) &&
           (m ~ /\[\[?[ \t]+(![ \t]+)?-[a-hkprstuwxLNOGS][ \t]/ ||
            m ~ /(^|[^[:alnum:]_.-])test[ \t]+(![ \t]+)?-[a-hkprstuwxLNOGS][ \t]/ ||
            m ~ /command[ \t]+-v/ ||
@@ -384,10 +415,40 @@ early_scan='
   }
   END { if (count) judge() }
 '
+# A run: block of a workflow or an action is a script too (GitHub runs a bash
+# step with -e), so each YAML file is read with only its run: blocks in place,
+# every other line empty, which keeps the line numbers.
+run_blocks='
+  inblock {
+    if ($0 ~ /^[ \t]*$/) { print ""; next }
+    n = match($0, /[^ \t]/) - 1
+    if (n > indent) { print substr($0, indent + 3); next }
+    inblock = 0
+  }
+  /^[ \t]*(-[ \t]+)?run:[ \t]*[|>][-+]?[ \t]*$/ { indent = index($0, "run:") - 1; inblock = 1; print ""; next }
+  /^[ \t]*(-[ \t]+)?run:[ \t]+[^|> \t]/ { line = $0; sub(/^[ \t]*(-[ \t]+)?run:[ \t]+/, "", line); print line; next }
+  { print "" }
+'
+scan_dir=$(mktemp -d)
 early_files=(/dev/null)
-while IFS= read -r f; do early_files+=("$f"); done < <(git ls-files -co --exclude-standard '*.sh')
-unsaid=$(awk "$early_scan" "${early_files[@]}")
-if [ -z "$unsaid" ]; then
+while IFS= read -r f; do
+  [ -f "$f" ] || continue  # passes: a file git lists that the tree lost has nothing to judge
+  early_files+=("$f")
+done < <(git ls-files -co --exclude-standard '*.sh')
+while IFS= read -r f; do
+  [ -f "$f" ] || continue  # passes: a file git lists that the tree lost has nothing to judge
+  mkdir -p "$scan_dir/$(dirname "$f")"
+  awk "$run_blocks" "$f" > "$scan_dir/$f" || { echo "  cannot read the run: blocks of $f" >&2; status=1; }
+  early_files+=("$scan_dir/$f")
+done < <(git ls-files -co --exclude-standard '.github' 'action.yml' 'action.yaml' '*/action.yml' '*/action.yaml' | grep -E '\.ya?ml$')
+scanned=0
+unsaid=$(awk "$early_scan" "${early_files[@]}") || scanned=$?
+unsaid=${unsaid//"$scan_dir/"/}
+rm -rf "${scan_dir:?}"
+if [ "$scanned" -ne 0 ]; then
+  echo "  the scan of the early successes failed (awk exit $scanned): nothing was judged" >&2
+  status=1
+elif [ -z "$unsaid" ]; then
   echo "  clean — every early success says why it passes"
 else
   echo "  an early success with no reason (remove it, so that the check fails and names what is missing, or end the line with # passes: <reason>):" >&2
@@ -401,4 +462,4 @@ if [ "$status" -eq 0 ]; then
 else
   echo "Shell lint FAILED." >&2
 fi
-exit "$status"
+exit "$status"  # passes: 1 when a check found something

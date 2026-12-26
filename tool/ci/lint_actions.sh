@@ -155,7 +155,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   case "$f" in *_test.sh) continue ;; esac
   name="${f##*/}"
   dir="${f%/*}"
-  [ -f "$dir/${name%.sh}_test.sh" ] && continue
+  [ -f "$dir/${name%.sh}_test.sh" ] && continue  # passes: a script with a test beside it is covered
   covered=0
   for t in "$dir"/*_test.sh; do
     [ -f "$t" ] || continue  # passes: a pattern that matched no test
@@ -673,4 +673,4 @@ if [ "$status" -eq 0 ]; then
 else
   echo "Action rules FAILED." >&2
 fi
-exit "$status"
+exit "$status"  # passes: 1 when a rule found something

@@ -174,9 +174,9 @@ wait $FOLLOW_PID 2>/dev/null || true
 echo ""
 if [ "$RECONCILE_ON" != true ]; then
   echo "command exit was $EXIT (reconcile is off: it is the result)"
-  exit "$EXIT"
+  exit "$EXIT"  # passes: with reconcile off the command's own status is the result
 fi
 echo "raw command exit was $EXIT (ignored — reconciling from the JSON report)"
 WS="${GITHUB_WORKSPACE:-.}"
 bash "$RECONCILE" "$WS/$REPORT_JSON" "$OUT"
-exit $?
+exit $?  # passes: the status of the reconciler, which judged the report

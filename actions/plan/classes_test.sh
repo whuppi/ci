@@ -10,7 +10,7 @@ check() {
   out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>/dev/null)" || code=$?
   if [ "$want" = error ]; then
     if [ "$code" = 1 ]; then echo "ok: $name"; else echo "FAIL: $name: exit $code, expected 1" >&2; exit 1; fi
-    return
+    return  # passes: an expected refusal was checked above, which exits 1 when it differs
   fi
   if [ "$code" = 0 ] && [ "$out" = "$want" ]; then echo "ok: $name"
   else echo "FAIL: $name: exit $code, got \"$out\", expected \"$want\"" >&2; exit 1; fi

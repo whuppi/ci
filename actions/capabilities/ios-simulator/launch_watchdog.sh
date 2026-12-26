@@ -111,7 +111,7 @@ while [ "$attempt" -le "$total" ]; do
     wait "$pid" || code=$?
     # follow_file returns once the command has ended, after its last line
     wait "$follow_pid"
-    exit "$code"
+    exit "$code"  # passes: the status of the command it watched
   fi
 
   echo "::warning::iOS launch lost the VM service line: no output for ${still}s after \"$MARK\"; ending this launch (start $attempt of $total)"
