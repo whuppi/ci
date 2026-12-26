@@ -103,7 +103,7 @@ if [ "${#asked[@]}" -eq 0 ]; then
     "$guest_path" \
     "FVM_CACHE_PATH=$fvm_cache" "PUB_CACHE=$pub_cache" "CI_TOOL_ROOT=$ci_root" CI=true GITHUB_ACTIONS=true \
     bash "$run_script" "$target"
-  exit 0
+  exit 0  # passes: the guest ran the row; its failure ends the script above
 fi
 
 guest_dir="${LINUX_VM_GUEST_DIR:-/tmp/linux-vm-guest}"

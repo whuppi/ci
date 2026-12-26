@@ -24,7 +24,7 @@ version_lt() {  # a b -> true when dotted version a < b (numeric per field; BSD-
   for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
     local x="${a[i]:-0}" y="${b[i]:-0}"
     x="${x%%[!0-9]*}"; y="${y%%[!0-9]*}"
-    if ((10#${x:-0} < 10#${y:-0})); then return 0; fi
+    if ((10#${x:-0} < 10#${y:-0})); then return 0; fi  # passes: a comparison answers yes
     if ((10#${x:-0} > 10#${y:-0})); then return 1; fi
   done
   return 1

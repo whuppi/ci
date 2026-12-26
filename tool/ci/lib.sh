@@ -11,7 +11,7 @@
 # for tools CI genuinely has to fetch.
 require_present() {
   local cmd="$1"; shift
-  command -v "$cmd" >/dev/null 2>&1 && return 0
+  command -v "$cmd" >/dev/null 2>&1 && return 0  # passes: the command is there, which is what was asked
   echo "Error: '$cmd' not found. Install it:" >&2
   local line
   for line in "$@"; do echo "  $line" >&2; done

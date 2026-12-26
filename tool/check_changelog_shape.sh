@@ -91,7 +91,7 @@ check_bullet() {
 }
 
 for file in CHANGELOG.md CHANGELOG.pre.md; do
-  [ -f "$file" ] || continue
+  [ -f "$file" ] || continue  # passes: CHANGELOG.pre.md is optional; CHANGELOG.md was required above
   line_no=0
   in_header=0
   bullet=""
@@ -155,7 +155,7 @@ done
 # Bullet order and the lead's length, per entry. A comment block at the top
 # of a file is skipped.
 for file in CHANGELOG.md CHANGELOG.pre.md; do
-  [ -f "$file" ] || continue
+  [ -f "$file" ] || continue  # passes: CHANGELOG.pre.md is optional; CHANGELOG.md was required above
   found=$(awk '
     function words(t,   n, a) {
       gsub(/\]\([^)]*\)/, "]", t)

@@ -325,9 +325,9 @@ grep -F 'the remove limit is "x", not a number' "$err" > /dev/null ||
 ok "a remove limit that is no number is one clear error that runs nothing"
 
 walk_case empty "10" ''
-grep -F "names no value" "$out" > /dev/null || { cat "$out"; fail "an empty list said nothing"; }
-[ "$status" = 0 ] || fail "an empty list exited $status, want 0"
-ok "a list with no value says so and ends well"
+grep -F "names no value" "$err" > /dev/null || { cat "$err"; fail "an empty list said nothing"; }
+[ "$status" = 2 ] || fail "an empty list exited $status, want 2"
+ok "a list with no value fails and says so"
 
 walk_case nolist "10" 'not a list'
 [ "$status" = 2 ] || fail "a malformed list exited $status, want 2"

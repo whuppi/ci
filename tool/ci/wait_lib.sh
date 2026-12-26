@@ -75,8 +75,8 @@ _bounded_gone() {
   while :; do
     alive=""
     for p in $1; do kill -0 "$p" 2>/dev/null && alive=1; done
-    [ -z "$alive" ] && return 0
-    clock_past "$(clock_at)" "$2" && return 0
+    [ -z "$alive" ] && return 0  # passes: every process ended
+    clock_past "$(clock_at)" "$2" && return 0  # passes: the deadline passed, and the caller ends what is left
     sleep 0.05
   done
 }
@@ -119,7 +119,7 @@ wait_until() {
   while :; do
     status=0
     "$@" > /dev/null 2>&1 || status=$?
-    [ "$status" = 0 ] && return 0
+    [ "$status" = 0 ] && return 0  # passes: the look succeeded
     [ "$status" = 1 ] || return "$status"
     if clock_past "$(clock_at)" "$deadline"; then
       echo "::error::${WAIT_SUBJECT:-wait}: '$cmd' did not succeed in $secs seconds" >&2

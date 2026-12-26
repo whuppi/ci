@@ -34,7 +34,7 @@ add_label() {  # name
 remove_label() {  # name: taken off only when the pull request carries it
   local current
   current="$(gh api "repos/$REPO/issues/$PR/labels" --jq '.[].name' 2> /dev/null)" \
-    || { echo "::warning::triage: the labels of pull request $PR could not be read, so $1 was not checked" >&2; return 0; }
+    || { echo "::warning::triage: the labels of pull request $PR could not be read, so $1 was not checked" >&2; return 0; }  # passes: triage never blocks a pull request, and the warning names the label
   if grep -xF -- "$1" <<< "$current" > /dev/null; then
     gh api -X DELETE "repos/$REPO/issues/$PR/labels/$1" --silent 2> /dev/null \
       || echo "::warning::triage: label $1 could not be taken off pull request $PR" >&2

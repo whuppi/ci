@@ -169,7 +169,7 @@ install_linux() {
 
 # built_for <machine> <program>: whether `file` names the machine among those
 # the program is built for.
-built_for() { case "$(file -b "$2" 2>/dev/null)" in *"$1"*) return 0 ;; esac; return 1; }
+built_for() { case "$(file -b "$2" 2>/dev/null)" in *"$1"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
 
 # Runs in a subshell, so its lock is released when the install ends.
 install_macos() {

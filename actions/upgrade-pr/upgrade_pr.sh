@@ -89,7 +89,7 @@ open() {
     if [ -n "$existing" ]; then
       gh pr close "$existing" --delete-branch --comment "The base already has every version this pull request brought, so it is closed."
     fi
-    return 0
+    return 0  # passes: there is nothing to upgrade, and the stale pull request is closed
   fi
   git commit -m "$title"
   # Force: the branch is made anew from the base each day, and only this job

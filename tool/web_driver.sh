@@ -59,7 +59,7 @@ if [ "$browser" = safari ] && [ "$(uname -s)" != Darwin ]; then
   exit 2
 fi
 
-bin=$(command -v "$driver" || true)
+bin=$(command -v "$driver" || true)  # passes: a missing driver is looked for again below and then refused
 if [ -z "$bin" ] && [ "$browser" = firefox ] && [ -n "${GECKOWEBDRIVER:-}" ]; then
   for candidate in "$GECKOWEBDRIVER/geckodriver" "$GECKOWEBDRIVER/geckodriver.exe"; do
     if [ -f "$candidate" ] && [ -x "$candidate" ]; then

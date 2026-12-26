@@ -37,7 +37,7 @@ EOF
 chmod +x "$dir/gh"
 
 check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
-has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
 lacks() { ! has "$1" "$2"; }
 
 set_run() { # conclusion attempt

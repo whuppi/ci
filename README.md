@@ -172,6 +172,8 @@ A consumer's `.github/workflows/*.yml` are thin callers that own the triggers an
 |---|---|
 | `tool/versions.env` | the version and sha256 pins of every binary a capability or a gate downloads (fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint, pinact); `tool/fetch_verified.sh` checks each before it runs |
 | `tool/ci_tool.sh` | the one file of this repository's tools a package commits: it fetches the release the package's workflows pin into `.ci-tool/<ref>/` once, and runs the tool named by its path (`bash tool/ci_tool.sh tool/lint_shell.sh`) from there, locally and in CI alike |
+| `tool/check_glibc_ceiling.sh` | fails a Linux library that asks for a newer glibc, libgcc or libstdc++ than the floor given (`bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc 2.28 <library>...`); the limits of each glibc are `tool/glibc_floors.tsv` |
+| `tool/lint_shell.sh` | shellcheck, the portability scans and the rule that an early success states its reason (`# passes: <reason>`); a package runs it on its own scripts |
 | `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
 | `tool/secrets/secrets.sh` | the one secrets tool of a repository: it checks, sets, lists, uploads, materialises and compares the declared secrets between a vault and a CI store, through the adapters in `tool/secrets/vault/` and `tool/secrets/store/` (`docs/SECRETS.md`) |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |

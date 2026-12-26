@@ -17,7 +17,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 entry="$(jq -c --arg n "$LABEL" '.[] | select(.name == $n)' "$here/../labels.json")"
-[ -n "$entry" ] || exit 0
+[ -n "$entry" ] || exit 0  # passes: a label the table does not name is not guarded
 target="$(jq -r '.target' <<< "$entry")"
 setter="$(jq -r '.setter' <<< "$entry")"
 description="$(jq -r '.description' <<< "$entry")"
@@ -28,7 +28,7 @@ if [ "$target" != both ] && [ "$target" != "$OBJECT" ]; then
 elif [ "$setter" = machine ] && [ "$SENDER_TYPE" != Bot ]; then
   reason="a person does not set it, the workflows do"
 fi
-[ -n "$reason" ] || exit 0
+[ -n "$reason" ] || exit 0  # passes: the label is allowed where it was set
 
 gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/$LABEL" --silent 2> /dev/null \
   || echo "::warning::guard-labels: label $LABEL could not be taken off $NUMBER" >&2

@@ -46,7 +46,7 @@ clean() { # untrusted text -> safe code-span content
 }
 
 is_red() { # conclusion -> status 0 when the run counts as red
-  case "$1" in failure | cancelled | timed_out | startup_failure) return 0 ;; esac
+  case "$1" in failure | cancelled | timed_out | startup_failure) return 0 ;; esac  # passes: a predicate answers yes
   return 1
 }
 
@@ -78,7 +78,7 @@ seen=$(grep -c . "$pairs" || true)
 while IFS=$'\t' read -r name event run created updated attempt conclusion; do
   if is_red "$conclusion" && [ "$attempt" = 1 ] && [[ "$updated" > "$fresh" ]]; then
     echo "unattended_failures: $name on $event, run $run, ended red under 30 minutes ago and may still be re-run; nothing changed"
-    exit 0
+    exit 0  # passes: a fresh red run may still be re-run, so nothing is decided
   fi
 done < "$pairs"
 
@@ -129,7 +129,7 @@ body+=$'\n\n'"<!-- runs: $red_marker -->"
 if [ -n "${DRY_RUN:-}" ]; then
   if [ "$red_count" -gt 0 ]; then printf '%s\n' "$body"; else echo "no red pair"; fi
   echo "unattended_failures: $seen pairs, $red_count red; dry run, no issue touched"
-  exit 0
+  exit 0  # passes: a dry run touches no issue
 fi
 
 issue=$($GH issue list --repo "$repo" --label "$LABEL" --state open --json number --jq '.[0].number // empty')

@@ -102,7 +102,7 @@ kill_stuck_dds() {
   if [ "$size" != "$DDS_LOG_PREV" ]; then
     DDS_LOG_PREV="$size"
     DDS_IDLE_PREV=""
-    return 0
+    return 0  # passes: the log still grows, so nothing is idle yet
   fi
   for dvmpid in $(pgrep -f dartvm 2>/dev/null); do
     live=0; cand=""

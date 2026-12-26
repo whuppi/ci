@@ -23,7 +23,7 @@ set -euo pipefail
 fvm="${FVM:-fvm}"
 
 while IFS= read -r f; do
-  [ -f "$f" ] || continue
+  [ -f "$f" ] || continue  # passes: a deleted file git still lists
   d="$(dirname "$f")"
   if grep -Eq '^[[:space:]]+sdk:[[:space:]]*flutter' "$d/pubspec.yaml"; then
     ( cd "$d" && "$fvm" flutter pub upgrade ) || { echo "::error::pub upgrade failed in $d"; exit 1; }

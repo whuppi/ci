@@ -1,0 +1,21 @@
+# What the oldest systems at a glibc floor hold, for tool/check_glibc_ceiling.sh:
+# one line a floor and an architecture, the newest version each family of the
+# line's two systems defines (objdump -p, "Version definitions", of
+# libgcc_s.so.1 and libstdc++.so.6 of each image, x86_64 and aarch64), and the
+# names with no number both define. Both systems of a line agree on every value.
+# At 2.28 the glibcxx 3.4.25 is read from debian:10 and almalinux:8; auditwheel's
+# manylinux-policy.json says 3.4.24 for manylinux_2_28.
+# A floor with no line is refused: add one by reading two systems at that glibc,
+# never from memory. A loader feature newer than every floor here
+# (GLIBC_ABI_DT_RELR is glibc 2.36) is in no line, so the check refuses it.
+# columns: glibc	arch	gcc	glibcxx	cxxabi	named	systems
+2.17	x86_64	4.8.0	3.4.19	1.3.7	CXXABI_TM_1	centos:7,oraclelinux:7
+2.17	aarch64	4.7.0	3.4.19	1.3.7	CXXABI_TM_1	centos:7,oraclelinux:7
+2.28	x86_64	7.0.0	3.4.25	1.3.11	CXXABI_TM_1,CXXABI_FLOAT128	debian:10,almalinux:8
+2.28	aarch64	7.0.0	3.4.25	1.3.11	CXXABI_TM_1	debian:10,almalinux:8
+2.31	x86_64	7.0.0	3.4.28	1.3.12	CXXABI_TM_1,CXXABI_FLOAT128	ubuntu:20.04,debian:11
+2.31	aarch64	7.0.0	3.4.28	1.3.12	CXXABI_TM_1	ubuntu:20.04,debian:11
+2.34	x86_64	7.0.0	3.4.29	1.3.13	CXXABI_TM_1,CXXABI_FLOAT128	almalinux:9,rockylinux:9
+2.34	aarch64	11.0	3.4.29	1.3.13	CXXABI_TM_1	almalinux:9,rockylinux:9
+2.35	x86_64	12.0.0	3.4.30	1.3.13	CXXABI_TM_1,CXXABI_FLOAT128	ubuntu:22.04,fedora:36
+2.35	aarch64	11.0	3.4.30	1.3.13	CXXABI_TM_1	ubuntu:22.04,fedora:36

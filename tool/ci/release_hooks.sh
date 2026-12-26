@@ -28,7 +28,7 @@
 release_stamp_tree() {
   local tag="$1" f
   while IFS= read -r f; do
-    [ -f "$f" ] || continue
+    [ -f "$f" ] || continue  # passes: a deleted file git still lists
     awk -v tag="$tag" '
       { line = $0 }
       line ~ /^[[:space:]]*repository:[[:space:]]*whuppi\/ci[[:space:]]*$/ { inblk = 1 }

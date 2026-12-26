@@ -16,7 +16,7 @@ command -v yq > /dev/null 2>&1 || { echo "required_checks: yq is required to rea
 
 expected=""
 for wf in "$root"/.github/workflows/*.yml; do
-  [ -f "$wf" ] || continue
+  [ -f "$wf" ] || continue  # passes: a pattern that matched no workflow
   json="$(yq -o=json '.' "$wf")"
   if ! jq -e '(.on // {}) | if type == "object" then has("pull_request") elif type == "array" then index("pull_request") != null else . == "pull_request" end' <<< "$json" > /dev/null; then
     continue
