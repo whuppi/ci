@@ -69,6 +69,7 @@ Five more folders have a place of their own:
 | Folder | What it is |
 |---|---|
 | `tool/support_matrix/` | the support tool, a Dart package that computes a package's support model; a package runs it through `tool/ci_tool.sh` |
+| `tool/doc_samples/` | the doc-samples tool, a Dart program that holds every Dart sample of a package's documents equal to a region of a file the package proves; a package runs it through `tool/ci_tool.sh`, see [its README](../tool/doc_samples/README.md) |
 | `tool/deploy/` | the deploy engine of a repository's app to its own server, and the DNS adapters it calls; a repository runs it through `tool/ci_tool.sh`, see [`DEPLOY.md`](DEPLOY.md) |
 | `tool/debug-ssh/connect.sh` | logs in to a runner that `actions/debug-ssh` opened; a person runs it from the checkout |
 | `mac-runner/` | the controller of an organization's own Mac runner, a Python program with its own README; `actions/plan` and `mac-runner-selftest.yml` use it |

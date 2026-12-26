@@ -1,0 +1,14 @@
+$ check
+README.md:5 (readme.dart#wide): a comment after code. Put the comment on a line of its own, above the code.
+
+README.md:7 (readme.dart#wide): 81 columns; a sample line has at most 80.
+
+README.md:18: a comment after code. Put the comment on a line of its own, above the code.
+
+Shown and not proven:
+  README.md:17: a sketch is laid out too
+Documents with a free layout:
+  docs/FREE.md:3: laid out by hand
+Lines hidden from a page: none
+doc_samples: 2 documents, 4 dart fences, 3 with a source, 1 shown; 3 findings
+exit 1

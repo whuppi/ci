@@ -2,7 +2,7 @@
 SHELL := /usr/bin/env bash
 
 # check-linux-packages is a pattern target; make would take a folder of that name for it.
-.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
+.PHONY: support support-write check-rust-vm check-row check-sdk-floor check-unpack-zip check-phone-browser check-chrome-floor check-firefox-floor check-internal-refs check-title check-commit-people check test-guards test-tools test-dart-tools test-support-browser hooks lint-shell lint-actions pins-check release check-ios-simulator check-ios-runtimes
 
 DART ?= dart
 export DART
@@ -11,25 +11,31 @@ PACKAGE_ROOT ?= $(CURDIR)
 # The tools this repository's own checks run come from its own tree, never a fetch.
 export CI_TOOL_ROOT ?= $(CURDIR)
 
-check: test-guards lint-shell lint-actions support test-tools
+check: test-guards lint-shell lint-actions support test-tools test-dart-tools
 
 # The changelog's shape: one sentence per bullet, the word limits, the order of
 # the kinds and the lead length, as docs/CHANGELOG_STANDARD.md says.
 test-guards:
 	@bash tool/check_changelog_shape.sh
 
-# Every offline test of this repository: each *_test.sh that git lists (tracked
-# or new), in path order, one at a time; the first failure stops the run. Then
-# the Python test, the words guard on this repository, and the Dart suite of
-# tool/support_matrix, which needs a Dart SDK. A new test is picked up by its name.
+# The offline shell tests of this repository: each *_test.sh that git lists
+# (tracked or new), in path order, one at a time; the first failure stops the run.
+# Then the Python test and the words guard on this repository. A new test is
+# picked up by its name.
 test-tools:
 	@set -e; list=$$(git ls-files -co --exclude-standard '*_test.sh') || { echo "cannot list the tests: git ls-files failed" >&2; exit 1; }; \
 	[ -n "$$list" ] || { echo "cannot list the tests: git lists no *_test.sh" >&2; exit 1; }; \
 	for t in $$(printf '%s\n' "$$list" | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
-	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the support gate's tests: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }
+
+# The Dart suites of tool/support_matrix and tool/doc_samples, one after the
+# other. They need a Dart SDK, and a job of their own in checks.yml: they take
+# as long as everything in test-tools.
+test-dart-tools:
+	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the Dart suites: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }
 	@cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test
+	@cd tool/doc_samples && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test
 
 # A capability's own check, on a machine that has the capability (a runner after
 # the capability set it up, or a developer's own): `make check-firefox` runs

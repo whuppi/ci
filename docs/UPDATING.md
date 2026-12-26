@@ -94,6 +94,28 @@ Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `
 
 When the `pin-availability` job of `checks.yml` (or `make pins-check`) fails, an upstream pruned or repointed an asset. `self-upgrade.yml` refuses to bump over a repoint (`verify-pinned` runs first). Review the new upstream release and let `tool/ci/upgrade.sh apply` recompute the hashes. Never edit a hash in `versions.env` by hand.
 
+## Adopting the doc-samples tool
+
+Optional: nothing changes for a package that does not run it. The rules, and how to write a sample, are in [`tool/doc_samples/README.md`](../tool/doc_samples/README.md).
+
+1. Move the `whuppi/ci` pins to 15.1.0 or later.
+2. Add the targets to the `Makefile`, and make `doc-samples` a part of `make check`:
+
+   ```make
+   doc-samples:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh check
+   doc-samples-write:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh write
+   doc-samples-web:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh web
+   ```
+
+   Leave `doc-samples-web` out when no sample needs a browser: with no file under `test/doc_samples/web/` it fails. With one, it belongs in `make check` too, after `dart pub get`.
+3. Put the code of each Dart sample in a file under `test/doc_samples/` and name it on its fence. The package's own format and analyze steps must read that folder. When it has a `pubspec.yaml` of its own, run `dart pub get` there first.
+4. To move one document at a time, pass `--only <doc>` to `check` and `write`, and take it out with the last document: `check` reads every Markdown document that git tracks.
+
+After an SDK bump that changes the formatter's style, format the files and run `make doc-samples-write`, so that the pages follow them.
+
 ## Moving a support model to 11.1.x
 
 The support model gains three things; none is required.

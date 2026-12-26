@@ -1,0 +1,11 @@
+$ check
+test/doc_samples/run/readme.dart:5: no test names `onlyInAComment`. A sample under run/ is called by a test.
+
+test/doc_samples/run/readme.dart:7: no test names `onlyInAString`. A sample under run/ is called by a test.
+
+test/doc_samples/run/readme.dart:9: no test names `onlyInASample`. A sample under run/ is called by a test.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 1 document, 0 dart fences, 0 with a source, 0 shown; 3 findings
+exit 1
