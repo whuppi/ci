@@ -242,8 +242,8 @@ int _usageError(String message) {
     final bool same = have.length == want.length &&
         have.containsAll(want) &&
         want.every((String name) =>
-            jsonEncode(lock.ranges[name]!.toJson()) ==
-            jsonEncode(built.ranges[name]!.toJson()));
+            jsonEncode(_fromModel(lock.ranges[name]!)) ==
+            jsonEncode(_fromModel(built.ranges[name]!)));
     if (!same) {
       return (
         null,
@@ -270,7 +270,9 @@ int _usageError(String message) {
     for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
       final Map<String, String>? held = lock.ranges[entry.key]?.features;
       final List<String> needed = entry.value.needsFeatures;
-      if (needed.isNotEmpty && (held == null || !held.keys.toSet().containsAll(needed) || held.length != needed.length)) {
+      // A list removed from the model leaves its features in the lock.
+      if ((held?.length ?? 0) != needed.length ||
+          !(held?.keys.toSet().containsAll(needed) ?? true)) {
         return (
           null,
           <Problem>[
@@ -298,6 +300,13 @@ int _usageError(String message) {
     );
   }
 }
+
+/// What the model and the lock's cards alone yield of a range: all but
+/// `features`, which `lock` reads from the compat data file it is given. No
+/// other command has that file, so no other can derive them; their keys are
+/// held to `needs_features` on their own.
+Map<String, Object?> _fromModel(RangeFacts facts) =>
+    facts.toJson()..remove('features');
 
 /// What the Dart executable runs as the scanner: the kernel snapshot of
 /// [scanner], compiled once and kept under `.dart_tool/support_matrix`, or [scanner]

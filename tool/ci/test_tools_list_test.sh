@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Tests: Makefile
 # Proves `make test-tools` offline: when git cannot list the tests, the target
-# fails and says so, where an empty list once ran no test and passed.
+# fails and says so, where an empty list once ran no test and passed. Every
+# later step of the target is a stub that passes, so that only the list decides.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp "$here/Makefile" "$dir/Makefile"
+mkdir -p "$dir/mac-runner" "$dir/tool/support_matrix"
+: > "$dir/mac-runner/runner_test.py"
+: > "$dir/tool/words_guard.sh"
 
 status=0
 (cd "$dir" && make test-tools DART=true) > "$dir/out" 2>&1 || status=$?

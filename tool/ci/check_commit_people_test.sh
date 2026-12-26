@@ -360,6 +360,7 @@ ok 'a name with no address is offered a line that can be written'
 bad 'a disclosure of a tool' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Code'
 bad 'a disclosure with a version' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Sonnet 5.5'
 bad 'a disclosure of a dotted model' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude 3.5 Sonnet'
+bad 'an author named after a dotted model' author 'feat: x' 'GIT_AUTHOR_NAME=Claude 3.5 Sonnet'
 bad 'a disclosure of a Mythos model' 'assisted-by trailer' $'feat: x\n\nAssisted-by: Claude Mythos 5'
 bad 'a markdown link to a tool' "'Generated with' line" $'feat: x\n\nGenerated with [Claude Code](https://claude.com/claude-code)'
 
@@ -388,6 +389,25 @@ grep -F '1 checked' "$dir/out" > /dev/null || [ "$(grep -c 'names a tool: Codex'
 git -C "$repo" checkout -q -
 git -C "$repo" branch -q -D tool newer
 ok "a pull request's merge commit gives exactly the commits the pull request brings"
+
+# The base moved on and the branch took it in, while the event still names the
+# older base sha: what is already on the base is not the pull request's.
+reset_range
+branch=$(git -C "$repo" symbolic-ref --short HEAD)
+git -C "$repo" checkout -q -b moved
+commit 'chore: already on the base' GIT_AUTHOR_NAME=Codex GIT_COMMITTER_NAME=Codex
+git -C "$repo" checkout -q -b updated
+commit 'feat: the pull request' GIT_AUTHOR_NAME=Ada
+head=$(git -C "$repo" rev-parse HEAD)
+git -C "$repo" checkout -q moved
+git -C "$repo" merge -q --no-ff -m 'Merge the pull request' "$head"
+status=0
+(cd "$repo" && bash "$script" --pull-request "$base" "$head") > "$dir/out" 2>&1 || status=$?
+[ "$status" = 0 ] || fail "commits already on the base were judged: $(cat "$dir/out")"
+grep -F '1 checked' "$dir/out" > /dev/null || fail "not exactly the pull request's commit was judged: $(cat "$dir/out")"
+git -C "$repo" checkout -q "$branch"
+git -C "$repo" branch -q -D updated moved
+ok "commits the base already has are not judged, though the base sha is old"
 
 # since=: what is not newer than the commit is not judged.
 reset_range
