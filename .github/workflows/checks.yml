@@ -113,6 +113,34 @@ jobs:
           DART: ${{ runner.temp }}/dart-sdk/bin/dart
         run: make test-tools
 
+  dart-tool-tests:
+    name: "static: Dart tool tests"
+    # The Dart suites of the support tool and the doc-samples tool, under the
+    # pinned SDK.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dart SDK (pinned, verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          bash tool/fetch_verified.sh \
+            "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dartsdk.zip"
+          bash tool/ci/unpack_zip.sh "$RUNNER_TEMP/dartsdk.zip" "$RUNNER_TEMP"
+          "$RUNNER_TEMP/dart-sdk/bin/dart" --version
+      - name: Analyze and test each Dart tool
+        shell: bash
+        env:
+          DART: ${{ runner.temp }}/dart-sdk/bin/dart
+        run: make test-dart-tools
+
   action-yaml-parse:
     name: "static: Action YAML parse"
     # actionlint covers .github/workflows only; parse the composite action.yml
@@ -675,7 +703,7 @@ jobs:
   gate:
     name: "gate: Checks"
     # support:begin gate-needs
-    needs: [action-yaml-parse, internal-refs-are-main, pin-availability, plan, pull-request-checks, repository-rules, rows-base, rows-base-packages-write-stage-restore, rows-base-packages-write-stage-restore-fallback, rows-base-packages-write-stage-save, rows-base-stage-restore, rows-base-stage-save, rows-pairwise, rows-pairwise-one-at-a-time, rows-portability, rows-portability-packages-write-stage-restore, rows-portability-packages-write-stage-restore-fallback, rows-portability-packages-write-stage-save, rows-sample]
+    needs: [action-yaml-parse, dart-tool-tests, internal-refs-are-main, pin-availability, plan, pull-request-checks, repository-rules, rows-base, rows-base-packages-write-stage-restore, rows-base-packages-write-stage-restore-fallback, rows-base-packages-write-stage-save, rows-base-stage-restore, rows-base-stage-save, rows-pairwise, rows-pairwise-one-at-a-time, rows-portability, rows-portability-packages-write-stage-restore, rows-portability-packages-write-stage-restore-fallback, rows-portability-packages-write-stage-save, rows-sample]
     # support:end gate-needs
     if: always()
     runs-on: ubuntu-24.04

@@ -96,7 +96,7 @@ bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh <command>
 | `list [--json]` | prints every fence: document, line, language, source, region, level and, with `--json`, the text |
 | `web` | compiles every file under `test/doc_samples/web/` in one dart2js build; run `dart pub get` first |
 
-The tool reads every `*.md` that git tracks. `--only` limits the documents it judges or fills; a region still counts as quoted when another document quotes it. `$DART` names the Dart command, 3.11 or newer, and may be a word list (`fvm dart`).
+The tool reads every `*.md` that git tracks. `--only` limits the documents it judges or fills; a region still counts as quoted when another document quotes it. `$DART` names the Dart command, 3.12.2 or newer, and may be a word list (`fvm dart`).
 
 Exit codes: 0 is clean, 1 means findings, 2 means a usage error or that the tool cannot do its work.
 
@@ -104,7 +104,7 @@ Exit codes: 0 is clean, 1 means findings, 2 means a usage error or that the tool
 
 | Rule | Refuses |
 |---|---|
-| language | a fence with no language; a fence that is never closed; a fence of another language that holds Dart |
+| language | a fence with no language; a fence that is never closed; a plain-text fence that holds Dart |
 | source | a Dart fence with no `@example` and no reason; a fence line or a comment that the tool cannot read; a comment with no reason or with no Dart fence under it |
 | equal | a fence whose text is not its region's |
 | exists | a source outside the folders above; a missing file or region; region markers that do not pair |
@@ -114,8 +114,8 @@ Exit codes: 0 is clean, 1 means findings, 2 means a usage error or that the tool
 
 Two rules match text and see only that much:
 
-- A fence of another language "holds Dart" when one line starts with `import '` and one line holds `await `. A JavaScript sample that has both is refused too.
-- The runs rule looks for the function's name in the code of the tests, outside comments and strings. It cannot see whether the test asserts anything, and a common name such as `write` is found in many places. Give a sample function a name of its own. A helper that no test calls belongs in a file outside `run/`.
+- A plain-text fence (`text`, `txt`, `plain` or `plaintext`) "holds Dart" when one line starts with `import '` and one line holds `await `. A fence of any other language is not judged.
+- The runs rule is a match of the function's name in the code of the tests, outside comments and strings, so it cannot see whether that code calls this function, or another thing of the same name, or asserts anything. Give a sample function a name of its own. A helper that no test calls belongs in a file outside `run/`.
 
 `web` relies on dart2js, which checks the JS interop of every library it reads, also in a function that nothing calls.
 

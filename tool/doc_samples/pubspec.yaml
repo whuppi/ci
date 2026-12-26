@@ -2,7 +2,7 @@ name: doc_samples
 publish_to: none
 
 environment:
-  sdk: ">=3.11.0 <4.0.0"
+  sdk: ">=3.12.2 <4.0.0"
 
 # The tool runs with no `pub get`: only its tests and its analysis need these.
 dev_dependencies:

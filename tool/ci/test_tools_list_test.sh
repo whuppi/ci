@@ -9,12 +9,12 @@ here="$(cd "$(dirname "$0")/../.." && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp "$here/Makefile" "$dir/Makefile"
-mkdir -p "$dir/mac-runner" "$dir/tool/support_matrix" "$dir/tool/doc_samples"
+mkdir -p "$dir/mac-runner" "$dir/tool"
 : > "$dir/mac-runner/runner_test.py"
 : > "$dir/tool/words_guard.sh"
 
 status=0
-(cd "$dir" && make test-tools DART=true) > "$dir/out" 2>&1 || status=$?
+(cd "$dir" && make test-tools) > "$dir/out" 2>&1 || status=$?
 [ "$status" != 0 ] || { echo "FAIL: make test-tools passed where git lists no test: $(cat "$dir/out")" >&2; exit 1; }
 grep -qF 'cannot list the tests' "$dir/out" || { echo "FAIL: the missing list is not named: $(cat "$dir/out")" >&2; exit 1; }
 echo "ok: a list git cannot give fails test-tools"

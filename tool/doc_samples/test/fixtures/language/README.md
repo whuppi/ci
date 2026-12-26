@@ -10,10 +10,16 @@ import 'package:pantry/pantry.dart';
 await pantry.open();
 ```
 
-An import alone, or an `await` alone, is no Dart to the tool:
+```plaintext
+import 'pantry.dart';
+await pantry.open();
+```
+
+Another named language is what it says, and one of the two alone is no Dart:
 
 ```js
 import 'pantry';
+await pantry.open();
 ```
 
 ```text

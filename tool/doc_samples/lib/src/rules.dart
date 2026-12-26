@@ -332,7 +332,7 @@ final class Package {
             '`yaml`, `sh`, or `text` for plain text.',
           ),
         );
-      } else if (!fence.isDart && _holdsDart(fence)) {
+      } else if (_plainText.contains(fence.language) && _holdsDart(fence)) {
         findings.add(
           Finding(
             path,
@@ -580,6 +580,9 @@ const Map<String, String> _levels = {
   'example': 'example',
   'lib': 'library',
 };
+
+/// The languages that name none, so that Dart could hide in their fences.
+const Set<String> _plainText = {'text', 'txt', 'plain', 'plaintext'};
 
 final RegExp _names = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 
