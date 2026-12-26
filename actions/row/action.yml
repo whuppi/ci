@@ -46,7 +46,7 @@ runs:
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_name.sh"
 
     - id: setup
-      uses: whuppi/ci/actions/row-setup@main
+      uses: whuppi/ci/actions/row-setup@v16.0.0
       env:
         ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
       with:
@@ -54,7 +54,7 @@ runs:
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
 
-    - uses: whuppi/ci/actions/row-run@main
+    - uses: whuppi/ci/actions/row-run@v16.0.0
       env:
         ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
       with:
