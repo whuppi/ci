@@ -4,8 +4,6 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 15.0.0
 
-<!-- release: hold -->
-
 A green check means that something was judged, every check of a support model states what it proves, a commit a tool authored is refused, and one word names one thing.
 
 - **Breaking:** `lint_shell.sh` fails each explicit early success with no `# passes: <reason>` comment: an `exit` or `return` of 0, a variable or nothing, and `|| continue`, `|| true`, `|| :`, `|| break` or `&& continue` on a look for a file, folder, tool or tag → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
