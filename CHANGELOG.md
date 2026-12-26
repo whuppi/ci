@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 15.1.0
+
+- Added `tool/doc_samples/`, which holds each Dart sample of a package's Markdown documents equal to a region of a Dart file: `check` refuses an unproven or changed sample, `write` fills the pages, `list` prints every fence, and `web` compiles the browser samples; nothing changes for a repository that does not run it
+
 ## 15.0.2
 
 - Fixed iPhone simulator rows failing with "Simulator device failed to open" before any test ran — the row's command now starts once Safari has loaded a page, within ten minutes, or the setup fails and says how far the page came

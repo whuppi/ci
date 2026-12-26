@@ -20,16 +20,18 @@ test-guards:
 
 # Every offline test of this repository: each *_test.sh that git lists (tracked
 # or new), in path order, one at a time; the first failure stops the run. Then
-# the Python test, the words guard on this repository, and the Dart suite of
-# tool/support_matrix, which needs a Dart SDK. A new test is picked up by its name.
+# the Python test, the words guard on this repository, and the Dart suites of
+# tool/support_matrix and tool/doc_samples, which need a Dart SDK. A new test is
+# picked up by its name.
 test-tools:
 	@set -e; list=$$(git ls-files -co --exclude-standard '*_test.sh') || { echo "cannot list the tests: git ls-files failed" >&2; exit 1; }; \
 	[ -n "$$list" ] || { echo "cannot list the tests: git lists no *_test.sh" >&2; exit 1; }; \
 	for t in $$(printf '%s\n' "$$list" | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
-	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the support gate's tests: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }
+	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the Dart suites: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }
 	@cd tool/support_matrix && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test
+	@cd tool/doc_samples && $(DART) pub get && $(DART) analyze --fatal-infos . && $(DART) test
 
 # A capability's own check, on a machine that has the capability (a runner after
 # the capability set it up, or a developer's own): `make check-firefox` runs

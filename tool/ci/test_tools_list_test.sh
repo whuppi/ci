@@ -9,7 +9,7 @@ here="$(cd "$(dirname "$0")/../.." && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp "$here/Makefile" "$dir/Makefile"
-mkdir -p "$dir/mac-runner" "$dir/tool/support_matrix"
+mkdir -p "$dir/mac-runner" "$dir/tool/support_matrix" "$dir/tool/doc_samples"
 : > "$dir/mac-runner/runner_test.py"
 : > "$dir/tool/words_guard.sh"
 

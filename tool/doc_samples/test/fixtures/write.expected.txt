@@ -1,0 +1,79 @@
+$ write --dry-run --only README.md
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,9 @@
+ # Write
+ 
+ ```dart @example /test/doc_samples/readme.dart#open
++import 'package:pantry/pantry.dart';
++
++await pantry.open();
+ ```
+ 
+ 1. In a list:
+@@ -8,16 +11,21 @@
+    ```dart @example /test/doc_samples/readme.dart#open
+    import 'package:pantry/pantry.dart';
+ 
+-   await pantry.open(wrong);
+-   // an edit of the page
++   await pantry.open();
+    ```
+ 
+ > In a quote:
+ >
+ > ~~~dart @example /test/doc_samples/readme.dart#open
++> import 'package:pantry/pantry.dart';
++>
++> await pantry.open();
+ > ~~~
+ 
+ - ```dart @example /test/doc_samples/readme.dart#open
++  import 'package:pantry/pantry.dart';
++
++  await pantry.open();
+   ```
+ 
+ Not touched:   
+README.md:29: test/doc_samples/readme.dart has no region `gone`. Its regions: open.
+
+README.md:33: this fence is never closed.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 1 document, 7 dart fences, 6 with a source, 0 shown; 2 findings
+4 fences would change. Run `write` without --dry-run to fill them.
+exit 1
+$ write --only README.md
+README.md:3: filled from test/doc_samples/readme.dart#open
+README.md:8: filled from test/doc_samples/readme.dart#open
+README.md:17: filled from test/doc_samples/readme.dart#open
+README.md:20: filled from test/doc_samples/readme.dart#open
+README.md:29: test/doc_samples/readme.dart has no region `gone`. Its regions: open.
+
+README.md:33: this fence is never closed.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 1 document, 7 dart fences, 6 with a source, 0 shown; 2 findings
+exit 1
+$ write --dry-run
+--- a/docs/GUIDE.md
++++ b/docs/GUIDE.md
+@@ -1,4 +1,7 @@
+ # Guide
+ 
+ ```dart @example /test/doc_samples/readme.dart#open
++import 'package:pantry/pantry.dart';
++
++await pantry.open();
+ ```
+README.md:37: test/doc_samples/readme.dart has no region `gone`. Its regions: open.
+
+README.md:41: this fence is never closed.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 2 documents, 8 dart fences, 7 with a source, 0 shown; 2 findings
+1 fence would change. Run `write` without --dry-run to fill them.
+exit 1

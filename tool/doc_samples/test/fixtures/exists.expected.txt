@@ -1,0 +1,29 @@
+$ check
+README.md:3: tool/sample.dart is no place for a sample. A source is under test/doc_samples/, example/ or lib/.
+
+README.md:6: ../other/lib/sample.dart is no place for a sample. A source is under test/doc_samples/, example/ or lib/.
+
+README.md:9: test/doc_samples/gone.dart does not exist, or git ignores it.
+
+README.md:12: test/doc_samples/README.dart does not exist, or git ignores it.
+
+README.md:15: example/pubspec.yaml is not a Dart file.
+
+README.md:18: test/doc_samples/readme.dart has no region `shut`. Its regions: open, put.
+
+README.md:21: lib/pantry.dart has no region `open`. It has no regions.
+
+test/doc_samples/broken.dart:2: a region with no name. Write `// #region <name>`.
+
+test/doc_samples/broken.dart:7: the region `twice` is opened again before it is closed. Close the first part with `// #endregion`.
+
+test/doc_samples/broken.dart:12: an `#endregion` that closes nothing: no region is open here.
+
+test/doc_samples/broken.dart:13: an `#endregion` for `other`, which is not open here.
+
+test/doc_samples/broken.dart:15: the region `never_closed` is never closed. Write `// #endregion` after its last line.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 2 documents, 10 dart fences, 10 with a source, 0 shown; 12 findings
+exit 1
