@@ -18,7 +18,7 @@ The checks, each runnable alone while you work. `make check` runs all of them bu
 - `make lint-shell`: shellcheck and the bash-3.2 and BSD-portability scans (`tool/lint_shell.sh`).
 - `make lint-actions`: YAML parse, actionlint, zizmor, the workflow rules and the action rules.
 - `make support`: the support model's check; `make support-write` regenerates its blocks.
-- `make test-tools`: every `*_test.sh`, the Mac runner's tests and the support tool's Dart tests.
+- `make test-tools`: every `*_test.sh`, the Mac runner's tests, and the Dart tests of the support tool and the doc-samples tool.
 - `make pins-check`: a HEAD request to every pinned asset, which flags a pruned pin before it breaks a build. It needs the network.
 
 ## Before you open a pull request

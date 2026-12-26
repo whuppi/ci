@@ -1,0 +1,19 @@
+$ check
+Shown and not proven:
+  README.md:43: the server is not public
+  docs/SKETCHES.md:6: sketches of a design
+Documents with a free layout:
+  docs/SKETCHES.md:4: sketches of a design
+Lines hidden from a page:
+  test/doc_samples/readme.dart:9: print(pantry); // #hide
+doc_samples: 2 documents, 6 dart fences, 4 with a source, 2 shown; no findings
+exit 0
+$ list
+README.md:5  yaml  not dart
+README.md:10  dart  compiles  test/doc_samples/readme.dart#open
+README.md:22  dart  runs  test/doc_samples/run/readme.dart#put
+README.md:36  dart  example  example/main.dart
+README.md:43  dart  shown
+docs/SKETCHES.md:6  dart  shown
+docs/SKETCHES.md:10  dart  library  lib/pantry.dart#pantry
+exit 0

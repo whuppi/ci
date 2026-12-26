@@ -1,0 +1,27 @@
+$ check
+README.md:6: the sample differs from test/doc_samples/readme.dart#copy
+  page:  await pantry.copy('plum jam');
+  file:  await pantry.copy('plum jam', to: 'cellar');
+  The file is the home of this code. Edit the file, then run `make doc-samples-write`.
+
+README.md:14: the sample differs from test/doc_samples/readme.dart#copy
+  page:  (no line)
+  file:  // done
+  The file is the home of this code. Edit the file, then run `make doc-samples-write`.
+
+README.md:21: the sample differs from test/doc_samples/readme.dart#copy
+  page:  // really
+  file:  (no line)
+  The file is the home of this code. Edit the file, then run `make doc-samples-write`.
+
+README.md:29: the sample differs from test/doc_samples/readme.dart#copy
+  page:  (no line)
+  file:  await pantry.copy('plum jam', to: 'cellar');
+  The file is the home of this code. Edit the file, then run `make doc-samples-write`.
+
+README.md:40: test/doc_samples/fence.dart#fence has a line that closes this fence. Make both fence lines longer.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 1 document, 7 dart fences, 7 with a source, 0 shown; 5 findings
+exit 1

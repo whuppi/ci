@@ -1,0 +1,15 @@
+$ check
+README.md:3: a fence with no language. Name one after the backticks: `dart`, `yaml`, `sh`, or `text` for plain text.
+
+README.md:7: a `text` fence that holds Dart: it has an import line and an `await`. Its language must be `dart`.
+
+README.md:23: a fence with no language. Name one after the backticks: `dart`, `yaml`, `sh`, or `text` for plain text.
+
+README.md:27: a fence with an `@example` that is not `dart`. Only a dart fence has a source.
+
+README.md:31: this fence is never closed.
+
+Shown and not proven: none
+Lines hidden from a page: none
+doc_samples: 1 document, 0 dart fences, 0 with a source, 0 shown; 5 findings
+exit 1

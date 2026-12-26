@@ -100,6 +100,12 @@ A package that wants a support model writes `tool/support.yaml` and runs the sup
 bash tool/ci_tool.sh tool/support_matrix/support.sh check
 ```
 
+A package that wants the Dart samples of its documents proven keeps their code in files under `test/doc_samples/` and runs the doc-samples tool ([how to add a sample](tool/doc_samples/README.md), [how to adopt it](docs/UPDATING.md#adopting-the-doc-samples-tool)):
+
+```sh
+bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh check
+```
+
 ## What you get
 
 ### Actions

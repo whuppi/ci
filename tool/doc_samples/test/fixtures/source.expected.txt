@@ -1,0 +1,81 @@
+$ check
+README.md:3: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:7: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:11: the tool cannot read this source. After `dart` the fence line holds `@example <path>` or `@example <path>#<region>`, and nothing more.
+
+README.md:15: the tool cannot read this source. After `dart` the fence line holds `@example <path>` or `@example <path>#<region>`, and nothing more.
+
+README.md:19: `sample: shown` with no reason. Write `<!-- sample: shown, <reason> -->`.
+
+README.md:20: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:24: `sample: shown` with no reason. Write `<!-- sample: shown, <reason> -->`.
+
+README.md:25: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:29: the tool does not know this comment. On one line, it is one of:
+    <!-- sample: shown, <reason> -->
+    <!-- samples: shown, <reason> -->
+    <!-- samples: layout free, <reason> -->
+
+README.md:30: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:34: the tool does not know this comment. On one line, it is one of:
+    <!-- sample: shown, <reason> -->
+    <!-- samples: shown, <reason> -->
+    <!-- samples: layout free, <reason> -->
+
+README.md:36: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:40: no fence follows this comment. It stands on the line above the fence it speaks for.
+
+README.md:42: a dart sample has no source.
+  Put its code in a region of a file under test/doc_samples/ and name it on the fence:
+    ```dart @example /test/doc_samples/<file>.dart#<region>
+  or say on the line above the fence why it is not proven:
+    <!-- sample: shown, <reason> -->
+
+README.md:46: this comment speaks for a dart fence, and the fence under it is not one. Delete the comment.
+
+README.md:51: the fence under this comment has a source, so it is proven. Delete the comment or the source.
+
+README.md:56: the tool does not know this comment. On one line, it is one of:
+    <!-- sample: shown, <reason> -->
+    <!-- samples: shown, <reason> -->
+    <!-- samples: layout free, <reason> -->
+
+docs/TWICE.md:4: a second `samples: shown`. A document says it once.
+
+docs/TWICE.md:5: `samples: layout free` with no reason. Write `<!-- samples: layout free, <reason> -->`.
+
+Shown and not proven:
+  docs/TWICE.md:7: sketches
+Lines hidden from a page: none
+doc_samples: 2 documents, 11 dart fences, 1 with a source, 1 shown; 19 findings
+exit 1
