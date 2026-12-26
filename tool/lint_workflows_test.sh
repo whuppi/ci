@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves tool/lint_workflows.sh offline: a job of a workflow with a gate job is one of the four kinds, a plan or static job has one shape, a workflow with a gate job or rows jobs has one gate job named gate: <workflow name>, always run, needing every other job, and a workflow that calls plan has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
+# Proves tool/lint_workflows.sh offline: a job of a workflow with a gate job is one of the four kinds, a plan or static job has one shape, a workflow with a gate job or rows jobs has one gate job named gate: <workflow name>, always run, needing every other job; on a pull request the gate's name ends with the base branch, an edit starts the workflow that calls pull-request.yml, and no other workflow with a gate, and a workflow that calls plan has exactly one weekly and one monthly schedule, and no other. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -69,7 +69,7 @@ classes_job='  classes:
 repo="$work/gate-good"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
   cat <<'YAML'
   gate:
     name: "gate: Demo"
@@ -92,7 +92,7 @@ echo "ok: a gate that needs every job and is always run passes, and so do the ki
 repo="$work/gate-not-always"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
   cat <<'YAML'
   gate:
     name: "gate: Demo"
@@ -112,7 +112,7 @@ echo "ok: a gate without if: always() is a finding"
 repo="$work/gate-misses-a-job"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
   cat <<'YAML'
   gate:
     name: "gate: Demo"
@@ -132,7 +132,7 @@ echo "ok: a gate that does not need a rows job is a finding"
 repo="$work/gate-absent"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
 } > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
@@ -142,7 +142,7 @@ echo "ok: a workflow with rows jobs and no gate is a finding"
 repo="$work/gate-two"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
   cat <<'YAML'
   gate:
     name: "gate: Demo"
@@ -170,7 +170,7 @@ echo "ok: two gate jobs are a finding"
 repo="$work/gate-no-name"
 new_repo "$repo"
 {
-  printf 'on:\n  pull_request:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  printf 'on:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
 } > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
@@ -180,7 +180,7 @@ echo "ok: a workflow with rows jobs and no name is a finding"
 repo="$work/gate-no-rows"
 new_repo "$repo"
 {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n' "$classes_job"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n' "$classes_job"
 } > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
@@ -192,7 +192,7 @@ echo "ok: a workflow without rows jobs needs no gate"
 # schedule_workflow <dir> <cron lines>: a workflow that calls plan, with the given schedule lines.
 schedule_workflow() {
   {
-    printf 'name: Demo\non:\n  pull_request:\n  schedule:\n%s\n  workflow_dispatch:\n' "$2"
+    printf 'name: Demo\non:\n  push:\n  schedule:\n%s\n  workflow_dispatch:\n' "$2"
     cat <<'YAML'
 permissions: {}
 jobs:
@@ -290,9 +290,9 @@ echo "ok: a workflow that does not call plan is not held to the schedules"
 
 # --- the four kinds of job, and the shape of a plan or static job ----------
 
-# gate_wf <dir> <jobs>: a workflow named Demo, on pull_request, with the given jobs.
+# gate_wf <dir> <jobs>: a workflow named Demo, on push, with the given jobs.
 gate_wf() {
-  printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n' "$2" > "$1/.github/workflows/demo.yml"
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n' "$2" > "$1/.github/workflows/demo.yml"
 }
 
 gate_over='  gate:
@@ -520,7 +520,7 @@ capability_job='  cap:
 
 repo="$work/capability-no-gate"
 new_repo "$repo"
-printf 'name: Demo\non:\n  pull_request:\njobs:\n%s\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
+printf 'name: Demo\non:\n  push:\njobs:\n%s\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
 git -C "$repo" add -A
 lint "$repo"
 flagged "$(capability_section "$out")" "job cap is named 'capability: Demo'" "a capability job in a workflow without a gate"
@@ -603,7 +603,7 @@ write_action() {
 # which needs the plan, cap, rows-base and the extra needs given (", name" each).
 four() {
   {
-    printf 'name: Demo\non:\n  pull_request:\njobs:\n'
+    printf 'name: Demo\non:\n  push:\njobs:\n'
     printf '%s\n' "$classes_job" "$cap_job"
     printf '# support:begin rows\n'
     printf '%s\n' '  rows-base:' '    name: ${{ matrix.name }}' '    needs: classes' \
@@ -671,7 +671,7 @@ passes_all "no logic: an action of uses: steps only passes" "$d"
 # names.yml: the plan job and one more job b, in a workflow with no gate.
 names_repo() {
   fresh_repo
-  printf 'name: names\non:\n  pull_request:\njobs:\n%s\n  b:\n%s\n' "$classes_job" "$1" > "$d/.github/workflows/names.yml"
+  printf 'name: names\non:\n  push:\njobs:\n%s\n  b:\n%s\n' "$classes_job" "$1" > "$d/.github/workflows/names.yml"
 }
 
 names_repo '    name: "static: Round trip"
@@ -1030,6 +1030,125 @@ ok "a called workflow that the tool's tree lacks is flagged"
 caller "$work/grant-other" '{}' '{}' 'someone/else/.github/workflows/x.yml@v1'
 clean "$(grant_section "$out")" "a call of another repository"
 ok "another repository's workflow is not read"
+
+# --- a gate's name on a pull request, and what an edit starts ---------------
+
+# edit_section: the section of the rule on what an edit starts.
+edit_section() {
+  awk '/^── the workflow that calls pull-request.yml/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+
+# pr_repo <dir> <types of checks.yml> <gate name of checks.yml> <types line of
+# pull-request.yml, or - for none> <the workflow it calls> <its gate job, yes or no>:
+# a repository with a checks workflow that has a row, and a workflow that calls
+# pull-request.yml. BASE in a name stands for the base branch's expression.
+pr_repo() {
+  new_repo "$1"
+  {
+    printf 'name: Checks\non:\n  pull_request:\n    types: [%s]\njobs:\n%s\n%s\n' "$2" "$classes_job" "$rows_base"
+    printf '  gate:\n    name: "%s"\n    needs: [classes, rows-base]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo gate\n' "$3"
+  } > "$1/.github/workflows/checks.yml"
+  {
+    printf 'name: Pull request\non:\n  pull_request:\n'
+    if [ "$4" != - ]; then printf '    types: [%s]\n' "$4"; fi
+    printf 'jobs:\n  pull-request:\n    name: "static: Pull request"\n    permissions:\n      contents: read\n    uses: %s\n' "$5"
+    if [ "$6" = yes ]; then
+      printf '  gate:\n    name: "gate: Pull requestBASE"\n    needs: [pull-request]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo gate\n'
+    fi
+  } > "$1/.github/workflows/pull-request.yml"
+  sed -i.bak 's/BASE"$/${{ github.base_ref \&\& format('"'"' into {0}'"'"', github.base_ref) || '"''"' }}"/' \
+    "$1/.github/workflows/checks.yml" "$1/.github/workflows/pull-request.yml"
+  rm "$1"/.github/workflows/*.bak
+  git -C "$1" add -A
+}
+pushes='opened, synchronize, reopened, labeled'
+edits='opened, synchronize, reopened, edited'
+remote='whuppi/ci/.github/workflows/pull-request.yml@v16.0.0'
+
+pr_repo "$work/pr-good" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" yes
+passes_all "a checks workflow that no edit starts, and a pull request workflow that every edit starts" "$work/pr-good"
+lint "$work/pr-good"
+clean "$(gate_section "$out")" "two gates named with the base branch"
+clean "$(edit_section "$out")" "one caller of pull-request.yml, with edited"
+
+pr_repo "$work/pr-local" "$pushes" 'gate: ChecksBASE' "$edits" './.github/workflows/pull-request.yml' yes
+lint "$work/pr-local"
+clean "$(edit_section "$out")" "a caller of the repository's own pull-request.yml"
+ok "a call of the repository's own pull-request.yml counts as the call"
+
+pr_repo "$work/pr-plain-name" "$pushes" 'gate: Checks' "$edits" "$remote" yes
+lint "$work/pr-plain-name"
+flagged "$(gate_section "$out")" "has no job named 'gate: Checks\${{ github.base_ref" "a gate of a pull request workflow with no base branch in its name"
+ok "a gate of a pull request workflow whose name does not end with the base branch is a finding"
+
+repo="$work/push-based-name"
+new_repo "$repo"
+{
+  printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
+  cat <<'YAML'
+  gate:
+    name: "gate: Demo${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    needs: [classes, rows-base]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo gate
+YAML
+} > "$repo/.github/workflows/demo.yml"
+git -C "$repo" add -A
+lint "$repo"
+flagged "$(gate_section "$out")" "has no job named 'gate: Demo'" "a gate that names a base branch where no pull request starts the workflow"
+ok "a workflow that no pull request starts names its gate plainly"
+
+pr_repo "$work/pr-checks-edited" "$pushes, edited" 'gate: ChecksBASE' "$edits" "$remote" yes
+lint "$work/pr-checks-edited"
+flagged "$(edit_section "$out")" "checks.yml:4: a workflow with a gate runs on edited" "a checks workflow that an edit starts"
+ok "a workflow with a gate that an edit starts is a finding, unless it is the caller of pull-request.yml"
+
+pr_repo "$work/pr-no-edit" "$pushes" 'gate: ChecksBASE' 'opened, synchronize, reopened' "$remote" yes
+lint "$work/pr-no-edit"
+flagged "$(edit_section "$out")" "the workflow calls pull-request.yml and does not run on edited" "a caller that no edit starts"
+ok "a caller of pull-request.yml that no edit starts is a finding"
+
+pr_repo "$work/pr-default-types" "$pushes" 'gate: ChecksBASE' - "$remote" yes
+lint "$work/pr-default-types"
+flagged "$(edit_section "$out")" "the workflow calls pull-request.yml and does not run on edited" "a caller with GitHub's own three types"
+ok "a caller that states no types runs on GitHub's three, and is a finding"
+
+pr_repo "$work/pr-only-edit" "$pushes" 'gate: ChecksBASE' 'edited' "$remote" yes
+lint "$work/pr-only-edit"
+flagged "$(edit_section "$out")" "does not run on synchronize" "a caller that a push does not start"
+ok "a caller of pull-request.yml that a push does not start is a finding"
+
+pr_repo "$work/pr-no-gate" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" no
+lint "$work/pr-no-gate"
+flagged "$(edit_section "$out")" "the workflow calls pull-request.yml and has no gate job" "a caller with no gate"
+ok "a caller of pull-request.yml with no gate is a finding"
+
+pr_repo "$work/pr-none" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" yes
+git -C "$work/pr-none" rm -q --cached .github/workflows/pull-request.yml
+rm "$work/pr-none/.github/workflows/pull-request.yml"
+lint "$work/pr-none"
+flagged "$(edit_section "$out")" "checks.yml:1: the repository has a gate on pull_request and no workflow that calls pull-request.yml" "a repository with no caller"
+ok "a gate on pull_request with no caller of pull-request.yml in the repository is a finding"
+
+pr_repo "$work/pr-two" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" yes
+sed 's/^name: Pull request$/name: Second/; s/"gate: Pull request/"gate: Second/' "$work/pr-two/.github/workflows/pull-request.yml" > "$work/pr-two/.github/workflows/second.yml"
+git -C "$work/pr-two" add -A
+lint "$work/pr-two"
+flagged "$(edit_section "$out")" "second.yml:1: 2 workflows call pull-request.yml; exactly one does" "two callers"
+ok "two callers of pull-request.yml are a finding on each"
+
+pr_repo "$work/pr-rows" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" yes
+{
+  printf 'name: Pull request\non:\n  pull_request:\n    types: [%s]\njobs:\n%s\n%s\n' "$edits" "$classes_job" "$rows_base"
+  printf '  pull-request:\n    name: "static: Pull request"\n    permissions:\n      contents: read\n    uses: %s\n' "$remote"
+} > "$work/pr-rows/.github/workflows/pull-request.yml"
+git -C "$work/pr-rows" add -A
+lint "$work/pr-rows"
+flagged "$(edit_section "$out")" "the workflow calls pull-request.yml, which every edit starts, and has rows jobs" "a caller with rows"
+ok "a caller of pull-request.yml with rows jobs is a finding"
 
 # --- no yq, and a root that is not a folder ---------------------------------
 

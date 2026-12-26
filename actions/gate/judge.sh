@@ -2,9 +2,12 @@
 # Judges the jobs a gate needs against the run's plan. Inputs come in the
 # environment:
 #   NEEDS  the needs context of the gate, toJSON(needs)
-#   JOBS   the plan's jobs output, a JSON array of text: the table job ids this run takes
+#   JOBS   the plan's jobs output, a JSON array of text: the table job ids this
+#          run takes. Empty in a workflow with no plan.
 #   TABLE  the plan table, read from the workspace (default tool/support.plan.json)
-# Rules, for each needed job:
+# With no JOBS, every needed job must succeed, and no table is read. A plan that
+# failed gives no JOBS either, and is a needed job that did not succeed.
+# With JOBS, the rules for each needed job:
 #   plan: must succeed.
 #   a job the table does not name (a static job): must succeed; skipped fails.
 #   a table job the plan lists: must succeed. Skipped is allowed only when a job
@@ -25,6 +28,12 @@ fail_job() {
 if [ -z "${NEEDS:-}" ] || ! jq -e 'type == "object"' >/dev/null <<<"$NEEDS"; then
   echo "gate: needs is not a JSON object" >&2
   exit 1
+fi
+if [ -z "${JOBS:-}" ]; then
+  while IFS=$'\t' read -r job result; do
+    [ "$result" = success ] || fail_job "$job" "is ${result:-missing}, but every job of a workflow with no plan must run"
+  done < <(jq -r 'to_entries[] | .key + "\t" + (.value.result // "")' <<<"$NEEDS")
+  exit "$status"  # passes: 1 when a needed job did not succeed
 fi
 jq -e 'type == "array" and all(.[]; type == "string")' >/dev/null 2>&1 <<<"${JOBS:-}" \
   || { echo "gate: jobs is not a JSON array of text: ${JOBS:-}" >&2; exit 1; }

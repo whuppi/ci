@@ -11,7 +11,7 @@ outside whuppi" has the short version.
 
 | What | Status | Notes |
 |---|---|---|
-| PR quality checks (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml`; repository commit-types override wins over the shared list |
+| PR quality checks (title, promotion, changelog, workflow+shell lint) | DONE | `pr-checks.yml` for the tree and `pull-request.yml` for the pull request, each under a gate whose name ends with the base branch; repository commit-types override wins over the shared list |
 | Issue/PR triage (label, assign, revoke the `test-` labels, dependabot notice) | DONE | `triage.yml`; its privileged jobs never run in a fork; it assigns no one unless the caller passes `assignee` |
 | Fix-released lifecycle | DONE | `auto-close.yml`; `fix-released` stays only when a maintainer's or a bot's comment names a stable release, the window is the `days-before-reminder` and `days-after-reminder` inputs (4 and 3), a `keep open` line reopens and sets `kept-open`; it mentions no one unless the caller passes `maintainers-mention` |
 | Label sync to `tool/labels.json` and a package's own `labels.extra.json` | DONE | `labels.yml`; never in a fork |
@@ -22,7 +22,7 @@ outside whuppi" has the short version.
 | Package release: gate → discover → git-note → publish | DONE | `release.yml`, built on `release-tool`; no-binary packages only |
 | Compile/upload jobs for binary-shipping packages | WONT_DO | Reusable workflows can't interleave caller jobs between callee jobs; a binary-shipping package authors its own release workflow around the same `release-tool` steps |
 | No logic in a workflow | DONE | Every `run:` block of every workflow is a short call of a script in `tool/ci/` with its test; `tool/lint_workflows.sh` reads every workflow. `upgrade-check.yml` makes each upgrade pull request through `actions/upgrade-pr` |
-| This repository's pull requests through `pr-checks.yml` | DONE | `checks.yml`; on this repository the reusable workflow reads the pull request's own scripts. Its changelog steps run `main`'s release tool, since a reusable workflow cannot name a local action of its caller; the pull request's own is tested by `tool/ci/release_gate_test.sh` |
+| This repository's pull requests through `pr-checks.yml` and `pull-request.yml` | DONE | `checks.yml` and `self-pull-request.yml`; on this repository the reusable workflow reads the pull request's own scripts. Its changelog steps run `main`'s release tool, since a reusable workflow cannot name a local action of its caller; the pull request's own is tested by `tool/ci/release_gate_test.sh` |
 | Usable by any owner | DONE | Privileged jobs never run in a fork, no person is a default, `tool/ci_tool.sh` runs the tools of the pinned release, and the Mac runner (`mac-runner/`) names no owner and needs `--org`. A fork that releases itself is not promised: the internal references name `whuppi/ci` on purpose |
 | Everything a Linux floor needs, inside `linux-vm` | DONE | Chrome, the floor Chrome, Firefox, the floor SDK, a virtual display, FAT, exFAT through the FUSE driver of the 5.4 kernel's users, and Rust built in the machine. Java, the emulator, a artifact-cache artifact, the Gradle, Xcode and CocoaPods caches, Safari and the iOS simulator stay refused: they are Android, iOS and macOS work, and the machine states a Linux floor |
 

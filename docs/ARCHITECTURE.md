@@ -105,7 +105,29 @@ Every job that takes a machine is one of four kinds, and `tool/lint_workflows.sh
 | a row (`rows-<class>`, between the `# support:begin rows` and `# support:end rows` markers) | when the plan names it | the row's own runner | the support tool, from `tool/support.yaml` |
 | `gate:` | always, after every other job of its workflow | the gate's runner | by hand; its `needs`, every other job of the workflow, is written by the support tool |
 
-`gate: <name>` needs every other job of its workflow and runs `actions/gate`, which judges each needed job against the plan. A job the plan lists must succeed, and may be skipped only when a job it waits for did not succeed. A job the plan does not list must be skipped, and a static job must succeed. A plan that did not succeed fails the gate. An ahead job that fails only warns. `tool/lint_workflows.sh` holds the gate's shape: a workflow with a gate job or with rows jobs has exactly one gate, and a workflow that calls `plan` has one weekly and one monthly schedule.
+`gate: <name>` needs every other job of its workflow and runs `actions/gate`, which judges each needed job against the plan. A job the plan lists must succeed, and may be skipped only when a job it waits for did not succeed. A job the plan does not list must be skipped, and a static job must succeed. A plan that did not succeed fails the gate. An ahead job that fails only warns. `tool/lint_workflows.sh` holds the gate's shape: a workflow with a gate job or with rows jobs has exactly one gate, and a workflow that calls `plan` has one weekly and one monthly schedule. A workflow with no plan gives `actions/gate` no `jobs`, and then every needed job must succeed.
+
+### What a gate's name says
+
+A green gate says that every job its pull request must pass was judged. Two facts of GitHub decide how that is kept:
+
+- GitHub's required checks read the newest run of a workflow on a commit ("required status checks only evaluate the latest check suite for each workflow", in GitHub's "Troubleshooting required status checks"). So every run of a workflow with a required gate answers for the whole pull request, and a run that judges less than another must not exist in that workflow.
+- A skipped job counts as passed, and a commit can be the head of pull requests into two branches, or of one whose base branch was changed.
+
+So a repository has two workflows with a gate, and each gate's name says what it judged:
+
+| Workflow | Started by | Judges | Gate on a pull request into `dev` |
+|---|---|---|---|
+| the checks workflow | a push to the pull request, a reopen, a label; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
+| the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
+
+- **An edit starts the pull request workflow alone.** It changes nothing a row reads, so it starts no run of the checks workflow, and no run of the checks workflow takes fewer classes than the pull request's base and labels ask for.
+- **The name ends with the base branch**, written as one fixed expression (`tool/ci/gate_name_lib.sh`), and the ruleset of a branch requires the names that end with that branch. A gate judged with the classes of `dev` cannot satisfy `prod`.
+- **After a change of the base branch** the pull request has no checks gate for the new branch, and waits. Push a commit, or close and reopen the pull request, to start the run that judges it.
+- On a schedule or a run by hand there is no base branch, and the gate has its plain name, which no ruleset requires.
+- **A label that is no test label starts a run of the checks workflow that takes the same classes.** Its concurrency group ends with the run's id, so it cancels no run in progress and no push replaces it; a test label's run takes the pull request's own group, and replaces the run before it.
+
+`tool/lint_workflows.sh` refuses a gate on `pull_request` whose name does not end with the expression, a workflow with a gate that runs on `edited` and is not the caller of `pull-request.yml`, that caller without `edited`, without a gate or with rows, and a repository with a gate on `pull_request` and no such caller. `tool/ci/required_checks.sh` computes the names of a branch from the tree, and refuses a gate name with any other expression.
 
 ### How a capability is written
 
@@ -222,11 +244,11 @@ A pull request into a protected branch merges when it has all three:
 - the approvals `.github/reviews.yml` states: `approvals` approving reviews, and with `code_owners: true` the approval of a code owner for every path the pull request touches; with `dismiss_stale: true` a new push dismisses the approvals given before it;
 - a ruleset that refuses a force push and a delete of the branch (`non_fast_forward`, `deletion`), and takes one merge method.
 
-The merge method is the branch's. A feature pull request into `dev` (or `main`) is squash-merged: its branch is thrown away, so its commits need not live on. A promotion into the production branch (`prod`, or the name a caller gives `pr-checks.yml`'s `prod-branch`) is merged with a merge commit: both branches live on, and the merge commit makes the production branch's history hold the development branch's, so the next promotion compares only the new commits. A squash there writes a new commit that git does not know holds the same work, so the two branches split, and a later promotion conflicts on lines the two sides already agree on. A repository with branches between them (`dev`, `staging`, `prod`) merges each promotion with a merge commit too. The tool prints the production branch in a ruleset of its own that allows merge commits only, and every other branch named in one that allows squash merges only, so GitHub offers no other button and the required-checks job fails a branch whose live rule allows another.
+The merge method is the branch's. A feature pull request into `dev` (or `main`) is squash-merged: its branch is thrown away, so its commits need not live on. A promotion into the production branch (`prod`, or the name a caller gives `pull-request.yml`'s `prod-branch`) is merged with a merge commit: both branches live on, and the merge commit makes the production branch's history hold the development branch's, so the next promotion compares only the new commits. A squash there writes a new commit that git does not know holds the same work, so the two branches split, and a later promotion conflicts on lines the two sides already agree on. A repository with branches between them (`dev`, `staging`, `prod`) merges each promotion with a merge commit too. The tool prints a ruleset for each branch: the production branch's allows merge commits only, and every other branch's allows squash merges only, so GitHub offers no other button and the required-checks job fails a branch whose live rule allows another.
 
 Who reviews: the code owners that `.github/CODEOWNERS` names, which is the repository's maintainers team for most paths and the repository owner for the supply-chain paths (`.github`, `actions`, `tool`, `Makefile`); and the review bot, `slopfairy`, which approves as one of the two approvals in `whuppi/ci` today.
 
-The rulesets are named "merge rules" and "merge rules: promotions", and each is found by the rules it holds, never by its name. The bypass cannot be checked from a pull request: the pull request's token cannot read it, so the required-checks job compares the rules and not the bypass; the person who applies the ruleset applies the printed one whole.
+A ruleset is named "merge rules: <branch>", and is found by the rules it holds, never by its name. The bypass cannot be checked from a pull request: the pull request's token cannot read it, so the required-checks job compares the rules and not the bypass; the person who applies the ruleset applies the printed one whole.
 
 Who is exempt: the repository admin role, which the ruleset lets bypass its rules on every branch, always. This is the ruleset form of classic protection's `enforce_admins: false`: an admin can still push a repair that the rules would refuse. The tool prints the bypass, so applying the ruleset never depends on someone adding it by hand.
 
@@ -240,13 +262,15 @@ Adding a maintainer: add them to the team that `CODEOWNERS` names. Neither the f
 
 This is the sequence for the repository `whuppi/ci` itself. Another owner who forks it repeats the steps with their own names.
 
+A fork is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the compatibility unit. A fork that releases itself edits `tool/ci/check_internal_refs.sh` (the guard that insists on that exact name), `tool/ci/release_hooks.sh` (the stamp that rewrites it at release) and the `self-*` workflows.
+
 1. Create the repository, push `main`, and set the `RELEASE_TOKEN` secret of the `release` environment with `bash tool/ci_tool.sh tool/secrets/secrets.sh set release/RELEASE_TOKEN`, the value on stdin: a fine-grained personal access token for this repository with Contents and Workflows read and write. The secret's declaration and its scope are in `ci.secrets`; the commands are in [`SECRETS.md`](SECRETS.md). Then dispatch `self-release.yml` (or run `make release` locally) to cut `v1.0.0` from the seeded changelog heading, as [`UPDATING.md`](UPDATING.md) says.
 2. Organization Actions access: if the repository is private, set Settings → Actions → Access to "Accessible from repositories in the whuppi organization". A public repository needs nothing.
 
 ### A package that consumes it
 
 1. Create the `dev` and `prod` GitHub environments (`prod` with required reviewers), and the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`.
-2. Apply the repository rulesets that require the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints them from the tree, one a line, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their one gate job, `gate: Checks`, which runs `actions/gate`, and the job names of `pr-checks.yml`). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pr-checks.yml` compares the required checks and the `pull_request` rule with the tree in both directions. [Merge rules](#merge-rules) says what each part of the ruleset means.
+2. Apply the repository rulesets that require the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints them from the tree, one a line, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gates, `gate: Checks into <branch>` and `gate: Pull request into <branch>`, and no job name of a reusable workflow). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pull-request.yml` compares the required checks and the `pull_request` rule with the tree in both directions. [Merge rules](#merge-rules) says what each part of the ruleset means.
 3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
 4. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
 

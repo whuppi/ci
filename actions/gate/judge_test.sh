@@ -3,7 +3,8 @@
 # succeed; a table job the plan lists must succeed, and may be skipped only
 # when a job it waits for did not succeed; a table job the plan does not list
 # must be skipped; the plan must succeed; an ahead job that failed warns and
-# never fails the gate. Needs jq.
+# never fails the gate. With no jobs given, every needed job must succeed and no
+# table is read. Needs jq.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -107,5 +108,20 @@ judge "{\"plan\":$S}" '[]'
 TABLE="$dir/absent.json" NEEDS="{\"plan\":$S}" JOBS='[]' bash "$script" > "$dir/out" 2>&1 && code=0 || code=$?
 out="$(cat "$dir/out")"
 expect "a missing plan table fails the gate" 1 "gate: the plan table $dir/absent.json is missing"
+
+# a workflow with no plan gives no jobs: every needed job must succeed
+unplanned() {
+  code=0
+  out=$(NEEDS="$1" JOBS="" TABLE="$dir/absent.json" bash "$script" 2>&1) || code=$?
+}
+unplanned "{\"title\":$S,\"rules\":$S}"
+expect "with no plan, jobs that all succeeded pass, and no table is read" 0 -
+unplanned "{\"title\":$S,\"rules\":$K}"
+expect "with no plan, a skipped job fails" 1 "needed job rules is skipped, but every job of a workflow with no plan must run"
+unplanned "{\"title\":$F,\"rules\":$C}"
+expect "with no plan, a failed job fails" 1 "needed job title is failure"
+expect "and a cancelled one beside it is named too" 1 "needed job rules is cancelled"
+unplanned "{\"plan\":$F,\"rows-base\":$K}"
+expect "a failed plan that gave no jobs fails as a job that did not succeed" 1 "needed job plan is failure"
 
 echo "judge_test: all cases pass"

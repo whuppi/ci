@@ -70,10 +70,10 @@ ok "a named development branch and hotfix prefix take their own rule, and the ol
 
 # The names are one set for the workflows, plan and the promotion check.
 root="$here/../.."
-default_pr() { yq -r ".on.workflow_call.inputs[\"$1\"].default" "$root/.github/workflows/pr-checks.yml"; }
-[ "$(default_pr prod-branch)" = prod ] || fail "pr-checks.yml's prod-branch default is not prod"
-[ "$(default_pr dev-branch)" = dev ] || fail "pr-checks.yml's dev-branch default is not dev"
-[ "$(default_pr hotfix-prefix)" = hotfix/ ] || fail "pr-checks.yml's hotfix-prefix default is not hotfix/"
+default_pr() { yq -r ".on.workflow_call.inputs[\"$1\"].default" "$root/.github/workflows/pull-request.yml"; }
+[ "$(default_pr prod-branch)" = prod ] || fail "pull-request.yml's prod-branch default is not prod"
+[ "$(default_pr dev-branch)" = dev ] || fail "pull-request.yml's dev-branch default is not dev"
+[ "$(default_pr hotfix-prefix)" = hotfix/ ] || fail "pull-request.yml's hotfix-prefix default is not hotfix/"
 [ "$(yq -r '.inputs["prod-branch"].default' "$root/actions/plan/action.yml")" = prod ] \
   || fail "plan' prod-branch default is not prod"
 ok "the reusable workflow and plan default to the same production branch, and the workflow to dev and hotfix/"
@@ -81,7 +81,7 @@ ok "the reusable workflow and plan default to the same production branch, and th
 for pair in INPUTS_PROD_BRANCH:prod-branch INPUTS_DEV_BRANCH:dev-branch INPUTS_HOTFIX_PREFIX:hotfix-prefix; do
   var="${pair%%:*}"
   input="${pair#*:}"
-  [ "$(yq -r ".jobs[\"promotion-check\"].steps[] | select(.name == \"Validate promotion path\") | .env.$var" "$root/.github/workflows/pr-checks.yml")" \
+  [ "$(yq -r ".jobs[\"promotion-check\"].steps[] | select(.name == \"Validate promotion path\") | .env.$var" "$root/.github/workflows/pull-request.yml")" \
     = "\${{ inputs.$input }}" ] || fail "the promotion step does not hand $var its $input input"
 done
 ok "the promotion step is handed the three inputs"

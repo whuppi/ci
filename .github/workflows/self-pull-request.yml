@@ -1,0 +1,46 @@
+# This repository's own pull requests through pull-request.yml, the workflow a
+# package calls for what a pull request itself says: its title, the authors of
+# its commits, its two branches and the rules of its base. An edit of the
+# title or of the base branch starts this workflow and no other, since no row
+# reads either. On this repository the reusable workflow reads the pull
+# request's own scripts.
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: "static: Pull request"
+    permissions:
+      contents: read  # the reusable jobs only check out and read
+    uses: ./.github/workflows/pull-request.yml
+
+  # The second required check of this repository. The workflow has no plan, so
+  # the gate passes only when every job above succeeded. Its name carries the
+  # base branch, as every gate of a pull request does (docs/ARCHITECTURE.md,
+  # "What a gate's name says").
+  gate:
+    name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    needs: [pull-request]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge the needed jobs
+        uses: ./actions/gate
+        with:
+          needs: ${{ toJSON(needs) }}

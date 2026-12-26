@@ -11,7 +11,7 @@ whuppi wrote this for its own packages and publishes it as it is. The actions, t
 | Part | For a repository of another owner |
 |---|---|
 | `actions/row`, `actions/row-setup`, `actions/row-run`, `actions/plan`, `release-tool`, `debug-ssh` and every capability | Works. Call it as `whuppi/ci/actions/<name>@vX.Y.Z`. Nothing in them checks the owner. |
-| `pr-checks.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
+| `pr-checks.yml`, `pull-request.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | Work. Some check out `whuppi/ci` at the tag you pin, as the workflows themselves say. `release.yml` needs the secret `pub-credentials`; `upgrade-check.yml` needs the secret `CI_ACTIONS_TOKEN` only when called with `sweepActions: true`. `auto-close.yml` mentions no one unless you pass `maintainers-mention`. |
 | `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | Work, and no job runs in a fork. `triage.yml` assigns no one unless you pass `assignee` (this repository passes its own `assignee` from the organization variable `DEFAULT_ASSIGNEE`). |
 | The tools of whuppi/ci a package runs (`tool/ci_tool.sh`, the one file a package commits) | `tool/ci_tool.sh` fetches the release your workflows pin into `.ci-tool/` once and runs the tool from there; `pr-checks.yml` fails a pull request whose `tool/ci_tool.sh` differs from that release. |
 | `mac-runner/` | Works for an organization you own: `--org` is required and every name says `mac-runner` or `mac`. See `mac-runner/README.md`. |
@@ -64,27 +64,41 @@ A matrix job passes its row whole with `row: ${{ toJSON(matrix) }}`. Every key o
 A reusable workflow is called from a thin stub that owns the triggers and the `concurrency` group and grants the permissions of the callee's jobs:
 
 ```yaml
-name: PR Checks
+name: Pull request
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, edited]
     branches: [dev, prod]
 permissions: {}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  checks:
+  pull-request:
+    name: "static: Pull request"
     permissions:
       contents: read  # grant the union of the callee jobs' permissions
-    uses: whuppi/ci/.github/workflows/pr-checks.yml@vX.Y.Z
+    uses: whuppi/ci/.github/workflows/pull-request.yml@vX.Y.Z
+  gate:
+    name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    needs: [pull-request]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: whuppi/ci/actions/gate@vX.Y.Z
+        with:
+          needs: ${{ toJSON(needs) }}
 ```
+
+Every package has this workflow, as it stands here: it judges what the pull request itself says (its title, its branches, the rules of its base branch), and an edit of the title or of the base branch starts it alone. The checks workflow, with the rows, calls `pr-checks.yml` the same way from one of its static jobs and never runs on `edited`.
 
 ### What a merge needs
 
-Every protected branch requires the same check: the `gate: …` job of the package's pull request workflow, which needs every other job of that workflow, the reusable `pr-checks.yml` jobs among them. The branches differ in two things. The classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/plan`); the same checks on every branch mean that the classes decide what a branch proves, never what it must pass. And the merge method: a promotion into the production branch takes a merge commit, and a pull request into any other branch a squash merge ([why](docs/ARCHITECTURE.md#merge-rules)).
+Every protected branch requires the same two gates: the gate of the checks workflow, which needs every other job of that workflow, the reusable `pr-checks.yml` jobs among them, and the gate of the pull request workflow, which needs the `pull-request.yml` jobs. On a pull request a gate's name ends with the base branch (`gate: Checks into dev`), and a branch requires the names that end with its own. GitHub's required checks read the newest run of a workflow on a commit, so a gate judged for one branch never answers for another, and no run of a workflow judges less than its gate's name says ([why](docs/ARCHITECTURE.md#what-a-gates-name-says)). The branches differ in two things. The classes a run takes: a pull request to the production branch takes every class, and any other branch takes the base and portability rows (`actions/plan`); the same checks on every branch mean that the classes decide what a branch proves, never what it must pass. And the merge method: a promotion into the production branch takes a merge commit, and a pull request into any other branch a squash merge ([why](docs/ARCHITECTURE.md#merge-rules)).
 
-The checks live in repository rulesets, which a pull request's own token can read: one for the production branch and one for the other branches, the same but for their merge method. The `Required checks` job of `pr-checks.yml` compares the target branch's rules with the names the tree computes, in both directions, and fails on a line for each mismatch: a required name with no job, which would wait forever, and a computed name with no rule, which nobody must pass. Every page of the rules is read. The review rule comes from the repository's `.github/reviews.yml`, the merge method from the branch, and the same `Required checks` job compares the live `pull_request` rule with the one the tree prints. A branch with no rules fails until the ruleset is applied. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#merge-rules) gives the rules, who reviews, who is exempt and how a maintainer is added. The same rulesets also refuse a force push (`non_fast_forward`) and a delete (`deletion`) on every branch it names, so the classic branch protection need not carry them. The `Required checks` job fails a branch whose active rules lack either. Applying it is one act, by an admin. Print the rulesets from a checkout of `whuppi/ci` at the tag you pin, for your package's tree:
+The checks live in repository rulesets, which a pull request's own token can read: one for each branch, the same but for the branch in the gates' names and the merge method. The `Required checks` job of `pull-request.yml` compares the target branch's rules with the names the tree computes, in both directions, and fails on a line for each mismatch: a required name with no job, which would wait forever, and a computed name with no rule, which nobody must pass. Every page of the rules is read. The review rule comes from the repository's `.github/reviews.yml`, the merge method from the branch, and the same `Required checks` job compares the live `pull_request` rule with the one the tree prints. A branch with no rules fails until the ruleset is applied. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#merge-rules) gives the rules, who reviews, who is exempt and how a maintainer is added. The same rulesets also refuse a force push (`non_fast_forward`) and a delete (`deletion`) on every branch it names, so the classic branch protection need not carry them. The `Required checks` job fails a branch whose active rules lack either. Applying it is one act, by an admin. Print the rulesets from a checkout of `whuppi/ci` at the tag you pin, for your package's tree:
 
 ```sh
 bash tool/ci/print_ruleset.sh /path/to/your/package dev prod | while read -r ruleset; do
@@ -92,7 +106,7 @@ bash tool/ci/print_ruleset.sh /path/to/your/package dev prod | while read -r rul
 done
 ```
 
-The branch names are inputs of `pr-checks.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/plan` reads `prod-branch`, so a renamed production branch changes both at once.
+The branch names are inputs of `pull-request.yml`: `prod-branch` (default `prod`), `dev-branch` (default `dev`) and `hotfix-prefix` (default `hotfix/`). The promotion chain reads all three, and `actions/plan` reads `prod-branch`, so a renamed production branch changes both at once.
 
 A package that wants a support model writes `tool/support.yaml` and runs the support tool through its one entry, `tool/support_matrix/support.sh`, which runs the Dart package beside it from its own folder (the README of that folder, sections 2 and 3, has a complete small model and the commands):
 
@@ -157,7 +171,8 @@ A repository's `.github/workflows/*.yml` are thin callers that own the triggers 
 
 | Reusable workflow | What it does | Caller trigger | Other owners |
 |---|---|---|---|
-| `pr-checks.yml` | commit-title, promotion chain, required checks against the branch's ruleset, changelog sanity, workflow and shell lint | `pull_request`; on a push or a schedule the first three are skipped | works |
+| `pr-checks.yml` | what the tree must hold: tracked files, changelog sanity, workflow and shell lint | a static job of the checks workflow, on every event | works |
+| `pull-request.yml` | what the pull request says: commit title and authors, promotion chain, required checks against the branch's ruleset | `pull_request`, with `edited`, in a workflow with a gate of its own | works |
 | `triage.yml` | auto-label and assign, revoke the `test-` labels | `issues`, `pull_request_target` | works, not in a fork |
 | `auto-close.yml` | fix-released lifecycle: holds the label to a stable release, reminds, closes, reopens on `keep open` | `issues`, `issue_comment`, `schedule` | works |
 | `labels.yml` | sync labels to whuppi/ci's `tool/labels.json` plus the repository's own labels.extra.json, in its `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` | works, not in a fork |
