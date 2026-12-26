@@ -6,7 +6,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 <!-- release: hold -->
 
-Every check of a support model now states what it proves, and one word names one thing.
+A check never passes by skipping, every check of a support model states what it proves, a person authors every commit, and one word names one thing.
 
 - **Breaking:** `lint_shell.sh` fails each early `exit 0` or `return 0`, and each `|| continue` or `|| true` on a test for a file, folder, tool or tag, that has no `# passes: <reason>` comment → when you move the pin, make the check fail there, or add the reason; copy the new `tool/ci_tool.sh`
 - **Breaking:** `lint_shell.sh` fails when `shellcheck` or `yq` is not installed, where it skipped that check with a warning → install both on each machine that runs the lint
@@ -14,6 +14,7 @@ Every check of a support model now states what it proves, and one word names one
 - **Breaking:** a `sync` or `budget` proof with no `write:`, a writer the Makefile lacks, untracked or deleted `data:`, a doc proof without `keys: { unread: keep }` and an artifact proof with no release workflow are refused → fix each named problem
 - **Breaking:** the row-key map `capabilities:` of a model is `keys:`, and the problems `unknown-capability` and `capability-conflict` are `unknown-key` and `key-conflict` → rename the map on checks, values and `values_from`
 - **Breaking:** the support document says `tested` and `covered` instead of `run` and `pairs`, and the words guard refuses the retired words → run `make support-write` and fix any line the guard names
+- Added a check that a person authors every commit: the commit-msg hook and `pr-checks.yml` fail an author, a committer or a trailer that is a tool of `tool/ai-tools.txt`, with the commands that fix it; `tool/commit-people-allow.txt` allows a person and `check=off` in `tool/commit-people.conf` switches it off, both read from the base branch
 - Added `tool/check_glibc_ceiling.sh`: a Linux library that asks for a newer glibc, libgcc or libstdc++ than a floor allows fails, with the versions and symbols named, and the floors are a table of this repository
 - Added the row key `fvm` (default `true`): a row with `fvm: false` installs no Flutter SDK, and its run script sets no `DART` and runs no `flutter doctor`; it cannot run in `linux-vm` or ask for `fvm-floor`
 - Added a table of proofs to the support document, with each proof's data, writer and rows, and the release workflow that runs each proof of an artifact

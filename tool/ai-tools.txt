@@ -1,0 +1,172 @@
+# The tools no commit may be authored by, committed by, or name in a trailer:
+# read by tool/ci/check_commit_people.sh.
+#
+# A row is one of:
+#   name <name>        a whole name the tool writes, any case: `Claude` matches
+#                      an author `claude`, not `Claude Dupont`
+#   address <pattern>  the whole address, any case
+# In either, `*` is any run of characters, for a form that carries a model's or
+# a person's name. In the disclosure trailers (Assisted-by and its kind) and
+# `Generated with` lines, which name a tool and never a person, a name row is
+# found as whole words.
+#
+# Every row says where the tool writes that identity: a vendor page or source,
+# or a public commit that carries it. A row without such a source does not go in.
+# A person who commits under exactly a row's name passes with a line in the package's
+# tool/commit-people-allow.txt.
+
+# ── Claude Code and the Claude GitHub app ───────────────────────────────────
+# Trailer `Co-Authored-By: <model name, or Claude Code> <noreply@anthropic.com>`:
+# https://code.claude.com/docs/en/settings-reference (attribution), where the
+# model name is one such as `Claude Sonnet 5`; the `Generated with [Claude
+# Code]` line of a pull request is documented there too.
+name Claude Code
+name Claude Opus *
+name Claude Sonnet *
+name Claude Haiku *
+name Claude Fable *
+# Author `claude <noreply@anthropic.com>`:
+# https://github.com/sebyx07/git-history/commit/c8fe5c9c667ec8138de51b8a8b6a48c32bb14bf0
+name Claude
+address noreply@anthropic.com
+# Author `claude[bot] <209825114+claude[bot]@users.noreply.github.com>`:
+# https://github.com/AlfGoto/Rune/commit/e7ae93b41bc6a8e9a76e7dad9c9d9dd448d0bee3
+name claude[bot]
+# The action's own default writes the id 41898282 before claude[bot]:
+# https://github.com/anthropics/claude-code-action/blob/main/action.yml (bot_id, bot_name)
+address *+claude[bot]@users.noreply.github.com
+
+# ── OpenAI: Codex and ChatGPT ───────────────────────────────────────────────
+# Trailer `Co-authored-by: Codex <noreply@openai.com>`:
+# https://github.com/openai/codex/blob/e4a3612/codex-rs/core/src/commit_attribution.rs
+name Codex
+address noreply@openai.com
+# Authors `OpenAI Codex` and `OpenAI <noreply@openai.com>`, seen in a search
+# result, not in one commit; found by
+# https://api.github.com/search/commits?q=author-email%3Anoreply%40openai.com
+name OpenAI Codex
+name OpenAI
+# Author `ChatGPT <noreply@openai.com>`:
+# https://github.com/Alonsirijillo/Alonsirijillo.github.io/commit/d472e543763d367896a679cc90e66c12c5605853
+name ChatGPT
+# Codex cloud, author `chatgpt-codex-connector[bot]`:
+# https://github.com/The-Wealth-Salons/SUZI/commit/ec2f754e37b9a6dc3755ef67f652035b96952ba0
+name chatgpt-codex-connector[bot]
+address *+chatgpt-codex-connector[bot]@users.noreply.github.com
+
+# ── GitHub Copilot ──────────────────────────────────────────────────────────
+# Author `Copilot <198982749+Copilot@users.noreply.github.com>` (cloud agent):
+# https://github.com/quickfeed/cm/commit/7a422883d4b068dbd18cefeb9bf66ffcf300fee1
+# Author and committer `GitHub Copilot <223556219+Copilot@...>` (Copilot CLI):
+# https://github.com/abdulsamadsalaudeen91-alt/Spoonity/commit/aa8460d5a5043bdcbac49d4d9c83100f9bd3c8ab
+name Copilot
+name GitHub Copilot
+# `copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`, seen in
+# a search result, not in one commit:
+# https://app.semanticdiff.com/gh/mlflow/mlflow/commit/3d822622811b53c793b40079cb9f4d387dd13d0c
+name copilot-swe-agent[bot]
+address *+copilot@users.noreply.github.com
+# Trailer `Co-authored-by: Copilot <copilot@github.com>` from VS Code:
+# https://github.com/microsoft/vscode/blob/main/extensions/git/src/repository.ts (AI_CO_AUTHOR_TRAILER)
+address copilot@github.com
+
+# ── Cursor ──────────────────────────────────────────────────────────────────
+# Author `Cursor Agent <cursoragent@cursor.com>`:
+# https://github.com/ssidoss/ssidoss.github.io/commit/8ffc50bbbdf4d235cf89dbc0093ec30e535e3715
+# Trailer `Co-authored-by: Cursor <cursoragent@cursor.com>`:
+# https://forum.cursor.com/t/co-author-added-without-consent-and-cant-be-turned-off/150096
+name Cursor Agent
+name Cursor
+address cursoragent@cursor.com
+
+# ── Devin ───────────────────────────────────────────────────────────────────
+# Authors `Devin AI`, `Devin` and `devin-ai-integration[bot]`, one address:
+# https://github.com/FriaKlassiker/fria-klassiker/commit/406f2b955e38748bb487ee9f799d6f2d1f7d3bf1
+name Devin AI
+name Devin
+name devin-ai-integration[bot]
+address *+devin-ai-integration[bot]@users.noreply.github.com
+
+# ── Google: Jules and Gemini Code Assist ────────────────────────────────────
+# Author `google-labs-jules[bot]`:
+# https://github.com/NiREvil/vless/commit/b9e77fcd4ce4c71a99874726f1e56eb30b904172
+name google-labs-jules[bot]
+address *+google-labs-jules[bot]@users.noreply.github.com
+# Author `gemini-code-assist[bot]` or `Gemini 4 Neon`, same address:
+# https://github.com/Tproplay/Pvz-Fusion-Translation-Lite/commit/454fea823038757390b4625980687baea9e0ac00
+name gemini-code-assist[bot]
+name Gemini 4 Neon
+address *+gemini-code-assist[bot]@users.noreply.github.com
+
+# ── Amazon Q Developer ──────────────────────────────────────────────────────
+# https://github.com/YaropolkPolyakoff/RGRNoiseResistantApp/commit/b28949a47b968d6c3a02187870fb294852f79b6e
+name amazon-q-developer[bot]
+address *+amazon-q-developer[bot]@users.noreply.github.com
+
+# ── Factory Droid ───────────────────────────────────────────────────────────
+# https://github.com/factory-winston/droid-plugin-marketplace/commit/5ef9bce0d09e8e9946f9b64e054ac9c86f43a96d
+name factory-droid[bot]
+name Factory: factory-delegations
+address *+factory-droid[bot]@users.noreply.github.com
+
+# ── Lovable ─────────────────────────────────────────────────────────────────
+# Author `gpt-engineer-app[bot]`, found by GitHub's search for lovable-dev[bot]:
+# https://github.com/astrithasanaj/rroba-co/commit/7da14a27055df0a2cecee05231e85a5d37aaef82
+name gpt-engineer-app[bot]
+address *+gpt-engineer-app[bot]@users.noreply.github.com
+
+# ── Aider ───────────────────────────────────────────────────────────────────
+# Author or committer `<name> (aider)`: https://aider.chat/docs/git.html
+# Trailer `Co-authored-by: aider (<model>) <aider@aider.chat>`:
+# https://github.com/Aider-AI/aider/blob/main/aider/repo.py
+name aider
+name aider (*)
+name * (aider)
+address aider@aider.chat
+
+# ── OpenCode ────────────────────────────────────────────────────────────────
+# Author `OpenCode <noreply@opencode.ai>`:
+# https://github.com/Sloodmx/appat-du-gain/commit/439e280c0ccb8a5e4b5a8d182c93359c638d9010
+name OpenCode
+address noreply@opencode.ai
+
+# ── OpenHands ───────────────────────────────────────────────────────────────
+# https://github.com/Lamgerr/SquidCloud/commit/c333dc01c8cd832de567e903b00d6c5236b37639
+name openhands
+address openhands@all-hands.dev
+
+# ── Crush ───────────────────────────────────────────────────────────────────
+# https://github.com/william-dawson/oniom-skills/commit/3af7d636c4d4b8feddb557fdad8b74445cc142a3
+# Trailer: https://github.com/charmbracelet/crush/blob/main/README.md
+name Crush
+# Trailer `Co-Authored-By: Charm Crush <crush@charm.land>`:
+# https://git.secluded.site/crush-mirror/commits/main
+name Charm Crush
+address crush@charm.land
+
+# ── Qwen Code ───────────────────────────────────────────────────────────────
+# https://github.com/mariadb-corporation/mariadb-shell-agent/commit/fff6a0daa052b69d208ddc1a4af6257c74e2d7a9
+name Qwen-Coder
+address qwen-coder@alibabacloud.com
+
+# ── Amp ─────────────────────────────────────────────────────────────────────
+# https://github.com/frangio/evm.computer/commit/b370e6100babb5ea095de2c45aaa7ce7f0271bf9
+name Amp
+address amp@ampcode.com
+
+# ── Warp ────────────────────────────────────────────────────────────────────
+# Author `Warp Agent` or `Warp <agent@warp.dev>`:
+# https://github.com/januah/lifeos-qwen-adapter/commit/e69ab7972767d677bd1804fb7bfe4be13a55d277
+# Author `Oz` or `Oz Agent <oz-agent@warp.dev>`; a bare `Oz` is a person's
+# nickname too, so only the address and `Oz Agent` are listed:
+# https://github.com/onlyjazz/opencro/commit/fa0587a93d5a216ac65394a553ca10de05d76104
+name Warp Agent
+name Warp
+name Oz Agent
+address agent@warp.dev
+address oz-agent@warp.dev
+
+# ── JetBrains Junie ─────────────────────────────────────────────────────────
+# https://github.com/JetBrains/junie/commit/411d694e404ee955fa5ef23dff7dd439577cb68c
+name Junie
+address junie@jetbrains.com

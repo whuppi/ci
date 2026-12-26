@@ -175,6 +175,7 @@ A repository's `.github/workflows/*.yml` are thin callers that own the triggers 
 | `tool/check_glibc_ceiling.sh` | fails a Linux library that asks for a newer glibc, libgcc or libstdc++ than the floor given (`bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc 2.28 <library>...`); the limits of each glibc are `tool/glibc_floors.tsv` |
 | `tool/lint_shell.sh` | shellcheck, the portability scans and the rule that an early success states its reason (`# passes: <reason>`); a package runs it on its own scripts |
 | `tool/commit-types.txt` | the commit types; a package's own file, when it keeps one, overrides it. The git hooks are installed by `tool/ci/install_hooks.sh` |
+| `tool/ai-tools.txt` | the tools no commit may be authored by or name in a trailer (`tool/ci/check_commit_people.sh`, [`docs/COMMIT_PEOPLE.md`](docs/COMMIT_PEOPLE.md)); in a package's `tool/` folder, its own `commit-people-allow.txt` allows exact `Name <address>` pairs and its `commit-people.conf` switches the check off |
 | `tool/secrets/secrets.sh` | the one secrets tool of a repository: it checks, sets, lists, uploads, materialises and compares the declared secrets between a vault and a CI store, through the adapters in `tool/secrets/vault/` and `tool/secrets/store/` (`docs/SECRETS.md`) |
 | `mac-runner/` | runs the organization's macOS jobs in throwaway virtual machines on its own Mac (`mac-runner/README.md`) |
 

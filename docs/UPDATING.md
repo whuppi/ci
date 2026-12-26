@@ -63,18 +63,29 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 ## Moving to 15.0.0
 
-Do these in the pull request that bumps the `whuppi/ci` pins; `make support` fails until they are done.
+Do steps 1 to 4 in the pull request that bumps the `whuppi/ci` pins; a step left out turns its check red.
 
-1. In `tool/support.yaml`, rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
-2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
-3. Give every `sync` and `budget` proof a `write:`, a make target that exists. The tool runs `make -n` on it. A check that compares two hand-written sides is a `lint`.
-4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc`, needs `keys: { unread: keep }`.
-5. A proof of an `artifact` needs a release workflow under `.github/workflows` (`release.yml` or another file with `release` in its name); the document says which workflow runs the check's make target, or that none does.
-6. A `lock` command of your own that passes `--flutter` and `--flutter-ref` together is unchanged. A model with no `flutter:` range may now leave `FLUTTER_PLATFORMS_REF` out of `tool/versions.env`.
-7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.
-8. Your prose is read against the new words: `capabilities: {`, `unknown-capability`, `capability-conflict`, `bad-kind`, `no-slow` and the old verdict cells are refused by `tool/words_guard.sh`. <!-- words-ok: names the retired words -->
+1. Copy the new `tool/ci_tool.sh` into the package. The new shell lint reads it too, and the old copy has early successes without a reason.
+2. Shell lint. Install `shellcheck` and `yq` on every machine that runs it: a missing tool now fails the lint where it was skipped. Every early `exit 0` or `return 0`, and every `|| continue` or `|| true` on a test for a file, folder, tool or tag, needs a `# passes: <reason>` comment on its line. Where the script cannot say why it may pass, make it fail and name what is missing.
+3. The support model, `tool/support.yaml`; `make support` fails until it is done:
+   1. Rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
+   2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
+   3. Give every `sync` and `budget` proof a `write:`, a make target that exists. The tool runs `make -n` on it.
+   4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc`, needs `keys: { unread: keep }`.
+   5. A proof of an `artifact` needs a release workflow under `.github/workflows` (`release.yml` or another file with `release` in its name); the document says which workflow runs the check's make target, or that none does.
+   6. A model with no `flutter:` range may leave `FLUTTER_PLATFORMS_REF` out of `tool/versions.env`.
+   7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.
+4. Words. `tool/words_guard.sh` now refuses `capabilities: {`, `unknown-capability`, `capability-conflict`, `bad-kind`, `no-slow` and the old verdict cells in your prose. <!-- words-ok: names the retired words -->
 
-Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `fvm: false` in its `keys`, and its run script sets no `DART` and runs no `flutter doctor`. Such a row cannot run inside `linux-vm`, and it cannot set `fvm-floor: true`.
+A commit that a tool authored, committed or is named in by a trailer now fails: the commit-msg hook refuses it, and so does the `Conventional Commit` job of `pr-checks.yml` for every commit of a pull request. A clone that has the hooks needs no reinstall, and no ruleset changes: the check is a step of a job that is already there. So, in any order:
+
+- The tools are the rows of `tool/ai-tools.txt`; a row needs a comment with the page or public commit it was read from.
+- A `name` row is a whole name a tool writes, so `Claude Dupont` passes. A person or a bot that commits under exactly a row's name goes in `commit-people-allow.txt` in the package's `tool/` folder, one exact `Name <address>` a line. The GitHub Actions bot and Dependabot are allowed by the check itself.
+- `check=off` in `commit-people.conf` in the package's `tool/` folder switches the check off; no file, or `check=on`, leaves it on.
+- A pull request is judged by the copies of both files on its base branch, so a change to them applies after it is merged.
+- A package's `CONTRIBUTING.md` links [`COMMIT_PEOPLE.md`](COMMIT_PEOPLE.md), with the lines at its top.
+
+Optional: a row that needs no Flutter SDK (a Rust-only or shell-only row) sets `fvm: false` in its `keys`, and its run script sets no `DART` and runs no `flutter doctor`; such a row cannot run inside `linux-vm`, and it cannot set `fvm-floor: true`. A package that ships Linux libraries may run `bash tool/ci_tool.sh tool/check_glibc_ceiling.sh --glibc <x.y> <library>...` on them.
 
 ## When a pinned asset breaks
 
