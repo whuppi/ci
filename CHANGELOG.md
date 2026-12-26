@@ -2,6 +2,20 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.0.0
+<!-- release: hold -->
+
+A green gate has always judged everything its pull request must pass: an edit of a pull request no longer starts a small run under the name of the full one, and a branch requires the gates that were judged for it.
+
+- **Breaking:** on a pull request a gate is named `gate: <workflow> into <base branch>`, and the workflow lint refuses any other name there → end each gate's name with the expression in `docs/UPDATING.md`, "Moving to 16.0.0", then replace the rulesets with the printed ones
+- **Breaking:** the jobs that read a pull request (title and commit authors, promotion chain, required checks) left `pr-checks.yml` for the new `pull-request.yml`, with the inputs `prod-branch`, `dev-branch` and `hotfix-prefix` → add the pull request workflow of the README, which has a gate of its own and runs on `edited`
+- **Breaking:** the workflow lint refuses a workflow with a gate that runs on `edited`, unless it is the one that calls `pull-request.yml` → take `edited` out of the checks workflow's types and its concurrency group
+- **Breaking:** `print_ruleset.sh` prints one ruleset for each branch, named `merge rules: <branch>`, and `required_checks.sh` takes the base branch as its second argument → delete the old rulesets and apply the printed ones
+- Changed `actions/plan` to give an edited pull request the classes of any other run, so that no run of a checks workflow takes fewer classes than its pull request asks for
+- Changed `actions/gate` to judge a workflow with no plan: given no `jobs`, every needed job must succeed
+- Fixed a pull request showing "All checks have passed" while its rows were queued or red, after an edit of its title or description — the edit's run skipped every row and ended with a green `gate: Checks`, the required check
+- Fixed the retry running a failed run of a commit that a newer push had replaced, whose new attempt cancelled the jobs of the newer commit — a pull request's run is run again only while its commit is the head of a pull request
+
 ## 15.1.0
 
 - Added `tool/doc_samples/`, which holds each Dart sample of a package's Markdown documents equal to a region of a Dart file: `check` refuses an unproven or changed sample, `write` fills the pages, `list` prints every fence, and `web` compiles the browser samples; nothing changes for a repository that does not run it

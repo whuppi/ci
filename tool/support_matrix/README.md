@@ -58,7 +58,7 @@ jobs:
 # support:begin rows
 # support:end rows
   gate:
-    name: "gate: Checks"
+    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     if: always()
     runs-on: ubuntu-24.04
     steps:

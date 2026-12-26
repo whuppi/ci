@@ -6,7 +6,8 @@
 # cancelled run never re-run unless a job timed out, a person-cancelled job never
 # re-run, a timed-out job a failure in a later attempt, a later
 # attempt re-running only the dropped jobs by id, a real failure of a later
-# attempt left red, the attempt bound, an unreadable annotations read falling
+# attempt left red, the attempt bound, a pull request's run re-run only while its
+# commit is still the head of a pull request, an unreadable annotations read falling
 # back to the shape, and bad input refused. Run by `make check`.
 set -euo pipefail
 
@@ -25,6 +26,7 @@ if [ "$1" = api ]; then
   case "$path" in
     */actions/runs/[0-9]*/*) file=jobs ;;
     */actions/runs/[0-9]*) file=run ;;
+    */pulls\?*) file=pulls; printf '%s\n' "$path" > "$f/pulls.asked" ;;
     */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
   esac
   if [ ! -f "$f/$file" ]; then echo "stub gh: no fixture $file for $path" >&2; exit 1; fi
@@ -149,6 +151,33 @@ run_case
 check "an unreadable annotations read still re-runs the shape" has "$log" "run rerun 42 --repo o/r --job 5002"
 check "and says the read failed" has "$out" "job 5002 annotations unreadable"
 rm "$dir/f/ann5002.fail"
+
+# a pull request's run: the timed-out run of a commit that a newer push
+# replaced is left alone, and the same run is re-run while its commit is the head
+set_pull_run() { # conclusion attempt
+  printf '{"conclusion":"%s","run_attempt":%s,"event":"pull_request","head_sha":"aaa1","head_branch":"feat/a+b","head_repository":{"owner":{"login":"someone"}}}' "$1" "$2" > "$dir/f/run"
+}
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[
+ {"database_id":5005,"name":"pkg: Idle (ubuntu-x64)","conclusion":"cancelled","runner_name":"GitHub Actions 5","steps":[{"name":"wait","conclusion":"cancelled"}]},
+ {"database_id":5002,"name":"pkg: iOS (macos-arm64)","conclusion":"cancelled","runner_name":"","steps":[]}]}
+EOF
+for attempt in 1 2; do
+  set_pull_run cancelled "$attempt"
+  echo '[{"head":{"sha":"bbb2"}},{"head":{"sha":"aaa11"}}]' > "$dir/f/pulls"
+  run_case
+  check "attempt $attempt of a replaced commit's run is left alone" lacks "$log" "rerun"
+  check "and the message names the commit" has "$out" "commit aaa1, which is the head of no pull request any more"
+  echo '[{"head":{"sha":"bbb2"}},{"head":{"sha":"aaa1"}}]' > "$dir/f/pulls"
+  run_case
+  check "attempt $attempt of the head commit's run is re-run" has "$log" "run rerun 42 --repo o/r"
+done
+check "the pull requests of the run's own branch are asked for" has "$(cat "$dir/f/pulls.asked")" "pulls?state=all&per_page=100&head=someone%3Afeat%2Fa%2Bb"
+touch "$dir/f/pulls.fail"
+unread() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" o/r 42 >/dev/null 2>&1; }
+: > "$dir/log"
+check "a pull request list that cannot be read fails the step" unread
+check "and nothing reruns" lacks "$(cat "$dir/log")" "rerun"
 
 # bad input is refused
 refused() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" "$1" "$2" >/dev/null 2>&1; }

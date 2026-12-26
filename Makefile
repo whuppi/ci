@@ -92,7 +92,7 @@ check-internal-refs:
 	@bash tool/ci/check_internal_refs.sh
 check-title:
 	@bash tool/ci/check_title.sh
-# Who authored the commits of the branch, as the job of pr-checks.yml judges a pull
+# Who authored the commits of the branch, as the job of pull-request.yml judges a pull
 # request's: BASE is the branch the pull request is for.
 BASE ?= origin/main
 check-commit-people:

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compares the required status checks of a branch with the names the tree
-# computes (required_checks.sh), in both directions, every name, one line each:
+# computes for a pull request into it (required_checks.sh), in both
+# directions, every name, one line each:
 #   a required name with no job: the pull requests to the branch wait on it forever;
 #   a computed name with no rule: no rule makes anybody pass it.
 # A branch with no required status checks fails and names the ruleset to
@@ -34,7 +35,7 @@ root="${1:-.}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-bash "$here/required_checks.sh" "$root" > "$work/expected"
+bash "$here/required_checks.sh" "$root" "$BASE" > "$work/expected"
 
 # --slurp wraps the pages in one array of arrays; flatten joins them.
 gh api --paginate --slurp "repos/$REPOSITORY/rules/branches/$BASE?per_page=100" > "$work/pages.json"

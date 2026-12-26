@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the workflows of a repository: the one form of a job's name, the four kinds of job, the shape of a plan or static job, a runner word that a generated row gives, the time of every job, the one gate of a workflow and its schedules. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
+# Checks the workflows of a repository: the one form of a job's name, the four kinds of job, the shape of a plan or static job, a runner word that a generated row gives, the time of every job, the one gate of a workflow, its schedules, and which workflow an edit of a pull request starts. Each rule prints every finding as <file>:<line>: <what>; the exit status is 1 when any rule has a finding, so one run shows everything that is wrong.
 #
 #   1. no logic in YAML — a run: block of a composite action (any action.yml or
 #        action.yaml that git lists) and of a workflow has no control flow (if,
@@ -32,6 +32,10 @@
 #   8. a workflow with a gate job has one gate — a workflow with a gate job or
 #        with rows jobs has exactly one job named "gate: <the workflow's name>",
 #        with if: always(), and that job needs every other job of the workflow.
+#        In a workflow that runs on pull_request the name ends with the base
+#        branch, as the expression of tool/ci/gate_name_lib.sh: GitHub's
+#        required checks read the newest run of a workflow on a commit, so a
+#        gate judged for one branch must not carry the name another requires.
 #   9. a workflow that runs the row classes states its schedules — a workflow
 #        that calls actions/plan has exactly two schedule crons: one
 #        weekly (a weekday, no day of month) and one monthly (a day of month).
@@ -48,18 +52,26 @@
 #        a caller that states neither takes the repository's default, which no
 #        file shows, and is not judged. A workflow of whuppi/ci is read from the
 #        tree this script is in, which is the release the callers pin.
+#  12. an edit starts the pull request workflow alone — an edit of a pull
+#        request's title or base branch changes what pull-request.yml reads and
+#        nothing a row reads. So the workflow that calls pull-request.yml (of
+#        whuppi/ci or of its own repository) has a gate, no rows, and the
+#        pull_request types opened, synchronize, reopened and edited; no other
+#        workflow with a gate takes edited; and a repository with a gate on
+#        pull_request has exactly one workflow that calls pull-request.yml.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
 # run without it, since a run: block's extent and a row's keys are never read
-# by pattern. It reads no file of whuppi/ci but the called workflows of its own
-# tree, so it runs at any repository's root.
+# by pattern. It reads no file of whuppi/ci but the called workflows and the
+# gate's name of its own tree, so it runs at any repository's root.
 #
 # Usage: lint_workflows.sh [root]    (default: the git top level)
 set -uo pipefail
 
 # The tree this script is in, found before the working directory changes.
 tool_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$tool_root/tool/ci/gate_name_lib.sh"
 
 if [ "$#" -gt 1 ]; then
   echo "usage: lint_workflows.sh [root]" >&2
@@ -132,6 +144,33 @@ rows_lines() {
 # gate_keys <file>: the key of every job named gate: <what>, one per line.
 gate_keys() {
   yq -r '(.jobs // {}) | to_entries[] | select((.value.name // "") | test("^gate: ")) | .key' "$1" 2>/dev/null
+}
+
+# pull_request_types <file>: the types of the file's pull_request trigger, one
+# per line (GitHub's three when it states none). Status 1 when the workflow does
+# not run on pull_request.
+pull_request_types() {
+  case "$(yq -r '.on | tag' "$1" 2>/dev/null)" in
+    '!!map')
+      [ "$(yq -r '.on | has("pull_request")' "$1")" = true ] || return 1
+      yq -r '.on.pull_request.types // ["opened", "synchronize", "reopened"] | .[]' "$1"
+      ;;
+    '!!seq')
+      grep -Fx pull_request <<<"$(yq -r '.on[]' "$1")" >/dev/null || return 1
+      printf '%s\n' opened synchronize reopened
+      ;;
+    *)
+      [ "$(yq -r '.on' "$1" 2>/dev/null)" = pull_request ] || return 1
+      printf '%s\n' opened synchronize reopened
+      ;;
+  esac
+}
+
+# calls_pull_request <file>: status 0 when a job of the file calls the reusable
+# pull-request.yml, of whuppi/ci or of its own repository.
+calls_pull_request() {
+  grep -E '^(\./|whuppi/ci/)\.github/workflows/pull-request\.yml(@|$)' \
+    <<<"$(yq -r '(.jobs // {}) | .[] | .uses // ""' "$1" 2>/dev/null)" >/dev/null
 }
 
 wf_files=()
@@ -419,6 +458,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     continue
   fi
   gate_name="gate: $wf_name"
+  if pull_request_types "$f" >/dev/null; then gate_name="$gate_name$GATE_BASE_SUFFIX"; fi
   jobs=$(yq -r '(.jobs // {}) | to_entries[] | .key + "\t" + (.value.name // "")' "$f" 2>/dev/null) || jobs=""
   gates=()
   all_keys=()
@@ -577,6 +617,42 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   done < <(yq -r '(.jobs // {}) | to_entries[] | select(.value.uses != null) | .key + "\t" + .value.uses' "$f")
 done
 end_section "every called workflow is granted what it asks for"
+
+# ── 12. an edit starts the pull request workflow alone ────────────────
+begin "the workflow that calls pull-request.yml takes an edit, has a gate and no rows; no other workflow with a gate takes an edit"
+gated_on_pr=()
+callers=()
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  types="$(pull_request_types "$f")" || continue
+  line="$(line_of "$f" 1 "pull_request:")"
+  if calls_pull_request "$f"; then
+    callers+=("$f")
+    for t in opened synchronize reopened edited; do
+      grep -Fxq -- "$t" <<<"$types" \
+        || finding "$f" "$line" "the workflow calls pull-request.yml and does not run on $t; its pull_request types are opened, synchronize, reopened and edited"
+    done
+    [ -n "$(gate_keys "$f")" ] \
+      || finding "$f" "$line" "the workflow calls pull-request.yml and has no gate job; without one no rule can require what it judges"
+    rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
+    [ -z "$rows_keys" ] \
+      || finding "$f" "$(key_line "$f" "${rows_keys%%$'\n'*}")" "the workflow calls pull-request.yml, which every edit starts, and has rows jobs; rows belong to a workflow that an edit does not start"
+    continue
+  fi
+  [ -n "$(gate_keys "$f")" ] || continue
+  gated_on_pr+=("$f")
+  if grep -Fxq edited <<<"$types"; then
+    finding "$f" "$(line_of "$f" "$line" "edited")" "a workflow with a gate runs on edited; an edit changes nothing its jobs read, and what a pull request says is judged by the workflow that calls pull-request.yml"
+  fi
+done
+if [ "${#gated_on_pr[@]}" -gt 0 ] && [ "${#callers[@]}" -eq 0 ]; then
+  finding "${gated_on_pr[0]}" 1 "the repository has a gate on pull_request and no workflow that calls pull-request.yml; nothing judges a pull request's title, its branches and the rules of its base"
+fi
+if [ "${#callers[@]}" -gt 1 ]; then
+  for f in "${callers[@]}"; do
+    finding "$f" 1 "${#callers[@]} workflows call pull-request.yml; exactly one does"
+  done
+fi
+end_section "an edit starts the workflow that calls pull-request.yml, and no other workflow with a gate"
 
 echo ""
 if [ "$status" -eq 0 ]; then

@@ -1,22 +1,18 @@
-# Reusable PR quality gates. Callers own the triggers + concurrency; this file
-# owns the jobs. Jobs: conventional-commit title and the authors of the pull
-# request's commits, promotion chain, required
-# checks (the target branch's rules against the jobs of this file and of the
-# caller's gates), changelog versions (both lanes), and workflow lint (zizmor
-# security + actionlint correctness + shell portability) over the REPOSITORY's
-# .github tree.
+# The checks every pull request's tree gets. Callers own the triggers +
+# concurrency; this file owns the jobs: tracked files, changelog versions (both
+# lanes), and workflow lint (zizmor security + actionlint correctness + shell
+# portability) over the REPOSITORY's .github tree.
 #
-# The repository's own tool/commit-types.txt wins if present; otherwise the
-# shared list in whuppi/ci is the fallback. Scripts run from the repository root
-# (release.sh + lint_shell.sh both key off the current directory). The scripts
-# themselves come from the checkout of whuppi/ci at .ci-tool; on whuppi/ci
-# its own pull requests use their own files, reached by linking .ci-tool to
-# the workspace instead of checking main out.
+# Every job reads the tree alone, so each runs on every event of its caller: a
+# pull request, a push, a schedule. The jobs that read the pull request itself
+# (its title, its branches, the rules of its base) are pull-request.yml's.
+# tool/ci/pr_checks_workflow_test.sh holds which job is in which file.
 #
-# A caller's workflow also runs on a push and on a schedule, where no pull
-# request is. The jobs that read one (the title, the promotion path, the rules
-# of the base branch) are skipped there; the others run on every event.
-# tool/ci/pr_checks_workflow_test.sh holds which is which.
+# Scripts run from the repository root (release.sh + lint_shell.sh both key off
+# the current directory). The scripts themselves come from the checkout of
+# whuppi/ci at .ci-tool; on whuppi/ci its own pull requests use their own
+# files, reached by linking .ci-tool to the workspace instead of checking main
+# out.
 name: PR Checks
 
 on:
@@ -34,58 +30,10 @@ on:
         type: boolean
         required: false
         default: true
-      prod-branch:
-        type: string
-        required: false
-        default: 'prod'
-      dev-branch:
-        type: string
-        required: false
-        default: 'dev'
-      hotfix-prefix:
-        type: string
-        required: false
-        default: 'hotfix/'
 
 permissions: {}
 
 jobs:
-  # ── Conventional Commits ─────────────────────────────────────────
-  conventional-commit:
-    name: Conventional Commit
-    if: github.event.pull_request
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 5
-    permissions:
-      contents: read  # checkout only; reads the commit-types list and the commits
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0   # every commit of the pull request is judged
-          persist-credentials: false
-      - if: github.repository != 'whuppi/ci'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
-          path: .ci-tool
-          persist-credentials: false
-      - name: On whuppi/ci the scripts are the pull request's own
-        if: github.repository == 'whuppi/ci'
-        shell: bash
-        run: ln -s . .ci-tool
-      - name: Check PR title
-        shell: bash
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: bash .ci-tool/tool/ci/check_title.sh
-      - name: Check who authored the commits
-        shell: bash
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash .ci-tool/tool/ci/check_commit_people.sh --pull-request "$BASE_SHA" "$HEAD_SHA"
-
   # ── Tracked files ────────────────────────────────────────────────
   tracked-files:
     name: Tracked files
@@ -111,75 +59,6 @@ jobs:
       - name: Refuse a tracked ignored or secret-like file
         shell: bash
         run: bash .ci-tool/tool/ci/check_tracked.sh
-
-  # ── Promotion Chain ──────────────────────────────────────────────
-  promotion-check:
-    name: Promotion Chain
-    if: github.event.pull_request
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 5
-    permissions:
-      contents: read  # the whuppi/ci checkout holds the script
-    steps:
-      - if: github.repository != 'whuppi/ci'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
-          path: .ci-tool
-          persist-credentials: false
-      # This job checks no caller workspace out, so on whuppi/ci the script's
-      # home is a checkout of the pull request itself rather than a link.
-      - name: On whuppi/ci the scripts are the pull request's own
-        if: github.repository == 'whuppi/ci'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: .ci-tool
-          persist-credentials: false
-      - name: Validate promotion path
-        shell: bash
-        env:
-          BASE: ${{ github.base_ref }}
-          HEAD: ${{ github.head_ref }}
-          INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
-          INPUTS_DEV_BRANCH: ${{ inputs.dev-branch }}
-          INPUTS_HOTFIX_PREFIX: ${{ inputs.hotfix-prefix }}
-        run: bash .ci-tool/tool/ci/check_promotion.sh
-
-  # ── Required checks ──────────────────────────────────────────────
-  # The target branch's required status checks (its active rules) against the
-  # names this tree computes: a required name with no job waits forever, a gate
-  # with no rule is passed by nobody. Reads the rules with the run's own token.
-  required-checks:
-    name: Required checks
-    if: github.event.pull_request
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 5
-    permissions:
-      contents: read  # checkout only; the rules are read with the token's metadata
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - if: github.repository != 'whuppi/ci'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: whuppi/ci
-          ref: main   # stamped to the exact release tag by self-release.yml
-          path: .ci-tool
-          persist-credentials: false
-      - name: On whuppi/ci the scripts are the pull request's own
-        if: github.repository == 'whuppi/ci'
-        shell: bash
-        run: ln -s . .ci-tool
-      - name: Compare the required checks with the jobs
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          BASE: ${{ github.base_ref }}
-          PROD_BRANCH: ${{ inputs.prod-branch }}
-        run: bash .ci-tool/tool/ci/check_required_checks.sh
 
   # ── Changelog Versions ───────────────────────────────────────────
   # Both lanes, every PR — a faulty changelog must never merge into a

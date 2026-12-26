@@ -33,7 +33,7 @@ jobs:
     steps:
       - run: echo full
   gate-ci:
-    name: "gate: Checks"
+    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
     steps:
       - run: echo gate
   checks:
@@ -41,25 +41,32 @@ jobs:
 EOF
 export PR_CHECKS="$repo/.ci-tool/.github/workflows/pr-checks.yml"
 
-both="$(bash "$here/print_ruleset.sh" "$repo" dev staging prod)" || fail "the printer exits non-zero"
-[ "$(wc -l <<< "$both" | tr -d ' ')" = 2 ] || fail "three branches with one production branch do not print two rulesets: $both"
-jq -e . <<< "$both" > /dev/null || fail "the printer prints no JSON: $both"
-first="$(sed -n 1p <<< "$both")"
-second="$(sed -n 2p <<< "$both")"
-[ "$(jq -c '.conditions.ref_name.include' <<< "$first")" = '["refs/heads/dev","refs/heads/staging"]' ] \
-  || fail "the first ruleset is not dev and staging: $(jq -c '.conditions' <<< "$first")"
-[ "$(jq -c '.conditions.ref_name.include' <<< "$second")" = '["refs/heads/prod"]' ] \
-  || fail "the second ruleset is not prod: $(jq -c '.conditions' <<< "$second")"
+all="$(bash "$here/print_ruleset.sh" "$repo" dev staging prod)" || fail "the printer exits non-zero"
+[ "$(wc -l <<< "$all" | tr -d ' ')" = 3 ] || fail "three branches do not print three rulesets: $all"
+jq -e . <<< "$all" > /dev/null || fail "the printer prints no JSON: $all"
 method() { jq -c '.rules[] | select(.type == "pull_request") | .parameters.allowed_merge_methods' <<< "$1"; }
-[ "$(method "$first")" = '["squash"]' ] || fail "dev and staging do not take squash merges only: $(method "$first")"
-[ "$(method "$second")" = '["merge"]' ] || fail "prod does not take merge commits only: $(method "$second")"
-ok "the production branch takes merge commits only, in a ruleset of its own; the others take squash merges only"
-[ "$(jq -c 'del(.name, .conditions, .rules[] | select(.type == "pull_request") | .parameters.allowed_merge_methods)' <<< "$first")" \
-  = "$(jq -c 'del(.name, .conditions, .rules[] | select(.type == "pull_request") | .parameters.allowed_merge_methods)' <<< "$second")" ] \
-  || fail "the two rulesets differ in more than their branches, name and merge method"
-ok "the two rulesets are the same but for their branches, name and merge method"
+contexts_of() { jq -c '[.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]' <<< "$1"; }
+line=0
+for want in "dev squash" "staging squash" "prod merge"; do
+  line=$((line + 1))
+  one="$(sed -n "${line}p" <<< "$all")"
+  branch="${want% *}"
+  [ "$(jq -c '.conditions.ref_name.include' <<< "$one")" = "[\"refs/heads/$branch\"]" ] \
+    || fail "ruleset $line is not of $branch alone: $(jq -c '.conditions' <<< "$one")"
+  [ "$(jq -r '.name' <<< "$one")" = "merge rules: $branch" ] || fail "ruleset $line is not named for $branch"
+  [ "$(method "$one")" = "[\"${want#* }\"]" ] || fail "$branch does not take ${want#* } merges only: $(method "$one")"
+  [ "$(contexts_of "$one")" = "[\"gate: Checks into $branch\",\"gate: Platforms\"]" ] \
+    || fail "$branch does not require its own gates: $(contexts_of "$one")"
+done
+ok "each branch has a ruleset of its own: the production branch takes merge commits only, the others squash merges only"
+ok "a gate whose name ends with the base branch is required under that branch's name, and a plain name as it is"
+strip='del(.name, .conditions, .rules[] | select(.type == "pull_request") | .parameters.allowed_merge_methods, .rules[] | select(.type == "required_status_checks"))'
+[ "$(jq -c "$strip" <<< "$(sed -n 1p <<< "$all")")" = "$(jq -c "$strip" <<< "$(sed -n 3p <<< "$all")")" ] \
+  || fail "two rulesets differ in more than their branch, name, merge method and the names of the gates"
+ok "the rulesets are the same but for their branch, name, merge method and the names of the gates"
 
 other="$(PROD_BRANCH=main bash "$here/print_ruleset.sh" "$repo" dev main)"
+[ "$(method "$(sed -n 2p <<< "$other")")" = '["merge"]' ] || fail "PROD_BRANCH=main does not give main merge commits"
 [ "$(jq -c '.conditions.ref_name.include' <<< "$(sed -n 2p <<< "$other")")" = '["refs/heads/main"]' ] \
   || fail "PROD_BRANCH=main does not make main the production branch"
 ok "PROD_BRANCH names the production branch"
@@ -75,7 +82,7 @@ ok "the ruleset names its branch by ref, and is active on branches"
 [ "$(jq -r '[.rules[] | select(.type == "required_status_checks")] | length' <<< "$out")" = 1 ] \
   || fail "the ruleset holds no single required_status_checks rule"
 contexts="$(jq -r '.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' <<< "$out")"
-[ "$(LC_ALL=C sort <<< "$contexts")" = "$(bash "$here/required_checks.sh" "$repo")" ] \
+[ "$(LC_ALL=C sort <<< "$contexts")" = "$(bash "$here/required_checks.sh" "$repo" dev)" ] \
   || fail "the contexts are not the computed names: $contexts"
 ok "the required checks are the computed names, one context each"
 

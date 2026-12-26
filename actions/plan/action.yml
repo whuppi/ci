@@ -31,7 +31,7 @@ inputs:
     required: false
     default: ''
   action:
-    description: "The event's action (github.event.action): an edited pull request takes no class"
+    description: "The event's action (github.event.action): on synchronize a request label adds nothing"
     required: false
     default: ''
   schedule:

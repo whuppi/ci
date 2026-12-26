@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Prints the repository rulesets that require the checks required_checks.sh
-# computes from a tree, on the branches named, one compact JSON ruleset a line.
-# Every protected branch gets the same checks; what differs between dev and prod
-# is the classes a run takes, never this list, and the merge method: the
-# production branch (PROD_BRANCH, default prod) takes merge commits only, so a
-# promotion keeps the branch it came from in its history, and every other
-# branch takes squash merges only. So the production branch gets a ruleset of
-# its own, and the other branches named share one.
+# computes from a tree, one compact JSON ruleset a line, one for each branch
+# named. Every protected branch requires the same gates, each under the name it
+# carries on a pull request into that branch (tool/ci/gate_name_lib.sh), so a
+# gate judged for one branch never answers for another. The branches differ in
+# the merge method too: the production branch (PROD_BRANCH, default prod) takes
+# merge commits only, so a promotion keeps the branch it came from in its
+# history, and every other branch takes squash merges only.
 # The ruleset also carries `non_fast_forward` (no force push) and `deletion`
 # (no delete) on each branch: check_required_checks.sh refuses a branch without
 # them, since the classic branch protection is not the place for them. Its one
@@ -31,11 +31,17 @@ fi
 root="$1"
 shift
 
-checks="$(bash "$here/required_checks.sh" "$root")"
-if [ -z "$checks" ]; then
-  echo "print_ruleset: $root computes no required check: no gate job and no pull request caller of pr-checks" >&2
-  exit 1
-fi
+# checks_of <branch>: the required checks of a pull request into the branch.
+# A tree that computes none is refused.
+checks_of() {
+  local names
+  names="$(bash "$here/required_checks.sh" "$root" "$1")"
+  if [ -z "$names" ]; then
+    echo "print_ruleset: $root computes no required check: no workflow that runs on pull_request has a gate job" >&2
+    return 1
+  fi
+  printf '%s\n' "$names"
+}
 
 # The review rule is the repository's own, in .github/reviews.yml: no default
 # stands in for it. CODEOWNERS is read where GitHub reads it.
@@ -85,10 +91,10 @@ fi
 # approval and no thread resolution. The merge method is the branch's: merge
 # commits into the production branch, squash merges into every other.
 prod="${PROD_BRANCH:-prod}"
-ruleset() { # ruleset <name> <merge method> <branch>...
-  local name="$1" method="$2"
-  shift 2
-  jq -cn --arg checks "$checks" --argjson review "$review_json" --arg name "$name" --arg method "$method" --args '
+ruleset() { # ruleset <merge method> <branch>
+  local method="$1" branch="$2" checks
+  checks="$(checks_of "$branch")"
+  jq -cn --arg checks "$checks" --argjson review "$review_json" --arg name "merge rules: $branch" --arg method "$method" --args '
     ($checks | split("\n") | map(select(length > 0))) as $names
     | {
         name: $name,
@@ -116,12 +122,8 @@ ruleset() { # ruleset <name> <merge method> <branch>...
           }
         ]
       }
-  ' "$@"
+  ' "$branch"
 }
-others=()
-promotion=()
 for branch in "$@"; do
-  if [ "$branch" = "$prod" ]; then promotion+=("$branch"); else others+=("$branch"); fi
+  if [ "$branch" = "$prod" ]; then ruleset merge "$branch"; else ruleset squash "$branch"; fi
 done
-if [ "${#others[@]}" -gt 0 ]; then ruleset "merge rules" squash "${others[@]}"; fi
-if [ "${#promotion[@]}" -gt 0 ]; then ruleset "merge rules: promotions" merge "${promotion[@]}"; fi

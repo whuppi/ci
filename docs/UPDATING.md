@@ -61,6 +61,26 @@ Repository-specific asset hashing belongs in the repository's own `tool/ci/relea
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
+## Moving to 16.0.0
+
+A gate's name now says what it judged, and a branch requires the gates judged for it ([why](ARCHITECTURE.md#what-a-gates-name-says)). The workflow lint fails until steps 1 to 3 are done, and the `Required checks` job until step 4. Do them in this order, on the branch that moves the `whuppi/ci` pins:
+
+1. In the checks workflow, take `edited` out of the `pull_request` types and out of the concurrency group, and end the gate's name with the base branch:
+
+   ```yaml
+   gate:
+     name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+   ```
+
+   Copy the expression as it stands: the lint and `required_checks.sh` know this one form.
+2. Add the pull request workflow from the README's "Start", as it stands there, with your branches. The job that calls `pr-checks.yml` no longer passes `prod-branch`, `dev-branch` or `hotfix-prefix`; a package that passed them passes them to `pull-request.yml`.
+3. Run `make support-write` when the checks workflow is generated, and push. The run of the pull request now has `gate: Checks into <base>` and `gate: Pull request into <base>`, and its `Required checks` job is red: the ruleset still requires `gate: Checks`.
+4. An admin replaces the rulesets with the ones the tree prints, one for each protected branch. List the present ones with `gh api repos/OWNER/REPO/rulesets`, delete each of them (`gh api --method DELETE repos/OWNER/REPO/rulesets/<id>`), and apply the printed ones with the README's command, from a checkout of your branch. Do the two in one sitting: between them the branches have no rules.
+5. Run the failed `Required checks` job again, and merge.
+6. Every other open pull request now waits for a gate its tree does not have. Update each from its base branch.
+
+After a change of a pull request's base branch, push a commit or close and reopen it: the checks gate of the new branch comes from a new run.
+
 ## Moving to 15.0.0
 
 Do steps 1 to 4 on a branch of your own that also carries the bump of the `whuppi/ci` pins; a step left out turns its check red. Do not add them to the sweep's pull request (`chore/action-refs`): that branch is made anew from the base and pushed with force every day, so your commits are gone the next day; close that pull request instead. A Dependabot pull request keeps a branch once another author has pushed to it.

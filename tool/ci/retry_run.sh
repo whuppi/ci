@@ -14,6 +14,9 @@
 #     and its queued jobs are cancelled with it. Such a job looks exactly like
 #     a not-acquired one by shape (no runner, no steps), so the run's own
 #     conclusion is the guard, and the annotations are the second.
+#   - a pull request's run is re-run only while its commit is the head of a pull
+#     request. The new attempt of a replaced run joins the pull request's
+#     concurrency group and cancels the jobs of the newer commit.
 #   - a job cancelled at its timeout-minutes (its annotations name the limit)
 #     is a failed job everywhere below, and a run that ended cancelled because
 #     of one is retried like a failed run.
@@ -68,6 +71,17 @@ fi
 if [ "$conclusion" != "failure" ] && [ -z "$timed" ]; then
   echo "retry_run: run $run ended '$conclusion'; a cancelled or green run is never re-run"
   exit 0  # passes: a cancelled or green run is never re-run
+fi
+
+query=$($GH api "repos/$repo/actions/runs/$run" \
+  --jq 'if .event == "pull_request" then "state=all&per_page=100&head=" + ((.head_repository.owner.login // "") + ":" + .head_branch | @uri) else "" end')
+if [ -n "$query" ]; then
+  sha=$($GH api "repos/$repo/actions/runs/$run" --jq '.head_sha')
+  heads=$($GH api "repos/$repo/pulls?$query" --jq '.[].head.sha')
+  if ! grep -Fx -- "$sha" <<<"$heads" >/dev/null; then
+    echo "retry_run: run $run is of commit $sha, which is the head of no pull request any more; a replaced run is never re-run"
+    exit 0  # passes: a replaced run is never re-run
+  fi
 fi
 
 # rows: job id<TAB>conclusion<TAB>never-got-a-runner<TAB>steps-count
