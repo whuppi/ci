@@ -11,7 +11,7 @@ make hooks     # installs commit-msg and pre-commit into .git/hooks (run once)
 make check     # the full local check
 ```
 
-**You need:** bash, git, and `yq` or python3 with PyYAML for the YAML parse. `shellcheck` and `actionlint` make the local gate stricter when installed; CI enforces them (and zizmor) regardless.
+**You need:** bash, git, `shellcheck`, mikefarah's `yq` (the YAML parse also takes python3 with PyYAML), `actionlint`, `pipx` (it runs zizmor) and a Dart SDK. `make check` fails and names the one that is missing.
 
 The checks, each runnable alone while you work. `make check` runs all of them but `make pins-check`:
 

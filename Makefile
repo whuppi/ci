@@ -23,7 +23,9 @@ test-guards:
 # the Python test, the words guard on this repository, and the Dart suite of
 # tool/support_matrix, which needs a Dart SDK. A new test is picked up by its name.
 test-tools:
-	@set -e; for t in $$(git ls-files -co --exclude-standard '*_test.sh' | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
+	@set -e; list=$$(git ls-files -co --exclude-standard '*_test.sh') || { echo "cannot list the tests: git ls-files failed" >&2; exit 1; }; \
+	[ -n "$$list" ] || { echo "cannot list the tests: git lists no *_test.sh" >&2; exit 1; }; \
+	for t in $$(printf '%s\n' "$$list" | sort); do [ -f "$$t" ] || continue; echo "── $$t"; bash "$$t"; done
 	python3 mac-runner/runner_test.py
 	bash tool/words_guard.sh
 	@command -v $${DART%% *} >/dev/null 2>&1 || { echo "cannot run the support gate's tests: no Dart SDK ($$DART); install it or set DART" >&2; exit 1; }

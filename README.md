@@ -22,7 +22,7 @@ A fork of this repository is not promised a release of its own: the internal ref
 ### What an owner needs
 
 - Caller workflows of its own that hand rows to the actions or call the reusable workflows at a release tag (Start, below).
-- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` (a checkout of this repository at that tag has it), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
+- The tools: copy `tool/ci_tool.sh` from the release your workflows pin into the package's `tool/` once (a checkout of this repository at that tag has it; from then on the upgrade pull request of `upgrade-check.yml` replaces it when it moves the pin), add `.ci-tool/` to `.gitignore`, and call each tool as `bash tool/ci_tool.sh <tool path>`, for example `bash tool/ci_tool.sh tool/lint_shell.sh` (`tool/ci_tool.sh` says how the release is found and fetched). The package's Makefile names the tools it calls.
 - The secrets by name: `pub-credentials` for `release.yml` (the pub.dev credential), `CI_ACTIONS_TOKEN` only for the `upgrade-check.yml` action sweep. Everything else runs on `GITHUB_TOKEN`.
 - Organization variables: none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>` and `actions/plan` reads them; a repository without such variables behaves as if the Mac controller were not there.
 - The labels: `labels.yml` syncs every label of `tool/labels.json`; the automations act on `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all` (pull requests), `fix-released` and `kept-open` (auto-close) and `hosted-runners` (a pull request that stays on hosted runners).
@@ -191,7 +191,7 @@ Pinning `@vX.Y.Z` is self-consistent: this repository's own internal refs are st
 
 `main` plus version tags: there is no dev/prod promotion chain, since repositories pin tags and a promotion chain would guard nothing here.
 
-`make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor (the last two when installed; CI enforces them regardless), the workflow and action rules, the support model's check and every offline test. `make pins-check` sends a HEAD request to every pinned asset.
+`make check` runs the changelog shape check, the shell lint, the workflow and action YAML parse, actionlint and zizmor, the workflow and action rules, the support model's check and every offline test. It needs `shellcheck`, mikefarah's `yq` (or python3 with PyYAML for the YAML parse), `actionlint`, `pipx` and a Dart SDK, and fails naming the one that is missing. `make pins-check` sends a HEAD request to every pinned asset.
 
 ## Docs
 

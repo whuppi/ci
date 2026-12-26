@@ -63,10 +63,12 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 ## Moving to 15.0.0
 
-Do steps 1 to 4 in the pull request that bumps the `whuppi/ci` pins; a step left out turns its check red.
+Do steps 1 to 4 on a branch of your own that also carries the bump of the `whuppi/ci` pins; a step left out turns its check red. Do not add them to the sweep's pull request (`chore/action-refs`): that branch is made anew from the base and pushed with force every day, so your commits are gone the next day; close that pull request instead. A Dependabot pull request keeps a branch once another author has pushed to it.
 
-1. Copy the new `tool/ci_tool.sh` into the package. The new shell lint reads it too, and the old copy has early successes without a reason.
-2. Shell lint. Install `shellcheck` and `yq` on every machine that runs it: a missing tool now fails the lint where it was skipped. Every early `exit 0` or `return 0`, and every `|| continue` or `|| true` on a test for a file, folder, tool or tag, needs a `# passes: <reason>` comment on its line. Where the script cannot say why it may pass, make it fail and name what is missing.
+This one move is still by hand: the upgrade job that runs for it is the old release's, which does not copy `tool/ci_tool.sh`. From 15.0.0 the sweep's pull request copies it.
+
+1. Copy the new `tool/ci_tool.sh` into the package (`check_ci_tool.sh` prints the line that does it). The new shell lint reads it too, and the old copy has early successes without a reason. From the next move on, the upgrade pull request copies it; when you move the pin by hand, copy it with the line `check_ci_tool.sh` prints.
+2. Shell lint. Install `shellcheck` and mikefarah's `yq` (not the Python wrapper of the same name, which `apt-get install yq` gives on Ubuntu) on every machine that runs it: a missing tool now fails the lint where it was skipped. Every explicit early success needs a `# passes: <reason>` comment on its line: an `exit` or `return` with 0, a variable or nothing, and a `|| continue`, `|| true`, `|| :`, `|| break` or `&& continue` on a test for a file, folder, tool or tag; a final statement needs none only under `set -e`. Where the script cannot say why it may pass, make it fail and name what is missing.
 3. The support model, `tool/support.yaml`; `make support` fails until it is done:
    1. Rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
    2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
@@ -77,11 +79,12 @@ Do steps 1 to 4 in the pull request that bumps the `whuppi/ci` pins; a step left
    7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.
 4. Words. `tool/words_guard.sh` now refuses `capabilities: {`, `unknown-capability`, `capability-conflict`, `bad-kind`, `no-slow` and the old verdict cells in your prose. <!-- words-ok: names the retired words -->
 
-A commit that a tool authored, committed or is named in by a trailer now fails: the commit-msg hook refuses it, and so does the `Conventional Commit` job of `pr-checks.yml` for every commit of a pull request. A clone that has the hooks needs no reinstall, and no ruleset changes: the check is a step of a job that is already there. So, in any order:
+A commit that a tool authored, committed or is named in by a trailer now fails: the commit-msg hook refuses it, and so does the `Conventional Commit` job of `pr-checks.yml` for the commits a pull request brings. It catches what tools write by default and is not a control against a person who hides one; review of `.github/` is what holds, so add a `CODEOWNERS` line for it. A clone that has the hooks needs no reinstall, and no ruleset changes: the check is a step of a job that is already there. So, in any order:
 
 - The tools are the rows of `tool/ai-tools.txt`; a row needs a comment with the page or public commit it was read from.
 - A `name` row is a whole name a tool writes, so `Claude Dupont` passes. A person or a bot that commits under exactly a row's name goes in `commit-people-allow.txt` in the package's `tool/` folder, one exact `Name <address>` a line. The GitHub Actions bot and Dependabot are allowed by the check itself.
 - `check=off` in `commit-people.conf` in the package's `tool/` folder switches the check off; no file, or `check=on`, leaves it on.
+- Set `since=<the commit that moves your pin>` in `commit-people.conf`, so that history from before the rule is not judged, or a promotion pull request fails on commits nobody can rewrite. When the base branch has no `commit-people.conf` yet, the pull request's `since=` is used.
 - A pull request is judged by the copies of both files on its base branch, so a change to them applies after it is merged.
 - A package's `CONTRIBUTING.md` links [`COMMIT_PEOPLE.md`](COMMIT_PEOPLE.md), with the lines at its top.
 

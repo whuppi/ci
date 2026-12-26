@@ -16,7 +16,8 @@
 # else the key's default, else empty. A key of the row that is in neither part
 # of the file nor in INPUTS_ROW_EXTRA_KEYS exits 1, and so does a missing make target when
 # REQUIRE_MAKE is true, and so does a row that asks for the floor SDK with fvm
-# false. Nothing is written when the exit is not 0.
+# false; an fvm that is neither true nor false exits 2. Nothing is written when
+# the exit is not 0.
 set -euo pipefail
 
 keys_file="${1:?usage: resolve_row.sh <keys file>}"
@@ -118,6 +119,17 @@ if [ "${REQUIRE_MAKE:-}" = true ] && [ -z "$make_value" ]; then
   echo "::error::row: no make target" >&2
   exit 1
 fi
+case " $reads " in
+  *" fvm "*)
+    case "$fvm_value" in
+      true | false) ;;
+      *)
+        echo "::error::row: fvm is true or false, not '$fvm_value'" >&2
+        exit 2
+        ;;
+    esac
+    ;;
+esac
 if [ "$fvm_value" = false ] && [ "$floor_value" = true ]; then
   echo "::error::row: fvm-floor: true needs fvm: true, since the fvm capability installs the floor SDK" >&2
   exit 1
