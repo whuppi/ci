@@ -1,0 +1,31 @@
+name: Diagnosis iOS 27 Safari proof
+on:
+  pull_request:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  proof:
+    name: proof F-plus, Safari page and web tests
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dart SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          source tool/versions.env
+          url="https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-macos-arm64-release.zip"
+          curl --fail --silent --show-error --max-time 300 -o "$RUNNER_TEMP/dartsdk.zip" "$url"
+          want="$(curl --fail --silent --show-error --max-time 60 "$url.sha256sum" | awk '{ print $1 }')"
+          [ "$(shasum -a 256 "$RUNNER_TEMP/dartsdk.zip" | awk '{ print $1 }')" = "$want" ]
+          unzip -q "$RUNNER_TEMP/dartsdk.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+      - name: Recipe, page proof, web tests
+        shell: bash
+        env:
+          PROOF: "1"
+        run: bash diag/ios27.sh R

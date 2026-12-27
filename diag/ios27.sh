@@ -172,6 +172,33 @@ elif [ "$v" = E ] || [ "$v" = F ]; then
   quiet_pid=$!
 fi
 
+# The real proof on the recipe: once the quieting has ended, the capability's own
+# page proof, then the phone-browser suite again and again for ten minutes.
+if [ "${PROOF:-}" = 1 ]; then
+  wait "$quiet_pid"
+  cat "$out/quiet.log"
+  echo "READY $(($(now) - boot_end)) s after the boot, load $(load1)"
+  export IOS_SIMULATOR_UDID="$udid"
+  start=$(now)
+  bash actions/capabilities/ios-simulator/prove_safari_page.sh || { echo "PROOF page proof failed after $(($(now) - start)) s, load $(load1)"; exit 1; }
+  echo "PROOF page loaded in $(($(now) - start)) s, load $(load1)"
+  start=$(now)
+  runs=0
+  failed=0
+  while [ $(($(now) - start)) -lt 600 ]; do
+    s=$(now)
+    PHONE=iphone-safari PHONE_DEVICE="$udid" PHONE_DART=dart bash tool/ci/check_phone_browser.sh > "$out/suite.log" 2>&1
+    rc=$?
+    runs=$((runs + 1))
+    [ "$rc" = 0 ] || { failed=$((failed + 1)); tail -n 30 "$out/suite.log"; }
+    echo "SUITE run $runs exit $rc took $(($(now) - s)) s, load $(load1)"
+  done
+  grep -m1 'phone-browser: iphone-safari ran the suite' "$out/suite.log"
+  echo "PROOF $runs suite runs in $(($(now) - start)) s, $failed failed"
+  [ "$failed" = 0 ]
+  exit
+fi
+
 # Ten minutes of samples, every 30 seconds, once a minute the processes.
 : > "$out/samples"
 next=0
