@@ -7,6 +7,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 <!-- release: hold: the iOS 27 rows have to pass on the hosted image first -->
 
 - Added iOS 27.0, 27.1, 27.2 and 27.3 to `capabilities/ios-simulator`, on the `xcode-27` hosted image, which the plan job now resolves as a runner label; a package's iOS 27 row is described in `docs/UPDATING.md`, "Running a row on iOS 27"
+- Fixed the iOS runtime rows asking `simctl list` again after a boot, a call that can take minutes on a busy machine and that they did not need
 - Fixed a runtime made for one phone alone being taken over the one that has the row's model, when a machine lists two of one version
 
 ## 16.0.0

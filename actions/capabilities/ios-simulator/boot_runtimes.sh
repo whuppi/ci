@@ -19,9 +19,11 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device, then fails the version unless the device's runtime
-#      version begins with the version and Safari's CFBundleShortVersionString
-#      begins with the same major and minor
+#   3. boots the device, then fails the version unless the version of the
+#      runtime the install made the device on begins with the version and
+#      Safari's CFBundleShortVersionString begins with the same major and minor.
+#      `simctl list` is not asked again: on a machine still busy with the boot
+#      it can take minutes, and `bootstatus` has already said the device booted
 #   4. shuts the device down and deletes it
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
@@ -235,7 +237,7 @@ bootstatus_wait() {
 # up naming a device this script has already shut down and deleted. GITHUB_ENV
 # is cleared for the same reason: DEVELOPER_DIR belongs to this one version.
 install_and_prove() {
-  local v="$1" how model min_sdk line rest dev_dir udid runtimes id booted mm safari sv res name root depth
+  local v="$1" how model min_sdk line rest dev_dir udid booted mm safari sv res name root depth
   line="$(line_of "$v")"
   how="${line%%$'\t'*}"
   rest="${line#*$'\t'}"
@@ -261,11 +263,7 @@ install_and_prove() {
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
   bootstatus_wait "$v" "$udid" || return 1
-  runtimes="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
-    { echo "::error::ios-simulator: $v: xcrun simctl list runtimes -j failed" >&2; return 1; }
-  id="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" ||
-    { echo "::error::ios-simulator: $v: xcrun simctl list devices booted -j failed" >&2; return 1; }
-  booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
+  booted="$(sed -n 's/^version=//p' "$res")"
   echo "booted runtime $booted"
   case "$booted" in
     "$v" | "$v".*) ;;

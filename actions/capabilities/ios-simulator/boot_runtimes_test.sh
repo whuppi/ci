@@ -69,10 +69,6 @@ case "$1 $2 $3" in
   "simctl runtime delete") exit 0 ;;
 esac
 case "$1 $2" in
-  "simctl list")
-    v="$(cat "$STATE/current")"
-    [ ! -e "$STATE/device_version" ] || v="$(cat "$STATE/device_version")"
-    jq -n --arg r "com.apple.CoreSimulator.SimRuntime.iOS-${v//./-}" --arg u "UDID-$(cat "$STATE/current")" '{devices: {($r): [{udid: $u}]}}' ;;
   "simctl bootstatus")
     if [ -e "$STATE/boot_terminal_fail" ] && [ "$(cat "$STATE/boot_terminal_fail")" = "$(cat "$STATE/current")" ]; then
       echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
@@ -145,6 +141,8 @@ if [ -e "$STATE/install_asset" ]; then
   mkdir -p "$IOS_SIMULATOR_DYLD_ROOT/HOST-$INPUTS_RUNTIME/inc/$INPUTS_RUNTIME-rt"
 fi
 echo "udid=UDID-$INPUTS_RUNTIME" >> "$RESULT_FILE"
+if [ -e "$STATE/device_version" ]; then v="$(cat "$STATE/device_version")"; else v="$INPUTS_RUNTIME"; fi
+echo "version=$v" >> "$RESULT_FILE"
 STUB
 
 cat > "$dir/bin/plist" <<'STUB'
@@ -278,6 +276,7 @@ for step in "${order[@]}"; do
   [ "$n" -gt "$prev" ] || fail "'$step' ran out of order: $(cat "$STATE/calls")"
   prev="$n"
 done
+sed -n '/simctl bootstatus/,$p' "$STATE/calls" | grep 'simctl list' > /dev/null && fail "simctl list is asked after the boot: $(cat "$STATE/calls")"
 has_call "plist -c Print :CFBundleShortVersionString $dir/state-ord/safari/Info.plist" || fail "Safari's version was not read: $(cat "$STATE/calls")"
 grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null || fail "bootstatus did not run with the selected Xcode: $(cat "$STATE/devenv")"
 grep -F -x "install $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/installenv" > /dev/null || fail "install did not run with the selected Xcode: $(cat "$STATE/installenv")"
