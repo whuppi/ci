@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: E, name: "E first" }
-          - { id: E, name: "E second" }
-          - { id: P, name: "E-plus first" }
-          - { id: P, name: "E-plus second" }
+          - { id: F, name: "F first" }
+          - { id: F, name: "F second" }
+          - { id: R, name: "F-plus first" }
+          - { id: R, name: "F-plus second" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

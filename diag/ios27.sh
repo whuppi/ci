@@ -1,6 +1,6 @@
 #!/bin/bash
 # One variant of the iOS 27 simulator load experiment. Usage: ios27.sh A..H, or P
-# (E plus the daemons still at the top of E's process lists).
+# (E plus the daemons still at the top of E's process lists), R (F plus P's list).
 set -u
 v="$1"
 out="$RUNNER_TEMP/diag"
@@ -16,7 +16,7 @@ step() { echo "== $(date -u +%T) load=$(load1) $*"; }
 
 case "$v" in
   A | D | E | H | P) xcode=/Applications/Xcode_27.2.app build=24B8117 version=27.2 model='iPhone 17e' ;;
-  B | F) xcode=/Applications/Xcode_27.3.app build=24B8117 version=27.2 model='iPhone 17e' ;;
+  B | F | R) xcode=/Applications/Xcode_27.3.app build=24B8117 version=27.2 model='iPhone 17e' ;;
   C) xcode=/Applications/Xcode_27.3.app build='' version=27.3 model='iPhone 17e' ;;
   G) xcode=/Applications/Xcode_27.1.app build=24A94425 version=27.1 model='iPhone Duo' ;;
   *) echo "unknown variant $v" >&2; exit 2 ;;
@@ -25,7 +25,7 @@ esac
 step "select $xcode"
 sudo xcode-select -s "$xcode" || exit 1
 case "$v" in
-  B | C | F)
+  B | C | F | R)
     step "xcodebuild -runFirstLaunch"
     limit 600 sudo xcodebuild -runFirstLaunch
     echo "exit $?"
@@ -40,7 +40,7 @@ echo "cores $(sysctl -n hw.ncpu) memory $(($(sysctl -n hw.memsize) / 1024 / 1024
 limit 300 xcrun simctl runtime list
 endgroup
 
-if [ "$v" = D ] || [ "$v" = F ]; then
+if [ "$v" = D ] || [ "$v" = F ] || [ "$v" = R ]; then
   group "quiet host"
   sudo mdutil -a -i off
   echo "--- labels in the system domain"
@@ -136,7 +136,7 @@ quiet_simulator() {
   echo "assistant defaults exit $?"
   limit 45 xcrun simctl spawn "$udid" defaults write com.apple.suggestions SuggestionsAppLibraryEnabled -bool NO
   echo "suggestions defaults exit $?"
-  echo "done $(date -u +%T)"
+  echo "done $(date -u +%T), $(($(now) - boot_end)) s after the boot"
 }
 # E+ only. On the host, then in the simulator. What a test run could lose:
 #   mds, mds_stores (mdutil off)   Spotlight search of the Mac's files
@@ -145,6 +145,13 @@ quiet_simulator() {
 #   amsengagementd (simulator)     App Store engagement prompts
 #   apsd (simulator)               remote push: an app gets no push token
 quiet_extra() {
+  for l in com.apple.amsengagementd com.apple.apsd; do
+    said="$(limit 45 xcrun simctl spawn "$udid" launchctl disable "system/$l" 2>&1)"
+    a=$?
+    said2="$(limit 45 xcrun simctl spawn "$udid" launchctl bootout "system/$l" 2>&1)"
+    b=$?
+    echo "$(date -u +%T) $l disable=$a bootout=$b $said $said2"
+  done
   sudo mdutil -a -i off
   echo "mdutil exit $?"
   launchctl disable "gui/$(id -u)/com.apple.SafariBookmarksSyncAgent"
@@ -155,16 +162,9 @@ quiet_extra() {
   echo "mlhostd disable exit $?"
   sudo launchctl bootout system/com.apple.mlhostd
   echo "mlhostd bootout exit $?"
-  for l in com.apple.amsengagementd com.apple.apsd; do
-    said="$(limit 45 xcrun simctl spawn "$udid" launchctl disable "system/$l" 2>&1)"
-    a=$?
-    said2="$(limit 45 xcrun simctl spawn "$udid" launchctl bootout "system/$l" 2>&1)"
-    b=$?
-    echo "$(date -u +%T) $l disable=$a bootout=$b $said $said2"
-  done
 }
 quiet_pid=""
-if [ "$v" = P ]; then
+if [ "$v" = P ] || [ "$v" = R ]; then
   { quiet_extra; quiet_simulator; } > "$out/quiet.log" 2>&1 &
   quiet_pid=$!
 elif [ "$v" = E ] || [ "$v" = F ]; then
@@ -228,6 +228,8 @@ last=$(tail -n 1 "$out/samples" | awk '{ print $3 "s@" $1 }')
 calm=$(awk '{ t[NR] = $1; l[NR] = $2; k[NR] = $3; n = NR } END { ok = 1; seen = 0; for (i = 1; i <= n; i++) if (t[i] >= t[n] - 180) { seen++; if (l[i] >= 20 || k[i] >= 5) ok = 0 } print (ok && seen >= 3) ? "yes" : "no" }' "$out/samples")
 after_first=$(awk 'NR > 1 && $3 > m { m = $3 } END { print m + 0 }' "$out/samples")
 echo "SUMMARY $v longest list_runtimes after the first ${after_first}s, load at the last sample $(tail -n 1 "$out/samples" | awk '{ print $2 "@" $1 }')"
+settled=$(awk '{ t[NR] = $1; l[NR] = $2 } END { at = "never"; for (i = NR; i >= 1; i--) { if (l[i] >= 20) break; at = t[i] "s" } print at }' "$out/samples")
+echo "SUMMARY $v load under 20 from: $settled; quieting: $(grep -o '[0-9]* s after the boot' "$out/quiet.log" 2>/dev/null || echo none)"
 row="| $v | ${booted}s (exit $status) | $(at_mark 1) | $(at_mark 3) | $(at_mark 5) | $(at_mark 8) | $(at_mark 10) | ${slowest}s | $last | $calm | $(cat "$out/top5" 2>/dev/null) |"
 echo "RESULT $row"
 {
