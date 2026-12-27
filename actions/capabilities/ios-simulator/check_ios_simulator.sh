@@ -18,7 +18,12 @@
 #                           the machine lists with a patch number (26.0.1 for 26.0)
 #                           is the one asked for
 #   IOS_SIMULATOR_VERSION   the version the capability reported (its version
-#                           output); when set, the runtime must be exactly it
+#                           output); when set, the device must be on the runtime
+#                           of its major and minor, and the machine is not asked
+#                           for its list of runtimes: the capability asked before
+#                           the boot which runtime to take, the newest included,
+#                           and in the minute after a boot that list can take
+#                           minutes to answer
 #
 # Overrides for the offline test (check_ios_simulator_test.sh); each default is what
 # a Mac uses, so nothing changes when they are unset:
@@ -38,7 +43,6 @@ xcrun="${IOS_SIMULATOR_XCRUN:-xcrun}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 asked="${IOS_SIMULATOR_RUNTIME:-newest}"
 
-runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
 devices="$("$xcrun" simctl list devices booted -j)" || die "'simctl list devices booted' failed"
 
 udid="${IOS_SIMULATOR_UDID:-}"
@@ -53,17 +57,26 @@ fi
 
 runtime_id="$(jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' <<< "$devices")"
 [ -n "$runtime_id" ] || die "wanted the device $udid booted, found it is not among the booted ones"
-booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
-[ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
-newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
-echo "booted $booted, newest listed $newest, asked $asked${IOS_SIMULATOR_VERSION:+, capability said $IOS_SIMULATOR_VERSION}"
-
-if [ -n "${IOS_SIMULATOR_VERSION:-}" ] && [ "$booted" != "$IOS_SIMULATOR_VERSION" ]; then
-  die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $booted"
-fi
-if [ "$asked" = newest ]; then
-  [ "$booted" = "$newest" ] || die "wanted the newest runtime the machine lists, $newest, found the device on $booted"
+if [ -n "${IOS_SIMULATOR_VERSION:-}" ]; then
+  # A runtime for one phone alone ends its identifier with that phone's name.
+  want_id="com.apple.CoreSimulator.SimRuntime.iOS-$(cut -d. -f1,2 <<< "$IOS_SIMULATOR_VERSION" | tr . -)"
+  case "$runtime_id" in
+    "$want_id" | "$want_id"-*) ;;
+    *) die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $runtime_id" ;;
+  esac
+  booted="$IOS_SIMULATOR_VERSION"
+  echo "booted $booted ($runtime_id), asked $asked"
 else
+  runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
+  booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
+  [ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
+  newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
+  echo "booted $booted, newest listed $newest, asked $asked"
+  if [ "$asked" = newest ]; then
+    [ "$booted" = "$newest" ] || die "wanted the newest runtime the machine lists, $newest, found the device on $booted"
+  fi
+fi
+if [ "$asked" != newest ]; then
   case "$booted" in
     "$asked" | "$asked".*) ;;
     *) die "wanted the runtime $asked, found the device on $booted" ;;

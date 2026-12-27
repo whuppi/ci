@@ -5,8 +5,9 @@
 # with Safari of that version. Covers: the one booted device on the newest
 # runtime with a matching Safari passes; a device on an older runtime fails when
 # the newest is asked and passes when its own version is asked; a runtime the
-# machine lists with a patch number matches the version without it; the
-# capability's reported version, when given, must be the one booted; a Safari of
+# machine lists with a patch number matches the version without it; with the
+# capability's reported version the device must be on that runtime and the list
+# of runtimes is not asked for; a Safari of
 # another version fails; no booted device and two booted devices fail; a device
 # named by its id is read even when two are booted; a runtime that is not
 # available is never the newest.
@@ -37,6 +38,7 @@ printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA
 
 cat > "$dir/xcrun" <<'STUB'
 #!/usr/bin/env bash
+echo "$*" >> "$FIXTURES/calls"
 case "$*" in
   "simctl list runtimes -j") cat "$FIXTURES/runtimes.json" ;;
   "simctl list devices booted -j") cat "$FIXTURES/$BOOTED.json" ;;
@@ -82,12 +84,14 @@ run booted-newest 26.0 IOS_SIMULATOR_RUNTIME=18.6
 err_has "wanted the runtime 18.6, found the device on 26.0.1"
 ok "a version is matched as it is or as a listed patch version, and another one fails"
 
+: > "$dir/calls"
 run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0.1
 [ "$status" = 0 ] || fail "the reported version exited $status: $(cat "$dir/err")"
-run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0
+grep -F 'list runtimes' "$dir/calls" > /dev/null && fail "the list of runtimes was asked for: $(cat "$dir/calls")"
+run booted-newest 26.0 IOS_SIMULATOR_VERSION=18.6
 [ "$status" = 1 ] || fail "another reported version exited $status, expected 1"
-err_has "wanted the runtime the capability reported, 26.0, found the device on 26.0.1"
-ok "the version the capability reported must be the one booted"
+err_has "wanted the runtime the capability reported, 18.6, found the device on com.apple.CoreSimulator.SimRuntime.iOS-26-0"
+ok "the device is on the runtime the capability reported, and the list of runtimes is not asked for"
 
 run booted-newest 18.6
 [ "$status" = 1 ] || fail "another Safari exited $status, expected 1"
