@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.0.1
+
+<!-- release: hold: the Intel Mac row has to pass first -->
+
+- Fixed Android emulator rows on Intel Macs failing at the first key press, which was sent before the phone could take input — the capability now waits for the boot's broadcasts and a focused window, and a phone that refuses input prints its log, the load and the focused window
+
 ## 16.0.0
 
 A green gate has always judged everything its pull request must pass: an edit of a pull request no longer starts a small run under the name of the full one, and a branch requires the gates that were judged for it.

@@ -54,6 +54,9 @@ case "$*" in
   *"getprop init.svc.bootanim"*) case "${BOOTANIM:-stopped}" in none) ;; *) printf '%s\r\n' "${BOOTANIM:-stopped}" ;; esac ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
   *"input keyevent"*) [ -z "${PREPARE_FAIL:-}" ] || exit 1 ;;
+  *"am wait-for-broadcast-idle"*) [ -z "${BROADCASTS_BUSY:-}" ] || exec sleep 30 ;;
+  *"dumpsys window"*) if [ -n "${NO_FOCUS:-}" ]; then printf '  mCurrentFocus=null\r\n'; else printf '  mCurrentFocus=Window{1 u0 Home}\r\n'; fi ;;
+  *"shell uptime"*) printf 'load average: 9.00, 8.00, 7.00\r\n' ;;
 esac
 exit 0
 STUB
@@ -358,7 +361,38 @@ run 1 run 'true' -- PREPARE_FAIL=1
 has "$dir/out" "::error::android-emulator: the emulator rejected input or settings after settling"
 hasnt "$dir/log" "watchdog"
 has "$dir/log" "adb -s emulator-5554 emu kill"
-ok "run: input refused after settling is an error; the emulator is stopped and the command never runs"
+has "$dir/out" "host load: "
+has "$dir/out" "mCurrentFocus=Window{1 u0 Home}"
+has "$dir/out" "device load: load average: 9.00, 8.00, 7.00"
+has "$dir/out" "emulator boot log line"
+ok "run: input refused after settling is an error that prints the load, the focused window and the emulator's log; the command never runs"
+
+fresh
+run 0 run 'true' --
+grep -E 'wait-for-broadcast-idle|dumpsys window|input keyevent' "$dir/log" | sed 's/^adb -s emulator-5554 shell //' > "$dir/steps"
+printf 'am wait-for-broadcast-idle\ndumpsys window\ninput keyevent 82\n' > "$dir/want"
+cmp -s "$dir/steps" "$dir/want" || { diff "$dir/want" "$dir/steps" >&2 || true; fail "run: input is not sent after the broadcasts are idle and a window has the focus"; }
+ok "run: the first input is sent after the broadcasts are idle and a window has the focus"
+
+fresh
+run 0 run 'true' -- INPUTS_API_LEVEL=25
+hasnt "$dir/log" "wait-for-broadcast-idle"
+has "$dir/log" "dumpsys window"
+ok "run: a level without am wait-for-broadcast-idle waits for the focused window alone"
+
+fresh
+run 1 run 'true' -- BROADCASTS_BUSY=1 ANDROID_EMULATOR_IDLE_LIMIT=1
+has "$dir/out" "::error::android-emulator: the broadcasts of the boot were not delivered"
+hasnt "$dir/log" "input keyevent"
+hasnt "$dir/log" "watchdog"
+ok "run: broadcasts that never go idle fail by name at ANDROID_EMULATOR_IDLE_LIMIT, before any input"
+
+fresh
+run 1 run 'true' -- NO_FOCUS=1 ANDROID_EMULATOR_FOCUS_LIMIT=0.3
+has "$dir/out" "::error::android-emulator: no window took the input focus"
+has "$dir/out" "mCurrentFocus=null"
+hasnt "$dir/log" "input keyevent"
+ok "run: no focused window fails by name at ANDROID_EMULATOR_FOCUS_LIMIT, before any input"
 
 fresh
 run 0 run 'true' -- WD_KILL_EMU=1
