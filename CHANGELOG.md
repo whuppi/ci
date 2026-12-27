@@ -6,7 +6,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 <!-- release: hold -->
 
-- Fixed `debug-ssh` reporting a tunnel as open at an address nobody can reach, now that the relay bore.pub is gone — it opens a Cloudflare quick tunnel, a tunnel that does not open fails the step, and `connect.sh` takes the job's new line, `<host> ssh-ed25519 <key>`
+- Fixed `debug-ssh` reporting a tunnel as open at an address nobody can reach, now that the relay bore.pub is gone — it opens a Cloudflare quick tunnel, a tunnel that does not open fails the step, and `connect.sh` takes the job's new line, `<host> ssh-ed25519 <key>`, which the hold step's printed command now has a place for
 
 ## 16.0.0
 
