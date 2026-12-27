@@ -2,7 +2,9 @@
 # Proves connect.sh offline. Stubs stand in for gh (the artifact of a run), curl (whether the
 # tunnel's name resolves), uname, the download script, cloudflared and ssh (what it is asked).
 # Covers:
-#   the host key line is checked: its shape, and the host the artifact names
+#   the host key line is checked: its shape, and that the run has a tunnel at its host
+#   of a run with several tunnels, the login of the line's own is used, also when its artifact
+#           comes after another's
 #   a connection is pinned to the line: StrictHostKeyChecking=yes and a known_hosts file of that
 #           line, mode 600, removed when the script ends; no option that turns checking off
 #   the line comes from the third argument, or from standard input with -
@@ -35,10 +37,13 @@ case "$1 $2" in
       [ "$1" = -D ] && dest="$2"
       shift
     done
-    mkdir -p "$dest/ssh-info-Linux"
-    cp "$FIXTURE/connect.txt" "$FIXTURE/host.txt" "$dest/ssh-info-Linux/"
+    # The artifacts in the folder ARTIFACTS names; the first LATE looks get the folder "first".
+    from="${ARTIFACTS:-one}"
+    [ "$(grep -c '^gh run download' "$LOG")" -gt "${LATE:-0}" ] || from=first
+    mkdir -p "$dest"
+    cp -R "$FIXTURE/$from/." "$dest/"
     ;;
-  "run view") echo completed ;;
+  "run view") echo "${RUN_STATUS:-completed}" ;;
 esac
 exit 0
 STUB
@@ -83,8 +88,16 @@ chmod +x "$stubs"/* "$work/build/cloudflared" "$work/onpath/cloudflared" "$work/
 tar -czf "$work/fixture/cloudflared.tgz" -C "$work/build" cloudflared
 
 TUNNEL=four-random-test-words.trycloudflare.com
-printf 'runner@%s\n' "$TUNNEL" > "$work/fixture/connect.txt"
-printf '%s\n' "$TUNNEL" > "$work/fixture/host.txt"
+artifact() { # artifact <set> <login> <first label of the host>: one artifact of a set, as the action uploads it
+  local to="$work/fixture/$1/ssh-info-$3"
+  mkdir -p "$to"
+  printf '%s@%s.trycloudflare.com\n' "$2" "$3" > "$to/connect.txt"
+  printf '%s.trycloudflare.com\n' "$3" > "$to/host.txt"
+}
+artifact one runner four-random-test-words
+artifact first runneradmin a-first-job-tunnel
+artifact two runneradmin a-first-job-tunnel
+artifact two runner four-random-test-words
 LINE="$TUNNEL ssh-ed25519 AAAAHOSTPUBLIC"
 RELEASE="https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION"
 CACHED="$work/cache/whuppi-ci/cloudflared-$CLOUDFLARED_VERSION/cloudflared"
@@ -100,7 +113,7 @@ run() {
   : > "$work/log"; rm -f "$work/log.during"
   set +e
   out="$(env PATH="$stubs:/usr/bin:/bin" LOG="$work/log" FIXTURE="$work/fixture" XDG_CACHE_HOME="$work/cache" \
-    DEBUG_SSH_FETCH="$work/fetch.sh" DEBUG_SSH_CLOUDFLARED="$work/chosen" DEBUG_SSH_RESOLVE_PAUSE=0.05 \
+    DEBUG_SSH_FETCH="$work/fetch.sh" DEBUG_SSH_CLOUDFLARED="$work/chosen" DEBUG_SSH_RESOLVE_PAUSE=0.05 DEBUG_SSH_ARTIFACT_PAUSE=0.05 \
     ${env_args[@]+"${env_args[@]}"} \
     bash "$connect" owner/repo 42 "$line" "$@" 2>&1)"
   got=$?
@@ -134,16 +147,40 @@ run 2 "*.trycloudflare.com ssh-ed25519 AAAAHOSTPUBLIC"
 ok "a line without a tunnel's host refuses"
 
 run 1 'other-words.trycloudflare.com ssh-ed25519 AAAAHOSTPUBLIC'
-says "the run's tunnel is at $TUNNEL, not other-words.trycloudflare.com"
+says "the run has tunnels at $TUNNEL; the line is for other-words.trycloudflare.com"
 no_ssh "for another host than the artifact's"
 ok "a line for another host than the artifact's refuses before ssh"
 
-printf -- '-oProxyCommand=x@%s\n' "$TUNNEL" > "$work/fixture/connect.txt"
-run 1 "$LINE"
-says "the run's ssh-info artifact does not hold <login>@<words>.trycloudflare.com"
+run 1 'other-words.trycloudflare.com ssh-ed25519 AAAAHOSTPUBLIC' ARTIFACTS=two
+says "the run has tunnels at a-first-job-tunnel.trycloudflare.com, $TUNNEL; the line is for other-words.trycloudflare.com"
+no_ssh "for a host that none of the artifacts names"
+ok "a line for none of a run's tunnels refuses, naming them all"
+
+run 1 'other-words.trycloudflare.com ssh-ed25519 AAAAHOSTPUBLIC' ARTIFACTS=two RUN_STATUS=in_progress DEBUG_SSH_ARTIFACT_LIMIT=0.2
+says "the line is for other-words.trycloudflare.com"
+[ "$(grep -c '^gh run download' "$work/log")" -gt 1 ] || fail "the artifacts of a running job were looked at once"
+ok "while the run goes on, the line's own artifact is waited for up to the limit"
+
+mkdir -p "$work/fixture/forged/ssh-info-four-random-test-words"
+printf '%s\n' "$TUNNEL" > "$work/fixture/forged/ssh-info-four-random-test-words/host.txt"
+printf -- '-oProxyCommand=x@%s\n' "$TUNNEL" > "$work/fixture/forged/ssh-info-four-random-test-words/connect.txt"
+run 1 "$LINE" ARTIFACTS=forged
+says "the run's ssh-info artifact does not hold <login>@$TUNNEL"
 no_ssh "with an artifact that is no login and host"
-printf 'runner@%s\n' "$TUNNEL" > "$work/fixture/connect.txt"
 ok "an artifact that holds anything but a login and a tunnel's host refuses before ssh"
+
+# --- a run with several tunnels --------------------------------------------------------
+
+run 0 "$LINE" ARTIFACTS=two
+has "$work/log" " runner@$TUNNEL"
+run 0 'a-first-job-tunnel.trycloudflare.com ssh-ed25519 AAAAHOSTPUBLIC' ARTIFACTS=two
+has "$work/log" " runneradmin@a-first-job-tunnel.trycloudflare.com"
+ok "of two tunnels in one run, the line's own is used, whichever it is"
+
+run 0 "$LINE" ARTIFACTS=two LATE=2 RUN_STATUS=in_progress
+has "$work/log" " runner@$TUNNEL"
+[ "$(grep -c '^gh run download' "$work/log")" = 3 ] || fail "the artifacts were not looked at again: $(cat "$work/log")"
+ok "another job's artifact that comes first does not end the wait for the line's own"
 
 # --- the connection ---------------------------------------------------------------
 

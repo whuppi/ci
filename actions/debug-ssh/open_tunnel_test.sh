@@ -4,7 +4,8 @@
 # apt script and cloudflared itself, and open_tunnel.sh's folders point inside a
 # temporary folder through its own overrides. Covers:
 #   Linux    apt, the keys, the sshd settings and sshd through sudo, the pinned
-#            cloudflared of each architecture, the printed command and the ssh-info files
+#            cloudflared of each architecture, the printed command, the ssh-info files
+#            and the artifact's name, which only this tunnel has
 #   macOS    remote login and sshd through sudo, the macOS cloudflared of each architecture
 #   Windows  both key files, the PowerShell call, the bare program, port 22
 #   all      the key and the token never reach the output; the address is read from
@@ -107,10 +108,10 @@ run() {
   local want="$1" os="$2" got=0
   shift 2
   rm -rf "${dir:?}/home" "${dir:?}/tmp"; mkdir -p "$dir/home" "$dir/tmp"
-  : > "$dir/log"; : > "$dir/summary"
+  : > "$dir/log"; : > "$dir/summary"; : > "$dir/output"
   env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" CLOUDFLARED_ARGS="$dir/cloudflared-args" \
     CLOUDFLARED_LOG=open UNAME_M=x86_64 GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 \
-    GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
+    RESULT_FILE="$dir/output" GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
     DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
     DEBUG_SSH_HOST_KEY="$dir/host.pub" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
@@ -125,6 +126,7 @@ summary_ok() { # summary_ok <system> <login>
   grep -Fx -- "$KNOWN_LINE" "$dir/out" > /dev/null || fail "$1: the host key line does not stand alone in the log"
   [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "$2@$TUNNEL" ] || fail "$1: connect.txt"
   [ "$(cat "$dir/tmp/ssh-info/host.txt")" = "$TUNNEL" ] || fail "$1: host.txt"
+  [ "$(cat "$dir/output")" = "artifact=ssh-info-four-random-test-words" ] || fail "$1: the artifact's name: $(cat "$dir/output")"
 }
 nothing_leaks() { # the key and the token reach neither the output nor the summary
   hasnt "$dir/out" AAAATESTKEYMATERIAL
@@ -134,6 +136,7 @@ nothing_leaks() { # the key and the token reach neither the output nor the summa
 no_tunnel() { # no_tunnel <system>: nothing was reported as open
   [ ! -e "$dir/tmp/ssh-info" ] || fail "$1: ssh-info written for a tunnel that never opened"
   [ ! -s "$dir/summary" ] || fail "$1: a summary written for a tunnel that never opened"
+  [ ! -s "$dir/output" ] || fail "$1: an artifact named for a tunnel that never opened"
   hasnt "$dir/out" "::notice::"
 }
 

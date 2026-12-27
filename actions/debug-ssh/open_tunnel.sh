@@ -17,6 +17,9 @@
 # tool/debug-ssh/connect.sh takes as its third argument. The log is the trust anchor: it
 # reaches the reader over GitHub's HTTPS, and connect.sh pins the key it holds, so a
 # connection never trusts the network for the runner's identity.
+# The step's result `artifact`, in the file RESULT_FILE names (action.yml names
+# GITHUB_OUTPUT), is the name to upload ssh-info under: ssh-info-<first label of the host>,
+# which no other job of the run can have.
 #
 # Overrides for the offline test (open_tunnel_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
@@ -69,7 +72,8 @@ tunnel_failed() {
 }
 
 # Waits up to DEBUG_SSH_TUNNEL_LIMIT seconds for the tunnel to open, then reports the
-# connection: the notice, the host key line, the step summary and the ssh-info files.
+# connection: the notice, the host key line, the step summary, the ssh-info files and the
+# artifact's name.
 # Takes the system's name for the summary, the login the system's sshd uses and the
 # sshd host key file the system keeps.
 report() {
@@ -98,6 +102,7 @@ report() {
   mkdir -p "$tmp/ssh-info"
   echo "$login@$host" > "$tmp/ssh-info/connect.txt"
   echo "$host" > "$tmp/ssh-info/host.txt"
+  write_result artifact "ssh-info-${host%%.*}"
 }
 
 # fetch_cloudflared <asset> <sha256> <file>: one asset of the pinned release, verified.

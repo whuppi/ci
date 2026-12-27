@@ -42,12 +42,13 @@
 #   argument (or give - and paste it). connect.sh pins the connection to it
 #   with StrictHostKeyChecking=yes, so the runner is verified against the
 #   job's log, which reaches you over GitHub's HTTPS, never against the
-#   network. It waits for the ssh-info-<OS> artifact (uploaded the moment
-#   the tunnel is up, readable while the job still runs) for the login, then
-#   logs in through cloudflared, which it downloads when the machine has none
-#   (macOS and Linux; a bare ssh cannot reach the tunnel). The run's
-#   annotations and Summary only appear when the job ENDS, so never wait on
-#   them for a held job.
+#   network. For the login it waits for the tunnel's own artifact,
+#   ssh-info-<words> (uploaded the moment the tunnel is up, readable while the
+#   job still runs), so a run may open SSH in several jobs, also of one
+#   system. Then it logs in through cloudflared, which it downloads when the
+#   machine has none (macOS and Linux; a bare ssh cannot reach the tunnel).
+#   The run's annotations and Summary only appear when the job ENDS, so never
+#   wait on them for a held job.
 #     tool/debug-ssh/connect.sh <owner/repo> <run-id> '<host-key-line>' [command…]
 #
 # THE SESSION'S SHELL is the job's: PATH (with every GITHUB_PATH entry the
@@ -112,6 +113,7 @@ runs:
   using: composite
   steps:
     - name: Start SSH tunnel (Linux)
+      id: linux
       if: runner.os == 'Linux'
       shell: bash
       env:
@@ -119,9 +121,10 @@ runs:
         ACTOR: ${{ github.actor }}
         GH_TOKEN: ${{ github.token }}
         INPUTS_OPTIONAL: ${{ inputs.optional }}
-      run: bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
 
     - name: Start SSH tunnel (macOS)
+      id: macos
       if: runner.os == 'macOS'
       shell: bash
       env:
@@ -129,9 +132,10 @@ runs:
         ACTOR: ${{ github.actor }}
         GH_TOKEN: ${{ github.token }}
         INPUTS_OPTIONAL: ${{ inputs.optional }}
-      run: bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
 
     - name: Start SSH tunnel (Windows)
+      id: windows
       if: runner.os == 'Windows'
       shell: bash
       env:
@@ -139,7 +143,7 @@ runs:
         ACTOR: ${{ github.actor }}
         GH_TOKEN: ${{ github.token }}
         INPUTS_OPTIONAL: ${{ inputs.optional }}
-      run: bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/open_tunnel.sh"
 
     # The session gets the job's toolchain, never its secrets: only PATH and
     # the named toolchain variables are written, quoted by printf %q.
@@ -148,9 +152,12 @@ runs:
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/write_session_env.sh"
 
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    # Named for the tunnel, never for the system: a run may hold several jobs of one
+    # system, and one name takes one upload. No name means no tunnel (optional: true).
+    - if: steps.linux.outputs.artifact || steps.macos.outputs.artifact || steps.windows.outputs.artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: ssh-info-${{ runner.os }}
+        name: ${{ steps.linux.outputs.artifact || steps.macos.outputs.artifact || steps.windows.outputs.artifact }}
         path: /tmp/ssh-info/
         if-no-files-found: ignore
 

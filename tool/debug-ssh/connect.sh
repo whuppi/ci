@@ -4,12 +4,13 @@
 # <words>.trycloudflare.com ssh-ed25519 <key>; give it as the third argument, or give - to
 # paste it on standard input. It is the trust anchor: the job's log reaches you over GitHub's
 # HTTPS, and the connection verifies the runner against that line alone, never against the
-# network, the tunnel or the run's artifact. The artifact supplies only the login, and it
-# must name the same host as the line.
+# network, the tunnel or the run's artifacts. An artifact supplies only the login, and only the
+# one that names the line's host is used: each job of a run that opened a tunnel has its own.
 #
-# Waits for the ssh-info-<OS> artifact (it exists while the job is still running) and for the
-# tunnel's name to resolve, then runs ssh through `cloudflared access tcp`. Exits non-zero,
-# saying why, when the run ends without a tunnel, the host differs or the name does not resolve.
+# Waits for that ssh-info-<words> artifact (it exists while the job is still running) and for
+# the tunnel's name to resolve, then runs ssh through `cloudflared access tcp`. Exits non-zero,
+# saying why, when the run ends without a tunnel, when it has tunnels and none at the line's
+# host, or when the name does not resolve.
 #
 # The key is whichever key in your agent or ~/.ssh GitHub knows; set
 # DEBUG_SSH_KEY=<path> to pick one when you hold several.
@@ -20,7 +21,11 @@
 #
 # Overrides for the offline test (connect_test.sh):
 #   DEBUG_SSH_FETCH          the download script (default tool/fetch_verified.sh)
+#   DEBUG_SSH_ARTIFACT_LIMIT seconds to wait for the line's own artifact once the run has
+#                            another job's (block below, default 60)
 #   DEBUG_SSH_RESOLVE_LIMIT  seconds to wait for the name to resolve (block below, default 120)
+: "${DEBUG_SSH_ARTIFACT_LIMIT:=60}"  # seconds to wait for the line's artifact beside another job's
+: "${DEBUG_SSH_ARTIFACT_PAUSE:=15}"  # seconds between two looks at the run's artifacts
 : "${DEBUG_SSH_RESOLVE_LIMIT:=120}"  # seconds to wait for the tunnel's name to resolve
 : "${DEBUG_SSH_RESOLVE_PAUSE:=2}"    # seconds between two looks at the name
 set -euo pipefail
@@ -75,25 +80,48 @@ elif ! cloudflared="$(command -v cloudflared)"; then
   [ -x "$cloudflared" ] || download_cloudflared "$cloudflared"
 fi
 
+# Reads the artifacts in $dir/info: sets target to what connect.txt holds beside the host.txt
+# that names the line's host, or to nothing, and others to the hosts of all of them.
+target="" others=""
+read_artifacts() {
+  local file at
+  target="" others=""
+  while IFS= read -r file; do
+    at="$(cat "$file")"
+    [[ "$at" =~ ^[a-z0-9-]+\.trycloudflare\.com$ ]] || at="an address of another form"
+    others="${others:+$others, }$at"
+    if [ "$at" = "$host" ]; then target="$(cat "$(dirname "$file")/connect.txt")"; fi
+  done < <(find "$dir/info" -name host.txt | sort)
+}
+
+# Another job's artifact may come some seconds before the line's own, so the run is looked
+# at again until DEBUG_SSH_ARTIFACT_LIMIT has passed since the first one, or until it ends.
+deadline=""
 for _ in $(seq 1 120); do
-  if gh run download "$run" -R "$repo" -p 'ssh-info-*' -D "$dir" >/dev/null 2>&1; then break; fi
-  if [ "$(gh run view "$run" -R "$repo" --json status -q .status)" = completed ]; then
+  rm -rf "${dir:?}/info"
+  if gh run download "$run" -R "$repo" -p 'ssh-info-*' -D "$dir/info" >/dev/null 2>&1; then
+    read_artifacts
+    if [ -n "$target" ]; then break; fi
+    [ -n "$deadline" ] || deadline="$(clock_at "$DEBUG_SSH_ARTIFACT_LIMIT")"
+  fi
+  ended=false
+  if [ "$(gh run view "$run" -R "$repo" --json status -q .status)" = completed ]; then ended=true; fi
+  if [ -n "$others" ] && { [ "$ended" = true ] || clock_past "$(clock_at)" "$deadline"; }; then
+    echo "the run has tunnels at $others; the line is for $host" >&2
+    exit 1
+  fi
+  if [ "$ended" = true ]; then
     echo "run $run ended without opening a tunnel; read its log: gh run view $run -R $repo --log-failed" >&2
     exit 1
   fi
-  sleep 15
+  sleep "$DEBUG_SSH_ARTIFACT_PAUSE"
 done
-target="$(cat "$(find "$dir" -name connect.txt | sed -n 1p)")" \
-  || { echo "no tunnel after 30 minutes of waiting on run $run" >&2; exit 1; }
-if [[ ! "$target" =~ ^([a-z]+)@([a-z0-9-]+\.trycloudflare\.com)$ ]]; then
-  echo "the run's ssh-info artifact does not hold <login>@<words>.trycloudflare.com" >&2
+[ -n "$target" ] || { echo "no tunnel after 30 minutes of waiting on run $run" >&2; exit 1; }
+if [[ ! "$target" =~ ^([a-z]+)@([a-z0-9-]+\.trycloudflare\.com)$ ]] || [ "${BASH_REMATCH[2]}" != "$host" ]; then
+  echo "the run's ssh-info artifact does not hold <login>@$host" >&2
   exit 1
 fi
 user="${BASH_REMATCH[1]}"
-if [ "${BASH_REMATCH[2]}" != "$host" ]; then
-  echo "the run's tunnel is at ${BASH_REMATCH[2]}, not $host: the host key line is from another tunnel" >&2
-  exit 1
-fi
 
 # curl's status 6 is a name that does not resolve and 28 a time limit that ran out. Any
 # other answer means that the name is known; ssh then says what else is wrong. The path is

@@ -281,7 +281,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `actions/plan` | decides what a run takes: which jobs, and which machine each runner label means | you; this repository's `checks.yml` |
 | `actions/gate` | judges a gate job's needed jobs, and names each one that fails | your gate job |
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | you; `release.yml` |
-| `actions/debug-ssh` | opens SSH into a runner through a Cloudflare quick tunnel | you |
+| `actions/debug-ssh` | opens SSH into a runner through a Cloudflare quick tunnel, one for each job that uses it | you |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
 | `actions/shared-pins` | raises the pins that every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; you can call one directly |
