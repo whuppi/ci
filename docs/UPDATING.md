@@ -50,6 +50,20 @@ Only the `xcode-27` hosted image carries Xcode 27, so a row whose `ios-simulator
 - `xcode-27` under `self-hosted-runner: labels:` of `.github/actionlint.yaml`, since actionlint's bundled list may not know it;
 - `make support-write`, which writes the label into the plan job's `runner-labels` and the rows.
 
+On this image a booted iOS 27 simulator keeps the Mac overloaded for many minutes ([actions/runner-images#15553](https://github.com/actions/runner-images/issues/15553)), so the capability writes the daemons of `capabilities/ios-simulator/quiet_services.txt` off before the device's first boot, checks after it that they stay off, and waits until the Mac answers quickly again. An app under test on an iOS 27 row therefore runs without:
+
+| Missing | A test that needs it |
+|---|---|
+| remote push (`apsd`) | registering for push notifications, a device token, receiving a remote notification |
+| widgets and Live Activities (`chronod`), wallpaper and lock screen (`PosterBoard`) | a widget, a Live Activity |
+| Spotlight and search (`searchd`, `corespotlightservice`, `spotlightknowledged`) | indexing content for Spotlight, a search result |
+| photo and media analysis (`photoanalysisd`, `mediaanalysisd`) | face or object grouping in the photo library, analysis of a video |
+| Siri, Shortcuts and speech synthesis (`siri*`, `sirittsd`) | an app intent run by Siri or Shortcuts, `AVSpeechSynthesizer` |
+| Apple Intelligence (`intelligence*`, `generativeexperiencesd`, `fitnessintelligenced`) | on-device model features |
+| App Store engagement prompts (`amsengagementd`) | an App Store prompt |
+
+A test that needs one of these runs on an older iOS row, which is untouched. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
+
 ## Changing an interface
 
 Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `actions/row` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a repository's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what repositories must change. Adding an optional input with a safe default is MINOR.

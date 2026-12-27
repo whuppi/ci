@@ -19,7 +19,9 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device, then fails the version unless the version of the
+#   3. boots the device (an iOS 27 one, whose daemons install_runtime.sh wrote
+#      off before the boot, is then checked and waited for with
+#      wait_simulator.sh), then fails the version unless the version of the
 #      runtime the install made the device on begins with the version and
 #      Safari's CFBundleShortVersionString begins with the same major and minor.
 #      `simctl list` is not asked again: on a machine still busy with the boot
@@ -64,6 +66,7 @@
 # runner uses, so nothing changes when they are unset:
 #   IOS_SIMULATOR_TABLE          the table to read (default runtimes.txt)
 #   IOS_SIMULATOR_INSTALL        the install script (default install_runtime.sh)
+#   IOS_SIMULATOR_WAIT           the wait after an iOS 27 boot (default wait_simulator.sh)
 #   IOS_SIMULATOR_AS_ROOT        the command that removes a file as root; set
 #                                and empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_RUNTIMES_DIR   folder of package runtimes (default
@@ -93,6 +96,7 @@ source "$here/reclaim_assets.sh"
 
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 install_script="${IOS_SIMULATOR_INSTALL:-$here/install_runtime.sh}"
+wait_script="${IOS_SIMULATOR_WAIT:-$here/wait_simulator.sh}"
 as_root="$(as_root IOS_SIMULATOR)"
 runtimes_dir="${IOS_SIMULATOR_RUNTIMES_DIR:-/Library/Developer/CoreSimulator/Profiles/Runtimes}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
@@ -263,6 +267,10 @@ install_and_prove() {
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
   bootstatus_wait "$v" "$udid" || return 1
+  # An iOS 27 device leaves the Mac busy; the walk goes on once it answers again.
+  if [[ "$v" == 27 || "$v" == 27.* ]]; then
+    bash "$wait_script" "$udid" || return 1
+  fi
   booted="$(sed -n 's/^version=//p' "$res")"
   echo "booted runtime $booted"
   case "$booted" in

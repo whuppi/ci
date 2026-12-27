@@ -203,6 +203,7 @@ run() {
   env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" GITHUB_ENV="$STATE/env" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_FETCH="$dir/bin/fetch" \
     IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
+    IOS_SIMULATOR_STORE_ROOT="$STATE/stores" \
     IOS_SIMULATOR_TMP="$dir/tmp" INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
 }
@@ -432,6 +433,22 @@ grep -F -x "iOS 26.5: took build 23F1 for iPhone 16, passed over 23F2" "$STATE/o
   || fail "the choice is not said: $(cat "$STATE/out")"
 build_has 23F1
 ok "among runtimes of one version the one that has the model is taken, and the output names both builds"
+
+# --- the daemons of an iOS 27 device ----------------------------------------
+
+store_of() { echo "$STATE/stores/com.apple.CoreSimulator.SimDevice.AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/disabled.plist"; }
+prep quieted "26.5 27.2"
+# The image's Xcode that covers iOS 27 is the xcode-27 image's.
+printf 'Xcode_27.2.app\t27.2\t27.2\n' >> "$dir/state-quieted/xcodes.tsv"
+mkdir -p "$dir/state-quieted/xcodes/Xcode_27.2.app/Contents/Developer"
+run quieted INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "an iOS 27 device"
+grep -F '<key>com.apple.apsd</key>' "$(store_of)" > /dev/null || fail "the new iOS 27 device has no store: $(cat "$STATE/out")"
+prep unquieted "26.5"
+run unquieted INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "an iOS 26 device"
+[ ! -e "$STATE/stores" ] || fail "an iOS 26 device got a store: $(find "$STATE/stores")"
+ok "a new iOS 27 device gets the daemons written off; an older one gets nothing"
 
 # --- refusals ---------------------------------------------------------------
 

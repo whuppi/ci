@@ -312,6 +312,10 @@ else
     exit 1
   fi
   echo "device $name: $udid (created, $model)"
+  # An iOS 27 device gets its daemons written off before it ever boots.
+  if [[ "$listed_version" == 27 || "$listed_version" == 27.* ]]; then
+    bash "$here/quiet_simulator.sh" "$udid" || die "the daemons of quiet_services.txt were not written off"
+  fi
 fi
 
 write_result udid "$udid"

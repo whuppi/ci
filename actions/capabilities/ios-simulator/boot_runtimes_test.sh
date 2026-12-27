@@ -162,6 +162,11 @@ cat > "$dir/bin/csrutil" <<'STUB'
 echo "csrutil $*" >> "$STATE/calls"
 if [ -e "$STATE/sip" ]; then cat "$STATE/sip"; else echo "System Integrity Protection status: disabled."; fi
 STUB
+cat > "$dir/bin/wait" <<'STUB'
+#!/usr/bin/env bash
+echo "wait $1" >> "$STATE/calls"
+[ -z "${FAIL_WAIT:-}" ]
+STUB
 chmod +x "$dir/bin"/*
 
 # A table in the shape runtimes.txt has: the machine-read columns line, then
@@ -176,6 +181,7 @@ table="$dir/runtimes.txt"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 17.0.1 download macos-15 'iPhone 15' 17 17.0
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18 18.5
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26 26.4
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' 27.2 download xcode-27 'iPhone 17e' 27 27.2
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
@@ -218,6 +224,7 @@ run() {
   # case's promise is measured by how fast the whole machine happens to be.
   bounded 20 env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
+    IOS_SIMULATOR_WAIT="$dir/bin/wait" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
@@ -289,6 +296,25 @@ has_call "install 16.0 iPhone 14" || fail "the model of the line is not passed: 
 has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces and brackets is not passed whole: $(cat "$STATE/calls")"
 want_status 0 "two fetched downloads"
 ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
+
+# --- iOS 27 is waited for after its boot ------------------------------------
+
+# The Xcode that covers iOS 27 is the xcode-27 image's.
+add_xcode_27() {
+  printf 'Xcode_27.2.app\t27.2\t27.2\n' >> "$dir/state-$1/xcodes.tsv"
+  mkdir -p "$dir/state-$1/xcodes/Xcode_27.2.app/Contents/Developer"
+}
+prep wait27 "27.2 18.6"
+add_xcode_27 wait27
+run wait27 '27.2,18.6'
+want_status 0 "a walk of iOS 27 and 18"
+[ "$(grep -c '^wait ' "$STATE/calls")" = 1 ] && has_call "wait UDID-27.2" || fail "the iOS 27 device alone was not waited for: $(cat "$STATE/calls")"
+[ "$(nth "xcrun simctl bootstatus UDID-27.2 -b")" -lt "$(nth "wait UDID-27.2")" ] || fail "the wait ran before the boot: $(cat "$STATE/calls")"
+prep waitfail "27.2"
+add_xcode_27 waitfail
+run waitfail '27.2' FAIL_WAIT=1
+want_status 1 "a Mac that never answers"
+ok "an iOS 27 version is waited for after its boot, an older one is not, and a failed wait fails the version"
 
 # A walk reads the image's Xcodes once: one table of each Xcode's simulator
 # SDK and version, reused by every version of the walk.
