@@ -57,6 +57,15 @@ if [ "$1 $2 $3" = "simctl list runtimes" ]; then
 elif [ "$1 $2 $3 ${4:-}" = "simctl list devices -j" ]; then
   jq -R -s '{devices: (split("\n") | map(select(length > 0) | split("\t")) | group_by(.[0])
     | map({key: .[0][0], value: map({name: .[1], udid: .[2]})}) | from_entries)}' "$STATE/devices.tsv"
+elif [ "$1 $2 $3 ${4:-}" = "simctl runtime list -j" ]; then
+  cat "$STATE/images.json"
+elif [ "$1 $2 $3" = "simctl runtime list" ]; then
+  echo "== Disk Images =="
+elif [ "$1 $2 $3" = "simctl runtime delete" ]; then
+  if [ -n "${DELETE_REFUSED:-}" ]; then echo "deletion of a sealed image is not permitted"; exit 1; fi
+  jq --arg id "$4" 'del(.[$id])' "$STATE/images.json" > "$STATE/images.new"
+  mv "$STATE/images.new" "$STATE/images.json"
+  echo "Deleted $4"
 elif [ "$1 $2" = "simctl create" ]; then
   case "$4" in
     "iPhone 8" | "iPhone 13" | "iPhone 14" | "iPhone 15" | "iPhone 16") ;;
@@ -88,6 +97,9 @@ case "$1" in
     [ -n "$ver" ] || { echo "unknown Xcode $folder" >&2; exit 1; }
     echo "Xcode $ver"
     echo "Build version TEST"
+    exit 0 ;;
+  -runFirstLaunch)
+    echo "xcodebuild -runFirstLaunch" >> "$STATE/calls"
     exit 0 ;;
 esac
 echo "xcodebuild $*" >> "$STATE/calls"
@@ -140,6 +152,11 @@ echo "installer $*" >> "$STATE/calls"
 echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
 cp "$2" "$STATE/installed-package"
 if [ -e "$STATE/after.json" ]; then cp "$STATE/after.json" "$STATE/runtimes.json"; fi
+STUB
+
+cat > "$dir/bin/plist" <<'STUB'
+#!/usr/bin/env bash
+echo 1010.7
 STUB
 
 cat > "$dir/bin/asroot" <<'STUB'
@@ -414,6 +431,34 @@ run unavailable
 ok_run "a run with an unavailable runtime"
 [ "$(count 'fetch ')" = 1 ] || fail "a runtime marked unavailable was not installed again: $(cat "$STATE/calls")"
 ok "a runtime marked unavailable counts as not installed"
+
+# --- a fresh line: the machine's copy is replaced ---------------------------
+
+fresh_table="$dir/fresh.txt"
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.5 fresh macos-26 'iPhone 16' 26 26.5 > "$fresh_table"
+# fresh_case <state-name> [VAR=value ...]: the machine lists 26.5 and holds its image.
+fresh_case() {
+  local name="$1"
+  shift
+  prep "$name" "26.5" "26.5"
+  echo '{"IMG-1": {"version": "26.5", "sizeBytes": 7}, "IMG-2": {"version": "18.5"}}' > "$dir/state-$name/images.json"
+  run "$name" INPUTS_RUNTIME=26.5 INPUTS_MODEL='iPhone 16' IOS_SIMULATOR_TABLE="$fresh_table" \
+    IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" "$@"
+}
+
+fresh_case fresh
+ok_run "a fresh line"
+order "xcodebuild -runFirstLaunch" "xcrun simctl runtime delete IMG-1" "xcodebuild -downloadPlatform iOS -buildVersion 26.5"
+[ "$(count 'simctl runtime delete')" = 1 ] || fail "more than the wanted version's image was removed: $(cat "$STATE/calls")"
+grep -F "CoreSimulator 1010.7" "$STATE/out" > /dev/null || fail "CoreSimulator's version is not printed: $(cat "$STATE/out")"
+grep -F "iOS 26.5: downloaded in" "$STATE/out" > /dev/null || fail "the download's time is not printed: $(cat "$STATE/out")"
+ok "a fresh line runs the first launch, removes the machine's image of its version only and downloads it, although the machine lists it"
+
+fresh_case fresh-refused DELETE_REFUSED=1
+[ "$status" = 1 ] || fail "a refused delete exited $status, expected 1"
+grep -F "deletion of a sealed image is not permitted" "$STATE/out" > /dev/null || fail "the delete's own words are lost: $(cat "$STATE/out")"
+[ "$(count 'xcodebuild -downloadPlatform')" = 0 ] || fail "a download followed a refused delete: $(cat "$STATE/calls")"
+ok "a refused delete fails with what it printed, and nothing is downloaded"
 
 # --- refusals ---------------------------------------------------------------
 

@@ -48,7 +48,7 @@ while IFS= read -r line; do
     *) fail "not a version: $line" ;;
   esac
   case "$version" in *[!0-9.]*) fail "not a version: $line" ;; esac
-  case "$how" in package | download) ;; *) fail "how is neither package nor download: $line" ;; esac
+  case "$how" in package | download | fresh) ;; *) fail "how is not package, download or fresh: $line" ;; esac
   case "$runner" in macos-15 | macos-26 | xcode-27) ;; *) fail "runner is not macos-15, macos-26 or xcode-27: $line" ;; esac
   [ -n "$model" ] || fail "no model: $line"
   case "$sdk" in [0-9]*.[0-9]*) ;; *) fail "sdk is not a version: $line" ;; esac

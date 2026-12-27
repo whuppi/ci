@@ -223,7 +223,7 @@ run() {
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
-    IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
+    IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" IOS_SIMULATOR_SAMPLE_LIMIT=0 \
     RUNTIMES="$list" "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
   out="$STATE/out"
@@ -323,6 +323,17 @@ for v in 16.0 17.0 17.0.1 18.6; do
 done
 has_call "root rm -rf $dir/runtimes/iOS 15.5.simruntime" || fail "the package runtime was not removed as root: $(cat "$STATE/calls")"
 ok "a listed runtime (17.0 by a listed 17.0.1 too) is never removed; a fetched one is, a download by its image id and a package by its folder as root"
+
+# --- a fresh line -----------------------------------------------------------
+
+sed 's/^18.6\tdownload/18.6\tfresh/' "$table" > "$dir/fresh-table.txt"
+prep fresh "18.6"
+run fresh '18.6' IOS_SIMULATOR_TABLE="$dir/fresh-table.txt" IOS_SIMULATOR_SAMPLE_LIMIT=1
+want_status 0 "a fresh line"
+want_installed "18.6" "a fresh line the machine lists"
+has_call "xcrun simctl runtime delete IMG-18.6" || fail "the downloaded image was not removed: $(cat "$STATE/calls")"
+grep -E "^after boot: [0-9]+, [0-9.]+, [0-9]+ \(exit 0\)$" "$out" > /dev/null || fail "no load sample after the boot: $(cat "$out")"
+ok "a fresh line is installed though the machine lists it, is watched after its boot and is removed"
 
 # --- reclaiming the asset a delete leaves behind ----------------------------
 
