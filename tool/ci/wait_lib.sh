@@ -22,7 +22,11 @@
 #                                 still alive. A runner's bash 3.2 holds no timeout
 #                                 command of its own, so this is that shell's way,
 #                                 and the one definition every script of this
-#                                 repository uses.
+#                                 repository uses. With BOUNDED_GROUP=1 the
+#                                 command gets a process group of its own and
+#                                 the whole group ends too, so that a process it
+#                                 left behind, which is no child any more, ends
+#                                 with it.
 #                                 The command's output and status are the caller's.
 #                                 The line that names the end uses BOUNDED_SUBJECT,
 #                                 or the word `bounded` when that is unset.
@@ -89,18 +93,23 @@ bounded() {
   local secs="$1" cmd pid deadline status=0 all p
   shift
   cmd="$*"
+  # `set -m` starts a background command in a process group of its own.
+  [ "${BOUNDED_GROUP:-}" != 1 ] || set -m
   "$@" &
   pid=$!
+  [ "${BOUNDED_GROUP:-}" != 1 ] || set +m
   deadline="$(clock_at "$secs")"
   while kill -0 "$pid" 2>/dev/null; do
     if clock_past "$(clock_at)" "$deadline"; then
       echo "::error::${BOUNDED_SUBJECT:-bounded}: '$cmd' did not end in $secs seconds" >&2
       all="$(_bounded_tree "$pid")"
       for p in $all; do kill "$p" 2>/dev/null || true; done
+      [ "${BOUNDED_GROUP:-}" != 1 ] || kill -TERM -- "-$pid" 2>/dev/null || true
       _bounded_gone "$all" "$(clock_at "$_BOUNDED_GRACE")"
       for p in $all; do
         if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null || true; fi
       done
+      [ "${BOUNDED_GROUP:-}" != 1 ] || kill -9 -- "-$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
       return 124
     fi

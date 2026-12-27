@@ -62,7 +62,7 @@ void main() {
       expect(row.rowClass, RowClass.ahead);
       expect(row.name, 'pkg: T (new) [ahead]');
       expect(generateBlocks(model, <RunRow>[row], lockOf(model)).blocks['rows'],
-          contains('timeout_minutes: 5, class: ahead }\n'));
+          contains('timeout_minutes: 5, job_timeout_minutes: 9, class: ahead }\n'));
     });
 
     test('a runner at the newest is not ahead', () {

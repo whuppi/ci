@@ -91,7 +91,7 @@ void main() {
     final List<String> lines = rowLines(generated.blocks['rows']!);
     expect(lines.first, isNot(contains('args:')));
     expect(lines.last, contains('args: "A=a2"'));
-    expect(lines.first, endsWith('timeout_minutes: 5, class: base }'));
+    expect(lines.first, endsWith('timeout_minutes: 5, job_timeout_minutes: 9, class: base }'));
   });
 
   test('rows sit in the job of their class, and a class without rows has no job', () {
@@ -142,7 +142,7 @@ void main() {
     expect(generated.problems, isEmpty);
     final String block = generated.blocks['rows']!;
     final String line = lineWith(block, planRunner('m2', 'make: t, args: "A=a1"'));
-    expect(line, endsWith(', timeout_minutes: 5, class: pairwise }'));
+    expect(line, endsWith(', timeout_minutes: 5, job_timeout_minutes: 9, class: pairwise }'));
     expect(jobOf(block, line), 'rows-pairwise-one-at-a-time');
     expect(block, contains('      max-parallel: 1\n'));
   });
@@ -169,8 +169,8 @@ void main() {
     ));
     expect(generated.problems, isEmpty);
     final String block = generated.blocks['rows']!;
-    expect(lineWith(block, 'make: t'), endsWith(', timeout_minutes: 7, class: base }'));
-    expect(block, contains('    timeout-minutes: \${{ matrix.timeout_minutes }}\n'));
+    expect(lineWith(block, 'make: t'), endsWith(', timeout_minutes: 7, job_timeout_minutes: 11, class: base }'));
+    expect(block, contains('    timeout-minutes: \${{ matrix.job_timeout_minutes }}\n'));
   });
 
   test('a fast line carries no paths field, and a model without unread has no unread block', () {

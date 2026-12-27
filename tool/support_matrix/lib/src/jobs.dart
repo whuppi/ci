@@ -193,7 +193,7 @@ String rowJobsText(List<RowJob> jobs, String steps) {
       out.writeln('          - { ${_matrixFields(row, stageKeyFrom: handoff ? job.stageWait : null).join(', ')} }');
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
-    out.writeln('    timeout-minutes: \${{ matrix.timeout_minutes }}');
+    out.writeln('    timeout-minutes: \${{ matrix.job_timeout_minutes }}');
     if (job.stage != null && job.rows.length == 1 && job.rows.single.stageKey) {
       out.writeln('    outputs:');
       out.writeln('      stage-key: \${{ steps.row.outputs.stage-key }}');
@@ -222,6 +222,7 @@ List<String> _matrixFields(RunRow row, {String? stageKeyFrom}) => <String>[
       if (stageKeyFrom != null)
         'stage-key: "\${{ needs.$stageKeyFrom.outputs.stage-key }}"',
       'timeout_minutes: ${row.timeoutMinutes}',
+      'job_timeout_minutes: ${row.timeoutMinutes + reportMinutes}',
       if (row.hung != null) 'hung: ${row.hung}',
       'class: ${rowClassName(row.rowClass)}',
     ];

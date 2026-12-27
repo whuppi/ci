@@ -17,6 +17,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/bin" "$dir/home"
+# A target ended at its limit shuts simulators down on a runner: no test reaches
+# this machine's own.
+mkdir -p "$dir/noxcrun"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/noxcrun/xcrun"
+chmod +x "$dir/noxcrun/xcrun"
+export PATH="$dir/noxcrun:$PATH"
 avd_present=0 # 1: run leaves the AVD in the fresh home, as a restored cache would
 
 fail() { echo "FAIL: $1" >&2; exit 1; }

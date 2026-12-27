@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.0
+
+<!-- release: hold: the iOS 27 rows have to pass on the hosted image first -->
+
+- Fixed a row whose make target hangs ending with no log: the job's limit was the row's own, so about 38 seconds were left to end the target and upload the results → a generated row carries `job_timeout_minutes`, 4 minutes more than its `timeout_minutes`, and its job runs that long; update the pin and run `make support-write`. The target keeps its time, its whole process group ends at it, and a runner's simulators are shut down; a hung row prints how long the steps after its target took
+
 ## 16.0.1
 
 - Fixed Android emulator rows on Intel Macs failing at the first key press, which was sent before the phone could take input — the capability now waits for the boot's broadcasts and a focused window, and a phone that refuses input prints its log, the load and the focused window

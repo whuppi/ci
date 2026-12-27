@@ -57,7 +57,7 @@ A job of your own workflow hands a row to `actions/row`:
 
 - A row is a JSON object. `make` names the make target, and `timeout_minutes` is its limit in minutes.
 - Every other key switches on a capability: here, a pinned Chrome. [Capabilities](#capabilities) lists them.
-- A row without `timeout_minutes` is refused. Give the job's own `timeout-minutes` the same number, as the last guard.
+- A row without `timeout_minutes` is refused. Give the job's own `timeout-minutes`, the last guard, a few minutes more, so that the steps after a hung target can report it; a row the support tool writes carries that number as `job_timeout_minutes`.
 
 <details>
 <summary><b>🧰 a matrix of rows, and every rule of a row</b></summary>

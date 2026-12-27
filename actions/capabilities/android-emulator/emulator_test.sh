@@ -21,6 +21,12 @@ clt="$(sed -n 's/^ANDROID_CMDLINE_TOOLS_VERSION="\(.*\)"$/\1/p' "$(cd "$(dirname
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
+# A target ended at its limit shuts simulators down on a runner: no test reaches
+# this machine's own.
+mkdir -p "$dir/noxcrun"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/noxcrun/xcrun"
+chmod +x "$dir/noxcrun/xcrun"
+export PATH="$dir/noxcrun:$PATH"
 trap 'rm -rf "$dir"' EXIT
 
 fail() { echo "FAIL: $1" >&2; exit 1; }

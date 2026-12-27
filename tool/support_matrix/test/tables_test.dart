@@ -276,7 +276,7 @@ void main() {
           file: levels.txt
           value: level''',
                 rows: <String>[
-                  '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5, class: ahead }',
+                  '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5, job_timeout_minutes: 9, class: ahead }',
                 ],
               )),
           throwsFormatException);

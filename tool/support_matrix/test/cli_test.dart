@@ -257,7 +257,7 @@ void main() {
       expect(workflow,
           contains('          - { name: "pkg: Web (ubuntu-x64)", '
               'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'ubuntu-24.04\'] }}", '
-              'make: test-web, chrome: true, timeout_minutes: 30, class: base }'));
+              'make: test-web, chrome: true, timeout_minutes: 30, job_timeout_minutes: 34, class: base }'));
       expect(File('${dir.path}/Makefile').readAsStringSync(),
           contains('# support:begin make-check\n${golden('make-check')}# support:end'));
       expect(File('${dir.path}/README.md').readAsStringSync(), '''
@@ -348,7 +348,7 @@ More text a person wrote.
       final ProcessResult block =
           gate(<String>[...fixtureArgs('block'), 'rows'], cwd: dir.path);
       expect(block.exitCode, 0, reason: '${block.stderr}');
-      expect(block.stdout, contains('timeout_minutes: 45, class: base }'));
+      expect(block.stdout, contains('timeout_minutes: 45, job_timeout_minutes: 49, class: base }'));
     });
 
     for (final String name in <String>[

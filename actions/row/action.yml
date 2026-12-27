@@ -84,3 +84,12 @@ runs:
         if-no-files-found: ignore
         overwrite: true
         retention-days: 7
+
+    # What the reserve on the job's limit (job_timeout_minutes) has to cover, as
+    # far as it can be read: the upload of the caller's results and the job's
+    # post steps come after this action.
+    - name: Say how long the steps after a hung target took
+      if: always() && env.ROW_TARGET_ENDED != ''
+      shell: bash
+      run: |
+        echo "row: $(($(date +%s) - ROW_TARGET_ENDED)) seconds from the end of the target to the end of actions/row; the caller's uploads and the post steps come after"

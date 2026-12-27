@@ -10,6 +10,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/bin"
+# A target ended at its limit shuts simulators down on a runner: no test reaches
+# this machine's own.
+mkdir -p "$dir/noxcrun"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/noxcrun/xcrun"
+chmod +x "$dir/noxcrun/xcrun"
+export PATH="$dir/noxcrun:$PATH"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -38,7 +44,9 @@ direct() { # direct <headless> <watchdog> [VAR=value...]: output in $dir/out
 expect() { # expect <name> <expected output>
   local want="$dir/want"
   printf '%s\n' "$2" > "$want"
-  cmp -s "$dir/out" "$want" || { diff "$want" "$dir/out" >&2 || true; fail "$1"; }
+  # row_limit.sh's line that says the target's time is its own test's matter.
+  grep -v '^row: make ' "$dir/out" > "$dir/seen" || true
+  cmp -s "$dir/seen" "$want" || { diff "$want" "$dir/seen" >&2 || true; fail "$1"; }
   ok "$1"
 }
 
