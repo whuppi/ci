@@ -335,7 +335,8 @@ remove_one() {
       *)
         listing="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
           { echo "::error::ios-simulator: $v: the disk images were not listed" >&2; return 1; }
-        ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want) | .key' <<< "$listing")"
+        ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want
+          and (.value.platformIdentifier // "com.apple.platform.iphonesimulator") == "com.apple.platform.iphonesimulator") | .key' <<< "$listing")"
         [ -n "$ids" ] ||
           { echo "::error::ios-simulator: $v: no disk image of it in 'xcrun simctl runtime list'" >&2; return 1; }
         for id in $ids; do

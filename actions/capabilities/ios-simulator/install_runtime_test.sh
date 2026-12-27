@@ -441,18 +441,22 @@ fresh_case() {
   local name="$1"
   shift
   prep "$name" "26.5" "26.5"
-  echo '{"IMG-1": {"version": "26.5", "sizeBytes": 7}, "IMG-2": {"version": "18.5"}}' > "$dir/state-$name/images.json"
+  # The wanted iOS, the same number's runtime for one phone, a tvOS and another iOS.
+  jq -n 'def i($os; $v; $suffix): {version: $v, build: ("B" + $os + $suffix), sizeBytes: 7,
+      runtimeIdentifier: ("com.apple.CoreSimulator.SimRuntime." + $os + "-" + ($v | gsub("\\."; "-")) + $suffix)};
+    {"IMG-1": i("iOS"; "26.5"; ""), "IMG-DUO": i("iOS"; "26.5"; "-iPhone19-4"),
+     "IMG-TV": i("tvOS"; "26.5"; ""), "IMG-2": i("iOS"; "18.5"; "")}' > "$dir/state-$name/images.json"
   run "$name" INPUTS_RUNTIME=26.5 INPUTS_MODEL='iPhone 16' IOS_SIMULATOR_TABLE="$fresh_table" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" "$@"
 }
 
 fresh_case fresh
 ok_run "a fresh line"
-order "xcodebuild -runFirstLaunch" "xcrun simctl runtime delete IMG-1" "xcodebuild -downloadPlatform iOS -buildVersion 26.5"
-[ "$(count 'simctl runtime delete')" = 1 ] || fail "more than the wanted version's image was removed: $(cat "$STATE/calls")"
+order "xcodebuild -runFirstLaunch" "xcrun simctl runtime delete IMG-1" "xcodebuild -downloadPlatform iOS -buildVersion BiOS"
+[ "$(count 'simctl runtime delete')" = 1 ] || fail "more than the wanted iOS's image was removed: $(cat "$STATE/calls")"
 grep -F "CoreSimulator 1010.7" "$STATE/out" > /dev/null || fail "CoreSimulator's version is not printed: $(cat "$STATE/out")"
 grep -F "iOS 26.5: downloaded in" "$STATE/out" > /dev/null || fail "the download's time is not printed: $(cat "$STATE/out")"
-ok "a fresh line runs the first launch, removes the machine's image of its version only and downloads it, although the machine lists it"
+ok "a fresh line runs the first launch, removes the machine's image of that iOS alone and downloads that build, although the machine lists it"
 
 fresh_case fresh-refused DELETE_REFUSED=1
 [ "$status" = 1 ] || fail "a refused delete exited $status, expected 1"
