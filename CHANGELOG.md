@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.0.1
+
+<!-- release: hold -->
+
+- Fixed `debug-ssh` reporting a tunnel as open at an address nobody can reach, now that the relay bore.pub is gone — it opens a Cloudflare quick tunnel, a tunnel that does not open fails the step, and `connect.sh` takes the job's new line, `<host> ssh-ed25519 <key>`
+
 ## 16.0.0
 
 A green gate has always judged everything its pull request must pass: an edit of a pull request no longer starts a small run under the name of the full one, and a branch requires the gates that were judged for it.

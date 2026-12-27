@@ -2,9 +2,9 @@
 # debug-ssh — Non-blocking SSH access to any CI runner.
 #
 # HOW IT WORKS:
-#   Starts sshd + bore tunnel in the background (~10s), then returns.
-#   The job continues while SSH stays open. Tunnel dies when the job
-#   ends (runner destroyed).
+#   Starts sshd + a Cloudflare quick tunnel in the background (~15s), then
+#   returns. The job continues while SSH stays open. Tunnel dies when the
+#   job ends (runner destroyed).
 #
 # HOW TO USE FOR REAL DEBUGGING:
 #   You need TWO things in the calling workflow/action:
@@ -38,14 +38,16 @@
 #
 # HOW TO CONNECT — from any clone of whuppi/ci:
 #   The job's log prints the runner's host key as one line,
-#   [bore.pub]:<port> ssh-ed25519 <key>; pass that line as the third
+#   <words>.trycloudflare.com ssh-ed25519 <key>; pass that line as the third
 #   argument (or give - and paste it). connect.sh pins the connection to it
 #   with StrictHostKeyChecking=yes, so the runner is verified against the
 #   job's log, which reaches you over GitHub's HTTPS, never against the
 #   network. It waits for the ssh-info-<OS> artifact (uploaded the moment
 #   the tunnel is up, readable while the job still runs) for the login, then
-#   logs in. The run's annotations and Summary only appear when the job ENDS,
-#   so never wait on them for a held job.
+#   logs in through cloudflared, which it downloads when the machine has none
+#   (macOS and Linux; a bare ssh cannot reach the tunnel). The run's
+#   annotations and Summary only appear when the job ENDS, so never wait on
+#   them for a held job.
 #     tool/debug-ssh/connect.sh <owner/repo> <run-id> '<host-key-line>' [command…]
 #
 # THE SESSION'S SHELL is the job's: PATH (with every GITHUB_PATH entry the
@@ -67,7 +69,10 @@
 #     from /proc or disk on the runner. Do NOT use on workflows
 #     triggered by untrusted PRs from forks.
 #   - Runner: ephemeral. Destroyed when the job ends.
-#   - Tunnel: encrypted. Port is random.
+#   - Tunnel: SSH, encrypted from end to end, inside a Cloudflare quick tunnel.
+#     The address is random for each run, and anyone who has it reaches only
+#     an sshd that accepts the GitHub keys of the authorized user.
+#     Cloudflare promises no uptime for quick tunnels.
 #
 # WHEN TO REMOVE:
 #   Remove debug-ssh + keep-alive from composite actions BEFORE
@@ -75,10 +80,11 @@
 #   don't leave it embedded in test actions permanently.
 #
 # RUNNERS: Linux (apt openssh-server), macOS (built-in sshd),
-#   Windows (built-in OpenSSH). bore binary auto-selected per OS.
+#   Windows (built-in OpenSSH). The cloudflared binary is selected by OS and
+#   architecture.
 # ────────────────────────────────────────────────────────────────────
 
-name: Debug SSH (bore tunnel)
+name: Debug SSH (Cloudflare quick tunnel)
 description: >
   Non-blocking SSH into the runner. See file header for usage.
 

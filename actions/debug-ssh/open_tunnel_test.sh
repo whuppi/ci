@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Proves open_tunnel.sh offline, for each system. Nothing is downloaded, installed or
-# opened: stubs stand in for curl, sudo, powershell, the download script, the
-# apt and unzip scripts and bore itself, and open_tunnel.sh's folders point inside a
+# opened: stubs stand in for curl, sudo, powershell, uname, the download script, the
+# apt script and cloudflared itself, and open_tunnel.sh's folders point inside a
 # temporary folder through its own overrides. Covers:
 #   Linux    apt, the keys, the sshd settings and sshd through sudo, the pinned
-#            bore, the printed command and the ssh-info files
-#   macOS    remote login and sshd through sudo, the macOS bore
-#   Windows  both key files, the PowerShell call, the zip unpacked, port 22
-#   all      the key and the token never reach the output; a tunnel that does not
-#            open fails, or only warns with INPUTS_OPTIONAL=true; an unknown system fails
+#            cloudflared of each architecture, the printed command and the ssh-info files
+#   macOS    remote login and sshd through sudo, the macOS cloudflared of each architecture
+#   Windows  both key files, the PowerShell call, the bare program, port 22
+#   all      the key and the token never reach the output; the address is read from
+#            cloudflared's box alone, and only with a registered connection; a tunnel that
+#            does not open fails, or only warns with INPUTS_OPTIONAL=true; an unknown
+#            system or architecture fails
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -28,17 +30,15 @@ KEY='ssh-ed25519 AAAATESTKEYMATERIAL tester@example'
 TOKEN='tok-secret-value-1234'
 HOST_PUB='ssh-ed25519 AAAAHOSTPUBLIC runner@host'
 printf '%s\n' "$HOST_PUB" > "$dir/host.pub"
-# The printed command as the job prints it: the known_hosts line written, then ssh pinned to it.
-cat > "$dir/pinned.tpl" <<'TPL'
-(umask 077 && printf '%s\n' '[bore.pub]:40123 HOSTKEYPART' > "${TMPDIR:-/tmp}/debug-ssh-known") && ssh -p 40123 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="${TMPDIR:-/tmp}/debug-ssh-known" LOGINPART@bore.pub
-TPL
-pinned() { # pinned <login>: the command the job prints for that login
-  printf '%s' "$(sed -e "s/LOGINPART/$1/" -e "s/HOSTKEYPART/ssh-ed25519 AAAAHOSTPUBLIC/" "$dir/pinned.tpl")"
-}
+TUNNEL=four-random-test-words.trycloudflare.com
+KNOWN_LINE="$TUNNEL ssh-ed25519 AAAAHOSTPUBLIC"
+CONNECT="tool/debug-ssh/connect.sh owner/repo 42 '$KNOWN_LINE'"
+RELEASE="https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION"
 
 # --- the stubs -----------------------------------------------------------
 
 printf '#!/usr/bin/env bash\necho "curl $*" >> "$LOG"\necho "%s"\n' "$KEY" > "$dir/bin/curl"
+printf '#!/usr/bin/env bash\necho "$UNAME_M"\n' > "$dir/bin/uname"
 # sudo <command...>: logs the call, the token it would see and what it was fed.
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
@@ -52,27 +52,52 @@ echo "powershell $2" >> "$LOG"
 if [ ! -t 0 ]; then sed 's/^/stdin: /' >> "$LOG"; fi
 [ -z "${PS_FAIL:-}" ] || [ "$2" != "Start-Service sshd" ] || exit 1
 STUB
-cat > "$dir/build/bore" <<'STUB'
+# cloudflared: prints the log that CLOUDFLARED_LOG names, in the program's own words.
+cat > "$dir/build/cloudflared" <<'STUB'
 #!/usr/bin/env bash
-echo "$*" > "$BORE_ARGS"
-if [ -n "${BORE_REFUSED:-}" ]; then echo "Error: could not connect to bore.pub:7835"; exit 1; fi
-[ -n "${BORE_SILENT:-}" ] || echo "listening at bore.pub:40123"
+echo "$*" > "$CLOUDFLARED_ARGS"
+cat "$FIXTURE/$CLOUDFLARED_LOG.log"
 STUB
-chmod +x "$dir/build/bore" "$dir/bin/curl" "$dir/bin/sudo" "$dir/bin/powershell"
-tar -czf "$dir/bore.tar.gz" -C "$dir/build" bore
+chmod +x "$dir/build/cloudflared" "$dir/bin/curl" "$dir/bin/uname" "$dir/bin/sudo" "$dir/bin/powershell"
+tar -czf "$dir/cloudflared.tgz" -C "$dir/build" cloudflared
 # fetch.sh <url> <sha> <dest>
 cat > "$dir/fetch.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "fetch $1 $2" >> "$LOG"
 case "$1" in
-  *.tar.gz) cp "$FIXTURE/bore.tar.gz" "$3" ;;
-  *.zip) : > "$3" ;;
+  *.tgz) cp "$FIXTURE/cloudflared.tgz" "$3" ;;
+  *) cp "$FIXTURE/build/cloudflared" "$3" ;;
 esac
 STUB
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$LOG"\n' > "$dir/apt.sh"
-# unpack.sh <zip> <dest>: puts bore.exe where the real script would
-printf '#!/usr/bin/env bash\necho "unpack $*" >> "$LOG"\ncp "$FIXTURE/build/bore" "$2/bore.exe"\n' > "$dir/unpack.sh"
-chmod +x "$dir/fetch.sh" "$dir/apt.sh" "$dir/unpack.sh"
+chmod +x "$dir/fetch.sh" "$dir/apt.sh"
+
+# --- cloudflared's logs, line for line as the program writes them -----------
+
+REGISTERED='2026-12-27T09:07:29Z INF Registered tunnel connection connIndex=0 connection=25146383 event=0 ip=198.41.192.7 location=bom03 protocol=quic'
+banner() { # banner <address>: the box that holds the tunnel's address
+  echo '2026-12-27T09:07:24Z INF Requesting new quick Tunnel on trycloudflare.com...'
+  echo '2026-12-27T09:07:28Z INF +--------------------------------------------------------------------------------------------+'
+  echo '2026-12-27T09:07:28Z INF |  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |'
+  printf '2026-12-27T09:07:28Z INF |  %-90s|\n' "$1"
+  echo '2026-12-27T09:07:28Z INF +--------------------------------------------------------------------------------------------+'
+}
+{ banner "https://$TUNNEL"; echo "$REGISTERED"; } > "$dir/open.log"
+: > "$dir/silent.log"
+# The service refused: the failure line holds an address of the same domain.
+printf '%s\n' '2026-12-27T09:07:24Z INF Requesting new quick Tunnel on trycloudflare.com...' \
+  'failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup api.trycloudflare.com: no such host' > "$dir/refused.log"
+banner "https://$TUNNEL" > "$dir/unregistered.log"
+# A registered connection, and addresses in every place but the box.
+{
+  printf '%s\n' "2026-12-27T09:07:28Z ERR Post \"https://api.trycloudflare.com/tunnel\" failed" \
+    "https://api.trycloudflare.com" "2026-12-27T09:07:28Z INF https://api.trycloudflare.com"
+  banner "see https://api.trycloudflare.com"
+  banner "https://api.trycloudflare.com/tunnel"
+  banner "https://trycloudflare.com.example.org"
+  echo "$REGISTERED"
+} > "$dir/elsewhere.log"
+{ cat "$dir/elsewhere.log"; banner "https://$TUNNEL"; } > "$dir/noisy.log"
 
 # --- running the script --------------------------------------------------
 
@@ -83,27 +108,33 @@ run() {
   shift 2
   rm -rf "${dir:?}/home" "${dir:?}/tmp"; mkdir -p "$dir/home" "$dir/tmp"
   : > "$dir/log"; : > "$dir/summary"
-  env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" BORE_ARGS="$dir/bore-args" \
+  env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" CLOUDFLARED_ARGS="$dir/cloudflared-args" \
+    CLOUDFLARED_LOG=open UNAME_M=x86_64 GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 \
     GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
     DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
-    DEBUG_SSH_UNPACK_ZIP="$dir/unpack.sh" DEBUG_SSH_HOST_KEY="$dir/host.pub" PATH="$dir/bin:$PATH" "$@" \
+    DEBUG_SSH_HOST_KEY="$dir/host.pub" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
 }
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 summary_ok() { # summary_ok <system> <login>
-  printf '## SSH Connection (%s)\n```\n%s\n```\n' "$1" "$(pinned "$2")" > "$dir/want"
+  printf '## SSH Connection (%s)\nFrom a clone of whuppi/ci:\n```\n%s\n```\n' "$1" "$CONNECT" > "$dir/want"
   cmp -s "$dir/summary" "$dir/want" || { diff "$dir/want" "$dir/summary" >&2 || true; fail "$1: the step summary differs"; }
-  has "$dir/out" "::notice::$(pinned "$2")"
-  has "$dir/out" "[bore.pub]:40123 ssh-ed25519 AAAAHOSTPUBLIC"
-  [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "$(pinned "$2")" ] || fail "$1: connect.txt"
-  [ "$(cat "$dir/tmp/ssh-info/port.txt")" = 40123 ] || fail "$1: port.txt"
+  has "$dir/out" "::notice::from a clone of whuppi/ci: $CONNECT"
+  grep -Fx -- "$KNOWN_LINE" "$dir/out" > /dev/null || fail "$1: the host key line does not stand alone in the log"
+  [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "$2@$TUNNEL" ] || fail "$1: connect.txt"
+  [ "$(cat "$dir/tmp/ssh-info/host.txt")" = "$TUNNEL" ] || fail "$1: host.txt"
 }
 nothing_leaks() { # the key and the token reach neither the output nor the summary
   hasnt "$dir/out" AAAATESTKEYMATERIAL
   hasnt "$dir/out" "$TOKEN"
   hasnt "$dir/summary" AAAATESTKEYMATERIAL
+}
+no_tunnel() { # no_tunnel <system>: nothing was reported as open
+  [ ! -e "$dir/tmp/ssh-info" ] || fail "$1: ssh-info written for a tunnel that never opened"
+  [ ! -s "$dir/summary" ] || fail "$1: a summary written for a tunnel that never opened"
+  hasnt "$dir/out" "::notice::"
 }
 
 # --- Linux ---------------------------------------------------------------
@@ -118,11 +149,16 @@ has "$dir/log" "sudo tee /etc/ssh/sshd_config.d/debug.conf [token=unset]"
 has "$dir/log" "stdin: Port 2222"
 has "$dir/log" "stdin: PermitRootLogin no"
 has "$dir/log" "sudo /usr/sbin/sshd -p 2222 [token=unset]"
-has "$dir/log" "fetch https://github.com/ekzhang/bore/releases/download/$BORE_VERSION/bore-$BORE_VERSION-x86_64-unknown-linux-musl.tar.gz $BORE_SHA256_LINUX_X64"
-[ "$(cat "$dir/bore-args")" = "local 2222 --to bore.pub" ] || fail "Linux: bore arguments"
+has "$dir/log" "fetch $RELEASE/cloudflared-linux-amd64 $CLOUDFLARED_SHA256_LINUX_X64"
+[ "$(cat "$dir/cloudflared-args")" = "tunnel --no-autoupdate --url tcp://localhost:2222" ] || fail "Linux: cloudflared arguments"
 summary_ok Linux runner
 nothing_leaks
-ok "Linux: apt, keys, sshd through sudo without the token, the pinned bore, the printed command; nothing secret is printed"
+ok "Linux: apt, keys, sshd through sudo without the token, the pinned cloudflared, the printed command; nothing secret is printed"
+
+run 0 Linux UNAME_M=aarch64
+has "$dir/log" "fetch $RELEASE/cloudflared-linux-arm64 $CLOUDFLARED_SHA256_LINUX_ARM64"
+summary_ok Linux runner
+ok "Linux: an arm64 runner gets the arm64 cloudflared"
 
 run 0 Linux INPUTS_GITHUB_USER=other-user
 has "$dir/log" "curl -sS https://github.com/other-user.keys"
@@ -130,15 +166,18 @@ ok "Linux: the input user's keys are used in place of the actor's"
 
 # --- macOS ---------------------------------------------------------------
 
-run 0 macOS
+run 0 macOS UNAME_M=arm64
 has "$dir/log" "sudo systemsetup -setremotelogin on [token=unset]"
 has "$dir/log" "sudo /usr/sbin/sshd -p 2222 [token=unset]"
-has "$dir/log" "fetch https://github.com/ekzhang/bore/releases/download/$BORE_VERSION/bore-$BORE_VERSION-aarch64-apple-darwin.tar.gz $BORE_SHA256_MACOS_ARM64"
+has "$dir/log" "fetch $RELEASE/cloudflared-darwin-arm64.tgz $CLOUDFLARED_SHA256_MACOS_ARM64"
 hasnt "$dir/log" "apt "
-[ "$(cat "$dir/bore-args")" = "local 2222 --to bore.pub" ] || fail "macOS: bore arguments"
+[ "$(cat "$dir/cloudflared-args")" = "tunnel --no-autoupdate --url tcp://localhost:2222" ] || fail "macOS: cloudflared arguments"
 summary_ok macOS runner
 nothing_leaks
-ok "macOS: remote login and sshd through sudo, the macOS bore, no apt"
+run 0 macOS UNAME_M=x86_64
+has "$dir/log" "fetch $RELEASE/cloudflared-darwin-amd64.tgz $CLOUDFLARED_SHA256_MACOS_X64"
+summary_ok macOS runner
+ok "macOS: remote login and sshd through sudo, the cloudflared of each architecture, no apt"
 
 # --- Windows -------------------------------------------------------------
 
@@ -149,13 +188,11 @@ has "$dir/log" 'Set-Content C:\ProgramData\ssh\administrators_authorized_keys'
 has "$dir/log" 'icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "SYSTEM:(R)" /grant "BUILTIN\Administrators:(R)"'
 has "$dir/log" "stdin: $KEY"
 has "$dir/log" "powershell Start-Service sshd"
-has "$dir/log" "fetch https://github.com/ekzhang/bore/releases/download/$BORE_VERSION/bore-$BORE_VERSION-x86_64-pc-windows-msvc.zip $BORE_SHA256_WINDOWS_X64"
-has "$dir/log" "unpack $dir/tmp/bore.zip $dir/tmp"
-[ ! -e "$dir/tmp/bore.zip" ] || fail "Windows: the zip was left behind"
-[ "$(cat "$dir/bore-args")" = "local 22 --to bore.pub" ] || fail "Windows: bore arguments"
+has "$dir/log" "fetch $RELEASE/cloudflared-windows-amd64.exe $CLOUDFLARED_SHA256_WINDOWS_X64"
+[ "$(cat "$dir/cloudflared-args")" = "tunnel --no-autoupdate --url tcp://localhost:22" ] || fail "Windows: cloudflared arguments"
 summary_ok Windows runneradmin
 nothing_leaks
-ok "Windows: both key files, the PowerShell call, the zip unpacked and removed, port 22, login runneradmin"
+ok "Windows: both key files, the PowerShell call, the bare program, port 22, login runneradmin"
 
 # the second service attempt, when the first fails
 run 0 Windows PS_FAIL=1
@@ -165,26 +202,37 @@ ok "Windows: the service is added when starting it fails"
 # --- every system --------------------------------------------------------
 
 for os in Linux macOS Windows; do
-  run 1 "$os" BORE_SILENT=1 DEBUG_SSH_PORT_LIMIT=0.1
-  has "$dir/out" "::error::debug-ssh: bore tunnel failed; set optional: true to continue without SSH"
-  [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
-  run 0 "$os" BORE_SILENT=1 DEBUG_SSH_PORT_LIMIT=0.1 INPUTS_OPTIONAL=true
-  has "$dir/out" "::warning::bore tunnel failed — continuing without SSH"
-  [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written for a tunnel that never opened"
+  for log in silent refused unregistered elsewhere; do
+    run 1 "$os" CLOUDFLARED_LOG="$log" DEBUG_SSH_TUNNEL_LIMIT=0.5
+    has "$dir/out" "::error::debug-ssh: Cloudflare tunnel failed; set optional: true to continue without SSH"
+    no_tunnel "$os, $log"
+    run 0 "$os" CLOUDFLARED_LOG="$log" DEBUG_SSH_TUNNEL_LIMIT=0.5 INPUTS_OPTIONAL=true
+    has "$dir/out" "::warning::Cloudflare tunnel failed — continuing without SSH"
+    no_tunnel "$os, $log"
+  done
   run 1 "$os" DEBUG_SSH_HOST_KEY="$dir/no-such.pub"
   has "$dir/out" "does not hold an ed25519 host key; the runner cannot be pinned"
-  [ ! -e "$dir/tmp/ssh-info" ] || fail "$os: ssh-info written without a host key to pin"
+  no_tunnel "$os, no host key"
   run 0 "$os" DEBUG_SSH_HOST_KEY="$dir/no-such.pub" INPUTS_OPTIONAL=true
   has "$dir/out" "::warning::runner host key missing — continuing without SSH"
+  no_tunnel "$os, no host key"
 done
-ok "a tunnel that does not open, or a runner without a host key, fails or only warns with INPUTS_OPTIONAL=true, on each system"
+ok "a failure line, a box without a registered connection, an address outside the box and a missing host key fail, or only warn with INPUTS_OPTIONAL=true, on each system"
 
-run 1 Linux BORE_REFUSED=1 DEBUG_SSH_PORT_LIMIT=0.5
-[ ! -e "$dir/tmp/ssh-info" ] || fail "ssh-info written from the address in a failure line"
-ok "a failure line that holds an address is not a tunnel"
+run 1 Linux CLOUDFLARED_LOG=refused DEBUG_SSH_TUNNEL_LIMIT=0.5
+has "$dir/out" "failed to request quick Tunnel"
+ok "a tunnel that does not open prints cloudflared's log"
 
+run 0 Linux CLOUDFLARED_LOG=noisy
+summary_ok Linux runner
+ok "the address in the box is taken from a log that holds others"
+
+for os in Linux macOS; do
+  run 1 "$os" UNAME_M=riscv64
+  has "$dir/out" "::error::debug-ssh: Unsupported arch: riscv64"
+done
 run 1 Plan9
 has "$dir/out" "::error::debug-ssh: Unsupported OS: Plan9"
-ok "an unsupported RUNNER_OS exits 1"
+ok "an unsupported architecture or RUNNER_OS exits 1"
 
 echo "open_tunnel_test: all cases pass"

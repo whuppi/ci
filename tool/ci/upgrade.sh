@@ -10,7 +10,7 @@
 #   Firefox       FIREFOX_VERSION + 3 sha256     product-details.mozilla.org + archive.mozilla.org
 #   Firefox for Android  FIREFOX_ANDROID_VERSION + 2 sha256  archive.mozilla.org (fenix)
 #   geckodriver   GECKODRIVER_VERSION + 3 sha256 mozilla/geckodriver
-#   bore          BORE_VERSION + 3 sha256        ekzhang/bore
+#   cloudflared   CLOUDFLARED_VERSION + 5 sha256 cloudflare/cloudflared
 #   zizmor gate   ZIZMOR_VERSION                 PyPI (ZIZMOR_HOLD_BELOW caps it)
 #   actionlint    ACTIONLINT_VERSION             rhysd/actionlint
 #   pinact        PINACT_VERSION                 suzuki-shunsuke/pinact
@@ -80,10 +80,12 @@ asset_urls() {
   printf 'fvm\tmacos-arm64\t%s\t%s\n' "$fu/fvm-$FVM_VERSION-macos-arm64.tar.gz" "$FVM_SHA256_MACOS_ARM64"
   printf 'fvm\tmacos-x64\t%s\t%s\n'   "$fu/fvm-$FVM_VERSION-macos-x64.tar.gz"   "$FVM_SHA256_MACOS_X64"
   printf 'fvm\twindows-x64\t%s\t%s\n' "$fu/fvm-$FVM_VERSION-windows-x64.zip"    "$FVM_SHA256_WINDOWS_X64"
-  local ru="https://github.com/ekzhang/bore/releases/download/$BORE_VERSION"
-  printf 'bore\tlinux-x64\t%s\t%s\n'   "$ru/bore-$BORE_VERSION-x86_64-unknown-linux-musl.tar.gz" "$BORE_SHA256_LINUX_X64"
-  printf 'bore\tmacos-arm64\t%s\t%s\n' "$ru/bore-$BORE_VERSION-aarch64-apple-darwin.tar.gz"      "$BORE_SHA256_MACOS_ARM64"
-  printf 'bore\twindows-x64\t%s\t%s\n' "$ru/bore-$BORE_VERSION-x86_64-pc-windows-msvc.zip"       "$BORE_SHA256_WINDOWS_X64"
+  local cf="https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION"
+  printf 'cloudflared\tlinux-x64\t%s\t%s\n'   "$cf/cloudflared-linux-amd64"       "$CLOUDFLARED_SHA256_LINUX_X64"
+  printf 'cloudflared\tlinux-arm64\t%s\t%s\n' "$cf/cloudflared-linux-arm64"       "$CLOUDFLARED_SHA256_LINUX_ARM64"
+  printf 'cloudflared\tmacos-arm64\t%s\t%s\n' "$cf/cloudflared-darwin-arm64.tgz"  "$CLOUDFLARED_SHA256_MACOS_ARM64"
+  printf 'cloudflared\tmacos-x64\t%s\t%s\n'   "$cf/cloudflared-darwin-amd64.tgz"  "$CLOUDFLARED_SHA256_MACOS_X64"
+  printf 'cloudflared\twindows-x64\t%s\t%s\n' "$cf/cloudflared-windows-amd64.exe" "$CLOUDFLARED_SHA256_WINDOWS_X64"
   local cu="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION"
   ou="https://github.com/oras-project/oras/releases/download/v$ORAS_VERSION"
   printf 'oras\tlinux-x64\t%s\t%s\n'   "$ou/oras_${ORAS_VERSION}_linux_amd64.tar.gz"  "$ORAS_SHA256_LINUX_X64"
@@ -355,25 +357,29 @@ if [ -n "$pinact_latest" ] && [ "$pinact_latest" != "$PINACT_VERSION" ] && newer
   [ "$MODE" = apply ] && set_kv PINACT_VERSION "$pinact_latest" "$VERSIONS"
 fi
 
-# ── bore (version + 3 verified sha256, all in versions.env) ──────────
-bore_latest="$(gh_latest_tag ekzhang/bore)"
-if [ -n "$bore_latest" ] && [ "$bore_latest" != "$BORE_VERSION" ] && newer_than_pin bore "$BORE_VERSION" "$bore_latest"; then
+# ── cloudflared (version + 5 verified sha256, all in versions.env) ────
+cf_latest="$(gh_latest_tag cloudflare/cloudflared)"
+if [ -n "$cf_latest" ] && [ "$cf_latest" != "$CLOUDFLARED_VERSION" ] && newer_than_pin cloudflared "$CLOUDFLARED_VERSION" "$cf_latest"; then
   if [ "$MODE" = apply ]; then
-    u="https://github.com/ekzhang/bore/releases/download/$bore_latest"
-    lx="$(sha256_of "$u/bore-$bore_latest-x86_64-unknown-linux-musl.tar.gz")"
-    mac="$(sha256_of "$u/bore-$bore_latest-aarch64-apple-darwin.tar.gz")"
-    win="$(sha256_of "$u/bore-$bore_latest-x86_64-pc-windows-msvc.zip")"
-    if [ -n "$lx" ] && [ -n "$mac" ] && [ -n "$win" ]; then
-      drift=1; echo "bore: $BORE_VERSION -> $bore_latest (+ 3 sha256)"
-      set_kv BORE_VERSION "$bore_latest" "$VERSIONS"
-      set_kv BORE_SHA256_LINUX_X64 "$lx" "$VERSIONS"
-      set_kv BORE_SHA256_MACOS_ARM64 "$mac" "$VERSIONS"
-      set_kv BORE_SHA256_WINDOWS_X64 "$win" "$VERSIONS"
+    u="https://github.com/cloudflare/cloudflared/releases/download/$cf_latest"
+    lx="$(sha256_of "$u/cloudflared-linux-amd64")"
+    la="$(sha256_of "$u/cloudflared-linux-arm64")"
+    ma="$(sha256_of "$u/cloudflared-darwin-arm64.tgz")"
+    mx="$(sha256_of "$u/cloudflared-darwin-amd64.tgz")"
+    win="$(sha256_of "$u/cloudflared-windows-amd64.exe")"
+    if [ -n "$lx" ] && [ -n "$la" ] && [ -n "$ma" ] && [ -n "$mx" ] && [ -n "$win" ]; then
+      drift=1; echo "cloudflared: $CLOUDFLARED_VERSION -> $cf_latest (+ 5 sha256)"
+      set_kv CLOUDFLARED_VERSION "$cf_latest" "$VERSIONS"
+      set_kv CLOUDFLARED_SHA256_LINUX_X64 "$lx" "$VERSIONS"
+      set_kv CLOUDFLARED_SHA256_LINUX_ARM64 "$la" "$VERSIONS"
+      set_kv CLOUDFLARED_SHA256_MACOS_ARM64 "$ma" "$VERSIONS"
+      set_kv CLOUDFLARED_SHA256_MACOS_X64 "$mx" "$VERSIONS"
+      set_kv CLOUDFLARED_SHA256_WINDOWS_X64 "$win" "$VERSIONS"
     else
-      echo "::error::bore: $bore_latest available but an asset download failed; bump by hand"; blocked=1
+      echo "::error::cloudflared: $cf_latest available but an asset download failed; bump by hand"; blocked=1
     fi
   else
-    drift=1; echo "bore: $BORE_VERSION -> $bore_latest (apply fetches + verifies 3 sha256)"
+    drift=1; echo "cloudflared: $CLOUDFLARED_VERSION -> $cf_latest (apply fetches + verifies 5 sha256)"
   fi
 fi
 

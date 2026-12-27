@@ -14,7 +14,7 @@
 # and fails when they differ.
 #
 # Not to be confused with whuppi/ci's OWN tool/ci/upgrade.sh, which watches the
-# five binary pins whuppi/ci itself owns (fvm, Chrome, bore, zizmor,
+# five binary pins whuppi/ci itself owns (fvm, Chrome, cloudflared, zizmor,
 # actionlint), sources tool/lib.sh, and is run from the ci tree, never copied. This script
 # is its repository-side counterpart: self-contained, one pin, no lib.sh.
 #
