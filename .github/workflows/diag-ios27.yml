@@ -13,14 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { id: A, name: "A baseline Xcode 27.2 runtime 27.2" }
-          - { id: B, name: "B Xcode 27.3 drives runtime 27.2" }
-          - { id: C, name: "C Xcode 27.3 with runtime 27.3" }
-          - { id: D, name: "D quiet host before boot" }
-          - { id: E, name: "E quiet simulator after boot" }
-          - { id: F, name: "F B and D and E together" }
-          - { id: G, name: "G control Xcode 27.1 runtime 27.1" }
-          - { id: H, name: "H daemons disabled before first boot" }
+          - { id: E, name: "E first" }
+          - { id: E, name: "E second" }
+          - { id: P, name: "E-plus first" }
+          - { id: P, name: "E-plus second" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
