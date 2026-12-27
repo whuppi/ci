@@ -50,6 +50,7 @@ ok "the test program's address opens in the booted simulator, the script waits, 
 
 # The real wait: a signal ends the script, and it closes the browser first.
 : > "$dir/calls"
+: > "$dir/out"
 env CALLS="$dir/calls" PHONE_XCRUN="$dir/xcrun" bash "$here/phone_browser.sh" --phone=iphone-safari "$url" > "$dir/out" 2> "$dir/err" &
 pid=$!
 tries=0
@@ -198,6 +199,7 @@ ok "android: a call that fails is named with what it printed"
 
 # The real wait: a signal ends the script, and it closes the browser first.
 : > "$dir/calls"
+: > "$dir/out"
 env CALLS="$dir/calls" PHONE_ADB="$dir/adb" bash "$here/phone_browser.sh" --phone=android-chrome "$url" > "$dir/out" 2> "$dir/err" &
 pid=$!
 tries=0

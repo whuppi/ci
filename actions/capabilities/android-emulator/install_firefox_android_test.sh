@@ -3,8 +3,8 @@
 # Offline: a stub adb and a stub download program stand in for the emulator and
 # the network. Covers: the APK of the emulator's ABI is fetched from the
 # address of the pin, with the pinned sha256 of that ABI, and installed on the
-# emulator's serial; the GeckoView config with the two persist() prefs is
-# pushed, the package is made the debug app and the app force-stopped, and both
+# emulator's serial; the GeckoView config, with the two persist() prefs and no
+# limit on a script's time, is pushed, the package is made the debug app and the app force-stopped, and both
 # the config and the debug app setting are read back; an ABI with no pin, a
 # failed download, a failed install, an install that leaves no package and each
 # failed Gecko prefs step are errors that say which.
@@ -21,7 +21,8 @@ ok() { echo "ok: $1"; }
 
 prefs='prefs:
   dom.storageManager.prompt.testing: true
-  dom.storageManager.prompt.testing.allow: true'
+  dom.storageManager.prompt.testing.allow: true
+  dom.max_script_run_time: 0'
 printf '%s\n' "$prefs" > "$dir/want-config"
 config=/data/local/tmp/org.mozilla.firefox-geckoview-config.yaml
 
@@ -76,14 +77,14 @@ run 0 STUB_ABI=x86_64
 grep -Fx "fetch $base/fenix-$FIREFOX_ANDROID_VERSION-android-x86_64/fenix-$FIREFOX_ANDROID_VERSION.multi.android-x86_64.apk $FIREFOX_ANDROID_SHA256_X86_64" "$dir/calls" > /dev/null \
   || { cat "$dir/calls" >&2; fail "x86_64: the download was not the pinned APK with the pinned hash"; }
 grep -E '^-s emulator-5554 install /' "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: the APK was not installed on the serial"; }
-cmp -s "$dir/want-config" "$dir/pushed" || { cat "$dir/pushed" >&2; fail "x86_64: the pushed GeckoView config is not the two persist() prefs"; }
+cmp -s "$dir/want-config" "$dir/pushed" || { cat "$dir/pushed" >&2; fail "x86_64: the pushed GeckoView config is not the two persist() prefs and no script limit"; }
 grep -E "^-s emulator-5554 push /.*/geckoview-config.yaml $config$" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: the GeckoView config was not pushed to $config"; }
 grep -Fx -- "-s emulator-5554 shell chmod 644 $config" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: the GeckoView config was not made readable"; }
 grep -Fx -- "-s emulator-5554 shell am set-debug-app --persistent org.mozilla.firefox" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: org.mozilla.firefox was not made the debug app"; }
 grep -Fx -- "-s emulator-5554 shell am force-stop org.mozilla.firefox" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: Firefox was not force-stopped after the setup"; }
 grep -Fx -- "-s emulator-5554 shell settings get global debug_app" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: the debug app setting was not read back"; }
 grep -Fx -- "-s emulator-5554 shell cat $config" "$dir/calls" > /dev/null || { cat "$dir/calls" >&2; fail "x86_64: the GeckoView config was not read back"; }
-ok "an x86_64 emulator gets the x86_64 APK, verified by its pinned hash, installed on its serial, and the persist() prefs are set and read back"
+ok "an x86_64 emulator gets the x86_64 APK, verified by its pinned hash, installed on its serial, and its prefs (persist() answered, no script limit) are set and read back"
 
 run 0 STUB_ABI=arm64-v8a
 grep -Fx "fetch $base/fenix-$FIREFOX_ANDROID_VERSION-android-arm64-v8a/fenix-$FIREFOX_ANDROID_VERSION.multi.android-arm64-v8a.apk $FIREFOX_ANDROID_SHA256_ARM64_V8A" "$dir/calls" > /dev/null \

@@ -50,7 +50,8 @@ inputs:
       after which Firefox may send Mozilla the usage data it sends for any user,
       read from its source and not observed) once the emulator has settled, before the
       script runs, with the two Gecko prefs that answer
-      navigator.storage.persist() without a prompt set through the GeckoView
+      navigator.storage.persist() without a prompt, and the one that lifts the
+      limit on a page script's time, set through the GeckoView
       config file while Firefox is the debug app. Linux and macOS only: a
       Windows run refuses it.
     required: false
