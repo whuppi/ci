@@ -226,6 +226,7 @@ order() {
     prev="$n"
   done
 }
+build_has() { grep -F -x -- "build=$1" "$STATE/result" > /dev/null || fail "no result line 'build=$1': $(cat "$STATE/result")"; }
 result_has() { grep -F -x -- "$1" "$STATE/result" > /dev/null || fail "no result line '$1': $(cat "$STATE/result")"; }
 env_has() { grep -F -x -- "$1" "$STATE/env" > /dev/null || fail "no GITHUB_ENV line '$1': $(cat "$STATE/env")"; }
 nothing_fetched() {
@@ -429,6 +430,7 @@ ok_run "two runtimes of one version"
   || fail "the device is not on the runtime that has the model: $(cat "$STATE/devices.tsv")"
 grep -F -x "iOS 26.5: took build 23F1 for iPhone 16, passed over 23F2" "$STATE/out" > /dev/null \
   || fail "the choice is not said: $(cat "$STATE/out")"
+build_has 23F1
 ok "among runtimes of one version the one that has the model is taken, and the output names both builds"
 
 # --- refusals ---------------------------------------------------------------

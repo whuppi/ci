@@ -46,6 +46,9 @@ outputs:
   version:
     description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.version }}
+  build:
+    description: "Build of the runtime, such as 23A8464; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.build }}
   developer-dir:
     description: "DEVELOPER_DIR of the installed Xcode whose simulator SDK covers the runtime; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.developer_dir }}

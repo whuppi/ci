@@ -7,7 +7,7 @@
 # asked for (by default the newest one the machine lists as available) and the
 # device's Safari has the same major and minor number.
 #
-# IOS_SIMULATOR_UDID, IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach it from
+# IOS_SIMULATOR_UDID, IOS_SIMULATOR_VERSION, IOS_SIMULATOR_BUILD and IOS_SIMULATOR_RUNTIME reach it from
 # the capability's own results. Left unset — on a developer's Mac — the device is
 # then the only one booted, which is the one Flutter picks, and it is found by that.
 #
@@ -18,12 +18,14 @@
 #                           the machine lists with a patch number (26.0.1 for 26.0)
 #                           is the one asked for
 #   IOS_SIMULATOR_VERSION   the version the capability reported (its version
-#                           output); when set, the device must be on the runtime
-#                           of its major and minor, and the machine is not asked
-#                           for its list of runtimes: the capability asked before
-#                           the boot which runtime to take, the newest included,
-#                           and in the minute after a boot that list can take
-#                           minutes to answer
+#                           output); when set alone, the runtime must be exactly it
+#   IOS_SIMULATOR_BUILD     the build the capability reported (its build output);
+#                           when set, the booted device itself is asked for its
+#                           runtime's build, which must be it, and the machine is
+#                           not asked for its list of runtimes: the capability
+#                           asked before the boot which runtime to take, the
+#                           newest included, and in the minute after a boot that
+#                           list can take minutes to answer
 #
 # Overrides for the offline test (check_ios_simulator_test.sh); each default is what
 # a Mac uses, so nothing changes when they are unset:
@@ -57,21 +59,20 @@ fi
 
 runtime_id="$(jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' <<< "$devices")"
 [ -n "$runtime_id" ] || die "wanted the device $udid booted, found it is not among the booted ones"
-if [ -n "${IOS_SIMULATOR_VERSION:-}" ]; then
-  # A runtime for one phone alone ends its identifier with that phone's name.
-  want_id="com.apple.CoreSimulator.SimRuntime.iOS-$(cut -d. -f1,2 <<< "$IOS_SIMULATOR_VERSION" | tr . -)"
-  case "$runtime_id" in
-    "$want_id" | "$want_id"-*) ;;
-    *) die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $runtime_id" ;;
-  esac
-  booted="$IOS_SIMULATOR_VERSION"
-  echo "booted $booted ($runtime_id), asked $asked"
+if [ -n "${IOS_SIMULATOR_BUILD:-}" ]; then
+  build="$("$xcrun" simctl getenv "$udid" SIMULATOR_RUNTIME_BUILD_VERSION)" || die "'simctl getenv' for the runtime's build failed"
+  [ "$build" = "$IOS_SIMULATOR_BUILD" ] || die "wanted the runtime the capability reported, build $IOS_SIMULATOR_BUILD, found the device on build $build"
+  booted="${IOS_SIMULATOR_VERSION:?the capability reports a version beside a build}"
+  echo "booted $booted, build $build, asked $asked"
 else
   runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
   booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   [ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
   newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
-  echo "booted $booted, newest listed $newest, asked $asked"
+  echo "booted $booted, newest listed $newest, asked $asked${IOS_SIMULATOR_VERSION:+, capability said $IOS_SIMULATOR_VERSION}"
+  if [ -n "${IOS_SIMULATOR_VERSION:-}" ] && [ "$booted" != "$IOS_SIMULATOR_VERSION" ]; then
+    die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $booted"
+  fi
   if [ "$asked" = newest ]; then
     [ "$booted" = "$newest" ] || die "wanted the newest runtime the machine lists, $newest, found the device on $booted"
   fi
