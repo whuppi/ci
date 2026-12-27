@@ -75,22 +75,23 @@ index "$dir/new.plist" ${specs[@]+"${specs[@]}"} \
   "iOS 99.1 Simulator Runtime|99.1" \
   "iOS 99.2 beta Simulator Runtime|99.2" \
   "iOS 99.3 Release Candidate Simulator Runtime|99.3" \
-  "iOS 27.0 Simulator Runtime|27.0" \
+  "iOS 98.0 Simulator Runtime|98.0" \
   "iOS 15.0 Simulator Runtime|15.0" \
   "iOS 14.5 Simulator|14.5" \
   "tvOS 99.4 Simulator Runtime|99.4" \
   "iOS 99.1 Simulator Runtime|99.1"
+# The table's own copy with a major no hosted Xcode runs.
+{ cat "$table"; echo '# excluded major: 98'; } > "$repo/actions/capabilities/ios-simulator/runtimes.txt"
 run "$dir/new.plist"
 [ "$status" = 1 ] || fail "an index with a new iOS exited $status, expected 1"
 grep -F -x "::error::ios-runtime 99.1 is in Apple's index and not in runtimes.txt" "$dir/err" > /dev/null || fail "the new version is not named: $(cat "$dir/err")"
 [ "$(grep -c 'ios-runtime' "$dir/err")" = 1 ] || fail "something else was named, or the version twice: $(cat "$dir/err")"
-ok "a released version the table lacks is named once and fails the run; a beta, a release candidate, iOS 14, tvOS, the excluded major 27 and the excluded version 15.0 are not named"
+ok "a released version the table lacks is named once and fails the run; a beta, a release candidate, iOS 14, tvOS, an excluded major and the excluded version 15.0 are not named"
 
-# The excluded major is the table's own line: without it 27.0 is a finding.
-grep -v '^# excluded major: 27$' "$table" > "$repo/actions/capabilities/ios-simulator/runtimes.txt"
-run "$dir/new.plist"
-grep -F "ios-runtime 27.0 is in Apple's index and not in runtimes.txt" "$dir/err" > /dev/null || fail "27.0 is skipped without the excluded line: $(cat "$dir/err")"
+# The excluded major is the table's own line: without it 98.0 is a finding.
 cp "$table" "$repo/actions/capabilities/ios-simulator/runtimes.txt"
+run "$dir/new.plist"
+grep -F "ios-runtime 98.0 is in Apple's index and not in runtimes.txt" "$dir/err" > /dev/null || fail "98.0 is skipped without the excluded line: $(cat "$dir/err")"
 ok "the excluded major comes from the table's '# excluded major:' line"
 
 # The excluded version is the table's own line too: without it 15.0 is a finding.
