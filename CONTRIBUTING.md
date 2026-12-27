@@ -69,7 +69,7 @@ Merging to `main` ships nothing by itself, because repositories pin `@vX.Y.Z`. A
 - **Third-party actions are SHA-pinned** with a version comment. Only `whuppi/ci/*` refs may use a tag or branch (the zizmor `ref-pin` policy).
 - **`tool/versions.env` is written only by `set_kv`** in `tool/ci/upgrade.sh`. It is a sourced file, so an unvalidated write would run code.
 - **A workflow holds no logic.** A `run:` block calls a tested script, a job with steps is named `<kind>: <what>`, and a row is generated from `tool/support.yaml`, never typed (`tool/lint_workflows.sh`).
-- **Every wait has a limit.** A job with steps states `timeout-minutes`, a check of `tool/support.yaml` states `timeout`, a script declares each wait's limit once in the block at its top with a test that lets it expire, `bounded` is the one way to end a command, and every `curl` has `--max-time`. `docs/ARCHITECTURE.md`, "Time limits", has the levels.
+- **Every wait has a limit.** A job with steps states `timeout-minutes`, a check of `tool/support.yaml` states `timeout_minutes`, a script declares each wait's limit once in the block at its top with a test that lets it expire, `bounded` is the one way to end a command, and every `curl` has `--max-time`. `docs/ARCHITECTURE.md`, "Time limits", has the levels.
 
 ## Where a change goes
 

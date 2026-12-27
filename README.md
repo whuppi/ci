@@ -46,7 +46,7 @@ A job of your own workflow hands a row to `actions/row`:
 ```yaml
   test-web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -74,16 +74,18 @@ A matrix job passes its row whole:
             runner: ubuntu-24.04
             make: test-web
             timeout_minutes: 20
+            job_timeout_minutes: 24
             args: BROWSER=chrome
             chrome: true
           - name: Web Firefox
             runner: ubuntu-24.04
             make: test-web
             timeout_minutes: 20
+            job_timeout_minutes: 24
             args: BROWSER=firefox
             firefox: true
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
