@@ -55,6 +55,7 @@ STUB
 cat > "$dir/build/bore" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" > "$BORE_ARGS"
+if [ -n "${BORE_REFUSED:-}" ]; then echo "Error: could not connect to bore.pub:7835"; exit 1; fi
 [ -n "${BORE_SILENT:-}" ] || echo "listening at bore.pub:40123"
 STUB
 chmod +x "$dir/build/bore" "$dir/bin/curl" "$dir/bin/sudo" "$dir/bin/powershell"
@@ -177,6 +178,10 @@ for os in Linux macOS Windows; do
   has "$dir/out" "::warning::runner host key missing — continuing without SSH"
 done
 ok "a tunnel that does not open, or a runner without a host key, fails or only warns with INPUTS_OPTIONAL=true, on each system"
+
+run 1 Linux BORE_REFUSED=1 DEBUG_SSH_PORT_LIMIT=0.5
+[ ! -e "$dir/tmp/ssh-info" ] || fail "ssh-info written from the address in a failure line"
+ok "a failure line that holds an address is not a tunnel"
 
 run 1 Plan9
 has "$dir/out" "::error::debug-ssh: Unsupported OS: Plan9"
