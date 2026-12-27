@@ -60,7 +60,7 @@ jobs:
           pull-number: ${{ github.event.pull_request.number }}
           variables: ${{ toJSON(vars) }}
           # support:begin runner-labels
-          runner-labels: 'macos-15 macos-15-intel macos-26 ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026'
+          runner-labels: 'macos-15 macos-15-intel macos-26 ubuntu-24.04 ubuntu-24.04-arm windows-11-arm windows-2025-vs2026 xcode-27'
           # support:end runner-labels
           # support:begin unread
           unread: |
@@ -257,6 +257,10 @@ jobs:
           - { name: "capability: iOS 26.4 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.4", timeout_minutes: 50, class: base }
           - { name: "capability: iOS 26.4.1 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.4.1", timeout_minutes: 50, class: base }
           - { name: "capability: iOS 26.5 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", make: check-ios-runtimes, args: "RUNTIMES=26.5", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 27.0 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['xcode-27'] }}", make: check-ios-runtimes, args: "RUNTIMES=27.0", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 27.1 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['xcode-27'] }}", make: check-ios-runtimes, args: "RUNTIMES=27.1", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 27.2 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['xcode-27'] }}", make: check-ios-runtimes, args: "RUNTIMES=27.2", timeout_minutes: 50, class: base }
+          - { name: "capability: iOS 27.3 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['xcode-27'] }}", make: check-ios-runtimes, args: "RUNTIMES=27.3", timeout_minutes: 50, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:

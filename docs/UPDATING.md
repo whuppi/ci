@@ -41,6 +41,15 @@ A repository opts in by calling the reusable workflow with `sweepActions: true`,
    - Decide whether the key works inside `linux-vm`. When it does not, add it to the list in `actions/capabilities/linux-vm/check_row_for_vm.sh`.
 4. Run `make check`, then cut a MINOR release. Repositories opt in by a key in a row; the change is additive and nothing breaks.
 
+## Running a row on iOS 27
+
+Only the `xcode-27` hosted image carries Xcode 27, so a row whose `ios-simulator-runtime` is an iOS 27 line of `capabilities/ios-simulator/runtimes.txt` runs on it; an older image refuses the version for having no Xcode that covers it. In the repository's support model, add the runner and point the row at it:
+
+- in `runners`, `xcode-27: { title: macos-arm64, at: { system: macos } }`, and in `rows`, `runner: xcode-27`;
+- `ios-simulator-model` a model the runtime has, as that file's `model` column names one;
+- `xcode-27` under `self-hosted-runner: labels:` of `.github/actionlint.yaml`, since actionlint's bundled list may not know it;
+- `make support-write`, which writes the label into the plan job's `runner-labels` and the rows.
+
 ## Changing an interface
 
 Inputs, secrets, and the contracts of jobs and steps are the compatibility surface of `actions/row` and of every reusable workflow. Renaming or removing an input, changing a default so that behavior changes, or renaming a gate job or a job of `pr-checks.yml` that a repository's ruleset requires is a **MAJOR** release (the `Required checks` job of `pr-checks.yml` then fails until the ruleset is printed and applied again), with a CHANGELOG entry that spells out what repositories must change. Adding an optional input with a safe default is MINOR.

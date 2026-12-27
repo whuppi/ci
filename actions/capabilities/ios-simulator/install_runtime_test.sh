@@ -419,7 +419,7 @@ ok "a runtime marked unavailable counts as not installed"
 
 prep refuse "17.5"
 versions="$(awk -F'\t' '$0 !~ /^#/ && NF >= 3 { printf "%s%s", sep, $1; sep = " " }' "$here/runtimes.txt")"
-for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.0 27.2 17.5.1.2 1.2.3 abc latest 16. .16 16..4 -16.4 16.4-beta "15.5 16.4"; do
+for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.4 28.0 17.5.1.2 1.2.3 abc latest 16. .16 16..4 -16.4 16.4-beta "15.5 16.4"; do
   run refuse INPUTS_RUNTIME="$bad"
   [ "$status" = 1 ] || fail "the runtime '$bad' exited $status, expected 1"
   [ ! -s "$STATE/calls" ] || fail "the runtime '$bad' ran commands: $(cat "$STATE/calls")"

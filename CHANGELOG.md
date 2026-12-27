@@ -2,6 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.0
+
+<!-- release: hold: the iOS 27 rows have to pass on the hosted image first -->
+
+- Added iOS 27.0, 27.1, 27.2 and 27.3 to `capabilities/ios-simulator`, on the `xcode-27` hosted image, which the plan job now resolves as a runner label; a package's iOS 27 row is described in `docs/UPDATING.md`, "Running a row on iOS 27"
+
 ## 16.0.0
 
 A green gate has always judged everything its pull request must pass: an edit of a pull request no longer starts a small run under the name of the full one, and a branch requires the gates that were judged for it.

@@ -35,7 +35,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
 | `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
-| `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64) |
+| `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
 ## World: capabilities
 
@@ -541,13 +541,13 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: runtimes
 
-27 combinations, 27 exist: tested 27.
+31 combinations, 31 exist: tested 31.
 
 ### `make check-ios-runtimes`: each place, normal and with one thing changed
 
-| system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| macos | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
+| system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 | iOS 27.0 | iOS 27.1 | iOS 27.2 | iOS 27.3 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| macos | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -562,9 +562,13 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: iOS 26.4 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4` |
 | capability: iOS 26.4.1 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4.1` |
 | capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
+| capability: iOS 27.0 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.0` |
+| capability: iOS 27.1 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.1` |
+| capability: iOS 27.2 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.2` |
+| capability: iOS 27.3 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.3` |
 
 <details>
-<summary>All 27 cells of runtimes</summary>
+<summary>All 31 cells of runtimes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -595,6 +599,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `runtimes/check-ios-runtimes/macos/26.4` | 🟩 tested | capability: iOS 26.4 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 tested | capability: iOS 26.4.1 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/26.5` | 🟩 tested | capability: iOS 26.5 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.0` | 🟩 tested | capability: iOS 27.0 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.1` | 🟩 tested | capability: iOS 27.1 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.2` | 🟩 tested | capability: iOS 27.2 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.3` | 🟩 tested | capability: iOS 27.3 (macos-arm64) |
 
 </details>
 
