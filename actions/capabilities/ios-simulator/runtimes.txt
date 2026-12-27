@@ -14,8 +14,6 @@
 #            download: Apple's own `xcodebuild -downloadPlatform iOS
 #            -buildVersion <version>`; not pinned, it comes through the
 #            vendor's own channel.
-#            fresh: as download, and also when the image already holds the
-#            version: the image's copy is removed first and fetched again.
 #   runner   the hosted image whose Xcode can install and boot it: its Xcode
 #            folders are read with `xcodebuild -showsdks`, and the Xcode chosen
 #            is the one whose iOS Simulator SDK is the lowest SDK that is at
@@ -115,13 +113,7 @@
 26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	macos-26 is not scarce, so each runtime has its own row
 # iOS 27: every line maps to the SDK of its own number. The image carries 27.0,
 # 27.1 and 27.2; it lists only an iPhone Duo on 27.1.
-# `fresh`: image xcode-27-arm64 20261216.0451 downloaded its runtimes before
-# Xcode 27.3 RC put a newer CoreSimulator on the machine, so a booted simulator
-# on its copy overloads the runner and simctl stops answering
-# (actions/runner-images#15374 and #15553). A runtime fetched in the job is set
-# up by the CoreSimulator the machine has. These lines return to `download`, the
-# image's own copy, when image 20261216.0451 is gone.
-27.0	fresh	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row
-27.1	fresh	xcode-27	iPhone Duo	27	27.1	base	xcode-27 is not scarce, so each runtime has its own row
-27.2	fresh	xcode-27	iPhone 17e	27	27.2	base	xcode-27 is not scarce, so each runtime has its own row
-27.3	fresh	xcode-27	iPhone 17e	27	27.3		
+27.0	download	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row
+27.1	download	xcode-27	iPhone Duo	27	27.1	base	xcode-27 is not scarce, so each runtime has its own row
+27.2	download	xcode-27	iPhone 17e	27	27.2	base	xcode-27 is not scarce, so each runtime has its own row
+27.3	download	xcode-27	iPhone 17e	27	27.3		

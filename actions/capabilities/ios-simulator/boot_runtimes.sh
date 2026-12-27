@@ -77,12 +77,10 @@
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
 #   IOS_SIMULATOR_VERSION_LIMIT  seconds one version may run (default 1500)
 #   IOS_SIMULATOR_REMOVAL_LIMIT  seconds one version's removal may run (default 300)
-#   IOS_SIMULATOR_SAMPLE_LIMIT  seconds a `fresh` line is watched after its boot (default 300)
 #
 # Usage: RUNTIMES=15.2,15.4,15.5 boot_runtimes.sh
 : "${IOS_SIMULATOR_VERSION_LIMIT:=1500}"   # one runtime's install, boot and verdict
 : "${IOS_SIMULATOR_REMOVAL_LIMIT:=300}"   # one runtime's delete and the folders it leaves
-: "${IOS_SIMULATOR_SAMPLE_LIMIT:=300}"    # seconds the machine is watched after the boot of a `fresh` line
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -229,25 +227,6 @@ bootstatus_wait() {
   fi
 }
 
-# The evidence of a `fresh` line: every 30 seconds after the boot, the machine's
-# one-minute load and what one simctl call costs on it.
-sample_load() {
-  local start=$SECONDS at took status load wait left
-  echo "after boot: seconds, one-minute load, seconds of 'simctl list runtimes -j' (exit status)"
-  while [ $((SECONDS - start)) -lt "$IOS_SIMULATOR_SAMPLE_LIMIT" ]; do
-    at=$SECONDS
-    load="$(uptime | sed 's/.*load average[s]*: *//' | awk '{ print $1 }')"
-    status=0
-    bounded "$IOS_SIMULATOR_SAMPLE_LIMIT" xcrun simctl list runtimes -j > /dev/null 2>&1 || status=$?
-    took=$((SECONDS - at))
-    echo "after boot: $((at - start)), $load, $took (exit $status)"
-    wait=$((30 - took % 30))
-    left=$((start + IOS_SIMULATOR_SAMPLE_LIMIT - SECONDS))
-    [ "$wait" -le "$left" ] || wait=$left
-    [ "$wait" -le 0 ] || sleep "$wait"
-  done
-}
-
 # install_and_prove <version>: fetches the runtime the machine lacks, boots the
 # device of the table's model for it, and proves the runtime and Safari are the
 # version asked for. Runs under walk_values' time limit, so it speaks by its
@@ -270,10 +249,7 @@ install_and_prove() {
   reclaim_roots "$roots_table" | while IFS=$'\t' read -r name root depth _ _; do
     folders_of "$root" "$depth" > "$work/before-$name-$v"
   done
-  if [ "$how" = fresh ]; then
-    echo "iOS $v: the machine's copy, when it has one, is replaced by a download"
-    echo "$how" > "$work/got-$v"
-  elif listed "$v"; then
+  if listed "$v"; then
     echo "iOS $v: already listed by the machine"
     echo listed > "$work/got-$v"
   else
@@ -285,7 +261,6 @@ install_and_prove() {
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
   bootstatus_wait "$v" "$udid" || return 1
-  [ "$how" != fresh ] || sample_load
   runtimes="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
     { echo "::error::ios-simulator: $v: xcrun simctl list runtimes -j failed" >&2; return 1; }
   id="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" ||

@@ -14,12 +14,7 @@
 #                   `package` (iOS 15: Apple's pinned package, installed by
 #                   hand, below) or `download`
 #                   (`xcodebuild -downloadPlatform iOS -buildVersion <version>`,
-#                   which must then list the runtime). A `fresh` line is
-#                   downloaded that way even when the machine lists it: the
-#                   chosen Xcode's first launch is run, the copy the machine
-#                   holds is removed with `xcrun simctl runtime delete`, and
-#                   the runtime is fetched again, so the CoreSimulator the
-#                   machine has now is the one that sets it up
+#                   which must then list the runtime)
 #   anything else   refused before any command runs, with the table's versions
 #
 # A runtime that Apple's command fetches is not hash-pinned by this repository:
@@ -96,8 +91,6 @@
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
 #   IOS_SIMULATOR_INSTALL_LIMIT  seconds mount, expand, flatten, install and the
 #                                download may run (default 900)
-#   IOS_SIMULATOR_PLISTBUDDY  the reader of CoreSimulator's version
-#   IOS_SIMULATOR_CORESIMULATOR_PLIST  CoreSimulator's Info.plist
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
 : "${IOS_SIMULATOR_INSTALL_LIMIT:=900}"   # seconds mount, expand, flatten, install and the download may run
@@ -116,7 +109,6 @@ fetch="${IOS_SIMULATOR_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 tmp_dir="${IOS_SIMULATOR_TMP:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
 
 runtime="${INPUTS_RUNTIME:-}"
-download_version="$runtime"   # what Apple's command is asked for; a `fresh` line asks by build
 model="${INPUTS_MODEL:-}"
 
 die() {
@@ -136,7 +128,7 @@ if [ "$runtime" = newest ]; then
 else
   mode="$(awk -F'\t' -v v="$runtime" '$0 !~ /^#/ && NF >= 3 && ($1 "") == (v "") { print $2; exit }' "$table")"
   case "$mode" in
-    package | download | fresh) ;;
+    package | download) ;;
     *)
       versions="$(awk -F'\t' '$0 !~ /^#/ && NF >= 3 { printf "%s%s", sep, $1; sep = " " }' "$table")"
       die "runtime '$runtime' is not accepted; accepted: newest, or a version of runtimes.txt: $versions"
@@ -240,7 +232,7 @@ install_package() {
 # Runs in a background subshell under bounded(); exec lets the time limit end
 # xcodebuild itself.
 run_download() {
-  exec xcodebuild -downloadPlatform iOS -buildVersion "$download_version" > "$work/download.log" 2>&1
+  exec xcodebuild -downloadPlatform iOS -buildVersion "$runtime" > "$work/download.log" 2>&1
 }
 
 # `simctl list runtimes` starts the simulator service, which Apple's download
@@ -254,7 +246,7 @@ download_runtime() {
   make_work
   for attempt in 1 2; do
     start_service
-    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $download_version"
+    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime"
     status=0
     bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download || status=$?
     if [ "$status" -eq 0 ]; then
@@ -269,71 +261,7 @@ download_runtime() {
     break
   done
   tr '\r' '\n' < "$work/download.log" | tail -n 40 >&2
-  die "xcodebuild -downloadPlatform iOS -buildVersion $download_version failed (exit $status); its output is above"
-}
-
-# The CoreSimulator that sets up and boots every runtime of the machine.
-coresimulator_version() {
-  "${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}" -c 'Print :CFBundleVersion' \
-    "${IOS_SIMULATOR_CORESIMULATOR_PLIST:-/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/Info.plist}" 2>/dev/null ||
-    echo unknown
-}
-
-# The disk images of the wanted iOS, `<id> <build> <bytes>` to a line. tvOS,
-# watchOS and xrOS share its version number, and an iOS version may have a second
-# runtime for one phone alone, whose identifier ends in that phone's name.
-runtime_images() {
-  local listing
-  listing="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" || die "xcrun simctl runtime list -j failed"
-  jq -r --arg want "$runtime" '
-    ("com.apple.CoreSimulator.SimRuntime.iOS-" + ($want | split(".")[0:2] | join("-"))) as $id
-    | to_entries[] | select(.value.version == $want and .value.runtimeIdentifier == $id)
-    | "\(.key) \(.value.build // "") \(.value.sizeBytes // "unknown")"' <<< "$listing"
-}
-
-# Removes the machine's own copy of the wanted runtime, so that the download
-# that follows installs it anew. `runtime delete` returns before the image is
-# gone, so the list is read until it is.
-remove_held() {
-  local id ids said deadline
-  # $as_root is a command prefix, empty or a word list, never quoted.
-  bounded "$IOS_SIMULATOR_INSTALL_LIMIT" $as_root env "DEVELOPER_DIR=$developer_dir" xcodebuild -runFirstLaunch ||
-    die "xcodebuild -runFirstLaunch failed"
-  echo "CoreSimulator $(coresimulator_version)"
-  echo "the runtimes before:"
-  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list || true
-  ids="$(runtime_images)"
-  [ -n "$ids" ] || echo "iOS $runtime: no disk image of it to remove"
-  # The build the machine held is the one fetched again: a version number alone
-  # can name the runtime that is for one phone.
-  download_version="$(awk 'NR == 1 { print $2 }' <<< "$ids")"
-  [ -n "$download_version" ] || download_version="$runtime"
-  for id in $(awk '{ print $1 }' <<< "$ids"); do
-    echo "iOS $runtime: removing the machine's copy, image $id"
-    if ! said="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)"; then
-      echo "$said"
-      die "xcrun simctl runtime delete $id was refused; its output is above"
-    fi
-    echo "$said"
-  done
-  deadline=$((SECONDS + IOS_SIMULATOR_COMMAND_LIMIT))
-  while [ -n "$(runtime_images)" ]; do
-    [ "$SECONDS" -lt "$deadline" ] || die "iOS $runtime: its disk image is still listed $IOS_SIMULATOR_COMMAND_LIMIT seconds after the delete"
-    sleep 5
-  done
-  echo "the runtimes after the delete:"
-  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list || true
-}
-
-fetch_fresh() {
-  local start
-  remove_held
-  start=$SECONDS
-  download_runtime
-  echo "iOS $runtime: downloaded in $((SECONDS - start)) seconds"
-  runtime_images | awk -v v="$runtime" '{ print "iOS " v ": image " $1 ", build " $2 ", " $3 " bytes" }'
-  echo "the runtimes after the download:"
-  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list || true
+  die "xcodebuild -downloadPlatform iOS -buildVersion $runtime failed (exit $status); its output is above"
 }
 
 case "$mode" in
@@ -345,7 +273,6 @@ case "$mode" in
     developer_dir="$(select_xcode "$listed_version" "$min_sdk")" || exit 1
     export DEVELOPER_DIR="$developer_dir"
     ;;
-  fresh) listed_id="" ;;
   *) list_runtime "$runtime" ;;
 esac
 
@@ -356,7 +283,6 @@ else
     newest) die "no iOS runtime is available on this machine" ;;
     package) install_package ;;
     download) download_runtime ;;
-    fresh) fetch_fresh ;;
   esac
   list_runtime "$runtime"
   if [ -z "$listed_id" ]; then
