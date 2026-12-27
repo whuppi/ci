@@ -70,6 +70,9 @@ for script in android-emulator/browser_page.sh ios-simulator/prove_safari_page.s
     [ -n "$taken" ] || fail "$script writes $picture, which actions/row does not upload"
   done
 done
+log="$(sed -n 's/^adb_log_copy=//p' "$root/actions/capabilities/android-emulator/adb_log.sh")"
+[ -n "$log" ] || fail "adb_log.sh names no copy of the adb server's log"
+grep -Fx -- "$log" <<< "$paths" > /dev/null || fail "adb_log.sh writes $log, which actions/row does not upload"
 for half in row-setup row-run; do
   used="$(HALF="whuppi/ci/actions/$half@main" yq '.runs.steps[] | select(.uses == env(HALF)) | .env.ROW_SCREENS_ARTIFACT' "$here/action.yml")"
   [ "$used" = '${{ steps.screens.outputs.name }}' ] || fail "actions/$half is not told the artifact's name"

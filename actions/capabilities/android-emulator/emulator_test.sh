@@ -68,6 +68,7 @@ cat > "$sdk/emulator/emulator" <<'STUB'
 echo "emulator $*" >> "$LOG"
 echo "$*" >> "$STATE/flags"
 echo "emulator boot log line"
+echo "12:00:01 emulator-5554: connection terminated: read failed" >> "$ANDROID_ADB_LOG_PATH"
 rm -f "$STATE/kill"
 [ -z "${EMU_DIES:-}" ] || exit 3
 [ -z "${EMU_PARTIAL:-}" ] || mkdir -p "$HOME/.android/avd/test.avd/snapshots/partial"
@@ -90,6 +91,7 @@ if [ -n "${WD_AWAITS_WATCH:-}" ]; then
   until [ -s "$STATE/watch-child.pid" ]; do sleep 0.05; done
   kill -0 "$(cat "$STATE/watch.pid")" && echo "the watch runs" >> "$LOG"
 fi
+if [ -n "${WD_DROPS:-}" ]; then echo "12:00:02 emulator-5554: connection terminated: read failed" >> "$ANDROID_ADB_LOG_PATH"; fi
 if [ -n "${WD_HANG:-}" ]; then sleep 30; fi
 if [ -n "${WD_KILL_EMU:-}" ]; then kill -9 "$(cat "$ANDROID_EMULATOR_TMP/emulator.pid")"; sleep 0.1; fi
 exit "${CMD_EXIT:-0}"
@@ -133,7 +135,7 @@ run() {
   (cd "$dir/work" && env ANDROID_HOME="$sdk" INPUTS_API_LEVEL=30 HOME="$dir/home" ANDROID_EMULATOR_TMP="$dir/tmp" STATE="$dir/state" LOG="$dir/log" \
     ANDROID_EMULATOR_WATCHDOG="$dir/watchdog.sh" ANDROID_EMULATOR_BROWSER_PAGE="$dir/browser_page.sh" \
     ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
-    INPUTS_REPORT_JSON=test-results/x.json "$@" \
+    ANDROID_ADB_LOG_PATH="$dir/state/adb-server.log" INPUTS_REPORT_JSON=test-results/x.json "$@" \
     bash "$here/emulator.sh" ${args[@]+"${args[@]}"}) 2>&1 | cat > "$dir/out"
   got=${PIPESTATUS[0]}
   set -e
@@ -297,6 +299,31 @@ has "$dir/log" "browser_page prove"
 has "$dir/log" "adb -s emulator-5554 emu kill"
 hasnt "$dir/log" "watchdog"
 ok "run: the browser's page is proved before the command, a page that does not load stops the run, and a failed command gets the browser's report"
+
+# A failed row says how often adb lost the phone after it had settled. The stubs
+# write such a line when the emulator starts, which is never counted.
+drops="android-emulator: 'connection terminated' lines in the adb server's log after"
+fresh
+run 3 run 'true' -- CMD_EXIT=3 WD_DROPS=1
+has "$dir/out" "$drops the phone had settled: 1"
+[ -s "$dir/work/test-results/android-adb-server.log" ] || fail "run: a failed row did not keep the adb server's log"
+fresh
+run 3 run 'true' -- CMD_EXIT=3
+has "$dir/out" "$drops the phone had settled: 0"
+fresh
+run 1 run 'true' -- PAGE_EXIT=1
+has "$dir/out" "$drops the phone had settled: 0"
+fresh
+run 1 run 'true' -- PREPARE_FAIL=1
+has "$dir/out" "$drops the phone had settled: 0"
+fresh
+run 1 run 'true' -- SNAP_FLAG=-no-snapshot BOOT_MODE=never ANDROID_EMULATOR_BOOT_LIMIT=0.3
+has "$dir/out" "$drops the emulator was started: "
+fresh
+run 0 run 'true' -- WD_DROPS=1
+hasnt "$dir/out" "connection terminated"
+[ ! -e "$dir/work/test-results/android-adb-server.log" ] || fail "run: a row that passed left the adb server's log"
+ok "run: a row that fails at any step says how many adb connections ended, and keeps the server's log; a row that passes does neither"
 
 # The screens of the browser are watched only while the command runs. Whatever
 # the watch does, the command's status is the result, and the watch and its

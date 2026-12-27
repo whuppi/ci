@@ -10,7 +10,9 @@
 #                                 (browser_page.sh), run <command> through
 #                                 teardown_watchdog.sh while browser_page.sh
 #                                 saves that browser's screens, kill. The
-#                                 screens stay only when <command> failed.
+#                                 screens stay only when <command> failed. A
+#                                 run that fails at any step after the launch
+#                                 reports the adb server's log (adb_log.sh).
 #
 # Env: ANDROID_HOME, INPUTS_API_LEVEL (the AVD's API level), INPUTS_IMAGE (the
 # system image's tag; empty is image_tag.sh's rule), SNAP_FLAG for `run`
@@ -52,6 +54,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/settle.sh"
+source "$here/adb_log.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 BROWSER_PAGE="${ANDROID_EMULATOR_BROWSER_PAGE:-$here/browser_page.sh}"
@@ -203,6 +206,7 @@ case "$cmd" in
   run)
     [ $# -ge 2 ] || { echo "usage: emulator.sh run <command>"; exit 2; }
     ensure_avd || exit 1
+    adb_log_mark "the emulator was started"
     if [ -n "${SNAP_FLAG:-}" ]; then launch "$SNAP_FLAG"; else launch; fi
     if ! settle; then
       # Nothing has run yet: a resumed snapshot that never settles is the
@@ -211,14 +215,16 @@ case "$cmd" in
       echo "::warning::the emulator did not settle; booting once more, cold"
       tail -40 "$TMP/emulator-stdout.log"
       stop
+      adb_log_mark "the emulator was started"
       launch -no-snapshot
-      settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
+      settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; adb_log_report; stop; exit 1; }
     fi
-    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; why_no_input; stop; exit 1; }
+    adb_log_mark "the phone had settled"
+    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; why_no_input; adb_log_report; stop; exit 1; }
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
-      bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
+      bash "$INSTALL_FIREFOX" || { crash_log; adb_log_report; stop; exit 1; }
     fi
-    bash "$BROWSER_PAGE" prove || { crash_log; stop; exit 1; }
+    bash "$BROWSER_PAGE" prove || { crash_log; adb_log_report; stop; exit 1; }
     start_watch
     # The command finds adb on its path, as on a developer's machine: the
     # runner image's SDK keeps it in platform-tools, which is not on the path.
@@ -236,6 +242,7 @@ case "$cmd" in
       tail -80 "$TMP/emulator-stdout.log"
       dmesg 2>/dev/null | tail -20 || true
     fi
+    if [ "$status" != 0 ]; then adb_log_report; fi
     stop
     exit "$status"  # passes: the status of the boot wait that stopped the emulator
     ;;

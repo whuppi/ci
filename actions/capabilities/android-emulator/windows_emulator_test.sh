@@ -68,7 +68,9 @@ run() {
   if [ "$avd_present" = 1 ]; then mkdir -p "$dir/home/.android/avd/test.avd"; fi
   # The row's time, from setup's start clock taken now: the command runs under it.
   printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f\n", time')" > "$dir/setup-env.sh"
-  env ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
+  rm -rf "${dir:?}/work"; mkdir -p "$dir/work"; : > "$dir/adb-server.log"
+  cd "$dir/work"
+  env ANDROID_ADB_LOG_PATH="$dir/adb-server.log" ANDROID_HOME="$dir/sdk" HOME="$dir/home" LOG="$dir/log" KILLED="$dir/killed" PATH="$dir/bin:$PATH" \
     INPUTS_API_LEVEL=30 INPUTS_COLD_BOOT=false AVD_RESTORED=false INPUTS_SCRIPT='echo script-ran' \
     ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/setup-env.sh" \
     ANDROID_EMULATOR_RETRY_PAUSE=0 "$@" \
@@ -166,6 +168,16 @@ run 0 run INPUTS_SCRIPT='printf "%s\n" "a b"'
 has "$dir/out" "a b"
 run 5 run INPUTS_SCRIPT='exit 5'
 ok "run: the command is parsed by bash -c, and its status is the script's"
+
+drops="android-emulator: 'connection terminated' lines in the adb server's log after the phone had settled"
+run 5 run INPUTS_SCRIPT='echo "emulator-5554: connection terminated: read failed" >> "$ANDROID_ADB_LOG_PATH"; exit 5'
+has "$dir/out" "$drops: 1"
+[ -s "$dir/work/test-results/android-adb-server.log" ] || fail "run: a failed command did not keep the adb server's log"
+run 5 run INPUTS_SCRIPT='exit 5'
+has "$dir/out" "$drops: 0"
+run 0 run
+if grep -F "$drops" "$dir/out" >/dev/null; then fail "run: a command that passed reported the adb server's log"; fi
+ok "run: a command that fails says how many adb connections ended and keeps the server's log"
 
 run 124 run INPUTS_SCRIPT='sleep 30' ROW_TIMEOUT=0.1
 grep -F "row make test-x: 'bash -c sleep 30' did not end in" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "run: no line naming the target that never ends"; }
