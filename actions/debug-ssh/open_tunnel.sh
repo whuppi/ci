@@ -10,9 +10,11 @@
 #
 # Env: INPUTS_GITHUB_USER (the GitHub user whose keys are authorized; empty means
 # ACTOR), ACTOR (the user who triggered the run), INPUTS_OPTIONAL ("true": a tunnel that
-# does not open only warns and the script exits 0), GITHUB_STEP_SUMMARY, and
+# does not open only warns and the script exits 0), GITHUB_STEP_SUMMARY, RUNNER_TEMP, and
 # GITHUB_REPOSITORY and GITHUB_RUN_ID for the printed connect command.
-# Result: <tmp>/ssh-info/connect.txt (<login>@<host>) and host.txt (<host>). The job's log
+# Files: cloudflared and its tunnel.log are in /tmp, and ssh-info is in RUNNER_TEMP, since on
+# Windows Git Bash's /tmp is not the /tmp that the upload step reads.
+# Result: ssh-info/connect.txt (<login>@<host>) and ssh-info/host.txt (<host>). The job's log
 # prints the runner's host key as one line, <host> ssh-ed25519 <key>, which
 # tool/debug-ssh/connect.sh takes as its third argument. The log is the trust anchor: it
 # reaches the reader over GitHub's HTTPS, and connect.sh pins the key it holds, so a
@@ -23,7 +25,7 @@
 #
 # Overrides for the offline test (open_tunnel_test.sh); each default is what a runner
 # uses, so nothing changes when they are unset:
-#   DEBUG_SSH_TMP          folder of the cloudflared download, its log and ssh-info (default /tmp)
+#   DEBUG_SSH_TMP          folder of the cloudflared download and tunnel.log (default /tmp)
 #   DEBUG_SSH_FETCH        the download script (default tool/fetch_verified.sh)
 #   DEBUG_SSH_APT_INSTALL  the apt script, Linux (default tool/ci/apt_install.sh)
 #   DEBUG_SSH_HOST_KEY     the sshd host key file (default: the system's ed25519 host key)
@@ -38,6 +40,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../tool/ci/capability_lib.sh"
 CI_ROOT="$(ci_root)"
 tmp="${DEBUG_SSH_TMP:-/tmp}"
+info="$RUNNER_TEMP/ssh-info"
 fetch="${DEBUG_SSH_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
 apt_install="${DEBUG_SSH_APT_INSTALL:-$CI_ROOT/tool/ci/apt_install.sh}"
 
@@ -99,9 +102,9 @@ report() {
   echo '```' >> "$GITHUB_STEP_SUMMARY"
   echo "$connect" >> "$GITHUB_STEP_SUMMARY"
   echo '```' >> "$GITHUB_STEP_SUMMARY"
-  mkdir -p "$tmp/ssh-info"
-  echo "$login@$host" > "$tmp/ssh-info/connect.txt"
-  echo "$host" > "$tmp/ssh-info/host.txt"
+  mkdir -p "$info"
+  echo "$login@$host" > "$info/connect.txt"
+  echo "$host" > "$info/host.txt"
   write_result artifact "ssh-info-${host%%.*}"
 }
 

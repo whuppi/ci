@@ -8,7 +8,8 @@
 #            and the artifact's name, which only this tunnel has
 #   macOS    remote login and sshd through sudo, the macOS cloudflared of each architecture
 #   Windows  both key files, the PowerShell call, the bare program, port 22
-#   all      the key and the token never reach the output; the address is read from
+#   all      the login's files are in the folder that action.yml uploads, whose step fails
+#            when it finds none; the key and the token never reach the output; the address is read from
 #            cloudflared's box alone, and only with a registered connection; a tunnel that
 #            does not open fails, or only warns with INPUTS_OPTIONAL=true; an unknown
 #            system or architecture fails
@@ -35,6 +36,14 @@ TUNNEL=four-random-test-words.trycloudflare.com
 KNOWN_LINE="$TUNNEL ssh-ed25519 AAAAHOSTPUBLIC"
 CONNECT="tool/debug-ssh/connect.sh owner/repo 42 '$KNOWN_LINE'"
 RELEASE="https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VERSION"
+
+# The folder action.yml uploads, with this test's own folder for the runner's: one real path on
+# every system. Git Bash's /tmp is another folder than the /tmp an action reads on Windows.
+UPLOAD="$(sed -nE 's/^ +path: (.*[^/])\/?$/\1/p' "$here/action.yml")"
+[ "$UPLOAD" = '${{ runner.temp }}/ssh-info' ] || fail "action.yml uploads '$UPLOAD', not the ssh-info folder under the runner's temp folder"
+INFO="$dir/runner temp${UPLOAD#*\}\}}"
+grep -E '^ +if-no-files-found: error$' "$here/action.yml" > /dev/null || fail "action.yml: an upload that finds no login's files does not fail"
+ok "action.yml uploads one folder under the runner's temp folder, and fails when it is empty"
 
 # --- the stubs -----------------------------------------------------------
 
@@ -107,12 +116,12 @@ banner "https://$TUNNEL" > "$dir/unregistered.log"
 run() {
   local want="$1" os="$2" got=0
   shift 2
-  rm -rf "${dir:?}/home" "${dir:?}/tmp"; mkdir -p "$dir/home" "$dir/tmp"
+  rm -rf "${dir:?}/home" "${dir:?}/tmp" "${dir:?}/runner temp"; mkdir -p "$dir/home" "$dir/tmp" "$dir/runner temp"
   : > "$dir/log"; : > "$dir/summary"; : > "$dir/output"
   env RUNNER_OS="$os" HOME="$dir/home" LOG="$dir/log" FIXTURE="$dir" CLOUDFLARED_ARGS="$dir/cloudflared-args" \
     CLOUDFLARED_LOG=open UNAME_M=x86_64 GITHUB_REPOSITORY=owner/repo GITHUB_RUN_ID=42 \
     RESULT_FILE="$dir/output" GITHUB_STEP_SUMMARY="$dir/summary" GITHUB_TOKEN="$TOKEN" ACTOR=actor-user INPUTS_GITHUB_USER= INPUTS_OPTIONAL=false \
-    DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
+    RUNNER_TEMP="$dir/runner temp" DEBUG_SSH_TMP="$dir/tmp" DEBUG_SSH_FETCH="$dir/fetch.sh" DEBUG_SSH_APT_INSTALL="$dir/apt.sh" \
     DEBUG_SSH_HOST_KEY="$dir/host.pub" PATH="$dir/bin:$PATH" "$@" \
     bash "$here/open_tunnel.sh" > "$dir/out" 2>&1 < /dev/null || got=$?
   if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "$os: exit $got, expected $want"; fi
@@ -124,8 +133,8 @@ summary_ok() { # summary_ok <system> <login>
   cmp -s "$dir/summary" "$dir/want" || { diff "$dir/want" "$dir/summary" >&2 || true; fail "$1: the step summary differs"; }
   has "$dir/out" "::notice::from a clone of whuppi/ci: $CONNECT"
   grep -Fx -- "$KNOWN_LINE" "$dir/out" > /dev/null || fail "$1: the host key line does not stand alone in the log"
-  [ "$(cat "$dir/tmp/ssh-info/connect.txt")" = "$2@$TUNNEL" ] || fail "$1: connect.txt"
-  [ "$(cat "$dir/tmp/ssh-info/host.txt")" = "$TUNNEL" ] || fail "$1: host.txt"
+  [ "$(cat "$INFO/connect.txt")" = "$2@$TUNNEL" ] || fail "$1: connect.txt"
+  [ "$(cat "$INFO/host.txt")" = "$TUNNEL" ] || fail "$1: host.txt"
   [ "$(cat "$dir/output")" = "artifact=ssh-info-four-random-test-words" ] || fail "$1: the artifact's name: $(cat "$dir/output")"
 }
 nothing_leaks() { # the key and the token reach neither the output nor the summary
@@ -134,7 +143,7 @@ nothing_leaks() { # the key and the token reach neither the output nor the summa
   hasnt "$dir/summary" AAAATESTKEYMATERIAL
 }
 no_tunnel() { # no_tunnel <system>: nothing was reported as open
-  [ ! -e "$dir/tmp/ssh-info" ] || fail "$1: ssh-info written for a tunnel that never opened"
+  [ ! -e "$INFO" ] || fail "$1: ssh-info written for a tunnel that never opened"
   [ ! -s "$dir/summary" ] || fail "$1: a summary written for a tunnel that never opened"
   [ ! -s "$dir/output" ] || fail "$1: an artifact named for a tunnel that never opened"
   hasnt "$dir/out" "::notice::"
