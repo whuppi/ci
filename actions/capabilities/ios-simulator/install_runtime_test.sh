@@ -464,6 +464,22 @@ grep -F "deletion of a sealed image is not permitted" "$STATE/out" > /dev/null |
 [ "$(count 'xcodebuild -downloadPlatform')" = 0 ] || fail "a download followed a refused delete: $(cat "$STATE/calls")"
 ok "a refused delete fails with what it printed, and nothing is downloaded"
 
+# --- two runtimes of one version -------------------------------------------
+
+# The one listed last is for one phone alone, as an image's second 27.2 is.
+prep twin "26.5"
+jq -n 'def rt($suffix; $build; $types): {identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-26-5" + $suffix),
+    version: "26.5", buildversion: $build, platform: "iOS", isAvailable: true, supportedDeviceTypes: ($types | map({name: .}))};
+  {runtimes: [rt(""; "23F1"; ["iPhone 15", "iPhone 16"]), rt("-iPhone19-4"; "23F2"; ["iPhone Duo"])]}' \
+  > "$dir/state-twin/runtimes.json"
+run twin INPUTS_RUNTIME=26.5 INPUTS_MODEL='iPhone 16'
+ok_run "two runtimes of one version"
+[ "$(cut -f1 "$STATE/devices.tsv")" = com.apple.CoreSimulator.SimRuntime.iOS-26-5 ] \
+  || fail "the device is not on the runtime that has the model: $(cat "$STATE/devices.tsv")"
+grep -F -x "iOS 26.5: took build 23F1 for iPhone 16, passed over 23F2" "$STATE/out" > /dev/null \
+  || fail "the choice is not said: $(cat "$STATE/out")"
+ok "among runtimes of one version the one that has the model is taken, and the output names both builds"
+
 # --- refusals ---------------------------------------------------------------
 
 prep refuse "17.5"

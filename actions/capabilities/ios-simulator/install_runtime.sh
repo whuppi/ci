@@ -172,21 +172,30 @@ make_work() {
 
 # Reads the runtimes into runtimes_json and sets listed_id and listed_version to
 # the newest available iOS runtime that is wanted, or to nothing. wanted is the
-# version asked for (a listed 26.0.1 answers 26.0), or empty for any.
+# version asked for (a listed 26.0.1 answers 26.0), or empty for any. A version
+# can have a second runtime made for one phone alone, so among runtimes of one
+# version the one that has the model is taken, and the output says which.
 runtimes_json=""
 listed_id=""
 listed_version=""
 list_runtime() {
   local wanted="$1" line
   runtimes_json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
-  line="$(jq -r --arg want "$wanted" '
+  line="$(jq -r --arg want "$wanted" --arg model "$model" '
     [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
       | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
-    | sort_by(.version | split(".") | map(tonumber? // 0)) | last // empty
+    | sort_by([(.version | split(".") | map(tonumber? // 0)), any(.supportedDeviceTypes[]?; .name == $model)])
+    | last // empty
     | "\(.identifier) \(.version)"' <<< "$runtimes_json")" || die "the list of runtimes is not JSON"
   listed_id="${line% *}"
   listed_version="${line#* }"
-  [ -n "$line" ] || { listed_id=""; listed_version=""; }
+  [ -n "$line" ] || { listed_id=""; listed_version=""; return 0; }  # passes: nothing of the wanted version is listed
+  jq -r --arg id "$listed_id" --arg version "$listed_version" --arg model "$model" '
+    def build: .buildversion // .identifier;
+    [.runtimes[] | select(.platform == "iOS" and .isAvailable == true and .version == $version)]
+    | if length < 2 then empty else
+        "iOS \($version): took build \(map(select(.identifier == $id)) | first | build) for \($model), passed over \(map(select(.identifier != $id) | build) | join(" "))"
+      end' <<< "$runtimes_json"
 }
 
 install_package() {
