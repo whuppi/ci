@@ -173,6 +173,7 @@ end_watch() {
 trap end_watch EXIT
 
 prepare() {
+  ready_for_input || return 1
   adb_ shell input keyevent 82 || return 1
   adb_ shell settings put global window_animation_scale 0.0 || return 1
   adb_ shell settings put global transition_animation_scale 0.0 || return 1
@@ -213,7 +214,7 @@ case "$cmd" in
       launch -no-snapshot
       settle || { echo "::error::android-emulator: the emulator did not settle on a cold boot either" >&2; tail -40 "$TMP/emulator-stdout.log"; why_not_settled; stop; exit 1; }
     fi
-    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; stop; exit 1; }
+    prepare || { echo "::error::android-emulator: the emulator rejected input or settings after settling" >&2; why_no_input; stop; exit 1; }
     if [ "${INPUTS_FIREFOX_ANDROID:-false}" = true ]; then
       bash "$INSTALL_FIREFOX" || { crash_log; stop; exit 1; }
     fi
