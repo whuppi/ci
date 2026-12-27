@@ -12,6 +12,8 @@
 # So both commands wait for the services and the package manager first.
 : "${ANDROID_EMULATOR_SETTLE_LIMIT:=300}"       # the services, settings and package manager answer
 : "${ANDROID_EMULATOR_SETTLE_PAUSE:=1}"         # seconds between looks at the services and settings
+: "${ANDROID_EMULATOR_IDLE_LIMIT:=300}"         # the broadcasts the boot set off are delivered
+: "${ANDROID_EMULATOR_FOCUS_LIMIT:=120}"        # a window has the input focus
 
 service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
 # The settings command answers. prepare switches animations off through it;
@@ -71,6 +73,55 @@ package_probe() {
   emulator_running || return 2
   [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] || return 1
   adb_ shell pm path android 2>/dev/null | grep '^package:' > /dev/null || return 1
+}
+
+focus_probe() {
+  emulator_running || return 2
+  adb_ shell dumpsys window 2>/dev/null | grep 'mCurrentFocus=Window{' >/dev/null || return 1
+}
+
+# Settled services are not yet a phone that takes input: after a boot, or a
+# resumed snapshot, a slow guest is still delivering the boot's broadcasts and
+# may have no window to give an event to, and `input` then waits for one. So
+# before the first input the broadcasts are idle and a window has the focus.
+# `am wait-for-broadcast-idle` exists from API 26; below it there is no such
+# command and the focused window is the signal.
+ready_for_input() {
+  local start=$SECONDS
+  if [ "${API%%.*}" -ge 26 ]; then
+    if ! bounded "$ANDROID_EMULATOR_IDLE_LIMIT" "$ADB" -s "$SERIAL" shell am wait-for-broadcast-idle >/dev/null; then
+      echo "::error::android-emulator: the broadcasts of the boot were not delivered: 'am wait-for-broadcast-idle' did not succeed within $ANDROID_EMULATOR_IDLE_LIMIT seconds" >&2
+      return 1
+    fi
+    log "broadcasts idle after $((SECONDS - start))s"
+  fi
+  start=$SECONDS
+  if ! settle_step "no window has the input focus" "$ANDROID_EMULATOR_FOCUS_LIMIT" "$ANDROID_EMULATOR_SETTLE_PAUSE" focus_probe; then
+    echo "::error::android-emulator: no window took the input focus" >&2
+    return 1
+  fi
+  log "a window has the focus after $((SECONDS - start))s"
+}
+
+# What the machine and the device say when the phone did not take input.
+why_no_input() {
+  echo "::group::the machine and the device, when input was not taken"
+  echo "host load: $(uptime | sed 's/.*load average[s]*: *//')"
+  host_acceleration
+  echo "focused window:"
+  adb_ shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || echo "the device gave none"
+  echo "device load: $(adb_ shell uptime 2>/dev/null | tr -d '\r')"
+  echo "the emulator's log:"
+  tail -200 "$TMP/emulator-stdout.log"
+  echo "::endgroup::"
+}
+
+# What the host offers the emulator to run x86_64 on.
+host_acceleration() {
+  case "$(uname -s)" in
+    Darwin) sysctl kern.hv_support || true ;;
+    *) ls -l /dev/kvm || true ;;
+  esac
 }
 
 # settle_step <subject> <limit> <pause> <probe> [args]: one wait of settle(). The

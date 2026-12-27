@@ -172,7 +172,7 @@ worlds:
     view: [system]
     factors:
       check:  { from: check }
-      system: { from: runner, values: [linux] }
+      system: { from: runner, values: [linux, macos] }
       level:
         values_from:
           file: actions/capabilities/android-emulator/levels.txt
@@ -180,6 +180,8 @@ worlds:
           title: "API {level}"
           class: class
           keys: { api-level: "{level}" }
+    verdicts:
+      - { at: { system: macos }, verdict: argued, rests_on: { system: linux }, why: "one script boots every level on both systems; the Intel Mac row at API 30 runs the Mac's side of it" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
   # older runtime of the table, 15.5 among them, is walked by a walk row of
   # the `runtimes` world below.
@@ -273,6 +275,9 @@ rows:
   # its pairwise levels only on a run that includes that class. The `*` cell is
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
+  # One level on the Intel Mac, where the guest is so slow that input has to
+  # wait for the phone to say it takes it.
+  - { cell: android/check-android-emulator/macos/30,          runner: macos-15-intel }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
   # run by the walk row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }

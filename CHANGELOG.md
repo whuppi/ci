@@ -10,6 +10,15 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Fixed the iOS runtime rows and the simulator check asking `simctl` for its list of runtimes after a boot, a call that can take minutes on a busy machine and that they did not need
 - Fixed a runtime made for one phone alone being taken over the one that has the row's model, when a machine lists two of one version
 
+## 16.0.1
+
+- Fixed Android emulator rows on Intel Macs failing at the first key press, which was sent before the phone could take input — the capability now waits for the boot's broadcasts and a focused window, and a phone that refuses input prints its log, the load and the focused window
+- Fixed `debug-ssh` reporting a tunnel as open at an address nobody can reach, now that the relay bore.pub is gone — it opens a Cloudflare quick tunnel, a tunnel that does not open fails the step, and `connect.sh` takes the job's new line, `<host> ssh-ed25519 <key>`, which the hold step's printed command now has a place for
+- Fixed a run with several `debug-ssh` jobs of one system keeping the login of one job alone — each tunnel's artifact is named for its own host, `ssh-info-<words>`, and `connect.sh` takes the one that the line names
+- Fixed `debug-ssh` on a Windows runner never uploading its login, so `connect.sh` could not find the tunnel while the step was green — the files are in the runner's temp folder, and an opened tunnel with no login to upload fails the job
+- Fixed an Android Firefox row whose large suite sometimes never loaded and ended with "Timed out waiting for browser to load test suite" — Firefox stopped the page's script for running too long, and the emulator's Firefox now has no such limit, like the desktop Firefox that `dart test` starts
+- Fixed a failed Android row not saying whether adb lost the phone — its report counts the `connection terminated` lines of the adb server's log, 0 included, and `actions/row` keeps that log in the artifact `phone-screens-<the row's name>`
+
 ## 16.0.0
 
 A green gate has always judged everything its pull request must pass: an edit of a pull request no longer starts a small run under the name of the full one, and a branch requires the gates that were judged for it.

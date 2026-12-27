@@ -38,7 +38,7 @@ outside whuppi" has the short version.
 | Android emulator with teardown watchdog + JSON reconciler | DONE | `report-json` input, default `test-results/int-android.json` |
 | Shared release script runner | DONE | `release-tool` — action-cache execution, Dependabot-bumpable |
 | Full-test row gating | DONE | `plan` answers which classes a run takes, once, and each rows job gates on it whole |
-| SSH debugging tunnel | DONE | `debug-ssh` (bore, key-only) |
+| SSH debugging tunnel | DONE | `debug-ssh` (Cloudflare quick tunnel, key-only) |
 | GHCR-backed cache (`registry-cache`) + retention | DONE | pinned `oras`; `backend: ghcr` on gradle-cache / fvm / android-emulator; `registry-cache-prune.yml`. Free + uncapped for public repos — the way past the 10 GB Actions-cache quota without paying |
 | Cache save gating + PR cache cleanup | DONE | `cache-save` on row (forwarded to gradle/pods/xcode/AVD caches); `cache-cleanup.yml` on `pull_request: closed` (never in a fork, like `registry-cache-prune.yml`). PR refs read the default branch's warm caches and write nothing; the default branch is the one warm source |
 | Rust toolchain and caches for a native engine | DONE | `capabilities/rust`, behind `rust: true`: the caller's `RUST_VERSION`, one cargo target directory, rust-cache, an engine-artifacts archive and an optional target archive on ghcr; the vendored crates are the `rust-vendor-paths` input |

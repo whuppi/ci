@@ -30,8 +30,8 @@
 # make the change. The bump logic itself is tool/ci scripts, read from the
 # checkout of whuppi/ci at .ci-tool.
 #
-# The shared tool/binary pins (fvm, Chrome, bore, zizmor, actionlint, pinact)
-# reach repositories through a whuppi/ci release + the action-refs whuppi/ci bump;
+# The shared tool/binary pins (fvm, Chrome, cloudflared, zizmor, actionlint,
+# pinact) reach repositories through a whuppi/ci release + the action-refs whuppi/ci bump;
 # whuppi/ci owns their versions via self-upgrade.yml.
 name: Upgrade Check
 

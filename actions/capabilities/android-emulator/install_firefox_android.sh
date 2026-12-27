@@ -16,6 +16,15 @@
 # release APK. Firefox reads the file at every geckoview runtime start, never
 # again, so the app is force-stopped after the setup.
 #
+# The same file sets dom.max_script_run_time to 0, which is no limit. Firefox for
+# Android ends a page's script that runs too long, without asking, and the page
+# stays open: a large suite that was still declaring its tests then never loads.
+# package:test sets the same value for each desktop Firefox it starts
+# (lib/src/runner/browser/firefox.dart), but it does not start the phone's.
+#
+# Install one browser per phone: tool/phone_browser.sh makes Chrome the debug app
+# and then clears that setting, and a Firefox started after it ignores the file.
+#
 # Env: ANDROID_HOME (adb is under platform-tools).
 # Overrides for the offline test (install_firefox_android_test.sh); each default
 # is what a runner uses:
@@ -70,7 +79,8 @@ echo "android-emulator: Firefox $FIREFOX_ANDROID_VERSION ($abi) is installed as 
 config="/data/local/tmp/$package-geckoview-config.yaml"
 prefs='prefs:
   dom.storageManager.prompt.testing: true
-  dom.storageManager.prompt.testing.allow: true'
+  dom.storageManager.prompt.testing.allow: true
+  dom.max_script_run_time: 0'
 printf '%s\n' "$prefs" > "$tmp/geckoview-config.yaml"
 
 status=0

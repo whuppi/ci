@@ -3,8 +3,8 @@ description: >
   Orchestrator. Sets up capabilities then runs a make target: actions/row-setup
   followed by actions/row-run. A package that must run steps of its own between
   the two calls them itself instead of this action.
-  A row that fails on a phone keeps the phone's pictures for a week, as an
-  artifact of the run; a package that calls the two halves uploads test-results/ itself.
+  A row that fails on a phone keeps the phone's pictures, and for an Android
+  phone the adb server's log, for a week, as an artifact of the run; a package that calls the two halves uploads test-results/ itself.
 
   Internal refs say @main here; whuppi/ci's self-release stamps them to the
   release tag in each release commit, so a repository calling this action
@@ -72,13 +72,14 @@ runs:
     # steps. A row's command and the phones' reports run in the workspace, the
     # folder these paths start from. The upload uses the runner's own token, so
     # the caller's job needs no permission for it.
-    - name: Keep the phone's pictures
+    - name: Keep the phone's pictures and adb's log
       if: failure()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.screens.outputs.name }}
         path: |
           test-results/android-browser-*.png
+          test-results/android-adb-server.log
           test-results/ios-simulator-*.png
         if-no-files-found: ignore
         overwrite: true

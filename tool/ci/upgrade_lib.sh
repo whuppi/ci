@@ -31,7 +31,7 @@ version_lt() {  # a b -> true when dotted version a < b (numeric per field; BSD-
 }
 
 # A proposal below its pin is never written: the pin stays and one line says so.
-# A leading v (bore's tag) is stripped for the compare only, since version_lt
+# A leading v (as in v1.2.3) is stripped for the compare only, since version_lt
 # reads "v1" as zero.
 newer_than_pin() {  # tool pin latest -> true when latest is not below pin
   if version_lt "${3#v}" "${2#v}"; then

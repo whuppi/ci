@@ -14,6 +14,6 @@ set -eo pipefail
 
 stop="${DEBUG_SSH_STOP_FILE:-/tmp/stop}"
 
-echo "holding up to $INPUTS_HOLD_MINUTES min; connect with tool/debug-ssh/connect.sh ${GITHUB_REPOSITORY} ${GITHUB_RUN_ID}"
+echo "holding up to $INPUTS_HOLD_MINUTES min; connect with tool/debug-ssh/connect.sh ${GITHUB_REPOSITORY} ${GITHUB_RUN_ID} '<host-key line>' (the tunnel step above prints the host-key line)"
 end=$(( $(date +%s) + INPUTS_HOLD_MINUTES * 60 ))
 while [ ! -f "$stop" ] && [ "$(date +%s)" -lt "$end" ]; do sleep "$DEBUG_SSH_HOLD_PAUSE"; done

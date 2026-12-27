@@ -281,12 +281,12 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `actions/plan` | decides what a run takes: which jobs, and which machine each runner label means | you; this repository's `checks.yml` |
 | `actions/gate` | judges a gate job's needed jobs, and names each one that fails | your gate job |
 | `actions/release-tool` | runs the shared `tool/ci/release.sh` from the action cache | you; `release.yml` |
-| `actions/debug-ssh` | opens SSH into a runner through a bore tunnel | you |
+| `actions/debug-ssh` | opens SSH into a runner through a Cloudflare quick tunnel, one for each job that uses it | you |
 | `actions/upgrade-pr` | keeps one pull request per kind of automatic upgrade | an upgrade job |
 | `actions/shared-pins` | raises the pins that every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; you can call one directly |
 
-- When a row on a phone fails, `actions/row` keeps the phone's pictures as an artifact named after the row, for seven days. Your job needs no new permission for it.
+- When a row on a phone fails, `actions/row` keeps the phone's pictures, and the adb server's log of an Android row, as an artifact named after the row, for seven days. Your job needs no new permission for it.
 - The artifact is `phone-screens-<name>` when the row's `name` is legal in an artifact's name. Otherwise the name is made legal, or the make target stands in for it, and a checksum of the row follows.
 - If you call `row-setup` and `row-run` yourself, upload `test-results/` yourself.
 
@@ -353,7 +353,7 @@ On a phone, the Android emulator or the iPhone simulator:
 
 - A page that loads and is not drawn within a minute fails the row by name. Not drawn means that the page gets no steady animation frames.
 - On Android, the screen is saved every 20 seconds while the row's command runs. A failed row keeps the newest four pictures.
-- Firefox for Android opens without its welcome screen, and with the storage `persist()` prompt answered.
+- Firefox for Android opens without its welcome screen, with the storage `persist()` prompt answered, and with no limit on how long a page's script runs.
 - **With its welcome screen skipped, Firefox on the row's throwaway phone may send Mozilla the usage data that it sends for any user.**
 - Chrome on Android 13 or later is granted the notification permission before the page opens.
 
@@ -429,7 +429,7 @@ bash tool/ci_tool.sh tool/support_matrix/support.sh check
 bash tool/ci_tool.sh tool/doc_samples/doc_samples.sh check
 ```
 
-- The pinned binaries are fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, bore, zizmor, actionlint and pinact.
+- The pinned binaries are fvm, the Dart SDK, Chrome, Firefox, geckodriver, Firefox for Android, the Android command-line tools, rustup-init and Rust, oras, cloudflared, zizmor, actionlint and pinact.
 - For the commit-people check, in a package's `tool/` folder, its own `commit-people-allow.txt` allows exact `Name <address>` pairs, and its `commit-people.conf` switches the check off.
 
 ---

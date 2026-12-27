@@ -26,7 +26,11 @@ start=$SECONDS
 hold 30
 [ $((SECONDS - start)) -lt 20 ] || fail "the stop file did not end the hold"
 wait
-[ "$(cat "$dir/out")" = "holding up to 30 min; connect with tool/debug-ssh/connect.sh owner/repo 42" ] || { cat "$dir/out" >&2; fail "the printed line differs"; }
+[ "$(cat "$dir/out")" = "holding up to 30 min; connect with tool/debug-ssh/connect.sh owner/repo 42 '<host-key line>' (the tunnel step above prints the host-key line)" ] || { cat "$dir/out" >&2; fail "the printed line differs"; }
+# connect.sh takes three arguments before any command: the shell reads three from the printed one.
+printed="$(sed -nE 's#^.*(tool/debug-ssh/connect\.sh [^(]*) \(.*$#\1#p' "$dir/out")"
+eval "set -- $printed"
+[ $# = 4 ] && [ "$2 $3 $4" = "owner/repo 42 <host-key line>" ] || fail "the printed command does not have connect.sh's three arguments: $printed"
 ok "the stop file ends the hold, after the connect line"
 
 # A stop file that is already there ends it before the first sleep.

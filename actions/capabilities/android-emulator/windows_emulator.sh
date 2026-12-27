@@ -36,6 +36,7 @@ set -eo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/adb_log.sh"
 
 # The probes of boot and service waits, read by wait_until: 0 when done, 1 when
 # not yet. They read $ADB, which run() sets.
@@ -149,7 +150,11 @@ run() {
   # command (mirrors the Linux/macOS teardown_watchdog.sh path). An unquoted
   # ${INPUTS_SCRIPT} would word-split but leave any quote chars literal,
   # so a quoted make target would reach make with the quotes attached.
-  bash "$here/../../row-run/row_limit.sh" bash -c "$INPUTS_SCRIPT"
+  local status=0
+  adb_log_mark "the phone had settled"
+  bash "$here/../../row-run/row_limit.sh" bash -c "$INPUTS_SCRIPT" || status=$?
+  if [ "$status" != 0 ]; then adb_log_report; fi
+  return "$status"  # passes: the status of the row's command
 }
 
 # Cleanup
