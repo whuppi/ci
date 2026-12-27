@@ -12,7 +12,9 @@
 # `simctl` takes two minutes to answer, and a test run started then fails. The
 # signal is the call that was measured slow, `simctl list runtimes -j`: two
 # answers in a row within IOS_SIMULATOR_ANSWER_LIMIT seconds, with a pause
-# between them. Nothing is waited for by a fixed time.
+# between them. Nothing is waited for by a fixed time. It does not wait for a quiet
+# Mac: the one-minute load was still 205 and 240 when it ended before two runs of
+# the Safari suite, which passed.
 #
 # Env:
 #   IOS_SIMULATOR_SERVICES    the list of labels (default quiet_services.txt beside this script)

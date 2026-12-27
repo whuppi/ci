@@ -50,7 +50,7 @@ Only the `xcode-27` hosted image carries Xcode 27, so a row whose `ios-simulator
 - `xcode-27` under `self-hosted-runner: labels:` of `.github/actionlint.yaml`, since actionlint's bundled list may not know it;
 - `make support-write`, which writes the label into the plan job's `runner-labels` and the rows.
 
-On this image a booted iOS 27 simulator keeps the Mac overloaded for many minutes ([actions/runner-images#15553](https://github.com/actions/runner-images/issues/15553)), so the capability writes the daemons of `capabilities/ios-simulator/quiet_services.txt` off before the device's first boot, checks after it that they stay off, and waits until the Mac answers quickly again. An app under test on an iOS 27 row therefore runs without:
+On this image a booted iOS 27 simulator keeps the Mac overloaded for many minutes ([actions/runner-images#15553](https://github.com/actions/runner-images/issues/15553)), so the capability writes the daemons of `capabilities/ios-simulator/quiet_services.txt` off before the device's first boot, checks after it that they stay off, and waits until the Mac answers quickly again. That wait ends when `simctl` answers, not when the Mac is quiet: two runs of the Safari suite started at a one-minute load of 205 and 240, and Safari loaded its page in 29 and 32 seconds. Do not write a test that expects a quiet machine. An app under test on an iOS 27 row therefore runs without:
 
 | Missing | A test that needs it |
 |---|---|
@@ -58,7 +58,7 @@ On this image a booted iOS 27 simulator keeps the Mac overloaded for many minute
 | widgets and Live Activities (`chronod`), wallpaper and lock screen (`PosterBoard`) | a widget, a Live Activity |
 | Spotlight and search (`searchd`, `corespotlightservice`, `spotlightknowledged`) | indexing content for Spotlight, a search result |
 | photo and media analysis (`photoanalysisd`, `mediaanalysisd`) | face or object grouping in the photo library, analysis of a video |
-| Siri, Shortcuts and speech synthesis (`siri*`, `sirittsd`) | an app intent run by Siri or Shortcuts, `AVSpeechSynthesizer` |
+| Siri, Shortcuts and speech synthesis (`siri.acousticsignature`, `siriactionsd`, `siriinferenced`, `siriknowledged`, `sirittsd`) | an app intent run by Siri or Shortcuts, `AVSpeechSynthesizer` |
 | Apple Intelligence (`intelligence*`, `generativeexperiencesd`, `fitnessintelligenced`) | on-device model features |
 | App Store engagement prompts (`amsengagementd`) | an App Store prompt |
 

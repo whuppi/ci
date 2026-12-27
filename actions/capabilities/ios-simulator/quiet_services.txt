@@ -7,6 +7,9 @@
 # load stays near 100 and falls within minutes.
 # Take this list out when an image whose CoreSimulator fixes that issue is
 # published and an iOS 27 row passes with no daemon written off.
+#
+# com.apple.siri.context.service is left on: an entry in the store did not keep it
+# off on image xcode-27-arm64 20261216.0451.
 
 com.apple.amsengagementd                    # App Store engagement prompts
 com.apple.apsd                              # remote push
@@ -21,7 +24,6 @@ com.apple.mediaanalysisd                    # analysis of photos and videos
 com.apple.mediaanalysisd.service            # its service
 com.apple.photoanalysisd                    # analysis of the photo library
 com.apple.siri.acousticsignature            # Siri's voice signature
-com.apple.siri.context.service              # Siri's context
 com.apple.siriactionsd                      # Shortcuts and Siri actions
 com.apple.siriinferenced                    # Siri's suggestions
 com.apple.siriknowledged                    # Siri's knowledge
