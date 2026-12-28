@@ -3,5 +3,10 @@
 # Env: ANDROID_HOME. Exits with the status of the first adb call that fails.
 set -eo pipefail
 
-"$ANDROID_HOME/platform-tools/adb" start-server
-"$ANDROID_HOME/platform-tools/adb" devices
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/android_emulator_limits.sh"
+source "$here/../../../tool/ci/capability_lib.sh"
+export BOUNDED_SUBJECT=android-emulator
+
+bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ANDROID_HOME/platform-tools/adb" start-server
+bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ANDROID_HOME/platform-tools/adb" devices

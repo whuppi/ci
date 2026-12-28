@@ -123,6 +123,8 @@ build() {
     printf 'row-check-script\tactions/capabilities/linux-vm/check_row_for_vm.sh\n'
     printf 'runner-labels\ttool/support_matrix/data/runner_labels.txt\n'
     printf 'post-actions\tactions/cache\n'
+    # The commands that reach a phone, as this repository names them.
+    grep '^phone-command' "$here/lint_data.txt"
   } > "$dir/tool/ci/lint_data.txt"
   printf '# Keys.\n\n# Row fields: no capability reads them.\nname\n\n# Read keys: each is an input.\njava\nmake\n' > "$dir/tool/row_keys.txt"
   {
@@ -527,6 +529,55 @@ lacks "limit: a folder with a hyphen takes underscores in its prefix" "$d" "does
 fresh
 limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'x="$(bounded "$CAP_FETCH_LIMIT" echo y)"'
 finds "limit: a captured bounded call fails, at its line" "$d" "a captured bounded call waits for every process"
+
+# --- phone call: a call to a phone ends with its limit, captured or not ---------
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'x="$(CAP_SUBJECT=cap bounded "$CAP_FETCH_LIMIT" echo y)"'
+finds "phone call: a captured bounded call with a variable in front fails, at its line" "$d" "actions/capabilities/cap/y.sh:4: a captured bounded call waits for every process"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'ask_() { bounded "$CAP_FETCH_LIMIT" adb -s one "$@"; }' 'x="$(ask_ shell getprop | tr -d x)"'
+finds "phone call: a captured call of a function that calls bounded fails, at its line" "$d" "actions/capabilities/cap/y.sh:5: a captured call of ask_, which calls bounded, waits for every process"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'ask_() {' '  bounded "$CAP_FETCH_LIMIT" adb "$@"' '}' 'echo y'
+limit_script "$d" actions/capabilities/cap/z.sh 'x="$(ask_ get-state)"'
+finds "phone call: the function is known in the other scripts of its folder" "$d" "actions/capabilities/cap/z.sh:3: a captured call of ask_, which calls bounded, waits for every process"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'save() {' '  bounded "$CAP_FETCH_LIMIT" echo y > "$1"' '  echo saved' '}' 'x="$(save file)"'
+passes "phone call: a captured function whose bounded call writes to a file passes" "$d"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'x="$("$xcrun" simctl list devices -j)"'
+finds "phone call: a captured simctl call with no limit fails, at its line" "$d" "actions/capabilities/cap/y.sh:3: a call to a phone has no limit"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh 'x="$("$adb" -s one shell getprop | tr -d x)"' 'y="$($ADB shell id)"' 'z="$("${adb[@]}" shell id)"'
+finds "phone call: a captured adb call with no limit fails" "$d" "actions/capabilities/cap/y.sh:3: a call to a phone has no limit"
+finds "phone call: a captured adb call named by an unquoted variable fails" "$d" "actions/capabilities/cap/y.sh:4: a call to a phone has no limit"
+finds "phone call: a captured adb call named by an array fails" "$d" "actions/capabilities/cap/y.sh:5: a call to a phone has no limit"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh '"$SDK/platform-tools/adb" kill-server || true' 'if ready; then xcrun simctl boot one; fi' '"${CAP_XCRUN:-xcrun}" simctl shutdown one'
+finds "phone call: an adb call by its path, not captured, with no limit fails" "$d" "actions/capabilities/cap/y.sh:3: a call to a phone has no limit"
+finds "phone call: a simctl call after then fails" "$d" "actions/capabilities/cap/y.sh:4: a call to a phone has no limit"
+finds "phone call: a simctl call named by a variable with a default fails" "$d" "actions/capabilities/cap/y.sh:5: a call to a phone has no limit"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'x="$(CAP_SUBJECT=cap bounded "$CAP_FETCH_LIMIT" \' '  "$adb" shell id)"' 'echo z' 'y="$( \' '  "$adb" shell id)"'
+finds "phone call: a captured bounded call split over two lines fails, at its first line" "$d" "actions/capabilities/cap/y.sh:4: a captured bounded call waits for every process"
+finds "phone call: a call with no limit split over two lines fails, at its first line" "$d" "actions/capabilities/cap/y.sh:7: a call to a phone has no limit"
+
+fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'ask_() { bounded "$CAP_FETCH_LIMIT" "$adb" "$@"; }' 'ask_out() { bounded_out "$CAP_FETCH_LIMIT" "$adb" "$@"; }' 'x="$(ask_out shell id | tr -d x)"' 'ask_ shell id' 'x="$(bounded_out "$CAP_FETCH_LIMIT" \' '  xcrun simctl list devices -j)"' '[ -x "$adb" ] || die "adb shell getprop failed, wanted xcrun simctl"' '# x="$("$adb" shell id)"'
+passes "phone call: bounded_out, a function that calls it, a wrapper that is not captured, a message and a comment pass" "$d"
+
+fresh
+mkdir -p "$d/tool"
+printf '#!/usr/bin/env bash\n# Opens a page.\nx="$("${adb[@]}" shell id)"\n' > "$d/tool/opener.sh"
+finds "phone call: a script directly under tool/ is read too" "$d" "tool/opener.sh:3: a call to a phone has no limit"
 
 fresh
 limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded 5 echo y'

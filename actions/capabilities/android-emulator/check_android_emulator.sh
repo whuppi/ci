@@ -20,6 +20,8 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/android_emulator_limits.sh"
+source "$here/../../../tool/ci/capability_lib.sh"
 
 die() {
   echo "::error::android-emulator: $*" >&2
@@ -43,7 +45,7 @@ case "$level" in
 esac
 want="${level%%.*}"
 
-found="$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" || die "'adb shell getprop ro.build.version.sdk' failed"
+found="$(BOUNDED_SUBJECT=android-emulator bounded_out "$ANDROID_EMULATOR_ADB_LIMIT" "$adb" shell getprop ro.build.version.sdk | tr -d '\r')" || die "'adb shell getprop ro.build.version.sdk' failed"
 echo "sdk level $found"
 [ -n "$found" ] || die "wanted API level $want, found no answer from the device"
 [ "$found" = "$want" ] || die "wanted API level $want (asked for $level), found $found"

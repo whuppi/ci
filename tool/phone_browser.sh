@@ -83,6 +83,8 @@
 #                      hide which failed); one call has at most 60 seconds and
 #                      a retry gets only the time the limit has left
 #   PHONE_OPEN_PAUSE   the seconds between two tries (default 5)
+#   PHONE_CLOSE_LIMIT  the seconds each call that closes the page may take
+#                      (default 60)
 #
 # Overrides for the offline test (tool/ci/phone_browser_test.sh); each default
 # is what a machine uses:
@@ -115,10 +117,11 @@ done
 [ -n "$phone" ] || { echo "phone_browser: no --phone=<phone> among the arguments" >&2; exit 2; }
 [ -n "$url" ] || { echo "phone_browser: the test program passed no address" >&2; exit 2; }
 
-# Runs a command with the limit in its first argument, in seconds. A phone
-# that has just booted refuses its commands for a while, and one that is not
-# ready can keep a command for ever.
-limited() { local seconds="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"; }
+# A phone that has just booted refuses its commands for a while, and one that is
+# not ready can keep a command for ever, so every call to it runs under bounded,
+# and a captured one under bounded_out.
+source "$(cd "$(dirname "$0")" && pwd)/ci/wait_lib.sh"
+export BOUNDED_SUBJECT=phone_browser
 
 # Tries <what> until it works or PHONE_OPEN_LIMIT has passed; the last failure is
 # then this script's. <what> is a function of this script; <noun> names the
@@ -155,7 +158,7 @@ open_until_limit() {  # noun function
 }
 
 open_iphone() {
-  limited "$call_limit" "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
+  bounded "$call_limit" "${PHONE_XCRUN:-xcrun}" simctl openurl "${PHONE_DEVICE:-booted}" "$url"
 }
 
 adb=("${PHONE_ADB:-adb}")
@@ -172,12 +175,12 @@ extras=()
 # is always a fault.
 grant_notifications() {
   local level wanted
-  level="$(limited "$call_limit" "${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" || level=""
+  level="$(bounded_out "$call_limit" "${adb[@]}" shell getprop ro.build.version.sdk | tr -d '\r')" || level=""
   case "$level" in
     "" | *[!0-9]*) echo "phone_browser: the phone's API level could not be read: '$level'" >&2; return 1 ;;
   esac
   [ "$level" -ge 33 ] || return 0  # passes: below level 33 an app needs no permission for it, and asks for none
-  wanted="$(limited "$call_limit" "${adb[@]}" shell dumpsys package "$package")" ||
+  wanted="$(bounded_out "$call_limit" "${adb[@]}" shell dumpsys package "$package")" ||
     { echo "phone_browser: the permissions of $package could not be read" >&2; return 1; }
   case "$wanted" in
     *"$notifications"*) ;;
@@ -191,7 +194,7 @@ grant_notifications() {
 android_call() {  # what command...
   local what="$1" out status=0
   shift
-  out="$(limited "$call_limit" "$@" 2>&1)" || status=$?
+  out="$(bounded_out "$call_limit" "$@" 2>&1)" || status=$?
   if [ "$status" != 0 ]; then
     echo "phone_browser: $what failed (exit $status): $out" >&2
   fi
@@ -209,7 +212,7 @@ open_android() {
   fi
   # `am start` answers 0 for an intent it could not deliver and says why in its
   # output, so a line that starts with Error is a failure too.
-  out="$(limited "$call_limit" "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" ${extras[@]+"${extras[@]}"} 2>&1)" || status=$?
+  out="$(bounded_out "$call_limit" "${adb[@]}" shell am start -W -a android.intent.action.VIEW -p "$package" -d "'$url'" ${extras[@]+"${extras[@]}"} 2>&1)" || status=$?
   printf '%s\n' "$out"
   if [ "$status" = 0 ] && printf '%s\n' "$out" | grep -E '^Error' > /dev/null; then status=1; fi
   return "$status"
@@ -241,17 +244,18 @@ esac
 # browser, and then waits for its page to let go of the connection. A browser
 # that is ended takes its page with it; a phone's browser stays open, so the
 # script closes it on the way out, or the test program never ends.
+close_limit="${PHONE_CLOSE_LIMIT:-60}"
 close_page() {
   case "$phone" in
     iphone-safari)
-      "${PHONE_XCRUN:-xcrun}" simctl terminate "${PHONE_DEVICE:-booted}" com.apple.mobilesafari >/dev/null 2>&1 || true
+      bounded "$close_limit" "${PHONE_XCRUN:-xcrun}" simctl terminate "${PHONE_DEVICE:-booted}" com.apple.mobilesafari >/dev/null 2>&1 || true
       ;;
     android-chrome | android-firefox)
-      limited 60 "${adb[@]}" shell am force-stop "$package" >/dev/null 2>&1 || true
-      limited 60 "${adb[@]}" reverse --remove "tcp:$port" >/dev/null 2>&1 || true
+      bounded "$close_limit" "${adb[@]}" shell am force-stop "$package" >/dev/null 2>&1 || true
+      bounded "$close_limit" "${adb[@]}" reverse --remove "tcp:$port" >/dev/null 2>&1 || true
       if [ "$phone" = android-chrome ]; then
-        limited 60 "${adb[@]}" shell am clear-debug-app >/dev/null 2>&1 || true
-        limited 60 "${adb[@]}" shell rm -f "$chrome_flags" >/dev/null 2>&1 || true
+        bounded "$close_limit" "${adb[@]}" shell am clear-debug-app >/dev/null 2>&1 || true
+        bounded "$close_limit" "${adb[@]}" shell rm -f "$chrome_flags" >/dev/null 2>&1 || true
       fi
       ;;
   esac

@@ -26,6 +26,7 @@
 #
 # Usage: check_phone_browser.sh
 : "${PHONE_LIMIT:=600}"   # seconds the whole run may take
+: "${PHONE_ANSWER_LIMIT:=60}"   # seconds the phone may take for one answer, as in phone_browser.sh
 set -euo pipefail
 
 die() {
@@ -62,11 +63,11 @@ if [ -n "$package" ]; then
   read -ra adb <<< "${PHONE_ADB:-adb}"
   if [ -n "${PHONE_DEVICE:-}" ]; then adb+=(-s "$PHONE_DEVICE"); fi
   # A failed adb is said as such, never read as a missing package.
-  packages="$("${adb[@]}" shell pm list packages "$package")" \
+  packages="$(BOUNDED_SUBJECT=phone-browser bounded_out "$PHONE_ANSWER_LIMIT" "${adb[@]}" shell pm list packages "$package")" \
     || die "adb could not list the emulator's packages (${adb[*]})"
   tr -d '\r' <<< "$packages" | grep -Fx "package:$package" > /dev/null \
     || die "the emulator has no $package, so $phone cannot run; $hint"
-  version="$("${adb[@]}" shell dumpsys package "$package" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sed -n 1p)"
+  version="$(BOUNDED_SUBJECT=phone-browser bounded_out "$PHONE_ANSWER_LIMIT" "${adb[@]}" shell dumpsys package "$package" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sed -n 1p)" || version=""
   [ -n "$version" ] || die "the version of $package could not be read from dumpsys package"
   echo "phone-browser: $package version $version"
 fi

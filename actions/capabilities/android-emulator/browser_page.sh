@@ -55,6 +55,8 @@ serial="${ANDROID_EMULATOR_SERIAL:-emulator-5554}"
 export BOUNDED_SUBJECT=android-emulator PAGE_SUBJECT=android-emulator
 
 adb_() { bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$adb" -s "$serial" "$@"; }
+# The same call, for a caller that captures what it prints.
+adb_out() { bounded_out "$ANDROID_EMULATOR_ADB_LIMIT" "$adb" -s "$serial" "$@"; }
 
 phone=""
 package=""
@@ -65,7 +67,7 @@ find_browser() {
     return 0  # passes: the row names its browser
   fi
   case "${INPUTS_IMAGE:-}" in google_apis*) ;; *) return 0 ;; esac  # passes: the row asks for no image that holds a browser
-  packages="$(adb_ shell pm list packages com.android.chrome)" ||
+  packages="$(adb_out shell pm list packages com.android.chrome)" ||
     { echo "::error::android-emulator: adb could not list the phone's packages" >&2; return 1; }
   if tr -d '\r' <<< "$packages" | grep -Fx package:com.android.chrome > /dev/null; then
     phone=android-chrome package=com.android.chrome

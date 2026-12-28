@@ -20,7 +20,7 @@ service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: fou
 # Android 7 has no service named settings (its command reads the provider),
 # so what is waited for is the command itself, which every level has.
 settings_answer() {
-  case "$(adb_ shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" in
+  case "$(adb_out shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r')" in
     0|1|null) return 0 ;;  # passes: a probe answers yes: the command answered
     *) return 1 ;;
   esac
@@ -33,7 +33,7 @@ why_not_settled() {
   echo "::group::the device, when it did not settle"
   grep -E '^(hw\.ramSize|hw\.cpu\.ncore|vm\.heapSize|disk\.dataPartition\.size|hw\.lcd\.|image\.sysdir\.1|tag\.id)' "$ANDROID_AVD_HOME/test.avd/config.ini" 2>/dev/null || true
   adb_ devices -l 2>&1 || true
-  if [ "$(adb_ get-state 2>/dev/null | tr -d '\r')" = device ]; then
+  if [ "$(adb_out get-state 2>/dev/null | tr -d '\r')" = device ]; then
     adb_ shell getprop 2>/dev/null | grep -E 'ro\.build\.version\.(sdk|release)|sys\.boot_completed|init\.svc\.(bootanim|zygote|surfaceflinger|system_server)|ro\.product\.cpu\.abi\]' || true
     adb_ shell service list 2>/dev/null | sed -n 1,200p || true
     adb_ logcat -d -t 80 2>/dev/null || true
@@ -53,7 +53,7 @@ emulator_running() {
 
 boot_probe() {
   emulator_running || return 2
-  [ "$(adb_ shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || return 1
+  [ "$(adb_out shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || return 1
 }
 
 service_probe() {
@@ -71,7 +71,7 @@ settings_probe() {
 # empty there), and the package manager answers.
 package_probe() {
   emulator_running || return 2
-  [ "$(adb_ shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] || return 1
+  [ "$(adb_out shell getprop init.svc.bootanim 2>/dev/null | tr -d '\r')" != running ] || return 1
   adb_ shell pm path android 2>/dev/null | grep '^package:' > /dev/null || return 1
 }
 
@@ -110,7 +110,7 @@ why_no_input() {
   host_acceleration
   echo "focused window:"
   adb_ shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' || echo "the device gave none"
-  echo "device load: $(adb_ shell uptime 2>/dev/null | tr -d '\r')"
+  echo "device load: $(adb_out shell uptime 2>/dev/null | tr -d '\r')"
   echo "the emulator's log:"
   tail -200 "$TMP/emulator-stdout.log"
   echo "::endgroup::"

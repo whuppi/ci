@@ -5,7 +5,8 @@
 # line). Covers a command that ends by itself with any exit code and is never
 # started again, a hang that is ended and started again with the app ended in
 # the simulator, every start hanging, silence elsewhere that is not this hang,
-# a log with no launch line, and no command named. Run by `make check`.
+# a log with no launch line, a simulator that never ends the app, and no command
+# named. Run by `make check`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -20,6 +21,7 @@ mkdir -p "$dir/bin"
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+[ -z "${XCRUN_HANG:-}" ] || sleep 30
 exit 0
 STUB
 cat > "$dir/fake.sh" <<'STUB'
@@ -119,6 +121,12 @@ SECONDS=0
 WATCH_LIMIT=0.5 IOS_SIMULATOR_LAUNCH_STOP_LIMIT=0.5 IOS_LAUNCH_RESTARTS=0 run 1 stubborn
 [ "$SECONDS" -lt 15 ] || fail "stubborn: the command was not killed at its stop limit ($SECONDS s)"
 sleepers_gone || fail "stubborn: a sleep is still alive"
+
+# 7c. A simulator that never ends the app: the call ends at its limit, and the next start follows.
+SECONDS=0
+XCRUN_HANG=1 IOS_SIMULATOR_COMMAND_LIMIT=0.5 WATCH_LIMIT=0.5 run 0 hang-then-pass
+[ "$SECONDS" -lt 15 ] || fail "terminate: the call was not ended at its limit ($SECONDS s)"
+[ "$(starts)" = 2 ] || fail "terminate: two starts expected"
 
 # 8. No command named.
 got=0

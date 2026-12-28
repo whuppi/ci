@@ -6,7 +6,8 @@
 #            boot, a restored cache and a miss; one more cold boot when the first
 #            hangs, and the error when that hangs too; a service that never
 #            publishes only warns; the command runs as written and its status
-#            is the script's
+#            is the script's; a call to a phone that never answers is ended
+#            at its limit
 #   kill     adb is asked to kill the emulator, and a failure is ignored
 # Run by `make test-tools`.
 set -euo pipefail
@@ -51,6 +52,7 @@ STUB
   cat > "$s/platform-tools/adb" <<'STUB'
 #!/usr/bin/env bash
 echo "adb $*" >> "$LOG"
+case "$*" in *"${HANG:-no call}"*) sleep 30 ;; esac
 case "$*" in
   *"emu kill"*) touch "$KILLED"; [ -z "${KILL_FAIL:-}" ] || exit 1 ;;
   *"getprop sys.boot_completed"*)
@@ -169,6 +171,25 @@ has "$dir/out" "::warning::service 'settings' never published"
 has "$dir/out" "script-ran"
 ok "run, a service that never publishes: a warning, and the command still runs"
 
+# A phone that keeps a call for ever: a look for boot_completed counts as not yet, and
+# a call that must work fails the phase.
+SECONDS=0
+run 1 run HANG=getprop ANDROID_EMULATOR_ADB_LIMIT=0.5 ANDROID_EMULATOR_BOOT_LIMIT=0.3
+has "$dir/out" "::error::android-emulator: Emulator boot timeout, twice"
+[ "$SECONDS" -lt 15 ] || fail "run: getprop was not ended at its limit ($SECONDS s)"
+SECONDS=0
+run 0 run HANG="service check" ANDROID_EMULATOR_ADB_LIMIT=0.5 ANDROID_EMULATOR_SERVICE_LIMIT=0.3
+has "$dir/out" "::warning::service 'input' never published"
+[ "$SECONDS" -lt 15 ] || fail "run: service check was not ended at its limit ($SECONDS s)"
+for call in keyevent window_animation_scale transition_animation_scale animator_duration_scale; do
+  SECONDS=0
+  run 124 run HANG="$call" ANDROID_EMULATOR_ADB_LIMIT=0.5
+  has "$dir/out" "did not end in 0.5 seconds"
+  hasnt "$dir/out" "script-ran"
+  [ "$SECONDS" -lt 15 ] || fail "run: $call was not ended at its limit ($SECONDS s)"
+done
+ok "run, a phone that never answers: each call is ended at ANDROID_EMULATOR_ADB_LIMIT"
+
 # The command is parsed as written and its status is the script's status.
 run 0 run INPUTS_SCRIPT='printf "%s\n" "a b"'
 has "$dir/out" "a b"
@@ -202,7 +223,10 @@ make_sdk sdk
 run 0 kill
 [ "$(cat "$dir/log")" = "adb -s emulator-5554 emu kill" ] || { cat "$dir/log" >&2; fail "kill: the adb call differs"; }
 run 0 kill KILL_FAIL=1
-ok "kill: adb is asked to kill the emulator, and a failure is ignored"
+SECONDS=0
+run 0 kill HANG="emu kill" ANDROID_EMULATOR_ADB_LIMIT=0.5
+[ "$SECONDS" -lt 15 ] || fail "kill: the call was not ended at its limit ($SECONDS s)"
+ok "kill: adb is asked to kill the emulator, and a failure or no answer is ignored"
 
 got=0
 bash "$here/windows_emulator.sh" > "$dir/out" 2>&1 || got=$?

@@ -95,8 +95,19 @@
 #        data file's post-actions line has no `${{ inputs.` in its `with:`:
 #        the runner evaluates a nested action's post step with the outer
 #        composite's inputs, which lack the values the action was given.
+#  21. a call to a phone ends with its limit — in a script under actions/ or
+#        tool/, a command that a phone-command line of the lint data file
+#        matches runs under bounded or bounded_out, never on its own. Captured
+#        in $(…) it runs under bounded_out: bounded ends the command, and a
+#        process the command leaves behind still holds the caller's pipe. That
+#        goes for a function too that calls bounded and does not send its output
+#        to a file; it is known in the scripts of its folder, and one of
+#        tool/ci/ in every script. A line that ends in a backslash is read with
+#        the next one, and the finding names the first. tool/secrets/ is not
+#        read: bounded_out keeps the output in a file until the command has
+#        ended, and a secret is never written to one.
 #
-# Rules 14 to 18 do not scan this file: it names the words they look for.
+# Rules 14 to 18 and 21 do not scan this file: it names the words they look for.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rules 6 and 8 need yq and the
@@ -511,7 +522,6 @@ default_re='\$\{([A-Z][A-Z0-9_]*_(LIMIT|PAUSE)):[-=][0-9]'
 read_re='\$\{?([A-Z][A-Z0-9_]*_(LIMIT|PAUSE))([^A-Za-z0-9_]|$)'
 call_re='(^[[:space:]]*|[;&|({!][[:space:]]*|[[:space:]](then|do|else)[[:space:]]+)(\$\()?(bounded_out|bounded|wait_until)[[:space:]]+"?([^"[:space:]]*)'
 arg_re='^\$\{?[A-Z][A-Z0-9_]*_LIMIT\}?$'
-captured_re='\$\([[:space:]]*bounded[[:space:]]'
 # local_limit <file> <arg>: true when arg is a lower-case local whose name ends
 # in limit and whose every assignment in the file takes a positional parameter.
 local_limit() {
@@ -540,9 +550,6 @@ for f in ${limit_scripts[@]+"${limit_scripts[@]}"}; do
       printf '%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "$f" "$ln" >> "$reads"
       rest="${rest#*"${BASH_REMATCH[0]}"}"
     done
-    if [[ "$line" =~ $captured_re ]]; then
-      finding "$f" "$ln" "a captured bounded call waits for every process the command leaves behind: write \$(bounded_out ...)"
-    fi
     rest="$line"
     while [[ "$rest" =~ $call_re ]]; do
       cmd="${BASH_REMATCH[4]}"
@@ -670,6 +677,99 @@ else
   done
 fi
 end_section "every post-bearing action's input is fixed before the composite's inputs leave scope"
+
+# ── 21. a call to a phone ends with its limit ─────────────────────────
+begin "a call to a phone ends with its limit, and a captured one under bounded_out"
+# Every script is read twice: first for the functions that call bounded, then for
+# the calls. The program prints the file, the line and what is wrong.
+phone_calls='
+  # A call starts a line, or follows one of ; | & ( { ! or a word such as then,
+  # with any settings in front of it: NAME=value bounded ...
+  BEGIN {
+    patterns = ENVIRON["PHONE_PATTERNS"]
+    sets = "([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ \t\"]*)[ \t]+)*"
+    start = "(^[ \t]*|[;|&({!][ \t]*|(^|[ \t;])(then|do|else|if|while|until)[ \t]+)" sets
+    captured = "[$][(][ \t]*" sets
+    count = split(patterns, one, "\n")
+    for (i = 1; i <= count; i++) if (one[i] != "") phone = phone (phone == "" ? "" : "|") one[i]
+  }
+  function folder(name) { sub(/\/[^\/]*$/, "", name); return name }
+  # Whether the text holds a bounded call that is not captured itself, and that
+  # prints where its caller prints.
+  function prints(text) {
+    gsub(captured "bounded[ \t]", "$(X ", text)
+    if (!match(text, start "bounded[ \t]")) return 0
+    text = substr(text, RSTART + RLENGTH)
+    gsub(/2>&1|>&2|2>+[ \t]*[^ \t;|&)]+/, "", text)
+    return index(text, ">") == 0
+  }
+  function learn(text,   name, deep) {
+    if (body == "") {
+      if (!match(text, /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[(][)][ \t]*[{]/)) return
+      match(text, /^[ \t]*/)
+      deep = RLENGTH
+      name = substr(text, deep + 1)
+      sub(/[(].*/, "", name)
+      sub(/^[^{]*[{]/, "", text)
+      if (prints(text)) known[folder(file), name] = 1
+      if (!match(text, /[}][ \t]*(#.*)?$/)) { body = name; edge = deep }
+      return
+    }
+    match(text, /^[ \t]*/)
+    if (RLENGTH <= edge && match(text, /^[ \t]*[}]/)) { body = ""; return }
+    if (prints(text)) known[folder(file), body] = 1
+  }
+  function say(at, what) { print file "\t" at "\t" what }
+  function judge(text, at,   key, part) {
+    if (match(text, captured "bounded[ \t]"))
+      say(at, "a captured bounded call waits for every process the command leaves behind: write $(bounded_out ...)")
+    for (key in known) {
+      split(key, part, SUBSEP)
+      if (part[1] != folder(file) && part[1] != "tool/ci") continue
+      if (match(text, captured part[2] "([ \t)]|$)"))
+        say(at, "a captured call of " part[2] ", which calls bounded, waits for every process the command leaves behind: call a function that uses bounded_out")
+    }
+    if (match(text, start "(" phone ")"))
+      say(at, "a call to a phone has no limit: run it under bounded, and a captured one under bounded_out")
+  }
+  function whole(text, at) {
+    if (match(text, /^[ \t]*(#|$)/)) return
+    # A word in single quotes is text, not a call.
+    gsub("\047[^\047]*\047", "\"\"", text)
+    if (turn == 1) learn(text)
+    else judge(text, at)
+  }
+  FNR == 1 {
+    if (held != "") whole(held, first)
+    held = ""; body = ""; file = FILENAME
+  }
+  {
+    if (held == "") first = FNR
+    if (match($0, /\\$/) && !match($0, /^[ \t]*#/)) { held = held substr($0, 1, length($0) - 1) " "; next }
+    line = held $0
+    held = ""
+    whole(line, first)
+  }
+  END { if (held != "") whole(held, first) }
+'
+phone_patterns="$(awk -F'\t' '$1 == "phone-command" { print $2 }' "$data_file" 2>/dev/null || true)"
+phone_scripts=()
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in actions/*.sh | tool/*.sh) ;; *) continue ;; esac
+  case "$f" in *_test.sh | tool/ci/lint_actions.sh | tool/secrets/*) continue ;; esac
+  phone_scripts+=("$f")
+done
+if [ -z "$phone_patterns" ]; then
+  finding "$data_file" 1 "no phone-command line"
+elif [ "${#phone_scripts[@]}" -gt 0 ]; then
+  found="$(PHONE_PATTERNS="$phone_patterns" awk "$phone_calls" turn=1 "${phone_scripts[@]}" turn=2 "${phone_scripts[@]}")" ||
+    finding "$data_file" 1 "the phone-command lines could not be read as patterns"
+  while IFS=$'\t' read -r f ln what; do
+    [ -n "$f" ] || continue
+    finding "$f" "$ln" "$what"
+  done <<< "$found"
+fi
+end_section "every call to a phone ends with its limit"
 
 echo ""
 if [ "$status" -eq 0 ]; then

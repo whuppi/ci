@@ -96,7 +96,7 @@ always_classes() {
 # file's old name with its new one. A listing that fails or ends at the limit
 # exits 1.
 pull_files() {
-  BOUNDED_SUBJECT=plan bounded "$PLAN_FILES_LIMIT" \
+  BOUNDED_SUBJECT=plan bounded_out "$PLAN_FILES_LIMIT" \
     gh api --paginate "repos/$REPOSITORY/pulls/$PULL_NUMBER/files" \
     --jq '.[] | .filename, (.previous_filename // empty)'
 }

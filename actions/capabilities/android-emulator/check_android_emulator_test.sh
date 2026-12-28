@@ -5,7 +5,7 @@
 # device on the asked level passes and prints it; another level fails and names
 # both; 37.0 means 37; no level asked means the default of the action file, and
 # the real action.yml has a default the check can read; a device that does not
-# answer fails; a missing SDK or adb fails with what to do; a level that is not
+# answer fails, and one that keeps the call fails at its limit; a missing SDK or adb fails with what to do; a level that is not
 # a number fails.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -21,6 +21,7 @@ mkdir -p "$dir/sdk/platform-tools"
 # adb: the level the device reports is DEVICE_SDK, with the carriage return a device adds.
 cat > "$dir/sdk/platform-tools/adb" <<'STUB'
 #!/usr/bin/env bash
+[ -z "${HANG:-}" ] || sleep 30
 case "$*" in
   "shell getprop ro.build.version.sdk") printf '%s\r\n' "${DEVICE_SDK:-}" ;;
   *) exit 1 ;;
@@ -69,6 +70,13 @@ run "" ANDROID_EMULATOR_LEVEL=30
 [ "$status" = 1 ] || fail "a silent device exited $status, expected 1"
 grep -F "found no answer from the device" "$dir/err" > /dev/null || fail "the error does not say the device is silent: $(cat "$dir/err")"
 ok "a device that does not answer fails"
+
+SECONDS=0
+run 30 ANDROID_EMULATOR_LEVEL=30 HANG=1 ANDROID_EMULATOR_ADB_LIMIT=0.5
+[ "$status" = 1 ] || fail "a call that never ends exited $status, expected 1"
+[ "$SECONDS" -lt 15 ] || fail "a call that never ends was not ended at its limit ($SECONDS s)"
+grep -F "did not end in 0.5 seconds" "$dir/err" > /dev/null || fail "the error does not name the limit: $(cat "$dir/err")"
+ok "a device that keeps the call for ever fails at ANDROID_EMULATOR_ADB_LIMIT"
 
 status=0
 env -u ANDROID_HOME bash "$here/check_android_emulator.sh" > "$dir/out" 2> "$dir/err" || status=$?

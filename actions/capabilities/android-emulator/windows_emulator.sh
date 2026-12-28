@@ -38,14 +38,21 @@ source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/adb_log.sh"
 
+# One adb call to the emulator, and the same for a caller that captures what it
+# prints. A device that does not answer keeps a call for ever. SDK is set by the
+# phase that runs.
+export BOUNDED_SUBJECT=android-emulator
+adb_() { bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$SDK/platform-tools/adb" -s emulator-5554 "$@"; }
+adb_out() { bounded_out "$ANDROID_EMULATOR_ADB_LIMIT" "$SDK/platform-tools/adb" -s emulator-5554 "$@"; }
+
 # The probes of boot and service waits, read by wait_until: 0 when done, 1 when
-# not yet. They read $ADB, which run() sets.
+# not yet.
 windows_booted() {
-  [ "$($ADB shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]
+  [ "$(adb_out shell getprop sys.boot_completed 2>/dev/null || true)" = "1" ]
 }
 
 windows_service() {
-  $ADB shell service check "$1" 2>/dev/null | grep "Service $1:" > /dev/null || return 1
+  adb_ shell service check "$1" 2>/dev/null | grep "Service $1:" > /dev/null || return 1
 }
 
 # Step 1: Install SDK (always — matches action's installAndroidSdk)
@@ -89,8 +96,6 @@ run() {
     fi
   fi
 
-  ADB="$SDK/platform-tools/adb -s emulator-5554"
-
   # Boot emulator (matches action's launchEmulator). A restored
   # snapshot resumes and is never re-saved (-no-snapshot-save); a
   # miss cold-boots with snapshots ON so `emu kill` writes the
@@ -120,7 +125,7 @@ run() {
   # more, cold, before the job fails.
   if ! boot "$SNAP_FLAG"; then
     echo "::warning::the emulator did not boot in ${ANDROID_EMULATOR_BOOT_LIMIT}s; booting once more, cold"
-    $ADB emu kill >/dev/null 2>&1 || true
+    adb_ emu kill >/dev/null 2>&1 || true
     sleep "$ANDROID_EMULATOR_RETRY_PAUSE"
     taskkill //F //IM qemu-system-x86_64.exe >/dev/null 2>&1 || true
     taskkill //F //IM emulator.exe >/dev/null 2>&1 || true
@@ -140,11 +145,11 @@ run() {
 
   # Disable animations (matches action's disableAnimations).
   wait_for_service input
-  $ADB shell input keyevent 82
+  adb_ shell input keyevent 82
   wait_for_service settings
-  $ADB shell settings put global window_animation_scale 0.0
-  $ADB shell settings put global transition_animation_scale 0.0
-  $ADB shell settings put global animator_duration_scale 0.0
+  adb_ shell settings put global window_animation_scale 0.0
+  adb_ shell settings put global transition_animation_scale 0.0
+  adb_ shell settings put global animator_duration_scale 0.0
 
   # Run the user's script through bash -c so the string is parsed as a
   # command (mirrors the Linux/macOS teardown_watchdog.sh path). An unquoted
@@ -160,7 +165,7 @@ run() {
 # Cleanup
 kill_emulator() {
   SDK="$(cygpath "$ANDROID_HOME")"
-  "$SDK/platform-tools/adb" -s emulator-5554 emu kill || true
+  adb_ emu kill || true
 }
 
 case "${1:-}" in

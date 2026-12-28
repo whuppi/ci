@@ -4,6 +4,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 16.1.1
 
+- Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call
 - Fixed an iOS simulator that stops halfway through its boot holding the job until it is cancelled — the boot ends at `IOS_SIMULATOR_BOOT_LIMIT` seconds, and the row prints what the device waited on, the booted devices and the load of the Mac
 
 ## 16.1.0

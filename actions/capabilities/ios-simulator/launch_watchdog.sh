@@ -39,6 +39,7 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/ios_simulator_limits.sh"
 MARK='Waiting for VM Service port to be available'
 restarts="${IOS_LAUNCH_RESTARTS:-2}"
 total=$((restarts + 1))
@@ -54,7 +55,7 @@ end_app() {
     END { n = split(l, w, " "); for (i = 1; i < n; i++) if (w[i] == "launch") { print w[i + 1], w[i + 2]; break } }' "$log")"
   read -r udid bundle <<< "$ids"
   if [ -n "${udid:-}" ] && [ -n "${bundle:-}" ]; then
-    xcrun simctl terminate "$udid" "$bundle" || true
+    bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl terminate "$udid" "$bundle" || true
   else
     echo "launch_watchdog: no simctl launch line found, the app is left as it is"
   fi

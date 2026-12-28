@@ -45,6 +45,7 @@ root="$(cd "$here/../../.." && pwd)"
 source "$root/tool/versions.env"
 # shellcheck source=/dev/null  # runtime path; not followed at lint time
 source "$root/tool/ci/capability_lib.sh"
+source "$here/android_emulator_limits.sh"
 
 adb="${ANDROID_EMULATOR_ADB:-${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb}"
 serial="${ANDROID_EMULATOR_SERIAL:-emulator-5554}"
@@ -53,7 +54,7 @@ package=org.mozilla.firefox
 
 die() { echo "::error::android-emulator: $*" >&2; exit 1; }
 
-abi="$("$adb" -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')"
+abi="$(BOUNDED_SUBJECT=android-emulator bounded_out "$ANDROID_EMULATOR_ADB_LIMIT" "$adb" -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')"
 case "$abi" in
   x86_64) sha="$FIREFOX_ANDROID_SHA256_X86_64" ;;
   arm64-v8a) sha="$FIREFOX_ANDROID_SHA256_ARM64_V8A" ;;
@@ -72,7 +73,7 @@ BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
   "$adb" -s "$serial" install "$tmp/firefox.apk" || status=$?
 [ "$status" = 0 ] || die "adb install of Firefox failed (exit $status)"
 
-"$adb" -s "$serial" shell pm list packages "$package" | tr -d '\r' | grep -Fx "package:$package" > /dev/null \
+BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$adb" -s "$serial" shell pm list packages "$package" | tr -d '\r' | grep -Fx "package:$package" > /dev/null \
   || die "the install ended without the package $package on the device"
 echo "android-emulator: Firefox $FIREFOX_ANDROID_VERSION ($abi) is installed as $package"
 
@@ -94,7 +95,7 @@ BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
 [ "$status" = 0 ] || die "the GeckoView config at $config could not be made readable (exit $status)"
 
 status=0
-out="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+out="$(BOUNDED_SUBJECT=android-emulator bounded_out "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
   "$adb" -s "$serial" shell am set-debug-app --persistent "$package" 2>&1)" || status=$?
 [ "$status" = 0 ] || die "am set-debug-app could not make $package the debug app (exit $status): $out"
 
@@ -106,13 +107,13 @@ BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
 [ "$status" = 0 ] || die "am force-stop of $package failed (exit $status)"
 
 status=0
-debug_app="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+debug_app="$(BOUNDED_SUBJECT=android-emulator bounded_out "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
   "$adb" -s "$serial" shell settings get global debug_app 2>&1 | tr -d '\r')" || status=$?
 [ "$status" = 0 ] || die "the debug app setting could not be read back (exit $status): $debug_app"
 [ "$debug_app" = "$package" ] || die "the debug app is '$debug_app', not $package"
 
 status=0
-got="$(BOUNDED_SUBJECT=android-emulator bounded "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
+got="$(BOUNDED_SUBJECT=android-emulator bounded_out "$ANDROID_EMULATOR_FIREFOX_LIMIT" \
   "$adb" -s "$serial" shell cat "$config" 2>&1 | tr -d '\r')" || status=$?
 [ "$status" = 0 ] || die "the GeckoView config at $config could not be read back (exit $status): $got"
 [ "$got" = "$prefs" ] || die "the GeckoView config at $config does not hold the prefs written: '$got'"
