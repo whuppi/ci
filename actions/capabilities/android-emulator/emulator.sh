@@ -66,6 +66,8 @@ BROWSER_PAGE="${ANDROID_EMULATOR_BROWSER_PAGE:-$here/browser_page.sh}"
 # Every adb call of this script, ended after ANDROID_EMULATOR_ADB_LIMIT when the device does
 # not answer.
 adb_() { bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" -s "$SERIAL" "$@"; }
+# The same call, for a caller that captures what it prints.
+adb_out() { bounded_out "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" -s "$SERIAL" "$@"; }
 
 log() { echo "emulator.sh: $*"; }
 
@@ -130,8 +132,8 @@ stop() {
     WAIT_SUBJECT=android-emulator wait_until "$ANDROID_EMULATOR_STOP_LIMIT" "$ANDROID_EMULATOR_STOP_PAUSE" emulator_gone "$pid"
     kill -9 "$pid" 2>/dev/null || true
   fi
-  "$ADB" kill-server >/dev/null 2>&1 || true
-  "$ADB" start-server >/dev/null 2>&1 || true
+  bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" kill-server >/dev/null 2>&1 || true
+  bounded "$ANDROID_EMULATOR_ADB_LIMIT" "$ADB" start-server >/dev/null 2>&1 || true
 }
 
 # The emulator process is still running; it exits at once on a bad AVD.

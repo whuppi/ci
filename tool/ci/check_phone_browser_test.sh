@@ -4,7 +4,7 @@
 # agent it reports) and a stub adb answers the package list and its version.
 # Covers: each phone passes with the agent of its own browser and fails with
 # another's; an Android emulator without the browser's package fails with what
-# the row lacks; the version of the package is printed; a suite that did not
+# the row lacks, and one that never answers fails at PHONE_ANSWER_LIMIT; the version of the package is printed; a suite that did not
 # pass, and an unknown phone, fail.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -29,6 +29,7 @@ STUB
 # adb lists the packages in STUB_PACKAGES and answers a version for dumpsys.
 cat > "$dir/adb" <<'STUB'
 #!/usr/bin/env bash
+case "$*" in *"${STUB_ADB_HANG:-no call}"*) sleep 30 ;; esac
 [ -z "${STUB_ADB_FAIL:-}" ] || { echo "adb: no devices" >&2; exit 1; }
 case "$*" in
   *"pm list packages "*) for p in ${STUB_PACKAGES:-}; do printf 'package:%s\r\n' "$p"; done ;;
@@ -101,5 +102,13 @@ check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.
 [ "$SECONDS" -lt 20 ] || fail "a suite that never ended was not ended at PHONE_LIMIT ($SECONDS s)"
 says "the suite did not end on android-chrome within 0.5s"
 ok "a suite that never ends is ended at PHONE_LIMIT and the run fails naming the phone"
+
+for call in "pm list packages" "dumpsys package"; do
+  SECONDS=0
+  check 1 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.chrome" STUB_VERSION=1 STUB_ADB_HANG="$call" PHONE_ANSWER_LIMIT=0.5
+  [ "$SECONDS" -lt 15 ] || fail "'$call' was not ended at PHONE_ANSWER_LIMIT ($SECONDS s)"
+  says "$call com.android.chrome' did not end in 0.5 seconds"
+done
+ok "an emulator that never answers fails the run at PHONE_ANSWER_LIMIT, naming the call"
 
 echo "check_phone_browser_test: all cases pass"

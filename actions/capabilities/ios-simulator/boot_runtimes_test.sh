@@ -67,6 +67,7 @@ case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
   "simctl runtime delete") exit 0 ;;
+  "simctl list devices") echo "the booted devices of the stub"; exit 0 ;;
 esac
 case "$1 $2" in
   "simctl bootstatus")
@@ -520,6 +521,18 @@ if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status 
 child="$(cat "$STATE/hung_child.pid")"
 if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
 ok "a terminal bootstatus other than Finished fails its version at once, naming the status text"
+
+# A device that never reports a terminal status is ended at the boot limit, and
+# the walk goes on.
+prep neverboots
+run neverboots '16.0,17.0' HANG_BOOT=16.0 IOS_SIMULATOR_BOOT_LIMIT=0.5
+want_status 1 "a device that never boots"
+grep -F "::error::ios-simulator: 16.0: the device did not boot: 'xcrun simctl bootstatus UDID-16.0 -b' did not end in 0.5 seconds" "$err" > /dev/null || fail "the boot limit is not named: $err"
+grep -F "the booted devices of the stub" "$out" > /dev/null || fail "the booted devices are not printed: $out"
+grep -E '^16\.0 +failed' "$out" > /dev/null || fail "16.0 is not recorded as failed: $out"
+grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 did not run after the boot that never ended: $out"
+if kill -0 "$(cat "$STATE/hung.pid")" 2>/dev/null; then fail "the bootstatus that never ended still runs"; fi
+ok "a device that never boots is ended at IOS_SIMULATOR_BOOT_LIMIT, and the next version runs"
 
 # A bootstatus that prints Finished and then hangs is ended at the command
 # limit, naming the command, and its version fails.

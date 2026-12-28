@@ -5,6 +5,8 @@
 #   name     the id futureware's step gave is waited for with simctl bootstatus
 #            -b, written as udid to RESULT_FILE, and as IOS_SIMULATOR_UDID to
 #            the row's env file
+#   hang     a device that never boots fails at IOS_SIMULATOR_BOOT_LIMIT, and
+#            nothing is written
 #   refusal  an empty id fails naming the cause, before any xcrun call
 # Run by `make test-tools`.
 set -euo pipefail
@@ -22,6 +24,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "xcrun $*" >> "$STATE/calls"
+case "$2" in "${HANG:-no call}") sleep 30 ;; esac
 STUB
 chmod +x "$dir/bin/xcrun"
 
@@ -49,6 +52,16 @@ grep -F -x "udid=$udid" "$STATE/result" > /dev/null \
 grep -F -x "export IOS_SIMULATOR_UDID=$udid" "$STATE/runner/run-env.sh" > /dev/null \
   || fail "no IOS_SIMULATOR_UDID line in the env file: $(cat "$STATE/runner/run-env.sh" 2>/dev/null || true)"
 ok "the id is waited for, written as udid, and written as IOS_SIMULATOR_UDID to the env file"
+
+SECONDS=0
+export HANG=bootstatus IOS_SIMULATOR_BOOT_LIMIT=0.5
+run hang "$udid"
+unset HANG IOS_SIMULATOR_BOOT_LIMIT
+[ "$status" = 124 ] || fail "a device that never boots exited $status, expected 124"
+[ "$SECONDS" -lt 15 ] || fail "a device that never boots was not ended at its limit ($SECONDS s)"
+grep -F "did not end in 0.5 seconds" "$STATE/err" > /dev/null || fail "the limit is not named: $(cat "$STATE/err")"
+[ ! -s "$STATE/result" ] || fail "a result was written for a device that never booted: $(cat "$STATE/result")"
+ok "a device that never boots fails at IOS_SIMULATOR_BOOT_LIMIT, with no result"
 
 run empty ""
 [ "$status" = 1 ] || fail "an empty id exited $status, expected 1"

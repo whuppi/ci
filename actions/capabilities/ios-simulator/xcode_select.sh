@@ -31,7 +31,7 @@ build_xcode_table() {
     seen="$seen$real"$'\n'
     label="$(basename "$app")"
     # A bounded call: an Xcode that never answers is named, never waited on.
-    sdk="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -showsdks 2>/dev/null |
+    sdk="$(DEVELOPER_DIR="$dev" bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -showsdks 2>/dev/null |
       awk '
         function cmp(a, b, i, na, nb, x, y) {
           na = split(a, A, "."); nb = split(b, B, ".")
@@ -53,7 +53,7 @@ build_xcode_table() {
       printf '%s\t%s\t-\t-\n' "$dev" "$label"
       continue
     fi
-    xver="$(DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
+    xver="$(DEVELOPER_DIR="$dev" bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -version 2>/dev/null |
       sed -n 's/^Xcode \([0-9][0-9.]*\).*/\1/p' | awk 'NR == 1 { print }' || true)"
     [ -n "$xver" ] || xver=0
     printf '%s\t%s\t%s\t%s\n' "$dev" "$label" "$sdk" "$xver"

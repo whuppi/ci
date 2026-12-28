@@ -11,7 +11,7 @@
 # the list of runtimes is not asked for; a Safari of
 # another version fails; no booted device and two booted devices fail; a device
 # named by its id is read even when two are booted; a runtime that is not
-# available is never the newest.
+# available is never the newest; a simctl call that never ends fails at its limit.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -40,6 +40,7 @@ printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA
 cat > "$dir/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$FIXTURES/calls"
+case "$*" in *"${HANG:-no call}"*) sleep 30 ;; esac
 case "$*" in
   "simctl list runtimes -j") cat "$FIXTURES/runtimes.json" ;;
   "simctl list devices booted -j") cat "$FIXTURES/$BOOTED.json" ;;
@@ -130,5 +131,16 @@ run booted-two 26.0 IOS_SIMULATOR_UDID=CCCC
 [ "$status" = 1 ] || fail "a device that is not booted exited $status, expected 1"
 err_has "wanted the device CCCC booted, found it is not among the booted ones"
 ok "a named device is the one read, and a device that is not booted fails"
+
+for call in "list runtimes" "list devices" getenv get_app_container; do
+  SECONDS=0
+  build=""
+  [ "$call" != getenv ] || build=23A8464
+  run booted-newest 26.0 HANG="$call" IOS_SIMULATOR_VERSION=26.0.1 IOS_SIMULATOR_BUILD="$build" IOS_SIMULATOR_COMMAND_LIMIT=0.5
+  [ "$status" != 0 ] || fail "$call never answered and the check passed"
+  [ "$SECONDS" -lt 15 ] || fail "$call was not ended at its limit ($SECONDS s)"
+  err_has "did not end in 0.5 seconds"
+done
+ok "a simctl call that never ends fails at IOS_SIMULATOR_COMMAND_LIMIT"
 
 echo "check_ios_simulator_test: all cases pass"

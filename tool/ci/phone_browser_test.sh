@@ -3,7 +3,8 @@
 #
 # Covers: the address among the test program's arguments, or inside the test program's
 # redirect.html, reaches the simulator's open command, on the booted device or the one PHONE_DEVICE names; the
-# script then waits; a failed open command fails the script with its code;
+# script then waits; a failed open command fails the script with its code; a phone
+# that never answers the call that closes its page is left at the limit;
 # no --phone, an unknown phone and no address are usage errors.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -19,6 +20,7 @@ ok() { echo "ok: $1"; }
 cat > "$dir/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
+if [ "$2" = "${STUB_HANG:-}" ]; then sleep 30; fi
 if [ "$2" = openurl ] && [ -n "${STUB_FAIL_FIRST:-}" ]; then
   n=$(grep -c "^simctl openurl" "$CALLS")
   if [ "$n" -le "$STUB_FAIL_FIRST" ]; then exit 60; fi
@@ -65,6 +67,11 @@ wait "$pid" || status=$?
 [ "$status" = 0 ] || fail "the script ended by a signal exited $status"
 grep -F "simctl terminate booted com.apple.mobilesafari" "$dir/calls" > /dev/null || fail "a signal did not close the browser: $(cat "$dir/calls")"
 ok "a signal ends the script, which closes the browser first"
+
+started=$SECONDS
+run 0 STUB_HANG=terminate PHONE_CLOSE_LIMIT=0.5 -- --phone=iphone-safari "$url"
+[ $((SECONDS - started)) -lt 15 ] || fail "a simulator that never closed the page held the script for $((SECONDS - started)) s"
+ok "a simulator that never answers the call that closes the page is left at PHONE_CLOSE_LIMIT"
 
 run 0 PHONE_DEVICE=ABCD-1234 -- --phone=iphone-safari "$url"
 [ "$(sed -n 1p "$dir/calls")" = "simctl openurl ABCD-1234 $url" ] || fail "PHONE_DEVICE did not name the device: $(cat "$dir/calls")"

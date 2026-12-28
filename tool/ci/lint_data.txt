@@ -6,3 +6,8 @@
 row-check-script	actions/capabilities/linux-vm/check_row_for_vm.sh
 runner-labels	tool/support_matrix/data/runner_labels.txt
 post-actions	actions/cache Swatinem/rust-cache
+phone-command	"?[$][{]?[A-Za-z_]*[Xx][Cc][Rr][Uu][Nn][^  ]*[  ]+simctl[  ]
+phone-command	xcrun[  ]+simctl[  ]
+phone-command	"?[$][{]?(adb|ADB)([[]@[]])?[}]?"?[  ]
+phone-command	"[^"]*/adb"[  ]
+phone-command	adb[  ]

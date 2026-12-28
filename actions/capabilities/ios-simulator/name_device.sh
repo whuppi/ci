@@ -6,7 +6,7 @@
 # simulator, which is the one Flutter picks.
 #
 # SIMULATOR_UDID is that output. The script waits until the device is ready
-# (simctl bootstatus -b, as the runtime path waits in action.yml), then writes
+# (wait_boot.sh, as the runtime path waits in action.yml), then writes
 # the id as `udid`, and as IOS_SIMULATOR_UDID to the row's env file, the way
 # install_runtime.sh does. It sets no DEVELOPER_DIR: this path uses the image's
 # default Xcode.
@@ -23,5 +23,5 @@ if [ -z "$udid" ]; then
   exit 1
 fi
 
-xcrun simctl bootstatus "$udid" -b
+bash "$here/wait_boot.sh" "$udid"
 write_result udid "$udid"

@@ -2,13 +2,20 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.1
+
+- Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call
+- Fixed an iOS simulator that stops halfway through its boot holding the job until it is cancelled — the boot ends at `IOS_SIMULATOR_BOOT_LIMIT` seconds, and the row prints what the device waited on, the booted devices and the load of the Mac
+- Fixed the retry giving up on a run when GitHub answers one of its calls with a server error — such a call is made again for three minutes, and a re-run that GitHub took all the same is not asked for twice
+
 ## 16.1.0
 
 - Added iOS 27.0, 27.1, 27.2 and 27.3 to `capabilities/ios-simulator`, on the `xcode-27` hosted image, which the plan job now resolves as a runner label; a package's iOS 27 row is described in `docs/UPDATING.md`, "Running a row on iOS 27"
-- Changed `capabilities/ios-simulator` on iOS 27 alone: the daemons of its `quiet_services.txt` are written off before the device's first boot and the job waits for the Mac to answer quickly, since a booted iOS 27 simulator kept the hosted Mac overloaded → an app under test there has no push, widgets, Spotlight, photo analysis, Siri or Apple Intelligence; `docs/UPDATING.md`, "Running a row on iOS 27", lists them
+- Changed `capabilities/ios-simulator` on iOS 27 alone: the daemons of its `quiet_services.txt` are off from the first boot and the job waits for a Mac that answers quickly, since that simulator overloaded it → an app under test has no push, widgets, Spotlight, photo analysis, Siri or Apple Intelligence; `docs/UPDATING.md`, "Running a row on iOS 27", lists them
 - Fixed the iOS runtime rows and the simulator check asking `simctl` for its list of runtimes after a boot, a call that can take minutes on a busy machine and that they did not need
 - Fixed a runtime made for one phone alone being taken over the one that has the row's model, when a machine lists two of one version
-- Fixed a row whose make target hangs ending with no log: the job's limit was the row's own, so about 38 seconds were left to end the target and upload the results → a generated row carries `job_timeout_minutes`, 4 minutes more than its `timeout_minutes`, and its job runs that long; update the pin and run `make support-write`. The target keeps its time, its whole process group ends at it, and a runner's simulators are shut down; a hung row prints how long the steps after its target took
+- Fixed a row whose make target hangs ending with no log, since about 38 seconds were left to end it and upload the results → update the pin and run `make support-write`: a generated row's job runs for `job_timeout_minutes`, 4 minutes more than its `timeout_minutes`, and the target keeps its time
+- Fixed a hung make target leaving processes behind — its whole process group ends at the limit, a runner's simulators are shut down, and the row prints how long the steps after the target took
 
 ## 16.0.1
 

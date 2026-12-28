@@ -37,16 +37,21 @@
 # Usage: check_ios_simulator.sh
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/ios_simulator_limits.sh"
+source "$here/../../../tool/ci/capability_lib.sh"
+
 die() {
   echo "::error::ios-simulator: $*" >&2
   exit 1
 }
 
 xcrun="${IOS_SIMULATOR_XCRUN:-xcrun}"
+simctl_out() { BOUNDED_SUBJECT=ios-simulator bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" "$xcrun" simctl "$@"; }
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 asked="${IOS_SIMULATOR_RUNTIME:-newest}"
 
-devices="$("$xcrun" simctl list devices booted -j)" || die "'simctl list devices booted' failed"
+devices="$(simctl_out list devices booted -j)" || die "'simctl list devices booted' failed"
 
 udid="${IOS_SIMULATOR_UDID:-}"
 if [ -z "$udid" ]; then
@@ -61,12 +66,12 @@ fi
 runtime_id="$(jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' <<< "$devices")"
 [ -n "$runtime_id" ] || die "wanted the device $udid booted, found it is not among the booted ones"
 if [ -n "${IOS_SIMULATOR_BUILD:-}" ]; then
-  build="$("$xcrun" simctl getenv "$udid" SIMULATOR_RUNTIME_BUILD_VERSION)" || die "'simctl getenv' for the runtime's build failed"
+  build="$(simctl_out getenv "$udid" SIMULATOR_RUNTIME_BUILD_VERSION)" || die "'simctl getenv' for the runtime's build failed"
   [ "$build" = "$IOS_SIMULATOR_BUILD" ] || die "wanted the runtime the capability reported, build $IOS_SIMULATOR_BUILD, found the device on build $build"
   booted="${IOS_SIMULATOR_VERSION:?the capability reports a version beside a build}"
   echo "booted $booted, build $build, asked $asked"
 else
-  runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
+  runtimes="$(simctl_out list runtimes -j)" || die "'simctl list runtimes' failed"
   booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
   [ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
   newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
@@ -85,7 +90,7 @@ if [ "$asked" != newest ]; then
   esac
 fi
 
-safari="$("$xcrun" simctl get_app_container "$udid" com.apple.mobilesafari)" || die "'simctl get_app_container' for Safari failed"
+safari="$(simctl_out get_app_container "$udid" com.apple.mobilesafari)" || die "'simctl get_app_container' for Safari failed"
 safari_version="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")" || die "wanted Safari's version in $safari/Info.plist, found none"
 echo "Safari $safari_version"
 # The runtime's own major and minor, or the safari column of runtimes.txt.
