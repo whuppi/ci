@@ -106,6 +106,11 @@ runs:
         IOS_SIMULATOR_UDID: ${{ steps.runtime.outputs.udid || steps.device.outputs.udid }}
       run: bash "$GITHUB_ACTION_PATH/prove_safari_page.sh"
 
+    # What the row's browser leaves of itself goes to the workspace's test-results/,
+    # and actions/row-run and actions/row read it when the row fails.
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/lost_page.sh" arm
+
     # Flutter's tool can miss the app's VM-service line on a simulator and then
     # waits for ever; row runs its target under this watchdog, whose
     # path it reads from the output (launch_watchdog.sh says what it does).

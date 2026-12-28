@@ -47,7 +47,7 @@ safari_ua='Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/60
 check() {
   local want="$1" status=0
   shift
-  env PHONE_DART="$dir/dart" PHONE_ADB="$dir/adb" "$@" bash "$here/check_phone_browser.sh" > "$dir/out" 2>&1 || status=$?
+  env -u IOS_SIMULATOR_UDID PHONE_DART="$dir/dart" PHONE_ADB="$dir/adb" "$@" bash "$here/check_phone_browser.sh" > "$dir/out" 2>&1 || status=$?
   [ "$status" = "$want" ] || { cat "$dir/out" >&2; fail "exit $status, expected $want for: $*"; }
 }
 says() { grep -F -- "$1" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the output lacks: $1"; }; }
@@ -55,6 +55,14 @@ says() { grep -F -- "$1" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "t
 check 0 PHONE=iphone-safari STUB_AGENT="$safari_ua"
 says "phone-browser: iphone-safari ran the suite"
 ok "iphone-safari passes with an iPhone agent and looks at no package"
+
+printf '#!/usr/bin/env bash\necho "a page is lost"\nexit "${STUB_LOST_EXIT:-0}"\n' > "$dir/lost"
+check 0 PHONE=iphone-safari STUB_AGENT="$safari_ua" IOS_SIMULATOR_UDID=UDID-1 PHONE_LOST_PAGE="$dir/lost"
+says "a page is lost"
+check 1 PHONE=iphone-safari STUB_AGENT="$safari_ua" IOS_SIMULATOR_UDID=UDID-1 PHONE_LOST_PAGE="$dir/lost" STUB_LOST_EXIT=1
+check 0 PHONE=iphone-safari STUB_AGENT="$safari_ua" PHONE_LOST_PAGE="$dir/lost"
+if grep -F "a page is lost" "$dir/out" > /dev/null; then fail "a page was lost on a simulator no row names"; fi
+ok "on a row's simulator a page is lost on purpose after the suite, and a cause that is not named fails the check"
 
 check 0 PHONE=android-chrome STUB_AGENT="$chrome_ua" STUB_PACKAGES="com.android.chrome com.google.android.webview" STUB_VERSION=124.0.6367.54
 says "phone-browser: com.android.chrome version 124.0.6367.54"

@@ -15,9 +15,12 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - **Breaking:** the workflow lint refuses a `pub publish` that packs the tree at the upload, and a job that ends less than four minutes after its hand-written row → upload with `--from-archive`; raise the job's `timeout-minutes`
 - Added `tool/check_archive.sh`, which holds the files and the size of the archive pub would upload to a table with a reason for each
 - Added `release.sh --stamp-tree`, the edits of a release's tree for a job that builds before the tag exists
+- Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
 - Changed the support check to follow a call of a whuppi/ci workflow, so `artifact` proofs count for a package that calls the shared `release.yml`
 - Changed the plan to read a pull request's labels when it runs, `hosted-runners` too; when it cannot, the run takes every class on hosted runners. A private repository's plan job needs `pull-requests: read`
 - Changed a pull request whose merge starts a release to take every class, into `dev` as into `prod`, so a dev release is tested like a stable one; one notice says the version and the jobs for each class and runner label
+- Changed `phone_browser.sh` on a row with an iOS simulator to save one screen and the web processes of each browser before it closes it, for at most ten seconds, which `actions/row` prints
+- Changed a row with an iOS simulator that reaches its limit to save that evidence before the simulators are shut down, in the minutes that `job_timeout_minutes` gives the job past its row
 - Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
 - Fixed an Android emulator row passing with tests that never ran, because the console had a tick for them — the verdict comes from the JSON report alone, and from the command's exit code, which must be 0
 - Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it
@@ -25,6 +28,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - Fixed the watchdog ending an `adb uninstall` that a run needs before its next test file — it ends an adb call only when it is still there 30 seconds later
 - Fixed `artifact-cache` losing a finished build when the row's target failed or was cancelled, and saving an archive without a file that `ready-files` names
 - Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
+- Fixed `phone_browser.sh` leaving Safari open when it was ended before the page had opened
 
 ## 16.1.1
 

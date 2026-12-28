@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Tests: tool/ci/check_lost_page.sh
+# Offline: xcrun plays Safari with curl, ps names a process of this test as the page's,
+# and a stub names the cause. Covers: both processes are ended, each with its signal, and
+# a cause that fits passes, with a crash report or without; a cause that does not fit
+# fails; a page that never loads, a phone with no such process and no simulator fail by name.
+# Run by `make test-tools`.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+dir=$(mktemp -d)
+cleanup() {
+  [ ! -f "$dir/pids" ] || while read -r p; do kill -KILL "$p" 2>/dev/null || true; done < "$dir/pids"  # passes: cleanup, with no process file when nothing was started
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+
+fail() { echo "FAIL: $1" >&2; exit 1; }
+ok() { echo "ok: $1"; }
+
+cat > "$dir/xcrun" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  "simctl openurl"*)
+    [ -z "${NO_PAGE:-}" ] || exit 0
+    curl -fsS --max-time 10 "$4" > /dev/null
+    curl -fsS --max-time 10 "${4}loaded" > /dev/null ;;
+esac
+STUB
+# ps starts the process it names, so that there is one to end, and writes down how it ended.
+cat > "$dir/ps" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in *etime*) exit 0 ;; esac
+for name in WebContent Networking; do
+  perl -e '$SIG{SEGV} = sub { open F, ">>", $ARGV[0]; print F "SEGV\n"; exit }; sleep 30' "$DIR/ended" > /dev/null 2>&1 &
+  echo $! >> "$DIR/pids"
+  sleep 0.3
+  echo "$! /Library/Developer/CoreSimulator/com.apple.WebKit.$name"
+done
+echo "1 /System/Library/com.apple.WebKit.WebContent"
+STUB
+cat > "$dir/report" <<'STUB'
+#!/usr/bin/env bash
+. "$INPUTS_ENV_FILE"
+[ "$1" = report ] && [ "$IOS_SIMULATOR_UDID" = UDID-1 ] && [ -s "$IOS_SIMULATOR_EVIDENCE/ios-simulator-close-1.txt" ] || exit 1
+echo x >> "$DIR/asked"
+if [ "$(grep -c x "$DIR/asked")" = 1 ]; then echo "$FIRST"; else echo "$SECOND"; fi
+STUB
+chmod +x "$dir/xcrun" "$dir/ps" "$dir/report"
+
+page="ios-simulator: browser 1 (opened 1, closed 2): page process gone, reason Crash"
+network="ios-simulator: browser 1 (opened 1, closed 2): network process gone, at 3"
+# run <expected exit> [VAR=value...]
+run() {
+  local want="$1" got=0
+  shift
+  rm -f "$dir/asked" "$dir/ended"
+  env DIR="$dir" PHONE_XCRUN="$dir/xcrun" LOST_PAGE_PS="$dir/ps" LOST_PAGE_REPORT="$dir/report" IOS_SIMULATOR_UDID=UDID-1 \
+    LOST_PAGE_SEEN_PAUSE=0.3 LOST_PAGE_OPEN_PAUSE=0.1 FIRST="$page" SECOND="$network" "$@" \
+    bash "$here/check_lost_page.sh" > "$dir/out" 2>&1 || got=$?
+  [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want"; }
+}
+says() { grep -F -- "$1" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the output lacks: $1"; }; }
+
+run 0
+says "com.apple.WebKit.WebContent was ended with SEGV, and the row says: browser 1 (opened 1, closed 2): page process gone, reason Crash"
+says "com.apple.WebKit.Networking was ended with KILL, and the row says: browser 1 (opened 1, closed 2): network process gone, at 3"
+says "no crash report was found"
+says "the evidence at the close took"
+[ "$(cat "$dir/ended")" = SEGV ] || fail "the page's process did not get a SEGV: $(cat "$dir/ended")"
+run 0 FIRST="$page
+::group::the crash report x.ips"
+says "a crash report was found and printed"
+run 0 LOST_PAGE_SIGNAL=KILL
+[ ! -e "$dir/ended" ] || fail "LOST_PAGE_SIGNAL did not name the signal"
+ok "a page and a network process are lost, each cause fits, and a crash report is told and not asked for"
+
+run 1 FIRST="ios-simulator: not decided: Safari lived on"
+says "::error::lost-page: com.apple.WebKit.WebContent was ended with SEGV, and the cause is not 'page process gone'"
+run 1 SECOND="$page"
+says "the cause is not 'network process gone'"
+ok "a cause that does not fit fails, naming both"
+
+run 1 NO_PAGE=1 LOST_PAGE_OPEN_LIMIT=0.5
+says "the page to lose did not load"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/none"
+chmod +x "$dir/none"
+run 1 LOST_PAGE_PS="$dir/none"
+says "no com.apple.WebKit.WebContent runs on the phone"
+run 1 IOS_SIMULATOR_UDID=
+says "IOS_SIMULATOR_UDID names no simulator"
+printf '#!/usr/bin/env bash\ncase "$*" in *terminate*) sleep 30 ;; *openurl*) curl -fsS --max-time 10 "${4}loaded" > /dev/null ;; esac\n' > "$dir/stuck"
+chmod +x "$dir/stuck"
+run 1 PHONE_XCRUN="$dir/stuck" LOST_PAGE_CLOSE_LIMIT=1
+says "the browser was not closed"
+ok "a page that never loads, a phone with no such process, no simulator and a browser that stays open fail by name"
+
+echo "check_lost_page_test: all cases pass"

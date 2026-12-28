@@ -1,0 +1,7 @@
+2026-12-28 13:43:39.867 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Process] 0x1101140c0 - [PID=92838] WebProcessProxy::didFinishLaunching:
+2026-12-28 13:43:39.867 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Process] 0x11012c180 - NetworkProcessProxy::didFinishLaunching
+2026-12-28 13:43:41.705 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Loading] 0x1061d0818 - [pageProxyID=38, webPageID=39, PID=92838] WebPageProxy::didStartProvisionalLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:43:42.073 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Process] 0x110114680 - [PID=92864] WebProcessProxy::didFinishLaunching:
+2026-12-28 13:43:43.882 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Loading] 0x1061d0818 - [pageProxyID=38, webPageID=39, PID=92838] WebPageProxy::didCommitLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:43:43.931 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Loading] 0x1061d0818 - [pageProxyID=38, webPageID=39, PID=92838] WebPageProxy::didFinishDocumentLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:43:43.933 Df MobileSafari[92809:1174b84] [com.apple.WebKit:Loading] 0x1061d0818 - [pageProxyID=38, webPageID=39, PID=92838] WebPageProxy::didFinishLoadForFrame: frameID=8589934593, isMainFrame=1

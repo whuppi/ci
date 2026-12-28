@@ -16,6 +16,9 @@
 # browser's own word: "Chrome/" without "Firefox" for Chrome, "Firefox/" without
 # "Chrome/" for Firefox.
 #
+# On an iPhone simulator of a row (IOS_SIMULATOR_UDID) it then loses a page on purpose
+# and checks that its cause is named: check_lost_page.sh.
+#
 # Env:
 #   PHONE        the platform of the fixture's dart_test.yaml (default
 #                iphone-safari; android-chrome, android-firefox)
@@ -23,6 +26,7 @@
 #   PHONE_LIMIT  the seconds the whole run may take (block below, default 600)
 #   PHONE_ADB    the adb command for an Android phone (default adb), and
 #   PHONE_DEVICE the emulator's serial (default: adb's own choice)
+#   PHONE_LOST_PAGE  for the offline test, the script that loses a page (default check_lost_page.sh)
 #
 # Usage: check_phone_browser.sh
 : "${PHONE_LIMIT:=600}"   # seconds the whole run may take
@@ -112,3 +116,7 @@ if [ -n "$word" ]; then
   esac
 fi
 echo "phone-browser: $phone ran the suite: $agent"
+
+if [ "$phone" = iphone-safari ] && [ -n "${IOS_SIMULATOR_UDID:-}" ]; then
+  bash "${PHONE_LOST_PAGE:-$here/check_lost_page.sh}"
+fi
