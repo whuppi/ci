@@ -83,13 +83,12 @@ runs:
         INPUTS_MODEL: ${{ inputs.model }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/install_runtime.sh"
 
-    # bootstatus -b boots the device when it is not booted and waits until it
-    # is ready; unlike simctl boot, it also accepts a device that already runs.
+    # Boots the device when it is not booted and waits until it is ready.
     - if: inputs.runtime != ''
       shell: bash
       env:
         UDID: ${{ steps.runtime.outputs.udid }}
-      run: xcrun simctl bootstatus "$UDID" -b
+      run: bash "$GITHUB_ACTION_PATH/wait_boot.sh" "$UDID"
 
     # An iOS 27 device, whose daemons of quiet_services.txt were written off
     # before the boot, is checked, and the Mac is waited for until it answers

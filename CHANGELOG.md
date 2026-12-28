@@ -2,6 +2,10 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.1
+
+- Fixed an iOS simulator that stops halfway through its boot holding the job until it is cancelled — the boot ends at `IOS_SIMULATOR_BOOT_LIMIT` seconds, and the row prints what the device waited on, the booted devices and the load of the Mac
+
 ## 16.1.0
 
 - Added iOS 27.0, 27.1, 27.2 and 27.3 to `capabilities/ios-simulator`, on the `xcode-27` hosted image, which the plan job now resolves as a runner label; a package's iOS 27 row is described in `docs/UPDATING.md`, "Running a row on iOS 27"

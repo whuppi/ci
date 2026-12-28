@@ -48,10 +48,9 @@
 # The walk waits for the full first boot (`bootstatus -b`), data migration
 # included, because a package's tests use a fully booted device. On GitHub's
 # Macs that takes about 1.5 to 5 minutes per version. A terminal status other
-# than Finished fails the version at once, naming the status text. Progress
-# without a terminal status is not a hang: bootstatus runs under the version's
-# time limit (IOS_SIMULATOR_VERSION_LIMIT, whose timeout names a hang) until
-# it reports a terminal status. After Finished the process must exit within
+# than Finished fails the version at once, naming the status text. A device
+# that reports none within IOS_SIMULATOR_BOOT_LIMIT fails the version, naming the
+# limit, with the booted devices and the load of the Mac. After Finished the process must exit within
 # IOS_SIMULATOR_COMMAND_LIMIT; one that does not is ended there, naming the
 # command and the limit. The simctl queries after the boot run under
 # IOS_SIMULATOR_COMMAND_LIMIT.
@@ -80,6 +79,7 @@
 #   IOS_SIMULATOR_TMP            folder of the work folder (default RUNNER_TEMP,
 #                                else TMPDIR, else /tmp)
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
+#   IOS_SIMULATOR_BOOT_LIMIT     seconds a device may take to boot (ios_simulator_limits.sh)
 #   IOS_SIMULATOR_VERSION_LIMIT  seconds one version may run (default 1500)
 #   IOS_SIMULATOR_REMOVAL_LIMIT  seconds one version's removal may run (default 300)
 #
@@ -91,6 +91,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/mac_load.sh"
 source "$here/xcode_select.sh"
 source "$here/reclaim_assets.sh"
 
@@ -173,9 +174,8 @@ stop_tree() {
 
 # bootstatus_wait <version> <udid>: runs bootstatus for the device, streaming
 # its output, and fails at once when it reports a terminal status whose text
-# is not Finished. Progress without a terminal status is not bounded here: a
-# healthy first boot takes minutes, and the walk's version time limit is its
-# outer guard. Once Finished is printed, the process must exit within
+# is not Finished. The whole wait ends at IOS_SIMULATOR_BOOT_LIMIT, with the booted
+# devices and the load of the Mac. Once Finished is printed, the process must exit within
 # IOS_SIMULATOR_COMMAND_LIMIT, or it is ended there naming the command and the
 # limit. Returns 1 with a message naming the version and status.
 bootstatus_wait() {
@@ -184,7 +184,7 @@ bootstatus_wait() {
   local pid off=0 size st=0 terminal tline ttext finished_deadline=""
   : > "$log"
   rm -f "$status_file"
-  (xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
    echo "$?" > "$status_file") &
   pid=$!
   while [ ! -s "$status_file" ]; do
@@ -226,6 +226,11 @@ bootstatus_wait() {
       echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
       return 1
     fi
+  fi
+  if [ "$st" = 124 ]; then
+    echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_BOOT_LIMIT seconds" >&2
+    mac_load
+    return 1
   fi
   if [ "$st" != 0 ]; then
     echo "::error::ios-simulator: $v: the device did not boot (exit $st)" >&2

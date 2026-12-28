@@ -22,6 +22,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/page_lib.sh"
+source "$here/mac_load.sh"
 
 udid="${IOS_SIMULATOR_UDID:-}"
 if [ -z "$udid" ]; then
@@ -35,10 +36,7 @@ simctl() { bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl "$@"; }
 # printed whether or not the one before it could be read.
 report() {
   local shot=test-results/ios-simulator-page.png
-  echo "::group::the booted devices and the load of the Mac"
-  simctl list devices booted || true
-  uptime || true
-  echo "::endgroup::"
+  mac_load
   mkdir -p test-results
   if simctl io "$udid" screenshot "$shot"; then
     echo "ios-simulator: the screen is in $shot"
