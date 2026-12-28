@@ -116,4 +116,20 @@ bounded 20 follow_file "$live" "$live_pid" > "$dir/live.out" || fail "follow_fil
 cmp -s "$dir/live.out" "$live" || { fail "the console copy of a growing file is not the file: $(wc -c < "$dir/live.out") bytes printed, $(wc -c < "$live") in the file"; }
 ok "follow_file prints a file that grows while it follows, byte for byte"
 
+# A process the command leaves behind holds what it was given. A captured call
+# must not wait for it, whether the command was ended or ended by itself.
+printf '#!/usr/bin/env bash\necho said\necho aside >&2\n( sleep 20 & )\n[ -z "${HANG:-}" ] || sleep 30\n' > "$dir/leaves.sh"
+chmod +x "$dir/leaves.sh"
+start=$SECONDS
+status=0
+out="$(HANG=1 bounded_out 0.5 "$dir/leaves.sh" 2> "$dir/err")" || status=$?
+[ $((SECONDS - start)) -lt 10 ] || fail "a captured call that was ended waited for the process left behind"
+[ "$status" = 124 ] && [ "$out" = said ] || fail "ended: status $status, output '$out'"
+grep -F "aside" "$dir/err" > /dev/null && grep -F "did not end in 0.5 seconds" "$dir/err" > /dev/null || fail "ended: stderr lost: $(cat "$dir/err")"
+start=$SECONDS
+out="$(bounded_out 30 "$dir/leaves.sh" 2>&1)" || fail "a command that ended by itself failed: $out"
+[ $((SECONDS - start)) -lt 10 ] || fail "a captured call waited for the process a finished command left behind"
+[ "$out" = "$(printf 'said\naside')" ] || fail "2>&1 on a captured call gave '$out'"
+ok "bounded_out gives a captured call the output without waiting for a process left behind"
+
 echo "wait_lib_test: all cases pass"

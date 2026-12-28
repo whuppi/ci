@@ -93,6 +93,14 @@ run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0
 err_has "wanted the runtime the capability reported, 26.0, found the device on 26.0.1"
 ok "the version the capability reported must be the one booted"
 
+printf '26.0.1\tx\ty\tz\t26\t26.0\t\t\t25.9\n' > "$dir/safari.txt"
+run booted-newest 25.9 IOS_SIMULATOR_TABLE="$dir/safari.txt"
+[ "$status" = 0 ] || fail "the table's Safari exited $status: $(cat "$dir/err")"
+run booted-newest 26.0 IOS_SIMULATOR_TABLE="$dir/safari.txt"
+[ "$status" = 1 ] || fail "a Safari other than the table's exited $status, expected 1"
+err_has "wanted Safari 25.9 for the runtime 26.0.1, found Safari 26.0"
+ok "a runtime whose line has a safari column wants that Safari"
+
 # 26.0 and 26.0.1 share a runtime identifier; their builds do not.
 : > "$dir/calls"
 run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0.1 IOS_SIMULATOR_BUILD=23A8464

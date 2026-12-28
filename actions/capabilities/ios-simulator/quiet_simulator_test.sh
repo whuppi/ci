@@ -62,6 +62,8 @@ cat > "$dir/bin/xcrun" <<'STUB'
 if [ "$2" = spawn ]; then
   [ -f "$STATE/jobs" ] || exit 1
   cat "$STATE/jobs"
+  # As launchctl inside the simulator does: a process that keeps the output open.
+  [ -z "${HOLD:-}" ] || ( sleep 20 & )
   exit
 fi
 n="$(cat "$STATE/calls" 2>/dev/null || echo 0)"
@@ -85,7 +87,7 @@ wait_for() {
   printf '%s\n' "$@" > "$dir/state/answers"
   [ -z "${JOBS-$idle}" ] || printf '%s\n' "${JOBS-$idle}" > "$dir/state/jobs"
   status=0
-  env PATH="$dir/bin:$PATH" STATE="$dir/state" IOS_SIMULATOR_STORE_ROOT="$dir/stores" IOS_SIMULATOR_SERVICES="$dir/list.txt" \
+  env PATH="$dir/bin:$PATH" STATE="$dir/state" HOLD="${HOLD:-}" IOS_SIMULATOR_STORE_ROOT="$dir/stores" IOS_SIMULATOR_SERVICES="$dir/list.txt" \
     IOS_SIMULATOR_ANSWER_LIMIT=1 IOS_SIMULATOR_READY_LIMIT="${READY:-20}" \
     IOS_SIMULATOR_READY_PAUSE=0.1 IOS_SIMULATOR_COMMAND_LIMIT="${COMMAND:-5}" \
     bash "$here/wait_simulator.sh" UDID-1 > "$dir/out" 2> "$dir/err" || status=$?
@@ -109,6 +111,11 @@ JOBS=$'PID\tStatus\tLabel\n88\t0\tcom.apple.two' wait_for quick quick
 named "these run although written off: com.apple.two"
 JOBS='' wait_for quick quick
 named "the device's jobs could not be listed"
+start=$SECONDS
+HOLD=1 wait_for quick quick
+[ "$status" = 0 ] || fail "a job list held open ended the script with $status: $(cat "$dir/err")"
+[ $((SECONDS - start)) -lt 10 ] || fail "the check waited for the process that held the job list open"
+ok "a job list that a process of the simulator holds open does not hold the check"
 cp "$file" "$dir/kept.plist"
 awk '/com.apple.two/ { getline; next } { print }' "$dir/kept.plist" > "$file"
 wait_for quick quick

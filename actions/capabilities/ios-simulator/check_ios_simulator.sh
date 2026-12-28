@@ -17,6 +17,7 @@
 #   IOS_SIMULATOR_RUNTIME   newest (default) or a version such as 18.6; a version
 #                           the machine lists with a patch number (26.0.1 for 26.0)
 #                           is the one asked for
+#   IOS_SIMULATOR_TABLE     the table with the Safari of a runtime whose own number it is not (default runtimes.txt)
 #   IOS_SIMULATOR_VERSION   the version the capability reported (its version
 #                           output); when set alone, the runtime must be exactly it
 #   IOS_SIMULATOR_BUILD     the build the capability reported (its build output);
@@ -87,7 +88,9 @@ fi
 safari="$("$xcrun" simctl get_app_container "$udid" com.apple.mobilesafari)" || die "'simctl get_app_container' for Safari failed"
 safari_version="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")" || die "wanted Safari's version in $safari/Info.plist, found none"
 echo "Safari $safari_version"
-want="$(cut -d. -f1,2 <<< "$booted")"
+# The runtime's own major and minor, or the safari column of runtimes.txt.
+want="$(awk -F'\t' -v v="$booted" '$0 !~ /^#/ && NF >= 9 && ($1 "") == (v "") { print $9; exit }' "${IOS_SIMULATOR_TABLE:-$(dirname "$0")/runtimes.txt}")"
+[ -n "$want" ] || want="$(cut -d. -f1,2 <<< "$booted")"
 case "$safari_version" in
   "$want" | "$want".*) ;;
   *) die "wanted Safari $want for the runtime $booted, found Safari $safari_version" ;;

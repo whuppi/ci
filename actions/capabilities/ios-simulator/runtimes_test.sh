@@ -34,7 +34,7 @@ prev=""
 seen=" "
 while IFS= read -r line; do
   fields="$(awk -F'\t' '{ print NF }' <<< "$line")"
-  [ "$fields" = 8 ] || fail "not eight tab-separated fields: $line"
+  [ "$fields" = 9 ] || fail "not nine tab-separated fields: $line"
   version="$(cut -f1 <<< "$line")"
   how="$(cut -f2 <<< "$line")"
   runner="$(cut -f3 <<< "$line")"
@@ -43,6 +43,8 @@ while IFS= read -r line; do
   sdk="$(cut -f6 <<< "$line")"
   class="$(cut -f7 <<< "$line")"
   why="$(cut -f8 <<< "$line")"
+  safari="$(cut -f9 <<< "$line")"
+  case "$safari" in "" | [0-9]*.[0-9]*) ;; *) fail "safari is neither blank nor a version: $line" ;; esac
   case "$version" in
     [0-9]*.[0-9]* | [0-9]*.[0-9]*.[0-9]*) ;;
     *) fail "not a version: $line" ;;

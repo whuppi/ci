@@ -182,6 +182,7 @@ table="$dir/runtimes.txt"
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 18.6 download macos-15 'iPhone SE (3rd generation)' 18 18.5
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 26.4 download macos-26 'iPhone 17' 26 26.4
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' 27.2 download xcode-27 'iPhone 17e' 27 27.2
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' 27.1 download xcode-27 'iPhone Duo' 27 27.1 base why 27.0
 } > "$table"
 
 # prep <state-name> [<listed versions>]: a state folder; the machine lists the
@@ -315,6 +316,20 @@ add_xcode_27 waitfail
 run waitfail '27.2' FAIL_WAIT=1
 want_status 1 "a Mac that never answers"
 ok "an iOS 27 version is waited for after its boot, an older one is not, and a failed wait fails the version"
+
+# The image's iOS 27.1 ships Safari 27.0: its line says so.
+prep safari271 "27.1"
+add_xcode_27 safari271
+printf 'Xcode_27.1.app\t27.1\t27.1\n' >> "$dir/state-safari271/xcodes.tsv"
+mkdir -p "$dir/state-safari271/xcodes/Xcode_27.1.app/Contents/Developer"
+echo 27.0 > "$dir/state-safari271/safari_version"
+run safari271 '27.1'
+want_status 0 "Safari 27.0 on the line that says so"
+echo 27.1 > "$dir/state-safari271/safari_version"
+run safari271 '27.1'
+want_status 1 "another Safari than the line's"
+grep -F "Safari '27.1' does not begin with 27.0" "$err" > /dev/null || fail "the line's Safari was not asked for: $(cat "$err")"
+ok "a line with a safari column wants that Safari and no other"
 
 # A walk reads the image's Xcodes once: one table of each Xcode's simulator
 # SDK and version, reused by every version of the walk.

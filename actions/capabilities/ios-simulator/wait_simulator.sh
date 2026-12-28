@@ -54,7 +54,7 @@ check_store() {
 
 check_running() {
   local jobs running
-  jobs="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl spawn "$udid" launchctl list)" ||
+  jobs="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl spawn "$udid" launchctl list)" ||
     { wrong "the device's jobs could not be listed, so whether the daemons run is unknown"; return 0; }  # passes: the wait decides
   running="$(awk 'NR == FNR { off[$0] = 1; next } $1 ~ /^[0-9]+$/ && ($3 in off) { print $3 }' <(printf '%s\n' "$labels") <(printf '%s\n' "$jobs") | tr '\n' ' ')"
   [ -z "$running" ] || wrong "these run although written off: $running"

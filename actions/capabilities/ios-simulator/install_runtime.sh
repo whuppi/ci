@@ -174,7 +174,7 @@ listed_version=""
 listed_build=""
 list_runtime() {
   local wanted="$1" line
-  runtimes_json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
+  runtimes_json="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
   line="$(jq -r --arg want "$wanted" --arg model "$model" '
     [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
       | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
@@ -290,7 +290,7 @@ else
     # The plain list names a runtime that is there and not usable, with the
     # reason; the question above only sees the usable ones.
     echo "what the machine lists after the install:"
-    all="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes 2>&1 || true)"
+    all="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes 2>&1 || true)"
     echo "$all"
     said="$(grep -F "iOS $runtime" <<< "$all" | tr '\n' ' ' || true)"
     die "iOS $runtime is not listed as available after the install; the machine says: ${said:-nothing of that version}"
@@ -300,13 +300,13 @@ fi
 
 # The device of an earlier run is reused.
 name="ci-$listed_version"
-devices="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
+devices="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
 udid="$(jq -r --arg id "$listed_id" --arg name "$name" \
   '.devices[$id] // [] | map(select(.name == $name)) | first // empty | .udid' <<< "$devices")"
 if [ -n "$udid" ]; then
   echo "device $name: $udid (already there)"
 else
-  if ! udid="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$model" "$listed_id")"; then
+  if ! udid="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$model" "$listed_id")"; then
     echo "::error::ios-simulator: no device '$model' on iOS $listed_version. Device types of this runtime:" >&2
     jq -r --arg id "$listed_id" '.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[].name' <<< "$runtimes_json" >&2 || true
     exit 1

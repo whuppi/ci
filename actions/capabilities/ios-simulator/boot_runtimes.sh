@@ -143,7 +143,7 @@ export IOS_SIMULATOR_XCODE_TABLE="$work/xcodes.tsv"
 # that version (a listed 26.0.1 answers 26.0).
 listed() {
   local json
-  json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
+  json="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
     { echo "::error::ios-simulator: xcrun simctl list runtimes -j failed" >&2; return 1; }
   jq -e --arg want "$1" '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
@@ -280,8 +280,10 @@ install_and_prove() {
       return 1
       ;;
   esac
-  mm="$(cut -d. -f1,2 <<< "$v")"
-  safari="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" ||
+  # The Safari of the line: its own major and minor, or the table's safari column.
+  mm="$(awk -F'\t' -v v="$v" '$0 !~ /^#/ && NF >= 9 && ($1 "") == (v "") { print $9; exit }' "$table")"
+  [ -n "$mm" ] || mm="$(cut -d. -f1,2 <<< "$v")"
+  safari="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" ||
     { echo "::error::ios-simulator: $v: xcrun simctl get_app_container failed" >&2; return 1; }
   sv="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
   echo "Safari $sv"
@@ -314,14 +316,14 @@ remove_one() {
           { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; }
         ;;
       *)
-        listing="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
+        listing="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
           { echo "::error::ios-simulator: $v: the disk images were not listed" >&2; return 1; }
         ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want
           and (.value.platformIdentifier // "com.apple.platform.iphonesimulator") == "com.apple.platform.iphonesimulator") | .key' <<< "$listing")"
         [ -n "$ids" ] ||
           { echo "::error::ios-simulator: $v: no disk image of it in 'xcrun simctl runtime list'" >&2; return 1; }
         for id in $ids; do
-          deleted="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)" ||
+          deleted="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)" ||
             { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; continue; }
           printf '%s\n' "$deleted"
           while IFS=$'\t' read -r name root depth pattern protected; do

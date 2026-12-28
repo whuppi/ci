@@ -525,6 +525,10 @@ printf '#!/usr/bin/env bash\n# Proves y.\nLINUX_VM_SSH_LIMIT=0.3\necho "y_test: 
 lacks "limit: a folder with a hyphen takes underscores in its prefix" "$d" "does not start with"
 
 fresh
+limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'x="$(bounded "$CAP_FETCH_LIMIT" echo y)"'
+finds "limit: a captured bounded call fails, at its line" "$d" "a captured bounded call waits for every process"
+
+fresh
 limit_script "$d" actions/capabilities/cap/y.sh "$BLOCK" 'bounded 5 echo y'
 finds "limit: bounded with a literal first argument fails, at its line" "$d" "actions/capabilities/cap/y.sh:4: bounded's first argument is not a limit variable"
 
