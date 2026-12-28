@@ -4,7 +4,10 @@
 # post steps and the log upload that follow the target. The one home for that
 # arithmetic: direct.sh, run_row_in_vm.sh and the emulator's and Windows' run
 # commands all call it. A command that outlasts the limit ends with 124 and a line
-# that names the target; its output and status are otherwise the command's own.
+# that names the target; its output and status are otherwise the command's own. At
+# the limit the command's whole process group ends, so a browser it started goes
+# too, and on a Mac runner every booted simulator is shut down, which the group does not
+# hold.
 #
 #   row_limit.sh <command> [args...]
 #
@@ -17,11 +20,17 @@
 # ends at its limit is run once more with that ending replaced by ROW_HUNG in the
 # same form; the row's status stays 124.
 #
-# Override for the offline test (row_limit_test.sh); its default is what a runner
-# uses, so nothing changes when it is unset:
-#   ROW_RUN_RESERVE_LIMIT   seconds kept back for the post steps (default 60)
-#   ROW_RUN_HUNG_LIMIT      seconds the hung target may run, kept back from the row (default 120)
+# The job that holds the row ends later than the row's own limit: a generated row
+# carries job_timeout_minutes (tool/support_matrix, reportMinutes) for the job's
+# timeout-minutes, so that the steps after a hung target have time to report it.
+#
+# Overrides for the offline test (row_limit_test.sh); each default is what a
+# runner uses, so nothing changes when they are unset:
+#   ROW_RUN_RESERVE_LIMIT    seconds of the row's time kept back after the target (default 60)
+#   ROW_RUN_HUNG_LIMIT       seconds the hung target may run, kept back from the row (default 120)
+#   ROW_RUN_SHUTDOWN_LIMIT   seconds the simulators' shutdown may take (default 60)
 : "${ROW_RUN_RESERVE_LIMIT:=60}"   # the post steps and the log upload after the target
+: "${ROW_RUN_SHUTDOWN_LIMIT:=60}"   # the simulators' shutdown at the limit
 : "${ROW_RUN_HUNG_LIMIT:=120}"   # the row's hung target reads the files the target wrote
 set -eo pipefail
 
@@ -68,12 +77,25 @@ if ! awk -v l="$left" 'BEGIN { exit !(l > 0) }'; then
   exit 1
 fi
 
+echo "row: make ${ROW_MAKE:-?} has $(awk -v l="$left" 'BEGIN { printf "%.0f", l }') seconds; $(awk -v r="$ROW_RUN_RESERVE_LIMIT" 'BEGIN { printf "%.0f", r }') are kept back for the steps that report it"
 status=0
-BOUNDED_SUBJECT="row make ${ROW_MAKE:-?}" bounded "$left" "$@" || status=$?
+BOUNDED_GROUP=1 BOUNDED_SUBJECT="row make ${ROW_MAKE:-?}" bounded "$left" "$@" || status=$?
+# The steps after a hung target are timed, from here to actions/row's last one.
+if [ "$status" -eq 124 ]; then
+  echo "row: make ${ROW_MAKE:-?} was ended at $(date -u +%T) UTC"
+  [ -z "${GITHUB_ENV:-}" ] || echo "ROW_TARGET_ENDED=$(date +%s)" >> "$GITHUB_ENV"
+fi
 if [ "$status" -eq 124 ] && [ -n "${ROW_HUNG:-}" ]; then
   hung_cmd=("${@:1:$#-1}" "$hung_last")
   echo "::group::row hung $ROW_HUNG"
-  BOUNDED_SUBJECT="row hung $ROW_HUNG" bounded "$ROW_RUN_HUNG_LIMIT" "${hung_cmd[@]}" || true
+  BOUNDED_GROUP=1 BOUNDED_SUBJECT="row hung $ROW_HUNG" bounded "$ROW_RUN_HUNG_LIMIT" "${hung_cmd[@]}" || true
   echo "::endgroup::"
+fi
+# A booted simulator belongs to the system, not to the target's group, and keeps a
+# small Mac busy while the steps that report the target run.
+# Only on a runner, where the machine is the row's own: a developer's simulators stay.
+if [ "$status" -eq 124 ] && [ "${GITHUB_ACTIONS:-}" = true ] && command -v xcrun > /dev/null 2>&1; then
+  BOUNDED_SUBJECT="row" bounded "$ROW_RUN_SHUTDOWN_LIMIT" xcrun simctl shutdown all ||
+    echo "::warning::row: the simulators could not be shut down" >&2
 fi
 exit "$status"

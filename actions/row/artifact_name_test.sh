@@ -55,8 +55,8 @@ for row in '' 'no json' '[]' '{}'; do legal "$(name_of "$row")"; done
 ok "a row that names nothing still gets a legal name"
 
 # The pictures the reports write are the ones the action uploads.
-upload="$(yq '.runs.steps[-1]' "$here/action.yml")"
-[ "$(yq '.if' <<< "$upload")" = "failure()" ] || fail "the last step of actions/row does not run on a failure alone"
+upload="$(yq '.runs.steps[] | select(.name == "Keep the phone'"'"'s pictures and adb'"'"'s log")' "$here/action.yml")"
+[ "$(yq '.if' <<< "$upload")" = "failure()" ] || fail "the step that keeps the pictures does not run on a failure alone"
 [ "$(yq '.with.name' <<< "$upload")" = '${{ steps.screens.outputs.name }}' ] || fail "the upload does not take the name of this script"
 paths="$(yq '.with.path' <<< "$upload")"
 for script in android-emulator/browser_page.sh ios-simulator/prove_safari_page.sh; do

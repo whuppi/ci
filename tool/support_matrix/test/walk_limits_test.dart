@@ -95,7 +95,7 @@ void main() {
       expect(derived.rows.map((RunRow r) => r.walked), <bool>[false, false, true]);
     });
 
-    test('fourteen values: the walk of twelve between the ends takes 380 minutes and names the row over 360', () {
+    test('fourteen values: the walk of twelve between the ends takes 380 minutes, so its job of 384 is over 360', () {
       final Derived derived = deriveRows(expanded(
         walkModel(limits: declaredLimits),
         table: walkTable(14),
@@ -104,7 +104,7 @@ void main() {
       expect(derived.problems.map((Problem p) => p.kind),
           <String>['timeout-over-ceiling']);
       expect(derived.problems.single.message, contains('on m1'));
-      expect(derived.problems.single.message, contains('380 minutes'));
+      expect(derived.problems.single.message, contains('384 minutes'));
     });
 
     test('a runner\'s ceiling key replaces the hosted 360', () {
@@ -277,7 +277,7 @@ rows:
           check: 't: { group: pkg, title: T, world: w, timeout_minutes: 90, inner_limit_seconds: 120 }')));
       expect(derived.problems.map((Problem p) => p.kind),
           <String>['timeout-over-ceiling']);
-      expect(derived.problems.single.message, contains('102 minutes'));
+      expect(derived.problems.single.message, contains('106 minutes'));
     });
 
     test('slowdown must be a whole number above 0, on a runner and on a value', () {

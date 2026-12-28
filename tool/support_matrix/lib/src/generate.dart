@@ -35,7 +35,8 @@ class Generated {
 /// for a model with an `unread` list.
 ///
 /// Every row and every fast line carries its `timeout_minutes:` in minutes, the limit
-/// its job runs under.
+/// of its make target; a row of the `rows` block also carries `job_timeout_minutes:`,
+/// the limit its job runs under ([reportMinutes] more).
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the

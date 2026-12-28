@@ -319,9 +319,9 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
       }
       final int timeoutMinutes = _rowTimeoutMinutes(spec, check, plan, slowdown);
       final int ceiling = runner.ceiling ?? _hostedCeiling;
-      if (timeoutMinutes > ceiling) {
+      if (timeoutMinutes + reportMinutes > ceiling) {
         problems.add(Problem('timeout-over-ceiling',
-            '$who: the job takes $timeoutMinutes minutes, over the runner\'s $ceiling; split the walk'));
+            '$who: the job takes ${timeoutMinutes + reportMinutes} minutes, over the runner\'s $ceiling; split the walk'));
       }
       if (plan.cells != null && rowClass == RowClass.base) {
         problems.add(Problem('walk-base',

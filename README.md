@@ -46,7 +46,7 @@ A job of your own workflow hands a row to `actions/row`:
 ```yaml
   test-web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -57,7 +57,7 @@ A job of your own workflow hands a row to `actions/row`:
 
 - A row is a JSON object. `make` names the make target, and `timeout_minutes` is its limit in minutes.
 - Every other key switches on a capability: here, a pinned Chrome. [Capabilities](#capabilities) lists them.
-- A row without `timeout_minutes` is refused. Give the job's own `timeout-minutes` the same number, as the last guard.
+- A row without `timeout_minutes` is refused. Give the job's own `timeout-minutes`, the last guard, a few minutes more, so that the steps after a hung target can report it; a row the support tool writes carries that number as `job_timeout_minutes`.
 
 <details>
 <summary><b>🧰 a matrix of rows, and every rule of a row</b></summary>
@@ -74,16 +74,18 @@ A matrix job passes its row whole:
             runner: ubuntu-24.04
             make: test-web
             timeout_minutes: 20
+            job_timeout_minutes: 24
             args: BROWSER=chrome
             chrome: true
           - name: Web Firefox
             runner: ubuntu-24.04
             make: test-web
             timeout_minutes: 20
+            job_timeout_minutes: 24
             args: BROWSER=firefox
             firefox: true
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.timeout_minutes }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }

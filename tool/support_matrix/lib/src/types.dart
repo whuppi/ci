@@ -586,6 +586,14 @@ class World {
       factors.firstWhere((Factor f) => f.from == FactorSource.check);
 }
 
+/// The minutes a row's job runs on top of the row's `timeout_minutes`: what the
+/// steps after a hung target have to report it with. The row's own limit is the
+/// target's and does not change. It is a judgment: on a quiet hosted Mac ending
+/// the target, uploading the test results and the post steps took 12 seconds; on
+/// a loaded one they are unmeasured, and a job that hung there left no log. It
+/// also covers the 25 seconds of a job before setup starts the row's clock.
+const int reportMinutes = 4;
+
 /// A row the model asks for: a cell, the runner it runs on and its timeout_minutes.
 /// Its class is computed; a table's class column is the only typed class.
 class RowSpec {

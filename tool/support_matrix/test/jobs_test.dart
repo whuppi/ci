@@ -42,7 +42,7 @@ void main() {
       text,
       contains('          - { name: "pkg: Unit (ubuntu-x64)", '
           "runner: \"\${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}\", "
-          'make: test-unit, timeout_minutes: 20, class: base }\n'),
+          'make: test-unit, timeout_minutes: 20, job_timeout_minutes: 24, class: base }\n'),
     );
     expect(
       text,

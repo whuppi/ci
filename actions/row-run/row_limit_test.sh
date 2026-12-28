@@ -2,7 +2,8 @@
 # Proves row_limit.sh offline: a command runs and its status is its own; a row with
 # no timeout, a run with no setup clock, and a row whose setup used all its time are
 # refused before the command runs; a command that outlasts the row's time ends with
-# 124 and a line naming the target. Run by `make test-tools`.
+# 124 and a line naming the target; at the limit a process left behind ends too and
+# the simulators are shut down. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +19,10 @@ printf 'export SETUP_START_CLOCK=%s\n' "$(clock 3600)" > "$dir/old.sh"
 printf '#!/usr/bin/env bash\nexit "${STATUS:-0}"\n' > "$dir/cmd.sh"
 printf '#!/usr/bin/env bash\nsleep 30\n' > "$dir/hang.sh"
 chmod +x "$dir/cmd.sh" "$dir/hang.sh"
+# No simulator of this machine is ever touched: xcrun is a stub that logs.
+mkdir -p "$dir/bin"
+printf '#!/usr/bin/env bash\necho "xcrun $*" >> "%s/xcrun.log"\n' "$dir" > "$dir/bin/xcrun"
+chmod +x "$dir/bin/xcrun"
 
 # run <expected exit> [VAR=value...] -- <command>: output in $dir/out.
 run() {
@@ -26,7 +31,7 @@ run() {
   local envs=()
   while [ "$1" != "--" ]; do envs+=("$1"); shift; done
   shift
-  env -i PATH="$PATH" ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/fresh.sh" \
+  env -i PATH="$dir/bin:$PATH" GITHUB_ACTIONS=true ROW_MAKE=test-x ROW_TIMEOUT=5 ROW_RUN_RESERVE_LIMIT=0 INPUTS_ENV_FILE="$dir/fresh.sh" \
     ${envs[@]+"${envs[@]}"} bash "$here/row_limit.sh" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want"; }
 }
@@ -98,5 +103,40 @@ start=$SECONDS
 run 124 ROW_HUNG=test-hung ROW_TIMEOUT=0.1 ROW_RUN_HUNG_LIMIT=1 INPUTS_ENV_FILE="$dir/fresh.sh" -- "$dir/hang.sh" test-x
 [ $((SECONDS - start)) -lt 15 ] || fail "a hung command that hangs ran past ROW_RUN_HUNG_LIMIT"
 ok "a hung command that hangs too ends at ROW_RUN_HUNG_LIMIT"
+
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+printf '#!/usr/bin/env bash\n( sleep 30 & echo $! > "%s/orphan" )\nsleep 30\n' "$dir" > "$dir/orphaning.sh"
+chmod +x "$dir/orphaning.sh"
+: > "$dir/xcrun.log"
+run 124 ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/orphaning.sh"
+orphan="$(cat "$dir/orphan")"
+kill -0 "$orphan" 2>/dev/null && { kill "$orphan" || true; fail "a process the target left behind, no child of it any more, still runs"; }
+ok "at the limit a process the target left behind ends with it"
+grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "the simulators were not shut down: $(cat "$dir/xcrun.log")"
+: > "$dir/xcrun.log"
+run 0 -- true
+[ ! -s "$dir/xcrun.log" ] || fail "a row that ended in time touched the simulators: $(cat "$dir/xcrun.log")"
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+run 124 GITHUB_ACTIONS= ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
+[ ! -s "$dir/xcrun.log" ] || fail "off a runner the simulators were shut down: $(cat "$dir/xcrun.log")"
+ok "at the limit the simulators are shut down, and a row that ends in time leaves them"
+
+printf '#!/usr/bin/env bash\nexec sleep 30\n' > "$dir/bin/xcrun"
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+start=$SECONDS
+run 124 ROW_TIMEOUT=0.02 ROW_RUN_SHUTDOWN_LIMIT=1 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
+[ $((SECONDS - start)) -lt 15 ] || fail "a shutdown that hangs ran past ROW_RUN_SHUTDOWN_LIMIT"
+grep -F "the simulators could not be shut down" "$dir/out" > /dev/null || fail "a failed shutdown is not named: $(cat "$dir/out")"
+ok "a shutdown that hangs ends at ROW_RUN_SHUTDOWN_LIMIT, is named, and the status stays 124"
+
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+: > "$dir/ghenv"
+run 124 GITHUB_ENV="$dir/ghenv" ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
+grep -E '^row: make test-x was ended at [0-9:]{8} UTC$' "$dir/out" > /dev/null || fail "the end of the target is not said: $(cat "$dir/out")"
+grep -E '^ROW_TARGET_ENDED=[0-9]+$' "$dir/ghenv" > /dev/null || fail "the later steps get no end time: $(cat "$dir/ghenv")"
+: > "$dir/ghenv"
+run 0 GITHUB_ENV="$dir/ghenv" -- true
+[ ! -s "$dir/ghenv" ] || fail "a row that ended in time set an end time: $(cat "$dir/ghenv")"
+ok "a target ended at its limit says when and hands the time to the later steps; one that ended in time does not"
 
 echo "row_limit_test: all cases pass"

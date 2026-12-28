@@ -10,6 +10,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 - Changed `capabilities/ios-simulator` on iOS 27 alone: the daemons of its `quiet_services.txt` are written off before the device's first boot and the job waits for the Mac to answer quickly, since a booted iOS 27 simulator kept the hosted Mac overloaded → an app under test there has no push, widgets, Spotlight, photo analysis, Siri or Apple Intelligence; `docs/UPDATING.md`, "Running a row on iOS 27", lists them
 - Fixed the iOS runtime rows and the simulator check asking `simctl` for its list of runtimes after a boot, a call that can take minutes on a busy machine and that they did not need
 - Fixed a runtime made for one phone alone being taken over the one that has the row's model, when a machine lists two of one version
+- Fixed a row whose make target hangs ending with no log: the job's limit was the row's own, so about 38 seconds were left to end the target and upload the results → a generated row carries `job_timeout_minutes`, 4 minutes more than its `timeout_minutes`, and its job runs that long; update the pin and run `make support-write`. The target keeps its time, its whole process group ends at it, and a runner's simulators are shut down; a hung row prints how long the steps after its target took
 
 ## 16.0.1
 
