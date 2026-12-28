@@ -19,9 +19,13 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device, then fails the version unless the device's runtime
-#      version begins with the version and Safari's CFBundleShortVersionString
-#      begins with the same major and minor
+#   3. boots the device (an iOS 27 one, whose daemons install_runtime.sh wrote
+#      off before the boot, is then checked and waited for with
+#      wait_simulator.sh), then fails the version unless the version of the
+#      runtime the install made the device on begins with the version and
+#      Safari's CFBundleShortVersionString begins with the same major and minor.
+#      `simctl list` is not asked again: on a machine still busy with the boot
+#      it can take minutes, and `bootstatus` has already said the device booted
 #   4. shuts the device down and deletes it
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
@@ -62,6 +66,7 @@
 # runner uses, so nothing changes when they are unset:
 #   IOS_SIMULATOR_TABLE          the table to read (default runtimes.txt)
 #   IOS_SIMULATOR_INSTALL        the install script (default install_runtime.sh)
+#   IOS_SIMULATOR_WAIT           the wait after an iOS 27 boot (default wait_simulator.sh)
 #   IOS_SIMULATOR_AS_ROOT        the command that removes a file as root; set
 #                                and empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_RUNTIMES_DIR   folder of package runtimes (default
@@ -91,6 +96,7 @@ source "$here/reclaim_assets.sh"
 
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 install_script="${IOS_SIMULATOR_INSTALL:-$here/install_runtime.sh}"
+wait_script="${IOS_SIMULATOR_WAIT:-$here/wait_simulator.sh}"
 as_root="$(as_root IOS_SIMULATOR)"
 runtimes_dir="${IOS_SIMULATOR_RUNTIMES_DIR:-/Library/Developer/CoreSimulator/Profiles/Runtimes}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
@@ -137,7 +143,7 @@ export IOS_SIMULATOR_XCODE_TABLE="$work/xcodes.tsv"
 # that version (a listed 26.0.1 answers 26.0).
 listed() {
   local json
-  json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
+  json="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
     { echo "::error::ios-simulator: xcrun simctl list runtimes -j failed" >&2; return 1; }
   jq -e --arg want "$1" '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
@@ -235,7 +241,7 @@ bootstatus_wait() {
 # up naming a device this script has already shut down and deleted. GITHUB_ENV
 # is cleared for the same reason: DEVELOPER_DIR belongs to this one version.
 install_and_prove() {
-  local v="$1" how model min_sdk line rest dev_dir udid runtimes id booted mm safari sv res name root depth
+  local v="$1" how model min_sdk line rest dev_dir udid booted mm safari sv res name root depth
   line="$(line_of "$v")"
   how="${line%%$'\t'*}"
   rest="${line#*$'\t'}"
@@ -261,11 +267,11 @@ install_and_prove() {
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
   bootstatus_wait "$v" "$udid" || return 1
-  runtimes="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" ||
-    { echo "::error::ios-simulator: $v: xcrun simctl list runtimes -j failed" >&2; return 1; }
-  id="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices booted -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" ||
-    { echo "::error::ios-simulator: $v: xcrun simctl list devices booted -j failed" >&2; return 1; }
-  booted="$(jq -r --arg id "$id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
+  # An iOS 27 device leaves the Mac busy; the walk goes on once it answers again.
+  if [[ "$v" == 27 || "$v" == 27.* ]]; then
+    bash "$wait_script" "$udid" || return 1
+  fi
+  booted="$(sed -n 's/^version=//p' "$res")"
   echo "booted runtime $booted"
   case "$booted" in
     "$v" | "$v".*) ;;
@@ -274,8 +280,10 @@ install_and_prove() {
       return 1
       ;;
   esac
-  mm="$(cut -d. -f1,2 <<< "$v")"
-  safari="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" ||
+  # The Safari of the line: its own major and minor, or the table's safari column.
+  mm="$(awk -F'\t' -v v="$v" '$0 !~ /^#/ && NF >= 9 && ($1 "") == (v "") { print $9; exit }' "$table")"
+  [ -n "$mm" ] || mm="$(cut -d. -f1,2 <<< "$v")"
+  safari="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl get_app_container "$udid" com.apple.mobilesafari)" ||
     { echo "::error::ios-simulator: $v: xcrun simctl get_app_container failed" >&2; return 1; }
   sv="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")"
   echo "Safari $sv"
@@ -308,13 +316,14 @@ remove_one() {
           { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; }
         ;;
       *)
-        listing="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
+        listing="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime list -j)" ||
           { echo "::error::ios-simulator: $v: the disk images were not listed" >&2; return 1; }
-        ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want) | .key' <<< "$listing")"
+        ids="$(jq -r --arg want "$v" 'to_entries[] | select(.value.version == $want
+          and (.value.platformIdentifier // "com.apple.platform.iphonesimulator") == "com.apple.platform.iphonesimulator") | .key' <<< "$listing")"
         [ -n "$ids" ] ||
           { echo "::error::ios-simulator: $v: no disk image of it in 'xcrun simctl runtime list'" >&2; return 1; }
         for id in $ids; do
-          deleted="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)" ||
+          deleted="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl runtime delete "$id" 2>&1)" ||
             { echo "::error::ios-simulator: $v: the runtime was not removed" >&2; bad=1; continue; }
           printf '%s\n' "$deleted"
           while IFS=$'\t' read -r name root depth pattern protected; do

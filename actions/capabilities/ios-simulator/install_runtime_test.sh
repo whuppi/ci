@@ -203,6 +203,7 @@ run() {
   env STATE="$STATE" PATH="$dir/bin:$PATH" RESULT_FILE="$STATE/result" GITHUB_ENV="$STATE/env" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_FETCH="$dir/bin/fetch" \
     IOS_SIMULATOR_XCODE_ROOT="$STATE/xcodes" \
+    IOS_SIMULATOR_STORE_ROOT="$STATE/stores" \
     IOS_SIMULATOR_TMP="$dir/tmp" INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' "$@" \
     bash "$script" > "$STATE/out" 2> "$STATE/err" || status=$?
 }
@@ -226,6 +227,7 @@ order() {
     prev="$n"
   done
 }
+build_has() { grep -F -x -- "build=$1" "$STATE/result" > /dev/null || fail "no result line 'build=$1': $(cat "$STATE/result")"; }
 result_has() { grep -F -x -- "$1" "$STATE/result" > /dev/null || fail "no result line '$1': $(cat "$STATE/result")"; }
 env_has() { grep -F -x -- "$1" "$STATE/env" > /dev/null || fail "no GITHUB_ENV line '$1': $(cat "$STATE/env")"; }
 nothing_fetched() {
@@ -415,11 +417,44 @@ ok_run "a run with an unavailable runtime"
 [ "$(count 'fetch ')" = 1 ] || fail "a runtime marked unavailable was not installed again: $(cat "$STATE/calls")"
 ok "a runtime marked unavailable counts as not installed"
 
+# --- two runtimes of one version -------------------------------------------
+
+# The one listed last is for one phone alone, as an image's second 27.2 is.
+prep twin "26.5"
+jq -n 'def rt($suffix; $build; $types): {identifier: ("com.apple.CoreSimulator.SimRuntime.iOS-26-5" + $suffix),
+    version: "26.5", buildversion: $build, platform: "iOS", isAvailable: true, supportedDeviceTypes: ($types | map({name: .}))};
+  {runtimes: [rt(""; "23F1"; ["iPhone 15", "iPhone 16"]), rt("-iPhone19-4"; "23F2"; ["iPhone Duo"])]}' \
+  > "$dir/state-twin/runtimes.json"
+run twin INPUTS_RUNTIME=26.5 INPUTS_MODEL='iPhone 16'
+ok_run "two runtimes of one version"
+[ "$(cut -f1 "$STATE/devices.tsv")" = com.apple.CoreSimulator.SimRuntime.iOS-26-5 ] \
+  || fail "the device is not on the runtime that has the model: $(cat "$STATE/devices.tsv")"
+grep -F -x "iOS 26.5: took build 23F1 for iPhone 16, passed over 23F2" "$STATE/out" > /dev/null \
+  || fail "the choice is not said: $(cat "$STATE/out")"
+build_has 23F1
+ok "among runtimes of one version the one that has the model is taken, and the output names both builds"
+
+# --- the daemons of an iOS 27 device ----------------------------------------
+
+store_of() { echo "$STATE/stores/com.apple.CoreSimulator.SimDevice.AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/disabled.plist"; }
+prep quieted "26.5 27.2"
+# The image's Xcode that covers iOS 27 is the xcode-27 image's.
+printf 'Xcode_27.2.app\t27.2\t27.2\n' >> "$dir/state-quieted/xcodes.tsv"
+mkdir -p "$dir/state-quieted/xcodes/Xcode_27.2.app/Contents/Developer"
+run quieted INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "an iOS 27 device"
+grep -F '<key>com.apple.apsd</key>' "$(store_of)" > /dev/null || fail "the new iOS 27 device has no store: $(cat "$STATE/out")"
+prep unquieted "26.5"
+run unquieted INPUTS_RUNTIME=newest INPUTS_MODEL='iPhone 16'
+ok_run "an iOS 26 device"
+[ ! -e "$STATE/stores" ] || fail "an iOS 26 device got a store: $(find "$STATE/stores")"
+ok "a new iOS 27 device gets the daemons written off; an older one gets nothing"
+
 # --- refusals ---------------------------------------------------------------
 
 prep refuse "17.5"
 versions="$(awk -F'\t' '$0 !~ /^#/ && NF >= 3 { printf "%s%s", sep, $1; sep = " " }' "$here/runtimes.txt")"
-for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.0 27.2 17.5.1.2 1.2.3 abc latest 16. .16 16..4 -16.4 16.4-beta "15.5 16.4"; do
+for bad in "" 15.1 15.3 15.5.1 14.5 16 16.3 17.1 18.3 26.0.2 27.4 28.0 17.5.1.2 1.2.3 abc latest 16. .16 16..4 -16.4 16.4-beta "15.5 16.4"; do
   run refuse INPUTS_RUNTIME="$bad"
   [ "$status" = 1 ] || fail "the runtime '$bad' exited $status, expected 1"
   [ ! -s "$STATE/calls" ] || fail "the runtime '$bad' ran commands: $(cat "$STATE/calls")"

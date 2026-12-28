@@ -509,8 +509,9 @@ reads="$limit_dir/reads"
 block_re='^: "\$\{([A-Z][A-Z0-9_]*_(LIMIT|PAUSE)):=([0-9]+(\.[0-9]+)?)\}"[[:space:]]+#[[:space:]]*[^[:space:]]'
 default_re='\$\{([A-Z][A-Z0-9_]*_(LIMIT|PAUSE)):[-=][0-9]'
 read_re='\$\{?([A-Z][A-Z0-9_]*_(LIMIT|PAUSE))([^A-Za-z0-9_]|$)'
-call_re='(^[[:space:]]*|[;&|({!][[:space:]]*|[[:space:]](then|do|else)[[:space:]]+)(\$\()?(bounded|wait_until)[[:space:]]+"?([^"[:space:]]*)'
+call_re='(^[[:space:]]*|[;&|({!][[:space:]]*|[[:space:]](then|do|else)[[:space:]]+)(\$\()?(bounded_out|bounded|wait_until)[[:space:]]+"?([^"[:space:]]*)'
 arg_re='^\$\{?[A-Z][A-Z0-9_]*_LIMIT\}?$'
+captured_re='\$\([[:space:]]*bounded[[:space:]]'
 # local_limit <file> <arg>: true when arg is a lower-case local whose name ends
 # in limit and whose every assignment in the file takes a positional parameter.
 local_limit() {
@@ -539,6 +540,9 @@ for f in ${limit_scripts[@]+"${limit_scripts[@]}"}; do
       printf '%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "$f" "$ln" >> "$reads"
       rest="${rest#*"${BASH_REMATCH[0]}"}"
     done
+    if [[ "$line" =~ $captured_re ]]; then
+      finding "$f" "$ln" "a captured bounded call waits for every process the command leaves behind: write \$(bounded_out ...)"
+    fi
     rest="$line"
     while [[ "$rest" =~ $call_re ]]; do
       cmd="${BASH_REMATCH[4]}"

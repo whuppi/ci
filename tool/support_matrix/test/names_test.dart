@@ -29,6 +29,7 @@ void main() {
       expect(standardLabels['ubuntu-24.04-arm'], 'ubuntu-arm64');
       expect(standardLabels['macos-15'], 'macos-arm64');
       expect(standardLabels['macos-26'], 'macos-arm64');
+      expect(standardLabels['xcode-27'], 'macos-arm64');
       expect(standardLabels['windows-2025-vs2026'], 'windows-x64');
       expect(standardLabels['ubuntu-26.04'], 'ubuntu-x64');
     });

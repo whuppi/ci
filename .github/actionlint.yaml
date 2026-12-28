@@ -14,3 +14,5 @@ self-hosted-runner:
     - macos-15-intel
     # macOS 26 on arm64: its image carries Safari 27, so a Safari row runs on it.
     - macos-26
+    # macOS 27 on arm64 with Xcode 27: the iOS 27 simulator runtimes.
+    - xcode-27
