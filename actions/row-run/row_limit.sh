@@ -7,11 +7,13 @@
 # that names the target; its output and status are otherwise the command's own. At
 # the limit the command's whole process group ends, so a browser it started goes
 # too, and on a Mac runner every booted simulator is shut down, which the group does not
-# hold.
+# hold. Before that, a row with an iOS simulator saves what tells how its page was lost
+# (ios-simulator/lost_page.sh), since nothing can be read from a phone that is off.
 #
 #   row_limit.sh <command> [args...]
 #
 # Env: ROW_MAKE (the target), ROW_TIMEOUT (the row's timeout, in minutes),
+# ROW_JOB_TIMEOUT (the job's own limit, in minutes, when the row carries one),
 # INPUTS_ENV_FILE (the env-file output of actions/row-setup, which holds setup's start
 # clock), ROW_HUNG (the row's hung target, empty for none). A row with no timeout,
 # a run with no start clock, or no time left is refused before the command runs.
@@ -29,8 +31,13 @@
 #   ROW_RUN_RESERVE_LIMIT    seconds of the row's time kept back after the target (default 60)
 #   ROW_RUN_HUNG_LIMIT       seconds the hung target may run, kept back from the row (default 120)
 #   ROW_RUN_SHUTDOWN_LIMIT   seconds the simulators' shutdown may take (default 60)
+#   ROW_RUN_EVIDENCE_LIMIT   seconds the evidence of a lost page may take (default 120)
+#   ROW_RUN_AFTER_LIMIT      seconds of the job kept for the steps after this one (default 120)
+#   ROW_RUN_LOST_PAGE        the script that saves the evidence (default lost_page.sh of ios-simulator)
 : "${ROW_RUN_RESERVE_LIMIT:=60}"   # the post steps and the log upload after the target
 : "${ROW_RUN_SHUTDOWN_LIMIT:=60}"   # the simulators' shutdown at the limit
+: "${ROW_RUN_EVIDENCE_LIMIT:=120}"   # what a lost page left, at the row's limit
+: "${ROW_RUN_AFTER_LIMIT:=120}"   # the uploads and post steps after the shutdown
 : "${ROW_RUN_HUNG_LIMIT:=120}"   # the row's hung target reads the files the target wrote
 set -eo pipefail
 
@@ -84,6 +91,22 @@ BOUNDED_GROUP=1 BOUNDED_SUBJECT="row make ${ROW_MAKE:-?}" bounded "$left" "$@" |
 if [ "$status" -eq 124 ]; then
   echo "row: make ${ROW_MAKE:-?} was ended at $(date -u +%T) UTC"
   [ -z "${GITHUB_ENV:-}" ] || echo "ROW_TARGET_ENDED=$(date +%s)" >> "$GITHUB_ENV"
+fi
+# The evidence comes first: the phone still shows what it showed when the target was
+# ended. Its time is the job's, past the row's own limit, less what the hung target, the
+# shutdown and the later steps may take; a job with no minutes past its row has none.
+# The script gets nine tenths of it, so that it writes what it has before it is ended.
+if [ "$status" -eq 124 ] && [ "${GITHUB_ACTIONS:-}" = true ] && grep '^export IOS_SIMULATOR_EVIDENCE=' "$INPUTS_ENV_FILE" > /dev/null; then
+  evidence="$(awk -v j="${ROW_JOB_TIMEOUT:-$ROW_TIMEOUT}" -v s="$start" -v n="$(clock_at)" -v e="$ROW_RUN_EVIDENCE_LIMIT" \
+    -v k="$ROW_RUN_AFTER_LIMIT" -v d="$ROW_RUN_SHUTDOWN_LIMIT" -v h="$hung_reserve" \
+    'BEGIN { left = j * 60 - (n - s) - k - d - h; printf "%.3f\n", (left < e ? left : e) * 0.9 }')"
+  if awk -v e="$evidence" 'BEGIN { exit !(e > 0) }'; then
+    BOUNDED_GROUP=1 BOUNDED_SUBJECT="row" bounded "$ROW_RUN_EVIDENCE_LIMIT" \
+      bash "${ROW_RUN_LOST_PAGE:-$here/../capabilities/ios-simulator/lost_page.sh}" save "$evidence" ||
+      echo "::warning::row: what the lost page left could not be saved" >&2
+  else
+    echo "row: the job has no time past its row for what a lost page left; give it job_timeout_minutes"
+  fi
 fi
 if [ "$status" -eq 124 ] && [ -n "${ROW_HUNG:-}" ]; then
   hung_cmd=("${@:1:$#-1}" "$hung_last")

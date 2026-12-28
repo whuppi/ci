@@ -105,6 +105,7 @@ runs:
         ROW_MAKE: ${{ steps.row.outputs.make }}
         ROW_TIMEOUT: ${{ steps.row.outputs.timeout_minutes }}
         ROW_HUNG: ${{ steps.row.outputs.hung }}
+        ROW_JOB_TIMEOUT: ${{ fromJSON(inputs.row).job_timeout_minutes }}
         INPUTS_LAUNCH_WATCHDOG: ${{ inputs.launch-watchdog }}
         INPUTS_ENV_FILE: ${{ inputs.env-file }}
 

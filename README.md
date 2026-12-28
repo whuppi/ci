@@ -288,7 +288,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `actions/shared-pins` | raises the pins that every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; you can call one directly |
 
-- When a row on a phone fails, `actions/row` keeps the phone's pictures, and the adb server's log of an Android row, as an artifact named after the row, for seven days. Your job needs no new permission for it.
+- When a row on a phone fails, `actions/row` keeps the phone's pictures, what an iPhone row left of each page and how it was lost, and the adb server's log of an Android row, as an artifact named after the row, for seven days. Your job needs no new permission for it.
 - The artifact is `phone-screens-<name>` when the row's `name` is legal in an artifact's name. Otherwise the name is made legal, or the make target stands in for it, and a checksum of the row follows.
 - If you call `row-setup` and `row-run` yourself, upload `test-results/` yourself.
 

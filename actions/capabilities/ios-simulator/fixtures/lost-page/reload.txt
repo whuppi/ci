@@ -1,0 +1,11 @@
+2026-12-28 13:45:38.546 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Process] 0x1111100c0 - [PID=98436] WebProcessProxy::didFinishLaunching:
+2026-12-28 13:45:38.679 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Process] 0x111148180 - NetworkProcessProxy::didFinishLaunching
+2026-12-28 13:45:40.024 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didStartProvisionalLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:40.041 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didCommitLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:40.073 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didFinishDocumentLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:40.074 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didFinishLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:40.417 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Process] 0x111110680 - [PID=98442] WebProcessProxy::didFinishLaunching:
+2026-12-28 13:45:49.063 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didStartProvisionalLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:49.071 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didCommitLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:49.097 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didFinishDocumentLoadForFrame: frameID=8589934593, isMainFrame=1
+2026-12-28 13:45:49.098 Df MobileSafari[98432:1179a58] [com.apple.WebKit:Loading] 0x10769e818 - [pageProxyID=38, webPageID=39, PID=98436] WebPageProxy::didFinishLoadForFrame: frameID=8589934593, isMainFrame=1

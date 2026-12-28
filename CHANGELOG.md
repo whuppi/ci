@@ -2,6 +2,13 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.2.0
+
+- Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
+- Changed `phone_browser.sh` on a row with an iOS simulator to save one screen and the web processes of each browser before it closes it, for at most ten seconds, which `actions/row` prints
+- Changed a row with an iOS simulator that reaches its limit to save that evidence before the simulators are shut down, in the minutes that `job_timeout_minutes` gives the job past its row
+- Fixed `phone_browser.sh` leaving Safari open when it was ended before the page had opened
+
 ## 16.1.1
 
 - Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call

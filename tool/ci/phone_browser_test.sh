@@ -4,7 +4,9 @@
 # Covers: the address among the test program's arguments, or inside the test program's
 # redirect.html, reaches the simulator's open command, on the booted device or the one PHONE_DEVICE names; the
 # script then waits; a failed open command fails the script with its code; a phone
-# that never answers the call that closes its page is left at the limit;
+# that never answers the call that closes its page is left at the limit; on a row, each
+# closed browser leaves its evidence under a number of its own, also when it is ended
+# before the page has opened, and evidence that cannot be had changes nothing;
 # no --phone, an unknown phone and no address are usage errors.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -243,5 +245,102 @@ arun 2 -- --phone=android-chrome "http://localhost:1/a'b"
 grep -F "holds a quote" "$dir/err" > /dev/null || fail "a quote: $(cat "$dir/err")"
 [ ! -s "$dir/calls" ] || fail "an address the script refuses still ran adb: $(cat "$dir/calls")"
 ok "an Android address with no port or with a quote is a usage error before adb runs"
+
+# ── The evidence of an iPhone's browser ─────────────────────────────────
+# ps answers a Safari of the simulator, its page process, and a Safari of the Mac.
+cat > "$dir/ps" <<'STUB'
+#!/usr/bin/env bash
+[ -z "${PS_HANG:-}" ] || sleep 30
+root="/Library/Developer/CoreSimulator/Volumes/iOS_23C54/iOS 26.2.simruntime/Contents/Resources/RuntimeRoot"
+echo "  PID ELAPSED ARGS"
+echo "  101   03:10 $root/Applications/MobileSafari.app/MobileSafari"
+echo "  102   03:08 $root/System/com.apple.WebKit.WebContent.xpc/com.apple.WebKit.WebContent -LaunchArguments eyJ0/aA==/ -BSServiceDomains {}"
+echo "  103   09:00 /Applications/Safari.app/Contents/MacOS/Safari"
+STUB
+chmod +x "$dir/ps"
+ev="$dir/evidence"
+# irun: like run, on a row with a simulator.
+irun() {
+  local want="$1"; shift
+  run "$want" PHONE_PS="$dir/ps" IOS_SIMULATOR_EVIDENCE="$ev" PHONE_DEVICE=UDID-1 "$@"
+}
+irun 0 -- --phone=iphone-safari "$url"
+one="$ev/ios-simulator-close-1.txt"
+for word in opening opened closing; do
+  grep -E "^$word [0-9]+[.][0-9]+ [0-9-]+ [0-9:]+$" "$one" > /dev/null || fail "no line '$word' with the clock: $(cat "$one")"
+done
+grep -Fx "101 03:10 MobileSafari" "$one" > /dev/null || fail "Safari is not among the processes: $(cat "$one")"
+grep -Fx "102 03:08 com.apple.WebKit.WebContent" "$one" > /dev/null || fail "the page's process is not listed: $(cat "$one")"
+if grep -E "^103 " "$one" > /dev/null; then fail "a Safari of the Mac is listed: $(cat "$one")"; fi
+grep -F "load average" "$one" > /dev/null || fail "no load: $(cat "$one")"
+grep -E "^took [0-9.]+ seconds$" "$one" > /dev/null || fail "the seconds are not in the file: $(cat "$one")"
+grep -E "the evidence of the closed browser took [0-9.]+ seconds" "$dir/out" > /dev/null || fail "the seconds are not printed: $(cat "$dir/out")"
+[ "$(sed -n 2,3p "$dir/calls")" = "simctl io UDID-1 screenshot $ev/ios-simulator-close-1.png
+simctl terminate UDID-1 com.apple.mobilesafari" ] || fail "the screen is not saved before the close: $(cat "$dir/calls")"
+irun 0 -- --phone=iphone-safari "$url"
+[ -s "$ev/ios-simulator-close-2.txt" ] || fail "the second browser left no file of its own: $(ls "$ev")"
+grep -F "ios-simulator-close-2.png" "$dir/calls" > /dev/null || fail "the second browser's screen has not its number: $(cat "$dir/calls")"
+[ "$(grep -c '^closing' "$one")" = 1 ] || fail "the second browser wrote to the first one's file: $(cat "$one")"
+[ ! -e "$ev/ios-simulator-open.log" ] || fail "an open that worked is in the log of failed ones"
+ok "each closed browser leaves a screen, the web processes, the load and the seconds, under a number of its own"
+
+rm -rf "$ev"
+irun 0 STUB_FAIL_FIRST=2 PHONE_OPEN_PAUSE=0 -- --phone=iphone-safari "$url"
+[ "$(grep -c "ios-simulator-close-1 exit 60, load" "$ev/ios-simulator-open.log")" = 2 ] || fail "the failed tries are not in the log: $(cat "$ev/ios-simulator-open.log")"
+rm -rf "$ev"
+irun 124 STUB_HANG=openurl PHONE_OPEN_LIMIT=1 -- --phone=iphone-safari "$url"
+grep -F "no answer in 1 seconds" "$ev/ios-simulator-open.log" > /dev/null || fail "a call with no answer is not said: $(cat "$ev/ios-simulator-open.log")"
+if grep -E '^opened' "$ev/ios-simulator-close-1.txt" > /dev/null; then fail "a page that never opened is said to have opened"; fi
+grep -E '^closing' "$ev/ios-simulator-close-1.txt" > /dev/null || fail "an open that failed at its limit left no evidence: $(cat "$ev/ios-simulator-close-1.txt")"
+ok "each open command that failed is one line of the log, with the reason, and an open that fails at its limit leaves the evidence too"
+
+# A signal before the page has opened: the call that hangs is ended, and the evidence stays.
+rm -rf "$ev"; : > "$dir/calls"
+started=$SECONDS
+env CALLS="$dir/calls" PHONE_XCRUN="$dir/xcrun" PHONE_PS="$dir/ps" STUB_HANG=openurl IOS_SIMULATOR_EVIDENCE="$ev" \
+  bash "$here/phone_browser.sh" --phone=iphone-safari "$url" > "$dir/out" 2> "$dir/err" &
+pid=$!
+tries=0
+until grep -F "openurl" "$dir/calls" > /dev/null 2>&1; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 100 ] || fail "the open command was never made"
+  perl -e 'select(undef, undef, undef, 0.1)'
+done
+kill -TERM "$pid"
+status=0
+wait "$pid" || status=$?
+[ "$status" = 0 ] || fail "a signal before the page had opened: exit $status ($(cat "$dir/err"))"
+[ $((SECONDS - started)) -lt 15 ] || fail "a signal waited for the open command ($((SECONDS - started)) s)"
+grep -Fx "101 03:10 MobileSafari" "$ev/ios-simulator-close-1.txt" > /dev/null || fail "no evidence of a phone that never connected: $(cat "$ev/ios-simulator-close-1.txt")"
+grep -F "simctl terminate" "$dir/calls" > /dev/null || fail "the browser was not closed: $(cat "$dir/calls")"
+ok "a signal before the page has opened ends the open command, leaves the evidence and closes the browser"
+
+# The test program reads no more once it has what it wants: the pipe is closed when the
+# browser is, and what the script says then has no reader.
+rm -rf "$ev"; : > "$dir/calls"
+mkfifo "$dir/pipe"
+env CALLS="$dir/calls" PHONE_XCRUN="$dir/xcrun" PHONE_PS="$dir/ps" IOS_SIMULATOR_EVIDENCE="$ev" \
+  bash "$here/phone_browser.sh" --phone=iphone-safari "$url" > "$dir/pipe" 2> "$dir/err" &
+pid=$!
+grep -m1 -F "has the page" "$dir/pipe" > /dev/null || fail "the script never said it opened the page into a pipe"
+kill -TERM "$pid"
+status=0
+wait "$pid" || status=$?
+grep -F "simctl terminate" "$dir/calls" > /dev/null || fail "a test program that reads no more kept the browser open (exit $status): $(cat "$dir/calls")"
+[ "$status" = 0 ] || fail "a test program that reads no more: exit $status"
+ok "the browser is closed also when the test program reads no more"
+
+rm -rf "$ev"
+started=$SECONDS
+irun 0 PS_HANG=1 STUB_HANG=io PHONE_EVIDENCE_LIMIT=1 -- --phone=iphone-safari "$url"
+[ $((SECONDS - started)) -lt 15 ] || fail "the evidence was not ended at PHONE_EVIDENCE_LIMIT ($((SECONDS - started)) s)"
+grep -F "simctl terminate" "$dir/calls" > /dev/null || fail "the browser was not closed: $(cat "$dir/calls")"
+: > "$dir/a-file"
+irun 0 IOS_SIMULATOR_EVIDENCE="$dir/a-file/folder" -- --phone=iphone-safari "$url"
+grep -F "simctl terminate" "$dir/calls" > /dev/null || fail "a folder that cannot be made kept the browser open: $(cat "$dir/calls")"
+rm -rf "$ev"
+run 0 PHONE_PS="$dir/ps" -- --phone=iphone-safari "$url"
+if grep -F "screenshot" "$dir/calls" > /dev/null; then fail "evidence was taken with no folder named: $(cat "$dir/calls")"; fi
+ok "evidence that never answers ends at PHONE_EVIDENCE_LIMIT, one that cannot be written and one nobody asked for change nothing"
 
 echo "phone_browser_test: all cases pass"

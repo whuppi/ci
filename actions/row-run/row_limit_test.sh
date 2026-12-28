@@ -3,7 +3,8 @@
 # no timeout, a run with no setup clock, and a row whose setup used all its time are
 # refused before the command runs; a command that outlasts the row's time ends with
 # 124 and a line naming the target; at the limit a process left behind ends too and
-# the simulators are shut down. Run by `make test-tools`.
+# the simulators are shut down, after a row with an iOS simulator has saved what a lost page
+# left, in the time the job has for it. Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -138,5 +139,46 @@ grep -E '^ROW_TARGET_ENDED=[0-9]+$' "$dir/ghenv" > /dev/null || fail "the later 
 run 0 GITHUB_ENV="$dir/ghenv" -- true
 [ ! -s "$dir/ghenv" ] || fail "a row that ended in time set an end time: $(cat "$dir/ghenv")"
 ok "a target ended at its limit says when and hands the time to the later steps; one that ended in time does not"
+
+# The evidence of a lost page: the stub logs beside xcrun's calls, so the order shows.
+printf '#!/usr/bin/env bash\necho "xcrun $*" >> "%s/xcrun.log"\n' "$dir" > "$dir/bin/xcrun"
+printf '#!/usr/bin/env bash\necho "lost_page $*" >> "%s/xcrun.log"\n[ -z "${LOST_HANG:-}" ] || sleep 30\nexit "${LOST_EXIT:-0}"\n' "$dir" > "$dir/lost.sh"
+simulator_row() {  # a row that began now, with a simulator
+  printf 'export SETUP_START_CLOCK=%s\nexport IOS_SIMULATOR_EVIDENCE=/w/test-results\n' "$(clock)" > "$dir/sim.sh"
+  : > "$dir/xcrun.log"
+}
+simulator_row
+run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+[ "$(cat "$dir/xcrun.log")" = "lost_page save 108.000
+xcrun simctl shutdown all" ] || fail "the evidence is not saved before the shutdown: $(cat "$dir/xcrun.log")"
+simulator_row
+run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=4 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+grep -E '^lost_page save 5[0-9][.][0-9]+$' "$dir/xcrun.log" > /dev/null || fail "the time of the evidence is not what the job has left: $(cat "$dir/xcrun.log")"
+simulator_row
+run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=4 ROW_RUN_AFTER_LIMIT=150 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+grep -E '^lost_page save 2[0-9][.][0-9]+$' "$dir/xcrun.log" > /dev/null || fail "ROW_RUN_AFTER_LIMIT is not kept back: $(cat "$dir/xcrun.log")"
+ok "at the limit a row with a simulator saves the evidence before the shutdown, in the time the job has left"
+
+simulator_row
+start=$SECONDS
+run 124 LOST_HANG=1 ROW_RUN_EVIDENCE_LIMIT=1 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+[ $((SECONDS - start)) -lt 15 ] || fail "evidence that never ends ran past ROW_RUN_EVIDENCE_LIMIT"
+grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "evidence that never ends kept the simulators up: $(cat "$dir/xcrun.log")"
+simulator_row
+run 124 LOST_EXIT=3 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "evidence that failed kept the simulators up: $(cat "$dir/xcrun.log")"
+ok "the shutdown runs and the status stays 124 when the evidence never ends or fails"
+
+simulator_row
+run 124 ROW_TIMEOUT=0.02 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
+[ "$(cat "$dir/xcrun.log")" = "xcrun simctl shutdown all" ] || fail "a job with no time past its row took it for the evidence: $(cat "$dir/xcrun.log")"
+grep -F "give it job_timeout_minutes" "$dir/out" > /dev/null || fail "a job with no time for the evidence does not say so: $(cat "$dir/out")"
+simulator_row
+run 0 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- true
+[ ! -s "$dir/xcrun.log" ] || fail "a row that ended in time saved evidence: $(cat "$dir/xcrun.log")"
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
+if grep -F lost_page "$dir/xcrun.log" > /dev/null; then fail "a row with no iOS simulator saved evidence: $(cat "$dir/xcrun.log")"; fi
+ok "a job with no time past its row says so, and a row that ended in time or has no simulator saves nothing"
 
 echo "row_limit_test: all cases pass"
