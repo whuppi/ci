@@ -11,7 +11,8 @@
 # re-run of a first attempt's failed jobs, and re-runs of the jobs that never
 # got a machine on later attempts, up to the script's bound. A run a person
 # cancelled, or one a newer push superseded, is never re-run, so real breakage
-# is absorbed no more than once and infra blips need no person.
+# is absorbed no more than once and infra blips need no person. A call that GitHub
+# answers with a server error is made again for three minutes.
 name: Auto-retry
 
 on:

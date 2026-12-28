@@ -38,17 +38,77 @@
 # line is printed and the rest are tried, and the next attempt's event sees
 # what the error left.
 #
+# GitHub answers some calls with a server error (a 5xx) for a while. Such a call
+# is made again until RETRY_GITHUB_LIMIT seconds have passed since the script
+# began, all calls together; any other failure is final at once. GitHub can take a
+# re-run and still answer 5xx, so the run's attempt is read before a second ask.
+#
 # The gh command is $GH (default gh), and RETRY_MAX_ATTEMPTS the bound
 # (default 4: the first attempt plus three re-runs), so the offline test runs.
+: "${RETRY_GITHUB_LIMIT:=180}"   # seconds in which a call answered 5xx is made again; retry.yml gives the job five minutes
+: "${RETRY_GITHUB_PAUSE:=5}"     # seconds before such a call is made again
 set -euo pipefail
 
 repo="${1:?usage: retry_run.sh <owner/repo> <run-id>}"
 run="${2:?}"
 printf '%s' "$repo" | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' >/dev/null || { echo "retry_run: bad repo '$repo'" >&2; exit 2; }
 printf '%s' "$run" | grep -E '^[0-9]+$' >/dev/null || { echo "retry_run: bad run id '$run'" >&2; exit 2; }
-GH="${GH:-gh}"
+# shellcheck source=wait_lib.sh
+source "${BASH_SOURCE[0]%/*}/wait_lib.sh"
 # shellcheck source=job_timeout_lib.sh
 source "${BASH_SOURCE[0]%/*}/job_timeout_lib.sh"
+
+gh_command="${GH:-gh}"
+github_error="$(mktemp)"
+trap 'rm -f "$github_error"' EXIT
+github_end="$(clock_at "$RETRY_GITHUB_LIMIT")"
+
+# server_error: whether the last refused call was answered with a 5xx and there is
+# time to make it again. Waits the pause then.
+server_error() {
+  grep -E 'HTTP 5[0-9][0-9]' "$github_error" >/dev/null || return 1
+  if clock_past "$(clock_at)" "$github_end"; then return 1; fi
+  echo "retry_run: GitHub answered with a server error, asking again: $(sed -n 1p "$github_error")" >&2
+  sleep "$RETRY_GITHUB_PAUSE"
+}
+
+# ask_github <arguments of gh...>: what the call printed. An answer that broke off
+# is never mixed with the next one.
+ask_github() {
+  local out status
+  while :; do
+    status=0
+    out=$($gh_command "$@" 2>"$github_error") || status=$?
+    if [ "$status" = 0 ]; then
+      [ -z "$out" ] || printf '%s\n' "$out"
+      return 0  # passes: GitHub answered, and its answer is printed
+    fi
+    server_error || break
+  done
+  cat "$github_error" >&2
+  return "$status"  # passes: the status of the call that failed
+}
+# job_timeout_lib.sh and the reads below call $GH.
+GH=ask_github
+
+# rerun <what to re-run...>: asks once for a re-run that GitHub takes.
+rerun() {
+  local status now
+  while :; do
+    status=0
+    $gh_command run rerun "$run" --repo "$repo" "$@" 2>"$github_error" || status=$?
+    [ "$status" != 0 ] || return 0  # passes: GitHub took the re-run
+    server_error || break
+    now=$(ask_github api "repos/$repo/actions/runs/$run" --jq '.run_attempt // 1') || return
+    if [ "$now" -gt "$attempt" ]; then
+      echo "retry_run: GitHub took the re-run although it answered with a server error: run $run is at attempt $now"
+      return 0  # passes: the run has a new attempt, so GitHub took the re-run
+    fi
+  done
+  cat "$github_error" >&2
+  return "$status"  # passes: the status of the call that failed
+}
+
 RETRY_MAX_ATTEMPTS="${RETRY_MAX_ATTEMPTS:-4}"
 printf '%s' "$RETRY_MAX_ATTEMPTS" | grep -E '^[0-9]+$' >/dev/null || { echo "retry_run: bad RETRY_MAX_ATTEMPTS '$RETRY_MAX_ATTEMPTS'" >&2; exit 2; }
 
@@ -122,7 +182,7 @@ done <<<"$rows"
 if [ "$attempt" -eq 1 ]; then
   if [ "$failed" -eq 1 ] || [ -n "$dropped" ]; then
     echo "retry_run: run $run attempt 1: failed=$failed, jobs left without a machine:${dropped:- none}; re-running the failed jobs."
-    $GH run rerun "$run" --repo "$repo" --failed
+    rerun --failed
   else
     echo "retry_run: run $run is red with no failed and no dropped job; nothing to re-run"
   fi
@@ -130,7 +190,7 @@ elif [ "$attempt" -lt "$RETRY_MAX_ATTEMPTS" ]; then
   if [ -n "$dropped" ]; then
     for id in $dropped; do
       echo "retry_run: run $run attempt $attempt: re-running job $id, which never got a machine."
-      $GH run rerun "$run" --repo "$repo" --job "$id" \
+      rerun --job "$id" \
         || echo "retry_run: job $id was not queued for a re-run; the next attempt's event will see it" >&2
     done
   else

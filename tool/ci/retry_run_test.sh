@@ -8,7 +8,9 @@
 # attempt re-running only the dropped jobs by id, a real failure of a later
 # attempt left red, the attempt bound, a pull request's run re-run only while its
 # commit is still the head of a pull request, an unreadable annotations read falling
-# back to the shape, and bad input refused. Run by `make check`.
+# back to the shape, a call GitHub answers with a 5xx tried again within the
+# bound and one it answers with a 4xx not, a re-run GitHub took although it
+# answered 5xx not asked for twice, and bad input refused. Run by `make check`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -19,6 +21,16 @@ mkdir -p "$dir/f"
 cat > "$dir/gh" <<'EOF'
 #!/usr/bin/env bash
 f="$FIX"; log="$LOG"
+# answers <name>: an error answer while $f/<name>.answers holds a line: its first
+# line is the status, and is taken off. `always` in front of it stays.
+answers() {
+  [ -s "$f/$1.answers" ] || return 0
+  read -r first second < "$f/$1.answers"
+  printf '%s\n' "$1" >> "$f/refused"
+  if [ "$first" = always ]; then first="$second"; else sed 1d "$f/$1.answers" > "$f/left"; cp "$f/left" "$f/$1.answers"; fi
+  echo "gh: an answer of the stub (HTTP $first)" >&2
+  exit 1
+}
 if [ "$1" = api ]; then
   path="$2"; expr=.
   shift 2
@@ -29,14 +41,18 @@ if [ "$1" = api ]; then
     */pulls\?*) file=pulls; printf '%s\n' "$path" > "$f/pulls.asked" ;;
     */check-runs/*) id=${path#*/check-runs/}; file=ann${id%%/*} ;;
   esac
+  answers "$file"
   if [ ! -f "$f/$file" ]; then echo "stub gh: no fixture $file for $path" >&2; exit 1; fi
   if [ -f "$f/$file.fail" ]; then echo "stub gh: refusing $file" >&2; exit 1; fi
   jq -r "$expr" "$f/$file"
   exit 0
 fi
+if [ -s "$f/rerun.taken" ]; then cp "$f/rerun.taken" "$f/run"; fi
+answers rerun
 printf '%s\n' "$*" >> "$log"
 EOF
 chmod +x "$dir/gh"
+export RETRY_GITHUB_LIMIT=20 RETRY_GITHUB_PAUSE=0.1
 
 check() { local name="$1"; shift; if "$@"; then echo "ok: $name"; else echo "FAIL: $name" >&2; exit 1; fi; }
 has() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }  # passes: a predicate answers yes
@@ -177,6 +193,48 @@ touch "$dir/f/pulls.fail"
 unread() { ! GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" bash "$here/retry_run.sh" o/r 42 >/dev/null 2>&1; }
 : > "$dir/log"
 check "a pull request list that cannot be read fails the step" unread
+check "and nothing reruns" lacks "$(cat "$dir/log")" "rerun"
+
+# a call that GitHub answers with a 5xx is tried again, whatever it reads
+times() { grep -c -- "$1" "$dir/f/refused" 2>/dev/null || true; }
+set_run failure 1
+cat > "$dir/f/jobs" <<'EOF'
+{"jobs":[{"database_id":5001,"name":"pkg: Web (macos-arm64)","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{"name":"make","conclusion":"failure"}]}]}
+EOF
+: > "$dir/f/refused"
+printf '502\n503\n' > "$dir/f/run.answers"
+printf '500\n' > "$dir/f/jobs.answers"
+run_case
+check "a run and a job list answered 5xx are read again, and the run is re-run" has "$log" "run rerun 42 --repo o/r --failed"
+check "each refusal is one line of the log" has "$out" "HTTP 503"
+printf '502\n' > "$dir/f/rerun.answers"
+run_case
+check "a re-run answered 5xx is asked for again" has "$log" "run rerun 42 --repo o/r --failed"
+
+# GitHub can take a re-run and still answer 5xx: the run then has a new attempt
+printf '{"conclusion":"","run_attempt":2}' > "$dir/f/rerun.taken"
+printf '502\n' > "$dir/f/rerun.answers"
+run_case
+check "a re-run GitHub took although it answered 5xx is not asked for twice" lacks "$log" "rerun"
+check "and the message says so" has "$out" "GitHub took the re-run"
+rm "$dir/f/rerun.taken"
+set_run failure 1
+
+# failing <answers of the run's read>: the script fails, and says why
+failing() {
+  : > "$dir/log"; : > "$dir/f/refused"
+  printf '%s\n' "$1" > "$dir/f/run.answers"
+  code=0
+  out=$(GH="$dir/gh" FIX="$dir/f" LOG="$dir/log" RETRY_GITHUB_LIMIT="$2" bash "$here/retry_run.sh" o/r 42 2>&1) || code=$?
+  rm -f "$dir/f/run.answers"
+  [ "$code" != 0 ]
+}
+check "a 4xx fails the step" failing "always 404" 20
+check "and is not tried again" [ "$(times run)" = 1 ]
+check "and its message is kept" has "$out" "HTTP 404"
+check "a 5xx that stays fails the step at the bound" failing "always 502" 0.5
+check "after more than one try" [ "$(times run)" -gt 1 ]
+check "and the last answer is kept" has "$out" "HTTP 502"
 check "and nothing reruns" lacks "$(cat "$dir/log")" "rerun"
 
 # bad input is refused

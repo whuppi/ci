@@ -6,6 +6,7 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 - Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call
 - Fixed an iOS simulator that stops halfway through its boot holding the job until it is cancelled — the boot ends at `IOS_SIMULATOR_BOOT_LIMIT` seconds, and the row prints what the device waited on, the booted devices and the load of the Mac
+- Fixed the retry giving up on a run when GitHub answers one of its calls with a server error — such a call is made again for three minutes, and a re-run that GitHub took all the same is not asked for twice
 
 ## 16.1.0
 
