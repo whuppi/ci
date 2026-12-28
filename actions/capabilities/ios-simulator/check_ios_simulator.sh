@@ -7,7 +7,7 @@
 # asked for (by default the newest one the machine lists as available) and the
 # device's Safari has the same major and minor number.
 #
-# IOS_SIMULATOR_UDID, IOS_SIMULATOR_VERSION and IOS_SIMULATOR_RUNTIME reach it from
+# IOS_SIMULATOR_UDID, IOS_SIMULATOR_VERSION, IOS_SIMULATOR_BUILD and IOS_SIMULATOR_RUNTIME reach it from
 # the capability's own results. Left unset — on a developer's Mac — the device is
 # then the only one booted, which is the one Flutter picks, and it is found by that.
 #
@@ -17,8 +17,16 @@
 #   IOS_SIMULATOR_RUNTIME   newest (default) or a version such as 18.6; a version
 #                           the machine lists with a patch number (26.0.1 for 26.0)
 #                           is the one asked for
+#   IOS_SIMULATOR_TABLE     the table with the Safari of a runtime whose own number it is not (default runtimes.txt)
 #   IOS_SIMULATOR_VERSION   the version the capability reported (its version
-#                           output); when set, the runtime must be exactly it
+#                           output); when set alone, the runtime must be exactly it
+#   IOS_SIMULATOR_BUILD     the build the capability reported (its build output);
+#                           when set, the booted device itself is asked for its
+#                           runtime's build, which must be it, and the machine is
+#                           not asked for its list of runtimes: the capability
+#                           asked before the boot which runtime to take, the
+#                           newest included, and in the minute after a boot that
+#                           list can take minutes to answer
 #
 # Overrides for the offline test (check_ios_simulator_test.sh); each default is what
 # a Mac uses, so nothing changes when they are unset:
@@ -38,7 +46,6 @@ xcrun="${IOS_SIMULATOR_XCRUN:-xcrun}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
 asked="${IOS_SIMULATOR_RUNTIME:-newest}"
 
-runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
 devices="$("$xcrun" simctl list devices booted -j)" || die "'simctl list devices booted' failed"
 
 udid="${IOS_SIMULATOR_UDID:-}"
@@ -53,17 +60,25 @@ fi
 
 runtime_id="$(jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key' <<< "$devices")"
 [ -n "$runtime_id" ] || die "wanted the device $udid booted, found it is not among the booted ones"
-booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
-[ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
-newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
-echo "booted $booted, newest listed $newest, asked $asked${IOS_SIMULATOR_VERSION:+, capability said $IOS_SIMULATOR_VERSION}"
-
-if [ -n "${IOS_SIMULATOR_VERSION:-}" ] && [ "$booted" != "$IOS_SIMULATOR_VERSION" ]; then
-  die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $booted"
-fi
-if [ "$asked" = newest ]; then
-  [ "$booted" = "$newest" ] || die "wanted the newest runtime the machine lists, $newest, found the device on $booted"
+if [ -n "${IOS_SIMULATOR_BUILD:-}" ]; then
+  build="$("$xcrun" simctl getenv "$udid" SIMULATOR_RUNTIME_BUILD_VERSION)" || die "'simctl getenv' for the runtime's build failed"
+  [ "$build" = "$IOS_SIMULATOR_BUILD" ] || die "wanted the runtime the capability reported, build $IOS_SIMULATOR_BUILD, found the device on build $build"
+  booted="${IOS_SIMULATOR_VERSION:?the capability reports a version beside a build}"
+  echo "booted $booted, build $build, asked $asked"
 else
+  runtimes="$("$xcrun" simctl list runtimes -j)" || die "'simctl list runtimes' failed"
+  booted="$(jq -r --arg id "$runtime_id" '.runtimes[] | select(.identifier == $id) | .version' <<< "$runtimes")"
+  [ -n "$booted" ] || die "wanted the version of runtime $runtime_id, found the machine does not list it"
+  newest="$(jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable == true) | .version] | sort_by(split(".") | map(tonumber)) | last' <<< "$runtimes")"
+  echo "booted $booted, newest listed $newest, asked $asked${IOS_SIMULATOR_VERSION:+, capability said $IOS_SIMULATOR_VERSION}"
+  if [ -n "${IOS_SIMULATOR_VERSION:-}" ] && [ "$booted" != "$IOS_SIMULATOR_VERSION" ]; then
+    die "wanted the runtime the capability reported, $IOS_SIMULATOR_VERSION, found the device on $booted"
+  fi
+  if [ "$asked" = newest ]; then
+    [ "$booted" = "$newest" ] || die "wanted the newest runtime the machine lists, $newest, found the device on $booted"
+  fi
+fi
+if [ "$asked" != newest ]; then
   case "$booted" in
     "$asked" | "$asked".*) ;;
     *) die "wanted the runtime $asked, found the device on $booted" ;;
@@ -73,7 +88,9 @@ fi
 safari="$("$xcrun" simctl get_app_container "$udid" com.apple.mobilesafari)" || die "'simctl get_app_container' for Safari failed"
 safari_version="$("$plistbuddy" -c 'Print :CFBundleShortVersionString' "$safari/Info.plist")" || die "wanted Safari's version in $safari/Info.plist, found none"
 echo "Safari $safari_version"
-want="$(cut -d. -f1,2 <<< "$booted")"
+# The runtime's own major and minor, or the safari column of runtimes.txt.
+want="$(awk -F'\t' -v v="$booted" '$0 !~ /^#/ && NF >= 9 && ($1 "") == (v "") { print $9; exit }' "${IOS_SIMULATOR_TABLE:-$(dirname "$0")/runtimes.txt}")"
+[ -n "$want" ] || want="$(cut -d. -f1,2 <<< "$booted")"
 case "$safari_version" in
   "$want" | "$want".*) ;;
   *) die "wanted Safari $want for the runtime $booted, found Safari $safari_version" ;;

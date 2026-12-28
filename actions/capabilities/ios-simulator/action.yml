@@ -31,7 +31,10 @@ inputs:
       chooses the image Xcode whose simulator SDK covers the runtime (setting
       DEVELOPER_DIR for the install, the boot and every later step of the row),
       or fails naming the runtime and the Xcodes found. It creates the device
-      ci-<version> of `model` on the runtime; the device is then the only
+      ci-<version> of `model` on the runtime; on iOS 27 the daemons of
+      quiet_services.txt are written off before the first boot, so an app under
+      test has no push, widgets, Spotlight, photo analysis, Siri or Apple
+      Intelligence (docs/UPDATING.md, "Running a row on iOS 27"); the device is then the only
       booted simulator, which is the one Flutter picks.
     required: false
     default: ''
@@ -46,6 +49,9 @@ outputs:
   version:
     description: "Version of the runtime as simctl reports it, such as 26.0.1; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.version }}
+  build:
+    description: "Build of the runtime, such as 23A8464; empty when `runtime` is empty"
+    value: ${{ steps.runtime.outputs.build }}
   developer-dir:
     description: "DEVELOPER_DIR of the installed Xcode whose simulator SDK covers the runtime; empty when `runtime` is empty"
     value: ${{ steps.runtime.outputs.developer_dir }}
@@ -84,6 +90,15 @@ runs:
       env:
         UDID: ${{ steps.runtime.outputs.udid }}
       run: xcrun simctl bootstatus "$UDID" -b
+
+    # An iOS 27 device, whose daemons of quiet_services.txt were written off
+    # before the boot, is checked, and the Mac is waited for until it answers
+    # quickly again.
+    - if: inputs.runtime != '' && startsWith(steps.runtime.outputs.version, '27.')
+      shell: bash
+      env:
+        UDID: ${{ steps.runtime.outputs.udid }}
+      run: bash "$GITHUB_ACTION_PATH/wait_simulator.sh" "$UDID"
 
     # A booted device can refuse to open a page, or open one and never load it,
     # for minutes; the row's command starts once Safari has loaded one.

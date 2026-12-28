@@ -30,12 +30,12 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
 | `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
-| `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
+| `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
 | `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
 | `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
 | `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64); capability: Android emulator API 30 (macos-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
-| `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64) |
+| `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
 ## World: capabilities
 
@@ -303,14 +303,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: phones
 
-18 combinations, 4 exist: tested 4.
+27 combinations, 5 exist: tested 5.
 
 ### `make check-phone-browser`: each place, normal and with one thing changed
 
-| system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 |
-|---|---|---|---|---|
-| linux |  | 🟩 tested | 🟩 tested |  |
-| macos | 🟩 tested |  |  | 🟩 tested |
+| system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 | iOS 27.2 |
+|---|---|---|---|---|---|
+| linux |  | 🟩 tested | 🟩 tested |  |  |
+| macos | 🟩 tested |  |  | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -318,6 +318,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 |---|---|
 | capability: Phone browser Safari on an iPhone (macos-arm64) | `make check-phone-browser` |
 | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `make check-phone-browser` with ios-simulator-runtime: 15.4, ios-simulator-model: iPhone 13 |
+| capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `make check-phone-browser` with ios-simulator-runtime: 27.2, ios-simulator-model: iPhone 17e |
 | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) | `make check-phone-browser PHONE=android-chrome` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
 | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) | `make check-phone-browser PHONE=android-firefox` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
 
@@ -328,10 +329,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `phone=iphone-safari, system=linux\|windows` | an iOS simulator runs on macOS only |
 | `phone=android-chrome\|android-firefox, system=macos` | the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization) |
 | `phone=android-chrome\|android-firefox, system=windows` | the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner |
-| `phone=android-chrome\|android-firefox, runtime=oldest` | the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
+| `phone=android-chrome\|android-firefox, runtime=oldest\|ios-27` | the oldest and iOS 27.2 columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
 
 <details>
-<summary>All 4 cells of phones</summary>
+<summary>All 5 cells of phones</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -339,6 +340,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 tested | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
 | `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 tested | capability: Phone browser Safari on an iPhone (macos-arm64) |
 | `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 tested | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) |
+| `phones/check-phone-browser/macos/iphone-safari/ios-27` | 🟩 tested | capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) |
 
 </details>
 
@@ -568,13 +570,13 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: runtimes
 
-27 combinations, 27 exist: tested 27.
+31 combinations, 31 exist: tested 31.
 
 ### `make check-ios-runtimes`: each place, normal and with one thing changed
 
-| system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| macos | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
+| system | normal | iOS 15.4 | iOS 15.5 | iOS 16.0 | iOS 16.1 | iOS 16.2 | iOS 16.4 | iOS 17.0 | iOS 17.0.1 | iOS 17.2 | iOS 17.4 | iOS 17.5 | iOS 18.0 | iOS 18.1 | iOS 18.2 | iOS 18.3.1 | iOS 18.4 | iOS 18.5 | iOS 18.6 | iOS 26.0 | iOS 26.0.1 | iOS 26.1 | iOS 26.2 | iOS 26.3.1 | iOS 26.4 | iOS 26.4.1 | iOS 26.5 | iOS 27.0 | iOS 27.1 | iOS 27.2 | iOS 27.3 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| macos | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
 
 ### Rows that run
 
@@ -589,9 +591,13 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: iOS 26.4 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4` |
 | capability: iOS 26.4.1 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.4.1` |
 | capability: iOS 26.5 (macos-arm64) | `make check-ios-runtimes RUNTIMES=26.5` |
+| capability: iOS 27.0 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.0` |
+| capability: iOS 27.1 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.1` |
+| capability: iOS 27.2 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.2` |
+| capability: iOS 27.3 (macos-arm64) | `make check-ios-runtimes RUNTIMES=27.3` |
 
 <details>
-<summary>All 27 cells of runtimes</summary>
+<summary>All 31 cells of runtimes</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -622,6 +628,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `runtimes/check-ios-runtimes/macos/26.4` | 🟩 tested | capability: iOS 26.4 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/26.4.1` | 🟩 tested | capability: iOS 26.4.1 (macos-arm64) |
 | `runtimes/check-ios-runtimes/macos/26.5` | 🟩 tested | capability: iOS 26.5 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.0` | 🟩 tested | capability: iOS 27.0 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.1` | 🟩 tested | capability: iOS 27.1 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.2` | 🟩 tested | capability: iOS 27.2 (macos-arm64) |
+| `runtimes/check-ios-runtimes/macos/27.3` | 🟩 tested | capability: iOS 27.3 (macos-arm64) |
 
 </details>
 

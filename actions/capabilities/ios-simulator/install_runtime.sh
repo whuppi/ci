@@ -71,10 +71,11 @@
 # same Xcode, and fails before any install when no Xcode covers the runtime,
 # naming it and the Xcodes found.
 #
-# Result: when RESULT_FILE names a file, it gets four lines at the end,
+# Result: when RESULT_FILE names a file, it gets five lines at the end,
 #   udid=<id of the device on the runtime>
 #   runtime=<INPUTS_RUNTIME as asked>
 #   version=<the runtime's version as simctl reports it, such as 26.0.1>
+#   build=<the runtime's build, such as 23A8464>
 #   developer_dir=<the chosen Xcode's DEVELOPER_DIR>
 # When GITHUB_ENV names a file, DEVELOPER_DIR=<that developer_dir> is appended
 # to it for every later step of the row (the boot and the test).
@@ -164,21 +165,30 @@ make_work() {
 
 # Reads the runtimes into runtimes_json and sets listed_id and listed_version to
 # the newest available iOS runtime that is wanted, or to nothing. wanted is the
-# version asked for (a listed 26.0.1 answers 26.0), or empty for any.
+# version asked for (a listed 26.0.1 answers 26.0), or empty for any. A version
+# can have a second runtime made for one phone alone, so among runtimes of one
+# version the one that has the model is taken, and the output says which.
 runtimes_json=""
 listed_id=""
 listed_version=""
+listed_build=""
 list_runtime() {
   local wanted="$1" line
-  runtimes_json="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
-  line="$(jq -r --arg want "$wanted" '
+  runtimes_json="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes -j)" || die "xcrun simctl list runtimes -j failed"
+  line="$(jq -r --arg want "$wanted" --arg model "$model" '
     [.runtimes[] | select(.platform == "iOS" and .isAvailable == true)
       | select($want == "" or .version == $want or (.version | startswith($want + ".")))]
-    | sort_by(.version | split(".") | map(tonumber? // 0)) | last // empty
-    | "\(.identifier) \(.version)"' <<< "$runtimes_json")" || die "the list of runtimes is not JSON"
-  listed_id="${line% *}"
-  listed_version="${line#* }"
-  [ -n "$line" ] || { listed_id=""; listed_version=""; }
+    | sort_by([(.version | split(".") | map(tonumber? // 0)), any(.supportedDeviceTypes[]?; .name == $model)])
+    | last // empty
+    | "\(.identifier) \(.version) \(.buildversion // "")"' <<< "$runtimes_json")" || die "the list of runtimes is not JSON"
+  read -r listed_id listed_version listed_build <<< "$line" || true
+  [ -n "$line" ] || return 0  # passes: nothing of the wanted version is listed
+  jq -r --arg id "$listed_id" --arg version "$listed_version" --arg model "$model" '
+    def build: .buildversion // .identifier;
+    [.runtimes[] | select(.platform == "iOS" and .isAvailable == true and .version == $version)]
+    | if length < 2 then empty else
+        "iOS \($version): took build \(map(select(.identifier == $id)) | first | build) for \($model), passed over \(map(select(.identifier != $id) | build) | join(" "))"
+      end' <<< "$runtimes_json"
 }
 
 install_package() {
@@ -280,7 +290,7 @@ else
     # The plain list names a runtime that is there and not usable, with the
     # reason; the question above only sees the usable ones.
     echo "what the machine lists after the install:"
-    all="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes 2>&1 || true)"
+    all="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes 2>&1 || true)"
     echo "$all"
     said="$(grep -F "iOS $runtime" <<< "$all" | tr '\n' ' ' || true)"
     die "iOS $runtime is not listed as available after the install; the machine says: ${said:-nothing of that version}"
@@ -290,23 +300,28 @@ fi
 
 # The device of an earlier run is reused.
 name="ci-$listed_version"
-devices="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
+devices="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || die "xcrun simctl list devices -j failed"
 udid="$(jq -r --arg id "$listed_id" --arg name "$name" \
   '.devices[$id] // [] | map(select(.name == $name)) | first // empty | .udid' <<< "$devices")"
 if [ -n "$udid" ]; then
   echo "device $name: $udid (already there)"
 else
-  if ! udid="$(bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$model" "$listed_id")"; then
+  if ! udid="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$model" "$listed_id")"; then
     echo "::error::ios-simulator: no device '$model' on iOS $listed_version. Device types of this runtime:" >&2
     jq -r --arg id "$listed_id" '.runtimes[] | select(.identifier == $id) | .supportedDeviceTypes[].name' <<< "$runtimes_json" >&2 || true
     exit 1
   fi
   echo "device $name: $udid (created, $model)"
+  # An iOS 27 device gets its daemons written off before it ever boots.
+  if [[ "$listed_version" == 27 || "$listed_version" == 27.* ]]; then
+    bash "$here/quiet_simulator.sh" "$udid" || die "the daemons of quiet_services.txt were not written off"
+  fi
 fi
 
 write_result udid "$udid"
 write_result runtime "$runtime"
 write_result version "$listed_version"
+write_result build "$listed_build"
 write_result developer_dir "$developer_dir"
 
 # The Xcode chosen above is the row's Xcode: every later xcrun (bootstatus,

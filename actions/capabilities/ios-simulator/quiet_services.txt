@@ -1,0 +1,36 @@
+# The daemons that are written off in an iOS 27 simulator before its first boot
+# (quiet_simulator.sh), one label a line, then why.
+#
+# Why: on the hosted xcode-27 image a booted iOS 27 simulator keeps the 3-core
+# Mac overloaded for many minutes, at a load of 400 and more, so tests time out
+# (https://github.com/actions/runner-images/issues/15553). With these off the
+# load stays near 100 and falls within minutes.
+# Take this list out when an image whose CoreSimulator fixes that issue is
+# published and an iOS 27 row passes with no daemon written off.
+#
+# com.apple.siri.context.service is left on: an entry in the store did not keep it
+# off on image xcode-27-arm64 20261216.0451.
+
+com.apple.amsengagementd                    # App Store engagement prompts
+com.apple.apsd                              # remote push
+com.apple.PosterBoard                       # wallpaper and lock screen
+com.apple.chronod                           # widgets and Live Activities
+com.apple.corespotlightservice              # Spotlight index
+com.apple.searchd                           # search
+com.apple.searchtoold                       # search tools
+com.apple.spotlightknowledged               # Spotlight's knowledge of the device
+com.apple.spotlightknowledged.updater       # its updater
+com.apple.mediaanalysisd                    # analysis of photos and videos
+com.apple.mediaanalysisd.service            # its service
+com.apple.photoanalysisd                    # analysis of the photo library
+com.apple.siri.acousticsignature            # Siri's voice signature
+com.apple.siriactionsd                      # Shortcuts and Siri actions
+com.apple.siriinferenced                    # Siri's suggestions
+com.apple.siriknowledged                    # Siri's knowledge
+com.apple.sirittsd                          # speech synthesis
+com.apple.fitnessintelligenced              # fitness intelligence
+com.apple.generativeexperiencesd            # Apple Intelligence features
+com.apple.intelligencecontextd              # Apple Intelligence context
+com.apple.intelligenceflowd                 # Apple Intelligence flows
+com.apple.intelligenceplatformd             # Apple Intelligence platform
+com.apple.intelligencetasksd                # Apple Intelligence tasks

@@ -26,6 +26,16 @@
 #                                 The command's output and status are the caller's.
 #                                 The line that names the end uses BOUNDED_SUBJECT,
 #                                 or the word `bounded` when that is unset.
+#   bounded_out <seconds> <command> [args…]
+#                                 bounded, for a call whose output is captured:
+#                                 $(bounded_out …), never $(bounded …). The
+#                                 command writes to files, printed when it has
+#                                 ended, so a process it leaves behind holds a
+#                                 file and not the caller's pipe, which a
+#                                 captured call would wait on for as long as the
+#                                 process lives. stdout comes out first, then
+#                                 stderr, each whole; nothing is shown until the
+#                                 command has ended.
 #   wait_until <limit> <pause> <command…>
 #                                 runs the command (its output discarded) and reads
 #                                 its status: 0 is done and returns 0; 1 is not yet,
@@ -108,6 +118,18 @@ bounded() {
   done
   wait "$pid" || status=$?
   return "$status"  # passes: the status of the command that was waited for
+}
+
+bounded_out() {
+  local limit="$1"
+  local files status=0
+  shift
+  files="$(mktemp -d "${TMPDIR:-/tmp}/bounded.XXXXXX")" || return 1
+  bounded "$limit" "$@" > "$files/out" 2> "$files/err" || status=$?
+  cat "$files/out"
+  cat "$files/err" >&2
+  rm -rf "${files:?}"
+  return "$status"  # passes: the status of the command that was run
 }
 
 # wait_until <limit> <pause> <command…>: see the header.

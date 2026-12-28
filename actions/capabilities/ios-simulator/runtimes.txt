@@ -6,8 +6,8 @@
 # a change of this file.
 # Blank lines and lines that start with # are skipped; the support tool reads
 # the columns line below.
-# columns: version how runner model major sdk class why
-# Format: <version><TAB><how><TAB><runner><TAB><model><TAB><major><TAB><sdk><TAB><class><TAB><why>
+# columns: version how runner model major sdk class why safari
+# Format: <version><TAB><how><TAB><runner><TAB><model><TAB><major><TAB><sdk><TAB><class><TAB><why><TAB><safari>
 #   version  as Apple's index writes it (15.5, 17.0.1, 18.3.1).
 #   how      package: Apple's public package, pinned and hash-verified; the pin
 #            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
@@ -20,7 +20,9 @@
 #            least the line's sdk. macos-15 has Xcodes 16.0 to 16.4 and 26.0.1
 #            to 26.3 (simulator SDKs 18.0 to 26.2), so every line through
 #            26.3.1 runs there; macos-26 has Xcodes 26.0.1 to 26.6 (simulator
-#            SDKs 26.0 to 26.5), so 26.4, 26.4.1 and 26.5 run there.
+#            SDKs 26.0 to 26.5), so 26.4, 26.4.1 and 26.5 run there; xcode-27
+#            has Xcodes 27.0 to 27.3 (simulator SDKs 27.0 to 27.3), so every
+#            iOS 27 line runs there.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.
 #   major    the version's first number: the column the rows walk by. One
@@ -34,6 +36,8 @@
 #            plentiful macos-26 image has one row per runtime, not a walk (a
 #            typed class only makes a row commoner, and its why says why).
 #   why      the reason for a typed class.
+#   safari   blank where the runtime's Safari has its major and minor number; the
+#            image's iOS 27.1 (build 24A94425) ships Safari 27.0.
 #
 # Why the rows walk. GitHub has been short of hosted macOS arm64 machines
 # since 2 November 2026: a job may wait long or be cancelled before its first
@@ -53,23 +57,18 @@
 # installs. On a machine that says otherwise the folder is refused by name,
 # never forced.
 #
-# on the image: 18.5 18.6 26.0 26.0.1 26.1 26.2
+# on the image: 18.5 18.6 26.0 26.0.1 26.1 26.2 27.0 27.1 27.2
 #
 # Source: Apple's index of simulator downloads,
 # https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex
-# (sha256 cde1ab107ca04da467fab08adccf171dd3826322f83907d96f3886b3e4320b07),
-# read on 2026-12-10: every iOS entry from 15.0 up that is not a beta or a
+# (sha256 ccc356b128cdd522bdcf3f961fa44f8a60f3ed4c7b728e1b5071d6ca994b9158),
+# read on 2026-12-27: every iOS entry from 15.0 up that is not a beta or a
 # release candidate. contentType package is `package` here (iOS 15: a public
 # address, no sign-in); diskImage with authentication virtual (16 and 17) and
 # cryptexDiskImage (18 and up) are `download`: Apple's command needs no sign-in
-# for them on a hosted runner (measured for 16.4, 17.5 and 18.2).
-# iOS 27 (index entries 27.0 to 27.2) is not here: its Xcode 27 needs macOS
-# Tahoe 26.6 or later and the hosted images have no Xcode 27 (the readmes of
-# macos-15 and macos-26 end at 26.3 and 26.6). The daily
-# `tool/ci/upgrade.sh check-ios-runtimes`
-# compares this table with the index and skips the major on the next line; a
-# hosted Xcode 27 removes it and adds lines.
-# excluded major: 27
+# for them on a hosted runner (measured for 16.4, 17.5 and 18.2). The daily
+# `tool/ci/upgrade.sh check-ios-runtimes` compares this table with the index;
+# a `# excluded major:` line here would skip a major no hosted Xcode runs.
 #
 # iOS 15.0 installs and macOS 15 then refuses it: "The iOS 15.0 simulator
 # runtime is not supported on hosts after macOS 14.99.0." macos-15 is the
@@ -79,38 +78,44 @@
 #
 # iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
 # installs them by hand.
-15.2	package	macos-15	iPhone 13	15	15.2		
-15.4	package	macos-15	iPhone 13	15	15.4		
-15.5	package	macos-15	iPhone 13	15	15.5		
+15.2	package	macos-15	iPhone 13	15	15.2			
+15.4	package	macos-15	iPhone 13	15	15.4			
+15.5	package	macos-15	iPhone 13	15	15.5			
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
 # (the index has none).
-16.0	download	macos-15	iPhone 14	16	16.0		
-16.1	download	macos-15	iPhone 14	16	16.1		
-16.2	download	macos-15	iPhone 14	16	16.2		
-16.4	download	macos-15	iPhone 14	16	16.4		
-17.0	download	macos-15	iPhone 15	17	17.0		
-17.0.1	download	macos-15	iPhone 15	17	17.0		
-17.2	download	macos-15	iPhone 15	17	17.2		
-17.4	download	macos-15	iPhone 15	17	17.4		
-17.5	download	macos-15	iPhone 15	17	17.5		
+16.0	download	macos-15	iPhone 14	16	16.0			
+16.1	download	macos-15	iPhone 14	16	16.1			
+16.2	download	macos-15	iPhone 14	16	16.2			
+16.4	download	macos-15	iPhone 14	16	16.4			
+17.0	download	macos-15	iPhone 15	17	17.0			
+17.0.1	download	macos-15	iPhone 15	17	17.0			
+17.2	download	macos-15	iPhone 15	17	17.2			
+17.4	download	macos-15	iPhone 15	17	17.4			
+17.5	download	macos-15	iPhone 15	17	17.5			
 # iOS 18: 18.0 to 18.5 map to the SDKs iphoneos18.0 to 18.5 (Xcodes 16.0 to 16.4),
 # 18.3.1 to iphoneos18.2, 18.6 to iphoneos18.5. 18.5 and 18.6 are on the image.
-18.0	download	macos-15	iPhone 16	18	18.0		
-18.1	download	macos-15	iPhone 16	18	18.1		
-18.2	download	macos-15	iPhone 16	18	18.2		
-18.3.1	download	macos-15	iPhone 16	18	18.2		
-18.4	download	macos-15	iPhone 16	18	18.4		
-18.5	download	macos-15	iPhone SE (3rd generation)	18	18.5		
-18.6	download	macos-15	iPhone SE (3rd generation)	18	18.5		
+18.0	download	macos-15	iPhone 16	18	18.0			
+18.1	download	macos-15	iPhone 16	18	18.1			
+18.2	download	macos-15	iPhone 16	18	18.2			
+18.3.1	download	macos-15	iPhone 16	18	18.2			
+18.4	download	macos-15	iPhone 16	18	18.4			
+18.5	download	macos-15	iPhone SE (3rd generation)	18	18.5			
+18.6	download	macos-15	iPhone SE (3rd generation)	18	18.5			
 # iOS 26: 26.0, 26.0.1 and 26.1 map to the SDKs iphoneos26.0 and 26.1, 26.2 and
 # 26.3.1 to iphoneos26.2 (Xcode 26.3). The macos-15 image lists 26.0.1 (which
 # answers 26.0), 26.1 and 26.2, so those need no download there; 26.3.1 does.
 # 26.4, 26.4.1 and 26.5 map to iphoneos26.4 and 26.5, which only macos-26 carries.
-26.0	download	macos-15	iPhone SE (3rd generation)	26	26.0		
-26.0.1	download	macos-15	iPhone SE (3rd generation)	26	26.0		
-26.1	download	macos-15	iPhone SE (3rd generation)	26	26.1		
-26.2	download	macos-15	iPhone SE (3rd generation)	26	26.2		
-26.3.1	download	macos-15	iPhone SE (3rd generation)	26	26.2		
-26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row
-26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row
-26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5		
+26.0	download	macos-15	iPhone SE (3rd generation)	26	26.0			
+26.0.1	download	macos-15	iPhone SE (3rd generation)	26	26.0			
+26.1	download	macos-15	iPhone SE (3rd generation)	26	26.1			
+26.2	download	macos-15	iPhone SE (3rd generation)	26	26.2			
+26.3.1	download	macos-15	iPhone SE (3rd generation)	26	26.2			
+26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row	
+26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row	
+26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	macos-26 is not scarce, so each runtime has its own row	
+# iOS 27: every line maps to the SDK of its own number. The image carries 27.0,
+# 27.1 and 27.2; it lists only an iPhone Duo on 27.1.
+27.0	download	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row	
+27.1	download	xcode-27	iPhone Duo	27	27.1	base	xcode-27 is not scarce, so each runtime has its own row	27.0
+27.2	download	xcode-27	iPhone 17e	27	27.2	base	xcode-27 is not scarce, so each runtime has its own row	
+27.3	download	xcode-27	iPhone 17e	27	27.3			

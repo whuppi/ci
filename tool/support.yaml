@@ -13,6 +13,7 @@ runners:
   macos-15:            { title: macos-arm64,  at: { system: macos }, scarce: "GitHub's hosted macOS arm64 shortage since 2 November 2026, actions/runner-images#15291, community discussion 211885" }
   windows-2025-vs2026: { title: windows-x64,  at: { system: windows } }
   macos-26:            { title: macos-arm64,  at: { system: macos } }
+  xcode-27:            { title: macos-arm64,  at: { system: macos } }
   macos-15-intel:      { title: macos-x64,    at: { system: macos }, slowdown: 6 }
   windows-11-arm:      { title: windows-arm64, at: { system: windows }, slowdown: 6 }
 
@@ -121,11 +122,12 @@ worlds:
         values:
           newest: {}
           oldest: { title: iOS 15.4, keys: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
+          ios-27: { title: iOS 27.2, keys: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 17e } }
     never:
       - { at: { phone: iphone-safari, system: [linux, windows] }, why: "an iOS simulator runs on macOS only" }
       - { at: { phone: [android-chrome, android-firefox], system: macos }, why: "the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization)" }
       - { at: { phone: [android-chrome, android-firefox], system: windows }, why: "the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner" }
-      - { at: { phone: [android-chrome, android-firefox], runtime: oldest }, why: "the oldest column is an iOS runtime; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
+      - { at: { phone: [android-chrome, android-firefox], runtime: [oldest, ios-27] }, why: "the oldest and iOS 27.2 columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
   volumes:
     view: [system, where]
     factors:
@@ -211,7 +213,7 @@ worlds:
           class: class
           walk_by: major
           walk_title: "iOS runtimes {major}"
-          walk_why: "the scarce macos-15 installs and boots a major's runtimes in one walk; macos-26 is plentiful and its lines are typed base, each runtime a row of its own"
+          walk_why: "the scarce macos-15 installs and boots a major's runtimes in one walk; macos-26 and xcode-27 are plentiful and their lines are typed base, each runtime a row of its own"
           walk_limits: { file: actions/capabilities/ios-simulator/boot_runtimes.sh, each: [IOS_SIMULATOR_VERSION_LIMIT, IOS_SIMULATOR_REMOVAL_LIMIT] }
 
 rows:
@@ -252,6 +254,7 @@ rows:
   - { cell: capabilities/check-rust/linux/host,              runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout_minutes: 60 }
+  - { cell: phones/check-phone-browser/macos/iphone-safari/ios-27, runner: xcode-27, timeout_minutes: 60 }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/linux/android-firefox/newest, runner: ubuntu-24.04 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
@@ -282,6 +285,8 @@ rows:
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }
   # The runtime table walked in walks on the scarce Mac: one row per major,
   # each in its class's one-at-a-time job. Its 26.4, 26.4.1 and 26.5 lines are
-  # covered only by macos-26's Xcodes, so they run there.
+  # covered only by macos-26's Xcodes, so they run there; the iOS 27 lines only
+  # by xcode-27's.
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15 }
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-26 }
+  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: xcode-27 }

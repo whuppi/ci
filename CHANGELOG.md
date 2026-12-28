@@ -2,6 +2,15 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.0
+
+<!-- release: hold: the iOS 27 rows have to pass on the hosted image first -->
+
+- Added iOS 27.0, 27.1, 27.2 and 27.3 to `capabilities/ios-simulator`, on the `xcode-27` hosted image, which the plan job now resolves as a runner label; a package's iOS 27 row is described in `docs/UPDATING.md`, "Running a row on iOS 27"
+- Changed `capabilities/ios-simulator` on iOS 27 alone: the daemons of its `quiet_services.txt` are written off before the device's first boot and the job waits for the Mac to answer quickly, since a booted iOS 27 simulator kept the hosted Mac overloaded → an app under test there has no push, widgets, Spotlight, photo analysis, Siri or Apple Intelligence; `docs/UPDATING.md`, "Running a row on iOS 27", lists them
+- Fixed the iOS runtime rows and the simulator check asking `simctl` for its list of runtimes after a boot, a call that can take minutes on a busy machine and that they did not need
+- Fixed a runtime made for one phone alone being taken over the one that has the row's model, when a machine lists two of one version
+
 ## 16.0.1
 
 - Fixed Android emulator rows on Intel Macs failing at the first key press, which was sent before the phone could take input — the capability now waits for the boot's broadcasts and a focused window, and a phone that refuses input prints its log, the load and the focused window

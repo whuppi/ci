@@ -9,6 +9,7 @@ ubuntu-24.04	ubuntu-x64
 ubuntu-24.04-arm	ubuntu-arm64
 macos-15	macos-arm64
 macos-26	macos-arm64
+xcode-27	macos-arm64
 windows-2025-vs2026	windows-x64
 ubuntu-26.04	ubuntu-x64
 macos-15-intel	macos-x64

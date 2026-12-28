@@ -6,7 +6,9 @@
 # runtime with a matching Safari passes; a device on an older runtime fails when
 # the newest is asked and passes when its own version is asked; a runtime the
 # machine lists with a patch number matches the version without it; the
-# capability's reported version, when given, must be the one booted; a Safari of
+# capability's reported version, when given alone, must be the one booted; with
+# its reported build the device itself is asked, the build must be that one and
+# the list of runtimes is not asked for; a Safari of
 # another version fails; no booted device and two booted devices fail; a device
 # named by its id is read even when two are booted; a runtime that is not
 # available is never the newest.
@@ -37,9 +39,11 @@ printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-26-0":[{"udid":"AAAA
 
 cat > "$dir/xcrun" <<'STUB'
 #!/usr/bin/env bash
+echo "$*" >> "$FIXTURES/calls"
 case "$*" in
   "simctl list runtimes -j") cat "$FIXTURES/runtimes.json" ;;
   "simctl list devices booted -j") cat "$FIXTURES/$BOOTED.json" ;;
+  "simctl getenv "*" SIMULATOR_RUNTIME_BUILD_VERSION") echo "${DEVICE_BUILD:-23A8464}" ;;
   "simctl get_app_container "*" com.apple.mobilesafari") echo "$FIXTURES/safari" ;;
   *) echo "xcrun stub: unexpected: $*" >&2; exit 1 ;;
 esac
@@ -56,7 +60,7 @@ run() {
   local booted="$1" safari="$2"
   shift 2
   status=0
-  env -u IOS_SIMULATOR_UDID -u IOS_SIMULATOR_RUNTIME -u IOS_SIMULATOR_VERSION \
+  env -u IOS_SIMULATOR_UDID -u IOS_SIMULATOR_RUNTIME -u IOS_SIMULATOR_VERSION -u IOS_SIMULATOR_BUILD \
     FIXTURES="$dir" BOOTED="$booted" SAFARI="$safari" IOS_SIMULATOR_XCRUN="$dir/xcrun" IOS_SIMULATOR_PLISTBUDDY="$dir/plistbuddy" "$@" \
     bash "$here/check_ios_simulator.sh" > "$dir/out" 2> "$dir/err" || status=$?
 }
@@ -88,6 +92,24 @@ run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0
 [ "$status" = 1 ] || fail "another reported version exited $status, expected 1"
 err_has "wanted the runtime the capability reported, 26.0, found the device on 26.0.1"
 ok "the version the capability reported must be the one booted"
+
+printf '26.0.1\tx\ty\tz\t26\t26.0\t\t\t25.9\n' > "$dir/safari.txt"
+run booted-newest 25.9 IOS_SIMULATOR_TABLE="$dir/safari.txt"
+[ "$status" = 0 ] || fail "the table's Safari exited $status: $(cat "$dir/err")"
+run booted-newest 26.0 IOS_SIMULATOR_TABLE="$dir/safari.txt"
+[ "$status" = 1 ] || fail "a Safari other than the table's exited $status, expected 1"
+err_has "wanted Safari 25.9 for the runtime 26.0.1, found Safari 26.0"
+ok "a runtime whose line has a safari column wants that Safari"
+
+# 26.0 and 26.0.1 share a runtime identifier; their builds do not.
+: > "$dir/calls"
+run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0.1 IOS_SIMULATOR_BUILD=23A8464
+[ "$status" = 0 ] || fail "the reported build exited $status: $(cat "$dir/err")"
+grep -F 'list runtimes' "$dir/calls" > /dev/null && fail "the list of runtimes was asked for: $(cat "$dir/calls")"
+run booted-newest 26.0 IOS_SIMULATOR_VERSION=26.0.1 IOS_SIMULATOR_BUILD=23A8464 DEVICE_BUILD=23A343
+[ "$status" = 1 ] || fail "another build exited $status, expected 1"
+err_has "wanted the runtime the capability reported, build 23A8464, found the device on build 23A343"
+ok "with the reported build the device itself is asked, 26.0 and 26.0.1 are told apart, and the list of runtimes is not asked for"
 
 run booted-newest 18.6
 [ "$status" = 1 ] || fail "another Safari exited $status, expected 1"
