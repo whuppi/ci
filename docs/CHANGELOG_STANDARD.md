@@ -25,7 +25,23 @@ VERSION NUMBERS ARE SEMVER — the bullets decide the number
   • Added / Changed capability → MINOR (PATCH before 1.0).
   • Only Fixed bullets → PATCH.
   If the heading you were about to write disagrees with its own bullets,
-  the heading is wrong — renumber before merging.
+  the heading is wrong — renumber before merging. A higher number than the
+  bullets ask for is a free choice; a lower one is refused.
+
+ONE RULE FOR A DEV AND A STABLE RELEASE
+  A dev release is a real release, for people who take new things early.
+  No rule and no handling differs between the lanes.
+  • Every release takes its three numbers by the bullets from the last
+    published version of either lane. After 2.0.0-dev.0, fixes make
+    2.0.1-dev.0 and a feature makes 2.1.0-dev.0.
+  • A dev version ends in `-dev.0`, always. There is no `-dev.1`: the next
+    dev release has a number of its own.
+  • A stable release takes the three numbers of the newest dev release.
+  • A pull request whose merge starts a release takes every row class, in
+    either lane.
+  `release.sh --check-versions` refuses a heading that breaks one of the
+  number rules, at the pull request and again at the release. A repository
+  with one lane counts from its last stable version.
 
 ADDING A VERSION
   Add a heading at the TOP (newest first) of the right lane's file and

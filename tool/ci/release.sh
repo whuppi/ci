@@ -12,7 +12,8 @@
 #                        never does.
 #   --discover           Find the version, create the stamped tag and
 #                        the GitHub Release.
-#   --check-versions     Fail if the changelog adds >1 unreleased version.
+#   --check-versions     Fail if the changelog adds >1 unreleased version, or
+#                        one with a number the rules do not give.
 #   --github-notes       Print GitHub Release notes to stdout.
 #   --update-tag-hashes  Stamp asset hashes into the tag and update it.
 #   --stamp-changelog    Build the filtered CHANGELOG.md for the pub.dev
@@ -103,7 +104,8 @@ Modes:
                             Outputs: tag, version, has_release.
 
   --check-versions          Fail if the changelog adds >1 unreleased
-                            version. Only the top may be untagged; every
+                            version, or one whose number is not the one its
+                            bullets and the last release give. Only the top may be untagged; every
                             heading below must have its git tag, or a
                             '<!-- release: no-tag -->' directive AND still
                             be published on pub.dev.
@@ -1082,6 +1084,79 @@ dependencies:
 # Exit : 0 = clean, 1 = faulty (offending versions printed).
 # ════════════════════════════════════════════════════════════════════
 
+# The number rule (docs/CHANGELOG_STANDARD.md, "One rule for a dev and a stable
+# release") judges the top heading while it has no tag:
+#   - a dev release is X.Y.Z-dev.0, never another suffix;
+#   - its three numbers are at least what its bullets ask for, counted by
+#     semver from the last published version of either lane;
+#   - a stable release has the three numbers of the newest dev release: the one
+#     that is tagged, or the one at the top of CHANGELOG.pre.md that ships before it.
+# A repository with one lane counts from its last stable version. Published is
+# what has a tag, vX.Y.Z or vX.Y.Z-dev.N; any other tag is no release.
+
+# last_published <dev|stable>: the highest published version; `dev` counts both
+# lanes, `stable` the stable one alone. Of one number the stable release is the higher.
+last_published() {
+  git tag --list 'v[0-9]*' | sed 's/^v//' | awk -v lanes="$1" '
+    /^[0-9]+[.][0-9]+[.][0-9]+$/ { pre = 1 }
+    /^[0-9]+[.][0-9]+[.][0-9]+-dev[.][0-9]+$/ { if (lanes != "dev") next; pre = 0 }
+    !/^[0-9]+[.][0-9]+[.][0-9]+(-dev[.][0-9]+)?$/ { next }
+    { split($0, n, /[.-]/); printf "%09d%09d%09d%d %s\n", n[1], n[2], n[3], pre, $0 }
+  ' | sort | tail -n 1 | cut -d' ' -f2
+}
+
+# asked_number <last published> <entry on stdin>: the lowest three numbers the
+# entry's bullets allow after that version.
+asked_number() {
+  awk -v last="$1" '
+    /^- / { if ($0 ~ /^- [*][*]Breaking/) breaking = 1; else if ($0 !~ /^- Fixed/) more = 1 }
+    END {
+      split(last, n, /[.-]/)
+      if (n[1] > 0) step = breaking ? 1 : more ? 2 : 3
+      else step = breaking ? 2 : 3
+      if (step == 1) print n[1] + 1 ".0.0"
+      if (step == 2) print n[1] "." n[2] + 1 ".0"
+      if (step == 3) print n[1] "." n[2] "." n[3] + 1
+    }'
+}
+
+# at_least <a> <b>: whether the three numbers of <a> are those of <b> or higher.
+at_least() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, /[.-]/); split(b, y, /[.-]/)
+    for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+  }'
+}
+
+# check_number <file> <top version>: refuses a number the rule does not give.
+check_number() {
+  local file="$1" ver="$2" last asked newest top_pre
+  if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null 2>&1; then
+    return 0  # passes: a published version keeps its number
+  fi
+  if [ "$file" = CHANGELOG.pre.md ] && ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.0$ ]]; then
+    echo "::error::$file: $ver: a dev release ends in -dev.0: the next one takes the next number its bullets ask for, never -dev.1" >&2
+    return 1
+  fi
+  if [ "$file" = CHANGELOG.md ] && [ -f CHANGELOG.pre.md ]; then
+    newest="$(git tag --list 'v*-dev.*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+    top_pre="$(get_changelog_versions CHANGELOG.pre.md | sed -n 1p)"
+    if [ -z "$newest" ] || { [ -n "$top_pre" ] && at_least "$top_pre" "$newest"; }; then newest="$top_pre"; fi
+    if [ -n "$newest" ]; then
+      if [ "$ver" = "${newest%%-*}" ]; then return 0; fi  # passes: the stable release of the newest dev release
+      echo "::error::$file: $ver: a stable release takes the numbers of the newest dev release, $newest" >&2
+      return 1
+    fi
+  fi
+  if [ -f CHANGELOG.pre.md ]; then last="$(last_published dev)"; else last="$(last_published stable)"; fi
+  [ -n "$last" ] || return 0  # passes: a first release takes any number
+  asked="$(extract_entry "$file" "$ver" | asked_number "$last")"
+  if ! at_least "$ver" "$asked"; then
+    echo "::error::$file: $ver: its bullets ask for $asked or higher after $last, the last published version" >&2
+    return 1
+  fi
+}
+
 cmd_check_versions() {
   local branch="${BRANCH:?--check-versions requires BRANCH env var}"
   local file
@@ -1121,6 +1196,7 @@ cmd_check_versions() {
       echo "✗ $file: top version '$rc_ver' is not valid semver" >&2
       return 1
     fi
+    check_number "$file" "$rc_ver" || return 1
   fi
   if [ "$total" -le 1 ]; then
     echo "✓ $file: $total version heading(s) — nothing below the top to check"
