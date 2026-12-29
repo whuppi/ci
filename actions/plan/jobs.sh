@@ -14,6 +14,9 @@
 #   EVENT       the event name (github.event_name)
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
+#   RELEASE     the version whose release the merge of this pull request starts, empty
+#               for none. Then one notice says the version and what the run
+#               costs: its jobs for each class and runner label, as the table counts them
 # Needs jq. A table or a classes answer that is not what it should be exits 1.
 set -euo pipefail
 
@@ -38,10 +41,25 @@ if [ "${EVENT:-}" = pull_request ]; then
   fi
 fi
 
-jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" '
+taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" '
   [ .jobs[]
     | select(.class as $c | $classes | index($c) != null)
     | select(($fork | not) or (.same_repository | not))
     | select(($unread_only | not) or .unread == "keep")
     | .id
-  ] | sort' "$table"
+  ] | sort' "$table")"
+
+if [ -n "${RELEASE:-}" ]; then
+  cost="$(jq -r --argjson taken "$taken" '
+    def total: to_entries | map(.value) | add // 0;
+    [ .jobs[] | select(.id as $id | $taken | index($id) != null) | {class, runners: (.runners // {})} ]
+    | group_by(.class)
+    | map({class: .[0].class, runners: (map(.runners | to_entries) | add | group_by(.key)
+        | map({key: .[0].key, value: (map(.value) | add)}) | from_entries)})
+    | map(select(.runners | total > 0))
+    | "\(map(.runners | total) | add // 0) jobs: "
+      + (map("\(.class) \(.runners | total) (" + (.runners | to_entries | map("\(.key) \(.value)") | join(", ")) + ")") | join(", "))
+  ' "$table")"
+  echo "::notice::plan: the merge of this pull request starts the release of $RELEASE, so it takes every class, $cost" >&2
+fi
+echo "$taken"

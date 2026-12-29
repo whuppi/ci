@@ -252,8 +252,8 @@ String scalarOf(String value) =>
 
 /// The plan table of [jobs], as the JSON contract `tool/support.plan.json`
 /// states: one object with `jobs`, each job's id, class, whether its rows keep or
-/// drop the unread files, grant, waits, and whether it is run only for a
-/// same-repository run.
+/// drop the unread files, how many of its rows each runner label takes, grant,
+/// waits, and whether it is run only for a same-repository run.
 String planTableJson(List<RowJob> jobs) {
   final StringBuffer out = StringBuffer('{\n  "jobs": [\n');
   for (int i = 0; i < jobs.length; i++) {
@@ -261,9 +261,17 @@ String planTableJson(List<RowJob> jobs) {
     final List<String> grant = <String>[
       for (final String k in job.grant.keys.toList()..sort()) '"$k: ${job.grant[k]}"',
     ];
+    final Map<String, int> runners = <String, int>{};
+    for (final RunRow row in job.rows) {
+      runners[row.runner] = (runners[row.runner] ?? 0) + 1;
+    }
+    final String counts = <String>[
+      for (final String k in runners.keys.toList()..sort()) '"$k": ${runners[k]}',
+    ].join(', ');
     final String stage = job.stage == null ? 'null' : '"${job.stage}"';
     out.write('    {"id": "${job.id}", "class": "${rowClassName(job.rowClass)}", '
-        '"unread": "${job.keepsUnread ? 'keep' : 'drop'}", "grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
+        '"unread": "${job.keepsUnread ? 'keep' : 'drop'}", '
+        '"runners": {$counts}, "grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
         '"one_at_a_time": ${job.oneAtATime}}');

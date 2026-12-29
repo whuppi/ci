@@ -89,6 +89,7 @@ void main() {
       expect(job('rows-base-unread-keep').rows.map((RunRow r) => r.check), <String>['guards']);
       final String table = planTableJson(jobs);
       expect(table, contains('{"id": "rows-base", "class": "base", "unread": "drop",'));
+      expect(table, contains('"runners": {"ubuntu-24.04": 1}'));
       expect(table, contains('{"id": "rows-base-unread-keep", "class": "base", "unread": "keep",'));
     });
 

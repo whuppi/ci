@@ -24,7 +24,7 @@ A repository opts in by calling the reusable workflow with `sweepActions: true`,
 
 **Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. Set it in the environment's settings.
 
-1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
+1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. A package holds a heading with `<!-- release: hold -->` while more changes join it, and takes the hold off in the last pull request that carries changes, before its last run: a pull request that starts a release takes every class, so one that only takes the hold off costs a full run for one line. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
 2. `self-release.yml` fires on the changelog push. It runs the shared `tool/ci/release.sh`, whose `release_stamp_tree` hook stamps every internal `@main` to `@vX.Y.Z` in a detached commit, tags it and creates the release. `main` never carries the stamp.
 3. Each repository's Dependabot opens one grouped pull request (after its cooldown), and the repository's own CI tests the bump before it merges.
 

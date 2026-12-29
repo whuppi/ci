@@ -12,11 +12,14 @@
 #                empty or the JSON null (both mean no labels)
 #   INPUTS_PROD_BRANCH  the production branch (default prod)
 #   UNREAD       the unread gitignore patterns, one a line, empty for none
+#   UNREAD_AT_RELEASE  rows (the default) or reduce, see below
 #   PULL_NUMBER  the pull request's number, read when UNREAD is set
-#   REPOSITORY   owner/name, read when UNREAD is set
-#   GH_TOKEN     read by gh when UNREAD is set
+#   REPOSITORY   owner/name
+#   GH_TOKEN     read by gh
 #   PLAN_FILES_LIMIT  the seconds the pull request's file listing may
 #                take (default 60)
+#   PLAN_STARTS_RELEASE  for the offline test, the script that answers whether a
+#                merge starts a release (default starts_release.sh beside this)
 # The classes and the request labels come from tool/labels_kinds.json and
 # tool/labels.json: a request label's `adds` names the classes it starts, and
 # "every class" names all of them. The classes are what the pull request's
@@ -31,6 +34,12 @@
 #     monthly run, one the cron of this repository does not know) takes all.
 #   a pull_request whose BASE_REF is INPUTS_PROD_BRANCH: all classes.
 #   any other event: the classes every pull request takes.
+#   then, on a pull_request whose merge starts a release (starts_release.sh asks
+#     the release tool), into whatever branch: all classes, and the run is
+#     never reduced. A release is not cut from a run that left something out.
+#     When it cannot be told, the run takes all classes too, and a notice says
+#     so. UNREAD_AT_RELEASE=reduce leaves a release of unread files alone
+#     reduced as any text change is; a repository that sets it says why.
 #   then, on a pull_request, each request label adds its classes alone. A
 #     label that adds nothing new says so in a notice. On new commits
 #     (ACTION synchronize) a request label adds nothing: triage.yml takes it
@@ -47,7 +56,8 @@
 #     no files is not unread. On doubt the run is not reduced, and a notice
 #     says why: a listing or a count that fails, or a listing shorter than the
 #     pull request (GitHub lists at most 3000 files).
-# RESULT_FILE, when it is set, takes the result unread=true or unread=false.
+# RESULT_FILE, when it is set, takes the results unread=true or unread=false, and
+# release=<version>, empty for a run that is no release.
 # LABELS that is not a JSON array of text exits 1. Needs jq.
 set -euo pipefail
 
@@ -56,6 +66,7 @@ schedule="${SCHEDULE:-}"
 prod="${INPUTS_PROD_BRANCH:-prod}"
 labels="${LABELS:-}"
 unread="${UNREAD:-}"
+at_release="${UNREAD_AT_RELEASE:-rows}"
 : "${PLAN_FILES_LIMIT:=60}"   # listing a pull request's files
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -75,6 +86,11 @@ if [ -n "$labels" ]; then
     exit 1
   fi
 fi
+
+case "$at_release" in
+  rows | reduce) ;;
+  *) echo "::error::plan: unread-at-release is rows or reduce, not '$at_release'" >&2; exit 1 ;;
+esac
 
 chosen=""
 
@@ -205,7 +221,22 @@ if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -
     fi
   fi
 fi
+
+# A release is asked for last: it overrides the reduction above.
+release=""
+if [ "$event" = pull_request ] && ! { [ "$is_unread" = true ] && [ "$at_release" = reduce ]; }; then
+  if ! release="$(bash "${PLAN_STARTS_RELEASE:-$here/starts_release.sh}")"; then
+    release=""
+    all_classes
+    is_unread=false
+    echo "::notice::run classes: could not tell whether the merge starts a release, so the run takes every class" >&2
+  elif [ -n "$release" ]; then
+    all_classes
+    is_unread=false
+  fi
+fi
 write_result unread "$is_unread"
+write_result release "$release"
 
 out=""
 for c in $known; do

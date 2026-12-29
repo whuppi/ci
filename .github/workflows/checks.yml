@@ -68,6 +68,12 @@ jobs:
             docs/
             LICENSE
           # support:end unread
+          # A release here is a tag that each package tests in a pull request of
+          # its own before it reaches anyone, and a patch replaces it in minutes,
+          # where a package's is an upload that cannot be taken back. So a
+          # pull request that adds a changelog heading and nothing else takes no
+          # row, as any text change.
+          unread-at-release: reduce
       - name: The classes begin with base and portability
         shell: bash
         env:

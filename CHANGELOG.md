@@ -8,6 +8,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 
 - **Breaking:** a pull request that changes unread files alone takes the rows with `unread: keep` and no other, in jobs of their own that the plan table names → run `make support-write`
 - **Breaking:** the support check refuses a proof of an `artifact` on a check whose rows delete the unread files, since the archive holds them → give the check `keys: { unread: keep }`
+- Changed a pull request whose merge starts a release to take every class, into `dev` as into `prod`, so a dev release is tested like a stable one; one notice says the version and the jobs for each class and runner label
 - Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
 - Fixed an Android emulator row passing with tests that never ran, because the console had a tick for them — the verdict comes from the JSON report alone, and from the command's exit code, which must be 0
 - Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it

@@ -304,6 +304,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `jobs` | a sorted JSON array: the job ids of the plan table that this run takes. Each generated rows job checks for its own id in its `if` |
 | `runners` | a JSON object: each hosted runner label, and the machine it means in this run. That is the label itself, or your own Mac standing in for it |
 | `unread` | `true` when every changed file is unread, so the run takes only the rows that keep the unread files |
+| `release` | the version whose release the merge of this pull request starts; empty for any other run |
 | `classes` | the row classes that this run takes. This repository's own `checks.yml` reads it |
 | `own` | the hosted labels that a machine of your own stands in for, with spaces between them. Empty when there is none |
 

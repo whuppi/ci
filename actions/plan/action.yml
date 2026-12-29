@@ -4,7 +4,8 @@ description: >
   jobs of the plan table (tool/support.plan.json) those classes name, and the
   machine each hosted runner label means. Base and portability for a plain pull
   request and the weekly schedule, all classes for a manual run, a monthly
-  schedule and a pull request to the production branch, and a pull request's
+  schedule, a pull request to the production branch and one whose merge starts a
+  release, into whatever branch, and a pull request's
   request labels of tool/labels.json add the classes they name. A pull request
   from a fork drops the jobs whose grant writes. A pull request whose every
   changed file is unread takes only the jobs whose rows keep the unread files.
@@ -56,12 +57,21 @@ inputs:
     description: "The support model's unread gitignore patterns, one a line: a pull request whose every changed file matches one takes only the rows that keep the unread files (unread: keep). Empty for none"
     required: false
     default: ''
+  unread-at-release:
+    description: >
+      What a pull request of unread files alone takes when its merge starts a
+      release: 'rows' (the default) every class, since a release is not cut
+      from a run that left something out; 'reduce' the rows that keep the unread
+      files, as any text change. A repository whose release can be taken back
+      may set it, with the reason beside it.
+    required: false
+    default: 'rows'
   pull-number:
-    description: "The pull request's number (github.event.pull_request.number), read only when unread is set"
+    description: "The pull request's number (github.event.pull_request.number)"
     required: false
     default: ''
   token:
-    description: "The token gh reads to list and count the pull request's files, read only when unread is set"
+    description: "The token that lists and counts the pull request's files, and fetches the base branch and the tags of a private repository"
     required: false
     default: ${{ github.token }}
   runner-labels:
@@ -104,6 +114,9 @@ outputs:
   unread:
     description: "true when every changed file of the pull request is unread, so the run takes only the rows that keep those files; otherwise false"
     value: ${{ steps.classes.outputs.unread }}
+  release:
+    description: "The version whose release the merge of this pull request starts; empty for any other run"
+    value: ${{ steps.classes.outputs.release }}
   runners:
     description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
     value: ${{ steps.runners.outputs.runners }}
@@ -124,6 +137,7 @@ runs:
         LABELS: ${{ inputs.labels }}
         INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
         UNREAD: ${{ inputs.unread }}
+        UNREAD_AT_RELEASE: ${{ inputs.unread-at-release }}
         PULL_NUMBER: ${{ inputs.pull-number }}
         REPOSITORY: ${{ github.repository }}
         GH_TOKEN: ${{ inputs.token }}
@@ -137,6 +151,7 @@ runs:
         TABLE: ${{ inputs.table }}
         CLASSES: ${{ steps.classes.outputs.classes }}
         UNREAD_ONLY: ${{ steps.classes.outputs.unread }}
+        RELEASE: ${{ steps.classes.outputs.release }}
         EVENT: ${{ inputs.event }}
         REPOSITORY: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}

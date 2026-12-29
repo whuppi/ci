@@ -3,11 +3,16 @@
 # JSON array and the exit code. Offline; needs jq.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Whether a merge starts a release is starts_release.sh's to say, which has a test of its
+# own; here a stub says it: the version in RELEASE, or that it cannot tell.
+stub="$(mktemp)"
+printf '#!/usr/bin/env bash\n[ "${RELEASE:-}" != unknown ] || { echo "no remote" >&2; exit 1; }\nprintf "%%s" "${RELEASE:-}"\n' > "$stub"
+trap 'rm -f "$stub"' EXIT
 # check <name> <expected classes, or "error"> VAR=value...
 check() {
   local name="$1" want="$2" out code=0
   shift 2
-  out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>/dev/null)" || code=$?
+  out="$(env -i PATH="$PATH" PLAN_STARTS_RELEASE="$stub" "$@" bash "$here/classes.sh" 2>/dev/null)" || code=$?
   if [ "$want" = error ]; then
     if [ "$code" = 1 ]; then echo "ok: $name"; else echo "FAIL: $name: exit $code, expected 1" >&2; exit 1; fi
     return  # passes: an expected refusal was checked above, which exits 1 when it differs
@@ -19,19 +24,23 @@ check() {
 said() {
   local name="$1" text="$2" out
   shift 2
-  out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>&1 || true)"
+  out="$(env -i PATH="$PATH" PLAN_STARTS_RELEASE="$stub" "$@" bash "$here/classes.sh" 2>&1 || true)"
   if grep -qF -- "$text" <<< "$out"; then echo "ok: $name"; else echo "FAIL: $name: no \"$text\" in: $out" >&2; exit 1; fi
 }
 
 # flagged <name> <expected unread> VAR=value...: the unread result.
-flagged() {
-  local name="$1" want="$2" file got
+flagged() { result_is unread "$@"; }
+
+# result_is <result> <name> <expected value> VAR=value...
+result_is() {
+  local result="$1" name="$2" want="$3" file got
+  shift
   shift 2
   file="$(mktemp)"
-  env -i PATH="$PATH" RESULT_FILE="$file" "$@" bash "$here/classes.sh" > /dev/null 2>&1 || true
-  got="$(sed -n 's/^unread=//p' "$file")"
+  env -i PATH="$PATH" PLAN_STARTS_RELEASE="$stub" RESULT_FILE="$file" "$@" bash "$here/classes.sh" > /dev/null 2>&1 || true
+  got="$(sed -n "s/^$result=//p" "$file")"
   rm -f "$file"
-  if [ "$got" = "$want" ]; then echo "ok: $name"; else echo "FAIL: $name: unread is \"$got\", expected \"$want\"" >&2; exit 1; fi
+  if [ "$got" = "$want" ]; then echo "ok: $name"; else echo "FAIL: $name: $result is \"$got\", expected \"$want\"" >&2; exit 1; fi
 }
 
 all='["base","portability","pairwise","ahead","sample"]'
@@ -79,7 +88,7 @@ said "a label on a manual run says it changes no rows" "label test-pairwise chan
 lacks_said() {
   local name="$1" text="$2" out
   shift 2
-  out="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh" 2>&1 || true)"
+  out="$(env -i PATH="$PATH" PLAN_STARTS_RELEASE="$stub" "$@" bash "$here/classes.sh" 2>&1 || true)"
   if grep -qF -- "$text" <<< "$out"; then echo "FAIL: $name: \"$text\" in: $out" >&2; exit 1; fi
   echo "ok: $name"
 }
@@ -106,7 +115,7 @@ said "the labels error says what is wrong" "labels are not a JSON array of text"
 # Unread: a stub gh applies the real --jq filter to pulls.json and records
 # each call, so a case shows whether the listing ran.
 dir="$(mktemp -d)"
-trap 'rm -rf "$dir"' EXIT
+trap 'rm -rf "$dir" "$stub"' EXIT
 mkdir -p "$dir/bin"
 cat > "$dir/bin/gh" <<EOF
 #!/usr/bin/env bash
@@ -217,5 +226,30 @@ flagged "a parenthesis in a pattern is literal" true UNREAD='a(c).md' PULL_NUMBE
 
 pulls '[{"filename":"README.md"}]' hang
 flagged "a listing that never ends is ended at the limit, and is not unread" false PLAN_FILES_LIMIT=1 "${unread[@]}" EVENT=pull_request BASE_REF=dev
+
+# A pull request whose merge starts a release is tested the same in either lane.
+pulls '[{"filename":"lib/a.dart"},{"filename":"CHANGELOG.pre.md"}]' ok
+release=("${unread[@]}" EVENT=pull_request BASE_REF=dev RELEASE=2.1.0-dev.0)
+check "a release into dev takes every class" "$all" "${release[@]}"
+result_is release "the version is a result, for the notice" 2.1.0-dev.0 "${release[@]}"
+check "a release into dev takes every class with no unread list too" "$all" EVENT=pull_request BASE_REF=dev RELEASE=2.1.0-dev.0
+check "a release on new commits takes every class" "$all" "${release[@]}" ACTION=synchronize
+result_is release "a pull request that starts none says none" "" "${unread[@]}" EVENT=pull_request BASE_REF=dev
+check "a push is never asked" "$common" EVENT=push RELEASE=2.1.0-dev.0
+
+pulls '[{"filename":"CHANGELOG.md"}]' ok
+check "a release of unread files alone takes every class" "$all" "${release[@]}"
+flagged "and is not reduced" false "${release[@]}"
+check "a repository that reduces its releases keeps the usual classes" "$common" "${release[@]}" UNREAD_AT_RELEASE=reduce
+flagged "and takes the rows that keep the unread files" true "${release[@]}" UNREAD_AT_RELEASE=reduce
+result_is release "and names no release, since it is not tested as one" "" "${release[@]}" UNREAD_AT_RELEASE=reduce
+pulls '[{"filename":"CHANGELOG.md"},{"filename":"actions/x.sh"}]' ok
+check "it reduces text alone: a release with code takes every class there too" "$all" "${release[@]}" UNREAD_AT_RELEASE=reduce
+check "a word that is neither rows nor reduce is an error" error "${release[@]}" UNREAD_AT_RELEASE=maybe
+
+pulls '[{"filename":"README.md"}]' ok
+check "when it cannot be told, the run takes every class" "$all" "${unread[@]}" EVENT=pull_request BASE_REF=dev RELEASE=unknown
+flagged "and is not reduced then" false "${unread[@]}" EVENT=pull_request BASE_REF=dev RELEASE=unknown
+said "and a notice says so" "::notice::run classes: could not tell whether the merge starts a release, so the run takes every class" "${unread[@]}" EVENT=pull_request BASE_REF=dev RELEASE=unknown
 
 echo "classes_test: all cases pass"
