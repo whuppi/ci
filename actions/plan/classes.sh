@@ -40,10 +40,14 @@
 #     other event is ignored and says so.
 #   then, on a pull_request or pull_request_target with UNREAD set, when every
 #     changed file (and every renamed file's old name) matches an UNREAD
-#     pattern: with no request label, no class at all, the answer is [] and a
-#     notice says so; with a request label, the rows run and the notice names
-#     the label. A pull request with no files is not unread, and a failed
-#     listing exits 1.
+#     pattern and no request label asks for rows, the run is unread: its
+#     classes stay, and jobs.sh takes of them only the jobs whose rows keep the
+#     unread files. No other row can see the change, since every other row
+#     deletes those files (actions/row-setup/drop_unread.sh). A pull request with
+#     no files is not unread. On doubt the run is not reduced, and a notice
+#     says why: a listing or a count that fails, or a listing shorter than the
+#     pull request (GitHub lists at most 3000 files).
+# RESULT_FILE, when it is set, takes the result unread=true or unread=false.
 # LABELS that is not a JSON array of text exits 1. Needs jq.
 set -euo pipefail
 
@@ -55,7 +59,7 @@ unread="${UNREAD:-}"
 : "${PLAN_FILES_LIMIT:=60}"   # listing a pull request's files
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$here/../../tool/ci/wait_lib.sh"
+source "$here/../../tool/ci/capability_lib.sh"
 table="$here/../../tool/labels.json"
 kinds="$here/../../tool/labels_kinds.json"
 
@@ -92,13 +96,24 @@ always_classes() {
   for c in $always; do add "$c"; done
 }
 
-# pull_files: the names of the pull request's files, one a line, a renamed
-# file's old name with its new one. A listing that fails or ends at the limit
-# exits 1.
+# pull_files: the pull request's files, one a line: `file<TAB><name>`, and
+# `old<TAB><name>` after it for the old name of a renamed one. A listing that
+# fails or ends at the limit exits 1.
 pull_files() {
   BOUNDED_SUBJECT=plan bounded_out "$PLAN_FILES_LIMIT" \
     gh api --paginate "repos/$REPOSITORY/pulls/$PULL_NUMBER/files" \
-    --jq '.[] | .filename, (.previous_filename // empty)'
+    --jq '.[] | "file\t" + .filename, (.previous_filename // empty | "old\t" + .)'
+}
+
+# pull_count: how many files GitHub says the pull request changes.
+pull_count() {
+  BOUNDED_SUBJECT=plan bounded_out "$PLAN_FILES_LIMIT" \
+    gh api "repos/$REPOSITORY/pulls/$PULL_NUMBER" --jq '.changed_files'
+}
+
+# full <why>: says why the run is not reduced.
+full() {
+  echo "::notice::run classes: $1, so the run is not reduced" >&2
 }
 
 # every_file_unread <names>: exits 0 when every name matches an UNREAD
@@ -172,21 +187,25 @@ if [ -n "$labels" ]; then
   done < <(jq -r '.[]' <<< "$labels")
 fi
 
+is_unread=false
 if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -n "$unread" ]; then
-  names="$(pull_files)" || {
-    echo "::error::plan: could not list the files of pull request ${PULL_NUMBER:-}" >&2
-    exit 1
-  }
-  if every_file_unread "$names"; then
-    count="$(grep -c . <<< "$names" || true)"
-    if [ -z "$requested" ]; then
-      echo "::notice::run classes: every changed file is unread ($count files), so no row runs" >&2
-      echo '[]'
-      exit 0  # passes: every changed file is unread and no class was asked
+  if ! files="$(pull_files)"; then
+    full "could not list the files of pull request ${PULL_NUMBER:-}"
+  elif every_file_unread "$(cut -f2- <<< "$files")"; then
+    count="$(grep -c '^file' <<< "$files" || true)"
+    if [ -n "$requested" ]; then
+      echo "::notice::run classes: every changed file is unread ($count files); rows run because of$requested" >&2
+    elif ! said="$(pull_count)" || ! [[ "$said" =~ ^[0-9]+$ ]]; then
+      full "could not count the files of pull request ${PULL_NUMBER:-}"
+    elif [ "$count" -lt "$said" ]; then
+      full "GitHub lists $count of the $said files of the pull request"
+    else
+      is_unread=true
+      echo "::notice::run classes: every changed file is unread ($count files), so only the rows that keep the unread files run" >&2
     fi
-    echo "::notice::run classes: every changed file is unread ($count files); rows run because of$requested" >&2
   fi
 fi
+write_result unread "$is_unread"
 
 out=""
 for c in $known; do

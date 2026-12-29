@@ -72,7 +72,6 @@ jobs:
         shell: bash
         env:
           PLAN_CLASSES: ${{ steps.decide.outputs.classes }}
-          PLAN_UNREAD: ${{ steps.decide.outputs.unread }}
         run: bash actions/plan/check_classes.sh
 
   # The static jobs: each runs whatever the plan says, on the plentiful Linux runner.

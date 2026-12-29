@@ -2,10 +2,12 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
-## 16.1.2
+## 17.0.0
 
-An Android emulator row could be green although some of its tests never ran. After this release such a row is red and names them, so a row that turns red may show a fault that was there before.
+A run says what it skipped and why, and nothing passes that did not run. An Android emulator row could be green although some of its tests never ran; such a row is red now and names them, so a row that turns red may show a fault that was there before.
 
+- **Breaking:** a pull request that changes unread files alone takes the rows with `unread: keep` and no other, in jobs of their own that the plan table names → run `make support-write`
+- **Breaking:** the support check refuses a proof of an `artifact` on a check whose rows delete the unread files, since the archive holds them → give the check `keys: { unread: keep }`
 - Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
 - Fixed an Android emulator row passing with tests that never ran, because the console had a tick for them — the verdict comes from the JSON report alone, and from the command's exit code, which must be 0
 - Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it

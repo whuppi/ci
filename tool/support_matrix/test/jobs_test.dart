@@ -66,6 +66,48 @@ void main() {
     expect(rowJobsText(jobs, 'steps: []\n'), contains('      packages: write'));
   });
 
+  group('rows that keep the unread files', () {
+    RunRow row(String check, RowClass rowClass, {bool keep = false}) => RunRow(
+        'pkg: $check (ubuntu-x64)', rowClass, 'ubuntu-24.04', check, const <String>[],
+        <String, String>{if (keep) 'unread': 'keep'}, 20, <String>[check], false);
+    final List<RowJob> jobs = rowJobsOf(<RunRow>[
+      row('unit', RowClass.base),
+      row('guards', RowClass.base, keep: true),
+      row('web', RowClass.pairwise),
+      row('docs', RowClass.pairwise, keep: true),
+    ]);
+    RowJob job(String id) => jobs.singleWhere((RowJob j) => j.id == id);
+
+    test('are a job of their own, which the plan table names', () {
+      expect(jobs.map((RowJob j) => j.id), <String>[
+        'rows-base',
+        'rows-base-unread-keep',
+        'rows-pairwise',
+        'rows-pairwise-unread-keep',
+      ]);
+      expect(job('rows-base').rows.map((RunRow r) => r.check), <String>['unit']);
+      expect(job('rows-base-unread-keep').rows.map((RunRow r) => r.check), <String>['guards']);
+      final String table = planTableJson(jobs);
+      expect(table, contains('{"id": "rows-base", "class": "base", "unread": "drop",'));
+      expect(table, contains('{"id": "rows-base-unread-keep", "class": "base", "unread": "keep",'));
+    });
+
+    test('of a rarer class wait for the base rows that keep them, and for no job a text-only run leaves out', () {
+      expect(job('rows-pairwise').waitsFor, <String>['rows-base', 'rows-base-unread-keep']);
+      expect(job('rows-pairwise-unread-keep').waitsFor, <String>['rows-base-unread-keep']);
+      expect(ifOf(job('rows-pairwise-unread-keep')), isNot(contains('needs.rows-base.result')));
+    });
+
+    test('of a rarer class wait for nothing when no base row keeps them', () {
+      final List<RowJob> alone = rowJobsOf(<RunRow>[
+        row('unit', RowClass.base),
+        row('docs', RowClass.pairwise, keep: true),
+      ]);
+      expect(alone.last.id, 'rows-pairwise-unread-keep');
+      expect(alone.last.waitsFor, isEmpty);
+    });
+  });
+
   test('a rows job runs after a failure but not after the workflow is cancelled', () {
     const RowJob job = RowJob(
       id: 'rows-base',

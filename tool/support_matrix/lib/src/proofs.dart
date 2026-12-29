@@ -325,6 +325,10 @@ List<Problem> proofProblems(Model model) {
         problems.add(Problem('doc-unread',
             '$at: it proves a doc, which the rows delete (unread:); give the check keys: { unread: keep }'));
       }
+      if (subject == Subject.artifact && hasRows && !keeps && model.unread != null) {
+        problems.add(Problem('artifact-unread',
+            '$at: it proves an artifact, which holds files the rows delete (unread:); give the check keys: { unread: keep }'));
+      }
       if (subject == Subject.artifact) {
         releases ??= readReleases();
         if (releases.files.isEmpty) {

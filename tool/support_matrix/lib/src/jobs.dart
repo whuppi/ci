@@ -21,7 +21,13 @@ class RowJob {
     this.stageWait,
     this.grantWhy = '',
     this.onForks = false,
+    this.keepsUnread = false,
   });
+
+  /// Whether the rows keep the files no other row reads (`unread: keep`). They
+  /// are the only rows a pull request of such files alone takes, so they are a
+  /// job of their own: a plan lists whole jobs.
+  final bool keepsUnread;
 
   /// Whether the rows run on a fork's pull request although the grant writes.
   final bool onForks;
@@ -30,8 +36,9 @@ class RowJob {
   /// no grant.
   final String grantWhy;
 
-  /// The job id: `rows-<class>`, then the grant, then `-stage-<value>` for a
-  /// stage, then `-one-at-a-time` for a walk.
+  /// The job id: `rows-<class>`, then `-unread-keep` for the rows that keep the
+  /// unread files, then the grant, then `-stage-<value>` for a stage, then
+  /// `-one-at-a-time` for a walk.
   final String id;
 
   /// The value of the staged factor every row of the job runs; null when the
@@ -69,13 +76,14 @@ bool isRarerClass(RowClass rowClass) => rowClassRarity(rowClass) >= 2;
 
 /// The job id of a row group.
 String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
-    [String? stage, bool onForks = false]) {
+    {String? stage, bool onForks = false, bool keepsUnread = false}) {
   final List<String> scopes = <String>[
     for (final MapEntry<String, String> entry in grant.entries)
       '${entry.key}-${entry.value}',
   ]..sort();
   return <String>[
     'rows-${rowClassName(rowClass)}',
+    if (keepsUnread) 'unread-keep',
     ...scopes,
     if (onForks) 'on-forks',
     if (stage != null) 'stage-$stage',
@@ -83,28 +91,37 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
   ].join('-');
 }
 
+/// Whether [row] keeps the unread files.
+bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
+
 /// The rows jobs of [rows], in id order. A row group is one job; a rarer
-/// class's job waits for the base job of the same grant when that job holds
-/// rows.
+/// class's job waits for the base jobs of the same grant that hold rows. Rows
+/// that keep the unread files wait only for the base job of their own kind: a
+/// run of those rows alone leaves the other base job out, and a job that waits
+/// for one that never runs is skipped, which the gate would let pass.
 List<RowJob> rowJobsOf(List<RunRow> rows) {
   final Map<String, List<RunRow>> groups = <String, List<RunRow>>{};
   final Map<String, RunRow> first = <String, RunRow>{};
   for (final RunRow row in rows) {
-    final String id =
-        rowJobId(row.rowClass, row.grant, row.walked, row.stage, row.onForks);
+    final String id = rowJobId(row.rowClass, row.grant, row.walked,
+        stage: row.stage, onForks: row.onForks, keepsUnread: _keepsUnread(row));
     groups.putIfAbsent(id, () => <RunRow>[]).add(row);
     first.putIfAbsent(id, () => row);
   }
   final List<RowJob> jobs = <RowJob>[];
   for (final String id in groups.keys) {
     final RunRow sample = first[id]!;
-    final String base =
-        rowJobId(RowClass.base, sample.grant, false, null, sample.onForks);
-    final bool waits = isRarerClass(sample.rowClass) && groups.containsKey(base);
+    final bool keeps = _keepsUnread(sample);
+    final List<String> bases = <String>[
+      if (isRarerClass(sample.rowClass))
+        for (final bool kind in <bool>[if (!keeps) false, true])
+          rowJobId(RowClass.base, sample.grant, false,
+              onForks: sample.onForks, keepsUnread: kind),
+    ].where(groups.containsKey).toList();
     final String? previous = sample.stageAfter == null
         ? null
-        : rowJobId(sample.rowClass, sample.grant, false, sample.stageAfter,
-            sample.onForks);
+        : rowJobId(sample.rowClass, sample.grant, false,
+            stage: sample.stageAfter, onForks: sample.onForks, keepsUnread: keeps);
     final String? stageWait = groups.containsKey(previous) ? previous : null;
     final List<String> whys = <String>{
       for (final RunRow row in groups[id]!)
@@ -116,7 +133,8 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       rowClass: sample.rowClass,
       grant: sample.grant,
       onForks: sample.onForks,
-      waitsFor: <String>[?stageWait, if (waits) base],
+      keepsUnread: keeps,
+      waitsFor: <String>[?stageWait, ...bases],
       oneAtATime: sample.walked,
       rows: groups[id]!,
       stage: sample.stage,
@@ -233,8 +251,9 @@ String scalarOf(String value) =>
     value == 'true' || value == 'false' ? value : '"$value"';
 
 /// The plan table of [jobs], as the JSON contract `tool/support.plan.json`
-/// states: one object with `jobs`, each job's id, class, grant, waits, and
-/// whether it is run only for a same-repository run.
+/// states: one object with `jobs`, each job's id, class, whether its rows keep or
+/// drop the unread files, grant, waits, and whether it is run only for a
+/// same-repository run.
 String planTableJson(List<RowJob> jobs) {
   final StringBuffer out = StringBuffer('{\n  "jobs": [\n');
   for (int i = 0; i < jobs.length; i++) {
@@ -244,7 +263,7 @@ String planTableJson(List<RowJob> jobs) {
     ];
     final String stage = job.stage == null ? 'null' : '"${job.stage}"';
     out.write('    {"id": "${job.id}", "class": "${rowClassName(job.rowClass)}", '
-        '"grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
+        '"unread": "${job.keepsUnread ? 'keep' : 'drop'}", "grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
         '"one_at_a_time": ${job.oneAtATime}}');

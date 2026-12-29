@@ -6,7 +6,9 @@ description: >
   request and the weekly schedule, all classes for a manual run, a monthly
   schedule and a pull request to the production branch, and a pull request's
   request labels of tool/labels.json add the classes they name. A pull request
-  from a fork drops the jobs whose grant writes. The answer is the jobs output,
+  from a fork drops the jobs whose grant writes. A pull request whose every
+  changed file is unread takes only the jobs whose rows keep the unread files.
+  The answer is the jobs output,
   a sorted JSON array of job ids, so each generated rows job is given a machine
   only when its id is in it. The runners output is one JSON object keyed by
   hosted label: the label itself, or an organization's own machine that is
@@ -51,7 +53,7 @@ inputs:
     required: false
     default: 'prod'
   unread:
-    description: "The support model's unread gitignore patterns, one a line: a pull request whose every changed file matches one takes no class. Empty for none"
+    description: "The support model's unread gitignore patterns, one a line: a pull request whose every changed file matches one takes only the rows that keep the unread files (unread: keep). Empty for none"
     required: false
     default: ''
   pull-number:
@@ -59,7 +61,7 @@ inputs:
     required: false
     default: ''
   token:
-    description: "The token gh reads to list the pull request's files, read only when unread is set"
+    description: "The token gh reads to list and count the pull request's files, read only when unread is set"
     required: false
     default: ${{ github.token }}
   runner-labels:
@@ -100,7 +102,7 @@ outputs:
     description: "The row classes this run takes, a JSON array of text; read by check_classes.sh in checks.yml, dropped when no reader is left"
     value: ${{ steps.classes.outputs.classes }}
   unread:
-    description: "true when the run takes no class because every changed file is unread, otherwise false"
+    description: "true when every changed file of the pull request is unread, so the run takes only the rows that keep those files; otherwise false"
     value: ${{ steps.classes.outputs.unread }}
   runners:
     description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
@@ -126,15 +128,15 @@ runs:
         REPOSITORY: ${{ github.repository }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
-        out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
+        out="$(RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/classes.sh")"
         echo "classes=$out" >> "$GITHUB_OUTPUT"
-        CLASSES="$out" bash "$GITHUB_ACTION_PATH/unread_flag.sh" >> "$GITHUB_OUTPUT"
 
     - id: jobs
       shell: bash
       env:
         TABLE: ${{ inputs.table }}
         CLASSES: ${{ steps.classes.outputs.classes }}
+        UNREAD_ONLY: ${{ steps.classes.outputs.unread }}
         EVENT: ${{ inputs.event }}
         REPOSITORY: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
