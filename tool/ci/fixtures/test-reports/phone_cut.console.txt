@@ -1,0 +1,66 @@
+✅ open returns correct page count + metadata
+✅ extract text (plain + markdown + html)
+✅ search returns results list
+✅ render writes pages to sinks
+✅ extractImages streams
+✅ signatures + verify
+✅ validatePdfA + validatePdfUa
+✅ classifyPages + classifyDocument
+✅ bookmarkRanges
+✅ merge
+✅ merge of three keeps each file
+✅ split
+✅ split by maxBytes
+✅ keepPages
+✅ removePages
+✅ keepPages in another order
+✅ movePage
+✅ rotatePages: every page, one page
+✅ compress
+✅ watermark (all positions + layers)
+✅ encrypt locks, correct password opens, decrypt unlocks
+✅ flattenForms
+✅ applyRedactions
+✅ addAttachment
+✅ two attachments keep their own bytes
+✅ redact with no overlay
+✅ addStamp
+✅ convertToPdfA
+✅ sign (PEM)
+✅ convertTo DOCX
+✅ convertFromOffice (DOCX round-trip)
+✅ editor metadata get/set + isModified
+✅ editor page ops
+✅ editor keepPages
+✅ editor appendPages
+✅ editor reduceImages + unembedStandardFonts
+✅ editor watermark survives save
+✅ editor stamp after watermark keeps both
+✅ editor addAttachment + eraseRegions + cropMargins
+✅ editor flatten forms + annotations
+✅ a configured fallback font bakes an emoji form value
+✅ editor redaction lifecycle
+✅ editor sanitize (metadata)
+✅ editor convertToPdfA
+✅ editor save options (full/incremental/encrypted/remove)
+✅ builder text document (A4)
+✅ builder Letter + custom size
+✅ builder second page
+✅ builder form fields (all types)
+✅ builder links
+✅ dispose prevents further ops
+✅ doc dispose + editor dispose + builder dispose
+✅ task.cancel mid-op resolves PdfCancelled, instance survives
+✅ cancel before the job starts resolves PdfCancelled
+✅ cancel after completion is a no-op
+✅ parallel opens land on independent lanes
+✅ instant dispose: in-flight op resolves PdfCancelled
+✅ fresh instance works after an abrupt kill
+=== WATCHDOG: stuck DDS at teardown (PID 23285, cpu=0.0%).
+    dartvm has no live child and DDS is idle = dispose() hung on DDS. Killing. ===
+✅ UI: app boots and detects an I/O mode
+✅ UI: cancel-before-start demo reports PdfCancelled
+✅ UI: parallel-opens demo reports 4 docs
+✅ UI: instant-dispose demo reports a measured kill
+✅ UI: tab navigation shows each surface
+🎉 58 tests passed, 1 skipped.

@@ -2,6 +2,17 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 16.1.2
+
+An Android emulator row could be green although some of its tests never ran. After this release such a row is red and names them, so a row that turns red may show a fault that was there before.
+
+- Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
+- Fixed an Android emulator row passing with tests that never ran, because the console had a tick for them — the verdict comes from the JSON report alone, and from the command's exit code, which must be 0
+- Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it
+- Fixed a test that failed after it had finished passing an Android emulator row, and a report left from an earlier run speaking for this one
+- Fixed the watchdog ending an `adb uninstall` that a run needs before its next test file — it ends an adb call only when it is still there 30 seconds later
+- Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
+
 ## 16.1.1
 
 - Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call

@@ -1,0 +1,24 @@
+{"protocolVersion":"0.1.2","runnerVersion":"1.34.0","pid":1,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/a_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/a_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"count":1,"time":4,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":199}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":5,"line":null,"column":null,"url":null},"type":"group","time":200}
+{"group":{"id":3,"suiteID":0,"parentID":2,"name":"on the \"file system\"","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":6,"column":3,"url":"file:///w/test/a_test.dart"},"type":"group","time":200}
+{"test":{"id":4,"name":"on the \"file system\" (setUpAll)","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":7,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":200}
+{"testID":4,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":205}
+{"test":{"id":5,"name":"on the \"file system\" reads","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":9,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":206}
+{"testID":5,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":207}
+{"test":{"id":6,"name":"on the \"file system\" refusal: the first field \"id\" is gone","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":10,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":207}
+{"testID":6,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":207}
+{"test":{"id":7,"name":"on the \"file system\" is slow","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":11,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":208}
+{"testID":7,"error":"no","stackTrace":"package:matcher         fail\ntest/a_test.dart 15:26  main.<fn>.<fn>\n","isFailure":true,"type":"error","time":1215}
+{"testID":7,"result":"failure","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":1216}
+{"test":{"id":8,"name":"on the \"file system\" writes \"twice\"","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":17,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":1216}
+{"testID":8,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":1217}
+{"test":{"id":9,"name":"on the \"file system\" (tearDownAll)","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":8,"column":5,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":1217}
+{"testID":9,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":1218}
+{"test":{"id":10,"name":"is skipped","suiteID":0,"groupIDs":[2],"metadata":{"skip":true,"skipReason":"why"},"line":19,"column":3,"url":"file:///w/test/a_test.dart"},"type":"testStart","time":1218}
+{"testID":10,"messageType":"skip","message":"Skip: why","type":"print","time":1218}
+{"testID":10,"result":"success","skipped":true,"hidden":false,"retried":false,"type":"testDone","time":1219}
+{"success":false,"type":"done","time":1224}

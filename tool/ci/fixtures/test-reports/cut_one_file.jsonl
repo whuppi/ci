@@ -1,0 +1,15 @@
+{"protocolVersion":"0.1.2","runnerVersion":"1.34.0","pid":1,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/c_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/c_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"count":1,"time":5,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":215}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":null,"column":null,"url":null},"type":"group","time":216}
+{"test":{"id":3,"name":"reads","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":7,"column":3,"url":"file:///w/test/c_test.dart"},"type":"testStart","time":216}
+{"testID":3,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":222}
+{"test":{"id":4,"name":"is slow","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":8,"column":3,"url":"file:///w/test/c_test.dart"},"type":"testStart","time":222}
+{"testID":4,"result":"error","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":226}
+{"test":{"id":5,"name":"writes","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":14,"column":3,"url":"file:///w/test/c_test.dart"},"type":"testStart","time":226}
+{"testID":5,"result":"error","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":227}
+{"test":{"id":6,"name":"(tearDownAll)","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":6,"column":3,"url":"file:///w/test/c_test.dart"},"type":"testStart","time":227}
+{"testID":6,"result":"error","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":227}
+{"success":false,"type":"done","time":229}

@@ -1,0 +1,16 @@
+{"protocolVersion":"0.1.2","runnerVersion":"1.34.0","pid":1,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/a_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/a_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"count":2,"time":4,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":188}
+{"suite":{"id":2,"platform":"vm","path":"test/b_test.dart"},"type":"suite","time":192}
+{"test":{"id":3,"name":"loading test/b_test.dart","suiteID":2,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":192}
+{"testID":3,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":249}
+{"group":{"id":4,"suiteID":2,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":null,"column":null,"url":null},"type":"group","time":250}
+{"test":{"id":5,"name":"(setUpAll)","suiteID":2,"groupIDs":[4],"metadata":{"skip":false,"skipReason":null},"line":4,"column":3,"url":"file:///w/test/b_test.dart"},"type":"testStart","time":250}
+{"testID":5,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":256}
+{"test":{"id":6,"name":"b one","suiteID":2,"groupIDs":[4],"metadata":{"skip":false,"skipReason":null},"line":6,"column":3,"url":"file:///w/test/b_test.dart"},"type":"testStart","time":256}
+{"testID":6,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":257}
+{"test":{"id":7,"name":"(tearDownAll)","suiteID":2,"groupIDs":[4],"metadata":{"skip":false,"skipReason":null},"line":5,"column":3,"url":"file:///w/test/b_test.dart"},"type":"testStart","time":258}
+{"testID":7,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":259}
+{"success":true,"type":"done","time":261}

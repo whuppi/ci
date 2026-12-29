@@ -1,0 +1,6 @@
+
+✅ reads
+✅ is slow
+✅ writes
+
+🎉 1 test passed.

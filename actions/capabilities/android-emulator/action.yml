@@ -94,13 +94,17 @@ inputs:
     required: false
     default: 'false'
   report-json:
-    description: "Machine JSON test report the reconciler reads (workspace-relative)"
+    description: >
+      The JSON test reports the command writes (`--file-reporter json:<file>`),
+      workspace-relative. A command that runs `flutter test` more than once names
+      each report, separated by spaces: one that is missing or red fails the row.
     required: false
     default: 'test-results/int-android.json'
   reconcile:
     description: >
-      'true' = the result is reconciled from the test report (report-json) and
-      the console. 'false' = off, for a command that is not a test run: no
+      'true' = the row is green when the command's exit code is 0 and each
+      test report (report-json) says that all its tests ran and passed. 'false' =
+      off, for a command that is not a test run: no
       report is read and the command's own exit code is the result. Linux and
       macOS only; Windows always takes the command's exit code.
     required: false
@@ -234,9 +238,9 @@ runs:
     # post-test state back; -no-snapshot (cold-boot: true) ignores it.
     # emulator.sh boots cold once more when a boot does not settle, before
     # anything has run; a failure after that is the command's. It runs the
-    # command through teardown_watchdog.sh, which watches for stuck adb
-    # teardown commands and kills them, then reconciles the result from the
-    # report at INPUTS_REPORT_JSON.
+    # command through teardown_watchdog.sh, which ends a teardown that hangs
+    # once the tests are over, and judges the run by the command's exit code and
+    # the reports at INPUTS_REPORT_JSON.
     - name: Boot + run (Linux/macOS)
       if: runner.os != 'Windows'
       shell: bash

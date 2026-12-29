@@ -1,0 +1,13 @@
+{"protocolVersion":"0.1.2","runnerVersion":"1.34.0","pid":1,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/late_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/late_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"count":1,"time":4,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":185}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":null,"column":null,"url":null},"type":"group","time":186}
+{"test":{"id":3,"name":"ends too soon","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":5,"column":3,"url":"file:///w/test/late_test.dart"},"type":"testStart","time":186}
+{"testID":3,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":192}
+{"test":{"id":4,"name":"is long","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":8,"column":3,"url":"file:///w/test/late_test.dart"},"type":"testStart","time":192}
+{"testID":3,"error":"Bad state: later","stackTrace":"test/late_test.dart 6:52  main.<fn>.<fn>\n","isFailure":false,"type":"error","time":296}
+{"testID":3,"error":"This test failed after it had already completed.\nMake sure to use a matching library which informs the test runner\nof pending async work.","stackTrace":"test/late_test.dart 6:52  main.<fn>.<fn>\n","isFailure":false,"type":"error","time":297}
+{"testID":4,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":595}
+{"success":false,"type":"done","time":600}
