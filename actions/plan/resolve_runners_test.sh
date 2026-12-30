@@ -87,4 +87,9 @@ got=$(INPUTS_OWN=true NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="$default_labels
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
 want='{"ubuntu-24.04":"ubuntu-24.04","ubuntu-24.04-arm":"ubuntu-24.04-arm","macos-15":"macos-15","macos-15-intel":"macos-15-intel","macos-26":"macos-26","xcode-27":"xcode-27","windows-2025-vs2026":"windows-2025-vs2026"}'
 if [ "$got" = "$want" ]; then echo "ok: the default labels each resolve to themselves"; else echo "FAIL: default labels: got $got" >&2; exit 1; fi
+unread_labels="$(EVENT=pull_request PR_LABELS='[]' LABELS_READ=false REPO=o/r HEAD_REPO=o/r NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS=macos-15 \
+  INPUTS_VARIABLES="$(beat '{"seen":900,"labels":["self-hosted"],"for":["macos-15"]}')" RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')"
+[ "$unread_labels" = '{"macos-15":"macos-15"}' ] || { echo "FAIL: labels that could not be read reached an own machine: $unread_labels" >&2; exit 1; }
+echo "ok: labels that could not be read: hosted runners, since the hosted label may be among them"
+
 echo "resolve_runners_test: all cases pass"

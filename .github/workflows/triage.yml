@@ -139,7 +139,8 @@ jobs:
 
   # ── Take the request labels off on new commits ──
   # A test label says "run these rows on what is here now". New commits are
-  # something else, so the label goes and is added again when they are ready.
+  # something else, so the label goes; a person who wants the rows adds it again
+  # and re-runs all jobs.
   revoke-test-labels:
     name: Revoke test labels
     if: >-

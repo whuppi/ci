@@ -52,12 +52,15 @@
 #        a caller that states neither takes the repository's default, which no
 #        file shows, and is not judged. A workflow of whuppi/ci is read from the
 #        tree this script is in, which is the release the callers pin.
-#  12. an edit starts the pull request workflow alone — an edit of a pull
+#  12. an edit starts the pull request workflow alone, and a label starts no
+#        workflow with a gate — an edit of a pull
 #        request's title or base branch changes what pull-request.yml reads and
 #        nothing a row reads. So the workflow that calls pull-request.yml (of
 #        whuppi/ci or of its own repository) has a gate, no rows, and the
 #        pull_request types opened, synchronize, reopened and edited; no other
-#        workflow with a gate takes edited; and a repository with a gate on
+#        workflow with a gate takes edited, labeled or unlabeled, since the run of
+#        one would stand in for the run of the push: GitHub's required checks read
+#        the newest run of a commit alone; and a repository with a gate on
 #        pull_request has exactly one workflow that calls pull-request.yml.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
@@ -619,7 +622,7 @@ done
 end_section "every called workflow is granted what it asks for"
 
 # ── 12. an edit starts the pull request workflow alone ────────────────
-begin "the workflow that calls pull-request.yml takes an edit, has a gate and no rows; no other workflow with a gate takes an edit"
+begin "the workflow that calls pull-request.yml takes an edit, has a gate and no rows; no other workflow with a gate takes an edit or a label"
 gated_on_pr=()
 callers=()
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
@@ -643,6 +646,10 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   if grep -Fxq edited <<<"$types"; then
     finding "$f" "$(line_of "$f" "$line" "edited")" "a workflow with a gate runs on edited; an edit changes nothing its jobs read, and what a pull request says is judged by the workflow that calls pull-request.yml"
   fi
+  for t in labeled unlabeled; do
+    grep -Fxq "$t" <<<"$types" || continue
+    finding "$f" "$(line_of "$f" "$line" "$t")" "a workflow with a gate runs on $t; GitHub's required checks read the newest run of a commit, so a label's run would stand in for the run of the push. The plan reads the labels itself: a test label counts from the next run on"
+  done
 done
 if [ "${#gated_on_pr[@]}" -gt 0 ] && [ "${#callers[@]}" -eq 0 ]; then
   finding "${gated_on_pr[0]}" 1 "the repository has a gate on pull_request and no workflow that calls pull-request.yml; nothing judges a pull request's title, its branches and the rules of its base"

@@ -4,12 +4,15 @@
 # pairwise ahead), none twice. Inputs come in the environment:
 #   EVENT        the event name (github.event_name)
 #   ACTION       the event's action (github.event.action); on synchronize a
-#                request label adds nothing
+#                request label from before the push adds nothing
 #   SCHEDULE     a schedule run's cron string (github.event.schedule), empty for
 #                any other event
 #   BASE_REF     a pull request's target branch
-#   LABELS       the pull request's label names as a JSON array of text, or
-#                empty or the JSON null (both mean no labels)
+#   LABELS       the label names the pull request has now, as a JSON array of
+#                text, or empty or the JSON null (both mean no labels)
+#   LABELS_READ  false when pull_labels.sh could not read them (default true)
+#   EVENT_LABELS the label names of the event, in the same form
+#   RUN_ATTEMPT  which attempt of the run this is (github.run_attempt, default 1)
 #   INPUTS_PROD_BRANCH  the production branch (default prod)
 #   UNREAD       the unread gitignore patterns, one a line, empty for none
 #   UNREAD_AT_RELEASE  rows (the default) or reduce, see below
@@ -40,16 +43,19 @@
 #     When it cannot be told, the run takes all classes too, and a notice says
 #     so. UNREAD_AT_RELEASE=reduce leaves a release of unread files alone
 #     reduced as any text change is; a repository that sets it says why.
-#   then, on a pull_request, each request label adds its classes alone. A
-#     label that adds nothing new says so in a notice. On new commits
-#     (ACTION synchronize) a request label adds nothing: triage.yml takes it
-#     off in answer to the same push, since a label asks for rows on the
-#     commits it was added to, so the rows start when it is added again. A
-#     request label on any
-#     other event is ignored and says so.
+#   then, on a pull_request, each request label adds its classes alone, and
+#     one notice names the request labels that were read. A label that adds
+#     nothing new says so in a notice. On new commits (ACTION synchronize) a
+#     request label the event already had adds nothing: triage.yml takes it off
+#     in answer to the same push, since a label asks for rows on the commits it
+#     was added to. That holds for the first attempt alone: a later one is
+#     started when triage has long answered, so a label that is there then was
+#     added again. When the labels could not be read, all classes: a request
+#     label may be among them, and the run must not be smaller for it.
+#     A request label on any other event is ignored and says so.
 #   then, on a pull_request or pull_request_target with UNREAD set, when every
 #     changed file (and every renamed file's old name) matches an UNREAD
-#     pattern and no request label asks for rows, the run is unread: its
+#     pattern, the labels were read and none asks for rows, the run is unread: its
 #     classes stay, and jobs.sh takes of them only the jobs whose rows keep the
 #     unread files. No other row can see the change, since every other row
 #     deletes those files (actions/row-setup/drop_unread.sh). A pull request with
@@ -65,6 +71,9 @@ event="${EVENT:-}"
 schedule="${SCHEDULE:-}"
 prod="${INPUTS_PROD_BRANCH:-prod}"
 labels="${LABELS:-}"
+labels_read="${LABELS_READ:-true}"
+event_labels="${EVENT_LABELS:-}"
+attempt="${RUN_ATTEMPT:-1}"
 unread="${UNREAD:-}"
 at_release="${UNREAD_AT_RELEASE:-rows}"
 : "${PLAN_FILES_LIMIT:=60}"   # listing a pull request's files
@@ -79,6 +88,7 @@ known="${known% }"
 always="$(jq -r '.classes[] | select(.taken_by == "every pull request") | .name' "$kinds" | tr '\n' ' ')"
 
 if [ "$labels" = null ]; then labels=""; fi
+if [ -z "$event_labels" ]; then event_labels=null; fi
 
 if [ -n "$labels" ]; then
   if ! jq -e 'type == "array" and all(.[]; type == "string")' <<< "$labels" > /dev/null 2>&1; then
@@ -176,6 +186,16 @@ else
   always_classes
 fi
 
+if [ "$event" = pull_request ]; then
+  if [ "$labels_read" = true ]; then
+    asked="$(jq -r --argjson have "${labels:-[]}" 'map(select(.kind == "request") | .name) | map(select(. as $n | $have | index($n) != null)) | join(", ")' "$table")"
+    echo "::notice::run classes: test labels read from the pull request: ${asked:-none}. One that is added later counts from the next run on" >&2
+  else
+    all_classes
+    echo "::notice::run classes: could not read the labels of the pull request, so the run takes every class: a test label may be on it" >&2
+  fi
+fi
+
 # requested: the request labels that started rows, in the order given.
 requested=""
 if [ -n "$labels" ]; then
@@ -186,8 +206,9 @@ if [ -n "$labels" ]; then
       echo "::notice::run classes: label $label changes no rows on this run: only a pull request's labels choose rows" >&2
       continue
     fi
-    if [ "${ACTION:-}" = synchronize ]; then
-      echo "::notice::run classes: label $label changes no rows on new commits: it is taken off, and its rows run when it is added again" >&2
+    if [ "${ACTION:-}" = synchronize ] && [ "$attempt" = 1 ] \
+        && jq -e --arg l "$label" '(. // []) | index($l) != null' <<< "$event_labels" > /dev/null; then
+      echo "::notice::run classes: label $label was added before these commits and is taken off, so it changes no rows; to run its rows on them, add it again and re-run all jobs once this run has ended" >&2
       continue
     fi
     requested="$requested $label"
@@ -204,7 +225,7 @@ if [ -n "$labels" ]; then
 fi
 
 is_unread=false
-if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -n "$unread" ]; then
+if { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; } && [ -n "$unread" ] && [ "$labels_read" = true ]; then
   if ! files="$(pull_files)"; then
     full "could not list the files of pull request ${PULL_NUMBER:-}"
   elif every_file_unread "$(cut -f2- <<< "$files")"; then

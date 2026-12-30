@@ -50,7 +50,7 @@ common='["base","portability"]'
 check "manual run: every class" "$all" EVENT=workflow_dispatch
 # No action takes fewer classes than the pull request's state asks for: the
 # newest run's gate is the one GitHub reads.
-for action in opened reopened labeled edited; do
+for action in opened reopened edited; do
   check "a pull request to dev, $action: base and portability" "$common" EVENT=pull_request ACTION="$action" BASE_REF=dev
   check "a pull request to prod, $action: every class" "$all" EVENT=pull_request ACTION="$action" BASE_REF=prod
 done
@@ -72,9 +72,23 @@ check "no environment at all" "$common"
 # Labels.
 check "label test-pairwise" '["base","portability","pairwise"]' EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]'
 check "label test-ahead" '["base","portability","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead"]'
-check "new commits: a request label adds no class, since triage takes it off" "$common" EVENT=pull_request ACTION=synchronize BASE_REF=dev LABELS='["test-all"]'
-check "the label added again starts its classes" "$all" EVENT=pull_request ACTION=labeled BASE_REF=dev LABELS='["test-all"]'
-check "new commits to prod still take every class" "$all" EVENT=pull_request ACTION=synchronize BASE_REF=prod LABELS='["test-pairwise"]'
+# LABELS is what the pull request has now, EVENT_LABELS what it had when the run was started.
+check "a label that is not in the event and is on the pull request" "$all" EVENT=pull_request ACTION=opened BASE_REF=dev EVENT_LABELS='[]' LABELS='["test-all"]'
+new=(EVENT=pull_request ACTION=synchronize BASE_REF=dev)
+check "new commits: a label from before them adds no class, since triage takes it off" "$common" "${new[@]}" EVENT_LABELS='["test-all"]' LABELS='["test-all"]'
+said "and a notice says how to run its rows" "label test-all was added before these commits and is taken off" "${new[@]}" EVENT_LABELS='["test-all"]' LABELS='["test-all"]'
+check "new commits: a label added after them counts" "$all" "${new[@]}" EVENT_LABELS='[]' LABELS='["test-all"]'
+# A re-run keeps the old event, its action and its labels; by then triage has answered the push.
+check "a re-run takes the same label when it was added again" "$all" "${new[@]}" RUN_ATTEMPT=2 EVENT_LABELS='["test-all"]' LABELS='["test-all"]'
+check "a re-run without a label takes the usual classes" "$common" "${new[@]}" RUN_ATTEMPT=2 EVENT_LABELS='["test-all"]' LABELS='[]'
+
+said "the notice names the test labels that were read" "::notice::run classes: test labels read from the pull request: test-ahead, test-pairwise. One that is added later counts from the next run on" EVENT=pull_request BASE_REF=dev LABELS='["bug","test-ahead","test-pairwise"]'
+said "and says when there was none" "::notice::run classes: test labels read from the pull request: none." EVENT=pull_request BASE_REF=dev LABELS='["bug"]'
+
+check "labels that could not be read: every class" "$all" EVENT=pull_request BASE_REF=dev LABELS='[]' LABELS_READ=false
+said "and a notice says so" "::notice::run classes: could not read the labels of the pull request, so the run takes every class: a test label may be on it" EVENT=pull_request BASE_REF=dev LABELS='[]' LABELS_READ=false
+check "a push has none to read" "$common" EVENT=push LABELS='[]' LABELS_READ=false
+check "new commits to prod still take every class" "$all" EVENT=pull_request ACTION=synchronize BASE_REF=prod EVENT_LABELS='["test-pairwise"]' LABELS='["test-pairwise"]'
 check "label test-all" "$all" EVENT=pull_request BASE_REF=dev LABELS='["test-all"]'
 check "label test-sample" '["base","portability","sample"]' EVENT=pull_request BASE_REF=dev LABELS='["test-sample"]'
 check "both labels together" '["base","portability","pairwise","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead","test-pairwise"]'
@@ -208,6 +222,8 @@ flagged "a request label runs every row it names" false "${unread[@]}" EVENT=pul
 check "a request label adds its class to an unread pull request" '["base","portability","pairwise"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]'
 said "the notice names the request label that ran the rows" "::notice::run classes: every changed file is unread (2 files); rows run because of test-pairwise" "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]'
 check "test-base on an unread pull request runs the base rows" '["base","portability"]' "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS='["test-base"]'
+
+flagged "text alone is not reduced when the labels could not be read" false "${unread[@]}" EVENT=pull_request BASE_REF=dev LABELS_READ=false
 
 pulls '[{"filename":"README.md"}]' fail
 flagged "a failed listing is never unread" false "${unread[@]}" EVENT=pull_request BASE_REF=dev

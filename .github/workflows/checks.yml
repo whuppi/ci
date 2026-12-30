@@ -8,13 +8,13 @@
 name: Checks
 
 on:
-  # labeled: a test label (test-pairwise, test-ahead, test-all) adds its row
-  # classes; any other label starts a run that takes the same classes and
-  # cancels nothing (see concurrency). Never edited: every run here judges all
-  # that its pull request must pass, and no row reads a title.
+  # Never labeled, unlabeled or edited: GitHub reads the newest run of a commit
+  # alone, so nothing starts one that could stand in for the run of the push.
+  # The plan reads the test labels when it runs: one added later counts from the
+  # next run on, and "Re-run all jobs" makes that run for the commit that stands.
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   # Weekly: the same checks on the runner images of the week. Monthly: also
   # every Android level and every iOS runtime the phone capabilities accept.
   schedule:
@@ -24,11 +24,8 @@ on:
 
 permissions: {}
 
-# A label that is not a test label changes no row class, so its run takes its
-# own group (the run id): it neither cancels the run in progress nor is replaced
-# by a push.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && !startsWith(github.event.label.name, 'test-') && format('-{0}', github.run_id) || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

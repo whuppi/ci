@@ -2,7 +2,7 @@
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
 # INPUTS_LABELS (space-separated hosted labels), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
-# or empty), EVENT, PR_LABELS, INPUTS_HOSTED_LABEL, REPO (the repository the workflow
+# or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
 # in), all used when INPUTS_OWN is empty, and NOW for tests.
 set -euo pipefail
@@ -34,11 +34,12 @@ beats=$(jq -c --argjson now "$now" --argjson max "$INPUTS_MAX_AGE" '
 
 # Whether an own machine may be used: INPUTS_OWN says so, or, when it is empty, the
 # run does: a pull request without the INPUTS_HOSTED_LABEL. PR_LABELS is the JSON
-# list of the pull request's label names (null outside a pull request).
+# list of the label names the pull request has now (null outside a pull request);
+# when they could not be read, the hosted label may be among them, so no own machine.
 own_allowed="${INPUTS_OWN:-}"
 if [ -z "$own_allowed" ]; then
   own_allowed=false
-  if [ "${EVENT:-}" = pull_request ] \
+  if [ "${EVENT:-}" = pull_request ] && [ "${LABELS_READ:-true}" = true ] \
      && ! jq -e --arg l "$hosted_label" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
     # A pull request from another repository runs that repository's code, so
     # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is

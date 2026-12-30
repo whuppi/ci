@@ -118,16 +118,17 @@ So a repository has two workflows with a gate, and each gate's name says what it
 
 | Workflow | Started by | Judges | Gate on a pull request into `dev` |
 |---|---|---|---|
-| the checks workflow | a push to the pull request, a reopen, a label; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
+| the checks workflow | a push to the pull request, a reopen; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
 | the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
 
 - **An edit starts the pull request workflow alone.** It changes nothing a row reads, so it starts no run of the checks workflow, and no run of the checks workflow takes fewer classes than the pull request's base and labels ask for.
 - **The name ends with the base branch**, written as one fixed expression (`tool/ci/gate_name_lib.sh`), and the ruleset of a branch requires the names that end with that branch. A gate judged with the classes of `dev` cannot satisfy `prod`.
 - **After a change of the base branch** the pull request has no checks gate for the new branch, and waits. Push a commit, or close and reopen the pull request, to start the run that judges it.
 - On a schedule or a run by hand there is no base branch, and the gate has its plain name, which no ruleset requires.
-- **A label that is no test label starts a run of the checks workflow that takes the same classes.** Its concurrency group ends with the run's id, so it cancels no run in progress and no push replaces it; a test label's run takes the pull request's own group, and replaces the run before it.
+- **No label starts a run.** The plan reads the pull request's labels when it runs (`actions/plan/pull_labels.sh`), so a test label counts from the next run on, and a notice names the ones it read. For the commit that stands, a person re-runs all jobs once the run has ended: a re-run keeps its event and reads the labels anew. When the labels cannot be read, the run takes every class, on hosted runners, since a label may have asked for either.
+- **A re-run by hand counts as an attempt of the automatic retry** (`tool/ci/retry_run.sh`), which counts the attempts of a run whoever started them. So a job that fails after it is not run again by itself, and a job that never got a machine has fewer tries left. A person who re-ran the run is watching it, so nothing resets the count.
 
-`tool/lint_workflows.sh` refuses a gate on `pull_request` whose name does not end with the expression, a workflow with a gate that runs on `edited` and is not the caller of `pull-request.yml`, that caller without `edited`, without a gate or with rows, and a repository with a gate on `pull_request` and no such caller. `tool/ci/required_checks.sh` computes the names of a branch from the tree, and refuses a gate name with any other expression.
+`tool/lint_workflows.sh` refuses a gate on `pull_request` whose name does not end with the expression, a workflow with a gate that runs on `edited`, `labeled` or `unlabeled` and is not the caller of `pull-request.yml`, that caller without `edited`, without a gate or with rows, and a repository with a gate on `pull_request` and no such caller. `tool/ci/required_checks.sh` computes the names of a branch from the tree, and refuses a gate name with any other expression.
 
 ### How a capability is written
 
@@ -233,7 +234,7 @@ A check is a script beside its capability and a make target, so a developer runs
 | When | What runs |
 |---|---|
 | every push of a pull request | the static checks, and every base and portability row, on every system |
-| a pull request with the label `test-pairwise` or `test-all` | also the pairwise rows, once the base rows succeeded; a label asks for the commits it was added to, so a push of new commits takes it off (`triage.yml`) and runs without it until it is added again |
+| a pull request with the label `test-pairwise` or `test-all` | also the pairwise rows, once the base rows succeeded; a label asks for the commits it was added to, so a push of new commits takes it off (`triage.yml`) and runs without it |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
 | any run, for the walk rows (one per value of a table's `walk_by` column, on any runner) | `rows-<class>-one-at-a-time` jobs, gated like the class's job, with `strategy.max-parallel: 1`: one machine works at a time through a walk. The other rows of a scarce runner run in their class's job as before |
@@ -280,4 +281,4 @@ A fork is not promised a release of its own: the internal references say `whuppi
 
 ### Steady state
 
-A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each repository's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its CI runs like any pull request's: the fast gate, and the base and portability rows. Add `test-pairwise` or `test-all` when the release touches the rarer rows, and merge when green. Repositories upgrade independently, and old pins keep working.
+A merged changelog pull request here makes `self-release.yml` cut `vX.Y.Z`. Each repository's Dependabot then opens one grouped pull request that bumps every whuppi/ci pin. Its CI runs like any pull request's: the fast gate, and the base and portability rows. When the release touches the rarer rows, add `test-pairwise` or `test-all` and re-run all jobs once the run has ended. Merge when green. Repositories upgrade independently, and old pins keep working.

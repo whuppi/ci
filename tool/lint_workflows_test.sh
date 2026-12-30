@@ -1061,7 +1061,7 @@ pr_repo() {
   rm "$1"/.github/workflows/*.bak
   git -C "$1" add -A
 }
-pushes='opened, synchronize, reopened, labeled'
+pushes='opened, synchronize, reopened'
 edits='opened, synchronize, reopened, edited'
 remote='whuppi/ci/.github/workflows/pull-request.yml@v16.0.0'
 
@@ -1105,6 +1105,13 @@ pr_repo "$work/pr-checks-edited" "$pushes, edited" 'gate: ChecksBASE' "$edits" "
 lint "$work/pr-checks-edited"
 flagged "$(edit_section "$out")" "checks.yml:4: a workflow with a gate runs on edited" "a checks workflow that an edit starts"
 ok "a workflow with a gate that an edit starts is a finding, unless it is the caller of pull-request.yml"
+
+for label in labeled unlabeled; do
+  pr_repo "$work/pr-checks-$label" "$pushes, $label" 'gate: ChecksBASE' "$edits" "$remote" yes
+  lint "$work/pr-checks-$label"
+  flagged "$(edit_section "$out")" "checks.yml:4: a workflow with a gate runs on $label" "a checks workflow that a label starts ($label)"
+  ok "a workflow with a gate that runs on $label is a finding"
+done
 
 pr_repo "$work/pr-no-edit" "$pushes" 'gate: ChecksBASE' 'opened, synchronize, reopened' "$remote" yes
 lint "$work/pr-no-edit"

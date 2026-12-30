@@ -117,7 +117,7 @@ A package has two workflows whose last job is a gate. The gate is the one check 
 
 | Workflow | It judges | It runs on `pull_request` types |
 |:---|:---|:---|
-| your checks workflow, with the rows | the tree | `opened, synchronize, reopened, labeled`, and on a schedule and by hand |
+| your checks workflow, with the rows | the tree | `opened, synchronize, reopened`, and on a schedule and by hand |
 | the pull request workflow | the pull request itself: its title, its commits' authors, its branches, the rules of its base branch | `opened, synchronize, reopened, edited` |
 
 **The pull request workflow.** Every package has it, as it stands here:
@@ -182,7 +182,7 @@ A checks workflow with no plan leaves out the checkout and `jobs`, as the pull r
 
 Know these before you rely on a gate:
 
-- **An edit starts the pull request workflow alone.** An edit of the title, the body or the base branch changes nothing that a row reads. Your checks workflow never runs on `edited`.
+- **An edit starts the pull request workflow alone.** An edit of the title, the body or the base branch changes nothing that a row reads. Your checks workflow never runs on `edited`, `labeled` or `unlabeled`: GitHub reads only the newest run of a commit, so each of them would put another run in place of the real one.
 - **A branch requires the gate names that end with its own name.** On a pull request into `dev` the gates are `gate: Checks into dev` and `gate: Pull request into dev`.
 - Copy each gate's `name:` line exactly. The workflow lint knows that one form.
 - **After a change of the base branch, push or reopen.** The pull request has no checks gate for the new branch, and waits. Push a commit, or close and reopen the pull request.
@@ -484,7 +484,7 @@ Without those variables, a run behaves as if there were no Mac controller.
 
 The labels that the automations act on:
 
-- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners
+- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners. No label starts a run: a test label counts from the next run on, and for the commit that stands you press "Re-run all jobs", or run `gh run rerun <id>`, once its run has ended
 - for auto-close: `fix-released` and `kept-open`
 
 A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the unit of compatibility. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#this-repository-once) says what a fork changes.
