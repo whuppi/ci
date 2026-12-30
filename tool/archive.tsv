@@ -4,6 +4,6 @@ must	pubspec.yaml	pub reads it
 must	README.md	the page of the package
 must	CHANGELOG.md	the changelog tab of the page
 must	LICENSE	pub refuses a package without one
-may	lib	the library
-may	example	the example tab
-may	bin	the programs of the package
+may	lib/	the library
+may	example/	the example tab
+may	bin/	the programs of the package

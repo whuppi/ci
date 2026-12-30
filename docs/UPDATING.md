@@ -99,7 +99,7 @@ Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking
    	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh --write-size
    ```
 
-2. For each entry decide: a line in `.pubignore`, or a row in your `tool/archive.tsv` with its reason. A row is `kind`, `path` and `why`, separated by tabs; the head of [`tool/check_archive.sh`](../tool/check_archive.sh) has the kinds. Then run `make archive-write` for the size.
+2. For each entry decide: a line in `.pubignore`, or a row in your `tool/archive.tsv` with its reason. A row that names a file allows that file alone; one that allows a folder ends in its slash (`assets/`). A row is `kind`, `path` and `why`, separated by tabs; the head of [`tool/check_archive.sh`](../tool/check_archive.sh) has the kinds. Then run `make archive-write` for the size.
 3. Add the check to `tool/support.yaml` with a row on one Linux machine, and run `make support-write`:
 
    ```yaml

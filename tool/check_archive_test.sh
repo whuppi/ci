@@ -58,17 +58,39 @@ check "and the check says what share of the size it takes" 0 "of 100000 bytes"
 
 package tool/secret.txt CONTRIBUTING.md
 check "an entry that no table holds" 1 "::error::check_archive: CONTRIBUTING.md is in the archive and in no table: add it to .pubignore, or to tool/archive.tsv with its reason"
-grep -F "tool is in the archive and in no table" "$dir/out" > /dev/null || fail "the second one is not named too: $(cat "$dir/out")"
-table "$big" "$(row may tool "the build reads it")" "$(row may CONTRIBUTING.md "a reader wants it")"
+grep -F "tool/ is in the archive and in no table" "$dir/out" > /dev/null || fail "the second one is not named too, as the folder it is: $(cat "$dir/out")"
+table "$big" "$(row may tool/ "the build reads it")" "$(row may CONTRIBUTING.md "a reader wants it")"
 check "each with its reason passes" 0 -
 
-package vendor/engine/Cargo.toml
-table "$big" "$(row must vendor/engine/Cargo.toml "the hook builds it")"
+# A row for one file lets no other file of its folder through.
+package assets/banner.webp assets/raw/banner.psd assets/raw/draft.psd assets/secret.txt
+for kind in may must; do
+  table "$big" "$(row "$kind" assets/banner.webp "the banner")"
+  check "a file beside the one a $kind row names" 1 "::error::check_archive: assets/secret.txt is in the archive and in no table"
+  grep -F "check_archive: assets/raw/ is in the archive and in no table" "$dir/out" > /dev/null || fail "a folder in which no file is allowed is not named once, as a folder: $(cat "$dir/out")"
+  if grep -F "draft.psd" "$dir/out" > /dev/null; then fail "each file of that folder is named: $(cat "$dir/out")"; fi
+done
+table "$big" "$(row may assets/banner.webp "the banner")" "$(row may assets/raw/ "the sources")" "$(row may assets/secret.txt "no secret")"
+check "a file, a folder below the root and another file, each with its row" 0 -
+table "$big" "$(row may assets/ "the pictures")"
+check "a row that names the folder allows all of it" 0 -
+table "$big" "$(row may assets "the pictures")"
+check "a folder is named with its slash, so that a row says how much it allows" 1 "::error::check_archive: tool/archive.tsv: assets is a folder: write assets/ to allow all of it, or name its files"
+table "$big" "$(row may assets/ "the pictures")" "$(row may assets/banner.webp "the banner")"
+check "a row for what a folder's row allows already" 1 "tool/archive.tsv: assets/banner.webp is allowed by assets/ already: take the row out"
+table "$big" "$(row may assets/ "the pictures")" "$(row must assets/banner.webp "the page shows it")"
+check "a file that must be there is no such row" 0 -
+
+package vendor/engine/Cargo.toml vendor/engine/lib.rs
+sources="$(row may vendor/ "the engine is built from it")"
+table "$big" "$sources" "$(row must vendor/engine/Cargo.toml "the hook builds it")"
 check "a file at any depth that must be there" 0 -
-table "$big" "$(row must vendor/engine/Cargo.toml "the hook builds it")" "$(row must vendor/engine/build.rs "the hook builds it")"
+table "$big" "$sources" "$(row must vendor/engine/Cargo.toml "the hook builds it")" "$(row must vendor/engine/build.rs "the hook builds it")"
 check "and is not" 1 "::error::check_archive: vendor/engine/build.rs is not in the archive: the hook builds it"
-table "$big" "$(row must vendor/engine "a folder")"
-check "a folder is no file" 1 "vendor/engine is not in the archive"
+for path in vendor/engine vendor/engine/; do
+  table "$big" "$sources" "$(row must "$path" "a folder")"
+  check "a folder is no file that must be there ($path)" 1 "$path is not in the archive"
+done
 package
 rm "$dir/files/LICENSE"
 check "the shared table's own files must be there" 1 "LICENSE is not in the archive"
@@ -95,12 +117,14 @@ table "$(row size 1.5MB why)"
 check "a size that is no whole number" 1 "a size is a whole number of bytes, not '1.5MB'"
 
 package
-table "$big" "$(row may assets "the banner")"
-check "a row that names nothing in the archive" 1 "tool/archive.tsv: assets names nothing in the archive: take the row out"
-table "$big" "$(row may lib "the library")"
-check "a row that whuppi/ci's table holds too" 1 "tool/archive.tsv: lib is in whuppi/ci's own table too: take the row out"
+for path in assets/ assets assets/banner.webp; do
+  table "$big" "$(row may "$path" "the banner")"
+  check "a row that names nothing in the archive ($path)" 1 "tool/archive.tsv: $path names nothing in the archive: take the row out"
+done
+table "$big" "$(row may lib/ "the library")"
+check "a row that whuppi/ci's table holds too" 1 "tool/archive.tsv: lib/ is in whuppi/ci's own table too: take the row out"
 table "$big" "$(row may lib/a.dart why)"
-check "an entry that may be there is a top-level name" 1 "may takes a top-level name, not 'lib/a.dart'"
+check "a row for what whuppi/ci's table allows already" 1 "tool/archive.tsv: lib/a.dart is allowed by lib/ already: take the row out"
 table "$big" "$(row allow x why)"
 check "a kind that does not exist" 1 "the kind is may, must or size, not 'allow'"
 table "$big" "$(printf 'may\ttool')"
