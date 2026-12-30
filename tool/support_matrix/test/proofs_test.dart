@@ -301,13 +301,16 @@ jobs:
           }),
           isEmpty);
     });
-    test('the shared reusable release runs no make target', () {
+    test('the shared reusable release is read from the tree of the tool', () {
       const String caller = '''
 jobs:
   release:
-    uses: whuppi/ci/.github/workflows/release.yml@v15.0.0
+    uses: whuppi/ci/.github/workflows/release.yml@v17.0.0
 ''';
       expect(released(caller), <String>['not-released']);
+      expect(released(caller, name: 'archive'), isEmpty);
+      expect(released(caller.replaceFirst('release.yml@', 'none.yml@'), name: 'archive'),
+          <String>['not-released']);
     });
   });
 

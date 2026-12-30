@@ -84,6 +84,40 @@ Repository-specific asset hashing belongs in the repository's own `tool/ci/relea
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
+## Moving to 17.0.0
+
+Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking lines name every change; here are the ones with more than one step.
+
+**The archive** (a package that publishes to pub.dev). The workflow lint is red until step 1 is done.
+
+1. Add the two targets to the Makefile, and run `make archive`. It names every entry of the archive that no table holds:
+
+   ```make
+   archive:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh
+   archive-write:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh --write-size
+   ```
+
+2. For each entry decide: a line in `.pubignore`, or a row in your `tool/archive.tsv` with its reason. A row is `kind`, `path` and `why`, separated by tabs; the head of [`tool/check_archive.sh`](../tool/check_archive.sh) has the kinds. Then run `make archive-write` for the size.
+3. Add the check to `tool/support.yaml` with a row on one Linux machine, and run `make support-write`:
+
+   ```yaml
+   archive:
+     group: pkg
+     title: Archive
+     world: <a world of yours with a Linux row>
+     keys: { unread: keep }
+     timeout_minutes: 10
+     proves:
+       - { name: archive-list, kind: lint, subject: artifact, data: [.pubignore, tool/archive.tsv] }
+       - { name: archive-size, kind: budget, subject: artifact, data: [tool/archive.tsv], write: archive-write }
+   ```
+
+4. A caller of the shared `release.yml` changes nothing there, and takes out an archive check of its own. A release workflow of your own builds the file once with `make archive ARCHIVE_OUT=<file>` and uploads it with `pub publish --from-archive=<file> --force`.
+
+**The checks workflow.** Take `labeled` out of the `pull_request` types and out of `concurrency: group:`.
+
 ## Moving to 16.0.0
 
 A gate's name now says what it judged, and a branch requires the gates judged for it ([why](ARCHITECTURE.md#what-a-gates-name-says)). The workflow lint fails until steps 1 to 3 are done, and the `Required checks` job until step 4. Do them in this order, on the branch that moves the `whuppi/ci` pins:

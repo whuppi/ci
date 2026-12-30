@@ -5,8 +5,8 @@
 # The CI workflow only does job orchestration (checkout, compile,
 # upload, publish); every decision and mutation lives here.
 #
-# Nine modes
-# ───────────
+# The modes
+# ─────────
 #   --gate               Check if this push should trigger a release.
 #                        A heading under '<!-- release: hold -->'
 #                        never does.
@@ -16,24 +16,25 @@
 #                        one with a number the rules do not give.
 #   --github-notes       Print GitHub Release notes to stdout.
 #   --update-tag-hashes  Stamp asset hashes into the tag and update it.
+#   --stamp-tree         Make the edits of the tag's tree (version, raw submodule
+#                        source, the package's hook) and commit nothing.
 #   --stamp-changelog    Build the filtered CHANGELOG.md for the pub.dev
-#                        tarball.
+#                        archive.
 #   --stamp-readme       Flatten the README <picture> banner to a single
 #                        <img> for the pub.dev tarball.
 #   --add-git-install    Append the git-install snippet to release notes.
 #   --add-pub-install    Append the pub.dev-install snippet to notes.
 #
-# (Tree stamping — version bump + generic submodule de-registration —
-# happens inside --discover; it is not a separate mode.)
-#
 # Pipeline flow (matches the reusable release.yml jobs)
 # ─────────────────────────────────────────
 #   1. gate      → --gate            should this push trigger anything?
-#   2. discover  → --discover        find version, stamp tag, create release
-#   3. git-note  → --add-git-install append the git-tag install snippet
-#   4. publish   → --stamp-changelog
+#   2. archive   → --stamp-tree
+#                  --stamp-changelog
 #                  --stamp-readme
-#                  dart pub publish
+#                  make archive      build and check what is uploaded, before a tag
+#   3. discover  → --discover        find version, stamp tag, create release
+#   4. git-note  → --add-git-install append the git-tag install snippet
+#   5. publish   → dart pub publish --from-archive
 #                  --add-pub-install
 #
 # Binary-shipping repositories add their own compile/upload jobs + the
@@ -111,6 +112,7 @@ Modes:
                             be published on pub.dev.
                             Env: BRANCH. Exit 1 on a faulty changelog.
 
+  --stamp-tree TAG          Make the edits of the tag's tree; commits nothing.
   --github-notes TAG        Print GitHub Release notes to stdout.
   --update-tag-hashes TAG   Stamp asset hashes into the tag (post-upload).
   --stamp-changelog TAG     Build the filtered CHANGELOG.md for pub.dev.
@@ -734,54 +736,12 @@ cmd_gate() {
 # Outputs : tag, version, has_release
 # ════════════════════════════════════════════════════════════════════
 
-cmd_discover() {
-  local branch="${BRANCH:?--discover requires BRANCH env var}"
-  local file
-  file=$(lane_changelog_file "$branch")
-
-  if [ ! -f "$file" ]; then
-    gh_output "has_release" "false"
-    echo "No $file found"
-    return 0  # passes: a lane with no changelog has no release
-  fi
-
-  local version
-  version=$(get_changelog_versions "$file" | sed -n 1p || true)
-  if [ -z "$version" ] || ! valid_semver "$version"; then
-    gh_output "has_release" "false"
-    echo "No valid version heading in $file"
-    return 0  # passes: a changelog with no version heading has no release
-  fi
-
-  local tag="v$version"
-  local is_pre=false
-  [[ "$version" == *-* ]] && is_pre=true
-
-  # The stable lane releases only stable versions; the prerelease lane only
-  # prereleases. (prod/main ↔ CHANGELOG.md, dev ↔ CHANGELOG.pre.md.)
-  if [[ "$file" == "CHANGELOG.md" && "$is_pre" == "true" ]]; then
-    echo "Skipping prerelease $version on $branch."
-    gh_output "has_release" "false"
-    return 0  # passes: a prerelease is not released from this lane
-  fi
-  if [[ "$file" == "CHANGELOG.pre.md" && "$is_pre" == "false" ]]; then
-    echo "Skipping stable $version on $branch."
-    gh_output "has_release" "false"
-    return 0  # passes: a stable version is not released from this lane
-  fi
-
-  # Idempotent: skip if the release already exists.
-  if gh release view "$tag" --repo "$REPO" --json tagName >/dev/null 2>&1; then
-    echo "Release $tag already exists."
-    gh_output "tag" "$tag"
-    gh_output "version" "$version"
-    gh_output "has_release" "true"
-    return 0  # passes: the release is already made
-  fi
-
-  # ── Stamp the tree: version + de-register any submodules ──
+# stamp_tree <tag>: the edits a release makes to the tree, and no commit: the version,
+# every submodule as raw source, and the package's own hook.
+stamp_tree() {
+  local tag="$1"
   echo "=== Stamping tag tree for $tag ==="
-  stamp_version "$version"
+  stamp_version "${tag#v}"
 
   # De-register every submodule so the tag is self-contained raw source —
   # A `git: ref:` dependency can't fetch submodules through pub. No-op when the
@@ -828,6 +788,62 @@ cmd_discover() {
       release_stamp_tree "$tag"
     fi
   fi
+}
+
+# --stamp-tree TAG: the same edits for a job that builds what is released before
+# the tag exists. It commits nothing and talks to nobody.
+cmd_stamp_tree() {
+  require_tag
+  require_pubspec
+  stamp_tree "$TAG"
+}
+
+cmd_discover() {
+  local branch="${BRANCH:?--discover requires BRANCH env var}"
+  local file
+  file=$(lane_changelog_file "$branch")
+
+  if [ ! -f "$file" ]; then
+    gh_output "has_release" "false"
+    echo "No $file found"
+    return 0  # passes: a lane with no changelog has no release
+  fi
+
+  local version
+  version=$(get_changelog_versions "$file" | sed -n 1p || true)
+  if [ -z "$version" ] || ! valid_semver "$version"; then
+    gh_output "has_release" "false"
+    echo "No valid version heading in $file"
+    return 0  # passes: a changelog with no version heading has no release
+  fi
+
+  local tag="v$version"
+  local is_pre=false
+  [[ "$version" == *-* ]] && is_pre=true
+
+  # The stable lane releases only stable versions; the prerelease lane only
+  # prereleases. (prod/main ↔ CHANGELOG.md, dev ↔ CHANGELOG.pre.md.)
+  if [[ "$file" == "CHANGELOG.md" && "$is_pre" == "true" ]]; then
+    echo "Skipping prerelease $version on $branch."
+    gh_output "has_release" "false"
+    return 0  # passes: a prerelease is not released from this lane
+  fi
+  if [[ "$file" == "CHANGELOG.pre.md" && "$is_pre" == "false" ]]; then
+    echo "Skipping stable $version on $branch."
+    gh_output "has_release" "false"
+    return 0  # passes: a stable version is not released from this lane
+  fi
+
+  # Idempotent: skip if the release already exists.
+  if gh release view "$tag" --repo "$REPO" --json tagName >/dev/null 2>&1; then
+    echo "Release $tag already exists."
+    gh_output "tag" "$tag"
+    gh_output "version" "$version"
+    gh_output "has_release" "true"
+    return 0  # passes: the release is already made
+  fi
+
+  stamp_tree "$tag"
 
   # ── Commit, push to staging, create the GitHub Release ──
   git_ci_identity
@@ -1275,6 +1291,7 @@ main() {
     --gate)              cmd_gate ;;
     --check-versions)    cmd_check_versions ;;
     --discover)          cmd_discover ;;
+    --stamp-tree)        cmd_stamp_tree ;;
     --github-notes)      cmd_github_notes ;;
     --update-tag-hashes) cmd_update_tag_hashes ;;
     --stamp-changelog)   cmd_stamp_changelog ;;

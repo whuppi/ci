@@ -1,9 +1,13 @@
-# Reusable release pipeline for a pure-Dart/Flutter package: gate → discover →
-# git-install-note → publish. All release logic lives in tool/ci/release.sh,
+# Reusable release pipeline for a pure-Dart/Flutter package: gate → archive →
+# discover → git-install-note → publish. The archive is built and checked once, from
+# the stamped tree and before the tag, by the package's own `make archive`
+# (tool/check_archive.sh); publish uploads that file. So a refused archive costs no
+# version, and what was looked at is what is uploaded. All release logic lives in tool/ci/release.sh,
 # invoked through the release-tool action (which runs it from the action cache,
 # never from inside the repository workspace). No compile/upload jobs — a package
 # with no shipped binaries skips them (a binary-shipping repository authors its
-# own workflow around the same release-tool steps).
+# own workflow around the same release-tool steps, in the order its archive needs:
+# one that holds what the release itself uploads can only be checked after the tag).
 #
 # The caller resolves the lane (dev/prod) and passes it as `branch`, carries
 # the trigger (changelog push + dispatch), and provides the pub.dev credential.
@@ -43,12 +47,18 @@ jobs:
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.tree.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ inputs.branch }}
           persist-credentials: false
+      # The later jobs take this commit and not the branch, which may move meanwhile:
+      # the archive and the tag are then made of one tree.
+      - name: The commit that is released
+        id: tree
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       # Backstop: even if a faulty merge skipped the PR check, refuse to
       # release a lane whose changelog adds more than one new version.
       - name: Version sanity
@@ -67,10 +77,64 @@ jobs:
         with:
           mode: --gate
 
+  # ── Build and check what is uploaded ─────────────────────────────
+  archive:
+    name: Archive
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read  # reads the checkout
+    env:
+      TAG: v${{ needs.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.gate.outputs.sha }}
+          submodules: recursive
+          persist-credentials: false
+      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - name: Stamp the tree as the tag's
+        uses: whuppi/ci/actions/release-tool@main
+        with:
+          mode: --stamp-tree
+          tag: ${{ env.TAG }}
+      - name: Build filtered changelog
+        uses: whuppi/ci/actions/release-tool@main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          mode: --stamp-changelog
+          tag: ${{ env.TAG }}
+      - name: Flatten README banner for pub.dev
+        uses: whuppi/ci/actions/release-tool@main
+        with:
+          mode: --stamp-readme
+      - name: Ephemeral commit (clean git for pub)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "stamp: $TAG" --allow-empty
+      - name: Build and check the archive
+        env:
+          ARCHIVE_OUT: ${{ runner.temp }}/pub-archive/archive.tar.gz
+        run: make archive
+      # For as long as an approval of the environment may be waited for.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pub-archive
+          path: ${{ runner.temp }}/pub-archive/archive.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
   # ── Discover version + create release ────────────────────────────
   discover:
     name: Discover version
-    needs: gate
+    needs: [gate, archive]
     if: needs.gate.outputs.should_run == 'true'
     concurrency:
       group: release-${{ needs.gate.outputs.version || github.run_id }}
@@ -87,7 +151,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ inputs.branch }}
+          ref: ${{ needs.gate.outputs.sha }}
           submodules: recursive
           persist-credentials: false
       - name: Find + create release
@@ -130,7 +194,7 @@ jobs:
     timeout-minutes: 20
     environment: ${{ inputs.branch }}
     permissions:
-      contents: write  # ephemeral stamp commit + release-notes install snippet
+      contents: write  # release-notes install snippet
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,33 +202,19 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: whuppi/ci/actions/capabilities/fvm@main
-      - name: Build filtered changelog
-        uses: whuppi/ci/actions/release-tool@main
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          mode: --stamp-changelog
-          tag: ${{ needs.discover.outputs.tag }}
-      - name: Flatten README banner for pub.dev
-        uses: whuppi/ci/actions/release-tool@main
-        with:
-          mode: --stamp-readme
-      - name: Ephemeral commit (clean git for pub publish)
-        env:
-          TAG: ${{ needs.discover.outputs.tag }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "stamp: $TAG" --allow-empty
       - name: Materialize pub.dev credentials
         env:
           PUB_CREDS: ${{ secrets.pub-credentials }}
         run: |
           mkdir -p "$HOME/.config/dart"
           printf '%s' "$PUB_CREDS" > "$HOME/.config/dart/pub-credentials.json"
-      - run: fvm dart pub get --no-example
-      - run: fvm dart pub publish --force
+      - name: The checked archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pub-archive
+          path: ${{ runner.temp }}/pub-archive
+      # pub uploads the file as it is and builds nothing here.
+      - run: fvm dart pub publish --from-archive="$RUNNER_TEMP/pub-archive/archive.tar.gz" --force
       - name: Add pub.dev install snippet
         uses: whuppi/ci/actions/release-tool@main
         env:

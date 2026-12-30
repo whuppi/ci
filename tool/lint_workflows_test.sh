@@ -1157,6 +1157,77 @@ lint "$work/pr-rows"
 flagged "$(edit_section "$out")" "the workflow calls pull-request.yml, which every edit starts, and has rows jobs" "a caller with rows"
 ok "a caller of pull-request.yml with rows jobs is a finding"
 
+# --- a package's upload and its archive -------------------------------------
+
+archive_section() { sed -n '/^── an upload to pub.dev/,/^── /p' <<<"$1"; }
+publisher() { # <folder> <run line>
+  new_repo "$1"
+  printf 'name: Ship\non:\n  push:\njobs:\n  ship:\n    name: "release: Ship"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: %s\n' "$2" > "$1/.github/workflows/ship.yml"
+  git -C "$1" add -A
+}
+n=0
+for words in 'fvm dart pub publish --force' 'dart pub publish' 'flutter pub publish -f'; do
+  n=$((n + 1))
+  publisher "$work/upload-$n" "$words"
+  lint "$work/upload-$n"
+  flagged "$(archive_section "$out")" "uploads an archive that nothing looked at" "$words"
+done
+ok "an upload that packs the tree itself is a finding"
+for words in 'fvm dart pub publish --from-archive=a.tar.gz --force' 'dart pub publish --to-archive=a.tar.gz' 'dart pub publish --dry-run' 'dart pub publish -n' 'echo pub publisher'; do
+  n=$((n + 1))
+  publisher "$work/upload-$n" "$words"
+  lint "$work/upload-$n"
+  clean "$(archive_section "$out")" "$words"
+done
+ok "an upload of a checked archive, a pack and a dry run are none"
+
+releaser() { # <folder> <uses>
+  new_repo "$1"
+  printf 'name: Release\non:\n  push:\njobs:\n  release:\n    permissions: write-all\n    uses: %s\n' "$2" > "$1/.github/workflows/release.yml"
+  git -C "$1" add -A
+}
+shared='whuppi/ci/.github/workflows/release.yml@v17.0.0'
+releaser "$work/no-archive" "$shared"
+lint "$work/no-archive"
+flagged "$(archive_section "$out")" "release.yml:7: the shared release runs make archive, which this repository's Makefile does not have" "a caller of the shared release with no archive target"
+releaser "$work/with-archive" "$shared"
+printf 'archive:\n\t@false\n' > "$work/with-archive/Makefile"
+lint "$work/with-archive"
+clean "$(archive_section "$out")" "a caller with the target, which the lint does not run"
+ok "a repository that calls the shared release has the make target it runs"
+
+# --- a row written by hand ---------------------------------------------------
+
+hand_section() { sed -n '/^── a row written by hand/,/^── /p' <<<"$1"; }
+hand() { # <folder> <the job's minutes> <the row's minutes> <uses>
+  new_repo "$1"
+  cat > "$1/.github/workflows/hand.yml" <<YAML
+name: Hand
+on:
+  push:
+jobs:
+  hand:
+    name: "release: Hand"
+    runs-on: ubuntu-24.04
+    timeout-minutes: $2
+    steps:
+      - uses: $4
+        with:
+          row: '{"name":"\${{ matrix.name }}","make":"t","timeout_minutes":$3}'
+YAML
+  git -C "$1" add -A
+}
+hand "$work/hand-short" 10 10 whuppi/ci/actions/row@v17.0.0
+lint "$work/hand-short"
+flagged "$(hand_section "$out")" "hand.yml:8: the job ends after 10 minutes and its row after 10; the job needs 14, so that a hung target is a failed step with its log" "a job no longer than its row"
+hand "$work/hand-run" 13 10 whuppi/ci/actions/row-run@v17.0.0
+lint "$work/hand-run"
+flagged "$(hand_section "$out")" "the job needs 14" "row-run by itself"
+hand "$work/hand-good" 14 10 whuppi/ci/actions/row@v17.0.0
+lint "$work/hand-good"
+clean "$(hand_section "$out")" "a job with the four minutes of a generated one"
+ok "a job that runs a row written by hand outlives the row by the minutes a generated one has"
+
 # --- no yq, and a root that is not a folder ---------------------------------
 
 mkdir "$work/nobin"

@@ -62,6 +62,17 @@
 #        one would stand in for the run of the push: GitHub's required checks read
 #        the newest run of a commit alone; and a repository with a gate on
 #        pull_request has exactly one workflow that calls pull-request.yml.
+#  13. an upload to pub.dev is of a checked archive — a pub publish in a run:
+#        block names the file it uploads (--from-archive), or packs one
+#        (--to-archive), or is a dry run: any other packs the tree at the moment of
+#        the upload, which nothing has looked at. A repository that calls the
+#        shared release.yml has the make target archive, which that workflow runs.
+#        Where the check stands is the package's own order: an archive that holds
+#        what its release uploads cannot be made before the tag.
+#  14. a row written by hand has the time of a generated one — a job that hands
+#        actions/row or actions/row-run a row as text outlives the row's
+#        timeout_minutes by the minutes the support tool adds (reportMinutes), or
+#        GitHub ends the job first and a hung target leaves no log.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -660,6 +671,37 @@ if [ "${#callers[@]}" -gt 1 ]; then
   done
 fi
 end_section "an edit starts the workflow that calls pull-request.yml, and no other workflow with a gate"
+
+# ── 13. an upload to pub.dev is of a checked archive ──────────────────
+begin "an upload to pub.dev is of an archive that was checked"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  while IFS= read -r words; do
+    grep -E '(^|[[:space:]])pub[[:space:]]+publish([[:space:]]|$)' <<<"$words" >/dev/null || continue
+    if grep -E '[[:space:]](--dry-run|-n|--from-archive|--to-archive)([[:space:]=]|$)' <<<"$words" >/dev/null; then continue; fi
+    finding "$f" "$(line_of "$f" 1 "$words")" "it uploads an archive that nothing looked at; let make archive (tool/check_archive.sh) build and check the file, and upload that file with pub publish --from-archive"
+  done < <(yq -r '(.jobs // {}) | .[] | (.steps // [])[] | .run // ""' "$f" 2>/dev/null)
+  if grep -E '^whuppi/ci/\.github/workflows/release\.yml@' <<<"$(yq -r '(.jobs // {}) | .[] | .uses // ""' "$f" 2>/dev/null)" >/dev/null \
+     && ! make -n archive >/dev/null 2>&1; then
+    finding "$f" "$(line_of "$f" 1 "whuppi/ci/.github/workflows/release.yml@")" "the shared release runs make archive, which this repository's Makefile does not have; docs/UPDATING.md of whuppi/ci, \"Moving to 17.0.0\", has the target"
+  fi
+done
+end_section "every upload names a checked archive, and a caller of the shared release has make archive"
+
+# ── 14. a row written by hand has the time of a generated one ─────────
+begin "a row written by hand ends before its job"
+report_minutes="$(sed -n 's/^const int reportMinutes = \([0-9]*\);$/\1/p' "$tool_root/tool/support_matrix/lib/src/types.dart")"
+[ -n "$report_minutes" ] || { echo "lint_workflows: no reportMinutes in the support tool" >&2; exit 2; }
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  while IFS=$'\t' read -r key job_minutes row; do
+    [ -n "$key" ] || continue
+    row_minutes="$(jq -r '.timeout_minutes // ""' <<<"$row" 2>/dev/null)" || continue
+    case "$job_minutes$row_minutes" in *[!0-9]*) continue ;; esac
+    [ -n "$row_minutes" ] && [ -n "$job_minutes" ] || continue
+    [ "$((row_minutes + report_minutes))" -le "$job_minutes" ] \
+      || finding "$f" "$(line_of "$f" "$(key_line "$f" "$key")" "timeout-minutes:")" "the job ends after $job_minutes minutes and its row after $row_minutes; the job needs $((row_minutes + report_minutes)), so that a hung target is a failed step with its log"
+  done < <(yq -r '(.jobs // {}) | to_entries[] | .key as $k | (.value."timeout-minutes" // "") as $m | (.value.steps // [])[] | select((.uses // "") | test("actions/row(-run)?(@|$)")) | [$k, $m, (.with.row // "" | sub("\n"; " "))] | join("\t")' "$f" 2>/dev/null)
+done
+end_section "every job that runs a row as text outlives it by $report_minutes minutes"
 
 echo ""
 if [ "$status" -eq 0 ]; then

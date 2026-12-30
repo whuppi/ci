@@ -19,6 +19,10 @@ const String _workflows = '.github/workflows';
 /// `self-release.yml`.
 final RegExp _releaseName = RegExp(r'^(?:[^/]*-)?release(?:-[^/]*)?\.ya?ml$');
 
+/// A call of a reusable workflow of whuppi/ci, at any ref.
+final RegExp _sharedWorkflow =
+    RegExp(r'^whuppi/ci/\.github/workflows/([^/@]+)@');
+
 /// An expression of GitHub's, left in a text after the matrix was filled in.
 final RegExp _expression = RegExp(r'\$\{\{.*?\}\}');
 
@@ -39,8 +43,12 @@ class Releases {
 /// target through a `make` word of its `run:`, the `make` of its `with:` or the
 /// `make` of the row it hands to an action; a job's matrix fills the
 /// `matrix.<key>` expressions of each. A target that stays an expression is not
-/// found, so a proof of it is listed as not run.
-Releases readReleases() {
+/// found, so a proof of it is listed as not run. A job that calls a workflow of
+/// whuppi/ci is followed into that file in [toolTree], the tree this tool runs from: it is
+/// the release the package's workflows pin, all at one ref.
+Releases readReleases([String? toolTree]) {
+  final String tree =
+      toolTree ?? File.fromUri(Platform.script).parent.parent.parent.parent.path;
   final Directory dir = Directory(_workflows);
   if (!dir.existsSync()) {
     return const Releases(<String>[], <String, List<String>>{});
@@ -63,7 +71,7 @@ Releases readReleases() {
     if (jobs is! Map) {
       continue;
     }
-    _addRuns(jobs, '$_workflows/$file', runs, <String>{file});
+    _addRuns(jobs, '$_workflows/$file', runs, <String>{'$_workflows/$file'}, tree);
   }
   return Releases(files, <String, List<String>>{
     for (final MapEntry<String, Set<String>> entry in runs.entries)
@@ -72,23 +80,25 @@ Releases readReleases() {
 }
 
 /// Adds to [runs] the targets the jobs of one workflow run, and those of the
-/// workflows of this repository they call. [seen] stops a call loop. A job that
+/// workflows of this repository and of whuppi/ci ([tree]) they call. [seen] stops a call
+/// loop. A job that
 /// is switched off, or whose failure is allowed, runs nothing that counts.
 void _addRuns(Map<Object?, Object?> jobs, String path,
-    Map<String, Set<String>> runs, Set<String> seen) {
+    Map<String, Set<String>> runs, Set<String> seen, String tree) {
   for (final Object? job in jobs.values) {
     if (job is! Map || _off(job)) {
       continue;
     }
     final Object? called = job['uses'];
-    if (called is String && called.startsWith('./$_workflows/')) {
-      final String name = called.split('/').last;
-      final File file = File('$_workflows/$name');
-      if (seen.add(name) && file.existsSync()) {
+    final RegExpMatch? shared = _sharedWorkflow.firstMatch('$called');
+    if (shared != null || '$called'.startsWith('./$_workflows/')) {
+      final String name = shared?.group(1) ?? '$called'.split('/').last;
+      final File file = File('${shared == null ? '' : '$tree/'}$_workflows/$name');
+      if (seen.add(file.path) && file.existsSync()) {
         final Object? root = loadYaml(file.readAsStringSync());
         final Object? inner = root is Map ? root['jobs'] : null;
         if (inner is Map) {
-          _addRuns(inner, path, runs, seen);
+          _addRuns(inner, path, runs, seen, tree);
         }
       }
       continue;

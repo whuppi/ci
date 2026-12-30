@@ -375,7 +375,7 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 |:---|:---|:---|
 | `pr-checks.yml` | the jobs that read the tree: tracked files, changelog versions, workflow and shell lint | every event of your checks workflow |
 | `pull-request.yml` | the jobs that read the pull request: its title and its commits' authors, the promotion chain, the required checks against the base branch's ruleset | `pull_request` |
-| `release.yml` | release trigger, discover, publish to pub.dev | `push` (changelog), `workflow_dispatch` |
+| `release.yml` | release trigger, your `make archive` on the stamped tree, the tag, and the upload of that archive to pub.dev | `push` (changelog), `workflow_dispatch` |
 | `upgrade-check.yml` | one pull request per kind: the Flutter SDK pin, the lockfiles and, when you opt in, the pins of `tool/versions.env` and every action ref | `schedule` |
 | `triage.yml` | labels and assigns, and takes the `test-` labels off | `issues`, `pull_request_target` |
 | `labels.yml` | syncs labels to `tool/labels.json` plus your own `labels.extra.json`, in your `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` |
@@ -417,6 +417,7 @@ Run each through `bash tool/ci_tool.sh <path>`.
 |:---|:---|
 | `tool/ci_tool.sh` | the one file that a package commits: it fetches the pinned release into `.ci-tool/<ref>/` once and runs a tool from there |
 | `tool/lint_shell.sh` | shellcheck, the portability scans, and the rule that an early success states its reason (`# passes: <reason>`). Run it on your own scripts |
+| `tool/check_archive.sh` | lets pub write the archive it would upload, and holds its files and its size to `tool/archive.tsv` ([add it](docs/UPDATING.md#moving-to-1700)) |
 | `tool/check_glibc_ceiling.sh` | fails a Linux library that asks for a newer glibc, libgcc or libstdc++ than the floor you give. `tool/glibc_floors.tsv` has each glibc's limits |
 | `tool/support_matrix/support.sh` | the support model. You write `tool/support.yaml`, and `support.sh check` holds you to it. Its folder's README has a complete small model |
 | `tool/doc_samples/doc_samples.sh` | holds the Dart samples of your documents equal to code under `test/doc_samples/` that is proven ([add a sample](tool/doc_samples/README.md), [adopt it](docs/UPDATING.md#adopting-the-doc-samples-tool)) |

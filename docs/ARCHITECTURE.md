@@ -194,6 +194,14 @@ Each such `run:` block sets a `CI_ROOT` from that depth, sources `"$CI_ROOT/tool
 
 To run the shared `release.sh`, prefer the `release-tool` action over a workspace checkout, in every workflow, reusable or repository-authored. It runs the script from the action cache in the repository's working directory, so (a) its ref is Dependabot-bumpable like any action (a checkout step's `with: ref:` is not), and (b) nothing shared sits in the workspace to leak into a stamped release tree or a pub tarball. The remaining `.ci-tool/` checkout pattern is for reusable-workflow jobs that need several tool files at once (the workflow lint of `pr-checks.yml` needs `versions.env`, `lint_shell` and the commit-types fallback). As defense in depth, release.sh's discover excludes `.ci-tool` from the stamped tree even though nothing should put it there.
 
+### The archive a package uploads
+
+`tool/check_archive.sh` lets pub write the archive in place of the upload and reads the list of its files from it. A package runs it as `make archive`: in a row that keeps the unread files (`keys: { unread: keep }`), since those files are in the archive, and in the release. The shared `release.yml` builds and checks the archive once, from the stamped tree and before the tag, and uploads that file with `--from-archive`: a refused archive costs no version, and the bytes that were checked are the bytes that are uploaded. Its jobs take the commit the gate judged and not the branch, which may move between two jobs.
+
+A package whose archive holds what its own release uploads, such as the hashes of its binaries, cannot make that archive before the tag. It writes its own release workflow, with the same target and the same upload, in the order it needs; no lint and no support rule asks where the check stands. Its row on every pull request is what protects the version.
+
+`--to-archive` and `--from-archive` are options that pub does not list in its help. When an SDK drops them, `check_archive.sh` says so by name.
+
 ## The versioned release and the ref stamp
 
 whuppi/ci ships immutable version tags cut from `CHANGELOG.md`. Repositories pin exact versions and upgrade one repository at a time through a grouped Dependabot pull request that runs that repository's own CI. That is the whole reason for versioned releases: a shared-CI change lands in each repository on its own schedule, tested by the pull request that adopts it, never all at once.
