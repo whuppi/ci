@@ -162,10 +162,10 @@ class SupportedLine {
   /// The architectures of the line.
   final String arch;
 
-  /// The oldest supported version, in words.
+  /// The floor, in words.
   final String oldest;
 
-  /// The newest supported version, in words.
+  /// The newest version, in words.
   final String newest;
 
   /// The releases its two cells name.
