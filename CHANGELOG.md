@@ -18,6 +18,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - **Breaking:** the tracked-files check refuses an Apple team in the Xcode project of an example app, since it is one person's → take the `DEVELOPMENT_TEAM` lines out and give the team to the build
 - Added `releases: <system>` for a range in `tool/support.yaml` that tracks no system, so its versions get their names and years too
 - Added `tool/check_archive.sh`, which holds the files and the size of the archive pub would upload to a table with a reason for each
+- Added a line at the start of each row with the processors, the memory and the load of its machine, so that a slow row can be told from a slow machine
 - Added `release.sh --stamp-tree`, the edits of a release's tree for a job that builds before the tag exists
 - Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
 - Changed the support check to name a file that no `seams.runs_on` entry names when its calls count for more systems than the lock has them for, which only `lock` noticed
