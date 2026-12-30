@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 
 import 'package:support_matrix/src/generate.dart';
 import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/releases.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
@@ -58,7 +59,7 @@ void main() {
   group('the fixture blocks equal the golden files', () {
     final Model model = fixtureModel();
     final Generated generated = generateBlocks(model, deriveRows(model, fixtureLock()).rows,
-        fixtureLock(), null, fixture('row-steps.yml'));
+        fixtureLock(), null, fixture('row-steps.yml'), systemReleasesOfTool('.'));
 
     test('no problem', () {
       expect(generated.problems, isEmpty);

@@ -5,6 +5,7 @@ import 'package:support_matrix/src/generate.dart';
 import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/releases.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/types.dart';
 import 'package:support_matrix/src/verdict.dart';
@@ -29,7 +30,8 @@ void expectPath(String yaml, String path) {
 /// The document the way the `doc` command derives it.
 String docOf(Model model, Lock? lock, [String? roadmap]) {
   final Derived derived = deriveRows(model, lock);
-  final Generated generated = generateBlocks(model, derived.rows, lock);
+  final Generated generated = generateBlocks(
+      model, derived.rows, lock, null, '', systemReleasesOfTool('.'));
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds) judge(world, derived.rows, roadmap),
   ];
@@ -39,7 +41,7 @@ String docOf(Model model, Lock? lock, [String? roadmap]) {
     ...generated.problems,
     ...checkCalls(model, lock, const <SourceFile>[], ranges: rangesToCheck(model, reports)),
     for (final WorldReport report in reports) ...report.problems,
-  ]);
+  ], systemReleases: systemReleasesOfTool('.'));
 }
 
 /// The document of the fixtures.
@@ -167,8 +169,7 @@ claims:
       final String doc = docOf(model, lock);
       expect(
           doc,
-          contains('| Target | Architectures | Supported | Floor | Newest | '
-              'Source |'));
+          contains('| Target | Architectures | Oldest | Newest | Source |'));
       expect(doc, isNot(contains('May also run from')));
       expect(doc,
           contains('| [Dart tool](https://example.org/dart%20%28a%29) |'));

@@ -12,14 +12,16 @@
 
 ## Supported versions
 
-| Target | Architectures | Supported | Floor | Newest | Source |
-|---|---|---|---|---|---|
-| Android | x64, Arm32, Arm64 | 24 to 37 | 24 | 37 | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
-| iOS | Arm64 | 15 to 27 | 15 | 27 | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
-| Chrome | JavaScript, WebAssembly | 80 and newer | 80 |  | the package's own calls; raised to 80: 80 is the first Chrome the suite's stubs run on |
-| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 and newer | 15.6 |  | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
-| macOS, in an app | x64, Arm64 | Monterey (12) to Golden Gate (27) | 12 | 27 | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
-| macOS, as a Dart tool | x64, Arm64 | 15, 26, 27 | 15 | 27 | [macOS, as a Dart tool](https://dart.dev/get-dart#system-requirements) |
+| Target | Architectures | Oldest | Newest | Source |
+|---|---|---|---|---|
+| Android | x64, Arm32, Arm64 | 7.0, API 24 (2016) | 17, API 37 (2026) | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e`; [7.0, API 24](https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java); [17, API 37](https://android-developers.googleblog.com/2026/06/Android-17.html) |
+| iOS | Arm64 | 15 (2021) | 27 (2026) | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e`; [15](https://support.apple.com/en-us/120989); [27](https://support.apple.com/en-us/100100) |
+| Chrome | JavaScript, WebAssembly | 80 (2020) | newest | the package's own calls; raised to 80: 80 is the first Chrome the suite's stubs run on |
+| Safari | JavaScript, WebAssembly (26.2+ with opt-in) | 15.6 (2022) | newest | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e` |
+| macOS, in an app | Arm64 | Monterey 12 (2021) | Golden Gate 27 (2026) | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e`; [Monterey 12](https://support.apple.com/en-us/120989); [Golden Gate 27](https://support.apple.com/en-us/100100) |
+| macOS, in an app | x64 | Monterey 12 (2021) | Tahoe 26 (2025) | Flutter's file at `080d98a0314d1ea7de80d9d9f577a4b6feb08f2e`; [Monterey 12](https://support.apple.com/en-us/120989); [Tahoe 26](https://support.apple.com/en-us/100100) |
+| macOS, as a Dart tool | Arm64 | Sequoia 15 (2024) | Golden Gate 27 (2026) | [macOS, as a Dart tool](https://dart.dev/get-dart#system-requirements); [Sequoia 15](https://support.apple.com/en-us/100100); [Golden Gate 27](https://support.apple.com/en-us/100100) |
+| macOS, as a Dart tool | x64 | Sequoia 15 (2024) | Tahoe 26 (2025) | [macOS, as a Dart tool](https://dart.dev/get-dart#system-requirements); [Sequoia 15](https://support.apple.com/en-us/100100); [Tahoe 26](https://support.apple.com/en-us/100100) |
 
 ## Browser calls
 

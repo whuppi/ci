@@ -116,6 +116,10 @@ Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking
 
 4. A caller of the shared `release.yml` changes nothing there, and takes out an archive check of its own. A release workflow of your own builds the file once with `make archive ARCHIVE_OUT=<file>` and uploads it with `pub publish --from-archive=<file> --force`.
 
+**The support table** (a package with claims). Run `make support-lock`, then `make support-write`. A version with no name yet stops with `unknown-release`: its row is added in whuppi/ci. A range of a system that has no `tracks: native/<system>`, such as a second Linux line, says which one it speaks of with `releases: linux`.
+
+**An example app's Apple team.** Take the `DEVELOPMENT_TEAM` lines out of its `project.pbxproj`. The simulator needs none; for a phone, pick your team in Xcode and do not commit it.
+
 **The checks workflow.** Take `labeled` out of the `pull_request` types and out of `concurrency: group:`.
 
 ## Moving to 16.0.0

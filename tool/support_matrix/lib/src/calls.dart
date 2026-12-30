@@ -132,6 +132,39 @@ EngineRelease? engineReleaseAt(Lock lock, String id, String floor) {
   return own == null || theirs == null ? null : (own, theirs);
 }
 
+/// [lock] with the release date of the floor of each range that tracks a browser, read
+/// from the compat data [bcd]: empty when the data has none, since its schema asks for
+/// no date. A release is found with a trailing `.0` added or removed, as
+/// [engineReleaseAt] finds one.
+Lock withReleaseDates(Model model, Lock lock, Object? bcd) {
+  final Object? browsers = bcd is Map<String, dynamic> ? bcd['browsers'] : null;
+  String dateOf(String id, String floor) {
+    final Object? browser = browsers is Map<String, dynamic> ? browsers[id] : null;
+    final Object? releases = browser is Map<String, dynamic> ? browser['releases'] : null;
+    if (releases is! Map<String, dynamic>) {
+      return '';
+    }
+    final String other =
+        floor.endsWith('.0') ? floor.substring(0, floor.length - 2) : '$floor.0';
+    final Object? release = releases[floor] ?? releases[other];
+    final Object? date = release is Map<String, dynamic> ? release['release_date'] : null;
+    return date is String ? date : '';
+  }
+
+  final Map<String, RangeFacts> ranges = <String, RangeFacts>{...lock.ranges};
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final (String, String)? track = trackOf(entry.value);
+    final String? floor = effectiveFloor(model, lock, entry.key);
+    final RangeFacts? facts = ranges[entry.key];
+    if (track != null && track.$1 == bcdKind && floor != null && facts != null) {
+      ranges[entry.key] =
+          facts.withReleased(<String, String>{floor: dateOf(track.$2, floor)});
+    }
+  }
+  return Lock(lock.flutterRef, lock.cards, ranges,
+      sources: lock.sources, calls: lock.calls, engines: lock.engines);
+}
+
 /// The `__meta.version` of a compat data file, or null when it has none.
 String? bcdVersion(Object? bcd) {
   if (bcd is Map<String, dynamic>) {

@@ -14,6 +14,9 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - **Breaking:** the shared `release.yml` runs your `make archive` on the stamped tree before the tag, and uploads the file it checked → add the target, `tool/archive.tsv` and its row, as `docs/UPDATING.md`, "Moving to 17.0.0", says
 - **Breaking:** the workflow lint refuses a `pub publish` that packs the tree at the upload, and a job that ends less than four minutes after its hand-written row → upload with `--from-archive`; raise the job's `timeout-minutes`
 - **Breaking:** the capability `xcode-cache` is gone, since an archive of an older runner image fails the build and one of the same image saved no measurable time → take `xcode-cache`, `xcode-cache-target` and `xcode-key-extra` off your rows, and delete the caches whose key starts with `xcode-`
+- **Breaking:** the support table says each version as people know it, in the columns Oldest and Newest: Android `7.0, API 24 (2016)`, macOS `Monterey 12 (2021)`, Chrome `92 (2021)`, glibc with the distributions that carry it, and a line of its own for Intel Macs → run `make support-lock` and `make support-write`
+- **Breaking:** the tracked-files check refuses an Apple team in the Xcode project of an example app, since it is one person's → take the `DEVELOPMENT_TEAM` lines out and give the team to the build
+- Added `releases: <system>` for a range in `tool/support.yaml` that tracks no system, so its versions get their names and years too
 - Added `tool/check_archive.sh`, which holds the files and the size of the archive pub would upload to a table with a reason for each
 - Added `release.sh --stamp-tree`, the edits of a release's tree for a job that builds before the tag exists
 - Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
@@ -28,6 +31,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - Fixed a test that failed after it had finished passing an Android emulator row, and a report left from an earlier run speaking for this one
 - Fixed the watchdog ending an `adb uninstall` that a run needs before its next test file — it ends an adb call only when it is still there 30 seconds later
 - Fixed `artifact-cache` losing a finished build when the row's target failed or was cancelled, and saving an archive without a file that `ready-files` names
+- Fixed the support table's link drawn as a row of the table — the empty line before it was dropped when the block was written
 - Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
 - Fixed `phone_browser.sh` leaving Safari open when it was ended before the page had opened
 

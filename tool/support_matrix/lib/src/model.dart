@@ -386,21 +386,26 @@ List<CallException> _exceptions(Object? node, Set<String> variants) {
   return out;
 }
 
+String? _releases(Map<String, Object?> map, String path) =>
+    map.containsKey('releases') ? _string(map['releases'], '$path.releases') : null;
+
 RangeSource _rangeSource(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
   final String? tracks = map.containsKey('tracks')
       ? _tracks(_string(map['tracks'], '$path.tracks'), '$path.tracks')
       : null;
   if (map.containsKey('flutter')) {
-    _only(map, path, const <String>{'flutter', 'tracks'});
+    _only(map, path, const <String>{'flutter', 'tracks', 'releases'});
     return RangeSource(
       flutter: _string(map['flutter'], '$path.flutter'),
+      releases: _releases(map, path),
       tracks: tracks,
     );
   }
   if (map.containsKey('stated') || map.containsKey('source')) {
     _only(map, path, const <String>{
       'stated', 'arch', 'source', 'tracks', 'engine_of', 'engine', 'engine_version',
+      'releases',
     });
     final bool named = map.containsKey('engine_of');
     if (!named && (map.containsKey('engine') || map.containsKey('engine_version'))) {
@@ -413,6 +418,7 @@ RangeSource _rangeSource(Object? node, String path) {
       arch: _safe(_string(_need(map, path, 'arch'), '$path.arch'), '$path.arch',
           templates: false),
       source: _string(_need(map, path, 'source'), '$path.source'),
+      releases: _releases(map, path),
       tracks: tracks,
       engineOf: named ? _string(map['engine_of'], '$path.engine_of') : null,
       engine: named ? _string(_need(map, path, 'engine'), '$path.engine') : null,

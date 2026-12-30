@@ -27,6 +27,7 @@ import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/names.dart';
 import 'package:support_matrix/src/probe.dart';
 import 'package:support_matrix/src/proofs.dart';
+import 'package:support_matrix/src/releases.dart';
 import 'package:support_matrix/src/row_keys.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/runner_labels.dart';
@@ -306,7 +307,9 @@ int _usageError(String message) {
 /// other command has that file, so no other can derive them; their keys are
 /// held to `needs_features` on their own.
 Map<String, Object?> _fromModel(RangeFacts facts) =>
-    facts.toJson()..remove('features');
+    facts.toJson()
+      ..remove('features')
+      ..remove('released');
 
 /// What the Dart executable runs as the scanner: the kernel snapshot of
 /// [scanner], compiled once and kept under `.dart_tool/support_matrix`, or [scanner]
@@ -423,6 +426,10 @@ List<SourceFile> _sourceFiles(Model model) {
   ];
 }
 
+/// The names and years of the systems' releases, from the tool's own table.
+SystemReleases _systemReleases() =>
+    systemReleasesOfTool(File.fromUri(Platform.script).parent.parent.path);
+
 int _lock(
   Model model,
   String modelPath,
@@ -481,6 +488,24 @@ int _lock(
       return withFeatures.$1!;
     }
     lock = withFeatures.$2!;
+  }
+  if (bcdFile != null) {
+    try {
+      lock = withReleaseDates(model, lock, jsonDecode(File(bcdFile).readAsStringSync()));
+    } on FormatException catch (error) {
+      stderr.writeln('support: ${error.message}');
+      return 2;
+    }
+  }
+  if (model.claims.isNotEmpty) {
+    final List<Problem> releases = <Problem>[
+      if (source != null) ...archEndProblems(model, _systemReleases(), source.readAsStringSync()),
+    ];
+    supportedLines(model, lock, _systemReleases(), releases);
+    if (releases.isNotEmpty) {
+      _printProblems(releases);
+      return 1;
+    }
   }
   final String? lockPath = model.lock;
   if (lockPath == null) {
@@ -694,7 +719,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   final Derived derived = deriveRows(model, lock);
   final List<Problem> stepProblems = <Problem>[];
   final Generated generated = generateBlocks(model, derived.rows, lock,
-      _pubspecText(model), _rowStepsText(model, stepProblems));
+      _pubspecText(model), _rowStepsText(model, stepProblems), _systemReleases());
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
@@ -768,6 +793,7 @@ String _docText(Model model, Lock? lock, _Analysis analysis) => renderDoc(
       analysis.reports,
       analysis.problems,
       releases: readReleases(),
+      systemReleases: _systemReleases(),
     );
 
 int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
@@ -1121,7 +1147,7 @@ int _block(Model model, String name) {
   final Derived derived = deriveRows(model, loaded.$1);
   final Generated generated =
       generateBlocks(model, derived.rows, loaded.$1, _pubspecText(model),
-          _rowStepsText(model, <Problem>[]));
+          _rowStepsText(model, <Problem>[]), _systemReleases());
   final String? text = generated.blocks[name];
   if (text == null) {
     return _usageError('no block named $name');

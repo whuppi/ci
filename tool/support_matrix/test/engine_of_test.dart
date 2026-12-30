@@ -370,20 +370,20 @@ ${smallModel()}''');
           const <WorldReport>[], const <Problem>[]);
       expect(
           doc,
-          contains("| Edge | JavaScript | 100 and newer | 100 |  | the package's own calls; "
+          contains("| Edge | JavaScript | 100 | newest | the package's own calls; "
               'raised to 100: the oldest build; Blink 100 at its floor, the engine of Chrome, '
               'whose rows run from Blink 100 |'));
       expect(
           doc,
-          contains("| Chrome | JavaScript | 100 and newer | 100 |  | the package's own calls; "
+          contains("| Chrome | JavaScript | 100 | newest | the package's own calls; "
               'raised to 100: the oldest build |'));
     });
 
-    test('the readme block is unchanged', () {
+    test('the readme block says nothing of the engine', () {
       final Model model = parseModel(modelOf());
       final Generated generated =
           generateBlocks(model, const <RunRow>[], lockFor(model));
-      expect(generated.blocks['readme'], contains('| Edge | JavaScript | 100 and newer |'));
+      expect(generated.blocks['readme'], contains('| Edge | JavaScript | 100 | newest |'));
     });
   });
 }

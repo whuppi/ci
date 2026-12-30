@@ -1,0 +1,213 @@
+# The names and the years of the systems' releases, for the support table a package's
+# README and document carry: "API 24 is Android 7.0 of 2016" is one sentence for every
+# package, so it is typed once, here. `lock` and `check` refuse a version of a claim
+# that has no row (unknown-release): add the row from the maker's own page, never from
+# memory and never from another site's reading of it.
+#
+# systems.<id>."<version>":
+#   says        the words of the cell, without the year
+#   year        the year of the release
+#   sources     the pages that say so, each with the words it was read from. A page
+#               that has commits names one; a page that has none carries the day it was read
+#   carried_by  for a C library: the first release of Debian, of Red Hat Enterprise Linux
+#               and the first long-term one of Ubuntu that has at least that version
+# arch_ends     an architecture a system stops running on: the claims of that system get
+#               a line of their own for it. `lock` looks for the quote in Flutter's
+#               supported-platforms file and refuses a sentence that is gone (stale-arch-end)
+systems:
+  android:
+    "21":
+      says: "5.0, API 21"
+      year: 2014
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 5.0 in November 2014." }
+    "22":
+      says: "5.1, API 22"
+      year: 2015
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 5.1 in March 2015." }
+    "23":
+      says: "6.0, API 23"
+      year: 2015
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 6.0 in October 2015." }
+    "24":
+      says: "7.0, API 24"
+      year: 2016
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 7.0 in August 2016." }
+    "25":
+      says: "7.1, API 25"
+      year: 2016
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 7.1 in October 2016." }
+    "26":
+      says: "8.0, API 26"
+      year: 2017
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 8.0 in August 2017." }
+    "27":
+      says: "8.1, API 27"
+      year: 2017
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 8.1 in December 2017." }
+    "28":
+      says: "9, API 28"
+      year: 2018
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 9 in August 2018." }
+    "29":
+      says: "10, API 29"
+      year: 2019
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 10 in September 2019." }
+    "30":
+      says: "11, API 30"
+      year: 2020
+      sources:
+        - { page: "https://github.com/aosp-mirror/platform_frameworks_base/blob/de64764728a40109cfbf995dba843af11091ddb6/core/java/android/os/Build.java", quote: "Released publicly as Android 11 in September 2020." }
+    "31":
+      says: "12, API 31"
+      year: 2021
+      sources:
+        - { page: "https://android-developers.googleblog.com/2021/10/android-12-is-live-in-aosp.html", read: "2026-12-30", quote: "Today we’re pushing the source to the Android Open Source Project (AOSP) and officially releasing the latest version of Android." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android12 | 12 | API level 31 |" }
+    "32":
+      says: "12L, API 32"
+      year: 2022
+      sources:
+        - { page: "https://source.android.com/docs/security/bulletin/android-12l", read: "2026-12-30", quote: "Android 12L, as released on AOSP, has a default security patch level of 2022-03-01" }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android12L | 12 | API level 32 |" }
+    "33":
+      says: "13, API 33"
+      year: 2022
+      sources:
+        - { page: "https://android-developers.googleblog.com/2022/08/android-13-is-in-aosp.html", read: "2026-12-30", quote: "Android 13 is rolling out to Pixel devices starting today." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android13 | 13 | API level 33 |" }
+    "34":
+      says: "14, API 34"
+      year: 2023
+      sources:
+        - { page: "https://android-developers.googleblog.com/2023/10/android-14-is-live-in-aosp.html", read: "2026-12-30", quote: "Today we're releasing Android 14 and pushing the Android 14 source to the Android Open Source Project (AOSP)." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android14 | 14 | API level 34 |" }
+    "35":
+      says: "15, API 35"
+      year: 2024
+      sources:
+        - { page: "https://android-developers.googleblog.com/2024/09/android-15-is-released-to-aosp.html", read: "2026-12-30", quote: "Today we're releasing Android 15 and making the source code available at the Android Open Source Project (AOSP)." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android15 | 15 | API level 35 |" }
+    "36":
+      says: "16, API 36"
+      year: 2025
+      sources:
+        - { page: "https://android-developers.googleblog.com/2025/06/android-16-is-here.html", read: "2026-12-30", quote: "Today we're releasing Android 16 and making it available on most supported Pixel devices." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android16 | 16 | API level 36 |" }
+    "37":
+      says: "17, API 37"
+      year: 2026
+      sources:
+        - { page: "https://android-developers.googleblog.com/2026/06/Android-17.html", read: "2026-12-30", quote: "Today we're releasing Android 17 and making it available on most supported Pixel devices." }
+        - { page: "https://source.android.com/docs/setup/reference/build-numbers", read: "2026-12-30", quote: "| Android17 | 17 | API level 37 |" }
+  ios:
+    "15":
+      says: "15"
+      year: 2021
+      sources:
+        - { page: "https://support.apple.com/en-us/120989", read: "2026-12-30", quote: "| iOS 15 and iPadOS 15 | … | 20 Sep 2021 |" }
+    "16":
+      says: "16"
+      year: 2022
+      sources:
+        - { page: "https://support.apple.com/en-us/121012", read: "2026-12-30", quote: "| iOS 16 | iPhone 8 and later | 12 Sep 2022 |" }
+    "17":
+      says: "17"
+      year: 2023
+      sources:
+        - { page: "https://support.apple.com/en-us/121012", read: "2026-12-30", quote: "| iOS 17 and iPadOS 17 | … | 18 Sep 2023 |" }
+    "18":
+      says: "18"
+      year: 2024
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| iOS 18 and iPadOS 18 | … | 16 Sep 2024 |" }
+    "26":
+      says: "26"
+      year: 2025
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| iOS 26 and iPadOS 26 | … | 15 Sep 2025 |" }
+    "27":
+      says: "27"
+      year: 2026
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| iOS 27 and iPadOS 27 | … | 14 Sep 2026 |" }
+  macos:
+    "12":
+      says: "Monterey 12"
+      year: 2021
+      sources:
+        - { page: "https://support.apple.com/en-us/120989", read: "2026-12-30", quote: "| macOS Monterey 12.0.1 (Advisory includes security content of macOS Monterey 12.0 and macOS Monterey 12.0.1) | … | 25 Oct 2021 |" }
+    "13":
+      says: "Ventura 13"
+      year: 2022
+      sources:
+        - { page: "https://support.apple.com/en-us/121012", read: "2026-12-30", quote: "| macOS Ventura 13 | … | 24 Oct 2022 |" }
+    "14":
+      says: "Sonoma 14"
+      year: 2023
+      sources:
+        - { page: "https://support.apple.com/en-us/121012", read: "2026-12-30", quote: "| macOS Sonoma 14 | … | 26 Sep 2023 |" }
+    "15":
+      says: "Sequoia 15"
+      year: 2024
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| macOS Sequoia 15 | … | 16 Sep 2024 |" }
+    "26":
+      says: "Tahoe 26"
+      year: 2025
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| macOS Tahoe 26 | … | 15 Sep 2025 |" }
+    "27":
+      says: "Golden Gate 27"
+      year: 2026
+      sources:
+        - { page: "https://support.apple.com/en-us/100100", read: "2026-12-30", quote: "| macOS Golden Gate 27 | … | 14 Sep 2026 |" }
+  windows:
+    "10":
+      says: "10"
+      year: 2015
+      sources:
+        - { page: "https://learn.microsoft.com/en-us/windows/release-health/release-information", read: "2026-12-30", quote: "Version 1507 (RTM) (OS build 10240): | LTSB • CB • CBB | 2015-07 D | 2015-07-29 | 10240.16405 |" }
+    "11":
+      says: "11"
+      year: 2021
+      sources:
+        - { page: "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information", read: "2026-12-30", quote: "Version 21H2 (OS build 22000): | General Availability Channel | 2021-10 A | 2021-10-04 | 22000.194 |" }
+  linux:
+    "2.28":
+      says: "glibc 2.28"
+      year: 2018
+      sources:
+        - { page: "https://lists.gnu.org/archive/html/info-gnu/2018-08/msg00000.html", read: "2026-12-30", quote: "The GNU C Library version 2.28 is now available | Date: | Wed, 1 Aug 2018" }
+      carried_by:
+        - { name: "Debian 10", page: "https://launchpad.net/debian/buster/+source/glibc", read: "2026-12-30", quote: "glibc 2.28-10 (main)" }
+        - { name: "RHEL 8", page: "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/8/html/8.0_release_notes/overview", read: "2026-12-30", quote: "The glibc libraries based on version 2.28 add support for Unicode 11" }
+        - { name: "Ubuntu 20.04", page: "https://documentation.ubuntu.com/release-notes/20.04/", read: "2026-12-30", quote: "new upstream releases of glibc 2.31" }
+    "2.31":
+      says: "glibc 2.31"
+      year: 2020
+      sources:
+        - { page: "https://lists.gnu.org/archive/html/info-gnu/2020-02/msg00001.html", read: "2026-12-30", quote: "The GNU C Library version 2.31 is now available | Date: | Sat, 1 Feb 2020" }
+      carried_by:
+        - { name: "Debian 11", page: "https://launchpad.net/debian/bullseye/+source/glibc", read: "2026-12-30", quote: "glibc 2.31-13+deb11u11 (main)" }
+        - { name: "RHEL 9", page: "https://www.redhat.com/en/blog/hot-presses-red-hat-enterprise-linux-9", read: "2026-12-30", quote: "RHEL 9 is based on glibc 2.34 for 10+ years of enterprise-class platform stability." }
+        - { name: "Ubuntu 20.04", page: "https://documentation.ubuntu.com/release-notes/20.04/", read: "2026-12-30", quote: "new upstream releases of glibc 2.31" }
+    "2.34":
+      says: "glibc 2.34"
+      year: 2021
+      sources:
+        - { page: "https://lists.gnu.org/archive/html/info-gnu/2021-08/msg00001.html", read: "2026-12-30", quote: "The GNU C Library version 2.34 is now available | Date: | Sun, 1 Aug 2021" }
+      carried_by:
+        - { name: "Debian 12", page: "https://launchpad.net/debian/bookworm/+source/glibc", read: "2026-12-30", quote: "glibc 2.36-9+deb12u14 (main)" }
+        - { name: "RHEL 9", page: "https://www.redhat.com/en/blog/hot-presses-red-hat-enterprise-linux-9", read: "2026-12-30", quote: "RHEL 9 is based on glibc 2.34 for 10+ years of enterprise-class platform stability." }
+        - { name: "Ubuntu 22.04", page: "https://documentation.ubuntu.com/release-notes/22.04/", read: "2026-12-30", quote: "and glibc to 2.35" }
+arch_ends:
+  - { system: macos, arch: x64, newest: "26", quote: "macOS Tahoe (26) is the last release for Intel-based Macs." }

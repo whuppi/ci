@@ -165,13 +165,13 @@ claims:
   - { target: Chrome, range: c }
 ''';
 
-    test('the block has three columns and says the floor and newer', () {
+    test('the block says the floor, and that the newest runs', () {
       final Model model = parseModel('$top${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}');
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.blocks['readme'], '''
-| Target | Architectures | Supported versions |
-|---|---|---|
-| Chrome | JavaScript | 126 and newer |
+| Target | Architectures | Oldest | Newest |
+|---|---|---|---|
+| Chrome | JavaScript | 126 | newest |
 ''');
     });
 
@@ -179,11 +179,11 @@ claims:
       final Model model = parseModel('$top${smallModel(rows: <String>[smallRow('a1', 'b1', 'c1')])}');
       final Lock lock = lockOf(model);
       final String doc = renderDoc(model, lock, deriveRows(model, lock).rows, const <WorldReport>[], const <Problem>[]);
-      expect(doc, contains('| Target | Architectures | Supported | Floor | Newest | Source |'));
+      expect(doc, contains('| Target | Architectures | Oldest | Newest | Source |'));
       expect(doc, isNot(contains('May also run from')));
       expect(
           doc,
-          contains("| Chrome | JavaScript | 126 and newer | 126 |  | the package's own calls; "
+          contains("| Chrome | JavaScript | 126 | newest | the package's own calls; "
               'raised to 126: the oldest build the harness installs |'));
     });
   });

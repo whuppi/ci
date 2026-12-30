@@ -23,9 +23,9 @@ String _readme(String yaml, String? pubspec) {
 }
 
 const String _table = '''
-| Target | Architectures | Supported versions |
-|---|---|---|
-| C | Arm64 | 15.6 and newer |
+| Target | Architectures | Oldest | Newest |
+|---|---|---|---|
+| C | Arm64 | 15.6 | newest |
 ''';
 
 void main() {

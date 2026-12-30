@@ -6,6 +6,7 @@ import 'package:yaml/yaml.dart';
 import 'calls.dart';
 import 'jobs.dart';
 import 'lock.dart';
+import 'releases.dart';
 import 'rows.dart';
 import 'space.dart';
 import 'types.dart';
@@ -40,7 +41,8 @@ class Generated {
 /// A check whose base cell does not exist is a `no-base-cell` problem and
 /// has no line in `fast`; one whose capability template needs a number its
 /// range lacks is a `no-number` problem and has none either. [lock] holds the
-/// numbers of the model's ranges. [pubspec] is the text of `pubspec.yaml`,
+/// numbers of the model's ranges, and [systemReleases] the names and years the `readme`
+/// block says them by. [pubspec] is the text of `pubspec.yaml`,
 /// which a model with `doc_link` needs; see [docLinkLine].
 Generated generateBlocks(
   Model model,
@@ -48,6 +50,7 @@ Generated generateBlocks(
   Lock? lock,
   String? pubspec,
   String rowSteps = '',
+  SystemReleases systemReleases = const SystemReleases(<String, List<SystemRelease>>{}, <ArchEnd>[]),
 ]) {
   final List<Problem> problems = <Problem>[];
   final List<Check> notInCheck = <Check>[
@@ -89,20 +92,11 @@ Generated generateBlocks(
   final List<String> readme = <String>[];
   if (model.claims.isNotEmpty && lock != null) {
     readme.addAll(<String>[
-      '| Target | Architectures | Supported versions |',
-      '|---|---|---|',
+      '| Target | Architectures | Oldest | Newest |',
+      '|---|---|---|---|',
+      for (final SupportedLine line in supportedLines(model, lock, systemReleases, problems))
+        '| ${<String>[line.claim.target, line.arch, line.oldest, line.newest].map(_cell).join(' | ')} |',
     ]);
-    for (final Claim claim in model.claims) {
-      final RangeFacts? facts = lock.ranges[claim.range];
-      if (facts == null) {
-        problems.add(Problem('stale-lock',
-            'claim ${claim.target}: the lock has no range "${claim.range}"'));
-        continue;
-      }
-      final String phrase = supportedPhrase(model, lock, claim.range, facts);
-      readme.add('| ${_cell(claim.target)} | ${_cell(facts.arch)} | '
-          '${_cell(phrase)} |');
-    }
     if (model.docLink != null) {
       readme.addAll(<String>['', docLinkLine(model, pubspec)]);
     }

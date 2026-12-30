@@ -353,10 +353,10 @@ ${smallModel(factors: factors, rows: <String>[oneFactor('a1')])}''');
       ));
       final Generated generated = generateBlocks(model, const <RunRow>[], lockOf(model));
       expect(generated.blocks['readme'], '''
-| Target | Architectures | Supported versions |
-|---|---|---|
-| A \\| B | x64 | 20.04 to 24.04 |
-| C | Arm64 | 15.6 and newer |
+| Target | Architectures | Oldest | Newest |
+|---|---|---|---|
+| A \\| B | x64 | 20.04 | 24.04 |
+| C | Arm64 | 15.6 | newest |
 ''');
     });
   });

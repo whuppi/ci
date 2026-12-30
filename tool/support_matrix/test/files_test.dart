@@ -41,6 +41,15 @@ void main() {
       expect(problems, isEmpty);
     });
 
+    test('keeps an empty line inside a block, with no indent', () {
+      final List<Problem> problems = <Problem>[];
+      final String out = rewrite('  # support:begin t\n  # support:end t\n',
+          <String, String>{'t': '| a |\n\nThe link.\n'}, problems, 'f');
+      expect(out, '  # support:begin t\n  | a |\n\n  The link.\n  # support:end t\n');
+      expect(rewrite(out, <String, String>{'t': '| a |\n\nThe link.\n'}, problems, 'f'), out);
+      expect(problems, isEmpty);
+    });
+
     test('is stable: a second rewrite changes nothing', () {
       final List<Problem> problems = <Problem>[];
       final String once =

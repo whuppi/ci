@@ -497,5 +497,24 @@
     }
    }
   }
+ },
+ "browsers": {
+  "chrome": {
+   "releases": {
+    "80": {
+     "release_date": "2020-02-04"
+    }
+   }
+  },
+  "firefox": {
+   "releases": {}
+  },
+  "safari": {
+   "releases": {
+    "15.6": {
+     "release_date": "2022-07-20"
+    }
+   }
+  }
  }
 }

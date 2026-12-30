@@ -65,16 +65,25 @@
     },
     "chrome": {
       "phrase": "",
-      "arch": "JavaScript, WebAssembly"
+      "arch": "JavaScript, WebAssembly",
+      "released": {
+        "80": "2020-02-04"
+      }
     },
     "firefox": {
       "phrase": "",
-      "arch": "JavaScript, WebAssembly (147+ with opt-in)"
+      "arch": "JavaScript, WebAssembly (147+ with opt-in)",
+      "released": {
+        "126": ""
+      }
     },
     "safari": {
       "phrase": "15.6 and newer",
       "arch": "JavaScript, WebAssembly (26.2+ with opt-in)",
-      "floor": "15.6"
+      "floor": "15.6",
+      "released": {
+        "15.6": "2022-07-20"
+      }
     },
     "macos": {
       "phrase": "Monterey (12) to Golden Gate (27)",

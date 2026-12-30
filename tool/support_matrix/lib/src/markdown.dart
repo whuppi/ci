@@ -5,6 +5,7 @@ library;
 import 'calls.dart';
 import 'lock.dart';
 import 'proofs.dart';
+import 'releases.dart';
 import 'types.dart';
 import 'verdict.dart';
 
@@ -51,6 +52,7 @@ String renderDoc(
   List<WorldReport> reports,
   List<Problem> problems, {
   Releases releases = const Releases(<String>[], <String, List<String>>{}),
+  SystemReleases systemReleases = const SystemReleases(<String, List<SystemRelease>>{}, <ArchEnd>[]),
 }) {
   final StringBuffer out = StringBuffer();
   out.writeln(_banner(model));
@@ -59,7 +61,7 @@ String renderDoc(
   out.writeln();
   _problems(out, problems);
   if (model.claims.isNotEmpty && lock != null) {
-    _versions(out, model, lock);
+    _versions(out, model, lock, systemReleases);
   }
   final Seams? seams = model.seams;
   if ((seams != null || model.extraCalls.isNotEmpty) && lock != null) {
@@ -189,23 +191,24 @@ void _problems(StringBuffer out, List<Problem> problems) {
   ]);
 }
 
-/// Writes the table of what the README promises, one line per claim.
-void _versions(StringBuffer out, Model model, Lock lock) {
+/// Writes the table of what the README promises, with the source of each line.
+void _versions(StringBuffer out, Model model, Lock lock, SystemReleases systemReleases) {
   out.writeln('## Supported versions');
   out.writeln();
   final List<List<String>> body = <List<String>>[];
-  for (final Claim claim in model.claims) {
-    final RangeFacts? facts = lock.ranges[claim.range];
-    if (facts == null) {
-      continue;
-    }
+  // What stops a cell is a problem of the readme block, which says the same lines.
+  for (final SupportedLine line in supportedLines(model, lock, systemReleases, <Problem>[])) {
     body.add(<String>[
-      _cell(claim.target),
-      _cell(facts.arch),
-      _cell(supportedPhrase(model, lock, claim.range, facts)),
-      _cell(effectiveFloor(model, lock, claim.range) ?? ''),
-      _cell(facts.newest ?? ''),
-      _source(model, lock, claim),
+      _cell(line.claim.target),
+      _cell(line.arch),
+      _cell(line.oldest),
+      _cell(line.newest),
+      <String>[
+        _source(model, lock, line.claim),
+        for (final SystemRelease release in line.releases)
+          if (line.oldest == release.cell || line.newest == release.cell)
+            '[${_cell(release.says)}](${release.sources.first.page})',
+      ].join('; '),
     ]);
   }
   _table(
@@ -213,8 +216,7 @@ void _versions(StringBuffer out, Model model, Lock lock) {
       <String>[
         'Target',
         'Architectures',
-        'Supported',
-        'Floor',
+        'Oldest',
         'Newest',
         'Source',
       ],

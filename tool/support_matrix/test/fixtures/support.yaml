@@ -19,8 +19,8 @@ ranges:          # each named range and where its numbers come from
   chrome:     { tracks: bcd/chrome, arch: "JavaScript, WebAssembly", floor: "80", why: "80 is the first Chrome the suite's stubs run on" }
   firefox:    { tracks: bcd/firefox, arch: "JavaScript, WebAssembly (147+ with opt-in)" }
   safari:     { flutter: Safari, tracks: bcd/safari }
-  macos:      { flutter: macOS }
-  dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements" }
+  macos:      { flutter: macOS, releases: macos }
+  dart-macos: { stated: "15, 26, 27", arch: "x64, Arm64", source: "https://dart.dev/get-dart#system-requirements", releases: macos }
 
 seams:           # the only folders that may call outside the package
   web:    [lib/src/web]
