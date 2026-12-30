@@ -10,6 +10,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - **Breaking:** the support check refuses a proof of an `artifact` on a check whose rows delete the unread files, since the archive holds them → give the check `keys: { unread: keep }`
 - **Breaking:** the changelog check refuses a dev heading that does not end in `-dev.0`, a number lower than the bullets ask for since the last version of either lane, and a stable heading without the numbers of the newest dev release → renumber the open heading
 - **Breaking:** the workflow lint refuses `labeled` and `unlabeled` on a workflow with a gate, since a label's run stood in for the real one → in your checks workflow take `labeled` out of `types:` and the `labeled` exception out of `concurrency: group:`; a test label counts from the next run on, so press "Re-run all jobs"
+- **Breaking:** `artifact-cache` saves its archive right after its build and no longer after the row's target, and its key holds `make`, `paths` and `ready-files` → name every target whose file the rows share in `artifact-cache-make`, and that file in `artifact-cache-ready-files`; each archive is built once more
 - Changed the plan to read a pull request's labels when it runs, `hosted-runners` too; when it cannot, the run takes every class on hosted runners. A private repository's plan job needs `pull-requests: read`
 - Changed a pull request whose merge starts a release to take every class, into `dev` as into `prod`, so a dev release is tested like a stable one; one notice says the version and the jobs for each class and runner label
 - Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
@@ -17,6 +18,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it
 - Fixed a test that failed after it had finished passing an Android emulator row, and a report left from an earlier run speaking for this one
 - Fixed the watchdog ending an `adb uninstall` that a run needs before its next test file — it ends an adb call only when it is still there 30 seconds later
+- Fixed `artifact-cache` losing a finished build when the row's target failed or was cancelled, and saving an archive without a file that `ready-files` names
 - Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
 
 ## 16.1.1

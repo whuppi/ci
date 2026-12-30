@@ -44,6 +44,11 @@ outputs:
 runs:
   using: composite
   steps:
+    # Both gha caches here stay on the post step of actions/cache, after the
+    # row's target. Neither holds a build. The target adds to both: packages of the
+    # projects it resolves itself, and the engine files of its platform that Flutter
+    # downloads into the SDK on the first build. Saved after the install they
+    # would lack those, and every later row would download them again.
     - name: Cache pub packages
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
