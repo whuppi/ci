@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# Tests: lost_page.sh lost_page_case.sh
 # Proves lost_page.sh offline: xcrun and log are stubs, and Safari's lines are real ones,
 # recorded on iOS 27.2 with one page lost in each way (fixtures/lost-page). Covers:
 #   case    each recorded loss gets its name, with the process and the reason; a page
-#           that lived on is "not decided"; an empty log is "opened, never loaded", and so is a
+#           that lived on is "not decided"; so is an empty log, which says nothing of the page; a page
+#           with no load is "opened, never loaded", and so is a
 #           load that failed, which Safari covers with a page of its own; a browser
 #           that never opened, and a Safari that is gone
 #   many    of two browsers the lost one is named, and each has its line
@@ -32,7 +34,13 @@ cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
 case "$*" in
-  "simctl spawn UDID-1 log show "*MobileSafari*) [ -z "${LOG_HANG:-}" ] || sleep 30; cat $SAFARI ;;
+  "simctl spawn UDID-1 log show "*com.apple.WebKit*)
+    [ -z "${LOG_HANG:-}" ] || sleep 30
+    echo "Timestamp               Ty Process[PID:TID]"
+    # LATE: the lines reach the log only for that reading.
+    if [ -n "${LATE:-}" ] && [ "$(grep -c com.apple.WebKit "$CALLS")" -lt "$LATE" ]; then exit 0; fi
+    cat $SAFARI ;;
+  "simctl spawn UDID-1 log show "*MobileSafari*) printf 'a line of Safari of another kind\n%.0s' $(seq 30) ;;
   "simctl spawn UDID-1 log show "*) echo "runningboardd: what the phone says" ;;
   "simctl io UDID-1 screenshot "*) echo picture > "$5" ;;
   "simctl list devices booted") echo "the booted devices of the stub" ;;
@@ -70,7 +78,7 @@ lost() {
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" SAFARI="${logs:-/dev/null}" INPUTS_ENV_FILE="$dir/run-env.sh" ROW_TIMEOUT=30 \
-    IOS_SIMULATOR_REPORTS="$dir/reports" ${vars[@]+"${vars[@]}"} bash "$here/lost_page.sh" "$@" > "$dir/out" 2>&1 || got=$?
+    IOS_SIMULATOR_LATE_LIMIT=1 IOS_SIMULATOR_LATE_PAUSE=0.1 IOS_SIMULATOR_REPORTS="$dir/reports" ${vars[@]+"${vars[@]}"} bash "$here/lost_page.sh" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = 0 ] || fail "exit $got, expected 0: $(cut -c1-300 "$dir/out")"
 }
 
@@ -82,6 +90,18 @@ has "kernel: what this Mac says"
 grep -F 'eventMessage CONTAINS "93275"' "$dir/calls" > /dev/null || fail "the logs were not asked for the page's process: $(cat "$dir/calls")"
 has "0 new crash reports"
 ok "a page whose process ended is named, with the reason, and not the reload that Safari does after it"
+
+# Safari of iOS 15 does not say which frame is the main one. Recorded on a hosted Mac.
+fresh; browser 1 16:32:31 16:32:33 16:32:43
+lost page-ios15 -- report
+first "ios-simulator: browser 1 (opened 16:32:31, closed 16:32:43): page process gone, reason Crash, process 33561, at 16:32:37"
+sed 's/33561\(.*frameID=\)3/33561\14/' "$here/fixtures/lost-page/page-ios15.txt" | grep "LoadForFrame: frameID=4" > "$dir/subframe.txt"
+[ -s "$dir/subframe.txt" ] || fail "no line of a second frame was made"
+fresh; browser 1 16:32:31 16:32:33 16:32:43
+{ sed -n 1,5p "$here/fixtures/lost-page/page-ios15.txt"; cat "$dir/subframe.txt"; } > "$dir/frames.txt"
+lost "" SAFARI="$dir/frames.txt" -- report
+first "ios-simulator: not decided: Safari and the page of each of the 1 browsers lived on until the close"
+ok "on iOS 15 the first frame of a page is its main one, and a frame inside the page is no reload"
 
 fresh; browser 1 13:44:25 13:44:26 13:44:46
 lost network -- report
@@ -102,16 +122,32 @@ lost lived -- report
 first "ios-simulator: not decided: Safari and the page of each of the 1 browsers lived on until the close"
 fresh; browser 1 13:43:36 13:43:38 13:43:56
 lost "" -- report
+first "ios-simulator: browser 1 (opened 13:43:36, closed 13:43:56): not decided: Safari's log is empty"
+has "the last of the 30 lines the phone's log has of Safari at all"
+has "a line of Safari of another kind"
+fresh; browser 1 13:44:00 13:44:01 13:44:20
+echo "the report" > "$dir/reports/com.apple.WebKit.WebContent-1.ips"
+touch -t 202612281344.13 "$dir/reports/com.apple.WebKit.WebContent-1.ips"
+lost "" -- report
+first "ios-simulator: browser 1 (opened 13:44:00, closed 13:44:20): not decided: Safari's log is empty, and the crash report com.apple.WebKit.WebContent-1.ips says that a page process ended"
+fresh; browser 1 13:43:36 13:43:38 13:43:56
+printf '%s\n' "2026-12-28 13:43:40.100 Df MobileSafari[93267:1] [com.apple.WebKit:Process] 0x1 - [PID=93275] WebProcessProxy::didFinishLaunching:" > "$dir/idle.txt"
+lost "" SAFARI="$dir/idle.txt" -- report
 first "ios-simulator: browser 1 (opened 13:43:36, closed 13:43:56): opened, never loaded"
+fresh; browser 1 13:44:00 13:44:01 13:44:20
+lost page LATE=3 -- report
+first "ios-simulator: browser 1 (opened 13:44:00, closed 13:44:20): page process gone, reason Crash, process 93275, at 13:44:12"
+has "Safari's lines came at reading 3 of the log"
 fresh; browser 1 13:43:36 - 13:43:56
 echo "exit 124: no answer in 60 seconds" > "$ev/ios-simulator-open.log"
 lost "" -- report
 first "ios-simulator: browser 1 (opened 13:43:36, closed 13:43:56): never opened"
 has "no answer in 60 seconds"
+[ "$(grep -c com.apple.WebKit "$dir/calls")" = 1 ] || fail "the log of a Safari that never opened was waited for: $(cat "$dir/calls")"
 fresh; browser 1 14:04:45 14:04:45 23:59:59
 lost refused -- report
 first "ios-simulator: browser 1 (opened 14:04:45, closed 23:59:59): opened, never loaded: the load failed, at 14:04:45"
-ok "a page that lived on is not decided, an empty log is a page that never loaded, and a phone that never opened it says why"
+ok "a page that lived on is not decided, nor is one of an empty log, which is waited for; one with no load never loaded, and a phone that never opened it says why"
 
 fresh; browser 1 13:44:00 13:44:01 13:44:20; browser 2 13:45:37 13:45:38 13:45:44
 lost "page reload" -- report
@@ -121,6 +157,9 @@ has "browser 2, just before it was closed"
 fresh; browser 1 13:43:36 13:43:38 13:43:56; browser 10 13:44:25 13:44:26 13:44:46
 lost "lived network" -- report
 first "ios-simulator: browser 10 (opened 13:44:25, closed 13:44:46): network process gone, at 13:44:36"
+fresh; browser 1 13:44:00 13:44:01 13:44:20; browser 2 15:00:00 15:00:01 15:00:20
+lost page -- report
+has "browser 2 (opened 15:00:00, closed 15:00:20): not decided: Safari's log is empty for that time"
 ok "of two browsers the lost one is named, first or last, and each has its line"
 
 fresh; browser 1 13:44:00 13:44:01 13:44:20

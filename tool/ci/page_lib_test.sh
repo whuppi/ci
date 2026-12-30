@@ -146,4 +146,11 @@ run 0 loads 20 CLOSE_HANGS=1 PAGE_CLOSE_LIMIT=0.5
 has "$dir/out" "a-phone: closing the browser: 'page_opener_gone' did not succeed in 0.5 seconds"
 ok "a browser that does not close is ended at PAGE_CLOSE_LIMIT, and the proof stands"
 
+# A busy machine: phone_browser.sh is ended while its last step takes its file away.
+mkdir -p "$dir/slow"
+printf '#!/usr/bin/env bash\nsleep 1\nexec /bin/rm "$@"\n' > "$dir/slow/rm"
+chmod +x "$dir/slow/rm"
+run 0 loads 20 CLOSE_HANGS=1 PAGE_CLOSE_LIMIT=0.5 PATH="$dir/slow:$PATH"
+ok "a phone_browser.sh that is ended before it has cleaned up leaves no file"
+
 echo "page_lib_test: all cases pass"

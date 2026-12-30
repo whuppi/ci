@@ -1,0 +1,19 @@
+2026-12-28 16:32:35.985 Df MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d034100 - [PID=33561] WebProcessProxy::didFinishLaunching:
+2026-12-28 16:32:36.589 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::didStartProvisionalLoadForFrame: frameID=3
+2026-12-28 16:32:36.685 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::didCommitLoadForFrame: frameID=3
+2026-12-28 16:32:36.724 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::didFinishDocumentLoadForFrame: frameID=3
+2026-12-28 16:32:36.753 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::didFinishLoadForFrame: frameID=3
+2026-12-28 16:32:37.145 Df MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d1008e0 - [PID=33627] WebProcessProxy::didFinishLaunching:
+2026-12-28 16:32:37.534 E  MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d034100 - [PID=33561] WebProcessProxy::didClose: (web process 0 crash)
+2026-12-28 16:32:37.534 E  MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d034100 - [PID=33561] WebProcessProxy::processDidTerminateOrFailedToLaunch: reason=4
+2026-12-28 16:32:37.534 E  MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::processDidTerminate: (pid 33561), reason 4
+2026-12-28 16:32:37.546 E  MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::dispatchProcessDidTerminate: reason=Crash
+2026-12-28 16:32:37.562 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33561] WebPageProxy::reload:
+2026-12-28 16:32:37.568 E  MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d1008e0 - [PID=33627] WebProcessProxy::didClose: (web process 0 crash)
+2026-12-28 16:32:37.569 E  MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d1008e0 - [PID=33627] WebProcessProxy::processDidTerminateOrFailedToLaunch: reason=4
+2026-12-28 16:32:38.024 Df MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d0348e0 - [PID=33728] WebProcessProxy::didFinishLaunching:
+2026-12-28 16:32:38.422 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33728] WebPageProxy::didStartProvisionalLoadForFrame: frameID=3
+2026-12-28 16:32:38.511 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33728] WebPageProxy::didCommitLoadForFrame: frameID=3
+2026-12-28 16:32:38.572 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33728] WebPageProxy::didFinishDocumentLoadForFrame: frameID=3
+2026-12-28 16:32:38.592 Df MobileSafari[33320:13e35] [com.apple.WebKit:Loading] 0x14504ee18 - [pageProxyID=10, webPageID=11, PID=33728] WebPageProxy::didFinishLoadForFrame: frameID=3
+2026-12-28 16:32:39.056 Df MobileSafari[33320:13e35] [com.apple.WebKit:Process] 0x13d144100 - [PID=33785] WebProcessProxy::didFinishLaunching:

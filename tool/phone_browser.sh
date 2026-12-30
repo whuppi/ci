@@ -331,7 +331,7 @@ end_browser() {
 
 case "$phone" in
   iphone-safari)
-    open_words="$(mktemp)"
+    open_words="$(mktemp "${TMPDIR:-/tmp}/phone-browser.XXXXXX")"
     # An open that failed past its limit ends the script here, with its evidence.
     trap 'keep_evidence; rm -f "$open_words"' EXIT
     note_browser opening

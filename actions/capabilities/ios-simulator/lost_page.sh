@@ -14,14 +14,16 @@
 #   Safari gone            no MobileSafari among the processes just before the close
 #   never opened           no open command worked; ios-simulator-open.log says why
 #   opened, never loaded   Safari has no main frame that loaded
-#   not decided            none of these: Safari and the page lived on. A connection that
+#   not decided            Safari's log is empty or could not be read, which says nothing of
+#                          the page; or none of these: Safari and the page lived on. A connection that
 #                          dropped looks like this, and so does a row that failed for
 #                          another reason
 #
 # Safari loads pages of its own beside the row's (its start page, icons). The row's
 # is the first main frame a Safari loads after it was opened: seen on iOS 27.2 in
 # each way to lose a page. Safari loads a page again by itself when its process has
-# gone, so only the first thing that happened counts.
+# gone, so only the first thing that happened counts. Safari of iOS 15 does not say which
+# frame is the main one: there it is the first that the page loads.
 #
 #   lost_page.sh arm              names the folder of the evidence to the row, which
 #                                 tool/phone_browser.sh and the modes below read. It is a
@@ -48,12 +50,15 @@
 : "${IOS_SIMULATOR_LOST_LIMIT:=180}"   # seconds the evidence may take in all
 : "${IOS_SIMULATOR_KEPT_LIMIT:=120}"   # seconds of the job kept for its uploads and post steps
 : "${IOS_SIMULATOR_LOG_LIMIT:=90}"     # seconds one reading of a log may take, slow on a busy Mac
+: "${IOS_SIMULATOR_LATE_LIMIT:=30}"    # seconds Safari's lines get to reach a log that has none yet
+: "${IOS_SIMULATOR_LATE_PAUSE:=5}"     # seconds between two readings of it
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/mac_load.sh"
+source "$here/lost_page_case.sh"
 export BOUNDED_SUBJECT=ios-simulator
 
 mode="${1:-}"
@@ -155,55 +160,15 @@ browsers() {
   done | sort -n
 }
 
-# judge <opened> <closing> <from> <to> <safari>: the case of one browser, read from the
-# lines of $work/safari between the two local times.
-judge() {
-  if [ "$1" = - ]; then
-    echo "never opened"
-    return 0  # passes: the browser has its case
-  fi
-  awk -v from="$3" -v to="$4" -v safari="$5" '
-    { at = $1 " " substr($2, 1, 8) }
-    at < from || at > to { next }
-    !match($0, /MobileSafari\[[0-9]+/) { next }
-    { pid = substr($0, RSTART + 13, RLENGTH - 13) }
-    # A Safari that was closed with the browser before still logs its last lines.
-    /::did(StartProvisional|Commit)LoadForFrame.*isMainFrame ?= ?1/ {
-      page = ""
-      if (match($0, /pageProxyID ?= ?[0-9]+/)) { page = pid "/" substr($0, RSTART, RLENGTH) }
-      if (own == "" && /StartProvisional/) { own = page; next }
-      if (page != own || failed) next
-      if (/Commit/) { loaded = 1; next }
-      if (what == "") what = "page reloaded or left, at " substr($2, 1, 8)
-      next
-    }
-    # Safari shows a page of its own in the place of one whose load failed.
-    /::didFailProvisionalLoadForFrame/ {
-      if (own != "" && !loaded && !failed && match($0, /pageProxyID ?= ?[0-9]+/) && pid "/" substr($0, RSTART, RLENGTH) == own)
-        failed = "the load failed, at " substr($2, 1, 8)
-      next
-    }
-    /::dispatchProcessDidTerminate/ {
-      if (!match($0, /pageProxyID ?= ?[0-9]+/) || pid "/" substr($0, RSTART, RLENGTH) != own || what != "") next
-      why = match($0, /reason ?= ?[A-Za-z]+/) ? substr($0, RSTART, RLENGTH) : "no reason"
-      sub(/reason ?= ?/, "reason ", why)
-      process = match($0, /PID ?= ?[0-9]+/) ? substr($0, RSTART, RLENGTH) : "PID=?"
-      sub(/PID ?= ?/, "", process)
-      what = "page process gone, " why ", process " process ", at " substr($2, 1, 8)
-      next
-    }
-    /NetworkProcessProxy::didClose/ {
-      if (own != "" && index(own, pid "/") == 1 && what == "") what = "network process gone, at " substr($2, 1, 8)
-    }
-    END {
-      if (what == "" && safari == "no") what = "Safari gone"
-      if (what == "" && !loaded) what = "opened, never loaded" (failed ? ": " failed : "")
-      print (what == "" ? "not decided" : what)
-    }' "$work/safari"
+# safari_log <clock>: what Safari says of its pages and processes since then, in $work/safari.
+safari_log() {
+  ask "$work/safari" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$1")" --style compact --predicate \
+    'process == "MobileSafari" AND subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "LoadForFrame" OR eventMessage CONTAINS "WebProcessProxy::didFinishLaunching" OR eventMessage CONTAINS "ProcessDidTerminate" OR eventMessage CONTAINS "processDidTerminate" OR eventMessage CONTAINS "Proxy::didClose" OR eventMessage CONTAINS "NetworkProcessProxy::didFinishLaunching" OR eventMessage CONTAINS "WebPageProxy::reload")'
 }
 
 evidence() {
-  local list count number opening opened closing safari since to case first="" shown pid file reports newer
+  local list count number opening opened closing safari since to case first="" unread="" shown pid file reports newer
+  local late readings=0 empty=no crashed
   list="$(browsers)"
   if [ -z "$list" ]; then
     echo "ios-simulator: the row opened no page in the simulator's browser, so none was lost"
@@ -213,17 +178,39 @@ evidence() {
   count="$(grep -c . <<< "$list")"
   since="$(awk 'NR == 1 || $2 < s { s = $2 } END { print s }' <<< "$list")"
 
-  ask "$work/safari" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$since")" --style compact --predicate \
-    'process == "MobileSafari" AND subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS "LoadForFrame" OR eventMessage CONTAINS "WebProcessProxy::didFinishLaunching" OR eventMessage CONTAINS "ProcessDidTerminate" OR eventMessage CONTAINS "processDidTerminate" OR eventMessage CONTAINS "Proxy::didClose" OR eventMessage CONTAINS "NetworkProcessProxy::didFinishLaunching" OR eventMessage CONTAINS "WebPageProxy::reload")'
+  # An empty log is read again: a busy phone writes its lines late. Not when no
+  # browser had its page with Safari there, since then the case is known.
+  late="$(clock_at "$IOS_SIMULATOR_LATE_LIMIT")"
+  while :; do
+    readings=$((readings + 1))
+    safari_log "$since"
+    if grep -E 'MobileSafari\[|^\((no answer|exit)' "$work/safari" > /dev/null; then break; fi
+    empty=yes
+    awk '$3 != "-" && $5 != "no" { found = 1 } END { exit !found }' <<< "$list" || break
+    if clock_past "$(clock_at)" "$late" || clock_past "$(clock_at)" "$end"; then break; fi
+    sleep "$IOS_SIMULATOR_LATE_PAUSE"
+    empty=no
+  done
+
+  # macOS keeps 25 reports of one program and then writes no more.
+  reports="${IOS_SIMULATOR_REPORTS:-$HOME/Library/Logs/DiagnosticReports}"
+  newer="$work/since"
+  touch -t "$(at "$since" %Y%m%d%H%M.%S)" "$newer"
+  find "$reports" -maxdepth 1 -type f \( -name 'com.apple.WebKit.*' -o -name 'MobileSafari*' \) -newer "$newer" 2>/dev/null | sort > "$work/reports" || true
+  crashed="$(sed -n 's#^.*/\(com[.]apple[.]WebKit[.]WebContent[^/]*\)$#\1#p' "$work/reports" | sed -n 1p)"
 
   : > "$work/cases"
   while read -r number opening opened closing safari; do
     # A browser that was never closed was open until now, the end of the log.
     if [ "$closing" = - ]; then to=9999; else to="$(at "$closing")"; fi
-    if grep -E '^\((no answer|exit)' "$work/safari" > /dev/null && [ "$opened" != - ] && [ "$safari" != no ]; then
+    if [ "$opened" != - ] && [ "$safari" != no ] && grep -E '^\((no answer|exit)' "$work/safari" > /dev/null; then
       case="not decided: Safari's log could not be read"
+    elif [ "$opened" != - ] && [ "$safari" != no ] && [ "$empty" = yes ]; then
+      case="not decided: Safari's log is empty"
+      if [ -n "$crashed" ]; then case="$case, and the crash report $crashed says that a page process ended"; fi
+      unread="${unread:-browser $number (opened $(at "$opening" | cut -c12-), $([ "$closing" = - ] && echo "never closed" || echo "closed $(at "$closing" | cut -c12-)")): $case}"
     else
-      case="$(judge "$opened" "$closing" "$(at "$opening")" "$to" "$safari")"
+      case="$(judge "$opened" "$closing" "$(at "$opening")" "$to" "$safari" "$work/safari")"
     fi
     shown="browser $number (opened $(at "$opening" | cut -c12-), $([ "$closing" = - ] && echo "never closed" || echo "closed $(at "$closing" | cut -c12-)")): $case"
     echo "$shown" >> "$work/cases"
@@ -232,9 +219,17 @@ evidence() {
       *) [ -n "$first" ] || first="$shown" ;;
     esac
   done <<< "$list"
-  echo "ios-simulator: ${first:-not decided: Safari and the page of each of the $count browsers lived on until the close}"
+  echo "ios-simulator: ${first:-${unread:-not decided: Safari and the page of each of the $count browsers lived on until the close}}"
   group "each browser of the row" "$work/cases"
   group "what Safari says of its pages and processes" "$work/safari"
+  if [ "$empty" = yes ]; then
+    # Whether the phone keeps no line of Safari, or none of WebKit's.
+    ask "$work/any" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$since")" --style compact --predicate 'process == "MobileSafari"'
+    tail -n 20 "$work/any" > "$work/tail"
+    group "the last of the $(grep -c . "$work/any" || true) lines the phone's log has of Safari at all" "$work/tail"
+  elif [ "$readings" -gt 1 ]; then
+    echo "ios-simulator: Safari's lines came at reading $readings of the log"
+  fi
 
   for pid in $(sed -n 's/^.*page process gone.* process \([0-9][0-9]*\),.*$/\1/p' "$work/cases" | sort -u); do
     ask "$work/phone" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$since")" --style compact --predicate \
@@ -247,11 +242,6 @@ evidence() {
     group "what this Mac says of the page process $pid" "$work/tail"
   done
 
-  # macOS keeps 25 reports of one program and then writes no more.
-  reports="${IOS_SIMULATOR_REPORTS:-$HOME/Library/Logs/DiagnosticReports}"
-  newer="$work/since"
-  touch -t "$(at "$since" %Y%m%d%H%M.%S)" "$newer"
-  find "$reports" -maxdepth 1 -type f \( -name 'com.apple.WebKit.*' -o -name 'MobileSafari*' \) -newer "$newer" 2>/dev/null | sort > "$work/reports" || true
   echo "ios-simulator: $(grep -c . "$work/reports" || true) new crash reports of Safari and its processes"
   while IFS= read -r file; do
     group "the crash report ${file##*/}" "$file"
