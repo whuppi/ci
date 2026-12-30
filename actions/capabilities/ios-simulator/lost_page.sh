@@ -14,7 +14,8 @@
 #   Safari gone            no MobileSafari among the processes just before the close
 #   never opened           no open command worked; ios-simulator-open.log says why
 #   opened, never loaded   Safari has no main frame that loaded
-#   not decided            Safari's log is empty or could not be read, which says nothing of
+#   not decided            Safari's log is empty or could not be read, or the log tool of this
+#                          Mac lacks the texts of its lines, which says nothing of
 #                          the page; or none of these: Safari and the page lived on. A connection that
 #                          dropped looks like this, and so does a row that failed for
 #                          another reason
@@ -24,6 +25,14 @@
 # each way to lose a page. Safari loads a page again by itself when its process has
 # gone, so only the first thing that happened counts. Safari of iOS 15 does not say which
 # frame is the main one: there it is the first that the page loads.
+#
+# On a hosted Mac the log tool may lack the texts of a simulator's lines: each is then
+# `<compose failure [shared UUID]>`, with its time and process, and a search for words
+# finds none. A fresh device of the same runtime build on a developer's Mac has all its
+# texts, with the daemons of quiet_services.txt off or on, and the Mac's own log holds
+# none of the lines, so why they lack there is not known. A crash report decides there where it can: one of a page process in front
+# whose own capture time, not its file's name, lies between the opening and the close is
+# "page process gone". Safari's spare page processes are not in front.
 #
 #   lost_page.sh arm              names the folder of the evidence to the row, which
 #                                 tool/phone_browser.sh and the modes below read. It is a
@@ -168,7 +177,7 @@ safari_log() {
 
 evidence() {
   local list count number opening opened closing safari since to case first="" unread="" shown pid file reports newer
-  local late readings=0 empty=no crashed
+  local late readings=0 empty=no crashed texts=there ended
   list="$(browsers)"
   if [ -z "$list" ]; then
     echo "ios-simulator: the row opened no page in the simulator's browser, so none was lost"
@@ -186,6 +195,10 @@ evidence() {
     safari_log "$since"
     if grep -E 'MobileSafari\[|^\((no answer|exit)' "$work/safari" > /dev/null; then break; fi
     empty=yes
+    # What the phone keeps of Safari without a search for words: lines with no texts
+    # stay so, however long they are waited for.
+    ask "$work/any" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$since")" --style compact --predicate 'process == "MobileSafari"'
+    if grep -F '<compose failure' "$work/any" > /dev/null; then texts=missing; break; fi
     awk '$3 != "-" && $5 != "no" { found = 1 } END { exit !found }' <<< "$list" || break
     if clock_past "$(clock_at)" "$late" || clock_past "$(clock_at)" "$end"; then break; fi
     sleep "$IOS_SIMULATOR_LATE_PAUSE"
@@ -205,6 +218,11 @@ evidence() {
     if [ "$closing" = - ]; then to=9999; else to="$(at "$closing")"; fi
     if [ "$opened" != - ] && [ "$safari" != no ] && grep -E '^\((no answer|exit)' "$work/safari" > /dev/null; then
       case="not decided: Safari's log could not be read"
+    elif [ "$opened" != - ] && [ "$safari" != no ] && [ "$texts" = missing ]; then
+      case="Safari's log cannot be read on this Mac (its texts are missing)"
+      ended="$(page_report "$opening" "$closing" "$work/reports")"
+      if [ -n "$ended" ]; then case="page process gone, $ended: $case"; else case="not decided: $case"; fi
+      [ -n "$ended" ] || unread="${unread:-browser $number (opened $(at "$opening" | cut -c12-), $([ "$closing" = - ] && echo "never closed" || echo "closed $(at "$closing" | cut -c12-)")): $case}"
     elif [ "$opened" != - ] && [ "$safari" != no ] && [ "$empty" = yes ]; then
       case="not decided: Safari's log is empty"
       if [ -n "$crashed" ]; then case="$case, and the crash report $crashed says that a page process ended"; fi
@@ -223,8 +241,6 @@ evidence() {
   group "each browser of the row" "$work/cases"
   group "what Safari says of its pages and processes" "$work/safari"
   if [ "$empty" = yes ]; then
-    # Whether the phone keeps no line of Safari, or none of WebKit's.
-    ask "$work/any" "$IOS_SIMULATOR_LOG_LIMIT" xcrun simctl spawn "$udid" log show --start "$(at "$since")" --style compact --predicate 'process == "MobileSafari"'
     tail -n 20 "$work/any" > "$work/tail"
     group "the last of the $(grep -c . "$work/any" || true) lines the phone's log has of Safari at all" "$work/tail"
   elif [ "$readings" -gt 1 ]; then

@@ -5,7 +5,10 @@
 # its suite. It opens a page of this machine through tool/phone_browser.sh, as a test
 # program does, ends the page's process, closes the browser and asks lost_page.sh (of
 # the ios-simulator capability) what happened. Then once more with Safari's network
-# process. It fails when the cause is not the one it brought about.
+# process. It fails when the cause is not the one it brought about. Where this Mac's log
+# tool lacks the texts of Safari's lines (lost_page.sh says when), only a crash report can
+# name a cause, and a killed network process leaves none: "not decided" for that reason
+# is then the answer asked for.
 #
 # The page's process is ended with SEGV, the signal of a crash. Whether that leaves a
 # crash report depends on the machine, so the check says which it was and does not ask
@@ -84,6 +87,11 @@ lose() {
   printf 'export IOS_SIMULATOR_UDID=%q\nexport IOS_SIMULATOR_EVIDENCE=%q\n' "$udid" "$work/results" > "$work/env.sh"
   INPUTS_ENV_FILE="$work/env.sh" bash "${LOST_PAGE_REPORT:-$here/../../actions/capabilities/ios-simulator/lost_page.sh}" report > "$work/said" 2>&1 || status=$?
   said="$(sed -n 1p "$work/said")"
+  if [ "$status" = 0 ] && [ "$program" = com.apple.WebKit.Networking ] &&
+     [[ "$said" == *"): not decided: Safari's log cannot be read on this Mac (its texts are missing)"* ]]; then
+    echo "lost-page: $program was ended with $signal, and nothing on this Mac can say it: ${said#ios-simulator: }"
+    return 0  # passes: the log has no texts here and there is no crash report of a kill
+  fi
   if [ "$status" != 0 ] || [[ "$said" != *"): $cause"* ]]; then
     cat "$work/said" >&2
     die "$program was ended with $signal, and the cause is not '$cause' (exit $status): $said"

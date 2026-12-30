@@ -1,8 +1,9 @@
 # shellcheck shell=bash
-# Names what happened to the page of one browser, from what Safari logged of it.
+# Names what happened to the page of one browser, from what Safari logged of it or from a crash report.
 #
-# Sourced by lost_page.sh, whose head has the cases and what each means. It reads a file
-# and prints one line; it asks neither the phone nor the Mac.
+# Sourced by lost_page.sh, whose head has the cases and what each means, and which has
+# wait_lib.sh and `at`. It reads files and prints one line; it asks neither the phone nor
+# the Mac.
 
 # judge <opened> <closing> <from> <to> <safari> <log>: the case of one browser, read from the
 # lines of the log between the two local times.
@@ -56,4 +57,27 @@ judge() {
       if (what == "" && !loaded) what = "opened, never loaded" (failed ? ": " failed : "")
       print (what == "" ? "not decided" : what)
     }' "$6"
+}
+
+# page_report <opening> <closing> <list>: the process, the time and the name of the first
+# crash report in that list of files whose page process was in front and ended between those clocks, by
+# the capture time the report itself holds; nothing when there is none. A browser that
+# was never closed was open until now.
+page_report() {
+  local file name row
+  while IFS= read -r file; do
+    name="${file##*/}"
+    case "$name" in com.apple.WebKit.WebContent*) ;; *) continue ;; esac
+    row="$(sed -n '2,$p' "$file" | perl -MTime::Local=timegm -0777 -ne '
+      next unless /"procRole" : "Foreground"/;
+      my ($pid) = /"pid" : (\d+)/ or next;
+      /"captureTime" : "(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)(\.\d+)? ([+-])(\d\d)(\d\d)"/ or next;
+      my $clock = timegm($6, $5, $4, $3, $2 - 1, $1) + ("0" . ($7 // "")) - ($8 eq "-" ? -1 : 1) * ($9 * 3600 + $10 * 60);
+      printf "%.3f %s\n", $clock, $pid')"
+    [ -z "$row" ] || echo "$row $name"
+  done < "$3" | sort -n | while read -r clock pid name; do
+    if clock_past "$clock" "$1" && { [ "$2" = - ] || ! clock_past "$clock" "$2"; }; then
+      echo "process $pid, at $(at "$clock" | cut -c12-), as the crash report $name says"
+    fi
+  done | sed -n 1p
 }

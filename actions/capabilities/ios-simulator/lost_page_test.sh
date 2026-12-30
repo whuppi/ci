@@ -3,7 +3,8 @@
 # Proves lost_page.sh offline: xcrun and log are stubs, and Safari's lines are real ones,
 # recorded on iOS 27.2 with one page lost in each way (fixtures/lost-page). Covers:
 #   case    each recorded loss gets its name, with the process and the reason; a page
-#           that lived on is "not decided"; so is an empty log, which says nothing of the page; a page
+#           that lived on is "not decided"; so is an empty log, which says nothing of the page, and one
+#           whose texts are missing, unless a crash report of that time says it; a page
 #           with no load is "opened, never loaded", and so is a
 #           load that failed, which Safari covers with a page of its own; a browser
 #           that never opened, and a Safari that is gone
@@ -40,7 +41,7 @@ case "$*" in
     # LATE: the lines reach the log only for that reading.
     if [ -n "${LATE:-}" ] && [ "$(grep -c com.apple.WebKit "$CALLS")" -lt "$LATE" ]; then exit 0; fi
     cat $SAFARI ;;
-  "simctl spawn UDID-1 log show "*MobileSafari*) printf 'a line of Safari of another kind\n%.0s' $(seq 30) ;;
+  "simctl spawn UDID-1 log show "*MobileSafari*) if [ -n "${ANY:-}" ]; then cat "$ANY"; exit 0; fi; printf 'a line of Safari of another kind\n%.0s' $(seq 30) ;;
   "simctl spawn UDID-1 log show "*) echo "runningboardd: what the phone says" ;;
   "simctl io UDID-1 screenshot "*) echo picture > "$5" ;;
   "simctl list devices booted") echo "the booted devices of the stub" ;;
@@ -50,8 +51,9 @@ STUB
 printf '#!/usr/bin/env bash\necho "log $*" >> "$CALLS"\necho "kernel: what this Mac says"\n' > "$dir/bin/log"
 chmod +x "$dir/bin/xcrun" "$dir/bin/log"
 
-# clock <HH:MM:SS>: that time of the recordings' day, as the scripts' clock.
-clock() { perl -MTime::Local=timegm -e '($h, $m, $s) = split /:/, $ARGV[0]; printf "%d.500\n", timegm($s, $m, $h, 28, 11, 2026)' "$1"; }
+# clock <HH:MM:SS>: that time of the recordings' day, as the scripts' clock. The lines
+# with no texts are of another day, before noon.
+clock() { perl -MTime::Local=timegm -e '($h, $m, $s) = split /:/, $ARGV[0]; printf "%d.500\n", timegm($s, $m, $h, $h < 12 ? 30 : 28, 11, 2026)' "$1"; }
 
 # browser <number> <opening> <opened or -> <closing or -> [<processes>]: what
 # tool/phone_browser.sh leaves of one browser.
@@ -125,6 +127,43 @@ lost "" -- report
 first "ios-simulator: browser 1 (opened 13:43:36, closed 13:43:56): not decided: Safari's log is empty"
 has "the last of the 30 lines the phone's log has of Safari at all"
 has "a line of Safari of another kind"
+# On a hosted Mac the log tool did not find the texts of the simulator's lines: each has
+# its time and its process, and no search for words finds one. Nothing is waited for
+# then, and a crash report decides, by the time in it: the names of these four say
+# 02:35:20 and later, after the browser was closed, and each ended before.
+reports="$here/fixtures/lost-page/uncomposed-reports"
+missing="Safari's log cannot be read on this Mac (its texts are missing)"
+uncomposed() { lost "" ANY="$here/fixtures/lost-page/uncomposed.txt" IOS_SIMULATOR_LATE_LIMIT=60 -- report; }
+fresh; browser 1 02:34:52 02:34:53 02:35:11; cp "$reports"/* "$dir/reports/"
+SECONDS=0
+uncomposed
+[ "$SECONDS" -lt 15 ] || fail "lines without texts were waited for ($SECONDS s)"
+first "ios-simulator: browser 1 (opened 02:34:52, closed 02:35:11): page process gone, process 13309, at 02:35:00, as the crash report com.apple.WebKit.WebContent-2026-12-30-023525.0002.ips says: $missing"
+has "the last of the 20 lines the phone's log has of Safari at all"
+# A page process that was not in front is one that Safari keeps ready.
+fresh; browser 1 02:34:52 02:34:53 02:35:11; cp "$reports"/*023525.000.ips "$reports"/*023525.ips "$dir/reports/"
+uncomposed
+first "ios-simulator: browser 1 (opened 02:34:52, closed 02:35:11): not decided: $missing"
+# A report whose process ended after the close, or before the browser was opened.
+while read -r opening opened closing; do
+  fresh; browser 1 "$opening" "$opened" "$closing"; cp "$reports"/* "$dir/reports/"
+  uncomposed
+  grep -E "^ios-simulator: browser 1 .*: not decided: Safari's log cannot be read on this Mac \(its texts are missing\)$" "$dir/out" > /dev/null || fail "a report of another time decided: $(sed -n 1p "$dir/out")"
+done <<'CLOCKS'
+02:34:52 02:34:53 02:34:58
+02:35:05 02:35:06 02:35:11
+CLOCKS
+fresh; browser 1 02:34:52 02:34:53 02:35:11
+uncomposed
+first "ios-simulator: browser 1 (opened 02:34:52, closed 02:35:11): not decided: $missing"
+fresh; browser 1 02:34:52 - 02:35:11; cp "$reports"/* "$dir/reports/"
+uncomposed
+first "ios-simulator: browser 1 (opened 02:34:52, closed 02:35:11): never opened"
+fresh; browser 1 02:34:52 02:34:53 02:35:11 "104 00:20 com.apple.WebKit.GPU"
+uncomposed
+first "ios-simulator: browser 1 (opened 02:34:52, closed 02:35:11): Safari gone"
+ok "lines whose texts are missing are a case of their own, and a crash report of the page's process names it by the time in the report"
+
 fresh; browser 1 13:44:00 13:44:01 13:44:20
 echo "the report" > "$dir/reports/com.apple.WebKit.WebContent-1.ips"
 touch -t 202612281344.13 "$dir/reports/com.apple.WebKit.WebContent-1.ips"

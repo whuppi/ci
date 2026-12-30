@@ -81,6 +81,17 @@ run 1 SECOND="$page"
 says "the cause is not 'network process gone'"
 ok "a cause that does not fit fails, naming both"
 
+# A killed network process leaves no crash report, so where the log has no texts the row
+# cannot say it: that is the answer asked for there. A page process leaves one.
+unread="ios-simulator: browser 1 (opened 1, closed 2): not decided: Safari's log cannot be read on this Mac (its texts are missing)"
+run 0 SECOND="$unread"
+says "com.apple.WebKit.Networking was ended with KILL, and nothing on this Mac can say it: browser 1 (opened 1, closed 2): not decided: Safari's log cannot be read"
+run 1 FIRST="$unread"
+says "the cause is not 'page process gone'"
+run 1 SECOND="ios-simulator: browser 1 (opened 1, closed 2): not decided: Safari's log is empty"
+says "the cause is not 'network process gone'"
+ok "a network process that ended passes undecided where the log's texts are missing, and nowhere else"
+
 run 1 NO_PAGE=1 LOST_PAGE_OPEN_LIMIT=0.5
 says "the page to lose did not load"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/none"
