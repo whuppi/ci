@@ -213,6 +213,9 @@ runs:
     # prunes artifacts older than seven days at save time, so a warm cache
     # cannot drift more than a week from a from-scratch build, and a
     # scheduled cold run proves from-scratch on top of that.
+    # Open point: the archives can hold C code built with the runner image's
+    # compiler, and paths into it, and no key names the image. No build has failed
+    # of it; the image in the key would make the engine build cold about weekly.
     #   prefix-key             rust-cache saves ONLY on a primary-key miss;
     #                          an archive that exists is never re-saved,
     #                          even when a run rebuilt everything under
