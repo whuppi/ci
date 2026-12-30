@@ -118,6 +118,8 @@ Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking
 
 **The support table** (a package with claims). Run `make support-lock`, then `make support-write`. A version with no name yet stops with `unknown-release`: its row is added in whuppi/ci. A range of a system that has no `tracks: native/<system>`, such as a second Linux line, says which one it speaks of with `releases: linux`.
 
+**The artifact cache.** Name in `artifact-cache-make` every target whose file the rows share, and that file in `artifact-cache-ready-files`. When you take the keys off a row whose target builds its own, look at the `row-overrides` in `.github/row-steps.yml`: where only some rows may save the artifact on a pull request (`artifact-cache-save`), one row that builds it with the capability must still be among them, or every row builds it again.
+
 **An example app's Apple team.** Take the `DEVELOPMENT_TEAM` lines out of its `project.pbxproj`. The simulator needs none; for a phone, pick your team in Xcode and do not commit it.
 
 **The checks workflow.** Take `labeled` out of the `pull_request` types and out of `concurrency: group:`.
