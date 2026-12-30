@@ -159,7 +159,8 @@ expect() {  # expect <JSON array of label names>: the classes the table says
     | [$all[] | . as $c | select($got | index($c) != null)]'
 }
 run_classes() {  # run_classes <BASE_REF> <JSON array of label names>
-  env -i PATH="$PATH" EVENT=pull_request BASE_REF="$1" LABELS="$2" bash "$classes_sh" 2>/dev/null
+  # Whether the merge starts a release needs a repository; an empty script answers no.
+  env -i PATH="$PATH" PLAN_STARTS_RELEASE=/dev/null EVENT=pull_request BASE_REF="$1" LABELS="$2" bash "$classes_sh" 2>/dev/null
 }
 every="$(jq -cn --arg all "$all" '$all | split(" ") | map(select(. != ""))')"
 count=0
