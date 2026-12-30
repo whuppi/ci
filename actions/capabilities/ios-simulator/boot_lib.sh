@@ -1,0 +1,153 @@
+# shellcheck shell=bash
+# Boots a simulator and waits until it is ready, with one new device when the first one fails.
+#
+# Sourced by name_device.sh and boot_runtimes.sh, which source ios_simulator_limits.sh,
+# capability_lib.sh and mac_load.sh first and set BOUNDED_SUBJECT.
+#
+#   boot_device <name> <udid> <folder>
+#       Runs `simctl bootstatus -b`, which boots the device when it is not booted, shows
+#       what it says, and waits for it. <name> starts each message: the version, or the
+#       device. <folder> takes its log. It leaves the device that is up in `booted_udid`,
+#       and a device that was made and did not boot too, so that the caller removes it.
+#
+#       bootstatus ends its answer with a terminal status. Any but Finished is a boot
+#       that failed by itself, in Apple's simulator and before any command of ours: the
+#       device is deleted, a new one of the same type, runtime and name is made and
+#       booted, and a warning says so and why, so that a runtime that fails often is
+#       seen. A second failure fails. Nothing else gets a second device: a device that
+#       reports nothing until IOS_SIMULATOR_BOOT_LIMIT would take that time twice.
+#
+#       After Finished the process must exit within IOS_SIMULATOR_COMMAND_LIMIT, or it is
+#       ended there. Returns 1 after an error line that names the status or the limit; at
+#       the limit the booted devices and the load of the Mac follow.
+
+# terminal_status <log>: prints bootstatus's terminal status line and the text
+# that follows it, tab separated, when the log holds an isTerminal=YES status.
+# Returns 1 when no terminal status has been printed yet.
+terminal_status() {
+  local line text
+  line="$(grep -m1 'isTerminal=YES' "$1" || true)"
+  [ -n "$line" ] || return 1
+  text="$(awk 'found { s = $0; sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); if (s != "") { print s; exit } } /isTerminal=YES/ { found = 1 }' "$1")"
+  printf '%s\t%s\n' "$line" "$text"
+}
+
+# stop_tree <pid>: ends a process and everything it started, as bounded does.
+stop_tree() {
+  local all p
+  all="$(_bounded_tree "$1")"
+  for p in $all; do kill "$p" 2>/dev/null || true; done
+  _bounded_gone "$all" "$(clock_at "$_BOUNDED_GRACE")"
+  for p in $all; do
+    if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null || true; fi
+  done
+}
+
+# bootstatus_wait <name> <udid> <folder>: one boot. Returns 0 when the device is up, 3
+# when bootstatus says that the boot failed, with its words in `boot_said`, and 1 after
+# an error line for anything else. <folder> takes its log.
+bootstatus_wait() {
+  local v="$1" udid="$2" log="$3/bootstatus.log" status_file="$3/bootstatus.status"
+  local pid off=0 size st=0 terminal tline ttext finished_deadline=""
+  boot_said=""
+  : > "$log"
+  rm -f "$status_file"
+  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+   echo "$?" > "$status_file") &
+  pid=$!
+  while [ ! -s "$status_file" ]; do
+    size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
+    if [ "${size:-0}" -gt "$off" ]; then
+      dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
+      off="$size"
+    fi
+    if terminal="$(terminal_status "$log")"; then
+      IFS=$'\t' read -r tline ttext <<< "$terminal"
+      if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
+        stop_tree "$pid"
+        wait "$pid" 2>/dev/null || true
+        boot_said="$tline $ttext"
+        return 3
+      fi
+      if [ "$ttext" = Finished ]; then
+        if [ -z "$finished_deadline" ]; then
+          finished_deadline="$(clock_at "$IOS_SIMULATOR_COMMAND_LIMIT")"
+        elif clock_past "$(clock_at)" "$finished_deadline"; then
+          stop_tree "$pid"
+          wait "$pid" 2>/dev/null || true
+          echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_COMMAND_LIMIT seconds after Finished" >&2
+          return 1
+        fi
+      fi
+    fi
+    sleep 0.1
+  done
+  wait "$pid" || true
+  st="$(cat "$status_file")"
+  size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
+  if [ "${size:-0}" -gt "$off" ]; then
+    dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
+  fi
+  if terminal="$(terminal_status "$log")"; then
+    IFS=$'\t' read -r tline ttext <<< "$terminal"
+    if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
+      boot_said="$tline $ttext"
+      return 3
+    fi
+  fi
+  if [ "$st" = 124 ]; then
+    echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_BOOT_LIMIT seconds" >&2
+    mac_load
+    return 1
+  fi
+  if [ "$st" != 0 ]; then
+    echo "::error::ios-simulator: $v: the device did not boot (exit $st)" >&2
+    return 1
+  fi
+}
+
+# remake_device <name> <udid>: deletes the device and makes a new one of its type,
+# runtime and name, whose id it leaves in `booted_udid`. A new iOS 27 device gets its
+# daemons written off before it boots, as install_runtime.sh does it.
+remake_device() {
+  local v="$1" udid="$2" devices made name type runtime
+  devices="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" ||
+    { echo "::error::ios-simulator: $v: the devices were not listed" >&2; return 1; }
+  made="$(jq -r --arg u "$udid" '.devices | to_entries[] | .key as $runtime | .value[] | select(.udid == $u)
+    | [.name, .deviceTypeIdentifier, $runtime] | @tsv' <<< "$devices")"
+  IFS=$'\t' read -r name type runtime <<< "$made"
+  [ -n "${runtime:-}" ] || { echo "::error::ios-simulator: $v: 'simctl list devices' does not name the device $udid" >&2; return 1; }
+  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+  bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl delete "$udid" ||
+    { echo "::error::ios-simulator: $v: the device that did not boot was not deleted" >&2; return 1; }
+  booted_udid="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl create "$name" "$type" "$runtime")" ||
+    { booted_udid=""; echo "::error::ios-simulator: $v: no new device '$name' was made" >&2; return 1; }
+  echo "device $name: $booted_udid (created in place of $udid)"
+  case "$runtime" in
+    *.iOS-27 | *.iOS-27-*)
+      bash "${IOS_SIMULATOR_QUIET:-$boot_lib_dir/quiet_simulator.sh}" "$booted_udid" ||
+        { echo "::error::ios-simulator: $v: the daemons of quiet_services.txt were not written off" >&2; return 1; }
+      ;;
+  esac
+}
+
+boot_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+boot_device() {
+  local v="$1" logs="$3" status=0
+  booted_udid="$2"
+  bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
+  if [ "$status" = 3 ]; then
+    echo "::warning::ios-simulator: $v: the device did not boot: $boot_said; booting once more, with a new device"
+    status=0
+    remake_device "$v" "$booted_udid" || status=1
+    if [ "$status" = 0 ]; then
+      bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
+      if [ "$status" = 3 ]; then
+        echo "::error::ios-simulator: $v: the device did not boot: $boot_said; it was the second device" >&2
+        status=1
+      fi
+    fi
+  fi
+  [ "$status" = 0 ]
+}
