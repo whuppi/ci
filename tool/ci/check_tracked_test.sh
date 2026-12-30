@@ -122,6 +122,38 @@ bash "$here/check_tracked.sh" a b > "$dir/out" 2>&1 || status=$?
 [ "$status" = 2 ] || fail "two arguments exited $status, expected 2"
 ok "two arguments exit 2, with or without --staged"
 
+# --- an Apple team ----------------------------------------------------------
+# team <repository> <path> <team>: a tracked Xcode project that names it.
+team() {
+  mkdir -p "$1/$(dirname "$2")"
+  printf '\t\t\t\tDEVELOPMENT_TEAM = %s;\n' "$3" > "$1/$2"
+  git -C "$1" add -f "$2"
+}
+project=ios/Runner.xcodeproj/project.pbxproj
+for named in AB12CD34EF '"AB12CD34EF"'; do
+  t="$dir/team-$(printf '%s' "$named" | tr -d '"' | wc -c | tr -d ' ')-${#named}"
+  git init -q "$t"
+  team "$t" "example_flutter/$project" "$named"
+  for mode in "" --staged; do
+    code=0
+    out="$(bash "$here/check_tracked.sh" $mode "$t" 2>&1)" || code=$?
+    [ "$code" = 1 ] || fail "a team in an example app: exit $code with '$mode': $out"
+    case "$out" in *"example_flutter/$project:1: an example app names an Apple team"*) ;; *) fail "the file and the line are not named: $out" ;; esac
+    case "$out" in *AB12CD34EF*) fail "the team is printed: $out" ;; esac
+  done
+done
+ok "a team in the Xcode project of an example app fails with its line, and the team is not printed"
+
+t="$dir/team-none"
+git init -q "$t"
+team "$t" "example/$project" '""'
+team "$t" "example/macos/Runner.xcodeproj/project.pbxproj" '"$(TEAM)"'
+team "$t" "$project" AB12CD34EF
+code=0
+out="$(bash "$here/check_tracked.sh" "$t" 2>&1)" || code=$?
+[ "$code" = 0 ] || fail "an empty team, a variable, or the project of an app itself: exit $code: $out"
+ok "an empty team and a variable pass, and so does an app that signs its own releases"
+
 missing="$dir/no-such-root"
 status=0
 bash "$here/check_tracked.sh" "$missing" > "$dir/out" 2>&1 || status=$?

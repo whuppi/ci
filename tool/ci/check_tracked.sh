@@ -4,6 +4,12 @@
 # ignore rule no longer protects it; a secret-like file is refused whether or
 # not an ignore rule names it. Every finding is printed with its reason.
 #
+# The Xcode project of an example app that names an Apple team is refused too: the
+# team is one person's, and with it nobody else can run the example on a phone. Give
+# it to the build instead (Xcode's own setting on the command line, or a local
+# .xcconfig that git ignores). An app that signs its own releases names its team: only a
+# project under a folder whose name starts with `example` is read.
+#
 # --staged checks only what the index would commit (git diff --cached), which
 # is what the pre-commit hook runs: a secret caught there never reaches a pull
 # request. A file already tracked is checked by the default mode, in CI.
@@ -84,6 +90,19 @@ for pat in "${secret_patterns[@]}"; do
     bad=1
   done <<< "$hits"
 done
+
+secrets_bad="$bad"
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  # A staged check reads the index, where the commit takes its text from.
+  if [ "$staged" -eq 1 ]; then text="$(git show ":$file")"; else text="$(cat "$file")"; fi
+  while IFS=: read -r line _; do
+    [ -n "$line" ] || continue
+    echo "::error::$file:$line: an example app names an Apple team; take the line out and give the team to the build" >&2
+    bad=1
+  done <<< "$(grep -nE 'DEVELOPMENT_TEAM = "?[A-Z0-9]+"?;' <<< "$text" || true)"
+done <<< "$(secret_hits ':(glob)**/example*/**/project.pbxproj')"
+if [ "$secrets_bad" -eq 0 ] && [ "$bad" -ne 0 ]; then exit 1; fi
 
 if [ "$bad" -ne 0 ]; then
   echo "::error::check_tracked: remove the file from the index with git rm --cached, and keep it out of commits" >&2
