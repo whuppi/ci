@@ -346,7 +346,6 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 | `rust` | the pinned Rust toolchain and its caches |
 | `gradle-cache` | a cache of Gradle downloads |
 | `pods-cache` | a cache of CocoaPods |
-| `xcode-cache` | a cache of Xcode derived data |
 | `artifact-cache` | an artifact built from vendored source, cached by its revisions |
 | `registry-cache` | a cache stored in the GitHub Container Registry |
 

@@ -45,9 +45,6 @@ hw-accel	false
 fat-volume
 linux-vm
 gradle-cache	false
-xcode-cache	false
-xcode-cache-target
-xcode-key-extra
 registry-cache
 registry-cache-path
 +registry-cache-fresh	false

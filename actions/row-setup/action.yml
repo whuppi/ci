@@ -104,7 +104,6 @@ runs:
         ROW_RUST: ${{ steps.row.outputs.rust }}
         ROW_ARTIFACT_CACHE: ${{ steps.row.outputs.artifact-cache }}
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
-        ROW_XCODE_CACHE: ${{ steps.row.outputs.xcode-cache }}
         ROW_PODS_CACHE: ${{ steps.row.outputs.pods-cache }}
         ROW_STAGE_KEY: ${{ steps.row.outputs.stage-key }}
 
@@ -130,7 +129,7 @@ runs:
       if: steps.row.outputs.free-disk-space == 'true'
 
     # After the disk reclaim, which this action runs before everything else
-    # that installs. The xcode-cache below keys on the engine's revision.
+    # that installs.
     - id: rust
       uses: whuppi/ci/actions/capabilities/rust@main
       if: steps.row.outputs.rust == 'true' && steps.row.outputs.linux-vm == ''
@@ -193,13 +192,6 @@ runs:
         phase: restore
         save: ${{ steps.row.outputs.cache-save }}
         backend: ${{ steps.row.outputs.cache-backend }}
-
-    - uses: whuppi/ci/actions/capabilities/xcode-cache@main
-      if: steps.row.outputs.xcode-cache == 'true'
-      with:
-        target: ${{ steps.row.outputs.xcode-cache-target }}
-        key-extra: ${{ steps.row.outputs.xcode-key-extra != '' && steps.row.outputs.xcode-key-extra || steps.rust.outputs.engine-rev }}
-        save: ${{ steps.row.outputs.cache-save }}
 
     # The restore half of a registry-cache family of the row (`registry-cache`
     # in tool/row_keys.txt). The save half is in actions/row-run, with the same
