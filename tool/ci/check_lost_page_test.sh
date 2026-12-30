@@ -3,7 +3,7 @@
 # Offline: xcrun plays Safari with curl, ps names a process of this test as the page's,
 # and a stub names the cause. Covers: both processes are ended, each with its signal, and
 # a cause that fits passes, with a crash report or without; a cause that does not fit
-# fails; a page that never loads, a phone with no such process and no simulator fail by name.
+# fails; a process that ended by itself is passed over; a page that never loads, a phone with no such process and no simulator fail by name.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -31,6 +31,11 @@ STUB
 cat > "$dir/ps" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in *etime*) exit 0 ;; esac
+if [ -n "${GONE:-}" ]; then  # a process that ends between the list and the kill
+  true & wait $!
+  echo "$! /Library/Developer/CoreSimulator/com.apple.WebKit.WebContent"
+  [ "$GONE" != all ] || exit 0
+fi
 for name in WebContent Networking; do
   perl -e '$SIG{SEGV} = sub { open F, ">>", $ARGV[0]; print F "SEGV\n"; exit }; sleep 30' "$DIR/ended" > /dev/null 2>&1 &
   echo $! >> "$DIR/pids"
@@ -91,6 +96,12 @@ says "the cause is not 'page process gone'"
 run 1 SECOND="ios-simulator: browser 1 (opened 1, closed 2): not decided: Safari's log is empty"
 says "the cause is not 'network process gone'"
 ok "a network process that ended passes undecided where the log's texts are missing, and nowhere else"
+
+run 0 GONE=one
+[ "$(cat "$dir/ended")" = SEGV ] || fail "the process that still ran was not ended"
+run 1 GONE=all
+says "every com.apple.WebKit.WebContent had ended by itself"
+ok "a spare process that ended by itself is passed over, and a page needs one that was ended here"
 
 run 1 NO_PAGE=1 LOST_PAGE_OPEN_LIMIT=0.5
 says "the page to lose did not load"

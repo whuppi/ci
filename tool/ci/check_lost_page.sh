@@ -60,7 +60,7 @@ closed() { ! kill -0 "$opener" 2>/dev/null; }
 
 # lose <program> <signal> <cause>: opens a page, ends the program, and asks for the cause.
 lose() {
-  local program="$1" signal="$2" cause="$3" pids pid said status=0
+  local program="$1" signal="$2" cause="$3" pids pid ended said status=0
   : > "$work/requests"
   rm -rf "${work:?}/port" "${work:?}/results"
   python3 "$here/page_server.py" "$work/requests" "$work/port" > "$work/server.log" 2>&1 &
@@ -75,7 +75,16 @@ lose() {
   pids="$("${LOST_PAGE_PS:-ps}" -Ao pid,args | awk -v p="$program" '/CoreSimulator/ && index($0, p) { print $1 }')"
   [ -n "$pids" ] || die "no $program runs on the phone"
   # Safari keeps a second page process ready, and which one holds the page only its log says.
-  for pid in $pids; do kill -s "$signal" "$pid" || die "$program ($pid) could not be ended"; done
+  # Safari also ends a spare one by itself, so one that is gone by now is passed over.
+  ended=0
+  for pid in $pids; do
+    if kill -s "$signal" "$pid" 2>/dev/null; then
+      ended=1
+    elif kill -0 "$pid" 2>/dev/null; then
+      die "$program ($pid) could not be ended"
+    fi
+  done
+  [ "$ended" = 1 ] || die "every $program had ended by itself before it could be ended here"
   sleep "$LOST_PAGE_SEEN_PAUSE"
   kill "$opener" 2>/dev/null || true
   WAIT_SUBJECT="lost-page: the close of the browser" wait_until "$LOST_PAGE_CLOSE_LIMIT" "$LOST_PAGE_CLOSE_PAUSE" closed || die "the browser was not closed"
