@@ -172,7 +172,7 @@ STUB
 printf '#!/usr/bin/env bash\necho "quiet $1" >> "$STATE/calls"\n' > "$dir/bin/quiet"
 cat > "$dir/bin/wait" <<'STUB'
 #!/usr/bin/env bash
-echo "wait $1" >> "$STATE/calls"
+echo "wait $*" >> "$STATE/calls"
 [ -z "${FAIL_WAIT:-}" ]
 STUB
 chmod +x "$dir/bin"/*
@@ -306,7 +306,7 @@ has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces 
 want_status 0 "two fetched downloads"
 ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
 
-# --- iOS 27 is waited for after its boot ------------------------------------
+# --- the Mac is waited for after every boot ------------------------------------
 
 # The Xcode that covers iOS 27 is the xcode-27 image's.
 add_xcode_27() {
@@ -317,13 +317,16 @@ prep wait27 "27.2 18.6"
 add_xcode_27 wait27
 run wait27 '27.2,18.6'
 want_status 0 "a walk of iOS 27 and 18"
-[ "$(grep -c '^wait ' "$STATE/calls")" = 1 ] && has_call "wait UDID-27.2" || fail "the iOS 27 device alone was not waited for: $(cat "$STATE/calls")"
-[ "$(nth "xcrun simctl bootstatus UDID-27.2 -b")" -lt "$(nth "wait UDID-27.2")" ] || fail "the wait ran before the boot: $(cat "$STATE/calls")"
+for v in 27.2 18.6; do
+  has_call "wait UDID-$v $v" || fail "the $v device was not waited for: $(cat "$STATE/calls")"
+  [ "$(nth "xcrun simctl bootstatus UDID-$v -b")" -lt "$(nth "wait UDID-$v $v")" ] || fail "$v: the wait ran before the boot: $(cat "$STATE/calls")"
+  [ "$(nth "wait UDID-$v $v")" -lt "$(nth "xcrun simctl get_app_container UDID-$v com.apple.mobilesafari")" ] || fail "$v: Safari was asked for before the wait: $(cat "$STATE/calls")"
+done
 prep waitfail "27.2"
 add_xcode_27 waitfail
 run waitfail '27.2' FAIL_WAIT=1
 want_status 1 "a Mac that never answers"
-ok "an iOS 27 version is waited for after its boot, an older one is not, and a failed wait fails the version"
+ok "every version is waited for after its boot and before Safari is asked for, and a failed wait fails the version"
 
 # The image's iOS 27.1 ships Safari 27.0: its line says so.
 prep safari271 "27.1"
@@ -539,7 +542,7 @@ touch "$dir/state-again27/second_boots"
 run again27 '27.2' IOS_SIMULATOR_COMMAND_LIMIT=10
 want_status 0 "an iOS 27 device in place of one that did not boot"
 [ "$(nth "quiet UDID-second")" -lt "$(nth "xcrun simctl bootstatus UDID-second -b")" ] || fail "the new iOS 27 device kept its daemons: $(cat "$STATE/calls")"
-has_call "wait UDID-second" || fail "the new iOS 27 device was not waited for: $(cat "$STATE/calls")"
+has_call "wait UDID-second 27.2" || fail "the new iOS 27 device was not waited for: $(cat "$STATE/calls")"
 ok "a boot that failed by itself gets one new device of the same kind, on which the version is proven, and a warning says why"
 
 # A second failure is the version's.

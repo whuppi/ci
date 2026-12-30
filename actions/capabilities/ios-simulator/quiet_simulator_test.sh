@@ -60,6 +60,7 @@ STUB
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
 if [ "$2" = spawn ]; then
+  echo "after $(cat "$STATE/calls" 2>/dev/null || echo 0) answers" > "$STATE/spawned"
   [ -f "$STATE/jobs" ] || exit 1
   cat "$STATE/jobs"
   # As launchctl inside the simulator does: a process that keeps the output open.
@@ -90,7 +91,7 @@ wait_for() {
   env PATH="$dir/bin:$PATH" STATE="$dir/state" HOLD="${HOLD:-}" IOS_SIMULATOR_STORE_ROOT="$dir/stores" IOS_SIMULATOR_SERVICES="$dir/list.txt" \
     IOS_SIMULATOR_ANSWER_LIMIT=1 IOS_SIMULATOR_READY_LIMIT="${READY:-20}" \
     IOS_SIMULATOR_READY_PAUSE=0.1 IOS_SIMULATOR_COMMAND_LIMIT="${COMMAND:-5}" \
-    bash "$here/wait_simulator.sh" UDID-1 > "$dir/out" 2> "$dir/err" || status=$?
+    bash "$here/wait_simulator.sh" UDID-1 "${RUNTIME-27.0}" > "$dir/out" 2> "$dir/err" || status=$?
 }
 idle=$'PID\tStatus\tLabel\n-\t0\tcom.apple.one\n312\t0\tcom.apple.other'
 
@@ -128,6 +129,20 @@ wait_for quick quick
 named "the device keeps its overrides elsewhere"
 cp "$dir/kept.plist" "$file"
 ok "a running daemon, a failed list, a lost label, another format and a missing store are each named, and the wait goes on"
+
+wait_for quick slow quick
+[ "$(cat "$dir/state/spawned")" = "after 4 answers" ] || fail "the device's jobs were asked for on a Mac still busy: $(cat "$dir/state/spawned")"
+ok "the device's jobs are asked for once the Mac answers quickly, not before"
+
+rm "$file"
+for v in 18.6 ''; do
+  JOBS='' RUNTIME="$v" wait_for slow quick quick
+  [ "$status" = 0 ] && [ ! -s "$dir/err" ] || fail "'$v': the daemons of iOS 27 were checked: $status $(cat "$dir/err")"
+  [ "$(cat "$dir/state/calls")" = 3 ] || fail "'$v': the Mac was not waited for: $(cat "$dir/state/calls") calls"
+  [ ! -e "$dir/state/spawned" ] || fail "'$v': the device was asked for its jobs"
+done
+cp "$dir/kept.plist" "$file"
+ok "an older iOS, and a device of an unnamed one, is waited for without a word about the daemons"
 
 wait_for quick slow quick quick
 [ "$status" = 0 ] || fail "a slow answer between quick ones exited $status: $(cat "$dir/err")"

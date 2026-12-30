@@ -26,7 +26,9 @@
 # and 18.2), but it fails with exit 70 and "Unable to connect to simulator" when
 # the simulator service is not up yet. So `xcrun simctl list runtimes`, which
 # starts that service, runs before every download; when the download still
-# exits 70 with that text, it is tried once more after another list. Any other
+# exits 70 with that text, it is tried once more after another list. The newest
+# Xcode of the machine is asked first, whichever Xcode boots the runtime, and the next
+# lower one when it does not know the option or does not have the version. Any other
 # failure is printed with the command's own output and is not retried. An 8.7 GB
 # runtime came at 4.5 GB in 80 seconds on a hosted Mac, about three minutes in
 # all; the download is bounded by the long limit below.
@@ -66,7 +68,7 @@
 # The Xcode: xcode_select.sh reads the image's Xcode folders and chooses the
 # Xcode whose iOS Simulator SDK covers the runtime (the lowest SDK at least the
 # table's sdk for the version, the newest Xcode among those), sets
-# DEVELOPER_DIR to it for this script's `simctl` and download commands, and
+# DEVELOPER_DIR to it for this script's commands but Apple's download, and
 # writes DEVELOPER_DIR to GITHUB_ENV so every later step of the row uses the
 # same Xcode, and fails before any install when no Xcode covers the runtime,
 # naming it and the Xcodes found.
@@ -231,7 +233,7 @@ install_package() {
 }
 
 # Runs in a background subshell under bounded(); exec lets the time limit end
-# xcodebuild itself.
+# xcodebuild itself. DEVELOPER_DIR is the Xcode that is asked.
 run_download() {
   exec xcodebuild -downloadPlatform iOS -buildVersion "$runtime" > "$work/download.log" 2>&1
 }
@@ -242,16 +244,28 @@ start_service() {
   bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list runtimes > /dev/null || die "xcrun simctl list runtimes failed"
 }
 
-download_runtime() {
-  local status=0 attempt
-  make_work
+# Prints what the download said: all of a short answer, the first 15 and the last 40
+# lines of a long one, since the reason can stand before pages of help. xcodebuild
+# writes its progress with carriage returns, thousands to a line.
+download_answer() {
+  tr '\r' '\n' < "$work/download.log" | awk '{ line[NR] = $0 } END {
+    for (i = 1; i <= NR; i++) {
+      if (NR <= 60 || i <= 15 || i > NR - 40) print line[i]
+      else if (i == 16) print "… " (NR - 55) " lines left out …"
+    } }' >&2
+}
+
+# ask_xcode <developer_dir> <name>: one Xcode's download, tried once more when the
+# simulator service was not up. Returns 0 when it ended well, 2 when this Xcode does
+# not know the option or does not have the version, and ends the script otherwise.
+ask_xcode() {
+  local dev="$1" name="$2" status=0 attempt
   for attempt in 1 2; do
     start_service
-    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime"
+    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime ($name)"
     status=0
-    bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download || status=$?
+    DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download || status=$?
     if [ "$status" -eq 0 ]; then
-      # xcodebuild writes its progress with carriage returns, thousands to a line.
       tr '\r' '\n' < "$work/download.log" | tail -n 3
       return 0  # passes: the download succeeded
     fi
@@ -261,8 +275,26 @@ download_runtime() {
     fi
     break
   done
-  tr '\r' '\n' < "$work/download.log" | tail -n 40 >&2
-  die "xcodebuild -downloadPlatform iOS -buildVersion $runtime failed (exit $status); its output is above"
+  download_answer
+  # 64 is the exit code of a command line that xcodebuild does not understand.
+  if [ "$status" -eq 64 ] || grep -F 'is not available for download' "$work/download.log" > /dev/null; then
+    echo "iOS $runtime: $name cannot download it (exit $status); its answer is above" >&2
+    return 2
+  fi
+  die "xcodebuild -downloadPlatform iOS -buildVersion $runtime of $name failed (exit $status); its output is above"
+}
+
+# Asks the newest Xcode first and then the next lower one.
+download_runtime() {
+  local dev name asked="" status
+  make_work
+  while IFS=$'\t' read -r dev name; do
+    status=0
+    ask_xcode "$dev" "$name" < /dev/null || status=$?
+    [ "$status" -ne 0 ] || return 0  # passes: this Xcode downloaded it
+    asked="$asked${asked:+, }$name"
+  done <<< "$(xcodes_newest_first)"
+  die "no Xcode of this machine can download iOS $runtime; asked: ${asked:-none}; their answers are above"
 }
 
 case "$mode" in

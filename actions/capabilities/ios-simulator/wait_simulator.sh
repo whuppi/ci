@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Checks, after the boot of an iOS 27 simulator, that the daemons of
-# quiet_services.txt were kept off, then waits until the Mac answers simctl
-# quickly again.
+# Waits, after the boot of a simulator, until the Mac answers simctl quickly again, and
+# checks on iOS 27 that the daemons of quiet_services.txt were kept off.
 #
-# The check: the device's store still holds every label as off, and none of them
-# runs. One that does not hold (another store, another format, a daemon that
-# started all the same) is an error that names it, and the script goes on to the
-# wait: a row is judged by whether the Mac gets quick, not by the list alone.
+# The check, on iOS 27 alone: the device's store still holds every label as off, and,
+# once the Mac answers, none of them runs. One that does not hold (another store,
+# another format, a daemon that started all the same) is an error that names it, and
+# the script goes on: a row is judged by whether the Mac gets quick, not by the list
+# alone. The device is asked last, since on a busy Mac that call took eleven minutes.
 #
 # The wait: a booted device can leave a small Mac so busy for minutes that
 # `simctl` takes two minutes to answer, and a test run started then fails. The
@@ -20,7 +20,7 @@
 #   IOS_SIMULATOR_SERVICES    the list of labels (default quiet_services.txt beside this script)
 #   IOS_SIMULATOR_STORE_ROOT  folder of the devices' stores (default /private/var/tmp)
 #   IOS_SIMULATOR_PLUTIL      the property list tool (default plutil)
-# Usage: wait_simulator.sh <udid>
+# Usage: wait_simulator.sh <udid> [<version of its iOS>]
 : "${IOS_SIMULATOR_ANSWER_LIMIT:=10}"    # seconds within which an answer counts as quick
 : "${IOS_SIMULATOR_READY_LIMIT:=900}"    # seconds the Mac may take to answer quickly twice in a row
 : "${IOS_SIMULATOR_READY_PAUSE:=20}"     # seconds between two calls
@@ -35,6 +35,8 @@ udid="${1:-}"
 [ -n "$udid" ] || { echo "::error::ios-simulator: wait_simulator.sh needs the device's udid" >&2; exit 1; }
 list="${IOS_SIMULATOR_SERVICES:-$here/quiet_services.txt}"
 store="${IOS_SIMULATOR_STORE_ROOT:-/private/var/tmp}/com.apple.CoreSimulator.SimDevice.$udid/disabled.plist"
+quieted=0
+case "${2:-}" in 27 | 27.*) quieted=1 ;; esac
 labels="$(awk '!/^#/ && NF { print $1 }' "$list")"
 [ -n "$labels" ] || { echo "::error::ios-simulator: $list names no daemon" >&2; exit 1; }
 
@@ -55,13 +57,12 @@ check_store() {
 check_running() {
   local jobs running
   jobs="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl spawn "$udid" launchctl list)" ||
-    { wrong "the device's jobs could not be listed, so whether the daemons run is unknown"; return 0; }  # passes: the wait decides
+    { wrong "the device's jobs could not be listed, so whether the daemons run is unknown"; return 0; }  # passes: the Mac answers, which decides
   running="$(awk 'NR == FNR { off[$0] = 1; next } $1 ~ /^[0-9]+$/ && ($3 in off) { print $3 }' <(printf '%s\n' "$labels") <(printf '%s\n' "$jobs") | tr '\n' ' ')"
   [ -z "$running" ] || wrong "these run although written off: $running"
 }
 
-check_store
-check_running
+[ "$quieted" = 0 ] || check_store
 
 quick=0
 calls=0
@@ -88,3 +89,4 @@ if ! WAIT_SUBJECT=ios-simulator wait_until "$IOS_SIMULATOR_READY_LIMIT" "$IOS_SI
 fi
 echo "ios-simulator: the Mac answers again after $(awk -v a="$start" -v b="$(clock_at)" 'BEGIN { printf "%.0f", b - a }') seconds and $calls calls; the last took $last"
 uptime || true
+[ "$quieted" = 0 ] || check_running

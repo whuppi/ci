@@ -82,14 +82,13 @@ runs:
         SIMULATOR_UDID: ${{ steps.runtime.outputs.udid || steps.simulator.outputs.udid }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/name_device.sh"
 
-    # An iOS 27 device, whose daemons of quiet_services.txt were written off
-    # before the boot, is checked, and the Mac is waited for until it answers
-    # quickly again.
-    - if: inputs.runtime != '' && startsWith(steps.runtime.outputs.version, '27.')
-      shell: bash
+    # A booted device leaves a small Mac busy for minutes: the row goes on once the Mac
+    # answers quickly again. On iOS 27 the daemons that were written off are checked too.
+    - shell: bash
       env:
         UDID: ${{ steps.device.outputs.udid }}
-      run: bash "$GITHUB_ACTION_PATH/wait_simulator.sh" "$UDID"
+        VERSION: ${{ steps.runtime.outputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/wait_simulator.sh" "$UDID" "$VERSION"
 
     # A booted device can refuse to open a page, or open one and never load it,
     # for minutes; the row's command starts once Safari has loaded one.

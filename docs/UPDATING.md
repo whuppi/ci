@@ -62,7 +62,7 @@ On this image a booted iOS 27 simulator keeps the Mac overloaded for many minute
 | Apple Intelligence (`intelligence*`, `generativeexperiencesd`, `fitnessintelligenced`) | on-device model features |
 | App Store engagement prompts (`amsengagementd`) | an App Store prompt |
 
-A test that needs one of these runs on an older iOS row, which is untouched. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
+A test that needs one of these runs on an older iOS row, whose daemons all run. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
 
 ## Changing an interface
 

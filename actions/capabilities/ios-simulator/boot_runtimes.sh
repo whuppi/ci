@@ -19,9 +19,9 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device (an iOS 27 one, whose daemons install_runtime.sh wrote
-#      off before the boot, is then checked and waited for with
-#      wait_simulator.sh), then fails the version unless the version of the
+#   3. boots the device and waits with wait_simulator.sh until the Mac answers
+#      quickly again (it also checks the daemons that install_runtime.sh wrote off
+#      on an iOS 27 device), then fails the version unless the version of the
 #      runtime the install made the device on begins with the version and
 #      Safari's CFBundleShortVersionString begins with the same major and minor.
 #      `simctl list` is not asked again: on a machine still busy with the boot
@@ -66,7 +66,7 @@
 # runner uses, so nothing changes when they are unset:
 #   IOS_SIMULATOR_TABLE          the table to read (default runtimes.txt)
 #   IOS_SIMULATOR_INSTALL        the install script (default install_runtime.sh)
-#   IOS_SIMULATOR_WAIT           the wait after an iOS 27 boot (default wait_simulator.sh)
+#   IOS_SIMULATOR_WAIT           the wait after a boot (default wait_simulator.sh)
 #   IOS_SIMULATOR_QUIET          what writes off a new iOS 27 device's daemons (default quiet_simulator.sh)
 #   IOS_SIMULATOR_AS_ROOT        the command that removes a file as root; set
 #                                and empty runs it as the caller (default sudo)
@@ -191,10 +191,8 @@ install_and_prove() {
   udid="$booted_udid"
   echo "$udid" > "$work/udid-$v"
   [ "$up" = 0 ] || return 1
-  # An iOS 27 device leaves the Mac busy; the walk goes on once it answers again.
-  if [[ "$v" == 27 || "$v" == 27.* ]]; then
-    bash "$wait_script" "$udid" || return 1
-  fi
+  # A booted device leaves the Mac busy; the walk goes on once it answers again.
+  bash "$wait_script" "$udid" "$v" || return 1
   booted="$(sed -n 's/^version=//p' "$res")"
   echo "booted runtime $booted"
   case "$booted" in

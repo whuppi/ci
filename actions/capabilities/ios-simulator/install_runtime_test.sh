@@ -10,7 +10,9 @@
 #              command after the simulator service is started, and must be
 #              listed afterwards
 #   download   the retry after "Unable to connect to simulator", once and only
-#              for that; a refusal by Apple's command is printed, not retried;
+#              for that; the newest Xcode is asked first, and the next lower one when it does not
+#              know the option or lacks the version; any other refusal by Apple's
+#              command is printed, first and last lines, and not retried;
 #              a runtime still not listed after the download is an error
 #   package    15.5: fetch, attach, expand, detach, flatten, install, then the
 #              device; the PackageInfo that reaches the installer has the
@@ -91,8 +93,18 @@ case "$1" in
     exit 0 ;;
 esac
 echo "xcodebuild $*" >> "$STATE/calls"
-echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
+echo "download-by $folder" >> "$STATE/devenv"
 n="$(grep -c '^xcodebuild ' "$STATE/calls")"
+label="${folder#Xcode_}"; label="${label%.app}"
+# What an Xcode that lacks the option says: the reason first, then pages of help.
+unknown_option() {
+  echo "xcodebuild: error: invalid option '-buildVersion'"
+  for i in $(seq 1 90); do echo "    -help-line-$i"; done
+  exit 64
+}
+not_there() { echo "Finding content..."; echo "iOS 17.5 is not available for download."; exit 70; }
+case " ${XCB_UNKNOWN:-} " in *" $label "*) unknown_option ;; esac
+case " ${XCB_NOT_THERE:-} " in *" $label "*) not_there ;; esac
 download() {
   echo "Downloading iOS Simulator: 10%"
   echo "Downloading iOS Simulator: 100%"
@@ -326,9 +338,35 @@ result_has "version=17.5"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a download"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
 env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
-grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
-  || fail "the download ran without the selected Xcode: $(cat "$STATE/devenv")"
-ok "a version that is not listed is fetched by Apple's command after the service is started, listed afterwards, and the work folder is gone"
+asked() { grep -E '^download-by ' "$STATE/devenv" | cut -d' ' -f2 | tr '\n' ' ' | sed 's/ $//' || true; }
+[ "$(asked)" = Xcode_26.6.app ] || fail "the download was not asked of the newest Xcode alone: $(asked)"
+[ "$(tail -n 1 "$STATE/devenv")" = "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" ] \
+  || fail "the device was not made with the Xcode that boots it: $(cat "$STATE/devenv")"
+ok "a version that is not listed is fetched by Apple's command of the newest Xcode after the service is started, listed afterwards, and the device and the row keep the Xcode that covers it"
+
+# The newest Xcode first, by number and not by letter, and the next lower one only for
+# an Xcode that does not know the option or does not have the version.
+prep lower "18.5 26.0.1" "18.5 17.5 26.0.1"
+mkdir -p "$dir/state-lower/xcodes/Xcode_26.10.app/Contents/Developer"
+printf 'Xcode_26.10.app\t26.10\t26.5\n' >> "$dir/state-lower/xcodes.tsv"
+run lower INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_UNKNOWN='26.10' XCB_NOT_THERE='26.6 26.5'
+ok_run "a download that three Xcodes refuse"
+[ "$(asked)" = "Xcode_26.10.app Xcode_26.6.app Xcode_26.5.app Xcode_26.4.1.app" ] || fail "the Xcodes were not asked from the newest down to the one that has it: $(asked)"
+result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+grep -F "Xcode_26.4.1.app" "$STATE/out" > /dev/null || fail "the Xcode that downloaded is not named: $(cat "$STATE/out")"
+ok "an Xcode that does not know the option or lacks the version is followed by the next lower one"
+
+all='16.0 16.4 26.0 26.3 26.4.1 26.5 26.6'
+prep nobody "18.5"
+run nobody INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_NOT_THERE="${all#16.0 }" XCB_UNKNOWN=16.0
+[ "$status" = 1 ] || fail "a version that no Xcode has exited $status, expected 1"
+[ "$(count 'xcodebuild -downloadPlatform')" = 7 ] || fail "not every Xcode was asked once: $(asked)"
+for said in "invalid option '-buildVersion'" "help-line-90" "is not available for download" "Xcode_16.0.app" "Xcode_26.6.app" "no Xcode of this machine"; do
+  grep -F -- "$said" "$STATE/err" > /dev/null || fail "'$said' is not said: $(cat "$STATE/err")"
+done
+grep -F "help-line-45" "$STATE/err" > /dev/null && fail "the middle of a long answer is printed"
+[ "$(leftovers)" = 0 ] || fail "the work folder is left behind when no Xcode has the version"
+ok "when no Xcode has the version, each one's answer is printed with its first and last lines, and the error says that all were asked"
 
 prep retry "18.5" "18.5 16.4"
 run retry INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=unable_once

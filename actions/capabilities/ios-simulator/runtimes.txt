@@ -13,7 +13,9 @@
 #            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
 #            download: Apple's own `xcodebuild -downloadPlatform iOS
 #            -buildVersion <version>`; not pinned, it comes through the
-#            vendor's own channel.
+#            vendor's own channel. The newest Xcode of the image is asked first,
+#            then the next lower one, so the Xcode that downloads a runtime need
+#            not be the one that boots it.
 #   runner   the hosted image whose Xcode can install and boot it: its Xcode
 #            folders are read with `xcodebuild -showsdks`, and the Xcode chosen
 #            is the one whose iOS Simulator SDK is the lowest SDK that is at

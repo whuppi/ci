@@ -60,21 +60,33 @@ build_xcode_table() {
   done
 }
 
-select_xcode() {
-  local runtime="$1" min_sdk="${2:-}" root table own="" dev label sdk xver cmp pick
-  local found="" best="" best_sdk="" best_xver=""
-  [ -n "$min_sdk" ] || min_sdk="$runtime"
-  root="${IOS_SIMULATOR_XCODE_ROOT-/Applications}"
-  table="${IOS_SIMULATOR_XCODE_TABLE:-}"
-  if [ -n "$table" ]; then
+# xcode_rows: prints the table, from IOS_SIMULATOR_XCODE_TABLE when that names a file,
+# which the first call writes; without one the Xcodes are asked each time.
+xcode_rows() {
+  local table="${IOS_SIMULATOR_XCODE_TABLE:-}"
+  if [ -z "$table" ]; then
+    build_xcode_table
+  else
     if [ ! -s "$table" ]; then
       build_xcode_table > "$table.tmp" && mv "$table.tmp" "$table"
     fi
-  else
-    own="$(mktemp "${TMPDIR:-/tmp}/ios-xcodes.XXXXXX")"
-    table="$own"
-    build_xcode_table > "$table"
+    cat "$table"
   fi
+}
+
+# xcodes_newest_first: prints the DEVELOPER_DIR and the folder's name, tab separated, of
+# every Xcode of the table that has an iOS Simulator SDK, the newest Xcode first.
+xcodes_newest_first() {
+  xcode_rows | awk -F'\t' '$1 !~ /^#/ && NF >= 4 && $3 != "-" {
+    split($4, V, "."); printf "%06d%06d%06d\t%s\t%s\n", V[1], V[2], V[3], $1, $2 }' | sort -r | cut -f2-
+}
+
+select_xcode() {
+  local runtime="$1" min_sdk="${2:-}" root rows dev label sdk xver cmp pick
+  local found="" best="" best_sdk="" best_xver=""
+  [ -n "$min_sdk" ] || min_sdk="$runtime"
+  root="${IOS_SIMULATOR_XCODE_ROOT-/Applications}"
+  rows="$(xcode_rows)" || return 1
   while IFS=$'\t' read -r dev label sdk xver; do
     case "$dev" in
       '' | '#'*) continue ;;
@@ -101,8 +113,7 @@ select_xcode() {
       best_sdk="$sdk"
       best_xver="$xver"
     fi
-  done < "$table"
-  [ -z "$own" ] || rm -f "$own"
+  done <<< "$rows"
   if [ -z "$best" ]; then
     echo "::error::ios-simulator: no installed Xcode covers runtime $runtime with an iOS Simulator SDK of $min_sdk or newer; Xcodes found under $root: ${found:-none}" >&2
     return 1
