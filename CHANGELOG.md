@@ -20,6 +20,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - Added `tool/check_archive.sh`, which holds the files and the size of the archive pub would upload to a table with a reason for each
 - Added `release.sh --stamp-tree`, the edits of a release's tree for a job that builds before the tag exists
 - Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
+- Changed the support check to name a file that no `seams.runs_on` entry names when its calls count for more systems than the lock has them for, which only `lock` noticed
 - Changed the support check to follow a call of a whuppi/ci workflow, so `artifact` proofs count for a package that calls the shared `release.yml`
 - Changed the plan to read a pull request's labels when it runs, `hosted-runners` too; when it cannot, the run takes every class on hosted runners. A private repository's plan job needs `pull-requests: read`
 - Changed the iOS simulator's boot: when the simulator itself says that it failed (`Data Migration Failed`), the device is deleted and a new one of the same kind is booted once more, and a warning says why; a boot that reaches our limit still fails at once

@@ -92,6 +92,16 @@ void main() {
     final Map<String, Object?> fsync =
         calls.firstWhere((Map<String, Object?> c) => c['call'] == 'native symbol fsync');
     expect(fsync['on'], <String>['ios']);
+
+    // `check` names a new file that no entry names, without a maker's file.
+    ProcessResult checked = gate(checkArgs, dir.path);
+    expect('${checked.stderr}', isNot(contains('no seams.runs_on entry')));
+    File('${dir.path}/lib/src/os/flush.dart').copySync('${dir.path}/lib/src/os/flush_again.dart');
+    checked = gate(checkArgs, dir.path);
+    expect(
+        '${checked.stderr}',
+        contains('ERROR stale-lock: lib/src/os/flush_again.dart: no seams.runs_on entry names it, '
+            'so its calls close, fsync count for android, ios, and the lock has them for ios at most'));
   });
 
   group('a native call excepted by name', () {

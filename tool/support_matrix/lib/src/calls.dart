@@ -1126,6 +1126,63 @@ Map<String, Set<String>> onBySymbol(Model model, List<String> facts, List<String
   return on;
 }
 
+/// What `check` says of `seams.runs_on` against [lock]: the systems each native call
+/// counts for, by the files of [facts] that make it, differ from the ones the lock was
+/// written with. A file that no entry names counts for every tracked system, so one that
+/// was forgotten is named, with its calls the lock has for fewer or not at all. The lock
+/// itself is what the calls are compared with, so nothing is fetched and no second list is
+/// kept. A model with no entry has nothing to compare.
+List<Problem> lockedSystemProblems(
+    Model model, List<String> facts, Lock lock, List<String> systems) {
+  if ((model.seams?.runsOn ?? const <RunsOn>[]).isEmpty) {
+    return const <Problem>[];
+  }
+  const String kind = 'native symbol ';
+  final Map<String, Set<String>> held = <String, Set<String>>{
+    for (final LockCall call in lock.calls ?? const <LockCall>[])
+      if (call.call.startsWith(kind)) call.call.substring(kind.length): call.on ?? systems.toSet(),
+  };
+  final Map<String, Set<String>> now = onBySymbol(model, facts, systems);
+  String list(Iterable<String> names) => (names.toList()..sort()).join(', ');
+  final Set<String> differ = <String>{
+    for (final MapEntry<String, Set<String>> entry in now.entries)
+      if (held[entry.key] == null ||
+          held[entry.key]!.length != entry.value.length ||
+          !held[entry.key]!.containsAll(entry.value))
+        entry.key,
+  };
+  final Map<String, Set<String>> unnamed = <String, Set<String>>{};
+  for (final String fact in facts) {
+    final List<String> parts = fact.split('\t');
+    if (parts.first == 'native-at' && differ.contains(parts[1]) && _entryOf(model, parts[2]) == null) {
+      unnamed.putIfAbsent(parts[2], () => <String>{}).add(parts[1]);
+    }
+  }
+  final Set<String> said = <String>{for (final Set<String> calls in unnamed.values) ...calls};
+  return <Problem>[
+    for (final MapEntry<String, Set<String>> file in unnamed.entries)
+      Problem('stale-lock',
+          '${file.key}: no seams.runs_on entry names it, so its call${file.value.length == 1 ? '' : 's'} '
+          '${list(file.value)} count${file.value.length == 1 ? 's' : ''} for ${list(systems)}, and the lock has '
+          '${_heldFor(file.value, held, list)}; name the file if it runs on fewer systems, then run lock'),
+    for (final String symbol in differ.difference(said))
+      if (held[symbol] != null)
+        Problem('stale-lock',
+            'native symbol $symbol: the files that call it run on ${list(now[symbol]!)}, and the lock has it for '
+            '${list(held[symbol]!)}; run lock'),
+  ];
+}
+
+/// The words for the systems the lock has [calls] for.
+String _heldFor(Set<String> calls, Map<String, Set<String>> held,
+    String Function(Iterable<String>) list) {
+  final Set<String> known = <String>{for (final String call in calls) ...?held[call]};
+  if (known.isEmpty) {
+    return calls.length == 1 ? 'no such call' : 'none of them';
+  }
+  return calls.length == 1 ? 'it for ${list(known)}' : 'them for ${list(known)} at most';
+}
+
 /// The files the scan saw, from the `file` facts.
 List<String> scannedFiles(List<String> scanned) => <String>[
       for (final String line in scanned)

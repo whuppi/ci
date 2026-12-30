@@ -818,6 +818,13 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       problems.add(Problem('stale-lock',
           '${model.lock}: the calls differ from what the seam folders and the needs hold; run lock'));
     }
+    // What `lock` would refuse of the files' systems, and needs no maker's file for.
+    final List<String> tracked = trackedIds(model, nativeKind);
+    problems.addAll(<Problem>[
+      if (lock != null) ...lockedSystemProblems(model, scanned, lock, tracked),
+      ...runsOnProblems(model, scannedFiles(scanned), tracked),
+      ...narrowedProblems(model, scanned, tracked),
+    ]);
   }
   final _Analysis analysis = _analyse(model, lock, runnerLabels);
   final Generated generated = analysis.generated;

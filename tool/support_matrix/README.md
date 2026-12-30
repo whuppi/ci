@@ -766,7 +766,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `stale-doc` | The document does not exist or differs. | Run `write`. | `support_matrix.dart` |
 | `stale-floor` | The `floor` of a computed range is not above what the calls already need. | Delete the `floor` and its `why`. | `src/calls.dart` |
 | `stale-exception` | No scanned call matches an exception. | Delete the exception, or fix its pattern. | `src/calls.dart` |
-| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls and the model's needs differ from the lock's (a need added, removed or given another `why` is stale), a claim names a range the lock lacks, or the lock has no release date for a claimed browser's floor. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
+| `stale-lock` | The lock's ranges differ from what the model and the lock's cards yield, the scanned calls and the model's needs differ from the lock's (a need added, removed or given another `why` is stale), a native call counts for other systems than the lock has it for (a file that no `seams.runs_on` entry names is named), a claim names a range the lock lacks, or the lock has no release date for a claimed browser's floor. | Run `lock`. | `support_matrix.dart`, `src/generate.dart` |
 | `stale-probe` | The probe file does not exist or differs, or the model has no lock to take calls from, or a call cannot be written into it. | Run `write`. | `support_matrix.dart` |
 | `stale-rule` | A rule is the first to hold for no cell. | Delete or fix the rule. | `src/verdict.dart` |
 | `stale-symbol` | A row of the native symbol table is used by no scanned native call. | Delete the row. | `src/calls.dart` |
