@@ -116,8 +116,6 @@ runs:
       uses: whuppi/ci/actions/capabilities/fvm@main
       if: steps.row.outputs.fvm == 'true'
       with:
-        sdk-cache-backend: ${{ steps.row.outputs.cache-backend }}
-        cache-save: ${{ steps.row.outputs.cache-save }}
         floor: ${{ steps.row.outputs.fvm-floor }}
 
     # After fvm: the machine gets the SDK fvm installed, so it boots only once

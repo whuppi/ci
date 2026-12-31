@@ -89,9 +89,11 @@ asset_urls() {
   local cu="https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION"
   ou="https://github.com/oras-project/oras/releases/download/v$ORAS_VERSION"
   printf 'oras\tlinux-x64\t%s\t%s\n'   "$ou/oras_${ORAS_VERSION}_linux_amd64.tar.gz"  "$ORAS_SHA256_LINUX_X64"
+  printf 'oras\tlinux-arm64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_linux_arm64.tar.gz"  "$ORAS_SHA256_LINUX_ARM64"
   printf 'oras\tmacos-arm64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_darwin_arm64.tar.gz" "$ORAS_SHA256_MACOS_ARM64"
   printf 'oras\tmacos-x64\t%s\t%s\n'   "$ou/oras_${ORAS_VERSION}_darwin_amd64.tar.gz" "$ORAS_SHA256_MACOS_X64"
   printf 'oras\twindows-x64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_windows_amd64.zip"   "$ORAS_SHA256_WINDOWS_X64"
+  printf 'oras\twindows-arm64\t%s\t%s\n' "$ou/oras_${ORAS_VERSION}_windows_arm64.zip" "$ORAS_SHA256_WINDOWS_ARM64"
   printf 'dart-sdk\tlinux-x64\t%s\t%s\n' "$DART_ARCHIVE/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" "$DART_SDK_SHA256_LINUX_X64"
   printf 'chrome\tlinux-x64\t%s\t%s\n'   "$cu/linux64/chrome-linux64.zip"     "$CHROME_SHA256_LINUX_X64"
   printf 'chrome\tmacos-arm64\t%s\t%s\n' "$cu/mac-arm64/chrome-mac-arm64.zip" "$CHROME_SHA256_MACOS_ARM64"
@@ -282,27 +284,31 @@ if [ -n "$fvm_latest" ] && [ "$fvm_latest" != "$FVM_VERSION" ] && newer_than_pin
   fi
 fi
 
-# ── oras (version + 4 verified sha256; actions/capabilities/registry-cache) ──
+# ── oras (version + 6 verified sha256; actions/capabilities/registry-cache) ──
 oras_latest="$(gh_latest_tag oras-project/oras | sed 's/^v//')"
 if [ -n "$oras_latest" ] && [ "$oras_latest" != "$ORAS_VERSION" ] && newer_than_pin oras "$ORAS_VERSION" "$oras_latest"; then
   if [ "$MODE" = apply ]; then
     u="https://github.com/oras-project/oras/releases/download/v$oras_latest"
     lx="$(sha256_of "$u/oras_${oras_latest}_linux_amd64.tar.gz")"
+    la="$(sha256_of "$u/oras_${oras_latest}_linux_arm64.tar.gz")"
     ma="$(sha256_of "$u/oras_${oras_latest}_darwin_arm64.tar.gz")"
     mx="$(sha256_of "$u/oras_${oras_latest}_darwin_amd64.tar.gz")"
     win="$(sha256_of "$u/oras_${oras_latest}_windows_amd64.zip")"
-    if [ -n "$lx" ] && [ -n "$ma" ] && [ -n "$mx" ] && [ -n "$win" ]; then
-      drift=1; echo "oras: $ORAS_VERSION -> $oras_latest (+ 4 sha256)"
+    wa="$(sha256_of "$u/oras_${oras_latest}_windows_arm64.zip")"
+    if [ -n "$lx" ] && [ -n "$la" ] && [ -n "$ma" ] && [ -n "$mx" ] && [ -n "$win" ] && [ -n "$wa" ]; then
+      drift=1; echo "oras: $ORAS_VERSION -> $oras_latest (+ 6 sha256)"
       set_kv ORAS_VERSION "$oras_latest" "$VERSIONS"
       set_kv ORAS_SHA256_LINUX_X64 "$lx" "$VERSIONS"
+      set_kv ORAS_SHA256_LINUX_ARM64 "$la" "$VERSIONS"
       set_kv ORAS_SHA256_MACOS_ARM64 "$ma" "$VERSIONS"
       set_kv ORAS_SHA256_MACOS_X64 "$mx" "$VERSIONS"
       set_kv ORAS_SHA256_WINDOWS_X64 "$win" "$VERSIONS"
+      set_kv ORAS_SHA256_WINDOWS_ARM64 "$wa" "$VERSIONS"
     else
       echo "::error::oras: $oras_latest available but an asset download failed; bump by hand"; blocked=1
     fi
   else
-    drift=1; echo "oras: $ORAS_VERSION -> $oras_latest (apply fetches + verifies 4 sha256)"
+    drift=1; echo "oras: $ORAS_VERSION -> $oras_latest (apply fetches + verifies 6 sha256)"
   fi
 fi
 
