@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Tests: run_row_in_macos_vm.sh
+# Tests: run_row_in_macos_vm.sh run_target_in_macos_vm.sh guest_phone.sh
 # Proves run_row_in_macos_vm.sh offline: a stub of ssh stands in for the guest. The
 # row's exit code is passed on, and a lost connection, a missing exit code, a guest that
 # says something else than ssh, a setup that fails or hangs, results that cannot be
-# copied and a key the guest cannot serve are all red.
+# copied and a key the guest cannot serve are all red. A row with a phone runs its target as
+# the command of a stub of emulator.sh, and the guest's side of the phone is run by itself
+# with a stub of adb.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -20,7 +22,7 @@ mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
 cp "$real"/*.sh "$here/"
 cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
-printf 'make\nfvm\ttrue\nlinux-packages\n' > "$dir/ci/tool/row_keys.txt"
+printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\n' > "$dir/ci/tool/row_keys.txt"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -84,4 +86,51 @@ run 1 ROW_LINUX_PACKAGES=jq GUEST_SAID=0
 has "$dir/out" "linux-packages"
 [ ! -s "$dir/calls" ] || fail "something was sent to the guest before the keys were checked"
 ok "a key the guest cannot serve is red by name, before anything is copied"
+
+# --- a row with an Android phone -------------------------------------------
+
+phone="$dir/ci/actions/capabilities/android-emulator"
+mkdir -p "$phone" "$dir/sdk/cmdline-tools/16.0/bin" "$dir/home/.android"
+: > "$dir/sdk/cmdline-tools/16.0/bin/sdkmanager"
+echo key > "$dir/home/.android/adbkey"
+echo key > "$dir/home/.android/adbkey.pub"
+for name in adb_start emulator_version; do echo "echo '$name' \"\$INPUTS_API_LEVEL\" >> \"\$CALLS\"" > "$phone/$name.sh"; done
+cat > "$phone/emulator.sh" <<'STUB'
+echo "emulator $1 firefox=$INPUTS_FIREFOX_ANDROID reconcile=$INPUTS_RECONCILE make=$ROW_MAKE" >> "$CALLS"
+[ -z "${AT_LIMIT:-}" ] || exit 124
+bash -c "$2"
+STUB
+with_phone=(HOME="$dir/home" ANDROID_HOME="$dir/sdk" ROW_ANDROID_EMULATOR=true ROW_API_LEVEL=34 ROW_ANDROID_EMULATOR_RECONCILE=false)
+run 0 GUEST_SAID=0 "${with_phone[@]}"
+has "$dir/calls" "emulator_version 34"
+has "$dir/calls" "/Users/runner/android-sdk/cmdline-tools/latest"
+has "$dir/calls" "mkdir -p ~/.android"
+has "$dir/calls" "emulator run firefox=false reconcile=false make=probe"
+[ "$(tail -n 1 "$dir/calls" | cut -c1-7)" = "test -d" ] || fail "the results were not looked for last"
+grep -n "" "$dir/calls" | awk -F: '/-setup.sh$/ { s = $1 } /emulator run/ { e = $1 } /\.sh probe$/ { t = $1 } END { exit !(s < e && e < t) }' || { cat "$dir/calls" >&2; fail "setup, phone and target ran in another order"; }
+ok "a row with a phone sets the guest up, boots the phone on the host, then runs the target in the guest"
+run 7 SSH_EXIT=7 GUEST_SAID=7 "${with_phone[@]}"
+run 1 SSH_EXIT=255 GUEST_SAID=0 "${with_phone[@]}"
+has "$dir/out" "the connection was lost"
+ok "with a phone too, the exit code is passed on and a lost connection is red"
+run 124 AT_LIMIT=1 "${with_phone[@]}"
+has "$dir/calls" "test -d"
+ok "a target ended at its limit beside a phone still has its results looked for"
+
+mkdir -p "$dir/sdk/platform-tools"
+cat > "$dir/sdk/platform-tools/adb" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  get-state) echo "${STATE:-device}" ;;
+  shell) echo 14 ;;
+  *) echo "adb $*" ;;
+esac
+STUB
+chmod +x "$dir/sdk/platform-tools/adb"
+ANDROID_HOME="$dir/sdk" ANDROID_SERIAL=10.0.2.2:5555 bash "$here/guest_phone.sh" > "$dir/out" 2>&1 || fail "a phone that answers was refused"
+has "$dir/out" "the phone at 10.0.2.2:5555 runs Android 14"
+if STATE=offline MACOS_VM_PHONE_LIMIT=1 MACOS_VM_PHONE_PAUSE=0.2 MACOS_VM_ADB_LIMIT=5 ANDROID_HOME="$dir/sdk" ANDROID_SERIAL=10.0.2.2:5555 \
+  bash "$here/guest_phone.sh" > "$dir/out" 2>&1; then fail "a phone that is offline was taken"; fi
+has "$dir/out" "does not answer the guest"
+ok "the guest takes a phone that answers, and is red for one that does not"
 echo "run_row_in_macos_vm_test: all cases pass"

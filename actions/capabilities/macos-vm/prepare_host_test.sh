@@ -65,7 +65,11 @@ run 0 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=Linux --
 has "$dir/calls" " /opt/hostedtoolcache /usr/share/swift"
 run 0 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=Linux INPUTS_ARCH=arm64 --
 has "$dir/calls" " /opt/hostedtoolcache/CodeQL /usr/share/swift"
-ok "a hosted runner is cleared, and keeps its tools for arm64"
+has "$dir/calls" "/usr/local/lib/android"
+run 0 clear_disk.sh RUNNER_ENVIRONMENT=github-hosted RUNNER_OS=Linux MACOS_VM_ANDROID=true --
+hasnt "$dir/calls" "/usr/local/lib/android"
+has "$dir/calls" "sudo rm -rf /usr/share/dotnet /opt/ghc"
+ok "a hosted runner is cleared, and keeps its tools for arm64 and its Android SDK for a phone"
 
 run 0 mount_volume.sh FREE=121000000000 -- "$dir/volume" 15
 has "$dir/calls" "sudo truncate -s 106000000000 /macos-vm-"

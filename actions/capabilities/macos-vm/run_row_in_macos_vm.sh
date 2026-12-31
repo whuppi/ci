@@ -9,12 +9,14 @@
 # guest_macos_setup.sh sets up in the guest what the keys ask for; then the target runs
 # under the row's time limit (actions/row-run/row_limit.sh), after `flutter doctor` and
 # with the env the setup wrote. A row with an iOS simulator runs under the capability's
-# launch watchdog. Last, the guest's test-results folder comes back, also when the
-# target failed or was ended at its limit.
+# launch watchdog. run_target_in_macos_vm.sh runs it, judges its end and brings the
+# guest's test-results folder back.
 #
-# The guest writes the target's exit code to a file of this run, and a pass needs both:
-# ssh ended with 0, and the file says 0. A connection lost in the middle, a guest that
-# died, or a file that is missing or says something else is red.
+# A row with an Android phone builds and tests in the guest, and its phone runs here on
+# the Linux host under KVM, since a phone inside the guest would be a machine in a machine
+# in a machine. The android-emulator capability's own scripts install it, boot it, install
+# Firefox, watch its screen and judge the reports; their command is the target in the
+# guest, which reaches the phone by adb over the network (guest_phone.sh).
 #
 # Input by environment:
 #   MACOS_VM_DIR      the state folder of the machine (default $RUNNER_TEMP/macos-vm)
@@ -42,7 +44,6 @@ vm="$(cd "$state" && pwd)"
 if [ -f "$vm/limits.sh" ]; then source "$vm/limits.sh"; fi
 : "${MACOS_VM_COPY_LIMIT:=600}"      # seconds one copy into the guest may take
 : "${MACOS_VM_SETUP_LIMIT:=2400}"    # seconds the setup of the row's keys may take
-: "${MACOS_VM_RESULTS_LIMIT:=60}"    # seconds the copy of test-results back may take
 source "$here/macos_vm_lib.sh"
 
 words=()
@@ -58,6 +59,16 @@ if [ -z "$env_file" ]; then
 fi
 
 bash "$here/guest_macos_setup.sh" --check
+
+phone="${ROW_ANDROID_EMULATOR:-false}"
+android="$here/../android-emulator"
+if [ "$phone" = true ]; then
+  : "${ANDROID_HOME:?run_row_in_macos_vm.sh: the row has an Android phone, and the host has no ANDROID_HOME}"
+  export INPUTS_API_LEVEL="${ROW_API_LEVEL:-30}" INPUTS_IMAGE="${ROW_ANDROID_EMULATOR_IMAGE:-}"
+  # The server makes the key that the phone and the guest will share.
+  bash "$android/adb_start.sh"
+  RESULT_FILE="" bash "$android/emulator_version.sh"
+fi
 
 run="row-$$-$RANDOM"
 work="$(pwd)"
@@ -97,7 +108,8 @@ if [ -n "${DART:-}" ]; then
   echo "::endgroup::"
 fi
 code=0
-${under[@]+"${under[@]}"} make "$1" ${words[@]+"${words[@]}"} || code=$?
+if [ -n "${ANDROID_SERIAL:-}" ]; then bash "$CI_TOOL_ROOT/actions/capabilities/macos-vm/guest_phone.sh" || code=1; fi
+if [ "$code" -eq 0 ]; then ${under[@]+"${under[@]}"} make "$1" ${words[@]+"${words[@]}"} || code=$?; fi
 if [ "$code" -ne 0 ] && ! ls -d /Applications/Xcode*.app > /dev/null 2>&1; then
   echo "::error::macos-vm: this image has no Xcode, only the Command Line Tools; a target that calls xcodebuild fails for that reason" >&2
 fi
@@ -117,42 +129,36 @@ bounded "$MACOS_VM_COPY_LIMIT" copy_in "$work" "$guest_work_q" || vm_fail "the w
 bounded "$MACOS_VM_COPY_LIMIT" copy_in "$ci" /Users/runner/ci || vm_fail "the ci tree could not be copied into the virtual machine"
 bounded "$MACOS_VM_TRY_LIMIT" send_scripts || vm_fail "the row's scripts could not be copied into the virtual machine"
 
+if [ "$phone" = true ]; then
+  manager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+  [ -n "$manager" ] || vm_fail "the host's Android SDK in $ANDROID_HOME has no command line tools to give the guest"
+  bounded "$MACOS_VM_COPY_LIMIT" copy_in "${manager%/bin/sdkmanager}" /Users/runner/android-sdk/cmdline-tools/latest ||
+    vm_fail "the Android command line tools could not be copied into the virtual machine"
+  send_key() {
+    tar -C "$HOME/.android" -cf - adbkey adbkey.pub | vm_ssh "mkdir -p ~/.android && tar -C ~/.android -xf - && chmod 600 ~/.android/adbkey"
+  }
+  bounded "$MACOS_VM_TRY_LIMIT" send_key || vm_fail "the phone's adb key could not be copied into the virtual machine"
+fi
+
 if ! bounded "$MACOS_VM_SETUP_LIMIT" vm_ssh "bash -l /Users/runner/$run-setup.sh"; then
   vm_shot setup || true
   vm_report
   vm_fail "what the row's keys ask for could not be set up in the virtual machine; the lines above say which"
 fi
 
-vm_ssh_command
+if [ "$phone" != true ]; then
+  MACOS_VM_DIR="$vm" INPUTS_ENV_FILE="$env_file" exec bash "$here/run_target_in_macos_vm.sh" "$run" "$guest_work" "$target"
+fi
+
+# The phone lives while this one command runs: emulator.sh boots it, proves it, holds the
+# row's time limit around the command and judges the reports, as on a hosted Mac. A command
+# ended at its limit had no time to bring its results.
 status=0
-ROW_MAKE="$target" INPUTS_ENV_FILE="$env_file" bash "$here/../../row-run/row_limit.sh" \
-  "${VM_SSH[@]}" "bash -l /Users/runner/$run.sh $target" || status=$?
-
-if [ "$status" -ne 124 ]; then
-  said="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh "cat /Users/runner/$run.exit" 2>/dev/null)" || said=""
-  if [ "$said" != "$status" ]; then
-    echo "::error::macos-vm: ssh ended with $status, and the guest wrote ${said:-no exit code}: the connection was lost or the target did not end, so the row is red" >&2
-    vm_shot row || true
-    vm_report
-    status=1
-  fi
-fi
-
-# 0: there are results, 1: there are none, anything else: the guest could not say.
-looked=0
-bounded "$MACOS_VM_TRY_LIMIT" vm_ssh "test -d $guest_work_q/test-results" || looked=$?
-copied=0
-copy_back() {
-  vm_ssh "COPYFILE_DISABLE=1 tar -C $guest_work_q/test-results -cf - ." | tar -C "$work/test-results" -xf -
-}
-if [ "$looked" -eq 0 ]; then
-  mkdir -p "$work/test-results"
-  bounded "$MACOS_VM_RESULTS_LIMIT" copy_back || copied=1
-elif [ "$looked" -ne 1 ]; then
-  copied=1
-fi
-if [ "$copied" -ne 0 ]; then
-  echo "::error::macos-vm: could not copy test-results/ back from the virtual machine" >&2
-  [ "$status" -ne 0 ] || status=1
+command="$(printf 'MACOS_VM_LIMITED=true MACOS_VM_DIR=%q bash %q %q %q' "$vm" "$here/run_target_in_macos_vm.sh" "$run" "$guest_work") \"$target\""
+SNAP_FLAG=-no-snapshot INPUTS_FIREFOX_ANDROID="${ROW_ANDROID_EMULATOR_FIREFOX:-false}" \
+  INPUTS_RECONCILE="${ROW_ANDROID_EMULATOR_RECONCILE:-true}" INPUTS_REPORT_JSON="${ROW_REPORT_JSON:-test-results/int-android.json}" \
+  ROW_MAKE="$target" INPUTS_ENV_FILE="$env_file" bash "$android/emulator.sh" run "$command" || status=$?
+if [ "$status" -eq 124 ]; then
+  MACOS_VM_DIR="$vm" bash "$here/run_target_in_macos_vm.sh" --results "$guest_work" || true
 fi
 exit "$status"

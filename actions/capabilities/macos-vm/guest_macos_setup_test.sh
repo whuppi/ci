@@ -60,11 +60,12 @@ grep -v '^new-key' "$keys" > "$keys.part"
 mv "$keys.part" "$keys"
 check 0 "" ROW_FVM_FLOOR=true ROW_JAVA=true ROW_CHROME=115 ROW_FIREFOX=true ROW_SAFARI=true ROW_FAT_VOLUME=fat ROW_IOS_SIMULATOR=true
 ok "the keys the guest serves pass"
+check 0 "" ROW_ANDROID_EMULATOR=true ROW_HW_ACCEL=true ROW_API_LEVEL=30 ROW_ANDROID_EMULATOR_IMAGE=google_apis ROW_ANDROID_EMULATOR_FIREFOX=true
+ok "the keys of a phone, which the host serves, pass"
 check 0 "gradle-cache" ROW_GRADLE_CACHE=true
 check 0 "artifact-cache" ROW_ARTIFACT_CACHE=true ROW_REGISTRY_CACHE=pana
 ok "a cache is named in a line and passes"
-check 1 "do not work inside the macOS machine: android-emulator" ROW_ANDROID_EMULATOR=true
-check 1 "headless-display" ROW_HEADLESS_DISPLAY=true
+check 1 "do not work inside the macOS machine: headless-display" ROW_HEADLESS_DISPLAY=true
 check 1 "linux-vm" ROW_LINUX_VM=ubuntu-20.04
 ok "a key the guest cannot serve is refused by name"
 check 0 "" ROW_HEADLESS_DISPLAY=false ROW_ANDROID_EMULATOR=false
