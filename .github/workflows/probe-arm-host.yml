@@ -1,0 +1,27 @@
+name: Probe, what GitHub's ARM Linux machine can do
+on:
+  push:
+    branches: [probe/arm-host]
+permissions: {}
+jobs:
+  host:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: The processor and virtualization
+        run: |
+          lscpu | head -30
+          echo "--- kvm"
+          ls -l /dev/kvm 2>&1 || true
+          sudo dmesg 2>/dev/null | grep -iE 'kvm|hyp|EL2|virtuali' | head -20 || true
+          echo "--- features"
+          grep -m1 Features /proc/cpuinfo
+          grep -m1 -E 'CPU implementer|CPU part' /proc/cpuinfo; grep -m1 'CPU part' /proc/cpuinfo
+          echo "--- hypervisor"
+          systemd-detect-virt || true
+          sudo dmidecode -s system-product-name 2>/dev/null || true
+          nproc; free -g | sed -n 2p; df -h / | tail -1
+          echo "--- can KVM be loaded"
+          sudo modprobe kvm 2>&1 | head -3 || true
+          ls -l /dev/kvm 2>&1 || true
+          sudo apt-get install -y -qq cpu-checker > /dev/null 2>&1 && sudo kvm-ok 2>&1 | head -5 || true
