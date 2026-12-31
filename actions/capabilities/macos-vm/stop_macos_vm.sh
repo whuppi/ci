@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Ends the virtual machine boot_macos_vm.sh started, by its pid file. No error when
+# the machine is already gone or was never started.
+#
+# Input by environment: MACOS_VM_DIR, the state folder (default
+# $RUNNER_TEMP/macos-vm, else $TMPDIR/macos-vm, else /tmp/macos-vm).
+#
+# Usage: stop_macos_vm.sh
+set -euo pipefail
+
+pidfile="${MACOS_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/macos-vm}/pid"
+
+[ -f "$pidfile" ] || { echo "macos-vm: no machine to stop"; exit 0; }  # passes: no machine was started, so none is running
+pid="$(cat "$pidfile")"
+if kill "$pid" 2>/dev/null; then
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  kill -9 "$pid" 2>/dev/null || true
+  echo "macos-vm: stopped"
+else
+  echo "macos-vm: the machine was already gone"
+fi
+rm -f "$pidfile"
