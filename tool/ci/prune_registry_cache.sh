@@ -37,7 +37,7 @@ versions=$(gh api --paginate "$base/packages/container/$enc/versions?per_page=10
   --jq '.[] | [.id, ((now - (.updated_at | fromdateiso8601)) | floor), ((.metadata.container.tags // []) | join(","))] | @tsv' 2> "$listing_error") || {
   if grep -q 'HTTP 404' "$listing_error"; then
     echo "prune-registry-cache: $pkg does not exist yet, nothing to prune"
-    exit 0
+    exit 0  # passes: no package means nothing was ever saved
   fi
   cat "$listing_error" >&2
   echo "::error::prune-registry-cache: the versions of $pkg could not be listed" >&2

@@ -35,7 +35,7 @@ command -v python3 > /dev/null 2>&1 || python=python
 "$python" "$here/registry_server.py" "$work/port" &
 server=$!
 listens() { [ -s "$work/port" ]; }
-WAIT_SUBJECT=registry-cache wait_until "$REGISTRY_CACHE_SERVER_LIMIT" 0.2 listens
+WAIT_SUBJECT=registry-cache wait_until "$REGISTRY_CACHE_SERVER_LIMIT" 0.2 listens || die "the registry of this check did not start"
 registry="localhost:$(cat "$work/port")"
 
 data="$work/data"

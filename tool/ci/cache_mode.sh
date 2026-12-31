@@ -23,7 +23,7 @@ source "$(cd "$(dirname "$0")" && pwd)/capability_lib.sh"
 
 mode="$ROW_CACHE"
 if [ "$mode" = auto ]; then
-  if [ "${REF_PROTECTED:-}" = true ]; then mode=save; else mode=read; fi
+  if [ "${REF_PROTECTED:-}" = true ]; then mode="save"; else mode="read"; fi
 fi
 case "$mode" in
   off)   restore=false save=false ;;

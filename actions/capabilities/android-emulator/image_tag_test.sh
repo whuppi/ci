@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Proves image_tag.sh: the tag for the first and last level of each list, the
-# levels between, and the error for a level with no image; and pins the cache
-# keys of today's rows: every level that has had the aosp_atd image keeps the
-# same key text, the AVD keys carry no tag, and the default level is one of them.
+# levels between, and the error for a level with no image; and that the
+# snapshot's archive is named by the level, the tag and what it was made with.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -48,32 +47,18 @@ ok "no argument exits 2"
   fail "result lines: $(cat "$dir/result")"
 ok "the level and its tag are written as results, with the tag on stdout as well"
 
-# Today's keys. The template of the SDK key in action.yml, with the tag from
-# image_tag.sh, is the text the template had with aosp_atd written in.
-old='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-aosp_atd-x86_64-img${{ steps.img.outputs.runner-image }}'
-new='${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}'
-[ "$(grep -cF -- "key: $new" "$here/action.yml")" = 2 ] || fail "action.yml: the SDK key template is not on exactly its two lines (restore and save)"
-grep -F "key: $old" "$here/action.yml" >/dev/null && fail "action.yml: an SDK key still has aosp_atd written in"
+# The snapshot's archive: the restore and the save name one slot and one key. The slot holds the
+# level and the tag, since a revision number alone does not tell two images apart; the key holds
+# the emulator, the image's revision and the phone's memory.
 default_level="$(sed -n "/^  api-level:/,/^  avd-cache:/p" "$here/action.yml" | sed -n "s/^    default: '\(.*\)'$/\1/p")"
 [ "$default_level" = 30 ] || fail "the default API level is '$default_level', not 30"
-for l in "$default_level" 30 34 36; do
-  t="$(tag "$l")"
-  got="${new//\$\{\{ steps.tag.outputs.tag \}\}/$t}"
-  was="$old"
-  got="${got//\$\{\{ inputs.api-level \}\}/$l}"
-  was="${was//\$\{\{ inputs.api-level \}\}/$l}"
-  [ "$got" = "$was" ] || fail "API $l: the SDK key text changed: $got vs $was"
-done
-ok "the SDK key of API 30 (the default level), 34 and 36 is the text it was with aosp_atd written in"
-
-# The image of a row that names a tag is part of the AVD key too (the revision
-# number alone does not tell two tags apart); no tag adds nothing.
-img_part="\${{ inputs.image && format('-{0}', inputs.image) || '' }}"
-avd='${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}'"$img_part"'-settled-swiftshader-ram2048'
-[ "$(grep -cF -- "key: $avd" "$here/action.yml")" = 2 ] || fail "action.yml: the ghcr AVD key changed"
-[ "$(grep -cF -- "key: avd-$avd" "$here/action.yml")" = 2 ] || fail "action.yml: the gha AVD key changed"
-grep -Fx 'RAM=2048M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD keys name (ram2048)"
-ok "the AVD keys carry no tag and name the phone's memory"
+slot='avd-${{ steps.runner.outputs.system }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}'
+key='emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048'
+[ "$(grep -cFx -- "        slot: $slot" "$here/action.yml")" = 2 ] || fail "action.yml: the restore and the save do not name one AVD slot"
+[ "$(grep -cFx -- "        key: $key" "$here/action.yml")" = 2 ] || fail "action.yml: the restore and the save do not name one AVD key"
+if grep -E '^ +fallback:' "$here/action.yml" > /dev/null; then fail "action.yml: a snapshot of another key would be resumed"; fi
+grep -Fx 'RAM=2048M' "$here/emulator.sh" >/dev/null || fail "emulator.sh: the phone's memory is not the one the AVD key names (ram2048)"
+ok "the snapshot's slot names the level and the tag, its key the emulator, the image and the memory, and it is exact"
 
 # Every line of levels.txt is a level, a tag image_tag.sh may print, a class
 # the table types (base) or blank (the support tool computes it), and a why,
