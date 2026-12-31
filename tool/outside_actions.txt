@@ -1,0 +1,27 @@
+# The outside actions a repository may use, and what each one does with the GitHub
+# Actions cache, which no repository of whuppi uses: caches live in the
+# repository's own package (actions/capabilities/registry-cache).
+# tool/lint_workflows.sh reads this file at the release a repository pins, and
+# refuses an action that has no line here. Read the action's inputs and what its
+# post step does before you add one.
+#
+# One line per action: <action><TAB><verdict><TAB><value>
+#   none     it writes no Actions cache
+#   needs    only with the input <name>=<value>, since it caches by default
+#   without  never with an input of <names>, each of which switches its cache on
+#   refused  never; <value> says what to use instead
+actions/cache	refused	use the capability registry-cache
+actions/cache/restore	refused	use the capability registry-cache
+actions/cache/save	refused	use the capability registry-cache
+Swatinem/rust-cache	refused	use the row key rust, whose crates live in the cache package
+actions/stale	refused	it keeps its state in the Actions cache; use auto-close.yml
+astral-sh/setup-uv	needs	enable-cache=false
+docker/setup-buildx-action	needs	cache-binary=false
+actions/setup-java	without	cache cache-jdk
+actions/checkout	none
+actions/upload-artifact	none
+actions/download-artifact	none
+actions/labeler	none
+dorny/paths-filter	none
+futureware-tech/simulator-action	none
+jlumbroso/free-disk-space	none

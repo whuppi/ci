@@ -1,13 +1,14 @@
 name: Prebuilt
 description: >
-  An artifact built from vendored source: restored from a cache keyed by that
-  source's revisions, and built by make targets when the cache did not bring
+  An artifact built from vendored source: restored from the repository's cache
+  package (registry-cache) when the archive's key names that source's
+  revisions, and built by make targets when the cache did not bring
   it. The two steps are one action because the build gate and the cache key
   belong together.
 
   The key must name EVERY input that changes the bytes of the artifact, and
-  there are deliberately no restore-keys: the build gate trusts a restored
-  file by its mere existence, so a partial-key match would silently run later
+  an archive with another key is never used: the build gate trusts a restored
+  file by its mere existence, so it would silently run later
   steps against an artifact built from different features or a different
   toolchain, a green run proving nothing. The inputs the key is made of:
     runner OS and architecture  host tools build the artifact; a row that
@@ -21,13 +22,13 @@ description: >
   Adding an input that shapes the artifact without adding it to one of the
   two lists reintroduces the stale-artifact hole.
 
-  The archive is saved in the step right after the build, on a key miss only,
-  before the row's own target runs. So it holds what `make` builds and nothing
+  The archive is saved in the step right after the build, before the row's own
+  target runs. So it holds what `make` builds and nothing
   that the row's target adds: name every target whose file the rows share.
 
 inputs:
   name:
-    description: "Key prefix: the artifact's family, so two artifact-cache artifacts in one repository never share a key"
+    description: "The artifact's family, in lower-case letters, digits and ._-, so two artifact-cache artifacts in one repository never share an archive"
     required: false
     default: 'artifact-cache'
   paths:
@@ -58,12 +59,12 @@ inputs:
       holds one), run when a
       ready file is missing.
     required: true
+  restore:
+    description: "Whether this run may read the cache; 'false' builds the artifact"
+    required: false
+    default: 'true'
   save:
-    description: >
-      Whether this run may write the cache. GitHub scopes caches to the ref
-      that wrote them and lets a PR read only its base and the default
-      branch, so a PR's writes are invisible to every other PR and only
-      spend quota. Pass 'false' from PR runs; the default branch warms.
+    description: "Whether this run may write the cache; a ref that is not protected never writes"
     required: false
     default: 'true'
 
@@ -75,6 +76,11 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Runner system
+      id: runner
+      shell: bash
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/../../../tool/ci/runner_system.sh"
+
     - name: Cache paths and key files as lines
       id: lists
       shell: bash
@@ -97,10 +103,13 @@ runs:
 
     - name: Restore
       id: cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.restore == 'true'
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
-        path: ${{ steps.lists.outputs.paths }}
+        phase: restore
+        slot: artifact-${{ inputs.name }}-${{ steps.runner.outputs.system }}
         key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.lists.outputs.paths }}
 
     - name: Build when not restored
       id: build
@@ -113,13 +122,14 @@ runs:
         INPUTS_CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" build
 
-    # Here and not in a post step: a post step runs after the row's target and only
-    # when the job is green, so a red or cancelled row threw a finished build away,
-    # and every row that started before its end built the artifact again. A key
-    # that another row saved meanwhile is a warning, never a failure.
+    # Here and not at the end of the row: a red or cancelled row would throw a
+    # finished build away, and every row that started before its end would build
+    # the artifact again. registry-cache skips an archive it has just restored.
     - name: Save what was built
-      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.save == 'true'
+      uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
-        path: ${{ steps.lists.outputs.paths }}
+        phase: save
+        slot: artifact-${{ inputs.name }}-${{ steps.runner.outputs.system }}
         key: ${{ steps.key.outputs.key }}
+        path: ${{ steps.lists.outputs.paths }}

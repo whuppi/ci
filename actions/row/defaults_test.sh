@@ -39,31 +39,20 @@ hw-accel	false
 fat-volume	
 linux-vm	
 gradle-cache	false
-pods-cache	false
-pods-cache-target	ios
-pods-cache-fresh	false
-stage-key	
 android-emulator	false
 android-emulator-image	
 android-emulator-firefox	false
 android-emulator-reconcile	true
 report-json	test-results/int-android.json
-cache-save	true
-cache-backend	gha
+cache	auto
 ios-simulator	false
 ios-simulator-model	iPhone 16
 ios-simulator-runtime	
 rust	false
 rust-vendor-paths	
-rust-vendor-root	vendor
-rust-engine-glob	
 rust-target-dir-file	
 rust-targets	
-rust-cache	true
 rust-cache-key	
-rust-engine-key	
-rust-ghcr-target	false
-rust-cache-save	true
 artifact-cache	false
 artifact-cache-name	artifact-cache
 artifact-cache-paths	
@@ -71,11 +60,8 @@ artifact-cache-ready-files
 artifact-cache-key-paths	
 artifact-cache-key-files	
 artifact-cache-make	
-artifact-cache-save	true
 registry-cache	
 registry-cache-path	
-registry-cache-fresh	false
-registry-cache-missing	false
 TABLE
 )"
 

@@ -63,19 +63,19 @@ run '' ''
 [ "$code" = 0 ] && ok "an empty row: exit 0" || bad "an empty row: exit 0" "exit $code"
 expect "an empty row: a key with no default is empty" make ""
 expect "an empty row: a false default" java false
-expect "an empty row: a true default" cache-save true
-expect "an empty row: a text default" cache-backend gha
+expect "an empty row: a true default" fvm true
+expect "an empty row: a text default" cache auto
 expect "an empty row: a default with a slash and a dash" report-json test-results/int-android.json
 expect "an empty row: a dashed key with no default" rust-cache-key ""
 
 # A row key wins over the default; a key absent from the row gets the default.
-run '{"make":"row-test","java":true,"cache-backend":"ghcr"}' ''
+run '{"make":"row-test","java":true,"cache":"off"}' ''
 expect "a row key wins over the default" make row-test
 expect "a row boolean wins over the default" java true
-expect "a row text wins over the default" cache-backend ghcr
-expect "a key absent from the row gets its default" cache-save true
-run '{"cache-save":false}' ''
-expect "a row false wins over a true default" cache-save false
+expect "a row text wins over the default" cache off
+expect "a key absent from the row gets its default" fvm true
+run '{"fvm":false}' ''
+expect "a row false wins over a true default" fvm false
 
 # The defaults come from the file's second column, whatever its spacing.
 dkeys="$work/keys.txt"
@@ -170,20 +170,20 @@ expect "make comes from the row's make" make integration
 expect "args comes from the row's args" args X=1
 
 # Overrides: a JSON object whose keys win over the row's.
-run '{"make":"t","cache-save":true,"java":true}' '' INPUTS_ROW_OVERRIDES='{"cache-save":false,"rust-cache":false}'
-expect "an override wins over the row's key" cache-save false
-expect "an override wins over the default" rust-cache false
+run '{"make":"t","cache":"save","java":true}' '' INPUTS_ROW_OVERRIDES='{"cache":"off","artifact-cache":true}'
+expect "an override wins over the row's key" cache off
+expect "an override wins over the default" artifact-cache true
 expect "a row key with no override stays" java true
 run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES=''
 expect "empty overrides change nothing" make t
 
 # Only the keys tool/row_keys.txt marks with + may be overridden: a row's other
 # keys say what the row proves, which its name and the support table repeat.
-overridable="registry-cache-fresh pods-cache-fresh cache-save rust-cache rust-cache-save artifact-cache artifact-cache-save"
+overridable="cache artifact-cache"
 marked="$(sed -n 's/^+\([^[:space:]]*\).*/\1/p' "$keys" | sort | tr '\n' ' ')"
 want="$(printf '%s\n' $overridable | sort | tr '\n' ' ')"
-if [ "$marked" = "$want" ]; then ok "the keys marked in the keys file are the seven overridable ones"
-else bad "the keys marked in the keys file are the seven overridable ones" "marked: $marked"; fi
+if [ "$marked" = "$want" ]; then ok "the keys marked in the keys file are the two overridable ones"
+else bad "the keys marked in the keys file are the two overridable ones" "marked: $marked"; fi
 for key in $overridable; do
   run "{\"make\":\"t\",\"$key\":\"from-row\"}" '' INPUTS_ROW_OVERRIDES="{\"$key\":\"from-run\"}"
   if [ "$code" = 0 ]; then expect "$key is overridden and wins over the row" "$key" from-run

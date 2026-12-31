@@ -16,7 +16,7 @@
 #
 # Works in the machine:
 #   make, args, timeout_minutes, hung, unread, linux-vm, linux-packages   the target, its arguments, its limit, what names a hang, the machine
-#   free-disk-space, cache-save, cache-backend   host steps, unchanged by the machine
+#   free-disk-space, cache   host steps, unchanged by the machine
 #   fvm               `true` (the default) only: the machine is given the SDK
 #                     cache the host's fvm capability made
 #   fvm-floor         the host's fvm capability installs the floor SDK into
@@ -49,7 +49,7 @@
 set -euo pipefail
 
 works=""
-for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache-save cache-backend ios-simulator-model fvm fvm-floor rust rust-vendor-paths rust-vendor-root rust-engine-glob rust-target-dir-file rust-targets rust-cache rust-cache-key rust-engine-key rust-ghcr-target rust-cache-save chrome firefox headless-display fat-volume; do
+for key in make args timeout_minutes hung unread linux-vm linux-packages free-disk-space cache ios-simulator-model fvm fvm-floor rust rust-vendor-paths rust-target-dir-file rust-targets rust-cache-key chrome firefox headless-display fat-volume; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
@@ -67,19 +67,16 @@ done
 #                     machine on the runner's own /dev/kvm, and no page offers a
 #                     second level of KVM inside it, so an emulator there would
 #                     run without acceleration
-#   rust-cache and its value keys   cargo caches are host steps and are ignored
-#                     in the machine; the rust toolchain itself runs in guest
 #   artifact-cache and its value keys   the artifact is built and cached on the host,
 #                     against the host's C library; build it in the guest with
 #                     rust instead
-#   gradle-cache, pods-cache, registry-cache and their value keys,
-#                     and stage-key   the restore and the save run on the host;
+#   gradle-cache, registry-cache and its value key   the restore and the save run on the host;
 #                     the guest's files never reach the save step
-#   A value key whose default is not empty or false (android-emulator-reconcile,
-#   rust-cache, cache-save of a refused capability) is not handed to this
+#   A value key whose default is not empty or false (android-emulator-reconcile)
+#   is not handed to this
 #   script: its capability's own key is the one that is refused.
 bad=""
-for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make artifact-cache-save gradle-cache pods-cache pods-cache-target pods-cache-fresh stage-key registry-cache registry-cache-path registry-cache-fresh registry-cache-missing; do
+for key in java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make gradle-cache registry-cache registry-cache-path; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

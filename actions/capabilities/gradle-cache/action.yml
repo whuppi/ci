@@ -1,116 +1,56 @@
 name: Gradle cache
 description: >
-  Cache Gradle downloads for Android builds.
-  Two-phase: restore runs as a pre-step, save runs as a post-step
-  with daemon stop to release Windows file locks.
+  Keep the Gradle downloads of Android builds in the repository's cache package
+  (registry-cache). Two-phase: restore runs before the build, save runs after
+  it, once the Gradle daemons have stopped and released their files.
+
+  An archive of older build files is used too: Gradle checks what it reads by
+  content and fetches what is missing.
 
 inputs:
   phase:
     description: "'restore' before build, 'save' after build"
     required: true
-  backend:
-    description: >
-      'gha' = actions/cache (10 GB per repo, LRU-evicted); 'ghcr' = the
-      registry-cache capability (GitHub Container Registry, free and uncapped
-      for public repos). A Gradle home is ~1.3 GB per OS — four of them
-      are half the gha quota, which is why the ghcr backend exists.
-    required: false
-    default: 'gha'
   save:
-    description: >
-      Whether the 'save' phase may write. GitHub scopes caches to the ref
-      that wrote them and lets a PR read only its base and the default
-      branch, so a PR's writes are invisible to every other PR and only
-      spend quota (a Gradle home is ~1 GB per OS). Pass 'false' from PR
-      runs; the default branch warms.
+    description: "Whether the 'save' phase may write; a ref that is not protected never writes"
     required: false
     default: 'true'
 
 runs:
   using: composite
   steps:
-    - name: Restore Gradle cache (ghcr)
-      if: inputs.phase == 'restore' && inputs.backend == 'ghcr'
+    - name: Runner system
+      id: runner
+      shell: bash
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/../../../tool/ci/runner_system.sh"
+
+    - name: Restore Gradle cache
+      if: inputs.phase == 'restore'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
-        name: gradle
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
-        fallback: ${{ runner.os }}-${{ runner.arch }}-latest
+        slot: gradle-${{ steps.runner.outputs.system }}
+        key: ${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
+        fallback: 'true'
         path: |
           ~/.gradle/caches
           ~/.gradle/wrapper
 
-    - name: Restore Gradle cache
-      if: inputs.phase == 'restore' && inputs.backend == 'gha'
-      id: restore
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
-        key: gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
-        restore-keys: gradle-${{ runner.os }}-${{ runner.arch }}-
-
-    # The two phases are separate action invocations, so the restore's
-    # exact-hit result crosses to the save phase through a file in
-    # RUNNER_TEMP (never GITHUB_ENV — a dynamic write there is a
-    # code-execution surface zizmor rightly refuses).
-    - name: Remember the restore result
-      if: inputs.phase == 'restore' && inputs.backend == 'gha'
-      shell: bash
-      env:
-        HIT: ${{ steps.restore.outputs.cache-hit }}
-      run: bash "$GITHUB_ACTION_PATH/gradle_cache.sh" remember
-
-    - name: Read the restore result
-      if: inputs.phase == 'save'
-      id: hit
-      shell: bash
-      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/gradle_cache.sh" read
-
-    # Skip the save after an exact hit: GitHub never overwrites an existing
-    # key, so the save would tar ~1 GB (two minutes on Windows) only to be
-    # refused with "Unable to reserve cache". A restore-keys prefix hit is
-    # NOT exact and still saves — that is how the cache follows a Gradle
-    # file change.
     # The stop itself, and why it waits, are in gradle_cache.sh.
     - name: Stop Gradle daemons
-      if: inputs.phase == 'save' && inputs.save == 'true' && steps.hit.outputs.exact != 'true'
+      if: inputs.phase == 'save' && inputs.save == 'true' && github.ref_protected == true
       continue-on-error: true
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/gradle_cache.sh" stop
 
-    # A cache save is an optimisation: a failed one never fails the job, but
-    # it is named in a warning so a broken cache is never silent. registry-cache
-    # skips itself on an exact restore hit, so no skip is repeated here.
-    - name: Save Gradle cache (ghcr)
-      id: save-ghcr
-      if: inputs.phase == 'save' && inputs.backend == 'ghcr'
-      continue-on-error: true
+    - name: Save Gradle cache
+      if: inputs.phase == 'save'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
         save: ${{ inputs.save }}
-        name: gradle
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
-        fallback: ${{ runner.os }}-${{ runner.arch }}-latest
+        slot: gradle-${{ steps.runner.outputs.system }}
+        key: ${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
         path: |
           ~/.gradle/caches
           ~/.gradle/wrapper
-
-    - name: Warn that the Gradle cache save failed (ghcr)
-      if: inputs.phase == 'save' && inputs.backend == 'ghcr' && steps.save-ghcr.outcome == 'failure'
-      shell: bash
-      run: |
-        echo "::warning::gradle-cache: the ghcr save failed (the registry-cache step ended in failure); the job continues, and the next run starts from an older cache"
-
-    - name: Save Gradle cache
-      if: inputs.phase == 'save' && inputs.backend == 'gha' && inputs.save == 'true' && steps.hit.outputs.exact != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      continue-on-error: true
-      with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
-        key: gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('example/android/build.gradle.kts', 'example/android/app/build.gradle.kts') }}
