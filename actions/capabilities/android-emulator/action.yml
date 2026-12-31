@@ -61,32 +61,13 @@ inputs:
     required: false
     default: '30'
   avd-cache:
-    description: "Cache AVD snapshot for warm boot (~30s vs ~5min cold)"
+    description: "Restore the AVD snapshot for a warm boot (~30s vs ~5min cold); macOS Intel and Windows, since Linux boots cold in 22 s"
     required: false
     default: 'true'
-  sdk-cache-backend:
-    description: >
-      '' = off; 'ghcr' = keep the SDK components this action installs —
-      emulator, platform-tools, the API level's system image (~1 GB) — on
-      the GitHub Container Registry through registry-cache, keyed on the runner
-      image version so an image update rolls the key. Every Linux/macOS
-      row otherwise re-downloads them through sdkmanager (1–2 min).
-    required: false
-    default: ''
-  avd-cache-backend:
-    description: >
-      'gha' = actions/cache; 'ghcr' = the registry-cache capability (a snapshot
-      is ~1 GB per OS; on the free plan's 10 GB gha quota it competes with
-      the engine archives).
-    required: false
-    default: 'gha'
   avd-cache-save:
     description: >
-      Whether a cold-booted snapshot may be written to the cache (~1 GB per
-      OS). GitHub scopes caches to the ref that wrote them and lets a PR read
-      only its base and the default branch, so a PR's writes are invisible to
-      every other PR and only spend quota. Pass 'false' from PR runs; the
-      default branch warms.
+      Whether a cold-booted snapshot (~1 GB) may be written to the
+      repository's cache package; a ref that is not protected never writes.
     required: false
     default: 'true'
   cold-boot:
@@ -124,38 +105,10 @@ runs:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
         INPUTS_IMAGE: ${{ inputs.image }}
 
-    # ── SDK components (ghcr) ──
-    # Before anything touches the SDK: adb (platform-tools), the emulator
-    # and the system image all come out of this archive when it hits, and
-    # the sdkmanager calls below become no-ops. ImageVersion is the hosted
-    # runner image's version — a new image ships new tools, new key.
-    # ImageVersion is a runner PROCESS variable (not in the `env` context),
-    # so it is read in a step; an empty value would freeze the key across
-    # image updates — the exact staleness the key exists to prevent.
-    # ANDROID_HOME is the same kind of variable: `${{ env.ANDROID_HOME }}`
-    # is EMPTY inside a composite action, so archive paths built from it
-    # would resolve to `/emulator`, `/platform-tools`, …, where nothing exists:
-    # nothing would be saved and every run would install the SDK again. The
-    # root is read here, once, as a POSIX
-    # path (cygpath on Windows) and every path below is built from it.
-    - name: Runner image version
-      if: inputs.sdk-cache-backend == 'ghcr'
-      id: img
+    - name: Runner system
+      id: runner
       shell: bash
-      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/image_version.sh"
-
-    - name: Restore Android SDK components (ghcr)
-      if: inputs.sdk-cache-backend == 'ghcr'
-      id: sdk-oci
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
-      with:
-        phase: restore
-        name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}
-        path: |
-          ${{ steps.img.outputs.sdk }}/emulator
-          ${{ steps.img.outputs.sdk }}/platform-tools
-          ${{ steps.img.outputs.sdk }}/system-images/android-${{ inputs.api-level }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/../../../tool/ci/runner_system.sh"
 
     # ── adb ──
     - name: Start adb server
@@ -182,35 +135,20 @@ runs:
         INPUTS_IMAGE: ${{ inputs.image }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/emulator_version.sh"
 
-    # restore/save split (not the auto-saving actions/cache) so the write is
-    # one gated step at the end, after the emulator has been killed.
-    # Windows resumes through the ghcr backend only. Its first warm run
-    # (emulator 37.1.11, WHPX) restored a snapshot whose guest never
-    # answered adb; that snapshot had been taken on a system image the SDK
-    # archive never pinned (its paths were empty then), so the AVD key now
-    # carries the image revision and the archive pins the image. The gha
-    # backend on Windows was never proven and stays off.
-    - name: Restore AVD cache (ghcr)
-      if: runner.os != 'Linux' && inputs.avd-cache == 'true' && inputs.avd-cache-backend == 'ghcr'
-      id: avd-oci
+    # The write is one step at the end, after the emulator has been killed. The
+    # key is exact: a snapshot resumed on another emulator or system image comes
+    # up dead.
+    - name: Restore AVD cache
+      if: runner.os != 'Linux' && inputs.avd-cache == 'true'
+      id: avd
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
-        name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
+        slot: avd-${{ steps.runner.outputs.system }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}
+        key: emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-
-    - name: Restore AVD cache
-      if: runner.os != 'Linux' && inputs.avd-cache == 'true' && runner.os != 'Windows' && inputs.avd-cache-backend == 'gha'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      id: avd-cache
-      with:
-        path: |
-          ~/.android/avd/*
-          ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
 
     # ── Snapshot generation (cache miss only) ──
     # emulator.sh boots cold, waits until the framework has settled (its
@@ -224,9 +162,8 @@ runs:
       if: >-
         runner.os != 'Linux' &&
         runner.os != 'Windows' &&
-        inputs.avd-cache == 'true' &&
-        steps.avd-cache.outputs.cache-hit != 'true' &&
-        steps.avd-oci.outputs.cache-hit != 'true'
+        (inputs.avd-cache == 'true' || inputs.avd-cache-save == 'true') &&
+        steps.avd.outputs.cache-hit != 'true'
       shell: bash
       env:
         INPUTS_API_LEVEL: ${{ inputs.api-level }}
@@ -285,7 +222,7 @@ runs:
         INPUTS_IMAGE: ${{ inputs.image }}
         INPUTS_COLD_BOOT: ${{ inputs.cold-boot }}
         INPUTS_FIREFOX_ANDROID: ${{ inputs.firefox-android }}
-        AVD_RESTORED: ${{ steps.avd-oci.outputs.cache-hit }}
+        AVD_RESTORED: ${{ steps.avd.outputs.cache-hit }}
         INPUTS_SCRIPT: ${{ inputs.script }}
 
     # ── Cleanup ──
@@ -297,55 +234,21 @@ runs:
     # ── AVD snapshot save (cold boot only) ──
     # Runs after the emulator is down, and only when the step that made the
     # snapshot succeeded: a failed job leaves an empty or half-started AVD,
-    # and a key is never overwritten, so saving it would make every later
-    # run resume it. Skipped on a hit and when the caller said this ref
-    # must not write.
-    - name: Save AVD cache (ghcr)
-      if: >-
-        runner.os != 'Linux' &&
-        always() &&
-        inputs.avd-cache == 'true' &&
-        inputs.avd-cache-backend == 'ghcr' &&
-        (steps.snapshot.outcome == 'success' || steps.windows-run.outcome == 'success')
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
-      with:
-        phase: save
-        save: ${{ inputs.avd-cache-save }}
-        name: avd
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
-        path: |
-          ~/.android/avd/*
-          ~/.android/adb*
-
+    # and saving it would make every later run resume it. A run that resumed
+    # an archive saves none, whatever its age: the pruner deletes the archive
+    # at 30 days, and the next run makes a new one from a cold boot.
     - name: Save AVD cache
       if: >-
         runner.os != 'Linux' &&
         always() &&
-        runner.os != 'Windows' &&
-        inputs.avd-cache == 'true' &&
-        inputs.avd-cache-backend == 'gha' &&
         inputs.avd-cache-save == 'true' &&
-        steps.avd-cache.outputs.cache-hit != 'true' &&
-        steps.snapshot.outcome == 'success'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      continue-on-error: true
-      with:
-        path: |
-          ~/.android/avd/*
-          ~/.android/adb*
-        key: avd-${{ runner.os }}-${{ runner.arch }}-${{ inputs.api-level }}-emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}${{ inputs.image && format('-{0}', inputs.image) || '' }}-settled-swiftshader-ram2048
-
-    # ── SDK components save (ghcr) ──
-    # After the emulator is down: everything the run installed is on disk.
-    - name: Save Android SDK components (ghcr)
-      if: always() && inputs.sdk-cache-backend == 'ghcr'
+        steps.avd.outputs.cache-hit != 'true' &&
+        (steps.snapshot.outcome == 'success' || steps.windows-run.outcome == 'success')
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
-        save: ${{ inputs.avd-cache-save }}
-        name: android-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}-x86_64-img${{ steps.img.outputs.runner-image }}
+        slot: avd-${{ steps.runner.outputs.system }}-api${{ inputs.api-level }}-${{ steps.tag.outputs.tag }}
+        key: emu${{ steps.emu-ver.outputs.version }}-img${{ steps.emu-ver.outputs.image }}-settled-swiftshader-ram2048
         path: |
-          ${{ steps.img.outputs.sdk }}/emulator
-          ${{ steps.img.outputs.sdk }}/platform-tools
-          ${{ steps.img.outputs.sdk }}/system-images/android-${{ inputs.api-level }}
+          ~/.android/avd/*
+          ~/.android/adb*

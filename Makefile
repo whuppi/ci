@@ -49,12 +49,6 @@ check-rust-vm:
 # Rewrites the machine's package mirror list (sudo): `not_in_check` in tool/support.yaml.
 check-silent-mirror:
 	@bash actions/capabilities/linux-packages/leave_silent_mirror.sh
-# One stage of the CocoaPods cache round trip: PODS_CACHE_STAGE is the stage's value (tool/support.yaml).
-check-pods-cache:
-	@cd "$(PACKAGE_ROOT)" && bash "$(CURDIR)/actions/capabilities/pods-cache/check_pods_stage.sh" "$(PODS_CACHE_STAGE)"
-# One stage of the registry-cache round trip: REGISTRY_CACHE_STAGE is the stage's value (tool/support.yaml).
-check-registry-cache:
-	@bash actions/capabilities/registry-cache/check_round_trip.sh "$(REGISTRY_CACHE_STAGE)"
 # The rust and artifact-cache checks of a row's package, run in the package root that
 # PACKAGE_ROOT names. The capabilities' results reach here as environment
 # variables (RUST_ENGINE_REV, RUST_ENV_FILE, RUST_TARGET_DIR_FILE,

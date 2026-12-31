@@ -181,16 +181,11 @@ class FactorValue {
     this.tableRunner,
     this.tableWalk,
     this.slowdown,
-    this.stageKey = false,
   });
 
   /// How many times slower than a desk this value makes a row; null when the
   /// value states none.
   final int? slowdown;
-
-  /// Whether this staged value's row reports its exact cache key to the next
-  /// stage through the job output `stage-key`.
-  final bool stageKey;
 
   /// The value's name.
   final String name;
@@ -981,7 +976,6 @@ class RunRow {
     this.onForks = false,
     this.stage,
     this.stageAfter,
-    this.stageKey = false,
   });
 
   /// The check's `on_forks`.
@@ -1001,10 +995,6 @@ class RunRow {
   /// The value of the staged factor before [stage]; null for the first stage
   /// and for a row that is not a stage.
   final String? stageAfter;
-
-  /// Whether this staged row's value reports its exact cache key to the next
-  /// stage through the job output `stage-key`.
-  final bool stageKey;
 
   /// The row's name.
   final String name;

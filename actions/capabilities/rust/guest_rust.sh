@@ -9,10 +9,6 @@ root="$(ci_root)"
 source "$root/tool/versions.env"
 source "$PWD/tool/versions.env"
 
-if [ "${ROW_RUST_CACHE:-}" != "" ] && [ "${ROW_RUST_CACHE:-}" != false ]; then
-  echo "linux-vm: rust-cache key ignored; a row in the machine builds from nothing"
-fi
-
 tmp="${RUNNER_TEMP:?}/rustup-init"
 mkdir -p "$tmp"
 url="https://static.rust-lang.org/rustup/archive/$RUSTUP_INIT_VERSION/x86_64-unknown-linux-gnu/rustup-init"

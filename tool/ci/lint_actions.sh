@@ -90,12 +90,7 @@
 #        file of the tree, except this file and the tests (*_test.sh), which
 #        name them to prove they are absent. A connection verifies its host
 #        against a recorded key.
-#  20. a post-bearing action's input names no composite input — in
-#        actions/**/action.yml, a step whose uses names an action of the lint
-#        data file's post-actions line has no `${{ inputs.` in its `with:`:
-#        the runner evaluates a nested action's post step with the outer
-#        composite's inputs, which lack the values the action was given.
-#  21. a call to a phone ends with its limit — in a script under actions/ or
+#  20. a call to a phone ends with its limit — in a script under actions/ or
 #        tool/, a command that a phone-command line of the lint data file
 #        matches runs under bounded or bounded_out, never on its own. Captured
 #        in $(…) it runs under bounded_out: bounded ends the command, and a
@@ -107,7 +102,7 @@
 #        read: bounded_out keeps the output in a file until the command has
 #        ended, and a secret is never written to one.
 #
-# Rules 14 to 18 and 21 do not scan this file: it names the words they look for.
+# Rules 14 to 18 and 20 do not scan this file: it names the words they look for.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # script that is not added yet is linted too. Rules 6 and 8 need yq and the
@@ -657,28 +652,7 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "no connection turns host verification off"
 
-# ── 20. a post-bearing action's input names no composite input ────────
-begin "a post-bearing action's with: names no inputs. of the enclosing composite"
-post_actions="$(data_value post-actions)"
-if [ -z "$post_actions" ]; then
-  finding "$data_file" 1 "no post-actions line"
-else
-  for f in ${all_files[@]+"${all_files[@]}"}; do
-    case "$f" in actions/*/action.yml) ;; *) continue ;; esac
-    rows=$(yq -r '.runs.steps[] | select(has("uses") and has("with")) | .uses as $u | .with | to_entries[] | select(((.value | tostring) | contains("${{ inputs."))) | [((.value | line) | tostring), $u, .key] | @tsv' "$f" 2>/dev/null) || continue
-    while IFS=$'\t' read -r line uses key; do
-      [ -n "$uses" ] || continue
-      base="${uses%%@*}"
-      for action in $post_actions; do
-        [ "$base" = "$action" ] || continue
-        finding "$f" "$line" "with.$key of the post-bearing action $action is computed from inputs.; the runner evaluates a nested post step with the outer composite's inputs, so it is empty at post: write it to GITHUB_ENV in a main step and read env.<NAME>"
-      done
-    done <<<"$rows"
-  done
-fi
-end_section "every post-bearing action's input is fixed before the composite's inputs leave scope"
-
-# ── 21. a call to a phone ends with its limit ─────────────────────────
+# ── 20. a call to a phone ends with its limit ─────────────────────────
 begin "a call to a phone ends with its limit, and a captured one under bounded_out"
 # Every script is read twice: first for the functions that call bounded, then for
 # the calls. The program prints the file, the line and what is wrong.

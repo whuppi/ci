@@ -2,8 +2,6 @@
 # Proves gradle_cache.sh offline. Nothing is stopped or killed: stubs on PATH
 # stand in for uname, pgrep, powershell.exe, kill, taskkill and sleep, and a
 # stub gradlew sits in a folder the GRADLE_CACHE_ANDROID_DIR override names. Covers:
-#   remember  the hit file holds the restore's cache-hit text, false when empty
-#   read      exact=<hit> appended to the result file, false when no file
 #   stop      gradlew --stop first; a daemon that exits in time ends the wait
 #             early; one that stays is killed (kill, or taskkill on Windows)
 #             after the wait, then 2 seconds of sleep; none left is reported
@@ -72,29 +70,6 @@ run() {
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 count() { grep -c -- "$2" "$1" || true; }
-
-# --- remember and read ---------------------------------------------------
-
-hit="$dir/runner-temp/gradle-cache.hit"
-run 0 read RESULT_FILE="$dir/result"
-[ "$(cat "$dir/result")" = "exact=false" ] || fail "read: no hit file did not give exact=false"
-ok "read: with no hit file the line is exact=false"
-run 0 remember HIT=true
-[ "$(cat "$hit")" = "true" ] || fail "remember: the file holds $(cat "$hit")"
-run 0 remember HIT=
-[ "$(cat "$hit")" = "false" ] || fail "remember: an empty HIT gave $(cat "$hit")"
-run 0 remember HIT=false
-[ "$(cat "$hit")" = "false" ] || fail "remember: false gave $(cat "$hit")"
-ok "remember: the file holds the hit text, false when it is empty, and no newline"
-run 0 remember HIT=true
-rm -f "$dir/result"
-run 0 read RESULT_FILE="$dir/result"
-[ "$(cat "$dir/result")" = "exact=true" ] || fail "read: expected exact=true"
-printf 'earlier=1\n' > "$dir/result"
-run 0 read RESULT_FILE="$dir/result"
-[ "$(cat "$dir/result")" = "$(printf 'earlier=1\nexact=true')" ] || fail "read: the lines already in the result file were overwritten"
-ok "read: exact=true after a hit, appended to the lines already in the file"
-rm -f "$hit"
 
 # --- stop ----------------------------------------------------------------
 

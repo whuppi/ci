@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 # The fvm capability's logic, in the steps of action.yml, each one a phase:
 #
-#   version  names the Flutter version of .fvmrc in the working folder (the
-#            SDK cache's key is that version, never a hash of the file: `fvm
-#            install` rewrites .fvmrc). Result lines: version=<version> and
-#            floor=<the package's floor version when FVM_FLOOR is true, else
-#            empty> (see floor below)
 #   tool     downloads the pinned, hash-verified FVM tool, unpacks it into
 #            RUNNER_TOOL_CACHE/fvm and copies the whole tool into a fixed
 #            folder: /c/fvm on Windows, /opt/fvm elsewhere. On Windows it also
@@ -14,8 +9,8 @@
 #            ~/.fvm_cache (and PUB_CACHE at RUNNER_TEMP/pub-cache on Windows),
 #            then runs `fvm install` and `fvm flutter pub get`, so every make
 #            target runs against a fully resolved package.
-#   floor    runs only when the row asks for it (FVM_FLOOR=true in the
-#            version phase, an input of action.yml): reads
+#   floor    runs only when the row asks for it (the input floor of
+#            action.yml): reads
 #            FLUTTER_FLOOR_VERSION from the package's tool/versions.env
 #            (FVM_FLOOR_PINS names another file) through tool/pins.sh, and
 #            runs `fvm install <version>` after the sdk phase. The floor SDK
@@ -43,10 +38,10 @@
 #
 # The platform comes from uname, which a test replaces by a stub on PATH.
 #
-# Usage: fvm.sh version | tool | sdk | floor
+# Usage: fvm.sh tool | sdk | floor
 set -euo pipefail
 
-phase="${1:?usage: fvm.sh version | tool | sdk | floor}"
+phase="${1:?usage: fvm.sh tool | sdk | floor}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
@@ -58,21 +53,6 @@ CI_ROOT="$(ci_root)"
 root="${FVM_ROOT:-}"
 as_root="$(as_root FVM)"
 fetch="${FVM_FETCH:-$CI_ROOT/tool/fetch_verified.sh}"
-
-sdk_version() {
-  local v
-  v=$(jq -r '.flutter // empty' .fvmrc)
-  [ -n "$v" ] || { echo "::error::fvm: .fvmrc names no flutter version" >&2; exit 1; }
-  write_result version "$v"
-  # The floor's version joins the SDK cache's key, so a floor row and a plain
-  # row do not share one entry; a row that asks for it is refused here, before
-  # any download, when the package pins none.
-  local floor=""
-  if [ "${FVM_FLOOR:-false}" = true ]; then
-    floor="$(floor_pin)"
-  fi
-  write_result floor "$floor"
-}
 
 # ── Detect OS + arch ───────────────────────────────────────────────────
 detect() {
@@ -256,9 +236,8 @@ floor_pin() {
 }
 
 case "$phase" in
-  version) sdk_version ;;
   tool)    install_tool ;;
   sdk)     install_sdk ;;
   floor)   install_floor ;;
-  *)       echo "usage: fvm.sh version | tool | sdk | floor" >&2; exit 2 ;;
+  *)       echo "usage: fvm.sh tool | sdk | floor" >&2; exit 2 ;;
 esac

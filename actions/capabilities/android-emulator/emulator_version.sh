@@ -64,8 +64,7 @@ fi
 # a different build comes up with dead system services ("No service
 # published for: input" on the action's first adb command — 3 of 4
 # Linux rows, measured 2026-08-30). The image revision is part of
-# what the snapshot IS, so it is part of the key; the SDK archive
-# pins the same revision on every run, so the pair stays matched.
+# what the snapshot IS, so it is part of the key.
 IMG=$(grep -oE '^Pkg\.Revision=[0-9]+' "$IMG_PROPS" 2>/dev/null | sed -n 1p | cut -d= -f2 || true)
 if [ -z "$IMG" ]; then
   echo "::error::android-emulator: system image revision could not be read from $IMG_PROPS — the AVD cache key would be unversioned" >&2

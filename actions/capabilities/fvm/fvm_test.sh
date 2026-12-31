@@ -4,10 +4,6 @@
 # download script (it serves archives the test builds), for the command that
 # runs as root, for uname and for fvm itself, and fvm.sh's two fixed
 # folders move inside the temporary folder through its FVM_ROOT override. Covers:
-#   version  the Flutter version of .fvmrc, pinned against the expression the
-#            action ran inside its YAML, the error for a file that names none,
-#            and the result lines appended to a file that already has lines,
-#            with the floor line when the row asks for it
 #   tool     per system (Linux, macOS arm64 and x64, Windows): the address,
 #            the pinned hash, the unpack, the whole tool copied to its fixed
 #            folder, the pub cache folder on Windows; an unsupported system or
@@ -95,27 +91,6 @@ has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; 
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 fresh() { s="$dir/$1"; rm -rf "$s"; mkdir -p "$s/runner-temp" "$s/home"; }
 base="https://github.com/leoafarias/fvm/releases/download/$FVM_VERSION"
-
-# --- version -------------------------------------------------------------
-
-fresh version
-printf '{\n  "flutter": "3.41.2",\n  "flavors": {}\n}\n' > "$dir/work/.fvmrc"
-# The expression the action ran in its YAML before the script held it.
-old=$(cd "$dir/work" && jq -r '.flutter // empty' .fvmrc)
-printf 'earlier=1\n' > "$dir/result"
-run 0 version Linux x86_64 RESULT_FILE="$dir/result"
-[ "$(sed -n 2p "$dir/result")" = "version=$old" ] || { cat "$dir/result" >&2; fail "version: not the old expression's result"; }
-[ "$(sed -n 1p "$dir/result")" = "earlier=1" ] || fail "version: the lines already in the result file were overwritten"
-[ "$old" = 3.41.2 ] || fail "version: the sample file gave $old"
-ok "version: the line is version=<the version of .fvmrc>, the same as the old expression, appended to the result file"
-printf '{"flutter": ""}' > "$dir/work/.fvmrc"
-run 1 version Linux x86_64 RESULT_FILE="$dir/result"
-has "$dir/out" "::error::fvm: .fvmrc names no flutter version"
-printf '{"channel": "stable"}' > "$dir/work/.fvmrc"
-run 1 version Linux x86_64 RESULT_FILE="$dir/result"
-has "$dir/out" "::error::fvm: .fvmrc names no flutter version"
-ok "version: a file that names no Flutter version exits 1 with the error"
-rm "$dir/work/.fvmrc"
 
 # --- tool ----------------------------------------------------------------
 
@@ -300,25 +275,7 @@ has "$dir/out" "::error::fvm: the row asks for the floor SDK, tool/versions.env 
 [ ! -s "$dir/order" ] || fail "floor: a pin that is no version still ran fvm"
 ok "floor: a missing pin and a pin that is no version exit 1 with the error, before any install"
 
-# The version phase: the second line names the floor when the row asks for it.
-printf '{"flutter": "3.50.1"}' > "$dir/work/.fvmrc"
-printf 'FLUTTER_FLOOR_VERSION="3.47.5"\n' > "$dir/floor-pins.env"
-: > "$dir/result"
-run 0 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=true
-printf 'version=3.50.1\nfloor=3.47.5\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: the lines with the floor"; }
-: > "$dir/result"
-run 0 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=false
-printf 'version=3.50.1\nfloor=\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: a row with no floor"; }
-: > "$dir/result"
-run 0 version Linux x86_64 RESULT_FILE="$dir/result"
-printf 'version=3.50.1\nfloor=\n' | diff - "$dir/result" >/dev/null || { cat "$dir/result" >&2; fail "version: no input"; }
-printf 'OTHER="1"\n' > "$dir/floor-pins.env"
-run 1 version Linux x86_64 RESULT_FILE="$dir/result" FVM_FLOOR=true
-has "$dir/out" "pins no FLUTTER_FLOOR_VERSION"
-rm -f "$dir/work/.fvmrc"
 unset FVM_FLOOR_PINS
-ok "version: floor=<version> when asked, floor= when not, and a missing pin is refused there too"
-
 run 2 bogus Linux x86_64
 ok "a phase that does not exist exits 2"
 echo "fvm_test: all cases pass"

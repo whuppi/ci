@@ -24,7 +24,7 @@ inputs:
     required: false
     default: ''
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
   launch-watchdog:
@@ -39,16 +39,16 @@ inputs:
     description: "The linux-vm-dir output of actions/row-setup: when set, the make target runs inside that virtual machine (the row's linux-packages are installed there), and the machine is stopped at the end"
     required: false
     default: ''
-  rust-ghcr-target-key:
-    description: "The rust-ghcr-target-key output of actions/row-setup; when set, the Rust target archive is saved after the run"
+  rust-crates-slot:
+    description: "The rust-crates-slot output of actions/row-setup; when set, the outside Rust crates are saved after the run"
     required: false
     default: ''
-  rust-ghcr-target-fallback:
-    description: "The rust-ghcr-target-fallback output of actions/row-setup"
+  rust-crates-key:
+    description: "The rust-crates-key output of actions/row-setup"
     required: false
     default: ''
-  rust-ghcr-target-paths:
-    description: "The rust-ghcr-target-paths output of actions/row-setup"
+  rust-crates-paths:
+    description: "The rust-crates-paths output of actions/row-setup"
     required: false
     default: ''
 
@@ -78,6 +78,14 @@ runs:
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
         INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
         REQUIRE_MAKE: 'true'
+
+    # What the row's `cache` key makes of this run (tool/ci/cache_mode.sh).
+    - id: cache
+      shell: bash
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/../../tool/ci/cache_mode.sh"
+      env:
+        ROW_CACHE: ${{ steps.row.outputs.cache }}
+        REF_PROTECTED: ${{ github.ref_protected }}
 
     - name: Check the make arguments
       shell: bash
@@ -124,7 +132,6 @@ runs:
         ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
         ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
-        ROW_RUST_CACHE: ${{ steps.row.outputs.rust-cache }}
         ROW_CHROME: ${{ steps.row.outputs.chrome }}
         ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
@@ -149,9 +156,8 @@ runs:
         firefox-android: ${{ steps.row.outputs.android-emulator-firefox }}
         reconcile: ${{ steps.row.outputs.android-emulator-reconcile }}
         report-json: ${{ steps.row.outputs.report-json }}
-        avd-cache-save: ${{ steps.row.outputs.cache-save }}
-        avd-cache-backend: ${{ steps.row.outputs.cache-backend }}
-        sdk-cache-backend: ${{ steps.row.outputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
+        avd-cache: ${{ steps.cache.outputs.restore }}
+        avd-cache-save: ${{ steps.cache.outputs.save }}
 
     - name: Stop the virtual machine
       if: always() && inputs.linux-vm-dir != ''
@@ -161,38 +167,30 @@ runs:
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: always() && steps.row.outputs.gradle-cache == 'true'
+      if: always() && steps.row.outputs.gradle-cache == 'true' && steps.cache.outputs.save == 'true'
       with:
         phase: save
-        save: ${{ steps.row.outputs.cache-save }}
-        backend: ${{ steps.row.outputs.cache-backend }}
 
-    # The save half of the rust capability's ghcr-target mode: the whole
-    # target trees after the build. Gated like every other save (PR runs
-    # read, the default branch writes). Skipped by registry-cache itself on an
-    # exact hit. The key output is empty unless that mode ran, so this step
-    # needs no input of its own.
-    - name: Save Rust target (ghcr)
-      if: always() && inputs.rust-ghcr-target-key != ''
+    # The save half of the rust capability: the outside crates that the build
+    # downloaded, never a target folder. A red row saves them too, since cargo
+    # checks each crate it reads.
+    - name: Save the outside Rust crates
+      if: always() && inputs.rust-crates-slot != '' && steps.cache.outputs.save == 'true'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
-        save: ${{ steps.row.outputs.rust-cache-save }}
-        name: rust-target-v3  # the restore's namespace in capabilities/rust; rename together
-        key: ${{ inputs.rust-ghcr-target-key }}
-        fallback: ${{ inputs.rust-ghcr-target-fallback }}
-        path: ${{ inputs.rust-ghcr-target-paths }}
+        slot: ${{ inputs.rust-crates-slot }}
+        key: ${{ inputs.rust-crates-key }}
+        path: ${{ inputs.rust-crates-paths }}
 
     # The save half of a registry-cache family of the row (`registry-cache` in
     # tool/row_keys.txt), after the make target has written what it archives.
-    # The key and the fallback are the ones actions/row-setup restored by.
+    # The slot and the key are the ones actions/row-setup restored by.
     - name: Save the registry cache of the row
-      if: steps.row.outputs.registry-cache != '' && steps.row.outputs.cache-save == 'true'
+      if: steps.row.outputs.registry-cache != '' && steps.cache.outputs.save == 'true'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
-        save: ${{ steps.row.outputs.cache-save }}
-        name: ${{ steps.row.outputs.registry-cache }}
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}', github.run_id) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
-        fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
+        slot: ${{ steps.row.outputs.registry-cache }}-${{ steps.cache.outputs.system }}
+        key: ${{ steps.row.outputs.registry-cache }}
         path: ${{ steps.row.outputs.registry-cache-path }}

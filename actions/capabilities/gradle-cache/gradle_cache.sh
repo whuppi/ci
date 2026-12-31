@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
-# The gradle-cache capability's logic, in three steps of action.yml, each one a
-# phase:
-#
-#   remember  writes the restore's exact-hit result (HIT, the restore step's
-#             cache-hit output) to RUNNER_TEMP/gradle-cache.hit; false when
-#             HIT is empty. The two phases are separate action invocations,
-#             so the result crosses to the save phase through this file, never
-#             GITHUB_ENV.
-#   read      names the result of the file for the save phase: the line
-#             exact=<true|false> (false when there is no file), appended to
-#             the file RESULT_FILE names (action.yml names GITHUB_OUTPUT)
-#   stop      stops the Gradle daemons before the cache is saved
+# Stops the Gradle daemons before the gradle-cache capability saves its archive.
 #
 # `gradlew --stop` only asks the daemons to exit. A daemon, or another
 # Gradle JVM such as the Kotlin compile daemon, keeps pruning
@@ -27,7 +16,7 @@
 # The platform comes from uname, and the process list from pgrep or from
 # powershell.exe, which a test replaces by stubs on PATH.
 #
-# Usage: gradle_cache.sh remember | read | stop
+# Usage: gradle_cache.sh stop
 : "${GRADLE_CACHE_STOP_LIMIT:=60}"   # seconds the stop waits for the daemons to exit
 : "${GRADLE_CACHE_STOP_PAUSE:=1}"    # seconds between two looks at the daemons
 set -eo pipefail
@@ -35,18 +24,9 @@ set -eo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
 
-phase="${1:?usage: gradle_cache.sh remember | read | stop}"
+phase="${1:?usage: gradle_cache.sh stop}"
 
 android_dir="${GRADLE_CACHE_ANDROID_DIR:-example/android}"
-
-remember_hit() {
-  printf '%s' "${HIT:-false}" > "$RUNNER_TEMP/gradle-cache.hit"
-}
-
-read_hit() {
-  hit=false; [ -f "$RUNNER_TEMP/gradle-cache.hit" ] && hit="$(cat "$RUNNER_TEMP/gradle-cache.hit")"
-  write_result exact "$hit"
-}
 
 stop_daemons() {
   (cd "$android_dir" && ./gradlew --stop 2>/dev/null) || true
@@ -83,8 +63,6 @@ stop_daemons() {
 }
 
 case "$phase" in
-  remember) remember_hit ;;
-  read)     read_hit ;;
-  stop)     stop_daemons ;;
-  *)        echo "usage: gradle_cache.sh remember | read | stop" >&2; exit 2 ;;
+  stop) stop_daemons ;;
+  *)    echo "usage: gradle_cache.sh stop" >&2; exit 2 ;;
 esac

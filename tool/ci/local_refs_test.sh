@@ -30,7 +30,7 @@ runs:
     - uses: whuppi/ci/actions/capabilities/chrome@v1.2.3
     - uses: other/ci/actions/capabilities/firefox@main
     - uses: ./actions/capabilities/safari
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 YML
 cat > "$dir/co/actions/capabilities/b/action.yml" <<'YML'
 runs:
@@ -64,7 +64,7 @@ ok "a list step, a ref with a comment and a plain key are rewritten, in nested f
 grep -Fx "    - uses: whuppi/ci/actions/capabilities/chrome@v1.2.3" "$a" >/dev/null || fail "another tag was changed"
 grep -Fx "    - uses: other/ci/actions/capabilities/firefox@main" "$a" >/dev/null || fail "another owner was changed"
 grep -Fx "    - uses: ./actions/capabilities/safari" "$a" >/dev/null || fail "a local ref was changed"
-grep -F "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0" "$a" >/dev/null || fail "a pinned action was changed"
+grep -F "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1" "$a" >/dev/null || fail "a pinned action was changed"
 grep -Fx "        key: whuppi/ci/actions/not-a-ref@main" "$a" >/dev/null || fail "a value that is not a uses line was changed"
 grep -F "Internal refs say whuppi/ci/actions/x@main here" "$a" >/dev/null || fail "a description was changed"
 ok "another tag, another owner, a local ref, a pinned action, a value and a description are left alone"

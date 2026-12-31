@@ -1,5 +1,5 @@
 name: gate
-description: Fails the calling job when the plan did not succeed, when a job the plan lists did not succeed (skipped only when a job it waits for did not), when a job the plan does not list ran, or when a static job did not succeed; passes otherwise. The calling workspace must hold the plan table, so check out the repository first. In a workflow with no plan, given no jobs, it fails when any needed job did not succeed and reads no table.
+description: Fails the calling job when the plan did not succeed, when a job the plan lists did not succeed (skipped only when a job it waits for did not), when a job the plan does not list ran, or when a static job did not succeed; fails too when the GitHub Actions cache holds an entry of the run's own ref, since no repository of whuppi uses it (the calling job needs the permission actions, at read); passes otherwise. The calling workspace must hold the plan table, so check out the repository first. In a workflow with no plan, given no jobs, it fails when any needed job did not succeed and reads no table.
 inputs:
   needs:
     description: The needs context of the calling job, passed as toJSON(needs). Every job it names is judged.
@@ -22,3 +22,11 @@ runs:
         JOBS: ${{ inputs.jobs }}
         TABLE: ${{ inputs.table }}
       run: bash "$GITHUB_ACTION_PATH/judge.sh"
+    - name: The Actions cache is empty
+      if: always()
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/no_actions_cache.sh"

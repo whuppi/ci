@@ -12,6 +12,9 @@
 #                        the value of <CAPABILITY>_AS_ROOT when that is set (an
 #                        empty value runs the write as the caller), else sudo
 #   list_words <text>    one word per line, split at any whitespace: a list value
+#   runner_system        prints the runner's system and architecture, RUNNER_OS and
+#                        RUNNER_ARCH in lower case with a hyphen between: the form
+#                        an archive's name holds
 #   run_env_file         prints the env file of the run: the one file actions/row-run
 #                        sources before the row's make target. It fails, printing
 #                        nothing, when RUNNER_TEMP names no folder (an offline
@@ -80,6 +83,10 @@ ci_root() {
 # workflow input keeps working.
 list_words() {
   printf '%s' "${1:-}" | tr -s ' \t\r' '\n' | sed '/^$/d'
+}
+
+runner_system() {
+  printf '%s-%s' "${RUNNER_OS:?}" "${RUNNER_ARCH:?}" | tr '[:upper:]' '[:lower:]'
 }
 
 # The free space of the root volume, in whole gigabytes: a walk prints it after

@@ -1,43 +1,58 @@
 #!/usr/bin/env bash
 # Deletes old versions of a repository's registry-cache package on GHCR.
 #
-# GHCR never evicts, so a package that receives a new archive on every key
-# change grows forever. Versions carrying a fallback tag (`*-latest`) are the
-# warm source the next run reads and stay; untagged versions (what a
-# re-pointed fallback leaves behind) always go; every other version older than
-# the retention window goes. Org- and user-owned packages live under different
-# API routes, so the owner's type is read first.
+# GHCR never evicts. Two kinds of version go, whatever their tags are named:
+#   - one with no tag, 2 days after its last update: a save moved the slot's tag
+#     away from it, and a run that was reading it has long ended
+#   - every version 30 days after its last update: a slot in use is saved again
+#     each week, so an older one is a slot that nothing writes any more
+# A list that cannot be read and a delete that fails turn the run red: a package
+# that is not pruned grows without a sign. GitHub refuses to delete a version with
+# more than 5,000 downloads; its support can.
 #
-# Env: OWNER     the package owner (an org login or a user login)
-#      REPO_NAME the repository name; the default package is <repo>/cache
+# Org- and user-owned packages live under different API routes, so the owner's
+# type is read first.
+#
+# Env: OWNER      the package owner (an org login or a user login)
+#      REPO_NAME  the repository name; the default package is <repo>/cache
 #      PACKAGE_IN the package path, empty takes the default
-#      DAYS      the retention window, in days
-#      GH_TOKEN  is read by gh
-# Prints each deletion and the two counts.
+#      GH_TOKEN   is read by gh
+# Prints each deletion and the counts.
 #
-# Usage: OWNER=o REPO_NAME=r PACKAGE_IN= DAYS=14 prune_registry_cache.sh
+# Usage: OWNER=o REPO_NAME=r PACKAGE_IN= prune_registry_cache.sh
 set -euo pipefail
+
+untagged_seconds=$((2 * 86400))
+tagged_seconds=$((30 * 86400))
 
 pkg="${PACKAGE_IN:-$REPO_NAME/cache}"
 pkg=$(printf '%s' "$pkg" | tr '[:upper:]' '[:lower:]')
 enc=$(printf '%s' "$pkg" | sed 's#/#%2F#g')
 kind=$(gh api "users/$OWNER" --jq .type)
 if [ "$kind" = Organization ]; then base="orgs/$OWNER"; else base="users/$OWNER"; fi
-cutoff=$(date -u -d "-${DAYS} days" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -v-"${DAYS}"d +%Y-%m-%dT%H:%M:%SZ)
-echo "package $pkg — deleting versions updated before $cutoff (fallback tags kept)"
+echo "package $pkg: versions with no tag go after 2 days, every version after 30"
+
+versions=$(gh api --paginate "$base/packages/container/$enc/versions?per_page=100" \
+  --jq '.[] | [.id, ((now - (.updated_at | fromdateiso8601)) | floor), ((.metadata.container.tags // []) | join(","))] | @tsv') || {
+  echo "::error::prune-registry-cache: the versions of $pkg could not be listed" >&2
+  exit 1
+}
 kept=0
 deleted=0
-while IFS=$'\t' read -r id updated tags; do
-  keep=false
-  case ",$tags," in *-latest,*) keep=true ;; esac
-  if [ "$keep" = false ] && { [ -z "$tags" ] || [[ "$updated" < "$cutoff" ]]; }; then
-    if gh api -X DELETE "$base/packages/container/$enc/versions/$id" > /dev/null; then
-      deleted=$((deleted + 1))
-      echo "  deleted $id (${tags:-untagged}, $updated)"
-    fi
-  else
+failed=0
+while IFS=$'\t' read -r id age tags; do
+  [ -n "$id" ] || continue
+  limit=$tagged_seconds
+  [ -n "$tags" ] || limit=$untagged_seconds
+  if [ "$age" -lt "$limit" ]; then
     kept=$((kept + 1))
+  elif gh api -X DELETE "$base/packages/container/$enc/versions/$id" > /dev/null; then
+    deleted=$((deleted + 1))
+    echo "  deleted $id (${tags:-untagged}, $((age / 86400)) days old)"
+  else
+    failed=$((failed + 1))
+    echo "::error::prune-registry-cache: version $id (${tags:-untagged}, $((age / 86400)) days old) could not be deleted" >&2
   fi
-done < <(gh api --paginate "$base/packages/container/$enc/versions?per_page=100" \
-  --jq '.[] | [.id, .updated_at, ((.metadata.container.tags // []) | join(","))] | @tsv' 2> /dev/null || true)
-echo "prune-registry-cache: deleted $deleted, kept $kept"
+done <<< "$versions"
+echo "prune-registry-cache: deleted $deleted, kept $kept, failed $failed"
+[ "$failed" = 0 ]

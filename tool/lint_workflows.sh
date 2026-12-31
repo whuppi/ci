@@ -73,12 +73,18 @@
 #        actions/row or actions/row-run a row as text outlives the row's
 #        timeout_minutes by the minutes the support tool adds (reportMinutes), or
 #        GitHub ends the job first and a hung target leaves no log.
+#  15. nothing writes the Actions cache — every action of another owner that a
+#        workflow or an action.yml of the repository uses has a line in
+#        tool/outside_actions.txt of whuppi/ci, and meets it: refused, never with
+#        an input that switches its cache on, or only with the input that
+#        switches it off. An action with no line is a finding, so a new one is
+#        read before it is used.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
 # run without it, since a run: block's extent and a row's keys are never read
-# by pattern. It reads no file of whuppi/ci but the called workflows and the
-# gate's name of its own tree, so it runs at any repository's root.
+# by pattern. It reads no file of whuppi/ci but the called workflows, the
+# gate's name and the outside actions of its own tree, so it runs at any repository's root.
 #
 # Usage: lint_workflows.sh [root]    (default: the git top level)
 set -uo pipefail
@@ -702,6 +708,40 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
   done < <(yq -r '(.jobs // {}) | to_entries[] | .key as $k | (.value."timeout-minutes" // "") as $m | (.value.steps // [])[] | select((.uses // "") | test("actions/row(-run)?(@|$)")) | [$k, $m, (.with.row // "" | sub("\n"; " "))] | join("\t")' "$f" 2>/dev/null)
 done
 end_section "every job that runs a row as text outlives it by $report_minutes minutes"
+
+# ── 15. nothing writes the Actions cache ──────────────────────────────
+begin "every outside action has a line in tool/outside_actions.txt, and meets it"
+outside_table="$tool_root/tool/outside_actions.txt"
+[ -f "$outside_table" ] || { echo "lint_workflows: no $outside_table" >&2; exit 2; }
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in
+    .github/workflows/*.yml | .github/workflows/*.yaml | action.yml | action.yaml | */action.yml | */action.yaml) ;;
+    *) continue ;;
+  esac
+  # One line per use: the action, then its inputs as |name=value|name=value|.
+  while IFS=$'\t' read -r uses with; do
+    case "$uses" in '' | ./* | whuppi/ci/* | docker://*) continue ;; esac
+    action="${uses%%@*}"
+    line="$(line_of "$f" 1 "$uses")"
+    row="$(awk -F'\t' -v a="$action" '$1 == a { print $2 "\t" $3; exit }' "$outside_table")"
+    verdict="${row%%$'\t'*}"
+    value="${row#*$'\t'}"
+    case "$verdict" in
+      none) ;;
+      refused) finding "$f" "$line" "$action writes the GitHub Actions cache, which no repository uses: $value" ;;
+      needs)
+        [[ "$with" == *"|$value|"* ]] ||
+          finding "$f" "$line" "$action caches by default in the GitHub Actions cache, which no repository uses: give it the input ${value%%=*}: ${value#*=}" ;;
+      without)
+        for name in $value; do
+          [[ "$with" != *"|$name="* ]] ||
+            finding "$f" "$line" "the input $name of $action writes the GitHub Actions cache, which no repository uses: take it off"
+        done ;;
+      *) finding "$f" "$line" "$action has no line in tool/outside_actions.txt of whuppi/ci: say there how it caches" ;;
+    esac
+  done < <(yq -r '(.jobs[] | select(has("uses")) | .uses + "\t|"), ((.jobs[].steps[], .runs.steps[]) | select(has("uses")) | .uses + "\t|" + ((.with // {}) | to_entries | map(.key + "=" + (.value | tostring | sub("\n"; " ")) + "|") | join("")))' "$f" 2>/dev/null)
+done
+end_section "nothing here writes the Actions cache"
 
 echo ""
 if [ "$status" -eq 0 ]; then

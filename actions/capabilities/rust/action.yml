@@ -1,55 +1,37 @@
 name: Rust
 description: >
   Install the pinned Rust toolchain, point every cargo build path at ONE
-  target directory, and cache that directory and the cargo registry, for a
-  package that builds a native engine from vendored crates.
+  target directory, and bring the outside crates from the repository's cache
+  package (registry-cache), for a package that builds a native engine from
+  vendored crates.
 
-  Why the target directory is the thing cached (and not per-object compiler
-  output): the engine's final artifact is a cdylib built with fat LTO, and no
-  wrapper cache (sccache, ccache) can cache a crate that invokes the system
-  linker. With a 100 % wrapper hit rate the expensive step still ran every
-  job. cargo's own fingerprint in target/ is the only thing that reuses it,
-  and that only survives if target/ does.
+  What the store holds is outside crates as cargo downloads them and nothing
+  else: each is named by its version and pinned by the lock file, so an old
+  archive can never bring wrong code. Our own compiled code is never reused:
+  no target folder is saved or restored, and every row builds the vendored
+  crates from its checkout.
 
   The toolchain version is the RUST_VERSION key of the caller's
   tool/versions.env, sourced from the checkout. Everything that belongs to the
-  package is an input: the vendored crate paths, the artifact name pattern and
+  package is an input: the vendored crate paths and
   the file that tells a build hook where the target directory is.
 
   The cargo settings a job needs go into a file that the capability's
   `env-file` output names; actions/row-run sources it before the make target.
-  The vendored revisions are outputs. The engine cache's paths and key go into
-  GITHUB_ENV, which its post save reads with the composite's inputs still in
-  scope.
+  The save half of the crates runs from actions/row-run, which takes the
+  crates-* outputs.
 
 inputs:
   vendor-paths:
     description: >
       The vendored crate directories, separated by spaces or one per line,
       none holding a space, relative to the checkout
-      (for example vendor/engine). Each is a git submodule whose revision
-      keys the caches and each is a cargo workspace built into its own
+      (for example vendor/engine). Each is a git submodule and
+      a cargo workspace built into its own
       target/. The FIRST is the engine: the crate whose build resolves the
-      others as path dependencies, so cargo metadata runs there, the target
-      directory file points at its target/ and the restored-artifact log
-      reads it. Order is part of every cache key.
+      others as path dependencies, so the target
+      directory file points at its target/.
     required: true
-  vendor-root:
-    description: >
-      The directory that holds every vendored crate. Its source files get
-      their mtimes pinned (see the pin step) and nothing outside it is ever
-      touched.
-    required: false
-    default: 'vendor'
-  engine-glob:
-    description: >
-      Name pattern of the engine's own artifacts, without the lib prefix and
-      the extension (for example *_engine). A crate that declares more than
-      one crate-type loses the hash from every output name, so rust-cache's
-      save-time cleanup deletes exactly the artifacts that matter; a second
-      archive keeps them (see the step). Empty turns that archive off.
-    required: false
-    default: ''
   target-dir-file:
     description: >
       Path, relative to $HOME, of a file that receives the absolute path of
@@ -63,76 +45,39 @@ inputs:
     required: false
     default: ''
   cache:
-    description: >
-      Restore/save the cargo target dir + registry. Pass 'false' for a
-      deliberately COLD build, such as the release compile jobs and a
-      scheduled cold run, which is the only verdict that a fresh clone still
-      builds from source. Never default this to false to "simplify".
+    description: "'true' = restore the outside crates; 'false' = cargo downloads them"
     required: false
     default: 'true'
   cache-key:
     description: >
-      Key segment that separates caches whose target/ contents differ (the
-      make target: each builds different triples / features). Required when
-      cache is on and engine-key is empty. rust-cache adds rustc host and
-      version, the Cargo.lock/toml hashes, and the CARGO/RUST env on its own.
+      The family of the crates' archive, in lower-case letters, digits and ._-:
+      rows whose builds download the same crates share one. Required when cache
+      is on.
     required: false
     default: ''
-  engine-key:
-    description: >
-      Family for the unhashed-engine-artifacts archive (see that step) and for
-      the ghcr-target archive. Defaults to cache-key. A family of rows that
-      build the same dependency crates can share one cache-key (one deps
-      archive) while their per-ABI engine outputs differ; rust-cache writes
-      an archive once per key from whichever row finishes first, so those
-      outputs need a key nobody else races for.
-    required: false
-    default: ''
-  ghcr-target:
-    description: >
-      'true' = keep this family's WHOLE target trees on the GitHub Container
-      Registry (whuppi/ci registry-cache) instead of rust-cache: the debug trees,
-      every test and bin executable, and the cargo registry. rust-cache keeps
-      only crate-named artifacts, so a family with hundreds of integration
-      test binaries rebuilt them on every warm run, and the whole tree is
-      gigabytes, fine on GHCR (public, uncapped, pruned by the repository), not
-      on the 10 GB Actions cache. Keyed on the vendored revisions with a
-      `-latest` fallback, so a bump rebuilds only what changed. The save half
-      runs from actions/row-run, which takes the ghcr-target-* outputs.
-    required: false
-    default: 'false'
-  save:
-    description: >
-      Whether this run may WRITE the cache. GitHub scopes caches to the branch
-      that wrote them and lets a PR read only its base and the default branch,
-      so caches written from PR refs are invisible to every other PR and only
-      burn the 10 GB quota. Callers pass 'true' from the default branch (the
-      warm source everyone reads) and on a primary-key miss.
-    required: false
-    default: 'true'
 
 outputs:
   engine-rev:
-    description: "The git revision of the first vendor path, for a cache outside this capability (the Xcode cache keys on it)"
+    description: "The git revision of the first vendor path, for a cache outside this capability"
     value: ${{ steps.sub.outputs.engine-rev }}
   revs:
     description: "Every vendor path's revision, joined by '-' in vendor-paths order"
     value: ${{ steps.sub.outputs.revs }}
   cache-hit:
-    description: "'true' when the cache brought the engine's artifacts (the ghcr target archive in ghcr-target mode, the engine archive otherwise); empty when no cache ran"
+    description: "'true' when the crates' archive has this row's key, 'false' when an older one was used, empty when none was restored"
     value: ${{ steps.hit.outputs.cache-hit }}
   env-file:
     description: "Path of a file of export lines (the cargo settings for CI); actions/row-run sources it before the make target"
     value: ${{ steps.env.outputs.env-file }}
-  ghcr-target-key:
-    description: "The registry-cache key for the ghcr-target archive (actions/row-run saves it after the build); empty unless ghcr-target is on"
-    value: ${{ steps.tkey.outputs.key }}
-  ghcr-target-fallback:
-    description: "The floating fallback tag for the ghcr-target archive"
-    value: ${{ steps.tkey.outputs.fallback }}
-  ghcr-target-paths:
-    description: "The paths of the ghcr-target archive, one per line"
-    value: ${{ steps.tkey.outputs.paths }}
+  crates-slot:
+    description: "The registry-cache slot of the outside crates (actions/row-run saves it after the build); empty with no cache-key"
+    value: ${{ steps.crates.outputs.slot }}
+  crates-key:
+    description: "The registry-cache key of the outside crates"
+    value: ${{ steps.crates.outputs.key }}
+  crates-paths:
+    description: "The paths of the outside crates, one per line"
+    value: ${{ steps.crates.outputs.paths }}
 
 runs:
   using: composite
@@ -143,7 +88,7 @@ runs:
       env:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
         INPUTS_CACHE: ${{ inputs.cache }}
-        FAMILY: ${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}
+        FAMILY: ${{ inputs.cache-key }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" revisions
 
     # The toolchain is the runner's pre-installed rustup, driven directly
@@ -154,8 +99,7 @@ runs:
         INPUTS_TARGETS: ${{ inputs.targets }}
       run: bash "$GITHUB_ACTION_PATH/rust.sh" toolchain
 
-    # ONE cargo target dir for every build path in the job (rust.sh says
-    # why); rust-cache below persists that one tree.
+    # ONE cargo target dir for every build path in the job (rust.sh says why).
     - name: One cargo target dir for every build path
       if: inputs.target-dir-file != ''
       shell: bash
@@ -164,272 +108,37 @@ runs:
         INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
       run: bash "$GITHUB_ACTION_PATH/rust.sh" target-dir
 
-    # The rust-cache steps below are post-bearing, so their post saves run
-    # with the outer composite's inputs and without this action's step outputs
-    # (actions/runner#2030). A main step writes workspaces and key to GITHUB_ENV
-    # while both are in scope; the cache steps read them as env.
-    - name: Rust cache workspaces and key
+    - name: Slot, key and paths of the outside crates
+      id: crates
+      if: inputs.cache-key != ''
       shell: bash
       env:
-        WORKSPACES_VALUE: ${{ steps.sub.outputs.workspaces }}
-        KEY_VALUE: ${{ inputs.cache-key }}-${{ steps.sub.outputs.revs }}
-      run: |
-        set -euo pipefail
-        # Heredoc with a random delimiter: a newline in a workspace path cannot
-        # break out to inject another env entry.
-        delim="__RUST_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
-        {
-          echo "RUST_CACHE_WORKSPACES<<$delim"
-          printf '%s\n' "$WORKSPACES_VALUE"
-          echo "$delim"
-          echo "RUST_CACHE_KEY<<$delim"
-          printf '%s\n' "$KEY_VALUE"
-          echo "$delim"
-        } >> "$GITHUB_ENV"
+        INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
+        FAMILY: ${{ inputs.cache-key }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" crates
 
-    # rust-cache caches ~/.cargo (registry, git deps) and the workspace
-    # target dirs as ONE archive per key, cleaned of incremental + unused
-    # artifacts before save. Why these settings; each one is load-bearing:
-    #   workspaces             every vendored crate: one the engine builds in
-    #                          as a path dependency is built into the
-    #                          engine's target, and each also builds on its
-    #                          own for its tests.
-    #   cache-workspace-crates rust-cache's default DROPS the workspace's
-    #                          own crates before saving, keeping only deps.
-    #                          Our "workspace crate" IS the vendored engine,
-    #                          which changes only on a fork bump, and its
-    #                          fat-LTO cdylib is the whole point of caching.
-    #   key                    the cache-key family AND every vendored
-    #                          revision. The revisions are what make the
-    #                          mtime pin below safe; see that step. Never
-    #                          drop them from the key.
-    #   cache-on-failure       a red row still saves the deps it built, so
-    #                          the fix-up push is warm.
-    #   save-if                see the input; a pull request reads, only the
-    #                          default branch (and a PR whose Rust inputs
-    #                          changed) writes.
-    # Stale-artifact safety: the key carries the rustc version, every
-    # Cargo.lock/Cargo.toml hash and the exact vendored revisions; rust-cache
-    # prunes artifacts older than seven days at save time, so a warm cache
-    # cannot drift more than a week from a from-scratch build, and a
-    # scheduled cold run proves from-scratch on top of that.
-    # Open point: the archives can hold C code built with the runner image's
-    # compiler, and paths into it, and no key names the image. No build has failed
-    # of it; the image in the key would make the engine build cold about weekly.
-    #   prefix-key             rust-cache saves ONLY on a primary-key miss;
-    #                          an archive that exists is never re-saved,
-    #                          even when a run rebuilt everything under
-    #                          it. So any change to how artifacts are
-    #                          produced or fingerprinted (the mtime-pin
-    #                          rule below, the target-dir layout, the
-    #                          cleanup settings) MUST bump this prefix, or
-    #                          every existing key keeps serving an archive
-    #                          the new rule can't hit. Bump = one integer.
-    #
-    # Two steps, one runs, and neither passes `save-if` as an expression.
-    # The runner evaluates a nested action's post step with the OUTER
-    # composite's `inputs` (https://github.com/actions/runner/issues/2030):
-    # rust-cache's post step would read `inputs.save-if` from the caller,
-    # which has no such input, get an empty string, and rust-cache saves on
-    # empty. A literal in `with:` is not re-evaluated. Never merge these
-    # two steps into one with `save-if: ${{ inputs.save }}`, and keep
-    # their `with:` blocks identical except `save-if`. Workspaces and key
-    # come from GITHUB_ENV for the same reason (the step above).
-    # add-job-id-key is off so every job of one family (cache-key) shares
-    # ONE archive: with it on rust-cache appends the job id to the key and
-    # each job of a family stores its own copy of the same tree.
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true'
-      with:
-        prefix-key: v1-rust
-        workspaces: ${{ env.RUST_CACHE_WORKSPACES }}
-        key: ${{ env.RUST_CACHE_KEY }}
-        add-job-id-key: false
-        cache-workspace-crates: true
-        cache-on-failure: true
-        save-if: true
-    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true'
-      with:
-        prefix-key: v1-rust
-        workspaces: ${{ env.RUST_CACHE_WORKSPACES }}
-        key: ${{ env.RUST_CACHE_KEY }}
-        add-job-id-key: false
-        cache-workspace-crates: true
-        cache-on-failure: true
-        save-if: false
-
-    # rust-cache's save-time cleanup keeps a deps/ entry only when its name
-    # is `<kept-crate>-<hash>`. An engine that declares
-    # crate-type = [cdylib, rlib, staticlib] loses the hash from EVERY output
-    # of such a unit (lib<name>.so / .rlib / .a ...), so the matcher deletes
-    # exactly the artifacts this whole cache exists for and cargo rebuilds
-    # the fat-LTO engine on every "warm" run (measured as
-    # FailedToReadMetadata on the deps/ library with everything else
-    # cached). Until that matcher is fixed upstream, this second archive
-    # carries only the unhashed engine outputs and is restored on top of
-    # rust-cache's. It must stay AFTER the rust-cache step: main steps run in
-    # order (its extraction lands over rust-cache's) and post steps run in
-    # reverse (its save runs before rust-cache's cleanup can delete the
-    # files). Same key ingredients as rust-cache's, same save gate. Do not
-    # fold these paths into rust-cache's workspaces: they would be deleted
-    # again.
-    #
-    # The .fingerprint/ and build/ entries are what makes a restored
-    # artifact REUSABLE: cargo keeps one fingerprint dir per unit hash, and
-    # a row whose units differ from the deps archive's saver (other linker,
-    # other targets) finds its artifacts restored but their fingerprints
-    # absent, and rebuilds every ABI (measured: both caches hit, four
-    # 5-minute compiles anyway). The key's v-prefix is this archive's format
-    # version: bump it with any change to these paths.
-    #
-    # The post save of actions/cache is evaluated by the runner with the outer
-    # composite's inputs (actions/runner#2030), so the paths and key cannot name
-    # inputs. directly: this main step writes them to GITHUB_ENV, which every
-    # later step and every post step reads as env, while the inputs and step
-    # outputs are in scope.
-    - name: Engine cache paths and key
-      shell: bash
-      env:
-        PATHS_VALUE: |
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rlib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.rmeta
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.so
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.dylib
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.a
-          ${{ inputs.vendor-root }}/*/target/**/deps/lib${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.dll.exp
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.lib
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.pdb
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.wasm
-          ${{ inputs.vendor-root }}/*/target/**/deps/${{ inputs.engine-glob }}.d
-          ${{ inputs.vendor-root }}/*/target/**/.fingerprint/${{ inputs.engine-glob }}-*
-          ${{ inputs.vendor-root }}/*/target/**/build/${{ inputs.engine-glob }}-*
-        KEY_VALUE: v2-rust-engine-${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.sub.outputs.revs }}-${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
-      run: |
-        set -euo pipefail
-        # Heredoc with a random delimiter: a newline in a path cannot break
-        # out to inject another env entry.
-        delim="__RUST_ENGINE_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
-        {
-          echo "RUST_ENGINE_CACHE_PATHS<<$delim"
-          printf '%s\n' "$PATHS_VALUE"
-          echo "$delim"
-          echo "RUST_ENGINE_CACHE_KEY<<$delim"
-          printf '%s\n' "$KEY_VALUE"
-          echo "$delim"
-        } >> "$GITHUB_ENV"
-
-    # Two steps, one runs: `actions/cache` saves from its own post step
-    # (after the build, on a primary-key miss), which is what a run that MAY
-    # write needs; a run that must not write uses the restore-only action,
-    # which registers no post step at all. It stays a post step, and a red row
-    # does not save it: the row's own target compiles the engine, and no step can
-    # tell a finished compile from one that was cut. Half an engine under this
-    # exact key would never be replaced. `actions/cache/save` is NOT an
-    # option here: it is a main step, and at the end of this composite it
-    # would run before the build and save nothing under a key that then
-    # blocks the real save forever.
-    - name: Restore + save unhashed engine artifacts
-      id: engine
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save == 'true' && inputs.engine-glob != ''
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ env.RUST_ENGINE_CACHE_PATHS }}
-        key: ${{ env.RUST_ENGINE_CACHE_KEY }}
-    - name: Restore unhashed engine artifacts (read-only)
-      id: engine-ro
-      if: inputs.cache == 'true' && inputs.ghcr-target != 'true' && inputs.save != 'true' && inputs.engine-glob != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ env.RUST_ENGINE_CACHE_PATHS }}
-        key: ${{ env.RUST_ENGINE_CACHE_KEY }}
-
-    # ghcr-target mode: the whole tree, restored before the mtime pin below
-    # (rust.sh says why the pin must run after every restore). The family is
-    # engine-key when set, else cache-key (rust.sh says why).
-    - name: ghcr-target key
-      id: tkey
-      if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
-      shell: bash
-      env:
-        FAMILY: ${{ inputs.engine-key != '' && inputs.engine-key || inputs.cache-key }}
-        REVS: ${{ steps.sub.outputs.revs }}
-        PATHS: ${{ steps.sub.outputs.paths }}
-        HASHES: ${{ hashFiles(format('{0}/*/Cargo.lock', inputs.vendor-root), format('{0}/*/Cargo.toml', inputs.vendor-root), 'tool/versions.env') }}
-      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" target-key
-    - name: Restore Rust target (ghcr)
-      id: ghcr
-      if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
+    # An archive of other lock files is used too: cargo downloads what is missing.
+    - name: Restore the outside crates
+      id: restore
+      if: inputs.cache == 'true'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: restore
-        # The name is the archive namespace: bump its suffix whenever an
-        # archive may hold a build its key does not describe (a stale
-        # unit saved by a run before a fix here), so no run reads one
-        # again. v3: the runs before the path-package drop saved trees
-        # whose build tool predated their engine. actions/row-run saves under
-        # the same name: rename the two together.
-        name: rust-target-v3
-        key: ${{ steps.tkey.outputs.key }}
-        fallback: ${{ steps.tkey.outputs.fallback }}
-        path: ${{ steps.tkey.outputs.paths }}
+        slot: ${{ steps.crates.outputs.slot }}
+        key: ${{ steps.crates.outputs.key }}
+        fallback: 'true'
+        path: ${{ steps.crates.outputs.paths }}
 
-    # The fallback key restores the target of ANOTHER vendored revision (the
-    # family's latest), so every path package's fingerprint is dropped before
-    # the mtime pin below makes cargo accept it (rust.sh says why and how).
-    - name: Drop every path package a fallback restore brought
-      if: inputs.cache == 'true' && inputs.ghcr-target == 'true' && steps.ghcr.outputs.cache-hit != 'true'
-      shell: bash
-      env:
-        INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
-        INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: bash "$GITHUB_ACTION_PATH/rust.sh" drop-path-packages
-
-    # A restored tree can hold a library unit's fingerprint whose library is
-    # gone or empty (rust.sh says why it is dropped).
-    - name: Drop fingerprints whose library is gone or empty
-      if: inputs.cache == 'true' && inputs.ghcr-target == 'true'
-      shell: bash
-      env:
-        INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: bash "$GITHUB_ACTION_PATH/rust.sh" drop-fingerprints
-
-    # What the restores actually brought back, per target triple (the log line
-    # says whether the cache was missing something or cargo rejected it).
-    - name: Restored engine artifacts
-      if: inputs.cache == 'true' && inputs.engine-glob != ''
-      shell: bash
-      env:
-        INPUTS_VENDOR_PATHS: ${{ inputs.vendor-paths }}
-        INPUTS_ENGINE_GLOB: ${{ inputs.engine-glob }}
-      run: bash "$GITHUB_ACTION_PATH/rust.sh" restored-artifacts
-
-    # Pinned after every restore above; rust.sh says what the pin does and why
-    # the cache key must name the exact vendored revisions for it to be safe.
-    - name: Pin vendor source mtimes for cargo freshness
-      if: inputs.cache == 'true'
-      shell: bash
-      env:
-        INPUTS_VENDOR_ROOT: ${{ inputs.vendor-root }}
-      run: bash "$GITHUB_ACTION_PATH/rust.sh" pin-mtimes
-
-    # What the restore actually brought, as a result of this capability: a row's
-    # check can then say whether the engine came out of an archive or was built.
-    # The ghcr archive in ghcr-target mode, the engine archive otherwise; empty
-    # when cache is off or engine-glob names no archive, and then no result.
+    # What the restore brought, as a result of this capability, for a row's check.
     - name: Cache result
       id: hit
       shell: bash
       env:
-        INPUTS_CACHE_HIT: ${{ steps.ghcr.outputs.cache-hit || steps.engine.outputs.cache-hit || steps.engine-ro.outputs.cache-hit }}
+        INPUTS_CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/rust.sh" cache-hit
 
     # The cargo settings for CI, as a file of export lines that actions/row-run
-    # sources before the make target. Written last, so none of them enters a
-    # cache key.
+    # sources before the make target.
     - name: Cargo settings for the run
       id: env
       shell: bash
