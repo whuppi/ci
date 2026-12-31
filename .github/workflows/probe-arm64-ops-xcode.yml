@@ -1,0 +1,262 @@
+name: Probe, pdf_manipulator's native row on arm64 macOS
+on:
+  push:
+    branches: [probe/arm64-ops-xcode]
+permissions: {}
+env:
+  S: ci/actions/capabilities/macos-vm
+jobs:
+  # The row as the package defines it: the consumer's hook compiles the engine on the system
+  # that runs the tests. Nothing is built elsewhere and nothing is left out.
+  row:
+    if: false
+    name: the whole row on ${{ matrix.system }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # vanilla has no Command Line Tools, so the boot installs them and says how long it
+        # took; the other has Xcode with them, and is 77 GB to pull instead of 30.
+        system: ["macos-golden-gate-xcode:27.2"]
+    env:
+      INPUTS_ARCH: arm64
+      OUT: /tmp/row
+      MACOS_VM_LOGIN_LIMIT: "3600"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "1800"
+      MACOS_VM_COPY_LIMIT: "3600"
+      MACOS_VM_SETUP_LIMIT: "14400"
+      MACOS_VM_RESULTS_LIMIT: "300"
+      MACOS_VM_ARM64_TOOLS_LIMIT: "14400"
+    steps:
+      - name: Clock and folders
+        run: |
+          mkdir -p "$OUT"
+          { echo "BEGAN=$(date +%s)"; echo "MACOS_VM_IMAGE_DIR=$RUNNER_TEMP/v/image"
+            echo "MACOS_VM_SYSTEM_DIR=$RUNNER_TEMP/v/system"; echo "MACOS_VM_DIR=$RUNNER_TEMP/v/state"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: feat/macos-vm, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: dev, path: pkg, submodules: recursive, persist-credentials: false }
+      - name: The emulator of the speed comparison
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/in", run-id: 52999691476, github-token: "${{ github.token }}" }
+      - name: The machine and the system
+        env: { SYSTEM: "${{ matrix.system }}" }
+        run: |
+          bash "$S/prepare_host.sh"; bash "$S/clear_disk.sh"
+          V="$RUNNER_TEMP/v"; bash "$S/mount_volume.sh" "$V" 12
+          mkdir -p "$V/image"; tar -C "$V/image" -xf "$RUNNER_TEMP/in/emulator.tar"; rm "$RUNNER_TEMP/in/emulator.tar"
+          bash "$S/pull_tart_image.sh" "$SYSTEM" "$V/system"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$V/system/disk.raw"; mv "$V/system/disk.raw" "$V/system/disk.img"
+          echo "PHASE host, pull and disk: $(($(date +%s) - BEGAN)) s" | tee -a "$OUT/phases.txt"
+      - name: Boot, and the Command Line Tools when they are missing
+        env: { INPUTS_MEMORY_MB: 12288 }
+        run: |
+          set -o pipefail; T0=$SECONDS
+          # Every line gets its second. "the user is ready" comes after the tools.
+          bash "$S/boot_macos_vm.sh" 2>&1 | while IFS= read -r line; do printf '%6d s  %s\n' $((SECONDS-T0)) "$line"; done | tee "$OUT/boot.txt"
+          ready="$(awk '/ssh answered after/ { a = $1 } /the user is ready after/ { r = $1 } END { print r - a }' "$OUT/boot.txt")"
+          { echo "PHASE boot until ssh: $(awk '/ssh answered after/ { print $1 }' "$OUT/boot.txt") s"
+            echo "PHASE user, quiet step and Command Line Tools: $ready s"; } | tee -a "$OUT/phases.txt"
+      - name: make test-pkg-native
+        working-directory: pkg
+        env:
+          ROW_FVM: "true"
+          ROW_RUST: "true"
+          ROW_RUST_VENDOR_PATHS: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser
+          ROW_RUST_TARGET_DIR_FILE: .pdf_manipulator/cargo-target-dir
+          ROW_CACHE: "off"
+        run: |
+          set -o pipefail
+          # What the job's 360 minutes leave, less 10 for the results.
+          export ROW_TIMEOUT=$(( (BEGAN + 350 * 60 - $(date +%s)) / 60 )); echo "the row has $ROW_TIMEOUT minutes"
+          cat > "$OUT/engine.sh" <<'EOF'
+          # Looks every minute whether cargo runs in the guest: the hook hides its output.
+          vm="$MACOS_VM_DIR"; source "$1/macos_vm_lib.sh"; first=0; T0=$SECONDS
+          while sleep 60; do
+            seen="$(bounded_out 600 vm_ssh 'n=$(pgrep -x cargo | wc -l); r=$(pgrep -x rustc | wc -l); f=$(find ~/work/pkg/vendor -name "*.rlib" -path "*/target/*" 2>/dev/null | wc -l); echo $n $r $f; uptime' 2>/dev/null | tr '\n' ' ')"
+            read -r cargo rustc libs rest <<< "$seen"
+            echo "$((SECONDS-T0)) s: cargo ${cargo:-?}, rustc ${rustc:-?}, crates built ${libs:-?}, ${rest:-}"
+            if [ "${cargo:-0}" -gt 0 ] 2>/dev/null; then [ "$first" -gt 0 ] || first=$SECONDS
+            elif [ "$first" -gt 0 ] && [ "${cargo:-x}" = 0 ]; then echo "PHASE cargo build of the engine: about $((SECONDS-first)) s, ${libs:-?} crates" | tee -a "$OUT/phases.txt"; first=0; fi
+          done
+          EOF
+          bash "$OUT/engine.sh" "$GITHUB_WORKSPACE/$S" 2>&1 | tee "$OUT/engine.txt" | sed -u 's/^/    [engine] /' & watch=$!
+          code=0; T0=$SECONDS
+          bash ../"$S/run_row_in_macos_vm.sh" test-pkg-native 2>&1 | {
+            phase="copy into the guest"; since=$SECONDS
+            next() { echo "PHASE $phase: $((SECONDS-since)) s" | tee -a "$OUT/phases.txt"; phase="$1"; since=$SECONDS; }
+            while IFS= read -r line; do
+              printf '%6d s  %s\n' $((SECONDS-T0)) "$line"
+              case "$line" in
+                *"guest setup: fvm"*) next "setup: fvm, Flutter, pub get" ;;
+                *"guest setup: rust"*) next "setup: Rust" ;;
+                *"guest setup done"*) next "between" ;;
+                *"::group::flutter doctor"*) next "flutter doctor" ;;
+                *"::endgroup::"*) if [ "$phase" = "flutter doctor" ]; then next "make fixtures, with the hook's engine build in it"; fi ;;
+                *"=== Unit:"*) next "make test-unit" ;;
+                *"=== Ops: Native"*) next "make test-ops-native" ;;
+              esac
+            done
+            next "end"
+          } | tee "$OUT/row.txt" || code=$?
+          kill "$watch" 2>/dev/null || true; pkill -f "$OUT/engine.sh" || true
+          echo "PHASE the row's exit code: $code (124: ended at its limit, in the phase before)" | tee -a "$OUT/phases.txt"
+          exit "$code"
+      - name: The phases
+        if: always()
+        run: |
+          { echo '```'; cat "$OUT/phases.txt"; echo; tail -n 2 "$OUT/engine.txt"; echo '```'; } 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || true
+          cp pkg/test-results/*.json "$MACOS_VM_DIR"/*.log "$OUT/" 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "row-${{ strategy.job-index }}", path: /tmp/row/, retention-days: 7 }
+  # The two jobs below measure the tests alone, with a library built elsewhere. They are a
+  # measurement and never the design of a row: a row builds what it tests itself.
+  library:
+    if: false
+    name: library for the measurement
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    env:
+      MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: feat/macos-vm, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: dev, path: pkg, submodules: recursive, persist-credentials: false }
+      - id: commit
+        run: echo "commit=$(git -C pkg rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
+      - id: vm
+        uses: ./ci/actions/capabilities/macos-vm
+        with: { arch: x64 }
+      - name: Cross-build the arm64 library in the x64 machine
+        working-directory: pkg
+        env:
+          MACOS_VM_DIR: ${{ steps.vm.outputs.dir }}
+          ROW_TIMEOUT: 80
+          ROW_RUST: true
+          ROW_RUST_TARGETS: aarch64-apple-darwin
+        run: |
+          # test-results/ is the one folder that comes back from the machine.
+          bash ../"$S/run_row_in_macos_vm.sh" compile-macos ARCH=arm64 COMPILE_OUTPUT_DIR=test-results/out
+          find test-results -type f -exec ls -l {} +
+          lib="$(find test-results/out -name libpdf_manipulator_engine.dylib | head -1)"
+          file "$lib" | tee /dev/stderr | grep arm64 > /dev/null
+          mkdir -p "$RUNNER_TEMP/out"; cp "$lib" "$RUNNER_TEMP/out/"; (cd "$RUNNER_TEMP/out" && sha256sum libpdf_manipulator_engine.dylib | tee sha256)
+      - if: always()
+        run: bash "$S/stop_macos_vm.sh"
+        env: { MACOS_VM_DIR: "${{ steps.vm.outputs.dir }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: library, path: "${{ runner.temp }}/out/", retention-days: 7 }
+  suite:
+    if: false
+    name: the tests alone, a measurement
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
+    env:
+      INPUTS_ARCH: arm64
+      OUT: /tmp/ops
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "1800"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: feat/macos-vm, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: "${{ needs.library.outputs.commit }}", path: pkg, submodules: false, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: library, path: "${{ runner.temp }}/library" }
+      - name: The emulator of the speed comparison
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: emulator, path: "${{ runner.temp }}/in", run-id: 52999691476, github-token: "${{ github.token }}" }
+      - name: The machine and the system
+        run: |
+          mkdir -p "$OUT"; bash "$S/prepare_host.sh"; bash "$S/clear_disk.sh"
+          V="$RUNNER_TEMP/v"; bash "$S/mount_volume.sh" "$V" 15
+          mkdir -p "$V/image"; tar -C "$V/image" -xf "$RUNNER_TEMP/in/emulator.tar"; rm "$RUNNER_TEMP/in/emulator.tar"
+          bash "$S/pull_tart_image.sh" macos-golden-gate-vanilla:27.2 "$V/system"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$V/system/disk.raw"; mv "$V/system/disk.raw" "$V/system/disk.img"
+      - name: Everything the guest need not make itself
+        run: |
+          (cd "$RUNNER_TEMP/library" && sha256sum -c sha256)
+          F="$(jq -r .flutter pkg/.fvmrc)"
+          D="$(curl -fsSL --max-time 60 https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json |
+            jq -r --arg v "$F" '[.releases[] | select(.version == $v) | .dart_sdk_version][0]' | cut -d' ' -f1)"
+          echo "Flutter $F has Dart $D"
+          sdk() { # sdk <linux-x64|macos-arm64> <folder>
+            local u="https://storage.googleapis.com/dart-archive/channels/stable/release/$D/sdk/dartsdk-$1-release.zip"
+            curl -fsSL --max-time 60 "$u.sha256sum" -o "$RUNNER_TEMP/sum"
+            bash ci/tool/fetch_verified.sh "$u" "$(cut -d' ' -f1 "$RUNNER_TEMP/sum")" "$RUNNER_TEMP/$1.zip"
+            unzip -q "$RUNNER_TEMP/$1.zip" -d "$2"
+          }
+          G="$RUNNER_TEMP/guest"; mkdir -p "$G"
+          sdk linux-x64 "$RUNNER_TEMP/host"; sdk macos-arm64 "$G"
+          export PUB_CACHE="$G/pub-cache" PATH="$RUNNER_TEMP/host/dart-sdk/bin:$PATH"
+          cd pkg
+          dart pub get --no-example
+          # --packages runs the script without the package's build hook.
+          dart --packages=.dart_tool/package_config.json tool/generate_fixtures.dart
+          rm -rf .dart_tool .git
+          H=.dart_tool/hooks_runner/shared/pdf_manipulator/build/aarch64-apple-darwin
+          mkdir -p "$H"; cp "$RUNNER_TEMP/library/libpdf_manipulator_engine.dylib" "$H/"
+          mv "$PWD" "$G/pkg"; du -sh "$G"/*
+      - name: The suite, in the guest
+        run: |
+          V="$RUNNER_TEMP/v"; vm="$V/state"; mkdir -p "$vm"; export VM_LOGIN="admin"
+          source "$S/macos_vm_lib.sh"
+          result() { echo "$*" | tee -a "$OUT/results.txt"; }
+          guest() { vm_ssh_password "/bin/bash -c $(printf '%q' "$1")"; }
+          cp --reflink=auto "$V/system/disk.img" "$vm/disk.img"; T0=$SECONDS
+          bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 12288 2222
+          until [ -s "$vm/hostkey" ]; do
+            [ $((SECONDS-T0)) -lt 1800 ] && vm_alive || vm_give_up "the machine did not come up"
+            ssh-keyscan -T 300 -t ed25519 -p 2222 127.0.0.1 2>/dev/null | awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey"; sleep 5
+          done
+          vm_known_host "$vm/hostkey"; MACOS_VM_LOGIN_LIMIT=1800 vm_wait_login || vm_give_up "no login"
+          result "login | $((SECONDS-T0)) s"
+          vm_ssh_password 'cat > /tmp/quiet.sh; echo admin | sudo -S sh /tmp/quiet.sh' < "$V/image/quiet.sh" > "$OUT/quiet.txt" 2>&1 || true
+          T=$SECONDS; tar -C "$RUNNER_TEMP/guest" -cf - . | vm_ssh_password 'mkdir -p ~/p && tar -C ~/p -xf -'
+          result "copy | $((SECONDS-T)) s"
+          START='cd ~/p/pkg && export CI=true PUB_CACHE=$HOME/p/pub-cache PATH=$HOME/p/dart-sdk/bin:$PATH && mkdir -p test-results'
+          T=$SECONDS; guest "$START && dart --version && dart pub get --offline --no-example" 2>&1 | tail -3
+          result "pub get, offline | $((SECONDS-T)) s"
+          ops() { # ops <limit> <report> [words of dart test]: the Makefile's own words, with a wider time factor
+            local limit="$1" report="$2"; shift 2
+            bounded "$limit" guest "$START && dart test --timeout=300x test/ops/runners/native_runner_test.dart --concurrency=1 --reporter expanded --file-reporter json:test-results/$report $*"
+          }
+          code=0; T=$SECONDS; ops 5400 start.json "--name 'engine init|verify I/O mode is native'" || code=$?
+          result "two tests, the price of starting | $((SECONDS-T)) s | exit $code"
+          guest 'cd ~/p/pkg; find .dart_tool/hooks_runner -name "*receipt*" -exec cat {} +; pgrep -l cargo; uptime' 2>&1 | tail -20 | tee "$OUT/hook.txt" || true
+          if [ "$code" = 0 ]; then
+            # What is left of the job, less 15 minutes for the results.
+            left=$((19800 - SECONDS)); code=0; T=$SECONDS
+            ops "$left" ops-native.json || code=$?
+            result "the whole suite | $((SECONDS-T)) s | exit $code (124: ended at its limit of $left s)"
+          fi
+          guest 'cat ~/p/pkg/test-results/ops-native.json' > "$OUT/ops-native.json" || true
+          jq -rs '[.[] | select(.type == "testDone" and .hidden != true)] | "tests done: \(length), not green: \([.[] | select(.result != "success")] | length), skipped: \([.[] | select(.skipped)] | length)"' "$OUT/ops-native.json" | tee -a "$OUT/results.txt" || true
+          jq -rs '(map(select(.type == "testStart") | {key: (.test.id|tostring), value: {name: .test.name, at: .time}}) | from_entries) as $s
+            | [.[] | select(.type == "testDone" and .hidden != true) | {name: $s[(.testID|tostring)].name, ms: (.time - $s[(.testID|tostring)].at), result}]
+            | sort_by(-.ms) | .[:40][] | "\(.ms / 1000 | floor) s  \(.result)  \(.name)"' "$OUT/ops-native.json" > "$OUT/slowest.txt" || true
+          cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" || true
+          vm_quit
+          { echo '| what | result |'; echo '|---|---|'; sed 's/^/| /; s/$/ |/' "$OUT/results.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT/results.txt" "$OUT/slowest.txt"
+          [ "$code" = 0 ]
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: ops, path: /tmp/ops/, retention-days: 7 }
