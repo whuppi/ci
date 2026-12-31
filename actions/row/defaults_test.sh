@@ -38,6 +38,7 @@ linux-packages
 hw-accel	false
 fat-volume	
 linux-vm	
+macos-vm	
 gradle-cache	false
 android-emulator	false
 android-emulator-image	
