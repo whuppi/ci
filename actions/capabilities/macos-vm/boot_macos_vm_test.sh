@@ -37,6 +37,8 @@ cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
 #!/usr/bin/env bash
 echo "qemu $*" >> "$CALLS"
 echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
+[ -z "${QEMU_DIES:-}" ] || kill -s "$QEMU_DIES" "$$"
+[ -z "${QEMU_REFUSES:-}" ] || { echo "$QEMU_REFUSES" >&2; exit 1; }
 echo "a line of qemu"
 exec sleep "${QEMU_LIVES:-60}"
 STUB
@@ -73,7 +75,9 @@ echo "$*" > "$SSH_WORDS"
 if [ -n "${BY_PASSWORD:-}" ] && [ -f "$KEY_IS_IN" ] && [ -z "${PASSWORD_STAYS:-}" ]; then exit 255; fi
 case "$last" in
   *authorized_keys*) cat > "$KEY_IS_IN" ;;
-  "bash -s") cat > /dev/null; sleep "${TOOLS_SLEEP:-0}" ;;
+  "bash -s")
+    if grep mdutil > /dev/null; then echo "quiet as $user" >> "$CALLS"; exit "${QUIET_EXIT:-0}"; fi
+    sleep "${TOOLS_SLEEP:-0}" ;;
   sw_vers*) echo "a stub of macOS" ;;
 esac
 STUB
@@ -147,8 +151,12 @@ has "$dir/out" "the virtual machine ended before ssh answered"
 has "$dir/out" "a line of qemu"
 ok "a machine that ends early is red, with the end of qemu's log"
 run 1 QEMU_LIVES=0
-has "$dir/out" "qemu ended right after its start"
-ok "a qemu that refuses its arguments is red at once"
+has "$dir/out" "qemu ended right after its start, by exit code 0; it said: a line of qemu"
+run 1 QEMU_DIES=ILL
+has "$dir/out" "qemu ended right after its start, by signal ILL; it said: nothing"
+run 1 QEMU_REFUSES="no such machine"
+has "$dir/out" "by exit code 1; it said: no such machine"
+ok "a qemu that does not start is red at once and says why, also when a signal ended it without a word"
 run 1 SSH_HANGS=1 MACOS_VM_LOGIN_LIMIT=1 MACOS_VM_TRY_LIMIT=1
 has "$dir/out" "ssh did not answer within 1 seconds"
 has "$dir/out" "the last screen is $dir/vm/shots/last.png"
@@ -176,6 +184,11 @@ has "$dir/calls" "ssh password runner: sudo -n true"
 has "$dir/calls" "ssh runner: sw_vers"
 has "$dir/vm/known_hosts" "ssh-ed25519 AAAAARM"
 ok "admin makes the user runner, whose key is then used"
+has "$dir/calls" "quiet as runner"
+hasnt "$dir/out" "::warning::"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" QUIET_EXIT=1
+has "$dir/out" "::warning::macos-vm: not everything"
+ok "what a row never needs is switched off, and what cannot be is a warning, never red"
 run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_ARM64_BUNDLE=true
 has "$dir/calls" "Config.cpio"
 ok "the kernel additions are loaded when they are asked for"

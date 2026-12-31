@@ -26,6 +26,7 @@
 #   vm_quit                   ends qemu now
 #   vm_wait_end               waits until qemu ended by itself; status 1 at the limit
 #   vm_report                 names the last screen and prints the end of qemu's log
+#   vm_last_words             prints the last line of qemu's log, or `nothing`
 #   vm_give_up <text>         saves a last screen, reports, ends qemu and the script
 #   vm_known_host <file>      records the guest's host key, read from a .pub file
 #   vm_ssh_command            fills the array VM_SSH with ssh into the guest, with the
@@ -101,14 +102,20 @@ vm_args() {
 }
 
 vm_start() {
+  local pid code=0 how
   mkdir -p "$vm/shots"
   rm -f "$vm/monitor" "$vm/pid"
   nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@" > "$vm/qemu.log" 2>&1 < /dev/null &
-  printf '%s\n' "$!" > "$vm/pid"
+  pid=$!
+  printf '%s\n' "$pid" > "$vm/pid"
   sleep "$MACOS_VM_START_PAUSE"
   if ! vm_alive; then
+    # A program that a signal ends writes nothing, so its exit code is the reason then.
+    wait "$pid" || code=$?
+    how="exit code $code"
+    if [ "$code" -gt 128 ]; then how="signal $(kill -l "$((code - 128))" 2>/dev/null || echo "$((code - 128))")"; fi
     vm_report
-    vm_fail "qemu ended right after its start"
+    vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
   fi
 }
 
@@ -143,6 +150,13 @@ vm_wait_end() {
     if clock_past "$(clock_at)" "$deadline"; then return 1; fi
     sleep 2
   done
+}
+
+# The last line qemu wrote that is not empty.
+vm_last_words() {
+  local line
+  line="$(awk 'NF { line = $0 } END { print line }' "$vm/qemu.log" 2>/dev/null)"
+  printf '%s' "${line:-nothing}"
 }
 
 vm_report() {

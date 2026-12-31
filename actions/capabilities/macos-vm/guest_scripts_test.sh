@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: guest_install.sh guest_user.sh guest_first.sh guest_arm64_user.sh guest_tools.sh guest_xcode.sh guest_cocoapods.sh
+# Tests: guest_quiet.sh guest_install.sh guest_user.sh guest_first.sh guest_arm64_user.sh guest_tools.sh guest_xcode.sh guest_cocoapods.sh
 # Proves the scripts that run inside macOS offline. Every program that would change a
 # system is a stub that writes down its words, and the test stops when one of them is
 # not found first: these scripts erase disks and shut machines down.
@@ -49,6 +49,11 @@ cat > "$dir/bin/softwareupdate" <<'STUB'
 STUB
 printf '#!/bin/sh\nexit "${TOOLS_ARE_THERE:-1}"\n' > "$dir/bin/xcode-select"
 printf '#!/bin/sh\necho "$ARCHS"\n' > "$dir/bin/lipo"
+cat > "$dir/bin/sudo" <<'STUB'
+#!/bin/sh
+echo "sudo $*" >> "$CALLS"
+case "$*" in *"${SUDO_FAILS:-no such word}"*) exit 1 ;; esac
+STUB
 chmod +x "$dir"/bin/*
 export PATH="$dir/bin:$PATH"
 for stub in $stubs; do [ "$(command -v "$stub")" = "$dir/bin/$stub" ] || fail "the stub of $stub is not the one that runs"; done
@@ -113,6 +118,16 @@ run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
 has "$dir/calls" "sysadminctl -addUser runner"
 [ "$(cat "$system/etc/sudoers.d/runner")" = "runner ALL=(ALL) NOPASSWD: ALL" ] || fail "runner has no sudo on arm64"
 ok "the arm64 system gets the same user"
+
+run 0 bash "$here/guest_quiet.sh" --
+has "$dir/calls" "sudo -n mdutil -a -i off"
+has "$dir/calls" "sudo -n softwareupdate --schedule off"
+has "$dir/calls" "sudo -n tmutil disable"
+[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
+run 1 bash "$here/guest_quiet.sh" SUDO_FAILS=mdutil --
+has "$dir/out" "could not switch off: Spotlight's index"
+has "$dir/out" "switched off: Time Machine"
+ok "only the three named services go off, and one that stays on is named while the others go on"
 
 # --- the tools and Xcode ---------------------------------------------------
 
