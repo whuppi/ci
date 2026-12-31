@@ -1,4 +1,4 @@
-name: Probe, what GitHub's ARM Windows machine can do
+name: Probe, does a virtual machine start on GitHub's ARM Windows machine
 on:
   push:
     branches: [probe/arm-host]
@@ -8,21 +8,31 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 15
     steps:
-      - name: The processor and virtualization
+      - name: Start a virtual machine
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
-          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions, VMMonitorModeExtensions
-          Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer, Model, HypervisorPresent, TotalPhysicalMemory
-          Write-Output '--- systeminfo, Hyper-V lines'
-          systeminfo | Select-String -Pattern 'Hyper-V|hypervisor|Virtualization|OS Name|OS Version' | ForEach-Object { $_.Line }
-          Write-Output '--- features'
-          foreach ($f in 'Microsoft-Hyper-V-All','Microsoft-Hyper-V','HypervisorPlatform','VirtualMachinePlatform','Microsoft-Windows-Subsystem-Linux') {
-            try { $s = Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop; Write-Output "$f : $($s.State)" } catch { Write-Output "$f : $($_.Exception.Message)" }
-          }
-          Write-Output '--- device guard and hypervisor launch'
-          bcdedit /enum '{current}' | Select-String -Pattern 'hypervisorlaunchtype|description'
-          Write-Output '--- try to switch the hypervisor platform on'
-          try { Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart -ErrorAction Stop | Format-List RestartNeeded } catch { Write-Output "refused: $($_.Exception.Message)" }
-          Write-Output '--- wsl'
-          wsl --status 2>&1 | Select-Object -First 12
+          Write-Output '--- services'
+          Get-Service vmms, vmcompute, hvservice, HvHost -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType -AutoSize
+          Write-Output '--- the host as Hyper-V sees it'
+          try { Get-VMHost -ErrorAction Stop | Format-List LogicalProcessorCount, MemoryCapacity, VirtualMachinePath } catch { Write-Output "Get-VMHost: $($_.Exception.Message)" }
+          Write-Output '--- a machine with no disk, started'
+          try {
+            New-VM -Name probe -Generation 2 -MemoryStartupBytes 512MB -NoVHD -ErrorAction Stop | Format-List Name, State
+            Start-VM -Name probe -ErrorAction Stop
+            Start-Sleep -Seconds 8
+            Get-VM -Name probe | Format-List Name, State, Uptime, CPUUsage, MemoryAssigned
+          } catch { Write-Output "REFUSED: $($_.Exception.Message)" }
+          try { Stop-VM -Name probe -TurnOff -Force -ErrorAction Stop; Remove-VM -Name probe -Force -ErrorAction Stop; Write-Output 'removed' } catch { Write-Output "cleanup: $($_.Exception.Message)" }
+          Write-Output '--- the hypervisor platform that other programs use'
+          Test-Path "$env:windir\System32\WinHvPlatform.dll"
+          try {
+            Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Whp { [DllImport("WinHvPlatform.dll")] public static extern int WHvGetCapability(int code, out int value, uint size, out uint written); }' -ErrorAction Stop
+            $value = 0; $written = 0
+            $hr = [Whp]::WHvGetCapability(0, [ref]$value, 4, [ref]$written)
+            Write-Output ("WHvGetCapability: hresult 0x{0:X8}, hypervisor present {1}" -f $hr, $value)
+          } catch { Write-Output "platform: $($_.Exception.Message)" }
+          Write-Output '--- events of the hypervisor'
+          Get-WinEvent -LogName 'Microsoft-Windows-Hyper-V-Hypervisor-Operational' -MaxEvents 6 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Id, Message -Wrap
+          Get-WinEvent -LogName 'Microsoft-Windows-Hyper-V-Worker-Admin' -MaxEvents 6 -ErrorAction SilentlyContinue | Format-Table TimeCreated, Id, Message -Wrap
+          exit 0
