@@ -10,7 +10,8 @@
 #              command after the simulator service is started, and must be
 #              listed afterwards
 #   download   the retry after "Unable to connect to simulator", once and only
-#              for that; the newest Xcode is asked first, and the next lower one when it does not
+#              for that; the newest Xcode is asked first, for the variant of this Mac when it
+#              knows the option, and the next lower one when it does not
 #              know the option or lacks the version; any other refusal by Apple's
 #              command is printed, first and last lines, and not retried;
 #              a runtime still not listed after the download is an error
@@ -67,6 +68,10 @@ elif [ "$1 $2" = "simctl create" ]; then
   udid="AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
   printf '%s\t%s\t%s\n' "$5" "$3" "$udid" >> "$STATE/devices.tsv"
   echo "$udid"
+elif [ "$1 $2 $3 $4" = "simctl runtime dyld_shared_cache update" ]; then
+  [ -z "${CACHE_HANG:-}" ] || exec sleep 30
+  [ -z "${CACHE_FAIL:-}" ] || { echo "Invalid runtime: $5"; exit 145; }
+  echo "dyld shared cache is usable"
 else
   echo "unexpected xcrun call: $*" >&2
   exit 1
@@ -91,6 +96,11 @@ case "$1" in
     echo "Xcode $ver"
     echo "Build version TEST"
     exit 0 ;;
+  -help)
+    label="${folder#Xcode_}"
+    echo "       xcodebuild -downloadPlatform <iOS|watchOS> [-exportPath <path> -buildVersion <version>]"
+    case " ${XCB_VARIANT:-} " in *" ${label%.app} "*) echo "       ... -architectureVariant <universal|arm64>" ;; esac
+    exit 0 ;;
 esac
 echo "xcodebuild $*" >> "$STATE/calls"
 echo "download-by $folder" >> "$STATE/devenv"
@@ -105,6 +115,10 @@ unknown_option() {
 not_there() { echo "Finding content..."; echo "iOS 17.5 is not available for download."; exit 70; }
 case " ${XCB_UNKNOWN:-} " in *" $label "*) unknown_option ;; esac
 case " ${XCB_NOT_THERE:-} " in *" $label "*) not_there ;; esac
+case " $* " in
+  *" -architectureVariant "*) case " ${XCB_NOT_AS_VARIANT:-} " in *" $label "*) not_there ;; esac ;;
+  *) case " ${XCB_NOT_PLAIN:-} " in *" $label "*) not_there ;; esac ;;
+esac
 download() {
   echo "Downloading iOS Simulator: 10%"
   echo "Downloading iOS Simulator: 100%"
@@ -355,6 +369,35 @@ ok_run "a download that three Xcodes refuse"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
 grep -F "Xcode_26.4.1.app" "$STATE/out" > /dev/null || fail "the Xcode that downloaded is not named: $(cat "$STATE/out")"
 ok "an Xcode that does not know the option or lacks the version is followed by the next lower one"
+
+# An Xcode whose help names the option is asked for the variant of this Mac first.
+case "$(uname -m)" in arm64) variant=arm64 ;; *) variant=universal ;; esac
+prep variant "18.5" "18.5 17.5"
+run variant INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_VARIANT='26.6 26.5' XCB_NOT_PLAIN='26.6 26.5'
+ok_run "a runtime that is only there as a variant"
+[ "$(count 'xcodebuild -downloadPlatform')" = 1 ] && [ -n "$(nth "=xcodebuild -downloadPlatform iOS -buildVersion 17.5 -architectureVariant $variant")" ] || fail "the newest Xcode was not asked for the variant alone: $(cat "$STATE/calls")"
+prep plain "18.5" "18.5 17.5"
+run plain INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_VARIANT='26.6 26.5' XCB_NOT_AS_VARIANT='26.6 26.5'
+ok_run "a runtime that has no variant"
+[ "$(asked)" = "Xcode_26.6.app Xcode_26.6.app" ] || fail "the same Xcode was not asked without the variant: $(asked)"
+[ -n "$(nth "=xcodebuild -downloadPlatform iOS -buildVersion 17.5")" ] || fail "no question without the variant: $(cat "$STATE/calls")"
+ok "an Xcode that knows -architectureVariant is asked for this Mac's variant, then without it, before the next Xcode"
+
+# A fetched runtime has no shared cache, and its first boot would be the slow one.
+[ "$(count 'simctl runtime dyld_shared_cache update')" = 1 ] || fail "the cache was not built once: $(cat "$STATE/calls")"
+order "xcodebuild -downloadPlatform" "xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-17-5" "xcrun simctl create ci-17.5"
+prep nocache "18.5" "18.5 17.5"
+run nocache INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' CACHE_FAIL=1
+ok_run "a cache that cannot be built"
+grep -F "::warning::ios-simulator: iOS 17.5: its shared cache was not built (exit 145)" "$STATE/err" > /dev/null || fail "no warning for the cache: $(cat "$STATE/err")"
+prep hungcache "18.5" "18.5 17.5"
+run hungcache INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' CACHE_HANG=1 IOS_SIMULATOR_CACHE_LIMIT=0.5
+ok_run "a cache that never ends"
+grep -F "its shared cache was not built (exit 124)" "$STATE/err" > /dev/null || fail "no warning for the cache that never ended: $(cat "$STATE/err")"
+prep cached "18.5 17.5"
+run cached INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15'
+[ "$(count 'dyld_shared_cache')" = 0 ] || fail "a runtime of the image had its cache built"
+ok "a fetched runtime gets its shared cache before the device is made; one that cannot be built is a warning"
 
 all='16.0 16.4 26.0 26.3 26.4.1 26.5 26.6'
 prep nobody "18.5"

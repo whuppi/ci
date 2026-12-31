@@ -38,6 +38,7 @@ A run says what it skipped and why, and nothing passes that did not run. An Andr
 - Fixed the support table's link drawn as a row of the table — the empty line before it was dropped when the block was written
 - Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
 - Fixed iOS 16.0 to 16.4, 17.0 to 17.5 and 18.0 not being downloaded on `macos-15`, whose oldest Xcode boots them and cannot fetch a runtime by its version — the newest Xcode is asked, then the next lower one, and the first lines of a refusal are printed too
+- Fixed iOS 26.3.1 often not booting within its limit on `macos-15` — a runtime that a row fetches gets its shared cache before the first boot, as GitHub's own images do it, and Xcode 26 is asked for the image of the Mac's processor, without which it finds no iOS 26
 - Fixed a step after an iOS simulator's boot running out of time on a Mac still busy with it — `capabilities/ios-simulator` waits after every boot, and no longer on iOS 27 alone, until the Mac answers `simctl` quickly
 - Fixed a pinned download failing when its transfer broke off (`curl: (56)`) — it is made again, three times at most; a 404 is not
 - Fixed `phone_browser.sh` leaving Safari open when it was ended before the page had opened

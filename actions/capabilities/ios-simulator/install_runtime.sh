@@ -28,7 +28,8 @@
 # starts that service, runs before every download; when the download still
 # exits 70 with that text, it is tried once more after another list. The newest
 # Xcode of the machine is asked first, whichever Xcode boots the runtime, and the next
-# lower one when it does not know the option or does not have the version. Any other
+# lower one when it does not know the option or does not have the version. An Xcode
+# that knows -architectureVariant is asked with it first, then without. Any other
 # failure is printed with the command's own output and is not retried. An 8.7 GB
 # runtime came at 4.5 GB in 80 seconds on a hosted Mac, about three minutes in
 # all; the download is bounded by the long limit below.
@@ -94,9 +95,12 @@
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
 #   IOS_SIMULATOR_INSTALL_LIMIT  seconds mount, expand, flatten, install and the
 #                                download may run (default 900)
+#   IOS_SIMULATOR_CACHE_LIMIT    seconds the shared cache of a fetched runtime may
+#                                take (default 600)
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
 : "${IOS_SIMULATOR_INSTALL_LIMIT:=900}"   # seconds mount, expand, flatten, install and the download may run
+: "${IOS_SIMULATOR_CACHE_LIMIT:=600}"     # seconds the shared cache of a fetched runtime may take
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -235,7 +239,14 @@ install_package() {
 # Runs in a background subshell under bounded(); exec lets the time limit end
 # xcodebuild itself. DEVELOPER_DIR is the Xcode that is asked.
 run_download() {
-  exec xcodebuild -downloadPlatform iOS -buildVersion "$runtime" > "$work/download.log" 2>&1
+  exec xcodebuild -downloadPlatform iOS -buildVersion "$runtime" "$@" > "$work/download.log" 2>&1
+}
+
+# knows_variant <developer_dir>: whether this Xcode's help names -architectureVariant.
+knows_variant() {
+  local help
+  help="$(DEVELOPER_DIR="$1" bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcodebuild -help 2>&1 || true)"
+  grep -F -- '-architectureVariant' <<< "$help" > /dev/null
 }
 
 # `simctl list runtimes` starts the simulator service, which Apple's download
@@ -255,16 +266,18 @@ download_answer() {
     } }' >&2
 }
 
-# ask_xcode <developer_dir> <name>: one Xcode's download, tried once more when the
-# simulator service was not up. Returns 0 when it ended well, 2 when this Xcode does
-# not know the option or does not have the version, and ends the script otherwise.
+# ask_xcode <developer_dir> <name> [<option>…]: one question to one Xcode, tried once
+# more when the simulator service was not up. Returns 0 when the download ended well, 2
+# when this Xcode does not know an option or does not have the version, and ends the
+# script otherwise.
 ask_xcode() {
   local dev="$1" name="$2" status=0 attempt
+  shift 2
   for attempt in 1 2; do
     start_service
-    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime ($name)"
+    echo "iOS $runtime: xcodebuild -downloadPlatform iOS -buildVersion $runtime${*:+ $*} ($name)"
     status=0
-    DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download || status=$?
+    DEVELOPER_DIR="$dev" bounded "$IOS_SIMULATOR_INSTALL_LIMIT" run_download "$@" || status=$?
     if [ "$status" -eq 0 ]; then
       tr '\r' '\n' < "$work/download.log" | tail -n 3
       return 0  # passes: the download succeeded
@@ -278,23 +291,44 @@ ask_xcode() {
   download_answer
   # 64 is the exit code of a command line that xcodebuild does not understand.
   if [ "$status" -eq 64 ] || grep -F 'is not available for download' "$work/download.log" > /dev/null; then
-    echo "iOS $runtime: $name cannot download it (exit $status); its answer is above" >&2
+    echo "iOS $runtime: $name cannot download it${*:+ with $*} (exit $status); its answer is above" >&2
     return 2
   fi
   die "xcodebuild -downloadPlatform iOS -buildVersion $runtime of $name failed (exit $status); its output is above"
 }
 
-# Asks the newest Xcode first and then the next lower one.
+# Asks the newest Xcode first and then the next lower one. Xcode 26 has two images of an
+# iOS 26, and by the version alone it answers that there is none, so an Xcode that knows
+# the option is asked for the image of this Mac's processor first. An older iOS has one
+# image, which it finds without the option.
 download_runtime() {
-  local dev name asked="" status
+  local dev name asked="" status variant=universal
+  [ "$(uname -m)" != arm64 ] || variant=arm64
   make_work
   while IFS=$'\t' read -r dev name; do
+    if knows_variant "$dev"; then
+      status=0
+      ask_xcode "$dev" "$name" -architectureVariant "$variant" < /dev/null || status=$?
+      [ "$status" -ne 0 ] || return 0  # passes: this Xcode downloaded it
+    fi
     status=0
     ask_xcode "$dev" "$name" < /dev/null || status=$?
     [ "$status" -ne 0 ] || return 0  # passes: this Xcode downloaded it
     asked="$asked${asked:+, }$name"
   done <<< "$(xcodes_newest_first)"
   die "no Xcode of this machine can download iOS $runtime; asked: ${asked:-none}; their answers are above"
+}
+
+# Builds the shared cache of the system libraries of the runtime just fetched. Without it
+# the first boot runs while the Mac builds it: the data migration of iOS 26.3.1 took 265
+# to 443 seconds in five first boots on a hosted Mac, and 51 on the next device. GitHub
+# builds it the same way for each runtime of its images. The boot judges the runtime, so
+# a cache that was not built is a warning.
+build_shared_cache() {
+  local status=0
+  echo "iOS $listed_version: building its shared cache"
+  bounded "$IOS_SIMULATOR_CACHE_LIMIT" xcrun simctl runtime dyld_shared_cache update "$listed_id" || status=$?
+  [ "$status" = 0 ] || echo "::warning::ios-simulator: iOS $listed_version: its shared cache was not built (exit $status), so its first boot is slow" >&2
 }
 
 case "$mode" in
@@ -328,6 +362,7 @@ else
     die "iOS $runtime is not listed as available after the install; the machine says: ${said:-nothing of that version}"
   fi
   echo "iOS $listed_version: runtime installed"
+  build_shared_cache
 fi
 
 # The device of an earlier run is reused.
