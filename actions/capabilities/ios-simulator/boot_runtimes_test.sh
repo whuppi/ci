@@ -107,8 +107,11 @@ case "$1 $2" in
       printf '\tBooting\n\n'
       echo "[2026-12-17 10:07:40 +0000] Status=1, isTerminal=NO, Elapsed=00:06."
       printf '\tWaiting on BackBoard\n\n'
+      # What it says as it is ended is no status of the device.
+      trap 'echo "Unable to flush stdout: Broken pipe" >&2; exit 1' TERM
       echo "$$" > "$STATE/hung.pid"
-      exec sleep 30
+      sleep 30 &
+      wait
     fi
     if [ "${MOVING_BOOT:-}" = "$(cat "$STATE/current")" ]; then
       for i in 1 2 3 4 5 6 7 8; do
