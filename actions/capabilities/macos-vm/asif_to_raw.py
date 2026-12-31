@@ -109,8 +109,14 @@ def convert(image, raw):
             size, chunk, pairs = disk_chunks(source)
             os.truncate(part, size)
             share, written = hasattr(os, "copy_file_range"), 0
+            end = os.fstat(source.fileno()).st_size
             for number, place in pairs:
                 length = min(chunk, size - number * chunk)
+                # A published macOS 27 image ends inside its last chunk although every
+                # byte of it arrived. What the file does not hold stays a hole. A chunk
+                # that starts at the end or behind it is still an error.
+                if 0 < end - place * chunk < length:
+                    length = end - place * chunk
                 share = copy_chunk(source, target, place * chunk, number * chunk, length, share)
                 written += length
                 if written % (4096 * chunk) == 0:

@@ -55,7 +55,9 @@ disk("sparse.asif", 6 * MB, [
 ])
 disk("sparse.want", size, [(4096, b"EFI PART"), (2050 * MB, b"behind the bitmap")])
 disk("no-table.asif", 4 * MB, [(0, header), (512, struct.pack(">2Q", 8, 2)), (2 * MB, struct.pack(">Q", DONE | 3)), (3 * MB, b"text")])
-disk("cut.asif", 3 * MB + 100, [(0, header), (512, struct.pack(">2Q", 8, 2)), (2 * MB, struct.pack(">Q", DONE | 3))])
+disk("short.asif", 3 * MB + 8192, [(0, header), (512, struct.pack(">2Q", 8, 2)), (2 * MB, struct.pack(">Q", DONE | 3)), (3 * MB + 4096, b"EFI PART")])
+disk("short.want", size, [(4096, b"EFI PART")])
+disk("cut.asif", 3 * MB, [(0, header), (512, struct.pack(">2Q", 8, 2)), (2 * MB, struct.pack(">Q", DONE | 3))])
 PYTHON
 
 gzip -d -c "$here/fixtures/small.asif.gz" > "$dir/small.asif"
@@ -67,6 +69,10 @@ run 0 "2097152 of them" "$dir/sparse.asif" "$dir/sparse.raw"
 cmp "$dir/sparse.raw" "$dir/sparse.want" || fail "the sparse image came out wrong"
 [ "$(du -k "$dir/sparse.raw" | cut -f1)" -lt 102400 ] || fail "the holes were written: $(du -k "$dir/sparse.raw")"
 ok "the newer directory counts, bitmaps are skipped, a table at 4096 bytes is found, and holes stay holes"
+
+run 0 "8192 of them" "$dir/short.asif" "$dir/short.raw"
+cmp "$dir/short.raw" "$dir/short.want" || fail "an image that ends inside its last chunk came out wrong"
+ok "an image that ends inside its last chunk is read as far as it goes"
 
 run 1 "no EFI PART at its second sector" "$dir/no-table.asif" "$dir/none.raw"
 run 1 "this is no ASIF image" "$dir/small.want" "$dir/none.raw"
