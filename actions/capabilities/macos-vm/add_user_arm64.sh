@@ -38,7 +38,8 @@ make_user() {
 bounded "$MACOS_VM_LOGIN_LIMIT" make_user || vm_fail "the user runner could not be made"
 
 export VM_LOGIN="runner"
-bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true' || vm_fail "the user runner cannot log in or has no sudo"
+bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true && test -O ~ && test -w ~' ||
+  vm_fail "the user runner cannot log in, has no sudo, or has a home that is not its own"
 quiet() {
   vm_ssh_password 'bash -s' < "$here/guest_quiet.sh"
 }

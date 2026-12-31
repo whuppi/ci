@@ -114,10 +114,18 @@ has "$dir/posts/hostkey" "AAAAHOST"
 [ ! -e "$system/Library/LaunchDaemons/local.setup.first.plist" ] || fail "the job would run at every start"
 ok "the first start makes runner, turns ssh on, posts the host key and removes its job"
 rm -rf "$system/etc/sudoers.d"
+mkdir -p "$system/Users/admin"
+ln -s "$system/Users/admin" "$system/Users/runner"
 run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
 has "$dir/calls" "sysadminctl -addUser runner"
 [ "$(cat "$system/etc/sudoers.d/runner")" = "runner ALL=(ALL) NOPASSWD: ALL" ] || fail "runner has no sudo on arm64"
-ok "the arm64 system gets the same user"
+[ ! -L "$system/Users/runner" ] || fail "runner's home is still a link to admin's"
+[ -d "$system/Users/admin" ] || fail "admin's home was removed with the link"
+mkdir "$system/Users/runner"
+rm -rf "$system/etc/sudoers.d"
+run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
+[ -d "$system/Users/runner" ] || fail "a home that is no link was removed"
+ok "the arm64 system gets the same user, with a home of its own where the image had a link"
 
 run 0 bash "$here/guest_quiet.sh" --
 has "$dir/calls" "sudo -n mdutil -a -i off"

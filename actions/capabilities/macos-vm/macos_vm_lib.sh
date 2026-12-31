@@ -113,7 +113,8 @@ vm_start() {
     # A program that a signal ends writes nothing, so its exit code is the reason then.
     wait "$pid" || code=$?
     how="exit code $code"
-    if [ "$code" -gt 128 ]; then how="signal $(kill -l "$((code - 128))" 2>/dev/null || echo "$((code - 128))")"; fi
+    # 255 is above 128 too, and no signal has that number.
+    if [ "$code" -gt 128 ] && kill -l "$((code - 128))" > /dev/null 2>&1; then how="signal $(kill -l "$((code - 128))")"; fi
     vm_report
     vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
   fi

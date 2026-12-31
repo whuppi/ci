@@ -38,7 +38,7 @@ cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
 echo "qemu $*" >> "$CALLS"
 echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
 [ -z "${QEMU_DIES:-}" ] || kill -s "$QEMU_DIES" "$$"
-[ -z "${QEMU_REFUSES:-}" ] || { echo "$QEMU_REFUSES" >&2; exit 1; }
+[ -z "${QEMU_REFUSES:-}" ] || { echo "$QEMU_REFUSES" >&2; exit "${QEMU_EXIT:-1}"; }
 echo "a line of qemu"
 exec sleep "${QEMU_LIVES:-60}"
 STUB
@@ -75,6 +75,7 @@ echo "$*" > "$SSH_WORDS"
 if [ -n "${BY_PASSWORD:-}" ] && [ -f "$KEY_IS_IN" ] && [ -z "${PASSWORD_STAYS:-}" ]; then exit 255; fi
 case "$last" in
   *authorized_keys*) cat > "$KEY_IS_IN" ;;
+  "sudo -n true"*) exit "${HOME_EXIT:-0}" ;;
   "bash -s")
     if grep mdutil > /dev/null; then echo "quiet as $user" >> "$CALLS"; exit "${QUIET_EXIT:-0}"; fi
     sleep "${TOOLS_SLEEP:-0}" ;;
@@ -156,6 +157,8 @@ run 1 QEMU_DIES=ILL
 has "$dir/out" "qemu ended right after its start, by signal ILL; it said: nothing"
 run 1 QEMU_REFUSES="no such machine"
 has "$dir/out" "by exit code 1; it said: no such machine"
+run 1 QEMU_REFUSES="no such machine" QEMU_EXIT=255
+has "$dir/out" "by exit code 255; it said: no such machine"
 ok "a qemu that does not start is red at once and says why, also when a signal ended it without a word"
 run 1 SSH_HANGS=1 MACOS_VM_LOGIN_LIMIT=1 MACOS_VM_TRY_LIMIT=1
 has "$dir/out" "ssh did not answer within 1 seconds"
@@ -180,7 +183,7 @@ hasnt "$dir/calls" "Config.cpio"
 [ "$(cat "$dir/vm/aux.img")" = "the rest" ] || fail "aux.img is not nvram.bin without its first 16 KiB"
 ok "the arm64 machine gets the number and the variables of the pulled system"
 has "$dir/calls" "ssh password admin: cat > /tmp/user.sh"
-has "$dir/calls" "ssh password runner: sudo -n true"
+has "$dir/calls" "ssh password runner: sudo -n true && test -O ~ && test -w ~"
 has "$dir/calls" "ssh runner: sw_vers"
 has "$dir/vm/known_hosts" "ssh-ed25519 AAAAARM"
 ok "admin makes the user runner, whose key is then used"
@@ -199,6 +202,10 @@ ok "an arm64 machine that never answers is red and is ended"
 run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" TOOLS_SLEEP=30 MACOS_VM_ARM64_TOOLS_LIMIT=1
 has "$dir/out" "the Command Line Tools were not installed"
 ok "tools that hang are red at their limit"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" HOME_EXIT=1
+has "$dir/out" "a home that is not its own"
+hasnt "$dir/calls" "quiet as"
+ok "a user whose home is another's is red at once, before the long steps"
 
 # --- a guest that does not shut down ---------------------------------------
 
