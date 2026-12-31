@@ -2,9 +2,10 @@
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
 # INPUTS_LABELS (space-separated hosted labels), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
-# or empty), EVENT, PR_LABELS, INPUTS_HOSTED_LABEL, REPO (the repository the workflow
+# or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
-# in), all used when INPUTS_OWN is empty, and NOW for tests.
+# in), PR_AUTHOR (the pull request's author) and RUN_ACTOR (whose push or click made
+# the run), all used when INPUTS_OWN is empty, and NOW for tests.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -34,17 +35,30 @@ beats=$(jq -c --argjson now "$now" --argjson max "$INPUTS_MAX_AGE" '
 
 # Whether an own machine may be used: INPUTS_OWN says so, or, when it is empty, the
 # run does: a pull request without the INPUTS_HOSTED_LABEL. PR_LABELS is the JSON
-# list of the pull request's label names (null outside a pull request).
+# list of the label names the pull request has now (null outside a pull request);
+# when they could not be read, the hosted label may be among them, so no own machine.
 own_allowed="${INPUTS_OWN:-}"
 if [ -z "$own_allowed" ]; then
   own_allowed=false
-  if [ "${EVENT:-}" = pull_request ] \
+  if [ "${EVENT:-}" = pull_request ] && [ "${LABELS_READ:-true}" = true ] \
      && ! jq -e --arg l "$hosted_label" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
     # A pull request from another repository runs that repository's code, so
     # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is
     # another repository too.
     if [ -n "${REPO:-}" ] && [ "${HEAD_REPO:-}" = "$REPO" ]; then
-      own_allowed=true
+      # A branch of this repository can hold code from outside too: a bot's bump of a
+      # dependency, or another member's push. So the organization lists the people whose
+      # code its machine runs, and both the author and the actor are on the list. A
+      # variable that is not a JSON list of logins, or is not there, lists nobody.
+      if jq -e --arg author "${PR_AUTHOR:-}" --arg actor "${RUN_ACTOR:-}" '
+          (.OWN_RUNNER_AUTHORS // "" | if type == "string" then (try fromjson catch null) else . end) as $list
+          | ($list | type) == "array" and all($list[]; type == "string")
+            and all($author, $actor; . != "" and (ascii_downcase as $who | any($list[]; ascii_downcase == $who)))
+        ' >/dev/null <<<"$variables"; then
+        own_allowed=true
+      else
+        echo "plan: OWN_RUNNER_AUTHORS does not name both the pull request's author (${PR_AUTHOR:-unknown}) and who started this run (${RUN_ACTOR:-unknown}); hosted runners only" >&2
+      fi
     else
       echo "plan: the pull request comes from another repository (${HEAD_REPO:-unknown}); hosted runners only" >&2
     fi

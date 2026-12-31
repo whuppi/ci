@@ -54,6 +54,14 @@ gh api -X PATCH orgs/<org>/actions/runner-groups/1 -F allows_public_repositories
 
 Runners join the organization's default runner group.
 
+Then list the people whose pull requests the machine may run, as a JSON list of GitHub logins:
+
+```sh
+gh variable set OWN_RUNNER_AUTHORS --org <org> --visibility all --body '["<login>"]'
+```
+
+Without this variable, or with one that is not such a list, every job stays on hosted runners.
+
 ### 4. Build the image
 
 ```sh
@@ -100,7 +108,7 @@ The support tool writes this form into a package's generated rows jobs by itself
 
 `<version>` is a release tag of whuppi/ci. A workflow keeps naming hosted labels, in its rows or its `runner` input; the lookup answers with the label itself or with an own machine's labels. A label the workflow uses that is not in the action's default list is added through its `runner-labels` input, or the lookup finds nothing for it.
 
-Only a pull request's run uses an own machine. A push, a schedule and a manual run always resolve to hosted runners: they are the runs that write the caches hosted runners read and that show what only a hosted image shows. A pull request that carries the label `hosted-runners` stays on hosted runners too, for debugging them or for comparing the two. A pull request from a fork stays on hosted runners as well, since it runs the fork's code; the action compares the head repository with the workflow's own. The action's `own` input overrides all of these.
+Only a pull request's run uses an own machine. A push, a schedule and a manual run always resolve to hosted runners: they are the runs that write the caches hosted runners read and that show what only a hosted image shows. A pull request that carries the label `hosted-runners` stays on hosted runners too, for debugging them or for comparing the two. A pull request from a fork stays on hosted runners as well, since it runs the fork's code; the action compares the head repository with the workflow's own. A branch of the repository itself can hold code from outside too, such as Dependabot's bump of a dependency, so both the pull request's author and the person whose push started the run must be in the organization variable `OWN_RUNNER_AUTHORS`. The action's `own` input overrides all of these.
 
 A machine stands in only for the hosted labels it was started with (`--stands-in-for`, default `macos-15`). An Apple Silicon Mac never names `macos-15-intel`; those rows stay hosted.
 
@@ -163,6 +171,7 @@ State and the log are in `~/.mac-runner/`. Tart keeps images and VMs in `~/.tart
 | State folder | `~/.mac-runner/` |
 | Runner label and VM prefix | `mac-vm`, `mac-job-`; workflows never write the label, the heartbeat carries it |
 | Heartbeat variable | `OWN_RUNNER_<NAME>`, one per machine, written by the controller |
+| People variable | `OWN_RUNNER_AUTHORS`, a JSON list of logins, set by hand; no list means nobody |
 | `serve --watch` | default `ci`; pass your repositories |
 | `actions/plan` | `whuppi/ci/actions/plan@<version>`, the action of this repository; it works for any owner |
 
@@ -172,6 +181,6 @@ State and the log are in `~/.mac-runner/`. Tart keeps images and VMs in `~/.tart
 2. `tart delete mac-runner mac-runner-base`, then `tart prune`.
 3. `sudo rm -r /usr/local/mac-runner /etc/sudoers.d/mac-runner-softnet`.
 4. `brew uninstall tart softnet`.
-5. Delete the organization variable `OWN_RUNNER_<NAME>`, and set the runner group back to not allowing public repositories.
+5. Delete the organization variables `OWN_RUNNER_<NAME>` and `OWN_RUNNER_AUTHORS`, and set the runner group back to not allowing public repositories.
 
 Workflows that read the runners of `actions/plan` keep working: without a heartbeat every job goes to a hosted runner.

@@ -15,7 +15,12 @@ class RangeFacts {
     this.floor,
     this.newest,
     this.features,
+    this.released,
   });
+
+  /// The floor of a browser's range to the day it was released, `YYYY-MM-DD`, or empty
+  /// when the compat data has no date for it; null for any other range.
+  final Map<String, String>? released;
 
   /// The table's words for the versions, links replaced by their text.
   final String phrase;
@@ -40,6 +45,7 @@ class RangeFacts {
         floor: floor,
         newest: newest,
         features: features,
+        released: released,
       );
 
   /// The same facts with the features [features].
@@ -49,6 +55,17 @@ class RangeFacts {
         floor: floor,
         newest: newest,
         features: features,
+        released: released,
+      );
+
+  /// The same facts with the release dates [released].
+  RangeFacts withReleased(Map<String, String> released) => RangeFacts(
+        phrase: phrase,
+        arch: arch,
+        floor: floor,
+        newest: newest,
+        features: features,
+        released: released,
       );
 
   /// The facts as the lock file holds them.
@@ -58,6 +75,7 @@ class RangeFacts {
         if (floor != null) 'floor': floor,
         if (newest != null) 'newest': newest,
         if (features != null) 'features': features,
+        if (released != null) 'released': released,
       };
 }
 
@@ -341,6 +359,13 @@ Lock decodeLock(String json) {
               for (final MapEntry<String, Object?> f
                   in _object(facts['features'], '$at.features').entries)
                 f.key: _text(f.value, '$at.features.${f.key}'),
+            },
+      released: facts['released'] == null
+          ? null
+          : <String, String>{
+              for (final MapEntry<String, Object?> r
+                  in _object(facts['released'], '$at.released').entries)
+                r.key: _text(r.value, '$at.released.${r.key}'),
             },
     );
   }

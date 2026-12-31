@@ -213,6 +213,9 @@ runs:
     # prunes artifacts older than seven days at save time, so a warm cache
     # cannot drift more than a week from a from-scratch build, and a
     # scheduled cold run proves from-scratch on top of that.
+    # Open point: the archives can hold C code built with the runner image's
+    # compiler, and paths into it, and no key names the image. No build has failed
+    # of it; the image in the key would make the engine build cold about weekly.
     #   prefix-key             rust-cache saves ONLY on a primary-key miss;
     #                          an archive that exists is never re-saved,
     #                          even when a run rebuilt everything under
@@ -322,7 +325,10 @@ runs:
     # Two steps, one runs: `actions/cache` saves from its own post step
     # (after the build, on a primary-key miss), which is what a run that MAY
     # write needs; a run that must not write uses the restore-only action,
-    # which registers no post step at all. `actions/cache/save` is NOT an
+    # which registers no post step at all. It stays a post step, and a red row
+    # does not save it: the row's own target compiles the engine, and no step can
+    # tell a finished compile from one that was cut. Half an engine under this
+    # exact key would never be replaced. `actions/cache/save` is NOT an
     # option here: it is a main step, and at the end of this composite it
     # would run before the build and save nothing under a key that then
     # blocks the real save forever.

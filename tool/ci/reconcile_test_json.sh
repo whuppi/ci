@@ -1,157 +1,160 @@
 #!/usr/bin/env bash
-# ────────────────────────────────────────────────────────────────────
-# reconcile_test_json.sh — the Android-emulator CI test verdict.
+# Judges a test run by its JSON reports alone: a test that did not run to its end is red.
 #
-# CI-only, and ONLY for the Android emulator. Every other surface (SDK,
-# desktop, iOS, web) trusts its own exit code or driver — nothing to reconcile.
-# The emulator is the lone exception: on a SwiftShader (software-GPU) emulator,
-# which is the macOS-Intel runner, a teardown watchdog kill -9s a DDS that
-# dispose() hung on (flutter#187984/#187785). That dirties the exit code even
-# on a clean pass AND marks those tests result:"error" — the *teardown*, not
-# the test, failed. So neither the exit code nor the JSON result alone is
-# trusted: this reads the report for structure plus the captured console for
-# body-pass marks, and decides.
+# The Android emulator's rows use it (teardown_watchdog.sh): a hung teardown there is
+# ended from outside, so the run needs a verdict of its own beside its exit code.
 #
-# THE RULE — a started test PASSES iff:
-#     its JSON result is "success"   OR   its body printed a pass marker.
-#   It FAILS otherwise (a non-success result with no marker); a started test
-#   that never reported a result is INCOMPLETE (a crash mid-body).
+# A report is what `dart test` and `flutter test` write with
+# `--file-reporter json:<file>`. It is green when all of this holds:
+#   - each test that started has a result, and the result is "success" (a skipped test's is)
+#   - no test failed after it had finished: that comes as an error after its result
+#   - each suite ran as many tests as its root group counts (testCount), and each suite
+#     the run was asked for (allSuites) is in the report. A run cut off between two
+#     tests is red by this. Only a run that says it ended well (`done` with success) may
+#     hold a suite with no test, which a name filter leaves
+#   - `done`, when it is there, says success. It may be missing: a teardown that hung
+#     before it was ended kept it back, and the counts above prove the tests
 #
-#   Exception for the suite teardown: a failed (tearDownAll)/(tearDown) step has
-#   no body, so no marker. When the watchdog fired (it prints "WATCHDOG:"), that
-#   step is the kill severing the suite teardown — reported, non-fatal. With no
-#   watchdog kill it stays a real failure, and a failed setUp step always does.
+# The console proves nothing, so it is not read. When the connection to a test's program
+# is lost, the test program ends each test that is left, without running it and without an
+# error. Its console reporter prints a tick for a test with no error, and its summary counts
+# them no more; the JSON says "error", since the test was still active. Such a test is
+# listed as cut off.
 #
-# The marker is the body-pass signal: the Android device reporter prints
-# "✅ <name>" when a body finishes, so a passed body overrides a teardown-killed
-# result. The console arg is optional (the rule still works on the JSON result
-# alone) — defensive only; the Android caller always passes it.
-#
-# Truncation-robust: a crash mid-suite leaves a testStart with no testDone →
-# caught as INCOMPLETE. Does NOT require the final "done" event (the watchdog
-# kill can eat it), and never trusts its success flag — the per-test verdict
-# above is the truth. Pure awk/grep (no jq/python). No apostrophes in awk
-# comments: the program is single-quoted, so one would end the string.
-#
-# Usage:  reconcile_test_json.sh <report.json> [console.log]
-# Exit:   0 = every started test passed (success or body-pass marker)
-#         1 = real failure(s) or an incomplete (crashed) run
-#         2 = no usable report (missing/empty/no test events)
-#         3 = reporter format drift (testDone events seen but no ids parsed)
-# ────────────────────────────────────────────────────────────────────
+# Usage:  reconcile_test_json.sh <report.json>...
+#         Every report is judged and printed; one that is missing or red fails the run.
+# Exit:   0 = each report is green
+#         1 = a failed, cut off or missing test, or a run that did not end well
+#         2 = no usable report (missing, empty, or no test ran)
+#         3 = a report that cannot be read: a broken line, or two runs in one file
+#         With several reports, the first status that is not 0.
 set -uo pipefail
 
-REPORT="${1:?usage: reconcile_test_json.sh <report.json> [console.log]}"
-CONSOLE="${2:-}"
+[ $# -gt 0 ] || { echo "usage: reconcile_test_json.sh <report.json>..." >&2; exit 2; }
 
-if [ ! -s "$REPORT" ]; then
-  echo "❌ no test report at '$REPORT' (missing or empty) — cannot confirm the run."
-  exit 2
-fi
+judge() {
+  python3 -I - "$1" << 'PY'
+import json
+import sys
 
-if [ -n "$CONSOLE" ] && { [ ! -f "$CONSOLE" ] || [ ! -r "$CONSOLE" ]; }; then
-  echo "❌ no console log at '$CONSOLE' (missing or unreadable)."
-  exit 2
-fi
+path = sys.argv[1]
+say = lambda text: print(text, flush=True)
+say(f'── test report {path} ──')
 
-# Body-pass names: lines that printed "✅ <name>", marker + trailing space
-# stripped, one per line. Empty when no console log is supplied (every surface
-# that lacks the marker), which leaves the rule reading the JSON result alone.
-BODYPASS="$(mktemp)"
-trap 'rm -f "$BODYPASS"' EXIT
-# WATCHDOG_FIRED: emulator-run.sh prints a "WATCHDOG:" line only when it kill -9s
-# a stuck DDS. If it fired, a failed *suite* teardown step (tearDownAll/tearDown,
-# which has no body and so no pass marker) is that kill severing it — collateral,
-# not a real failure. Without a watchdog kill, a teardown failure stays real.
-WATCHDOG_FIRED=0
-if [ -n "$CONSOLE" ] && [ -s "$CONSOLE" ]; then
-  sed -n 's/^✅ //p' "$CONSOLE" | sed 's/[[:space:]]*$//' > "$BODYPASS"
-  grep -q 'WATCHDOG:' "$CONSOLE" && WATCHDOG_FIRED=1
-fi
 
-# Two input files: the body-pass names first (the FILENAME==BPF block, which is
-# empty-file safe — NR==FNR would misread the report as names when no console is
-# given), then the JSON report. Each JSON field is matched then stripped to its
-# value, so extraction survives whitespace or key-order changes in a future reporter.
-awk -v BPF="$BODYPASS" -v WD="$WATCHDOG_FIRED" '
-  FILENAME == BPF { if (length($0)) bodypass[$0] = 1; next }
+def red(status, text):
+    say(f'❌ {text}')
+    sys.exit(status)
 
-  /"type":"testStart"/ {
-    if (match($0, /"test":[[:space:]]*[{][[:space:]]*"id":[[:space:]]*[0-9]+/)) {
-      id = substr($0, RSTART, RLENGTH); gsub(/[^0-9]/, "", id)
-      started[id] = 1
-      if (match($0, /"name":"[^"]*"/)) {
-        nm = substr($0, RSTART, RLENGTH); sub(/^"name":"/, "", nm); sub(/"$/, "", nm)
-        name_of[id] = nm
-      }
-    }
-    next
-  }
-  /"type":"testDone"/ {
-    id = ""; res = ""
-    if (match($0, /"testID":[[:space:]]*[0-9]+/)) {
-      id = substr($0, RSTART, RLENGTH); gsub(/[^0-9]/, "", id)
-    }
-    if (match($0, /"result":[[:space:]]*"[a-z]+"/)) {
-      res = substr($0, RSTART, RLENGTH); sub(/^"result":[[:space:]]*"/, "", res); sub(/"$/, "", res)
-    }
-    if (id != "") { done[id] = 1; result_of[id] = res }
-    ndone++
-    next
-  }
-  /"type":"done"/ {
-    if ($0 ~ /"success":false/) donefail = 1
-    sawdone = 1
-  }
-  END {
-    real_fails = 0; incomplete = 0; td_severed = 0
-    for (id in started) {
-      passed = (result_of[id] == "success") || (name_of[id] in bodypass)
-      if (passed) continue
-      # A failed (tearDownAll)/(tearDown) step has no body, so no pass marker.
-      # When the watchdog fired, that step is the kill severing the suite
-      # teardown — collateral, not a real failure. A setUp step or a real test
-      # still fails here, and a teardown failure with no watchdog kill stays real.
-      if (WD == 1 && name_of[id] ~ /^\(tearDown/) {
-        td_severed++; tdids = tdids " #" id (length(name_of[id]) ? " " name_of[id] : "")
+
+try:
+    with open(path, encoding='utf-8', errors='replace') as opened:
+        lines = opened.read().split('\n')
+except OSError as error:
+    red(2, f'no test report at {path!r} ({error.strerror}): the run cannot be confirmed')
+if not any(line.strip() for line in lines):
+    red(2, f'the test report {path!r} is empty: the run cannot be confirmed')
+
+tests, results, counts, ran = {}, {}, {}, {}
+suites, with_group, errors, late = {}, set(), set(), []
+asked = ended = None
+runs = 0
+for number, line in enumerate(lines, 1):
+    # A line that is no object belongs to another program that wrote to the file.
+    if not line.startswith('{'):
         continue
-      }
-      if (id in done) {
-        real_fails++
-        failids = failids " #" id (length(name_of[id]) ? " (" name_of[id] ")" : "")
-      } else {
-        incomplete++; incids = incids " #" id
-      }
-    }
-    printf "── TEST-RESULT RECONCILER ──\n"
-    printf "started=%d  done=%d  body_passed=%d  failures=%d  incomplete=%d  teardown_severed=%d  done_event=%s\n", \
-           count_keys(started), ndone + 0, count_keys(bodypass), real_fails, incomplete, td_severed, \
-           (sawdone ? (donefail ? "fail" : "ok") : "absent")
-    if (ndone + 0 == 0) {
-      print "❌ report contained no testDone events — no tests ran."
-      exit 2
-    }
-    # Wholesale format-drift guard. Truncation corrupts at most the final line,
-    # so testDone events with not one parsed id means the reporter JSON shape
-    # changed and the extractor went blind — fail loud rather than green a run
-    # we can no longer read. (One bad line stays an incomplete, not this.)
-    if (count_keys(started) == 0 && count_keys(done) == 0) {
-      print "❌ reporter format drift — testDone events but no test ids parsed; update the extractor."
-      exit 3
-    }
-    if (td_severed > 0) {
-      print "ℹ teardown step(s) severed by the watchdog kill — non-fatal:" tdids
-    }
-    if (real_fails > 0) {
-      print "❌ real test failure(s):" failids
-      exit 1
-    }
-    if (incomplete > 0) {
-      print "❌ incomplete run — started tests with no pass marker and no result (crash mid-suite):" incids
-      exit 1
-    }
-    printf "🎉 %d tests passed (success or body-pass; watchdog-severed teardowns ignored).\n", count_keys(started) - td_severed
-    exit 0
-  }
-  function count_keys(a,   k, n) { n = 0; for (k in a) n++; return n }
-' "$BODYPASS" "$REPORT"
+    try:
+        event = json.loads(line)
+        kind = event.get('type')
+        if kind == 'start':
+            runs += 1
+        elif kind == 'allSuites':
+            asked = event['count']
+        elif kind == 'suite':
+            suites[event['suite']['id']] = event['suite'].get('path') or '?'
+        elif kind == 'group':
+            group = event['group']
+            if group['parentID'] is None:
+                counts[group['id']] = (group['testCount'], group['suiteID'])
+                with_group.add(group['suiteID'])
+        elif kind == 'testStart':
+            test = event['test']
+            tests[test['id']] = (test['name'], test['groupIDs'])
+        elif kind == 'error':
+            errors.add(event['testID'])
+            if event['testID'] in results:
+                late.append(event['testID'])
+        elif kind == 'testDone':
+            results[event['testID']] = event['result']
+            groups = tests[event['testID']][1]
+            # Hidden: a file's loading, and a setUpAll or tearDownAll that passed.
+            if groups and not event['hidden'] and event['result'] == 'success':
+                ran[groups[0]] = ran.get(groups[0], 0) + 1
+        elif kind == 'done':
+            ended = event['success'] is True
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        red(3, f'line {number} of the report cannot be read ({type(error).__name__}: {error}); '
+               'the report is cut, or the reporter writes another format')
+if runs > 1:
+    red(3, f'the report holds {runs} runs; give each run a report of its own')
+
+name = lambda test: tests[test][0]
+failed = [t for t in tests if t in results and results[t] != 'success' and t in errors]
+cut = [t for t in tests if t in results and results[t] != 'success' and t not in errors]
+open_ = [t for t in tests if t not in results]
+passed = sum(ran.values())
+say(f'started={len(tests)} finished={len(results)} passed_or_skipped={passed} failed={len(failed)} '
+    f'cut_off={len(cut)} no_result={len(open_)} '
+    f'suites={len(suites)}/{"?" if asked is None else asked} '
+    f'done={"absent" if ended is None else "ok" if ended else "fail"}')
+
+faults = []
+
+
+def listed(title, some):
+    if some:
+        faults.append(title)
+        say(f'❌ {len(some)} {title}:')
+        for test in some[:200]:
+            say(f'   #{test} {name(test)}')
+        if len(some) > 200:
+            say(f'   … and {len(some) - 200} more')
+
+
+listed('failed', failed)
+listed('cut off, with no result of their own: the connection to them was lost', cut)
+listed('started and never finished', open_)
+listed('failed after they had finished', list(dict.fromkeys(late)))
+for group, (count, suite) in counts.items():
+    if ran.get(group, 0) < count and not any(tests[t][1][:1] == [group] for t in failed + cut + open_):
+        faults.append('missing')
+        say(f'❌ {suites.get(suite, "?")}: {ran.get(group, 0)} of its {count} tests ran')
+if not ended:
+    if asked is None:
+        faults.append('suites')
+        say('❌ the report ends before it says how many suites the run has')
+    elif len(suites) < asked:
+        faults.append('suites')
+        say(f'❌ {asked - len(suites)} of the {asked} suites never began')
+    for suite in suites:
+        if suite not in with_group:
+            faults.append('suites')
+            say(f'❌ {suites[suite]}: no test of it ran')
+if ended is False:
+    faults.append('done')
+    say('❌ the test program itself says that the run did not end well')
+if faults:
+    sys.exit(1)
+if not passed:
+    red(2, 'the report holds no test that ran')
+say(f'🎉 {passed} tests passed or were skipped, all that the report counts')
+PY
+}
+
+status=0
+for report in "$@"; do
+  one=0
+  judge "$report" || one=$?
+  [ "$status" != 0 ] || status="$one"
+done
+exit "$status"  # passes: the verdict of every report

@@ -7,11 +7,14 @@
 #
 #   key    validates the name and the make words, reads the revision of every
 #          key path from git and writes the cache key
-#   build  runs the make targets unless every ready file exists
+#   build  runs the make targets unless every ready file exists, and then
+#          refuses a ready file they did not write
 #
 # Result: when RESULT_FILE names a file, each phase that has one writes its line
 # there at the end:
-#   key    key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>
+#   key    key=<name>-<RUNNER_OS>-<RUNNER_ARCH>[-<revision of each key path>]-<hash of the key files>-<hash of the recipe>
+#          The recipe is the make words, the cache paths and the ready files: an
+#          archive holds what they name, so a changed list never meets an older archive.
 #   build  cache-hit=<what the restore answered>, when it answered anything
 #
 # Overrides for the offline test (artifact_cache_test.sh): none beyond the environment
@@ -23,7 +26,7 @@
 #
 # Usage: artifact_cache.sh lists|key|build
 #   lists INPUTS_PATHS INPUTS_KEY_FILES      one per line, for actions/cache and hashFiles
-#   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE FILES_HASH RUNNER_OS RUNNER_ARCH
+#   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE INPUTS_PATHS INPUTS_READY_FILES FILES_HASH RUNNER_OS RUNNER_ARCH
 #   build INPUTS_READY_FILES INPUTS_MAKE INPUTS_CACHE_HIT
 set -eo pipefail
 
@@ -56,7 +59,9 @@ phase_key() {
     rev=$(git rev-parse "HEAD:$p") || { echo "::error::artifact-cache: git has no revision for key path '$p'" >&2; exit 1; }
     revs="$revs-$rev"
   done <<< "$(list_words "$INPUTS_KEY_PATHS")"
-  write_result key "$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH"
+  local recipe list
+  recipe="$(for list in "$INPUTS_MAKE" "$INPUTS_PATHS" "$INPUTS_READY_FILES"; do printf '%s\n--\n' "$(list_words "$list")"; done | git hash-object --stdin)"
+  write_result key "$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH-${recipe:0:12}"
 }
 
 # The lists that actions/cache and hashFiles read take one entry per line only.
@@ -64,6 +69,15 @@ phase_key() {
 phase_lists() {
   write_result paths "$(list_words "$INPUTS_PATHS")"
   write_result key-files "$(list_words "$INPUTS_KEY_FILES")"
+}
+
+# first_missing: the first ready file that does not exist, or nothing.
+first_missing() {
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -f "$f" ] || { echo "$f"; return 0; }  # passes: the caller reads the name
+  done <<< "$(list_words "$INPUTS_READY_FILES")"
 }
 
 # The build gate trusts a ready file by its mere existence, which is only safe
@@ -74,16 +88,18 @@ phase_build() {
   if [ -n "${INPUTS_CACHE_HIT:-}" ]; then
     write_result cache-hit "$INPUTS_CACHE_HIT"
   fi
-  ready=true
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    [ -f "$f" ] || { ready=false; break; }
-  done <<< "$(list_words "$INPUTS_READY_FILES")"
-  if $ready; then
+  local missing
+  missing="$(first_missing)"
+  if [ -z "$missing" ]; then
     echo "artifact-cache artifact present: skipping the build"
   else
     read -r -a targets <<< "$(list_words "$INPUTS_MAKE" | tr '\n' ' ')"
     make "${targets[@]}"
+    missing="$(first_missing)"
+    if [ -n "$missing" ]; then
+      echo "::error::artifact-cache: make ${targets[*]} ended and $missing does not exist; ready-files names what those targets write" >&2
+      exit 1
+    fi
   fi
 }
 

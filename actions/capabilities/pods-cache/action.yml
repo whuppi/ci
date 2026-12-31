@@ -99,7 +99,9 @@ runs:
     # with `actions/cache/save` at the end of the composite: that is a main
     # step, it would run right after the restore (before `pod install`) and
     # save an empty Pods/ under the Podfile's key, blocking the real save
-    # until the lock changes.
+    # until the lock changes. It stays a post step because nothing is built
+    # here: `pod install` runs inside the row's target, which no step of ours can
+    # look into, and a red row costs the next one a download, never a build.
     - name: Restore + save CocoaPods cache
       if: inputs.save == 'true'
       id: cache

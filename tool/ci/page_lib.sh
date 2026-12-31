@@ -94,7 +94,9 @@ page_open() {
   page_try_end=""
   # phone_browser.sh counts its own limit in whole seconds.
   whole="$(awk -v l="$limit" 'BEGIN { print (l > int(l) ? int(l) + 1 : int(l)) }')"
-  PHONE_OPEN_LIMIT="$whole" bash "$page_root/tool/phone_browser.sh" --phone="$1" \
+  # Its files lie in the folder of the page: a phone_browser.sh that is ended at
+  # PAGE_CLOSE_LIMIT runs no trap that would take them away.
+  TMPDIR="$page_dir" PHONE_OPEN_LIMIT="$whole" bash "$page_root/tool/phone_browser.sh" --phone="$1" \
     "http://localhost:$page_port/" > "$page_dir/opener.log" 2>&1 &
   page_opener=$!
   WAIT_SUBJECT="$page_subject: $1" wait_until "$limit" "$3" page_drawn

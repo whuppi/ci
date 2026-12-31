@@ -63,7 +63,7 @@ ProcessResult run(Directory dir, String command) => Process.runSync(
 List<String> proofErrors(Directory dir) => '${run(dir, 'check').stderr}'
     .split('\n')
     .where((String line) => RegExp(
-            r'^ERROR (no-kind|no-writer|unknown-writer|untracked-data|unread-data|doc-unread|no-release-workflow|not-released):')
+            r'^ERROR (no-kind|no-writer|unknown-writer|untracked-data|unread-data|doc-unread|artifact-unread|no-release-workflow|not-released):')
         .hasMatch(line))
     .toList();
 
@@ -184,7 +184,16 @@ void main() {
   });
 
   group('a proof of an artifact', () {
-    const String check = 'kind: lint, subject: artifact';
+    const String check = 'kind: lint, subject: artifact, keys: { unread: keep }';
+    test('needs a row that keeps the unread files, which are in the archive', () {
+      const String drops = 'kind: lint, subject: artifact';
+      const Map<String, String> files = <String, String>{
+        '.github/workflows/release.yml': 'jobs: { a: { steps: [ { run: make t } ] } }\n',
+      };
+      expect(problems(drops, files: files), <String>['artifact-unread']);
+      expect(problems(drops, top: '', files: files), isEmpty);
+      expect(problems(check, files: files), isEmpty);
+    });
     test('needs a release workflow to be found', () {
       expect(problems(check), <String>['no-release-workflow']);
       expect(
@@ -292,13 +301,16 @@ jobs:
           }),
           isEmpty);
     });
-    test('the shared reusable release runs no make target', () {
+    test('the shared reusable release is read from the tree of the tool', () {
       const String caller = '''
 jobs:
   release:
-    uses: whuppi/ci/.github/workflows/release.yml@v15.0.0
+    uses: whuppi/ci/.github/workflows/release.yml@v17.0.0
 ''';
       expect(released(caller), <String>['not-released']);
+      expect(released(caller, name: 'archive'), isEmpty);
+      expect(released(caller.replaceFirst('release.yml@', 'none.yml@'), name: 'archive'),
+          <String>['not-released']);
     });
   });
 

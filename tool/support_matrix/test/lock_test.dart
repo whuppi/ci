@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
+import 'package:support_matrix/src/calls.dart';
 import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
@@ -96,8 +99,11 @@ void main() {
       final Lock golden = decodeLock(fixture('golden/support.lock.json'));
       final Lock built = buildLock(model, cards, ref);
       expect(
-        encodeLock(Lock(built.flutterRef, built.cards, built.ranges,
-            sources: golden.sources, calls: golden.calls)),
+        encodeLock(withReleaseDates(
+            model,
+            Lock(built.flutterRef, built.cards, built.ranges,
+                sources: golden.sources, calls: golden.calls),
+            jsonDecode(fixture('bcd.json')))),
         fixture('golden/support.lock.json'),
       );
     });

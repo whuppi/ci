@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: boot_runtimes.sh
+# Tests: boot_runtimes.sh boot_lib.sh
 # Proves boot_runtimes.sh offline. Nothing is downloaded, installed or booted:
 # stubs stand in for xcrun, install_runtime.sh, the plist reader, the command
 # that checks System Integrity Protection and the command that runs as root,
@@ -28,8 +28,8 @@
 #             version runs
 #   boot      the first boot is waited for with bootstatus -b; a device that
 #             fails to boot fails its version by name, and the walk goes on; a
-#             terminal status other than Finished fails at once naming the
-#             status, progress longer than the command limit before Finished
+#             terminal status other than Finished gets one new device of the same
+#             kind, and a second one fails naming the status, progress longer than the command limit before Finished
 #             passes, and one that hangs after Finished is ended at the command
 #             limit naming the command
 #   summary   the table of results on standard output and as markdown in the
@@ -67,11 +67,17 @@ case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
   "simctl runtime delete") exit 0 ;;
-  "simctl list devices") echo "the booted devices of the stub"; exit 0 ;;
+  "simctl list devices")
+    if [ "${4:-}" != -j ]; then echo "the booted devices of the stub"; exit 0; fi
+    v="$(cat "$STATE/current")"
+    printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-%s":[{"udid":"OTHER","name":"iPhone 9","deviceTypeIdentifier":"other"},{"udid":"UDID-%s","name":"ci %s","deviceTypeIdentifier":"type-%s"}]}}\n' "${v//./-}" "$v" "$v" "$v"
+    exit 0 ;;
 esac
 case "$1 $2" in
+  "simctl create") echo UDID-second; exit 0 ;;
   "simctl bootstatus")
-    if [ -e "$STATE/boot_terminal_fail" ] && [ "$(cat "$STATE/boot_terminal_fail")" = "$(cat "$STATE/current")" ]; then
+    if [ -e "$STATE/boot_terminal_fail" ] && [ "$(cat "$STATE/boot_terminal_fail")" = "$(cat "$STATE/current")" ] &&
+       { [ ! -e "$STATE/second_boots" ] || [ "$3" != UDID-second ]; }; then
       echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
       echo "[2026-12-17 10:13:34 +0000] Status=3, isTerminal=YES, Elapsed=06:00."
       printf '\t%s\n' "$(cat "$STATE/boot_terminal_text")"
@@ -93,6 +99,24 @@ case "$1 $2" in
       printf '\tWaiting on Data Migration\n'
       sleep 1
       echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:05."
+      printf '\tFinished\n'
+      exit 0
+    fi
+    if [ "${STILL_BOOT:-}" = "$(cat "$STATE/current")" ] && { [ ! -e "$STATE/second_boots" ] || [ "$3" != UDID-second ]; }; then
+      echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
+      printf '\tBooting\n\n'
+      echo "[2026-12-17 10:07:40 +0000] Status=1, isTerminal=NO, Elapsed=00:06."
+      printf '\tWaiting on BackBoard\n\n'
+      echo "$$" > "$STATE/hung.pid"
+      exec sleep 30
+    fi
+    if [ "${MOVING_BOOT:-}" = "$(cat "$STATE/current")" ]; then
+      for i in 1 2 3 4 5 6 7 8; do
+        echo "[2026-12-17 10:07:4$i +0000] Status=2, isTerminal=NO, Elapsed=00:0$i."
+        printf '\tWaiting on Data Migration\n'
+        sleep 0.4
+      done
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:09."
       printf '\tFinished\n'
       exit 0
     fi
@@ -163,9 +187,10 @@ cat > "$dir/bin/csrutil" <<'STUB'
 echo "csrutil $*" >> "$STATE/calls"
 if [ -e "$STATE/sip" ]; then cat "$STATE/sip"; else echo "System Integrity Protection status: disabled."; fi
 STUB
+printf '#!/usr/bin/env bash\necho "quiet $1" >> "$STATE/calls"\n' > "$dir/bin/quiet"
 cat > "$dir/bin/wait" <<'STUB'
 #!/usr/bin/env bash
-echo "wait $1" >> "$STATE/calls"
+echo "wait $*" >> "$STATE/calls"
 [ -z "${FAIL_WAIT:-}" ]
 STUB
 chmod +x "$dir/bin"/*
@@ -226,7 +251,7 @@ run() {
   # case's promise is measured by how fast the whole machine happens to be.
   bounded 20 env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
-    IOS_SIMULATOR_WAIT="$dir/bin/wait" \
+    IOS_SIMULATOR_WAIT="$dir/bin/wait" IOS_SIMULATOR_QUIET="$dir/bin/quiet" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
@@ -299,7 +324,7 @@ has_call "install 18.6 iPhone SE (3rd generation)" || fail "a model with spaces 
 want_status 0 "two fetched downloads"
 ok "one version's commands run in order with the model of its line, inside a group, with the disk printed"
 
-# --- iOS 27 is waited for after its boot ------------------------------------
+# --- the Mac is waited for after every boot ------------------------------------
 
 # The Xcode that covers iOS 27 is the xcode-27 image's.
 add_xcode_27() {
@@ -310,13 +335,16 @@ prep wait27 "27.2 18.6"
 add_xcode_27 wait27
 run wait27 '27.2,18.6'
 want_status 0 "a walk of iOS 27 and 18"
-[ "$(grep -c '^wait ' "$STATE/calls")" = 1 ] && has_call "wait UDID-27.2" || fail "the iOS 27 device alone was not waited for: $(cat "$STATE/calls")"
-[ "$(nth "xcrun simctl bootstatus UDID-27.2 -b")" -lt "$(nth "wait UDID-27.2")" ] || fail "the wait ran before the boot: $(cat "$STATE/calls")"
+for v in 27.2 18.6; do
+  has_call "wait UDID-$v $v" || fail "the $v device was not waited for: $(cat "$STATE/calls")"
+  [ "$(nth "xcrun simctl bootstatus UDID-$v -b")" -lt "$(nth "wait UDID-$v $v")" ] || fail "$v: the wait ran before the boot: $(cat "$STATE/calls")"
+  [ "$(nth "wait UDID-$v $v")" -lt "$(nth "xcrun simctl get_app_container UDID-$v com.apple.mobilesafari")" ] || fail "$v: Safari was asked for before the wait: $(cat "$STATE/calls")"
+done
 prep waitfail "27.2"
 add_xcode_27 waitfail
 run waitfail '27.2' FAIL_WAIT=1
 want_status 1 "a Mac that never answers"
-ok "an iOS 27 version is waited for after its boot, an older one is not, and a failed wait fails the version"
+ok "every version is waited for after its boot and before Safari is asked for, and a failed wait fails the version"
 
 # The image's iOS 27.1 ships Safari 27.0: its line says so.
 prep safari271 "27.1"
@@ -504,15 +532,46 @@ want_status 0 "a boot longer than the command limit that reaches Finished"
 grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 is not recorded as ok: $out"
 ok "a boot that prints progress for longer than the command limit and then Finished succeeds"
 
-# A bootstatus that reaches a terminal status other than Finished fails its
-# version at once, naming the status text, without waiting for bootstatus to
-# end or for the command limit.
+# A bootstatus that reaches a terminal status other than Finished is a boot that
+# failed by itself: at once, without waiting for bootstatus to end or for the command
+# limit, the device goes and a new one of its kind is booted. The version passes on it,
+# and is proven on it, and the log says that a second device was needed and why.
+said="ios-simulator: 17.0: the device did not boot: [2026-12-17 10:13:34 +0000] Status=3, isTerminal=YES, Elapsed=06:00. Data Migration Failed"
+prep again
+echo 17.0 > "$dir/state-again/boot_terminal_fail"
+echo "Data Migration Failed" > "$dir/state-again/boot_terminal_text"
+touch "$dir/state-again/second_boots"
+run again '17.0' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 0 "a boot that failed by itself, and then one that did not"
+grep -Fx "::warning::$said; booting once more, with a new device" "$out" > /dev/null || fail "the second device is not said, with its reason: $(cat "$out")"
+if grep -F "::error::" "$out" "$err" > /dev/null; then fail "a version that passed has an error line: $(cat "$err")"; fi
+has_call "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0" || fail "the new device is not of the first one's name, type and runtime: $(cat "$STATE/calls")"
+[ "$(nth "xcrun simctl delete UDID-17.0")" -lt "$(nth "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0")" ] || fail "the device that did not boot was not deleted first: $(cat "$STATE/calls")"
+[ "$(nth "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0")" -lt "$(nth "xcrun simctl bootstatus UDID-second -b")" ] || fail "the new device was not booted: $(cat "$STATE/calls")"
+has_call "xcrun simctl get_app_container UDID-second com.apple.mobilesafari" || fail "the version is not proven on the new device: $(cat "$STATE/calls")"
+has_call "xcrun simctl delete UDID-second" || fail "the new device is left behind: $(cat "$STATE/calls")"
+[ "$(grep -c '^install ' "$STATE/calls")" = 1 ] || fail "the runtime was installed again: $(cat "$STATE/calls")"
+if grep '^quiet ' "$STATE/calls" > /dev/null; then fail "a device older than iOS 27 lost its daemons"; fi
+prep again27 "27.2"
+add_xcode_27 again27
+echo 27.2 > "$dir/state-again27/boot_terminal_fail"
+echo "Data Migration Failed" > "$dir/state-again27/boot_terminal_text"
+touch "$dir/state-again27/second_boots"
+run again27 '27.2' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 0 "an iOS 27 device in place of one that did not boot"
+[ "$(nth "quiet UDID-second")" -lt "$(nth "xcrun simctl bootstatus UDID-second -b")" ] || fail "the new iOS 27 device kept its daemons: $(cat "$STATE/calls")"
+has_call "wait UDID-second 27.2" || fail "the new iOS 27 device was not waited for: $(cat "$STATE/calls")"
+ok "a boot that failed by itself gets one new device of the same kind, on which the version is proven, and a warning says why"
+
+# A second failure is the version's.
 prep term
 echo 17.0 > "$dir/state-term/boot_terminal_fail"
 echo "Data Migration Failed" > "$dir/state-term/boot_terminal_text"
 run term '17.0,18.6' IOS_SIMULATOR_COMMAND_LIMIT=10
 want_status 1 "a terminal bootstatus that is not Finished"
-grep -F "Data Migration Failed" "$err" > /dev/null || fail "the terminal status text is not named: $err"
+grep -Fx "::error::$said; it was the second device" "$err" > /dev/null || fail "the second failure is not named: $(cat "$err")"
+[ "$(grep -c "xcrun simctl create" "$STATE/calls")" = 1 ] || fail "not one new device, but $(grep -c "xcrun simctl create" "$STATE/calls"): $(cat "$STATE/calls")"
+has_call "xcrun simctl delete UDID-second" || fail "the second device was not deleted: $(cat "$STATE/calls")"
 grep -E '^17\.0 +failed' "$out" > /dev/null || fail "17.0 is not recorded as failed: $out"
 grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the terminal status: $out"
 has_call "xcrun simctl delete UDID-17.0" || fail "the device of the terminal status was not deleted: $(cat "$STATE/calls")"
@@ -520,7 +579,30 @@ pid="$(cat "$STATE/hung.pid")"
 if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status still runs"; fi
 child="$(cat "$STATE/hung_child.pid")"
 if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
-ok "a terminal bootstatus other than Finished fails its version at once, naming the status text"
+ok "a second terminal bootstatus other than Finished fails its version, naming the status text, and no third device is made"
+
+# A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs: it gets a new device
+# too, long before the boot limit. One that goes on saying something may take longer.
+stood="ios-simulator: 17.0: the device did not boot: it stood at 'Waiting on BackBoard' for 1 seconds"
+prep still
+touch "$dir/state-still/second_boots"
+run still '17.0' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+want_status 0 "a boot that stood still, and then one that did not"
+grep -Fx "::warning::$stood; booting once more, with a new device" "$out" > /dev/null || fail "the hang is not said, with its line: $(cat "$out")"
+grep -F "the booted devices of the stub" "$out" > /dev/null || fail "the load of the Mac is not printed at a hang: $(cat "$out")"
+has_call "xcrun simctl get_app_container UDID-second com.apple.mobilesafari" || fail "the version is not proven on the new device: $(cat "$STATE/calls")"
+if kill -0 "$(cat "$STATE/hung.pid")" 2>/dev/null; then fail "the bootstatus that stood still still runs"; fi
+prep still2
+run still2 '17.0,18.6' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+want_status 1 "two boots that stood still"
+grep -Fx "::error::$stood; it was the second device" "$err" > /dev/null || fail "the second hang is not named: $(cat "$err")"
+[ "$(grep -c "xcrun simctl create" "$STATE/calls")" = 1 ] || fail "a third device was made: $(cat "$STATE/calls")"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the hangs: $out"
+prep moving
+run moving '17.0' MOVING_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=2
+want_status 0 "a boot longer than the limit of a hang that goes on saying something"
+if grep "xcrun simctl create" "$STATE/calls" > /dev/null; then fail "a boot that moved got a second device: $(cat "$STATE/calls")"; fi
+ok "a boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT gets one new device, and one that moves is waited for"
 
 # A device that never reports a terminal status is ended at the boot limit, and
 # the walk goes on.
@@ -532,7 +614,8 @@ grep -F "the booted devices of the stub" "$out" > /dev/null || fail "the booted 
 grep -E '^16\.0 +failed' "$out" > /dev/null || fail "16.0 is not recorded as failed: $out"
 grep -E '^17\.0 +ok' "$out" > /dev/null || fail "17.0 did not run after the boot that never ended: $out"
 if kill -0 "$(cat "$STATE/hung.pid")" 2>/dev/null; then fail "the bootstatus that never ended still runs"; fi
-ok "a device that never boots is ended at IOS_SIMULATOR_BOOT_LIMIT, and the next version runs"
+if grep "xcrun simctl create" "$STATE/calls" > /dev/null; then fail "a hang got a second device, and took the limit twice: $(cat "$STATE/calls")"; fi
+ok "a device that never boots is ended at IOS_SIMULATOR_BOOT_LIMIT with no second device, and the next version runs"
 
 # A bootstatus that prints Finished and then hangs is ended at the command
 # limit, naming the command, and its version fails.

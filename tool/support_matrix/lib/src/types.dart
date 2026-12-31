@@ -627,7 +627,12 @@ class RangeSource {
     this.engine,
     this.engineVersion,
     this.needsFeatures = const <String>[],
+    this.releases,
   });
+
+  /// The system whose releases name this range's versions, for a range that tracks
+  /// no system; see `releaseSystemOf`.
+  final String? releases;
 
   /// The name of the computed range whose engine this range's browser runs,
   /// or null; the compat data must show it at the floor, or, for a stated

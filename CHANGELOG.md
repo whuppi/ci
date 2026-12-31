@@ -2,6 +2,47 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 17.0.0
+
+A run says what it skipped and why, and nothing passes that did not run. An Android emulator row could be green although some of its tests never ran; such a row is red now and names them, so a row that turns red may show a fault that was there before.
+
+- **Breaking:** a pull request that changes unread files alone takes the rows with `unread: keep` and no other, in jobs of their own that the plan table names → run `make support-write`
+- **Breaking:** the support check refuses a proof of an `artifact` on a check whose rows delete the unread files, since the archive holds them → give the check `keys: { unread: keep }`
+- **Breaking:** the changelog check refuses a dev heading that does not end in `-dev.0`, a number lower than the bullets ask for since the last version of either lane, and a stable heading without the numbers of the newest dev release → renumber the open heading
+- **Breaking:** the workflow lint refuses `labeled` and `unlabeled` on a workflow with a gate, since a label's run stood in for the real one → in your checks workflow take `labeled` out of `types:` and the `labeled` exception out of `concurrency: group:`; a test label counts from the next run on, so press "Re-run all jobs"
+- **Breaking:** `artifact-cache` saves its archive right after its build and no longer after the row's target, and its key holds `make`, `paths` and `ready-files` → name every target whose file the rows share in `artifact-cache-make`, and that file in `artifact-cache-ready-files`; take the keys off a row whose target builds its own; each archive is built once more
+- **Breaking:** the shared `release.yml` runs your `make archive` on the stamped tree before the tag, and uploads the file it checked → add the target, `tool/archive.tsv` and its row, as `docs/UPDATING.md`, "Moving to 17.0.0", says
+- **Breaking:** the workflow lint refuses a `pub publish` that packs the tree at the upload, and a job that ends less than four minutes after its hand-written row → upload with `--from-archive`; raise the job's `timeout-minutes`
+- **Breaking:** the capability `xcode-cache` is gone, since an archive of an older runner image fails the build and one of the same image saved no measurable time → take `xcode-cache`, `xcode-cache-target` and `xcode-key-extra` off your rows, and delete the caches whose key starts with `xcode-`
+- **Breaking:** the support table says each version as people know it, in the columns Oldest and Newest: Android `7.0, API 24 (2016)`, macOS `Monterey 12 (2021)`, Chrome `92 (2021)`, glibc with the distributions that carry it, and a line of its own for Intel Macs → run `make support-lock` and `make support-write`
+- **Breaking:** the tracked-files check refuses an Apple team in the Xcode project of an example app, since it is one person's → take the `DEVELOPMENT_TEAM` lines out and give the team to the build
+- **Breaking:** an own machine takes a pull request only when its author and the person whose push started the run are both in the organization variable `OWN_RUNNER_AUTHORS`, since a branch of Dependabot is a branch of the repository → with a machine of your own, set it to a JSON list of logins, such as `["ann"]`; without it every job runs on hosted runners
+- Added `releases: <system>` for a range in `tool/support.yaml` that tracks no system, so its versions get their names and years too
+- Added `tool/check_archive.sh`, which holds the files and the size of the archive pub would upload to a table with a reason for each
+- Added a line at the start of each row with the processors, the memory and the load of its machine, so that a slow row can be told from a slow machine
+- Added `release.sh --stamp-tree`, the edits of a release's tree for a job that builds before the tag exists
+- Added the cause to an iPhone row that lost its page or never got one: `actions/row` says whether the page's process, Safari's network process or Safari itself ended, or the page was reloaded, with new crash reports, and keeps it in the row's artifact
+- Changed the support check to name a file that no `seams.runs_on` entry names when its calls count for more systems than the lock has them for, which only `lock` noticed
+- Changed the support check to follow a call of a whuppi/ci workflow, so `artifact` proofs count for a package that calls the shared `release.yml`
+- Changed the plan to read a pull request's labels when it runs, `hosted-runners` too; when it cannot, the run takes every class on hosted runners. A private repository's plan job needs `pull-requests: read`
+- Changed the iOS simulator's boot: one that the simulator calls failed (`Data Migration Failed`), or that says nothing new for `IOS_SIMULATOR_STILL_LIMIT` seconds (210), is made again once, on a new device of the same kind, with a warning that says why; a slow boot that reaches the whole limit still fails at once
+- Changed a pull request whose merge starts a release to take every class, into `dev` as into `prod`, so a dev release is tested like a stable one; one notice says the version and the jobs for each class and runner label
+- Changed `phone_browser.sh` on a row with an iOS simulator to save one screen and the web processes of each browser before it closes it, for at most ten seconds, which `actions/row` prints
+- Changed a row with an iOS simulator that reaches its limit to save that evidence before the simulators are shut down, in the minutes that `job_timeout_minutes` gives the job past its row
+- Fixed the Android teardown watchdog cutting a run in the middle of a test that prints nothing for a minute — it ends Flutter's debug service only once the test report says that the run is over
+- Fixed an Android emulator row passing with tests that never ran, because the console had a tick for them — the verdict comes from the JSON report alone, and from the command's exit code, which must be 0
+- Fixed an Android emulator row passing when its run ended between two tests or two files — each file must have run as many tests as the report counts for it
+- Fixed a test that failed after it had finished passing an Android emulator row, and a report left from an earlier run speaking for this one
+- Fixed the watchdog ending an `adb uninstall` that a run needs before its next test file — it ends an adb call only when it is still there 30 seconds later
+- Fixed `artifact-cache` losing a finished build when the row's target failed or was cancelled, and saving an archive without a file that `ready-files` names
+- Fixed the support table's link drawn as a row of the table — the empty line before it was dropped when the block was written
+- Fixed `report-json` naming only one report — a target that runs `flutter test` more than once names each, separated by spaces, and one that is missing or red fails the row
+- Fixed iOS 16.0 to 16.4, 17.0 to 17.5 and 18.0 not being downloaded on `macos-15`, whose oldest Xcode boots them and cannot fetch a runtime by its version — the newest Xcode is asked, then the next lower one, and the first lines of a refusal are printed too
+- Fixed iOS 26.3.1 often not booting within its limit on `macos-15` — a runtime that a row fetches gets its shared cache before the first boot, as GitHub's own images do it, and Xcode 26 is asked for the image of the Mac's processor, without which it finds no iOS 26
+- Fixed a step after an iOS simulator's boot running out of time on a Mac still busy with it — `capabilities/ios-simulator` waits after every boot, and no longer on iOS 27 alone, until the Mac answers `simctl` quickly
+- Fixed a pinned download failing when its transfer broke off (`curl: (56)`) — it is made again, three times at most; a 404 is not
+- Fixed `phone_browser.sh` leaving Safari open when it was ended before the page had opened
+
 ## 16.1.1
 
 - Fixed a row waiting until the job's limit for a phone that never answers — every `adb` and `simctl` call of the capabilities, the phone browser script and their checks ends at a limit and names the call

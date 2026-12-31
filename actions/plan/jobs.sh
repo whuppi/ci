@@ -4,23 +4,35 @@
 # grant writes (same_repository) when the run is a pull request from a fork.
 # A pull request is from a fork unless its head repository is the repository
 # the workflow runs in; an empty head repository (a deleted fork) is a fork,
-# as resolve_runners.sh decides. Inputs come in the environment:
+# as resolve_runners.sh decides. A run whose every changed file is unread
+# (UNREAD_ONLY) takes of these only the jobs whose rows keep the unread files; a
+# table that does not say which those are, written before the field was, names none.
+# Inputs come in the environment:
 #   TABLE       the plan table (default tool/support.plan.json)
 #   CLASSES     the run's classes, a JSON array of text (classes.sh prints it)
+#   UNREAD_ONLY true for such a run (classes.sh reports it as unread), else false
 #   EVENT       the event name (github.event_name)
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
+#   RELEASE     the version whose release the merge of this pull request starts, empty
+#               for none. Then one notice says the version and what the run
+#               costs: its jobs for each class and runner label, as the table counts them
 # Needs jq. A table or a classes answer that is not what it should be exits 1.
 set -euo pipefail
 
 table="${TABLE:-tool/support.plan.json}"
 classes="${CLASSES:-[]}"
+unread_only="${UNREAD_ONLY:-false}"
 
 [ -f "$table" ] || { echo "::error::plan: the plan table $table is missing" >&2; exit 1; }
 jq -e '.jobs | type == "array"' "$table" > /dev/null 2>&1 \
   || { echo "::error::plan: the plan table $table has no jobs array" >&2; exit 1; }
 jq -e 'type == "array" and all(.[]; type == "string")' <<< "$classes" > /dev/null 2>&1 \
   || { echo "::error::plan: the classes are not a JSON array of text: $classes" >&2; exit 1; }
+case "$unread_only" in
+  true | false) ;;
+  *) echo "::error::plan: UNREAD_ONLY is true or false, not '$unread_only'" >&2; exit 1 ;;
+esac
 
 fork=false
 if [ "${EVENT:-}" = pull_request ]; then
@@ -29,9 +41,25 @@ if [ "${EVENT:-}" = pull_request ]; then
   fi
 fi
 
-jq -c --argjson classes "$classes" --argjson fork "$fork" '
+taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" '
   [ .jobs[]
     | select(.class as $c | $classes | index($c) != null)
     | select(($fork | not) or (.same_repository | not))
+    | select(($unread_only | not) or .unread == "keep")
     | .id
-  ] | sort' "$table"
+  ] | sort' "$table")"
+
+if [ -n "${RELEASE:-}" ]; then
+  cost="$(jq -r --argjson taken "$taken" '
+    def total: to_entries | map(.value) | add // 0;
+    [ .jobs[] | select(.id as $id | $taken | index($id) != null) | {class, runners: (.runners // {})} ]
+    | group_by(.class)
+    | map({class: .[0].class, runners: (map(.runners | to_entries) | add | group_by(.key)
+        | map({key: .[0].key, value: (map(.value) | add)}) | from_entries)})
+    | map(select(.runners | total > 0))
+    | "\(map(.runners | total) | add // 0) jobs: "
+      + (map("\(.class) \(.runners | total) (" + (.runners | to_entries | map("\(.key) \(.value)") | join(", ")) + ")") | join(", "))
+  ' "$table")"
+  echo "::notice::plan: the merge of this pull request starts the release of $RELEASE, so it takes every class, $cost" >&2
+fi
+echo "$taken"

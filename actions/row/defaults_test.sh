@@ -39,9 +39,6 @@ hw-accel	false
 fat-volume	
 linux-vm	
 gradle-cache	false
-xcode-cache	false
-xcode-cache-target	
-xcode-key-extra	
 pods-cache	false
 pods-cache-target	ios
 pods-cache-fresh	false

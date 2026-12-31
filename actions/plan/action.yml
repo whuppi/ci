@@ -4,9 +4,12 @@ description: >
   jobs of the plan table (tool/support.plan.json) those classes name, and the
   machine each hosted runner label means. Base and portability for a plain pull
   request and the weekly schedule, all classes for a manual run, a monthly
-  schedule and a pull request to the production branch, and a pull request's
+  schedule, a pull request to the production branch and one whose merge starts a
+  release, into whatever branch, and a pull request's
   request labels of tool/labels.json add the classes they name. A pull request
-  from a fork drops the jobs whose grant writes. The answer is the jobs output,
+  from a fork drops the jobs whose grant writes. A pull request whose every
+  changed file is unread takes only the jobs whose rows keep the unread files.
+  The answer is the jobs output,
   a sorted JSON array of job ids, so each generated rows job is given a machine
   only when its id is in it. The runners output is one JSON object keyed by
   hosted label: the label itself, or an organization's own machine that is
@@ -18,7 +21,9 @@ description: >
   `macos-15-intel`). A label a fresh heartbeat names resolves to that machine's
   labels; every other label resolves to itself. Only a pull request's run may
   use an own machine, and one that carries the hosted label does not, nor one
-  whose head branch lives in another repository than the workflow's (a fork).
+  whose head branch lives in another repository than the workflow's (a fork),
+  nor one whose author or actor is not in the organization variable
+  OWN_RUNNER_AUTHORS, a JSON list of logins; without it nobody's run does.
   A job reads its runner as fromJSON(needs.<plan job>.outputs.runners)[<label>].
 
 inputs:
@@ -31,7 +36,7 @@ inputs:
     required: false
     default: ''
   action:
-    description: "The event's action (github.event.action): on synchronize a request label adds nothing"
+    description: "The event's action (github.event.action): on synchronize a request label from before the push adds nothing"
     required: false
     default: ''
   schedule:
@@ -43,7 +48,7 @@ inputs:
     required: false
     default: ''
   labels:
-    description: "The pull request's label names as a JSON array of text (github.event.pull_request.labels)"
+    description: "The event's label names as a JSON array of text (github.event.pull_request.labels). The labels that count are read from the pull request when the plan runs, so one added since the event counts; these say which were there before a push"
     required: false
     default: ''
   prod-branch:
@@ -51,15 +56,24 @@ inputs:
     required: false
     default: 'prod'
   unread:
-    description: "The support model's unread gitignore patterns, one a line: a pull request whose every changed file matches one takes no class. Empty for none"
+    description: "The support model's unread gitignore patterns, one a line: a pull request whose every changed file matches one takes only the rows that keep the unread files (unread: keep). Empty for none"
     required: false
     default: ''
+  unread-at-release:
+    description: >
+      What a pull request of unread files alone takes when its merge starts a
+      release: 'rows' (the default) every class, since a release is not cut
+      from a run that left something out; 'reduce' the rows that keep the unread
+      files, as any text change. A repository whose release can be taken back
+      may set it, with the reason beside it.
+    required: false
+    default: 'rows'
   pull-number:
-    description: "The pull request's number (github.event.pull_request.number), read only when unread is set"
+    description: "The pull request's number"
     required: false
-    default: ''
+    default: ${{ github.event.pull_request.number }}
   token:
-    description: "The token gh reads to list the pull request's files, read only when unread is set"
+    description: "The token that reads the pull request's labels and files, and fetches the base branch and the tags of a private repository. In a private repository the job grants it contents: read and pull-requests: read; without the second the labels cannot be read and every pull request takes every class"
     required: false
     default: ${{ github.token }}
   runner-labels:
@@ -70,12 +84,13 @@ inputs:
     description: >
       Whether an own machine may be used at all. Empty (the default) decides
       from the run itself: yes for a pull request that does not carry the
-      label named by `hosted-label` and whose head branch lives in the
-      repository the workflow runs in, no for every other run (a pull request
+      label named by `hosted-label`, whose head branch lives in the
+      repository the workflow runs in, and whose author and actor are both
+      in OWN_RUNNER_AUTHORS, no for every other run (a pull request
       from a fork, a push, a schedule, a manual run), so those still show what
       only a hosted image shows and still write the caches a hosted runner
       reads. 'true' or 'false' overrides that, and 'true' is not checked
-      against a fork: a workflow must never set it from anything a pull
+      against a fork or the list: a workflow must never set it from anything a pull
       request controls.
     required: false
     default: ''
@@ -100,8 +115,11 @@ outputs:
     description: "The row classes this run takes, a JSON array of text; read by check_classes.sh in checks.yml, dropped when no reader is left"
     value: ${{ steps.classes.outputs.classes }}
   unread:
-    description: "true when the run takes no class because every changed file is unread, otherwise false"
+    description: "true when every changed file of the pull request is unread, so the run takes only the rows that keep those files; otherwise false"
     value: ${{ steps.classes.outputs.unread }}
+  release:
+    description: "The version whose release the merge of this pull request starts; empty for any other run"
+    value: ${{ steps.classes.outputs.release }}
   runners:
     description: "JSON object: hosted label to its runs-on value (the label, or an own machine's labels)"
     value: ${{ steps.runners.outputs.runners }}
@@ -112,6 +130,16 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: labels
+      shell: bash
+      env:
+        EVENT: ${{ inputs.event }}
+        EVENT_LABELS: ${{ inputs.labels }}
+        PULL_NUMBER: ${{ inputs.pull-number }}
+        REPOSITORY: ${{ github.repository }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/pull_labels.sh"
+
     - id: classes
       shell: bash
       env:
@@ -119,22 +147,27 @@ runs:
         ACTION: ${{ inputs.action }}
         SCHEDULE: ${{ inputs.schedule }}
         BASE_REF: ${{ inputs.base-ref }}
-        LABELS: ${{ inputs.labels }}
+        LABELS: ${{ steps.labels.outputs.labels }}
+        LABELS_READ: ${{ steps.labels.outputs.read }}
+        EVENT_LABELS: ${{ inputs.labels }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
         INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}
         UNREAD: ${{ inputs.unread }}
+        UNREAD_AT_RELEASE: ${{ inputs.unread-at-release }}
         PULL_NUMBER: ${{ inputs.pull-number }}
         REPOSITORY: ${{ github.repository }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
-        out="$(bash "$GITHUB_ACTION_PATH/classes.sh")"
+        out="$(RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/classes.sh")"
         echo "classes=$out" >> "$GITHUB_OUTPUT"
-        CLASSES="$out" bash "$GITHUB_ACTION_PATH/unread_flag.sh" >> "$GITHUB_OUTPUT"
 
     - id: jobs
       shell: bash
       env:
         TABLE: ${{ inputs.table }}
         CLASSES: ${{ steps.classes.outputs.classes }}
+        UNREAD_ONLY: ${{ steps.classes.outputs.unread }}
+        RELEASE: ${{ steps.classes.outputs.release }}
         EVENT: ${{ inputs.event }}
         REPOSITORY: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -153,5 +186,8 @@ runs:
         EVENT: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        RUN_ACTOR: ${{ github.actor }}
+        PR_LABELS: ${{ steps.labels.outputs.labels }}
+        LABELS_READ: ${{ steps.labels.outputs.read }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_runners.sh"

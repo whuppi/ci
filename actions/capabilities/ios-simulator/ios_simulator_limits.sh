@@ -9,10 +9,17 @@
 # 154669077833). The slowest of the others were 149 seconds for iOS 15.4 and 154
 # for iOS 27.1, and a boot that never ended stood at "Waiting on BackBoard".
 #
+# A boot that hangs is told from a slow one by what bootstatus says: it prints a line
+# for each change. In 141 boots that ended well on hosted Macs the longest silence was 103
+# seconds, and at "Waiting on BackBoard" 7. Two first boots of iOS 26.0 stood at that
+# line until the boot's limit, on a Mac whose load had fallen to 5, and the next device on
+# the same runtime was up in 93 and 88 seconds. The limit is a little over twice 103.
+#
 # The page's limit: a hosted Mac still refused every address five and a half
 # minutes after bootstatus had ended. The limit is near twice that, and a
 # device that is ready sooner is waited for no longer than it needs.
 : "${IOS_SIMULATOR_COMMAND_LIMIT:=120}"   # seconds a short simctl or disk command may run
 : "${IOS_SIMULATOR_BOOT_LIMIT:=490}"      # seconds a device may take to boot
+: "${IOS_SIMULATOR_STILL_LIMIT:=210}"     # seconds a boot may say nothing new
 : "${IOS_SIMULATOR_PAGE_LIMIT:=600}"      # seconds the booted device may take to load a page in Safari
 : "${IOS_SIMULATOR_PAGE_PAUSE:=1}"        # seconds between looks for the page

@@ -1,21 +1,39 @@
 #!/usr/bin/env bash
-# Runs the caller's command while the emulator is alive, with a watchdog that
-# kills a stuck teardown, then reconciles the result from the test report.
+# Runs the caller's command while the emulator is alive, ends a teardown that hangs,
+# and judges the run by its exit code and its test reports, both.
 #
 #   teardown_watchdog.sh <command>
 #
-# On SwiftShader emulators (macOS Intel), Flutter's teardown hangs because the
-# CPU-starved guest cannot be reached. Two sibling causes: adb stopApp() and
-# uninstallApp() block on Binder IPC, and DDS shutdown() is fire-and-forget with
-# no timeout. The watchdog kills both so flutter test exits cleanly. Harmless on
-# hardware-accelerated runners.
+# On an emulator with a software GPU (macOS Intel) the teardown of `flutter test` can
+# hang after the last test: `adb shell am force-stop` and `adb uninstall` wait for a
+# starved guest, and the Dart development service (DDS) is told to end and nobody
+# looks whether it does. Flutter ends all three by itself from 3.47 on (30 seconds for each
+# adb call, 5 for DDS); this script does it for a row with an older one.
 #   adb side: https://github.com/flutter/flutter/issues/187785
 #   dds side: https://github.com/flutter/flutter/issues/187984
 #
-# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the repository's report path,
-# workspace-relative), GITHUB_WORKSPACE (default: the current folder),
-# INPUTS_RECONCILE (default true).
-# Exits with the reconciler's status; the command's own exit code is ignored.
+# Nothing is ended while a test may still run:
+#   DDS   carries the tests' own connection, so ending it early cuts every test that is
+#         left. It is ended only when the report of its run holds the `done` event, which
+#         the test program writes once the last test and the phone's app are over. A silent
+#         log, an idle DDS and a childless dartvm are all true in the middle of a
+#         long test too; they are asked for as well, and prove nothing alone.
+#   adb   a force-stop or an uninstall also comes before a test file, when its app is
+#         installed anew, and takes a second or two. One is ended only when the same process
+#         is there at two looks in a row, the 30 seconds Flutter itself gives it. The
+#         report cannot say more: it has no `done` yet at this point of a teardown.
+# With INPUTS_RECONCILE=false there is no report, so DDS is never ended: a row on a
+# Flutter before 3.47 whose DDS hangs then ends at the row's own limit, by name.
+#
+# The verdict: the command's exit code must be 0 AND each report green
+# (tool/ci/reconcile_test_json.sh). A teardown that is ended after the tests changes neither:
+# the test program has set its exit code before, and Flutter goes on after an adb
+# call that was ended. A report from before the command is deleted first, so an old one
+# never speaks for this run.
+#
+# Called by emulator.sh. Env: INPUTS_REPORT_JSON (the reports the command writes, separated
+# by spaces, workspace-relative: a command that runs `flutter test` twice names both),
+# GITHUB_WORKSPACE (default: the current folder), INPUTS_RECONCILE (default true).
 # With INPUTS_RECONCILE=false, for a command that is not a test run, no report
 # is needed or read and the exit status is the command's own.
 #
@@ -27,8 +45,7 @@
 #   ANDROID_EMULATOR_RECONCILE       the reconciler (default tool/ci/reconcile_test_json.sh
 #                            of this checkout, three levels up from this file)
 #
-# NOT -e: the result reconciler at the end must run even when the command exits
-# non-zero.
+# NOT -e: the reports are judged also when the command exits non-zero.
 : "${ANDROID_EMULATOR_WATCHDOG_PAUSE:=30}"   # seconds between two looks for a stuck teardown
 set -uo pipefail
 
@@ -37,7 +54,17 @@ source "$here/../../../tool/ci/capability_lib.sh"
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 RECONCILE="${ANDROID_EMULATOR_RECONCILE:-$(ci_root)/tool/ci/reconcile_test_json.sh}"
 RECONCILE_ON="${INPUTS_RECONCILE:-true}"
-if [ "$RECONCILE_ON" = true ]; then REPORT_JSON="${INPUTS_REPORT_JSON:?INPUTS_REPORT_JSON is not set}"; fi
+reports=()
+if [ "$RECONCILE_ON" = true ]; then
+  while IFS= read -r report; do
+    [ -z "$report" ] || reports+=("${GITHUB_WORKSPACE:-.}/$report")
+  done <<< "$(list_words "${INPUTS_REPORT_JSON:-}")"
+  if [ "${#reports[@]}" = 0 ]; then
+    echo "::error::android-emulator: INPUTS_REPORT_JSON is not set, so no report can judge the command" >&2
+    exit 1
+  fi
+  rm -f "${reports[@]}"
+fi
 
 OUT="$TMP/emulator-cmd.log"
 : > "$OUT"
@@ -52,52 +79,58 @@ bash -c "$1" >> "$OUT" 2>&1 &
 CMD_PID=$!
 set +m
 
-# Teardown watchdog. On CPU-starved CI emulators (macOS-Intel
-# SwiftShader) flutter test's teardown hangs and never exits:
-#   - adb force-stop / uninstall block on Binder IPC
-#     (flutter#187785; #187876 added adb timeouts on master, not
-#     yet on stable), and
-#   - DDS shutdown is fire-and-forget with no timeout so the dart
-#     development-service lingers (flutter#187984, the issue we
-#     filed for this exact hang).
-# Kill the stuck teardown
-# processes so the run can finish; the result reconciler below
-# decides pass/fail from the actual test output, not the exit
-# code the kill leaves behind.
-# pgrep -f "a|b" doesn't work on macOS — search separately.
-# adb force-stop / uninstall: kill on sight — these processes only
-# ever exist during teardown, so matching one always means a hang.
-kill_match() {
+# kill_stuck_adb <command>: ends an adb call of that name that was there at the look
+# before too. ADB_PREV holds the calls of the last look, ADB_NOW those of this one.
+ADB_PREV=""
+ADB_NOW=""
+kill_stuck_adb() {
+  local pid cmd
+  # pgrep -f "a|b" does not work on macOS, so each name is asked for alone.
   for pid in $(pgrep -f "$1" 2>/dev/null); do
-    local cmd; cmd=$(ps -p "$pid" -o args= 2>/dev/null || true)
-    grep -q "$2" <<< "$cmd" || continue
-    echo "=== WATCHDOG: killing stuck $1 (PID $pid) to unblock teardown ==="
+    cmd=$(ps -p "$pid" -o args= 2>/dev/null || true)
+    grep -q adb <<< "$cmd" || continue
+    ADB_NOW="$ADB_NOW $pid"
+    case " $ADB_PREV " in *" $pid "*) ;; *) continue ;; esac
+    echo "=== WATCHDOG: adb $1 (PID $pid) was there at two looks, $ANDROID_EMULATOR_WATCHDOG_PAUSE s apart: ending it to unblock the teardown ==="
     kill -9 "$pid" 2>/dev/null || true
   done
 }
-# DDS runs for the WHOLE test session, so it must NOT be killed by
-# name alone — that crashes the live DDS mid-run
-# (VmServiceDisappearedException). Kill it ONLY in the exact
-# frozen-teardown signature: a dartvm whose SOLE child is the DDS
-# process AND it's idle at ~0% CPU. During the run dartvm has
-# other children (app, adb) and DDS is busy, so this can't fire
-# mid-test — it's self-gating, no text marker needed.
-#
-# Killing DDS can sever the harness tally after tests ran but before
-# they were counted, so the "N passed" summary and the exit code both
-# undercount (fire-and-forget DDS shutdown, flutter#187984).
-#
+
+# finished_reports: how many seconds ago the last of the reports was finished. Fails when
+# there is none, or when one is being written, which is a run that goes on. `done` is the
+# last line a run writes, and no test's own output can look like it: a quote inside a
+# value is escaped.
+finished_reports() {
+  local report found=""
+  for report in ${reports[@]+"${reports[@]}"}; do
+    [ -s "$report" ] || continue  # passes: a report that is not there yet; with none at all the function fails
+    tail -n 1 "$report" | grep -E '"type":[[:space:]]*"done"' > /dev/null || return 1
+    found="$found$report"$'\n'
+  done
+  [ -n "$found" ] || return 1
+  printf '%s' "$found" | perl -lne '$t = (stat)[9]; $last = $t if $t > $last; END { print time - $last }'
+}
+
+# running_for <pid>: the seconds since the process began (ps writes [[days-]hours:]min:sec).
+running_for() {
+  ps -p "$1" -o etime= 2>/dev/null |
+    awk '{ days = 0; if (split($1, d, "-") == 2) { days = d[1]; $1 = d[2] } n = split($1, p, ":"); s = 0; for (i = 1; i <= n; i++) s = s * 60 + p[i]; print days * 86400 + s }'
+}
+
 # DDS is not always dartvm's child: from Dart 3.13.4 on macOS x64 the
 # `dart` launcher starts DDS in a second process and exits, leaving a
-# zombie under dartvm and DDS under PID 1. So the signature is: dartvm
-# has no live child (zombies do not count), and a DDS that is its child
-# or an orphan is idle. It must hold on two ticks in a row with no
-# new output in the log between them: an orphaned DDS lives for the
-# whole run, and dartvm is childless for stretches mid-test too.
+# zombie under dartvm and DDS under PID 1. So the one that is looked for is the child
+# or an orphan, idle, under a dartvm with no live child (zombies do not count), at two
+# looks in a row with no new output in the log between them. And it began before the last
+# report was finished: a younger one belongs to a run that names no report.
 DDS_IDLE_PREV=""
 DDS_LOG_PREV=""
 kill_stuck_dds() {
-  local dvmpid kid stat live cand pid cpu idle="" size
+  local dvmpid kid stat live cand pid cpu idle="" size ended age
+  if ! ended="$(finished_reports)"; then
+    DDS_IDLE_PREV=""
+    return 0  # passes: no report says that its tests are over, so a run may go on
+  fi
   size=$(wc -c < "$OUT" | tr -d ' ')
   if [ "$size" != "$DDS_LOG_PREV" ]; then
     DDS_LOG_PREV="$size"
@@ -122,24 +155,27 @@ kill_stuck_dds() {
     for pid in $cand; do
       cpu=$(ps -p "$pid" -o %cpu= 2>/dev/null | tr -d ' ')
       echo "${cpu:-1}" | awk '{ exit ($1 > 0.5) }' || continue
+      age="$(running_for "$pid")"
+      [ "${age:-0}" -gt "$ended" ] || continue
       idle="$idle $pid"
       case " $DDS_IDLE_PREV " in *" $pid "*) ;; *) continue ;; esac
       echo "=== WATCHDOG: stuck DDS at teardown (PID $pid, cpu=${cpu}%)."
-      echo "    dartvm has no live child and DDS is idle = dispose() hung on DDS. Killing. ==="
+      echo "    Its report was finished $ended s ago, dartvm has no live child and DDS is idle. Ending it. ==="
       kill -9 "$pid" 2>/dev/null || true
     done
   done
   DDS_IDLE_PREV="$idle"
 }
-# The watchdog's "WATCHDOG:" kill lines go to the same log (EOF-atomic, no
-# clobber), where follow_file prints them, and the reconciler reads them from
-# $OUT to tell a watchdog-severed suite teardown from a real one.
+# The WATCHDOG lines go to the same log (EOF-atomic, no clobber), where follow_file
+# prints them.
 set -m
 (
   while kill -0 $CMD_PID 2>/dev/null; do
     sleep "$ANDROID_EMULATOR_WATCHDOG_PAUSE"
-    kill_match force-stop adb
-    kill_match uninstall adb
+    ADB_NOW=""
+    kill_stuck_adb force-stop
+    kill_stuck_adb uninstall
+    ADB_PREV="$ADB_NOW"
     kill_stuck_dds
   done
 ) >> "$OUT" 2>&1 &
@@ -159,24 +195,16 @@ kill -- -"$WATCHDOG_PID" 2>/dev/null || true
 wait $WATCHDOG_PID 2>/dev/null || true
 wait $FOLLOW_PID 2>/dev/null || true
 
-# The watchdog kill -9s a DDS that dispose() hung on at teardown, which
-# dirties the exit code even on a clean pass AND marks those tests
-# result:"error" — the teardown failed, not the test (flutter#187984/
-# #187785). So neither the exit code nor the JSON result alone is
-# trusted. The reconciler reads the JSON for structure but takes the
-# captured console ($OUT) too: a test whose body printed its pass mark
-# counts as passed even when its teardown was killed, and the suite
-# (tearDownAll) step — which has no body to mark — is treated as severed
-# by the watchdog (its "WATCHDOG:" line is in $OUT) rather than a real
-# failure. A body that never passed still fails. Android is the only
-# surface that needs this — the SwiftShader emulator (macOS-Intel) is
-# where the teardown hangs; everything else trusts its plain exit code.
 echo ""
 if [ "$RECONCILE_ON" != true ]; then
   echo "command exit was $EXIT (reconcile is off: it is the result)"
   exit "$EXIT"  # passes: with reconcile off the command's own status is the result
 fi
-echo "raw command exit was $EXIT (ignored — reconciling from the JSON report)"
-WS="${GITHUB_WORKSPACE:-.}"
-bash "$RECONCILE" "$WS/$REPORT_JSON" "$OUT"
-exit $?  # passes: the status of the reconciler, which judged the report
+echo "the command's exit was $EXIT; its reports are judged next, and both must be good"
+verdict=0
+bash "$RECONCILE" "${reports[@]}" || verdict=$?
+if [ "$verdict" = 0 ] && [ "$EXIT" != 0 ]; then
+  echo "❌ the reports are green, and the command itself ended with $EXIT: something in it failed that no report holds"
+  verdict="$EXIT"
+fi
+exit "$verdict"  # passes: the reports and the command's exit code, judged together

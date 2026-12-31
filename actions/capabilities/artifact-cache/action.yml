@@ -17,11 +17,13 @@ description: >
                                 artifact is built from.
     key-files                   the files that shape it: a feature list, the
                                 toolchain pin.
+    make, paths, ready-files    the recipe: what is built and what is held.
   Adding an input that shapes the artifact without adding it to one of the
   two lists reintroduces the stale-artifact hole.
 
-  Saving is the post step of actions/cache: it runs after the job's last
-  step, on a primary-key miss only, so no phase input is needed.
+  The archive is saved in the step right after the build, on a key miss only,
+  before the row's own target runs. So it holds what `make` builds and nothing
+  that the row's target adds: name every target whose file the rows share.
 
 inputs:
   name:
@@ -88,48 +90,17 @@ runs:
         INPUTS_NAME: ${{ inputs.name }}
         INPUTS_KEY_PATHS: ${{ inputs.key-paths }}
         INPUTS_MAKE: ${{ inputs.make }}
+        INPUTS_PATHS: ${{ inputs.paths }}
+        INPUTS_READY_FILES: ${{ inputs.ready-files }}
         FILES_HASH: ${{ steps.lists.outputs.key-files != '' && hashFiles(steps.lists.outputs.key-files) || '' }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" key
 
-    # actions/cache saves from its own post step, which the runner evaluates
-    # with the outer composite's inputs (actions/runner#2030): paths or a key
-    # that names inputs. is empty there. This main step writes them to
-    # GITHUB_ENV, which every later step and every post step reads as env,
-    # while the composite's inputs and step outputs are in scope.
-    - name: Cache paths and key
-      shell: bash
-      env:
-        PATHS_VALUE: ${{ steps.lists.outputs.paths }}
-        KEY_VALUE: ${{ steps.key.outputs.key }}
-      run: |
-        set -euo pipefail
-        # Heredoc with a random delimiter: a newline in a path cannot break
-        # out to inject another env entry.
-        delim="__ARTIFACT_CACHE_ENV_${RANDOM}${RANDOM}${RANDOM}__"
-        {
-          echo "ARTIFACT_CACHE_PATHS<<$delim"
-          printf '%s\n' "$PATHS_VALUE"
-          echo "$delim"
-          echo "ARTIFACT_CACHE_KEY<<$delim"
-          printf '%s\n' "$KEY_VALUE"
-          echo "$delim"
-        } >> "$GITHUB_ENV"
-
-    # Two steps, one runs: `actions/cache` saves from its own post step
-    # (after the build, on a primary-key miss); a run that must not write
-    # uses the restore-only action, which registers no post step.
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: inputs.save == 'true'
+    - name: Restore
       id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ env.ARTIFACT_CACHE_PATHS }}
-        key: ${{ env.ARTIFACT_CACHE_KEY }}
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: inputs.save != 'true'
-      id: cache-ro
-      with:
-        path: ${{ env.ARTIFACT_CACHE_PATHS }}
-        key: ${{ env.ARTIFACT_CACHE_KEY }}
+        path: ${{ steps.lists.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}
 
     - name: Build when not restored
       id: build
@@ -137,7 +108,18 @@ runs:
       env:
         INPUTS_READY_FILES: ${{ inputs.ready-files }}
         INPUTS_MAKE: ${{ inputs.make }}
-        # The answer of the cache step that ran, so the capability has one result
-        # for it, which a make target reads as ARTIFACT_CACHE_CACHE_HIT.
-        INPUTS_CACHE_HIT: ${{ steps.cache.outputs.cache-hit || steps.cache-ro.outputs.cache-hit }}
+        # The restore's answer as the capability's result, which a make target
+        # reads as ARTIFACT_CACHE_CACHE_HIT.
+        INPUTS_CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_cache.sh" build
+
+    # Here and not in a post step: a post step runs after the row's target and only
+    # when the job is green, so a red or cancelled row threw a finished build away,
+    # and every row that started before its end built the artifact again. A key
+    # that another row saved meanwhile is a warning, never a failure.
+    - name: Save what was built
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.lists.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}

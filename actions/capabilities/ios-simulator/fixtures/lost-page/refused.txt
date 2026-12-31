@@ -1,0 +1,7 @@
+2026-12-28 14:04:45.434 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Loading] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didStartProvisionalLoadForFrame: frameID=8589934594, isMainFrame=1
+2026-12-28 14:04:45.436 E  MobileSafari[14661:11b027b] [com.apple.WebKit:Process] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didFailProvisionalLoadForFrame: frameID=8589934594, isMainFrame=1, domain=WebKitErrorDomain, code=103, isMainFrame=1, willInternallyHandleFailure=0
+2026-12-28 14:04:45.453 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Loading] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didStartProvisionalLoadForFrame: frameID=8589934594, isMainFrame=1
+2026-12-28 14:04:45.454 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Loading] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didCommitLoadForFrame: frameID=8589934594, isMainFrame=1
+2026-12-28 14:04:45.484 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Loading] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didFinishDocumentLoadForFrame: frameID=8589934594, isMainFrame=1
+2026-12-28 14:04:45.485 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Loading] 0x107a39818 - [pageProxyID=54, webPageID=55, PID=15243] WebPageProxy::didFinishLoadForFrame: frameID=8589934594, isMainFrame=1
+2026-12-28 14:04:45.789 Df MobileSafari[14661:11b027b] [com.apple.WebKit:Process] 0x111124c40 - [PID=60767] WebProcessProxy::didFinishLaunching:

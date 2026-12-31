@@ -91,7 +91,8 @@ grep -F 'INPUTS_PROD_BRANCH: ${{ inputs.prod-branch }}' "$root/actions/plan/acti
 ok "plan reads the prod-branch input"
 
 renamed="release"
-classes="$(env -i PATH="$PATH" EVENT=pull_request BASE_REF="$renamed" INPUTS_PROD_BRANCH="$renamed" \
+# An empty script says that the merge starts no release, so the branch alone decides.
+classes="$(env -i PATH="$PATH" PLAN_STARTS_RELEASE=/dev/null EVENT=pull_request BASE_REF="$renamed" INPUTS_PROD_BRANCH="$renamed" \
   bash "$root/actions/plan/classes.sh")"
 # Every class, read from the class list's one home, so a new class needs no edit here.
 every="$(jq -c '[.classes[].name]' "$root/tool/labels_kinds.json")"

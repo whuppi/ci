@@ -3,7 +3,7 @@
 # Proves stamp_version offline on a throwaway package: it writes the released
 # version into a README's dependency lines, bare ones included, and leaves
 # every other line that names the package alone, a mapping key with children
-# above all.
+# above all. And --stamp-tree and --discover stamp one tree.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -130,4 +130,37 @@ if [ "$(cat "$dir/README.md")" != "$want" ]; then
   fail "README stamp"
 fi
 ok "dependency lines are stamped, a bare one too; a key with children is left alone"
+# --stamp-tree stamps what --discover tags: the version, the README, a submodule as
+# raw source, and the package's own hook. A stub gh makes the release.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+mkdir -p "$dir/bin" "$dir/two/vendor/engine" "$dir/two/tool/ci"
+printf '#!/usr/bin/env bash\n[ "$2" != view ]\n' > "$dir/bin/gh"
+chmod +x "$dir/bin/gh"
+git init -q --bare "$dir/origin"
+(
+  cd "$dir/two"
+  git init -q
+  git remote add origin "$dir/origin"
+  printf 'name: demo_pkg\nversion: 0.0.0\n' > pubspec.yaml
+  printf '  demo_pkg: ^0.0.0\n' > README.md
+  printf '# Changelog\n\n## 2.0.0-dev.0\n\n- Added a thing\n' > CHANGELOG.pre.md
+  printf '[submodule "engine"]\n\tpath = vendor/engine\n\turl = https://example.invalid/engine.git\n' > .gitmodules
+  echo 'gitdir: nowhere' > vendor/engine/.git
+  echo 'source' > vendor/engine/lib.rs
+  printf 'release_stamp_tree() { echo "$1" > stamped.txt; }\n' > tool/ci/release_hooks.sh
+  git add pubspec.yaml README.md CHANGELOG.pre.md .gitmodules tool
+  git commit -q -m start
+)
+cp -R "$dir/two" "$dir/three"
+export GITHUB_REPOSITORY=whuppi/demo_pkg
+(cd "$dir/two" && PATH="$dir/bin:$PATH" BRANCH=dev bash "$here/tool/ci/release.sh" --discover) > "$dir/discover" 2>&1 || fail "--discover: $(cat "$dir/discover")"
+(cd "$dir/three" && bash "$here/tool/ci/release.sh" --stamp-tree v2.0.0-dev.0 && git add -A && git commit -q -m stamped) > "$dir/stamp" 2>&1 || fail "--stamp-tree: $(cat "$dir/stamp")"
+[ "$(git -C "$dir/two" rev-parse 'HEAD^{tree}')" = "$(git -C "$dir/three" rev-parse 'HEAD^{tree}')" ] \
+  || fail "the two trees differ: $(diff <(git -C "$dir/two" ls-tree -r HEAD) <(git -C "$dir/three" ls-tree -r HEAD))"
+[ "$(git -C "$dir/three" show HEAD:stamped.txt)" = v2.0.0-dev.0 ] || fail "the hook did not run"
+git -C "$dir/three" show HEAD:vendor/engine/lib.rs > /dev/null || fail "the submodule is no raw source"
+grep -Fx 'version: 2.0.0-dev.0' "$dir/three/pubspec.yaml" > /dev/null || fail "the version is not stamped"
+ok "--stamp-tree leaves the tree that --discover tags"
+[ -z "$(git -C "$dir/origin" for-each-ref)" ] || fail "a ref was left on the remote: $(git -C "$dir/origin" for-each-ref)"
+
 echo "release_stamp_test: all cases pass"

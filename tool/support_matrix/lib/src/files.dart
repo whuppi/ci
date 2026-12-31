@@ -67,10 +67,14 @@ String rewrite(
       problems.add(Problem('unknown-block', '$path: no block named $name'));
       out.addAll(lines.sublist(i + 1, close));
     } else {
-      for (final String line in block.split('\n')) {
-        if (line.isNotEmpty) {
-          out.add('$indent$line');
-        }
+      // Only the piece after the block's last newline is no line of it: an empty line
+      // inside a block ends a table, so it stays, without the indent.
+      final List<String> body = block.split('\n');
+      if (body.last.isEmpty) {
+        body.removeLast();
+      }
+      for (final String line in body) {
+        out.add(line.isEmpty ? '' : '$indent$line');
       }
     }
     out.add(lines[close]);

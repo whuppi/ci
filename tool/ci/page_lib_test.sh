@@ -18,10 +18,16 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/bin" "$dir/tmp" "$dir/nopython"
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
+# A failure prints what the case said, below its reason, so that one that happens once can be read.
+fail() {
+  echo "FAIL: $1" >&2
+  if [ -f "$dir/out" ]; then sed 's/^/  | /' "$dir/out" >&2; fi
+  if [ -f "$dir/calls" ]; then sed 's/^/  call: /' "$dir/calls" >&2; fi
+  exit 1
+}
 ok() { echo "ok: $1"; }
-has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
-hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
+has() { grep -F -- "$2" "$1" >/dev/null || { fail "$1 lacks: $2"; }; }
+hasnt() { if grep -F -- "$2" "$1" >/dev/null; then fail "$1 has: $2"; fi; }
 
 # BROWSER: loads (asks for the page and what its script asks for, with the
 # frames of FRAMES in its seconds), fetches (the
@@ -68,7 +74,7 @@ run() {
   env LIB="$here/page_lib.sh" CALLS="$dir/calls" PAGE_COPY="$dir/page" TMPDIR="$dir/tmp" \
     PHONE_XCRUN="$dir/bin/xcrun" PHONE_DEVICE=DEVICE-1 PHONE_OPEN_PAUSE=0.1 PAGE_SUBJECT=a-phone \
     BROWSER="$browser" LIMIT="$limit" ${@+"$@"} bash "$dir/caller.sh" > "$dir/out" 2>&1 || status=$?
-  [ "$status" = "$want" ] || { cat "$dir/out" >&2; fail "exit $status, expected $want, for a browser that $browser"; }
+  [ "$status" = "$want" ] || fail "exit $status, expected $want, for a browser that $browser"
   [ -z "$(ls -A "$dir/tmp")" ] || fail "files were left behind: $(ls "$dir/tmp")"
   if pgrep -f "$dir/tmp" > /dev/null; then fail "a server was left running"; fi
 }
@@ -86,15 +92,15 @@ run 1 nothing 0.5
 has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
 has "$dir/out" "(limit 0.5s): the browser never asked for the page"
 has "$dir/out" "phone_browser: iphone-safari has the page"
-grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the report was not made with the port and the browser open"; }
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { fail "the report was not made with the port and the browser open"; }
 has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
 ok "an open command that succeeds and loads nothing fails at the limit, and the report comes while the browser is open"
 
 # The first open answers that it worked and loads nothing; the second loads.
 run 0 stuck-once 20 PAGE_TRY_LIMIT=0.3
 has "$dir/out" "::warning::a-phone: iphone-safari opened a page of this machine and did not load it in 0.3s: the browser never asked for the page; opening it again"
-grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the stuck try has no report made while the browser was open"; }
-grep -E '^a-phone: iphone-safari loaded and drew the page after [0-9]+s: a phone$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the browser that loaded the page is not named"; }
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { fail "the stuck try has no report made while the browser was open"; }
+grep -E '^a-phone: iphone-safari loaded and drew the page after [0-9]+s: a phone$' "$dir/out" > /dev/null || { fail "the browser that loaded the page is not named"; }
 hasnt "$dir/out" "::error::"
 printf 'openurl\nterminate\nopenurl\nterminate\n' > "$dir/want"
 cut -d' ' -f2 "$dir/calls" | cmp -s - "$dir/want" || fail "the browser was not closed between two tries: $(cat "$dir/calls")"
@@ -117,7 +123,7 @@ run 1 loads 60 PAGE_DRAWN_LIMIT=2 FRAMES="4 0 0 0 0 0 0 0"
 [ $((SECONDS - started)) -lt 40 ] || fail "a page with no frames was waited for past PAGE_DRAWN_LIMIT"
 has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
 has "$dir/out" "the page loaded and is not drawn; something covers it or the browser does not render it (frames in each second: 4 0 0 0 0 0 0 0)"
-grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "a page that is not drawn has no report"; }
+grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { fail "a page that is not drawn has no report"; }
 [ "$(grep -c '^simctl openurl' "$dir/calls")" = 1 ] || fail "a page that is not drawn was opened again: $(cat "$dir/calls")"
 ok "a page that loads and gets no frames after the first four fails by name at PAGE_DRAWN_LIMIT, with the report"
 
@@ -145,5 +151,12 @@ ok "a machine that cannot serve the page is named, and nothing is opened"
 run 0 loads 20 CLOSE_HANGS=1 PAGE_CLOSE_LIMIT=0.5
 has "$dir/out" "a-phone: closing the browser: 'page_opener_gone' did not succeed in 0.5 seconds"
 ok "a browser that does not close is ended at PAGE_CLOSE_LIMIT, and the proof stands"
+
+# A busy machine: phone_browser.sh is ended while its last step takes its file away.
+mkdir -p "$dir/slow"
+printf '#!/usr/bin/env bash\nsleep 1\nexec /bin/rm "$@"\n' > "$dir/slow/rm"
+chmod +x "$dir/slow/rm"
+run 0 loads 20 CLOSE_HANGS=1 PAGE_CLOSE_LIMIT=0.5 PATH="$dir/slow:$PATH"
+ok "a phone_browser.sh that is ended before it has cleaned up leaves no file"
 
 echo "page_lib_test: all cases pass"

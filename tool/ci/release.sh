@@ -5,34 +5,36 @@
 # The CI workflow only does job orchestration (checkout, compile,
 # upload, publish); every decision and mutation lives here.
 #
-# Nine modes
-# ───────────
+# The modes
+# ─────────
 #   --gate               Check if this push should trigger a release.
 #                        A heading under '<!-- release: hold -->'
 #                        never does.
 #   --discover           Find the version, create the stamped tag and
 #                        the GitHub Release.
-#   --check-versions     Fail if the changelog adds >1 unreleased version.
+#   --check-versions     Fail if the changelog adds >1 unreleased version, or
+#                        one with a number the rules do not give.
 #   --github-notes       Print GitHub Release notes to stdout.
 #   --update-tag-hashes  Stamp asset hashes into the tag and update it.
+#   --stamp-tree         Make the edits of the tag's tree (version, raw submodule
+#                        source, the package's hook) and commit nothing.
 #   --stamp-changelog    Build the filtered CHANGELOG.md for the pub.dev
-#                        tarball.
+#                        archive.
 #   --stamp-readme       Flatten the README <picture> banner to a single
 #                        <img> for the pub.dev tarball.
 #   --add-git-install    Append the git-install snippet to release notes.
 #   --add-pub-install    Append the pub.dev-install snippet to notes.
 #
-# (Tree stamping — version bump + generic submodule de-registration —
-# happens inside --discover; it is not a separate mode.)
-#
 # Pipeline flow (matches the reusable release.yml jobs)
 # ─────────────────────────────────────────
 #   1. gate      → --gate            should this push trigger anything?
-#   2. discover  → --discover        find version, stamp tag, create release
-#   3. git-note  → --add-git-install append the git-tag install snippet
-#   4. publish   → --stamp-changelog
+#   2. archive   → --stamp-tree
+#                  --stamp-changelog
 #                  --stamp-readme
-#                  dart pub publish
+#                  make archive      build and check what is uploaded, before a tag
+#   3. discover  → --discover        find version, stamp tag, create release
+#   4. git-note  → --add-git-install append the git-tag install snippet
+#   5. publish   → dart pub publish --from-archive
 #                  --add-pub-install
 #
 # Binary-shipping repositories add their own compile/upload jobs + the
@@ -103,12 +105,14 @@ Modes:
                             Outputs: tag, version, has_release.
 
   --check-versions          Fail if the changelog adds >1 unreleased
-                            version. Only the top may be untagged; every
+                            version, or one whose number is not the one its
+                            bullets and the last release give. Only the top may be untagged; every
                             heading below must have its git tag, or a
                             '<!-- release: no-tag -->' directive AND still
                             be published on pub.dev.
                             Env: BRANCH. Exit 1 on a faulty changelog.
 
+  --stamp-tree TAG          Make the edits of the tag's tree; commits nothing.
   --github-notes TAG        Print GitHub Release notes to stdout.
   --update-tag-hashes TAG   Stamp asset hashes into the tag (post-upload).
   --stamp-changelog TAG     Build the filtered CHANGELOG.md for pub.dev.
@@ -732,54 +736,12 @@ cmd_gate() {
 # Outputs : tag, version, has_release
 # ════════════════════════════════════════════════════════════════════
 
-cmd_discover() {
-  local branch="${BRANCH:?--discover requires BRANCH env var}"
-  local file
-  file=$(lane_changelog_file "$branch")
-
-  if [ ! -f "$file" ]; then
-    gh_output "has_release" "false"
-    echo "No $file found"
-    return 0  # passes: a lane with no changelog has no release
-  fi
-
-  local version
-  version=$(get_changelog_versions "$file" | sed -n 1p || true)
-  if [ -z "$version" ] || ! valid_semver "$version"; then
-    gh_output "has_release" "false"
-    echo "No valid version heading in $file"
-    return 0  # passes: a changelog with no version heading has no release
-  fi
-
-  local tag="v$version"
-  local is_pre=false
-  [[ "$version" == *-* ]] && is_pre=true
-
-  # The stable lane releases only stable versions; the prerelease lane only
-  # prereleases. (prod/main ↔ CHANGELOG.md, dev ↔ CHANGELOG.pre.md.)
-  if [[ "$file" == "CHANGELOG.md" && "$is_pre" == "true" ]]; then
-    echo "Skipping prerelease $version on $branch."
-    gh_output "has_release" "false"
-    return 0  # passes: a prerelease is not released from this lane
-  fi
-  if [[ "$file" == "CHANGELOG.pre.md" && "$is_pre" == "false" ]]; then
-    echo "Skipping stable $version on $branch."
-    gh_output "has_release" "false"
-    return 0  # passes: a stable version is not released from this lane
-  fi
-
-  # Idempotent: skip if the release already exists.
-  if gh release view "$tag" --repo "$REPO" --json tagName >/dev/null 2>&1; then
-    echo "Release $tag already exists."
-    gh_output "tag" "$tag"
-    gh_output "version" "$version"
-    gh_output "has_release" "true"
-    return 0  # passes: the release is already made
-  fi
-
-  # ── Stamp the tree: version + de-register any submodules ──
+# stamp_tree <tag>: the edits a release makes to the tree, and no commit: the version,
+# every submodule as raw source, and the package's own hook.
+stamp_tree() {
+  local tag="$1"
   echo "=== Stamping tag tree for $tag ==="
-  stamp_version "$version"
+  stamp_version "${tag#v}"
 
   # De-register every submodule so the tag is self-contained raw source —
   # A `git: ref:` dependency can't fetch submodules through pub. No-op when the
@@ -826,6 +788,62 @@ cmd_discover() {
       release_stamp_tree "$tag"
     fi
   fi
+}
+
+# --stamp-tree TAG: the same edits for a job that builds what is released before
+# the tag exists. It commits nothing and talks to nobody.
+cmd_stamp_tree() {
+  require_tag
+  require_pubspec
+  stamp_tree "$TAG"
+}
+
+cmd_discover() {
+  local branch="${BRANCH:?--discover requires BRANCH env var}"
+  local file
+  file=$(lane_changelog_file "$branch")
+
+  if [ ! -f "$file" ]; then
+    gh_output "has_release" "false"
+    echo "No $file found"
+    return 0  # passes: a lane with no changelog has no release
+  fi
+
+  local version
+  version=$(get_changelog_versions "$file" | sed -n 1p || true)
+  if [ -z "$version" ] || ! valid_semver "$version"; then
+    gh_output "has_release" "false"
+    echo "No valid version heading in $file"
+    return 0  # passes: a changelog with no version heading has no release
+  fi
+
+  local tag="v$version"
+  local is_pre=false
+  [[ "$version" == *-* ]] && is_pre=true
+
+  # The stable lane releases only stable versions; the prerelease lane only
+  # prereleases. (prod/main ↔ CHANGELOG.md, dev ↔ CHANGELOG.pre.md.)
+  if [[ "$file" == "CHANGELOG.md" && "$is_pre" == "true" ]]; then
+    echo "Skipping prerelease $version on $branch."
+    gh_output "has_release" "false"
+    return 0  # passes: a prerelease is not released from this lane
+  fi
+  if [[ "$file" == "CHANGELOG.pre.md" && "$is_pre" == "false" ]]; then
+    echo "Skipping stable $version on $branch."
+    gh_output "has_release" "false"
+    return 0  # passes: a stable version is not released from this lane
+  fi
+
+  # Idempotent: skip if the release already exists.
+  if gh release view "$tag" --repo "$REPO" --json tagName >/dev/null 2>&1; then
+    echo "Release $tag already exists."
+    gh_output "tag" "$tag"
+    gh_output "version" "$version"
+    gh_output "has_release" "true"
+    return 0  # passes: the release is already made
+  fi
+
+  stamp_tree "$tag"
 
   # ── Commit, push to staging, create the GitHub Release ──
   git_ci_identity
@@ -1082,6 +1100,79 @@ dependencies:
 # Exit : 0 = clean, 1 = faulty (offending versions printed).
 # ════════════════════════════════════════════════════════════════════
 
+# The number rule (docs/CHANGELOG_STANDARD.md, "One rule for a dev and a stable
+# release") judges the top heading while it has no tag:
+#   - a dev release is X.Y.Z-dev.0, never another suffix;
+#   - its three numbers are at least what its bullets ask for, counted by
+#     semver from the last published version of either lane;
+#   - a stable release has the three numbers of the newest dev release: the one
+#     that is tagged, or the one at the top of CHANGELOG.pre.md that ships before it.
+# A repository with one lane counts from its last stable version. Published is
+# what has a tag, vX.Y.Z or vX.Y.Z-dev.N; any other tag is no release.
+
+# last_published <dev|stable>: the highest published version; `dev` counts both
+# lanes, `stable` the stable one alone. Of one number the stable release is the higher.
+last_published() {
+  git tag --list 'v[0-9]*' | sed 's/^v//' | awk -v lanes="$1" '
+    /^[0-9]+[.][0-9]+[.][0-9]+$/ { pre = 1 }
+    /^[0-9]+[.][0-9]+[.][0-9]+-dev[.][0-9]+$/ { if (lanes != "dev") next; pre = 0 }
+    !/^[0-9]+[.][0-9]+[.][0-9]+(-dev[.][0-9]+)?$/ { next }
+    { split($0, n, /[.-]/); printf "%09d%09d%09d%d %s\n", n[1], n[2], n[3], pre, $0 }
+  ' | sort | tail -n 1 | cut -d' ' -f2
+}
+
+# asked_number <last published> <entry on stdin>: the lowest three numbers the
+# entry's bullets allow after that version.
+asked_number() {
+  awk -v last="$1" '
+    /^- / { if ($0 ~ /^- [*][*]Breaking/) breaking = 1; else if ($0 !~ /^- Fixed/) more = 1 }
+    END {
+      split(last, n, /[.-]/)
+      if (n[1] > 0) step = breaking ? 1 : more ? 2 : 3
+      else step = breaking ? 2 : 3
+      if (step == 1) print n[1] + 1 ".0.0"
+      if (step == 2) print n[1] "." n[2] + 1 ".0"
+      if (step == 3) print n[1] "." n[2] "." n[3] + 1
+    }'
+}
+
+# at_least <a> <b>: whether the three numbers of <a> are those of <b> or higher.
+at_least() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, /[.-]/); split(b, y, /[.-]/)
+    for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+  }'
+}
+
+# check_number <file> <top version>: refuses a number the rule does not give.
+check_number() {
+  local file="$1" ver="$2" last asked newest top_pre
+  if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null 2>&1; then
+    return 0  # passes: a published version keeps its number
+  fi
+  if [ "$file" = CHANGELOG.pre.md ] && ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+-dev\.0$ ]]; then
+    echo "::error::$file: $ver: a dev release ends in -dev.0: the next one takes the next number its bullets ask for, never -dev.1" >&2
+    return 1
+  fi
+  if [ "$file" = CHANGELOG.md ] && [ -f CHANGELOG.pre.md ]; then
+    newest="$(git tag --list 'v*-dev.*' | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)"
+    top_pre="$(get_changelog_versions CHANGELOG.pre.md | sed -n 1p)"
+    if [ -z "$newest" ] || { [ -n "$top_pre" ] && at_least "$top_pre" "$newest"; }; then newest="$top_pre"; fi
+    if [ -n "$newest" ]; then
+      if [ "$ver" = "${newest%%-*}" ]; then return 0; fi  # passes: the stable release of the newest dev release
+      echo "::error::$file: $ver: a stable release takes the numbers of the newest dev release, $newest" >&2
+      return 1
+    fi
+  fi
+  if [ -f CHANGELOG.pre.md ]; then last="$(last_published dev)"; else last="$(last_published stable)"; fi
+  [ -n "$last" ] || return 0  # passes: a first release takes any number
+  asked="$(extract_entry "$file" "$ver" | asked_number "$last")"
+  if ! at_least "$ver" "$asked"; then
+    echo "::error::$file: $ver: its bullets ask for $asked or higher after $last, the last published version" >&2
+    return 1
+  fi
+}
+
 cmd_check_versions() {
   local branch="${BRANCH:?--check-versions requires BRANCH env var}"
   local file
@@ -1121,6 +1212,7 @@ cmd_check_versions() {
       echo "✗ $file: top version '$rc_ver' is not valid semver" >&2
       return 1
     fi
+    check_number "$file" "$rc_ver" || return 1
   fi
   if [ "$total" -le 1 ]; then
     echo "✓ $file: $total version heading(s) — nothing below the top to check"
@@ -1199,6 +1291,7 @@ main() {
     --gate)              cmd_gate ;;
     --check-versions)    cmd_check_versions ;;
     --discover)          cmd_discover ;;
+    --stamp-tree)        cmd_stamp_tree ;;
     --github-notes)      cmd_github_notes ;;
     --update-tag-hashes) cmd_update_tag_hashes ;;
     --stamp-changelog)   cmd_stamp_changelog ;;

@@ -34,6 +34,9 @@ got=$(INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPU
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
 if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok: own false: a fresh heartbeat is not used"; else echo "FAIL: own false: got $got" >&2; exit 1; fi
 fresh=$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')
+# The listed people of the organization, and a pull request that one of them opened and pushed.
+fresh=$(jq -c '. + {OWN_RUNNER_AUTHORS: "[\"ann\", \"Bob\"]"}' <<<"$fresh")
+export PR_AUTHOR=ann RUN_ACTOR=ann
 decide() { # name, expected, EVENT, PR_LABELS, REPO (default o/r), HEAD_REPO (default o/r), INPUTS_OWN (default empty)
   local got
   got=$(INPUTS_OWN="${7-}" EVENT="$3" PR_LABELS="$4" REPO="${5-o/r}" HEAD_REPO="${6-o/r}" INPUTS_HOSTED_LABEL=hosted-runners NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
@@ -48,6 +51,33 @@ decide "a pull request with the hosted label stays hosted" '{"macos-15":"macos-1
 got=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='["hosted-runners"]' REPO=o/r HEAD_REPO=o/r INPUTS_HOSTED_LABEL='' NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
 [ "$got" = '{"macos-15":"macos-15"}' ] && echo "ok: an empty hosted-label input takes the hosted label of the table" || { echo "FAIL: an empty hosted-label input: got $got" >&2; exit 1; }
+# listed <name> <expected> <author> <actor> [<value of the variable>, none: no variable]
+listed() {
+  local vars="$fresh"
+  if [ $# -lt 5 ]; then vars=$(jq -c 'del(.OWN_RUNNER_AUTHORS)' <<<"$fresh"); else vars=$(jq -c --arg v "$5" '.OWN_RUNNER_AUTHORS = $v' <<<"$fresh"); fi
+  fresh="$vars" PR_AUTHOR="$3" RUN_ACTOR="$4" decide "$1" "$2" pull_request '[]'
+}
+two='["ann", "Bob"]'
+listed "author and actor on the list: the own machine" "$ownjson" ann Bob "$two"
+listed "a login counts however its letters are written" "$ownjson" Ann bob "$two"
+listed "Dependabot's pull request, from this repository too, stays hosted" "$hostedjson" 'dependabot[bot]' 'dependabot[bot]' "$two"
+listed "a listed person's run of Dependabot's pull request stays hosted" "$hostedjson" 'dependabot[bot]' ann "$two"
+listed "a listed author's pull request that another one pushed to stays hosted" "$hostedjson" ann mallory "$two"
+listed "no author and no actor stay hosted" "$hostedjson" '' '' '["ann", ""]'
+listed "no variable: nobody" "$hostedjson" ann ann
+for broken in '' '[]' 'ann' '"ann"' '["ann"' '{"ann": true}' '["ann", 1]' 'null' '["ann"] ["Bob"]'; do
+  listed "a variable that is '$broken': nobody" "$hostedjson" ann ann "$broken"
+done
+got=$(INPUTS_OWN="" EVENT=pull_request PR_LABELS='[]' REPO=o/r HEAD_REPO=o/r NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$fresh" \
+      PR_AUTHOR=mallory RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" 2>&1 >/dev/null || true)
+case "$got" in
+  *"plan: OWN_RUNNER_AUTHORS does not name both the pull request's author (mallory) and who started this run (ann); hosted runners only"*) echo "ok: a refused person is named with the variable" ;;
+  *) echo "FAIL: a refused person is not named: $got" >&2; exit 1 ;;
+esac
+for name in PR_AUTHOR RUN_ACTOR; do
+  yq -e ".runs.steps[] | select(.id == \"runners\") | .env | has(\"$name\")" "$here/action.yml" > /dev/null || { echo "FAIL: action.yml does not pass $name" >&2; exit 1; }
+done
+echo "ok: the action passes the author and the actor"
 decide "a push stays hosted" '{"macos-15":"macos-15"}' push null
 decide "a schedule stays hosted" '{"macos-15":"macos-15"}' schedule null
 decide "a manual run stays hosted" '{"macos-15":"macos-15"}' workflow_dispatch null
@@ -87,4 +117,9 @@ got=$(INPUTS_OWN=true NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="$default_labels
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
 want='{"ubuntu-24.04":"ubuntu-24.04","ubuntu-24.04-arm":"ubuntu-24.04-arm","macos-15":"macos-15","macos-15-intel":"macos-15-intel","macos-26":"macos-26","xcode-27":"xcode-27","windows-2025-vs2026":"windows-2025-vs2026"}'
 if [ "$got" = "$want" ]; then echo "ok: the default labels each resolve to themselves"; else echo "FAIL: default labels: got $got" >&2; exit 1; fi
+unread_labels="$(EVENT=pull_request PR_LABELS='[]' LABELS_READ=false REPO=o/r HEAD_REPO=o/r NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS=macos-15 \
+  INPUTS_VARIABLES="$(beat '{"seen":900,"labels":["self-hosted"],"for":["macos-15"]}')" RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')"
+[ "$unread_labels" = '{"macos-15":"macos-15"}' ] || { echo "FAIL: labels that could not be read reached an own machine: $unread_labels" >&2; exit 1; }
+echo "ok: labels that could not be read: hosted runners, since the hosted label may be among them"
+
 echo "resolve_runners_test: all cases pass"

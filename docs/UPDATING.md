@@ -24,7 +24,7 @@ A repository opts in by calling the reusable workflow with `sweepActions: true`,
 
 **Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. Set it in the environment's settings.
 
-1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
+1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. A package holds a heading with `<!-- release: hold -->` while more changes join it, and takes the hold off in the last pull request that carries changes, before its last run: a pull request that starts a release takes every class, so one that only takes the hold off costs a full run for one line. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
 2. `self-release.yml` fires on the changelog push. It runs the shared `tool/ci/release.sh`, whose `release_stamp_tree` hook stamps every internal `@main` to `@vX.Y.Z` in a detached commit, tags it and creates the release. `main` never carries the stamp.
 3. Each repository's Dependabot opens one grouped pull request (after its cooldown), and the repository's own CI tests the bump before it merges.
 
@@ -62,7 +62,7 @@ On this image a booted iOS 27 simulator keeps the Mac overloaded for many minute
 | Apple Intelligence (`intelligence*`, `generativeexperiencesd`, `fitnessintelligenced`) | on-device model features |
 | App Store engagement prompts (`amsengagementd`) | an App Store prompt |
 
-A test that needs one of these runs on an older iOS row, which is untouched. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
+A test that needs one of these runs on an older iOS row, whose daemons all run. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
 
 ## Changing an interface
 
@@ -83,6 +83,46 @@ Repository-specific asset hashing belongs in the repository's own `tool/ci/relea
 ## Editing the hooks or commit types
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
+
+## Moving to 17.0.0
+
+Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking lines name every change; here are the ones with more than one step.
+
+**The archive** (a package that publishes to pub.dev). The workflow lint is red until step 1 is done.
+
+1. Add the two targets to the Makefile, and run `make archive`. It names every entry of the archive that no table holds:
+
+   ```make
+   archive:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh
+   archive-write:
+   	@DART="$(DART)" bash tool/ci_tool.sh tool/check_archive.sh --write-size
+   ```
+
+2. For each entry decide: a line in `.pubignore`, or a row in your `tool/archive.tsv` with its reason. A row that names a file allows that file alone; one that allows a folder ends in its slash (`assets/`). A row is `kind`, `path` and `why`, separated by tabs; the head of [`tool/check_archive.sh`](../tool/check_archive.sh) has the kinds. Then run `make archive-write` for the size.
+3. Add the check to `tool/support.yaml` with a row on one Linux machine, and run `make support-write`:
+
+   ```yaml
+   archive:
+     group: pkg
+     title: Archive
+     world: <a world of yours with a Linux row>
+     keys: { unread: keep }
+     timeout_minutes: 10
+     proves:
+       - { name: archive-list, kind: lint, subject: artifact, data: [.pubignore, tool/archive.tsv] }
+       - { name: archive-size, kind: budget, subject: artifact, data: [tool/archive.tsv], write: archive-write }
+   ```
+
+4. A caller of the shared `release.yml` changes nothing there, and takes out an archive check of its own. A release workflow of your own builds the file once with `make archive ARCHIVE_OUT=<file>` and uploads it with `pub publish --from-archive=<file> --force`.
+
+**The support table** (a package with claims). Run `make support-lock`, then `make support-write`. A version with no name yet stops with `unknown-release`: its row is added in whuppi/ci. A range of a system that has no `tracks: native/<system>`, such as a second Linux line, says which one it speaks of with `releases: linux`.
+
+**The artifact cache.** Name in `artifact-cache-make` every target whose file the rows share, and that file in `artifact-cache-ready-files`. When you take the keys off a row whose target builds its own, look at the `row-overrides` in `.github/row-steps.yml`: where only some rows may save the artifact on a pull request (`artifact-cache-save`), one row that builds it with the capability must still be among them, or every row builds it again.
+
+**An example app's Apple team.** Take the `DEVELOPMENT_TEAM` lines out of its `project.pbxproj`. The simulator needs none; for a phone, pick your team in Xcode and do not commit it.
+
+**The checks workflow.** Take `labeled` out of the `pull_request` types and out of `concurrency: group:`.
 
 ## Moving to 16.0.0
 
@@ -116,7 +156,7 @@ This one move is still by hand: the upgrade job that runs for it is the old rele
    1. Rename the row-key map `capabilities:` to `keys:`, on a check, on a factor value and in `values_from`. Rename only that map: a world or a group named `capabilities`, and the paths under `actions/capabilities/`, stay.
    2. Give every check, a `local` one too, `kind` and `subject`, or a `proves:` list of named proofs that each have both. `kind` is `build`, `test`, `lint`, `sync`, `budget` or `outside`; `subject` is `source`, `product`, `artifact` or `doc`. Take the first kind that answers yes: `budget` (a measured cost against a reference), `outside` (a pinned program or data set that takes no part in the build decides), `test` (your code runs and assertions decide), `build` (your toolchain accepts it), `sync` (one side is written by a writer), `lint` (a rule read against files, including two sides written by hand). A row that holds several proofs, such as a guards target, names them in `proves:`.
    3. Give every `sync` and `budget` proof a `write:`, a make target that exists. The tool runs `make -n` on it.
-   4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc`, needs `keys: { unread: keep }`.
+   4. Give a proof its `data:` (tracked files). A check with rows that reads a file of the `unread` list, or proves a `doc` or an `artifact`, needs `keys: { unread: keep }`.
    5. A proof of an `artifact` needs a release workflow under `.github/workflows` (`release.yml` or another file with `release` in its name); and a job of one must run the check's make target (`make <target>` in a step that is not switched off or allowed to fail); the shared `release.yml` runs none, so a package that only calls it gives the proof the subject it has.
    6. A model with no `flutter:` range may leave `FLUTTER_PLATFORMS_REF` out of `tool/versions.env`.
    7. Run `make support-write`, then commit the generated workflow, `docs/SUPPORT.md` and `tool/support.plan.json`. The document says `tested` and `covered` where it said `run` and `pairs`, says `each place` in its grid headings, and has a new table of proofs.

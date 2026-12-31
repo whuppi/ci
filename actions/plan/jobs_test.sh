@@ -13,10 +13,11 @@ trap 'rm -rf "$dir"' EXIT
 
 cat > "$dir/table.json" <<'EOF'
 {"jobs": [
-  {"id": "rows-base", "class": "base", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-base", "class": "base", "runners": {"macos-15": 2, "ubuntu-24.04": 11}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
   {"id": "rows-base-packages-write", "class": "base", "grant": ["packages: write"], "stage": null, "waits_for": [], "same_repository": true, "one_at_a_time": false},
+  {"id": "rows-base-unread-keep", "class": "base", "runners": {"ubuntu-24.04": 3}, "unread": "keep", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
   {"id": "rows-portability", "class": "portability", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
-  {"id": "rows-pairwise", "class": "pairwise", "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-pairwise", "class": "pairwise", "runners": {"macos-15": 4}, "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
   {"id": "rows-pairwise-packages-write", "class": "pairwise", "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base"], "same_repository": true, "one_at_a_time": false}
 ]}
 EOF
@@ -38,51 +39,68 @@ pr_same=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci)
 pr_fork=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=someone/ci)
 
 check "a plain run with base and portability takes their jobs, sorted" \
-  '["rows-base","rows-base-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-portability"]' \
   CLASSES='["base","portability"]' EVENT=schedule REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
 check "a test label's class adds its jobs" \
-  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
   CLASSES='["base","portability","pairwise"]' "${pr_same[@]}"
-check "no class lists no job, so a docs-only change gives no machine" \
+check "no class lists no job" \
   '[]' CLASSES='[]' "${pr_same[@]}"
+check "a pull request of unread files alone takes the jobs whose rows keep them, and no other" \
+  '["rows-base-unread-keep"]' CLASSES='["base","portability"]' UNREAD_ONLY=true "${pr_same[@]}"
+check "and so does one from a fork, whose rows read the same files" \
+  '["rows-base-unread-keep"]' CLASSES='["base","portability"]' UNREAD_ONLY=true "${pr_fork[@]}"
+check "a table that names no unread, of a repository that has not written its files again, lists none" \
+  '[]' CLASSES='["portability","pairwise"]' UNREAD_ONLY=true "${pr_same[@]}"
+check "an unread flag that is neither true nor false is an error" error \
+  CLASSES='["base"]' UNREAD_ONLY=maybe EVENT=push
 check "a fork pull request drops the jobs that write" \
-  '["rows-base","rows-portability"]' CLASSES='["base","portability"]' "${pr_fork[@]}"
+  '["rows-base","rows-base-unread-keep","rows-portability"]' CLASSES='["base","portability"]' "${pr_fork[@]}"
 check "a fork pull request drops the writing jobs of every class it takes, not the others" \
-  '["rows-base","rows-pairwise","rows-portability"]' CLASSES='["base","portability","pairwise"]' "${pr_fork[@]}"
+  '["rows-base","rows-base-unread-keep","rows-pairwise","rows-portability"]' CLASSES='["base","portability","pairwise"]' "${pr_fork[@]}"
 check "a pull request inside the repository keeps the jobs that write" \
-  '["rows-base","rows-base-packages-write","rows-portability"]' CLASSES='["base","portability"]' "${pr_same[@]}"
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-portability"]' CLASSES='["base","portability"]' "${pr_same[@]}"
 check "a deleted fork (an empty head repository) is a fork" \
-  '["rows-base","rows-portability"]' CLASSES='["base","portability"]' EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=
+  '["rows-base","rows-base-unread-keep","rows-portability"]' CLASSES='["base","portability"]' EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=
 check "a fork never drops anything on a push" \
-  '["rows-base","rows-base-packages-write","rows-portability"]' CLASSES='["base","portability"]' EVENT=push REPOSITORY=whuppi/ci HEAD_REPO=someone/ci
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-portability"]' CLASSES='["base","portability"]' EVENT=push REPOSITORY=whuppi/ci HEAD_REPO=someone/ci
 check "a manual run takes every class, the writing jobs too" \
-  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
   CLASSES='["base","portability","pairwise","ahead","sample"]' EVENT=workflow_dispatch REPOSITORY=whuppi/ci
 check "a class the table never names adds no job" \
-  '["rows-base","rows-base-packages-write"]' CLASSES='["base","sample"]' EVENT=push
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep"]' CLASSES='["base","sample"]' EVENT=push
 # through <name> <expected JSON> VAR=value...: the classes the event takes
 # (classes.sh, as the action runs it first), then the jobs of those classes.
 through() {
   local name="$1" want="$2" classes
   shift 2
-  classes="$(env -i PATH="$PATH" "$@" bash "$here/classes.sh")"
+  classes="$(env -i PATH="$PATH" PLAN_STARTS_RELEASE=true "$@" bash "$here/classes.sh")"
   check "$name" "$want" CLASSES="$classes" "$@"
 }
 through "a weekly schedule takes base and portability's jobs" \
-  '["rows-base","rows-base-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-portability"]' \
   EVENT=schedule SCHEDULE="17 4 * * 1" REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
 through "a monthly schedule takes every class's jobs" \
-  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
   EVENT=schedule SCHEDULE="17 3 1 * *" REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
 through "a manual run takes every class's jobs" \
-  '["rows-base","rows-base-packages-write","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
+  '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-pairwise","rows-pairwise-packages-write","rows-portability"]' \
   EVENT=workflow_dispatch REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci
 through "a fork pull request with the pairwise label drops only the writing jobs" \
-  '["rows-base","rows-pairwise","rows-portability"]' \
+  '["rows-base","rows-base-unread-keep","rows-pairwise","rows-portability"]' \
   EVENT=pull_request BASE_REF=dev LABELS='["test-pairwise"]' REPOSITORY=whuppi/ci HEAD_REPO=someone/ci
 check "a classes answer that is not a JSON array of text is an error" error \
   CLASSES='not json' EVENT=push
 check "a classes answer with a number is an error" error \
   CLASSES='["base",1]' EVENT=push
+
+# The cost of a release is seen before it is paid: one notice.
+said="$(env -i PATH="$PATH" TABLE="$dir/table.json" RELEASE=2.1.0-dev.0 CLASSES='["base","portability","pairwise"]' "${pr_fork[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
+want="::notice::plan: the merge of this pull request starts the release of 2.1.0-dev.0, so it takes every class, 20 jobs: base 16 (macos-15 2, ubuntu-24.04 14), pairwise 4 (macos-15 4)"
+[ "$said" = "$want" ] || { echo "FAIL: the notice of a release is: $said" >&2; exit 1; }
+echo "ok: a release says its version and its jobs for each class and runner label, those a fork drops left out"
+said="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["base"]' "${pr_same[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
+[ -z "$said" ] || { echo "FAIL: a run that starts no release said: $said" >&2; exit 1; }
+echo "ok: a run that starts no release says nothing"
 
 echo "jobs_test: all cases pass"

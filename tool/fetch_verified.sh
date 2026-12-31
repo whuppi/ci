@@ -10,6 +10,8 @@
 # Pinned hashes live in tool/versions.env (single source). Callers source
 # that, then pass the right per-platform value in.
 #
+# Env:    FETCH_PAUSE  seconds before a broken transfer is made again (default 2)
+#
 # Usage:  fetch_verified.sh <url> <sha256> <dest>
 #         (<sha256> may carry an optional "sha256:" prefix)
 # Exit:   0 = downloaded + verified   1 = download or hash failure
@@ -31,10 +33,29 @@ if ! printf '%s' "$WANT" | grep -E '^[0-9a-f]{64}$' >/dev/null; then
   exit 2
 fi
 
+# again <command> [args…]: runs a curl, and once more, three times at most, when the
+# transfer itself broke off: a part of the file (18), TLS that failed (35), nothing
+# received (52), a failed send (55) or receive (56), or an HTTP/2 stream that ended (92).
+# curl's own --retry takes none of them (it takes 5xx, 408, 429 and timeouts), and
+# --retry-all-errors is unknown to curl 7.68 and would ask again for a 404.
+again() {
+  local status=0 tries=0
+  while :; do
+    "$@" && return 0  # passes: the transfer ended well
+    status=$?
+    case "$status" in 18 | 35 | 52 | 55 | 56 | 92) ;; *) break ;; esac
+    [ "$tries" -lt 3 ] || break
+    tries=$((tries + 1))
+    echo "the transfer broke off (exit $status); making it again, $tries of 3" >&2
+    sleep "${FETCH_PAUSE:-2}"
+  done
+  return "$status"  # passes: never, a transfer that ended well has returned above
+}
+
 # Bound on stall (under 2KB/s for 30s), not total time, so a large asset on a
 # slow link still finishes; --max-time is the backstop for a hung pipe.
 fetch() {
-  curl -sSL --fail --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 \
+  again curl -sSL --fail --retry 3 --retry-delay 2 --max-redirs 5 --connect-timeout 10 \
        --speed-limit 2048 --speed-time 30 --max-time 1800 "$@" -o "$DEST"
 }
 

@@ -49,6 +49,7 @@ cat > "$dir/bin/make" <<'STUB'
 echo "make" >> "$ORDER_LOG"
 for a in "$@"; do echo "  word: $a" >> "$ORDER_LOG"; done
 [ -z "${MAKE_FAIL:-}" ] || exit 3
+[ -n "${MAKE_LEAVES_OUT:-}" ] || touch out/missing.bin
 STUB
 chmod +x "$dir/bin/make"
 
@@ -62,6 +63,7 @@ run() {
   (
     cd "$dir/pkg"
     env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" RUNNER_OS=Linux RUNNER_ARCH=X64 \
+      INPUTS_PATHS="out/*.bin" INPUTS_READY_FILES="out/a.bin" \
       PATH="$dir/bin:$PATH" "$@" \
       "$bash_bin" "$here/artifact_cache.sh" "$phase"
   ) > "$dir/out" 2>&1 || got=$?
@@ -78,17 +80,29 @@ has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; 
 
 # --- key -----------------------------------------------------------------
 
+# recipe_of <make words, one per line> [<paths>] [<ready files>]: the last part of the key.
+recipe_of() { printf '%s\n--\n%s\n--\n%s\n--\n' "$1" "${2:-out/*.bin}" "${3:-out/a.bin}" | git hash-object --stdin | cut -c1-12; }
+recipe="$(recipe_of build-a)"
+
 two="vendor/engine
 vendor/tool"
 run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="$two" INPUTS_MAKE="build-a build-b" FILES_HASH=abc123
-same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123"
-ok "key: the name, the system, each key path's revision in order, then the file hash"
+same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123-$(recipe_of "build-a
+build-b")"
+ok "key: the name, the system, each key path's revision in order, the file hash, then the recipe"
 
 run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=abc123
-same "$dir/result" "key=native-Linux-X64-abc123"
+same "$dir/result" "key=native-Linux-X64-abc123-$recipe"
 run 0 key INPUTS_NAME=artifact-cache INPUTS_KEY_PATHS="vendor/tool" INPUTS_MAKE="build-a" FILES_HASH=
-same "$dir/result" "key=artifact-cache-Linux-X64-$tool_rev-"
-ok "key: no key paths adds no revision; an empty file hash leaves the key ending in a dash"
+same "$dir/result" "key=artifact-cache-Linux-X64-$tool_rev--$recipe"
+ok "key: no key paths adds no revision; an empty file hash leaves its place empty"
+
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=h INPUTS_PATHS="out/*.bin out/b.json"
+same "$dir/result" "key=native-Linux-X64-h-$(recipe_of build-a "out/*.bin
+out/b.json")"
+run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=h INPUTS_READY_FILES="out/b.bin"
+same "$dir/result" "key=native-Linux-X64-h-$(recipe_of build-a "" out/b.bin)"
+ok "key: another make word, cache path or ready file is another key, since the archive holds something else"
 
 for bad in "" "has space" "a/b" 'a$b'; do
   run 1 key INPUTS_NAME="$bad" INPUTS_KEY_PATHS="" INPUTS_MAKE="build-a" FILES_HASH=h
@@ -104,7 +118,7 @@ run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="" INPUTS_MAKE="sub/dir-target.1 _
 ok "key: a make word that starts with a dash or holds a shell character is refused; a path-like target is allowed"
 
 run 0 key INPUTS_NAME=native INPUTS_KEY_PATHS="vendor/engine vendor/tool" INPUTS_MAKE="build-a" FILES_HASH=abc123
-same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123"
+same "$dir/result" "key=native-Linux-X64-$engine_rev-$tool_rev-abc123-$recipe"
 ok "key: key paths separated by spaces give the same key as one per line"
 
 run 0 lists INPUTS_PATHS="out/a.bin  out/*.wasm
@@ -136,7 +150,7 @@ mkdir -p "$dir/work/out"
 buildrun() { # buildrun <expected exit> <ready files> <make words> [VAR=value...]
   local want="$1" ready="$2" words="$3" got=0
   shift 3
-  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result"
+  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result" "$dir/work/out/missing.bin"
   (
     cd "$dir/work"
     env ORDER_LOG="$dir/order" RESULT_FILE="$dir/result" PATH="$dir/bin:$PATH" INPUTS_READY_FILES="$ready" INPUTS_MAKE="$words" "$@" \
@@ -186,8 +200,21 @@ out/b.bin" "build-a"
 same "$dir/out" "artifact-cache artifact present: skipping the build"
 ok "build: an empty ready list, or blank lines in it, skip the build"
 
+buildrun 1 "out/a.bin out/missing.bin" "build-a" MAKE_LEAVES_OUT=1
+has "$dir/out" "::error::artifact-cache: make build-a ended and out/missing.bin does not exist"
+ok "build: a make that does not write a ready file is refused, so no archive without it is saved"
+
 buildrun 3 "out/missing.bin" "build-a" MAKE_FAIL=1
 ok "build: a make that fails fails the step with its status"
+
+# --- the steps of action.yml ---
+
+steps="$(yq -r '.runs.steps[] | (.name // "-") + "|" + (.uses // "-" | sub("@.*"; ""))' "$here/action.yml")"
+[ "$(grep -n 'Build when not restored' <<< "$steps" | cut -d: -f1)" = "$(($(wc -l <<< "$steps") - 1))" ] \
+  || fail "the build is not the step before the last: $steps"
+[ "$(tail -n 1 <<< "$steps")" = "Save what was built|actions/cache/save" ] || fail "the last step does not save: $steps"
+if grep -E 'actions/cache$' <<< "$steps" > /dev/null; then fail "a post step saves: $steps"; fi
+ok "the artifact is saved in the step right after its build, before the row's own target"
 
 # --- usage ---------------------------------------------------------------
 

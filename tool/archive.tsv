@@ -1,0 +1,9 @@
+# What the archive of every package holds. Read by tool/check_archive.sh, whose head
+# says what a row means; a package adds its own rows in its tool/archive.tsv.
+must	pubspec.yaml	pub reads it
+must	README.md	the page of the package
+must	CHANGELOG.md	the changelog tab of the page
+must	LICENSE	pub refuses a package without one
+may	lib/	the library
+may	example/	the example tab
+may	bin/	the programs of the package

@@ -10,7 +10,10 @@
 #              command after the simulator service is started, and must be
 #              listed afterwards
 #   download   the retry after "Unable to connect to simulator", once and only
-#              for that; a refusal by Apple's command is printed, not retried;
+#              for that; the newest Xcode is asked first, for the variant of this Mac when it
+#              knows the option, and the next lower one when it does not
+#              know the option or lacks the version; any other refusal by Apple's
+#              command is printed, first and last lines, and not retried;
 #              a runtime still not listed after the download is an error
 #   package    15.5: fetch, attach, expand, detach, flatten, install, then the
 #              device; the PackageInfo that reaches the installer has the
@@ -65,6 +68,10 @@ elif [ "$1 $2" = "simctl create" ]; then
   udid="AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
   printf '%s\t%s\t%s\n' "$5" "$3" "$udid" >> "$STATE/devices.tsv"
   echo "$udid"
+elif [ "$1 $2 $3 $4" = "simctl runtime dyld_shared_cache update" ]; then
+  [ -z "${CACHE_HANG:-}" ] || exec sleep 30
+  [ -z "${CACHE_FAIL:-}" ] || { echo "Invalid runtime: $5"; exit 145; }
+  echo "dyld shared cache is usable"
 else
   echo "unexpected xcrun call: $*" >&2
   exit 1
@@ -89,10 +96,29 @@ case "$1" in
     echo "Xcode $ver"
     echo "Build version TEST"
     exit 0 ;;
+  -help)
+    label="${folder#Xcode_}"
+    echo "       xcodebuild -downloadPlatform <iOS|watchOS> [-exportPath <path> -buildVersion <version>]"
+    case " ${XCB_VARIANT:-} " in *" ${label%.app} "*) echo "       ... -architectureVariant <universal|arm64>" ;; esac
+    exit 0 ;;
 esac
 echo "xcodebuild $*" >> "$STATE/calls"
-echo "devenv ${DEVELOPER_DIR:-unset}" >> "$STATE/devenv"
+echo "download-by $folder" >> "$STATE/devenv"
 n="$(grep -c '^xcodebuild ' "$STATE/calls")"
+label="${folder#Xcode_}"; label="${label%.app}"
+# What an Xcode that lacks the option says: the reason first, then pages of help.
+unknown_option() {
+  echo "xcodebuild: error: invalid option '-buildVersion'"
+  for i in $(seq 1 90); do echo "    -help-line-$i"; done
+  exit 64
+}
+not_there() { echo "Finding content..."; echo "iOS 17.5 is not available for download."; exit 70; }
+case " ${XCB_UNKNOWN:-} " in *" $label "*) unknown_option ;; esac
+case " ${XCB_NOT_THERE:-} " in *" $label "*) not_there ;; esac
+case " $* " in
+  *" -architectureVariant "*) case " ${XCB_NOT_AS_VARIANT:-} " in *" $label "*) not_there ;; esac ;;
+  *) case " ${XCB_NOT_PLAIN:-} " in *" $label "*) not_there ;; esac ;;
+esac
 download() {
   echo "Downloading iOS Simulator: 10%"
   echo "Downloading iOS Simulator: 100%"
@@ -326,9 +352,64 @@ result_has "version=17.5"
 [ "$(leftovers)" = 0 ] || fail "the work folder is left behind after a download"
 result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
 env_has "DEVELOPER_DIR=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
-grep -F -x "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" "$STATE/devenv" > /dev/null \
-  || fail "the download ran without the selected Xcode: $(cat "$STATE/devenv")"
-ok "a version that is not listed is fetched by Apple's command after the service is started, listed afterwards, and the work folder is gone"
+asked() { grep -E '^download-by ' "$STATE/devenv" | cut -d' ' -f2 | tr '\n' ' ' | sed 's/ $//' || true; }
+[ "$(asked)" = Xcode_26.6.app ] || fail "the download was not asked of the newest Xcode alone: $(asked)"
+[ "$(tail -n 1 "$STATE/devenv")" = "devenv $STATE/xcodes/Xcode_16.0.app/Contents/Developer" ] \
+  || fail "the device was not made with the Xcode that boots it: $(cat "$STATE/devenv")"
+ok "a version that is not listed is fetched by Apple's command of the newest Xcode after the service is started, listed afterwards, and the device and the row keep the Xcode that covers it"
+
+# The newest Xcode first, by number and not by letter, and the next lower one only for
+# an Xcode that does not know the option or does not have the version.
+prep lower "18.5 26.0.1" "18.5 17.5 26.0.1"
+mkdir -p "$dir/state-lower/xcodes/Xcode_26.10.app/Contents/Developer"
+printf 'Xcode_26.10.app\t26.10\t26.5\n' >> "$dir/state-lower/xcodes.tsv"
+run lower INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_UNKNOWN='26.10' XCB_NOT_THERE='26.6 26.5'
+ok_run "a download that three Xcodes refuse"
+[ "$(asked)" = "Xcode_26.10.app Xcode_26.6.app Xcode_26.5.app Xcode_26.4.1.app" ] || fail "the Xcodes were not asked from the newest down to the one that has it: $(asked)"
+result_has "developer_dir=$STATE/xcodes/Xcode_16.0.app/Contents/Developer"
+grep -F "Xcode_26.4.1.app" "$STATE/out" > /dev/null || fail "the Xcode that downloaded is not named: $(cat "$STATE/out")"
+ok "an Xcode that does not know the option or lacks the version is followed by the next lower one"
+
+# An Xcode whose help names the option is asked for the variant of this Mac first.
+case "$(uname -m)" in arm64) variant=arm64 ;; *) variant=universal ;; esac
+prep variant "18.5" "18.5 17.5"
+run variant INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_VARIANT='26.6 26.5' XCB_NOT_PLAIN='26.6 26.5'
+ok_run "a runtime that is only there as a variant"
+[ "$(count 'xcodebuild -downloadPlatform')" = 1 ] && [ -n "$(nth "=xcodebuild -downloadPlatform iOS -buildVersion 17.5 -architectureVariant $variant")" ] || fail "the newest Xcode was not asked for the variant alone: $(cat "$STATE/calls")"
+prep plain "18.5" "18.5 17.5"
+run plain INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_VARIANT='26.6 26.5' XCB_NOT_AS_VARIANT='26.6 26.5'
+ok_run "a runtime that has no variant"
+[ "$(asked)" = "Xcode_26.6.app Xcode_26.6.app" ] || fail "the same Xcode was not asked without the variant: $(asked)"
+[ -n "$(nth "=xcodebuild -downloadPlatform iOS -buildVersion 17.5")" ] || fail "no question without the variant: $(cat "$STATE/calls")"
+ok "an Xcode that knows -architectureVariant is asked for this Mac's variant, then without it, before the next Xcode"
+
+# A fetched runtime has no shared cache, and its first boot would be the slow one.
+[ "$(count 'simctl runtime dyld_shared_cache update')" = 1 ] || fail "the cache was not built once: $(cat "$STATE/calls")"
+order "xcodebuild -downloadPlatform" "xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-17-5" "xcrun simctl create ci-17.5"
+prep nocache "18.5" "18.5 17.5"
+run nocache INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' CACHE_FAIL=1
+ok_run "a cache that cannot be built"
+grep -F "::warning::ios-simulator: iOS 17.5: its shared cache was not built (exit 145)" "$STATE/err" > /dev/null || fail "no warning for the cache: $(cat "$STATE/err")"
+prep hungcache "18.5" "18.5 17.5"
+run hungcache INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' CACHE_HANG=1 IOS_SIMULATOR_CACHE_LIMIT=0.5
+ok_run "a cache that never ends"
+grep -F "its shared cache was not built (exit 124)" "$STATE/err" > /dev/null || fail "no warning for the cache that never ended: $(cat "$STATE/err")"
+prep cached "18.5 17.5"
+run cached INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15'
+[ "$(count 'dyld_shared_cache')" = 0 ] || fail "a runtime of the image had its cache built"
+ok "a fetched runtime gets its shared cache before the device is made; one that cannot be built is a warning"
+
+all='16.0 16.4 26.0 26.3 26.4.1 26.5 26.6'
+prep nobody "18.5"
+run nobody INPUTS_RUNTIME=17.5 INPUTS_MODEL='iPhone 15' XCB_NOT_THERE="${all#16.0 }" XCB_UNKNOWN=16.0
+[ "$status" = 1 ] || fail "a version that no Xcode has exited $status, expected 1"
+[ "$(count 'xcodebuild -downloadPlatform')" = 7 ] || fail "not every Xcode was asked once: $(asked)"
+for said in "invalid option '-buildVersion'" "help-line-90" "is not available for download" "Xcode_16.0.app" "Xcode_26.6.app" "no Xcode of this machine"; do
+  grep -F -- "$said" "$STATE/err" > /dev/null || fail "'$said' is not said: $(cat "$STATE/err")"
+done
+grep -F "help-line-45" "$STATE/err" > /dev/null && fail "the middle of a long answer is printed"
+[ "$(leftovers)" = 0 ] || fail "the work folder is left behind when no Xcode has the version"
+ok "when no Xcode has the version, each one's answer is printed with its first and last lines, and the error says that all were asked"
 
 prep retry "18.5" "18.5 16.4"
 run retry INPUTS_RUNTIME=16.4 INPUTS_MODEL='iPhone 14' XCB_MODE=unable_once

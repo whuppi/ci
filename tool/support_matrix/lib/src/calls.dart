@@ -132,6 +132,39 @@ EngineRelease? engineReleaseAt(Lock lock, String id, String floor) {
   return own == null || theirs == null ? null : (own, theirs);
 }
 
+/// [lock] with the release date of the floor of each range that tracks a browser, read
+/// from the compat data [bcd]: empty when the data has none, since its schema asks for
+/// no date. A release is found with a trailing `.0` added or removed, as
+/// [engineReleaseAt] finds one.
+Lock withReleaseDates(Model model, Lock lock, Object? bcd) {
+  final Object? browsers = bcd is Map<String, dynamic> ? bcd['browsers'] : null;
+  String dateOf(String id, String floor) {
+    final Object? browser = browsers is Map<String, dynamic> ? browsers[id] : null;
+    final Object? releases = browser is Map<String, dynamic> ? browser['releases'] : null;
+    if (releases is! Map<String, dynamic>) {
+      return '';
+    }
+    final String other =
+        floor.endsWith('.0') ? floor.substring(0, floor.length - 2) : '$floor.0';
+    final Object? release = releases[floor] ?? releases[other];
+    final Object? date = release is Map<String, dynamic> ? release['release_date'] : null;
+    return date is String ? date : '';
+  }
+
+  final Map<String, RangeFacts> ranges = <String, RangeFacts>{...lock.ranges};
+  for (final MapEntry<String, RangeSource> entry in model.ranges.entries) {
+    final (String, String)? track = trackOf(entry.value);
+    final String? floor = effectiveFloor(model, lock, entry.key);
+    final RangeFacts? facts = ranges[entry.key];
+    if (track != null && track.$1 == bcdKind && floor != null && facts != null) {
+      ranges[entry.key] =
+          facts.withReleased(<String, String>{floor: dateOf(track.$2, floor)});
+    }
+  }
+  return Lock(lock.flutterRef, lock.cards, ranges,
+      sources: lock.sources, calls: lock.calls, engines: lock.engines);
+}
+
 /// The `__meta.version` of a compat data file, or null when it has none.
 String? bcdVersion(Object? bcd) {
   if (bcd is Map<String, dynamic>) {
@@ -1091,6 +1124,63 @@ Map<String, Set<String>> onBySymbol(Model model, List<String> facts, List<String
     on.putIfAbsent(parts[1], () => <String>{}).addAll(systemsOfFile(model, parts[2], systems));
   }
   return on;
+}
+
+/// What `check` says of `seams.runs_on` against [lock]: the systems each native call
+/// counts for, by the files of [facts] that make it, differ from the ones the lock was
+/// written with. A file that no entry names counts for every tracked system, so one that
+/// was forgotten is named, with its calls the lock has for fewer or not at all. The lock
+/// itself is what the calls are compared with, so nothing is fetched and no second list is
+/// kept. A model with no entry has nothing to compare.
+List<Problem> lockedSystemProblems(
+    Model model, List<String> facts, Lock lock, List<String> systems) {
+  if ((model.seams?.runsOn ?? const <RunsOn>[]).isEmpty) {
+    return const <Problem>[];
+  }
+  const String kind = 'native symbol ';
+  final Map<String, Set<String>> held = <String, Set<String>>{
+    for (final LockCall call in lock.calls ?? const <LockCall>[])
+      if (call.call.startsWith(kind)) call.call.substring(kind.length): call.on ?? systems.toSet(),
+  };
+  final Map<String, Set<String>> now = onBySymbol(model, facts, systems);
+  String list(Iterable<String> names) => (names.toList()..sort()).join(', ');
+  final Set<String> differ = <String>{
+    for (final MapEntry<String, Set<String>> entry in now.entries)
+      if (held[entry.key] == null ||
+          held[entry.key]!.length != entry.value.length ||
+          !held[entry.key]!.containsAll(entry.value))
+        entry.key,
+  };
+  final Map<String, Set<String>> unnamed = <String, Set<String>>{};
+  for (final String fact in facts) {
+    final List<String> parts = fact.split('\t');
+    if (parts.first == 'native-at' && differ.contains(parts[1]) && _entryOf(model, parts[2]) == null) {
+      unnamed.putIfAbsent(parts[2], () => <String>{}).add(parts[1]);
+    }
+  }
+  final Set<String> said = <String>{for (final Set<String> calls in unnamed.values) ...calls};
+  return <Problem>[
+    for (final MapEntry<String, Set<String>> file in unnamed.entries)
+      Problem('stale-lock',
+          '${file.key}: no seams.runs_on entry names it, so its call${file.value.length == 1 ? '' : 's'} '
+          '${list(file.value)} count${file.value.length == 1 ? 's' : ''} for ${list(systems)}, and the lock has '
+          '${_heldFor(file.value, held, list)}; name the file if it runs on fewer systems, then run lock'),
+    for (final String symbol in differ.difference(said))
+      if (held[symbol] != null)
+        Problem('stale-lock',
+            'native symbol $symbol: the files that call it run on ${list(now[symbol]!)}, and the lock has it for '
+            '${list(held[symbol]!)}; run lock'),
+  ];
+}
+
+/// The words for the systems the lock has [calls] for.
+String _heldFor(Set<String> calls, Map<String, Set<String>> held,
+    String Function(Iterable<String>) list) {
+  final Set<String> known = <String>{for (final String call in calls) ...?held[call]};
+  if (known.isEmpty) {
+    return calls.length == 1 ? 'no such call' : 'none of them';
+  }
+  return calls.length == 1 ? 'it for ${list(known)}' : 'them for ${list(known)} at most';
 }
 
 /// The files the scan saw, from the `file` facts.

@@ -117,7 +117,7 @@ A package has two workflows whose last job is a gate. The gate is the one check 
 
 | Workflow | It judges | It runs on `pull_request` types |
 |:---|:---|:---|
-| your checks workflow, with the rows | the tree | `opened, synchronize, reopened, labeled`, and on a schedule and by hand |
+| your checks workflow, with the rows | the tree | `opened, synchronize, reopened`, and on a schedule and by hand |
 | the pull request workflow | the pull request itself: its title, its commits' authors, its branches, the rules of its base branch | `opened, synchronize, reopened, edited` |
 
 **The pull request workflow.** Every package has it, as it stands here:
@@ -182,7 +182,7 @@ A checks workflow with no plan leaves out the checkout and `jobs`, as the pull r
 
 Know these before you rely on a gate:
 
-- **An edit starts the pull request workflow alone.** An edit of the title, the body or the base branch changes nothing that a row reads. Your checks workflow never runs on `edited`.
+- **An edit starts the pull request workflow alone.** An edit of the title, the body or the base branch changes nothing that a row reads. Your checks workflow never runs on `edited`, `labeled` or `unlabeled`: GitHub reads only the newest run of a commit, so each of them would put another run in place of the real one.
 - **A branch requires the gate names that end with its own name.** On a pull request into `dev` the gates are `gate: Checks into dev` and `gate: Pull request into dev`.
 - Copy each gate's `name:` line exactly. The workflow lint knows that one form.
 - **After a change of the base branch, push or reopen.** The pull request has no checks gate for the new branch, and waits. Push a commit, or close and reopen the pull request.
@@ -288,7 +288,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 | `actions/shared-pins` | raises the pins that every repository shares | only the reusable `upgrade-check.yml` |
 | `actions/capabilities/<name>` | sets up one thing: a JDK, a browser, an emulator, a cache | `row-setup` and `row-run`; you can call one directly |
 
-- When a row on a phone fails, `actions/row` keeps the phone's pictures, and the adb server's log of an Android row, as an artifact named after the row, for seven days. Your job needs no new permission for it.
+- When a row on a phone fails, `actions/row` keeps the phone's pictures, what an iPhone row left of each page and how it was lost, and the adb server's log of an Android row, as an artifact named after the row, for seven days. Your job needs no new permission for it.
 - The artifact is `phone-screens-<name>` when the row's `name` is legal in an artifact's name. Otherwise the name is made legal, or the make target stands in for it, and a checksum of the row follows.
 - If you call `row-setup` and `row-run` yourself, upload `test-results/` yourself.
 
@@ -303,7 +303,8 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 |:---|:---|
 | `jobs` | a sorted JSON array: the job ids of the plan table that this run takes. Each generated rows job checks for its own id in its `if` |
 | `runners` | a JSON object: each hosted runner label, and the machine it means in this run. That is the label itself, or your own Mac standing in for it |
-| `unread` | `true` when the run takes no class, because every changed file is unread |
+| `unread` | `true` when every changed file is unread, so the run takes only the rows that keep the unread files |
+| `release` | the version whose release the merge of this pull request starts; empty for any other run |
 | `classes` | the row classes that this run takes. This repository's own `checks.yml` reads it |
 | `own` | the hosted labels that a machine of your own stands in for, with spaces between them. Empty when there is none |
 
@@ -345,7 +346,6 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 | `rust` | the pinned Rust toolchain and its caches |
 | `gradle-cache` | a cache of Gradle downloads |
 | `pods-cache` | a cache of CocoaPods |
-| `xcode-cache` | a cache of Xcode derived data |
 | `artifact-cache` | an artifact built from vendored source, cached by its revisions |
 | `registry-cache` | a cache stored in the GitHub Container Registry |
 
@@ -374,7 +374,7 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 |:---|:---|:---|
 | `pr-checks.yml` | the jobs that read the tree: tracked files, changelog versions, workflow and shell lint | every event of your checks workflow |
 | `pull-request.yml` | the jobs that read the pull request: its title and its commits' authors, the promotion chain, the required checks against the base branch's ruleset | `pull_request` |
-| `release.yml` | release trigger, discover, publish to pub.dev | `push` (changelog), `workflow_dispatch` |
+| `release.yml` | release trigger, your `make archive` on the stamped tree, the tag, and the upload of that archive to pub.dev | `push` (changelog), `workflow_dispatch` |
 | `upgrade-check.yml` | one pull request per kind: the Flutter SDK pin, the lockfiles and, when you opt in, the pins of `tool/versions.env` and every action ref | `schedule` |
 | `triage.yml` | labels and assigns, and takes the `test-` labels off | `issues`, `pull_request_target` |
 | `labels.yml` | syncs labels to `tool/labels.json` plus your own `labels.extra.json`, in your `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` |
@@ -416,6 +416,7 @@ Run each through `bash tool/ci_tool.sh <path>`.
 |:---|:---|
 | `tool/ci_tool.sh` | the one file that a package commits: it fetches the pinned release into `.ci-tool/<ref>/` once and runs a tool from there |
 | `tool/lint_shell.sh` | shellcheck, the portability scans, and the rule that an early success states its reason (`# passes: <reason>`). Run it on your own scripts |
+| `tool/check_archive.sh` | lets pub write the archive it would upload, and holds its files and its size to `tool/archive.tsv` ([add it](docs/UPDATING.md#moving-to-1700)) |
 | `tool/check_glibc_ceiling.sh` | fails a Linux library that asks for a newer glibc, libgcc or libstdc++ than the floor you give. `tool/glibc_floors.tsv` has each glibc's limits |
 | `tool/support_matrix/support.sh` | the support model. You write `tool/support.yaml`, and `support.sh check` holds you to it. Its folder's README has a complete small model |
 | `tool/doc_samples/doc_samples.sh` | holds the Dart samples of your documents equal to code under `test/doc_samples/` that is proven ([add a sample](tool/doc_samples/README.md), [adopt it](docs/UPDATING.md#adopting-the-doc-samples-tool)) |
@@ -475,7 +476,7 @@ What you bring:
 |:---|:---|
 | The secret `pub-credentials` | for `release.yml`: the pub.dev credential |
 | The secret `CI_ACTIONS_TOKEN` | only for `upgrade-check.yml` called with `sweepActions: true`. Everything else runs on `GITHUB_TOKEN` |
-| Organization variables | none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>`, and `actions/plan` reads them |
+| Organization variables | only for an organization with a Mac of its own: `OWN_RUNNER_AUTHORS`, the JSON list of the logins whose pull requests it may run. The Mac controller writes its own `OWN_RUNNER_<NAME>`, and `actions/plan` reads them |
 | Labels | `labels.yml` syncs every label of `tool/labels.json` |
 | People | `triage.yml` assigns no one unless you pass `assignee`. `auto-close.yml` mentions no one unless you pass `maintainers-mention` |
 
@@ -483,7 +484,7 @@ Without those variables, a run behaves as if there were no Mac controller.
 
 The labels that the automations act on:
 
-- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners
+- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners. No label starts a run: a test label counts from the next run on, and for the commit that stands you press "Re-run all jobs", or run `gh run rerun <id>`, once its run has ended
 - for auto-close: `fix-released` and `kept-open`
 
 A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the unit of compatibility. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#this-repository-once) says what a fork changes.

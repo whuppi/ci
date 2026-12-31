@@ -19,9 +19,9 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device (an iOS 27 one, whose daemons install_runtime.sh wrote
-#      off before the boot, is then checked and waited for with
-#      wait_simulator.sh), then fails the version unless the version of the
+#   3. boots the device and waits with wait_simulator.sh until the Mac answers
+#      quickly again (it also checks the daemons that install_runtime.sh wrote off
+#      on an iOS 27 device), then fails the version unless the version of the
 #      runtime the install made the device on begins with the version and
 #      Safari's CFBundleShortVersionString begins with the same major and minor.
 #      `simctl list` is not asked again: on a machine still busy with the boot
@@ -48,7 +48,8 @@
 # The walk waits for the full first boot (`bootstatus -b`), data migration
 # included, because a package's tests use a fully booted device. On GitHub's
 # Macs that takes about 1.5 to 5 minutes per version. A terminal status other
-# than Finished fails the version at once, naming the status text. A device
+# than Finished gets one new device of the same kind, and fails the version the second
+# time, naming the status text (boot_lib.sh). A device
 # that reports none within IOS_SIMULATOR_BOOT_LIMIT fails the version, naming the
 # limit, with the booted devices and the load of the Mac. After Finished the process must exit within
 # IOS_SIMULATOR_COMMAND_LIMIT; one that does not is ended there, naming the
@@ -65,7 +66,8 @@
 # runner uses, so nothing changes when they are unset:
 #   IOS_SIMULATOR_TABLE          the table to read (default runtimes.txt)
 #   IOS_SIMULATOR_INSTALL        the install script (default install_runtime.sh)
-#   IOS_SIMULATOR_WAIT           the wait after an iOS 27 boot (default wait_simulator.sh)
+#   IOS_SIMULATOR_WAIT           the wait after a boot (default wait_simulator.sh)
+#   IOS_SIMULATOR_QUIET          what writes off a new iOS 27 device's daemons (default quiet_simulator.sh)
 #   IOS_SIMULATOR_AS_ROOT        the command that removes a file as root; set
 #                                and empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_RUNTIMES_DIR   folder of package runtimes (default
@@ -92,6 +94,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/ios_simulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/mac_load.sh"
+source "$here/boot_lib.sh"
 source "$here/xcode_select.sh"
 source "$here/reclaim_assets.sh"
 
@@ -150,94 +153,6 @@ listed() {
     | select(.version == $want or (.version | startswith($want + ".")))] | length > 0' <<< "$json" >/dev/null
 }
 
-# terminal_status <log>: prints bootstatus's terminal status line and the text
-# that follows it, tab separated, when the log holds an isTerminal=YES status.
-# Returns 1 when no terminal status has been printed yet.
-terminal_status() {
-  local line text
-  line="$(grep -m1 'isTerminal=YES' "$1" || true)"
-  [ -n "$line" ] || return 1
-  text="$(awk 'found { s = $0; sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); if (s != "") { print s; exit } } /isTerminal=YES/ { found = 1 }' "$1")"
-  printf '%s\t%s\n' "$line" "$text"
-}
-
-# stop_tree <pid>: ends a process and everything it started, as bounded does.
-stop_tree() {
-  local all p
-  all="$(_bounded_tree "$1")"
-  for p in $all; do kill "$p" 2>/dev/null || true; done
-  _bounded_gone "$all" "$(clock_at "$_BOUNDED_GRACE")"
-  for p in $all; do
-    if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null || true; fi
-  done
-}
-
-# bootstatus_wait <version> <udid>: runs bootstatus for the device, streaming
-# its output, and fails at once when it reports a terminal status whose text
-# is not Finished. The whole wait ends at IOS_SIMULATOR_BOOT_LIMIT, with the booted
-# devices and the load of the Mac. Once Finished is printed, the process must exit within
-# IOS_SIMULATOR_COMMAND_LIMIT, or it is ended there naming the command and the
-# limit. Returns 1 with a message naming the version and status.
-bootstatus_wait() {
-  local v="$1" udid="$2"
-  local log="$work/bootstatus-$v.log" status_file="$work/bootstatus-$v.status"
-  local pid off=0 size st=0 terminal tline ttext finished_deadline=""
-  : > "$log"
-  rm -f "$status_file"
-  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
-   echo "$?" > "$status_file") &
-  pid=$!
-  while [ ! -s "$status_file" ]; do
-    size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
-    if [ "${size:-0}" -gt "$off" ]; then
-      dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
-      off="$size"
-    fi
-    if terminal="$(terminal_status "$log")"; then
-      IFS=$'\t' read -r tline ttext <<< "$terminal"
-      if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
-        stop_tree "$pid"
-        wait "$pid" 2>/dev/null || true
-        echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
-        return 1
-      fi
-      if [ "$ttext" = Finished ]; then
-        if [ -z "$finished_deadline" ]; then
-          finished_deadline="$(clock_at "$IOS_SIMULATOR_COMMAND_LIMIT")"
-        elif clock_past "$(clock_at)" "$finished_deadline"; then
-          stop_tree "$pid"
-          wait "$pid" 2>/dev/null || true
-          echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_COMMAND_LIMIT seconds after Finished" >&2
-          return 1
-        fi
-      fi
-    fi
-    sleep 0.1
-  done
-  wait "$pid" || true
-  st="$(cat "$status_file")"
-  size="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"
-  if [ "${size:-0}" -gt "$off" ]; then
-    dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
-  fi
-  if terminal="$(terminal_status "$log")"; then
-    IFS=$'\t' read -r tline ttext <<< "$terminal"
-    if [ -n "$ttext" ] && [ "$ttext" != Finished ]; then
-      echo "::error::ios-simulator: $v: the device did not boot: $tline $ttext" >&2
-      return 1
-    fi
-  fi
-  if [ "$st" = 124 ]; then
-    echo "::error::ios-simulator: $v: the device did not boot: 'xcrun simctl bootstatus $udid -b' did not end in $IOS_SIMULATOR_BOOT_LIMIT seconds" >&2
-    mac_load
-    return 1
-  fi
-  if [ "$st" != 0 ]; then
-    echo "::error::ios-simulator: $v: the device did not boot (exit $st)" >&2
-    return 1
-  fi
-}
-
 # install_and_prove <version>: fetches the runtime the machine lacks, boots the
 # device of the table's model for it, and proves the runtime and Safari are the
 # version asked for. Runs under walk_values' time limit, so it speaks by its
@@ -271,11 +186,13 @@ install_and_prove() {
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
-  bootstatus_wait "$v" "$udid" || return 1
-  # An iOS 27 device leaves the Mac busy; the walk goes on once it answers again.
-  if [[ "$v" == 27 || "$v" == 27.* ]]; then
-    bash "$wait_script" "$udid" || return 1
-  fi
+  local up=0 booted_udid=""
+  boot_device "$v" "$udid" "$work" || up=1
+  udid="$booted_udid"
+  echo "$udid" > "$work/udid-$v"
+  [ "$up" = 0 ] || return 1
+  # A booted device leaves the Mac busy; the walk goes on once it answers again.
+  bash "$wait_script" "$udid" "$v" || return 1
   booted="$(sed -n 's/^version=//p' "$res")"
   echo "booted runtime $booted"
   case "$booted" in
