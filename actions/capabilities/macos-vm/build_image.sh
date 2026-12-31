@@ -13,6 +13,9 @@
 # arch (the word x64). A hosted runner's disk is cleared first (clear_disk.sh).
 # The folder appears only when every step succeeded.
 #
+# MACOS_VM_XCODE_DIR may name a folder of Xcode archives (install_xcode.sh), which go
+# into the image; without it the image has the Command Line Tools alone.
+#
 # It takes hours. The screens of every step are in <work>/shots, what the guest said in
 # <work>/guest.log. It pushes nothing: pack_image.sh does, and only when asked.
 #
@@ -29,7 +32,8 @@ source "$here/macos_vm_lib.sh"
 
 clean_up() {
   if vm_alive; then vm_quit; fi
-  if [ -f "$vm/server.pid" ]; then kill "$(cat "$vm/server.pid")" 2>/dev/null || true; fi
+  # The server may have ended by itself, or never started.
+  kill "$(cat "$vm/server.pid" 2>/dev/null)" 2>/dev/null || true
 }
 trap clean_up EXIT
 

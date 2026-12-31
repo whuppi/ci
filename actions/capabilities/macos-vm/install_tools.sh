@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the installed system, logs in for the first time, installs the Command Line
-# Tools and shuts the system down.
+# Tools, and the Xcodes of MACOS_VM_XCODE_DIR when it is set (install_xcode.sh), and
+# shuts the system down.
 #
 # The first start makes the user and posts the guest's host key (guest_first.sh), which
 # is waited for before the first login, so that this login too checks the host.
@@ -35,6 +36,7 @@ tools() {
   vm_ssh_password 'bash -s' < "$here/guest_tools.sh"
 }
 bounded "$MACOS_VM_TOOLS_LIMIT" tools || vm_give_up "the Command Line Tools were not installed"
+bash "$here/install_xcode.sh" "$vm"
 
 # The connection ends with the guest, so its status says nothing.
 bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo shutdown -h now' || true

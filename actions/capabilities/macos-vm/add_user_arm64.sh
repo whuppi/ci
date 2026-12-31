@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Makes the user `runner` in a freshly started arm64 system, through the user `admin`
+# that Cirrus Labs' images have, and installs the Command Line Tools when it lacks them.
+#
+# It runs after every boot, since the system is used as it was pulled. The guest's host
+# key is read by ssh-keyscan from 127.0.0.1, where only this machine's qemu listens; from
+# then on every connection checks it. The caller, boot_macos_vm.sh, reports a failure and
+# ends the machine.
+#
+# Usage: add_user_arm64.sh <state folder>
+: "${MACOS_VM_ARM64_TOOLS_LIMIT:=14400}"   # seconds the Command Line Tools may take in the emulator
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+vm="$(cd "${1:?usage: add_user_arm64.sh <state folder>}" && pwd)"
+source "$here/macos_vm_lib.sh"
+
+began=$SECONDS
+deadline="$(clock_at "$MACOS_VM_LOGIN_LIMIT")"
+while :; do
+  vm_alive || vm_fail "the virtual machine ended before ssh answered"
+  # A guest that does not answer yet gives no key, which is not yet a fault.
+  ssh-keyscan -T 60 -t ed25519 -p "$(cat "$vm/port")" 127.0.0.1 2>/dev/null |
+    awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
+  if [ -s "$vm/hostkey" ]; then break; fi
+  if clock_past "$(clock_at)" "$deadline"; then vm_fail "ssh did not answer within $MACOS_VM_LOGIN_LIMIT seconds"; fi
+  sleep "$MACOS_VM_LOGIN_PAUSE"
+done
+echo "macos-vm: ssh answered after $((SECONDS - began)) s"
+vm_known_host "$vm/hostkey"
+
+export VM_LOGIN="admin"
+vm_wait_login || vm_fail "the user admin of the pulled system cannot log in"
+make_user() {
+  vm_ssh_password 'cat > /tmp/user.sh && echo admin | sudo -S sh /tmp/user.sh' < "$here/guest_arm64_user.sh"
+}
+bounded "$MACOS_VM_LOGIN_LIMIT" make_user || vm_fail "the user runner could not be made"
+
+export VM_LOGIN="runner"
+bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true' || vm_fail "the user runner cannot log in or has no sudo"
+tools() {
+  vm_ssh_password 'bash -s' < "$here/guest_tools.sh"
+}
+bounded "$MACOS_VM_ARM64_TOOLS_LIMIT" tools || vm_fail "the Command Line Tools were not installed"
+echo "macos-vm: the user is ready after $((SECONDS - began)) s"

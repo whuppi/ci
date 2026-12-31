@@ -1,9 +1,10 @@
 name: macOS virtual machine
 description: >
-  Boots a ready macOS image in a virtual machine on a GitHub-hosted x64 Linux
-  runner and waits until ssh answers: x64 under KVM, arm64 in an emulated Apple
-  chip, which is far slower. It frees the runner's disk, fetches the encrypted
-  image by its digest, checks and unpacks it, and starts it;
+  Boots macOS in a virtual machine on a GitHub-hosted x64 Linux runner and waits
+  until ssh answers: x64 under KVM, arm64 in an emulated Apple chip, which is far
+  slower. It frees the runner's disk and gets the system: for x64 our encrypted
+  image, by its digest; for arm64 one of Cirrus Labs' public images, by the
+  digest tool/versions.env pins, with an emulator from our own archive or built here;
   run_row_in_macos_vm.sh runs a make target in the machine and stop_macos_vm.sh
   ends it, both found in this folder. The image's key comes from the environment
   variable MACOS_VM_IMAGE_KEY of the step that uses this action. A machine that
@@ -15,8 +16,17 @@ inputs:
     required: false
     default: x64
   image:
-    description: The image by its digest, <registry>/<repository>@sha256:<64 hex digits>. A tag is refused.
-    required: true
+    description: Our archive by its digest, <registry>/<repository>@sha256:<64 hex digits>; a tag is refused. For x64 it is the system and required; for arm64 it is the emulator alone, and empty builds it, about 20 minutes.
+    required: false
+    default: ""
+  system:
+    description: The Cirrus Labs image an arm64 machine runs, <name>:<tag>, which tool/versions.env must pin.
+    required: false
+    default: macos-golden-gate-xcode:27.2
+  simulator-scale:
+    description: What the iOS simulator's time limits are multiplied by in the machine; empty means 1 for x64 and 6 for arm64.
+    required: false
+    default: ""
   cpus:
     description: Virtual CPUs.
     required: false
@@ -39,6 +49,10 @@ inputs:
     default: ""
   copy-limit:
     description: Seconds one copy into the machine may take; empty means 600 for x64 and 3600 for arm64.
+    required: false
+    default: ""
+  setup-limit:
+    description: Seconds the setup of a row's keys in the machine may take (SDKs, browsers, simulator); empty means 2400 for x64 and 10800 for arm64.
     required: false
     default: ""
   results-limit:
@@ -66,7 +80,26 @@ runs:
         bash "$GITHUB_ACTION_PATH/prepare_host.sh"
         bash "$GITHUB_ACTION_PATH/clear_disk.sh"
 
+    # The arm64 disk is a raw file of up to 93 GB, which each boot copies.
+    - name: Mount a compressed volume
+      if: inputs.arch == 'arm64'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/mount_volume.sh" "$RUNNER_TEMP/macos-vm-volume" 15
+
+    - name: Get the arm64 system and its emulator
+      if: inputs.arch == 'arm64'
+      shell: bash
+      env:
+        INPUTS_IMAGE: ${{ inputs.image }}
+        MACOS_VM_SYSTEM: ${{ inputs.system }}
+        MACOS_VM_IMAGE_DIR: ${{ runner.temp }}/macos-vm-volume/image
+        MACOS_VM_SYSTEM_DIR: ${{ runner.temp }}/macos-vm-volume/system
+        MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+        MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/prepare_arm64.sh"
+
     - name: Fetch the image
+      if: inputs.arch != 'arm64'
       shell: bash
       env:
         INPUTS_ARCH: ${{ inputs.arch }}
@@ -80,12 +113,17 @@ runs:
       shell: bash
       env:
         INPUTS_ARCH: ${{ inputs.arch }}
+        MACOS_VM_IMAGE_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/image', runner.temp) || '' }}
+        MACOS_VM_SYSTEM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/system', runner.temp) || '' }}
+        IOS_SIMULATOR_SCALE: ${{ inputs.simulator-scale || (inputs.arch == 'arm64' && '6' || '1') }}
+        MACOS_VM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/state', runner.temp) || '' }}
         INPUTS_CPUS: ${{ inputs.cpus }}
         INPUTS_MEMORY_MB: ${{ inputs.memory-mb }}
         MACOS_VM_LOGIN_LIMIT: ${{ inputs.login-limit || (inputs.arch == 'arm64' && '2700' || '900') }}
         MACOS_VM_TRY_LIMIT: ${{ inputs.command-limit || (inputs.arch == 'arm64' && '300' || '40') }}
         MACOS_VM_LOST_LIMIT: ${{ inputs.lost-limit || (inputs.arch == 'arm64' && '600' || '120') }}
         MACOS_VM_COPY_LIMIT: ${{ inputs.copy-limit || (inputs.arch == 'arm64' && '3600' || '600') }}
+        MACOS_VM_SETUP_LIMIT: ${{ inputs.setup-limit || (inputs.arch == 'arm64' && '10800' || '2400') }}
         MACOS_VM_RESULTS_LIMIT: ${{ inputs.results-limit || (inputs.arch == 'arm64' && '240' || '60') }}
       run: |
         set -euo pipefail

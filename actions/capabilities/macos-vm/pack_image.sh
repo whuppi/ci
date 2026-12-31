@@ -2,7 +2,7 @@
 # Packs an image folder into encrypted pieces, and pushes such pieces to a registry
 # when it is called with `push`. Packing uploads nothing.
 #
-#   pack   tars the files build_image.sh made, cuts the stream every 512 MiB,
+#   pack   tars the files build_image.sh or build_arm64_emulator.sh made, cuts the stream every 512 MiB,
 #          compresses each piece (zstd), encrypts it (openssl, AES-256 with a key
 #          derived by PBKDF2) and seals it (image_pieces.py). The pieces folder then
 #          holds piece-0001.bin and on, and index.txt; the image cannot be read from
@@ -34,26 +34,20 @@ usage() {
 }
 
 pack() {
-  local image="$1" out="$2" name raw number=0 piece arch files=()
+  local image="$1" out="$2" name arch files=()
   arch="$(image_arch "$image")"
   while IFS= read -r name; do
     [ -f "$image/$name" ] || vm_fail "$image holds no $name; build_image.sh makes the image folder"
     files+=("$name")
   done < <(image_files "$arch")
   if [ -d "$out" ] && [ -n "$(ls -A "$out")" ]; then vm_fail "$out is not empty; give a new folder for the pieces"; fi
-  # The unencrypted cuts wait outside the pieces folder.
-  rm -rf "$out.raw"
-  mkdir -p "$out" "$out.raw"
-  # -S: the arm64 disk is a raw file with holes.
-  tar -S -cf - -C "$image" "${files[@]}" | split -b 536870912 -a 4 - "$out.raw/"
-  for raw in "$out.raw"/*; do
-    number=$((number + 1))
-    piece="$(printf 'piece-%04d.bin' "$number")"
-    zstd -q -3 -T0 -c "$raw" | encrypt_to "$out/$piece"
-    rm -f "$raw"
-    echo "macos-vm: packed $piece"
-  done
-  rmdir "$out.raw"
+  mkdir -p "$out"
+  # GNU split hands each cut to the filter,
+  # so an unencrypted piece is never on the disk. The filter names the file in $FILE.
+  tar -cf - -C "$image" "${files[@]}" |
+    CIPHER_WORDS="${CIPHER[*]}" SHELL=/bin/bash split -b 536870912 -a 4 --numeric-suffixes=1 --additional-suffix=.bin \
+      --filter='set -o pipefail; zstd -q -3 -T0 -c | openssl enc $CIPHER_WORDS -salt -out "$FILE" && echo "macos-vm: packed ${FILE##*/}"' \
+      - "$out/piece-"
   python3 "$here/image_pieces.py" seal "$out"
   du -sh "$out"
 }

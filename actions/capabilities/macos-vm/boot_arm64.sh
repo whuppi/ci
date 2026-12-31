@@ -4,33 +4,48 @@
 #
 # The arguments of qemu follow boot-ambrosia.sh of
 # github.com/steelbrain/experiment-macOS-arm64-on-linux-x86, without its graphics card.
-# The emulator, its firmware (ambrosia.bin) and the machine's number (ecid) come from
-# the image folder; disk.img and aux.img are the state folder's own and are written to.
+# The emulator and its firmware (ambrosia.bin) come from the image folder. The machine's
+# number and its aux.img are made from the pulled system's config.json and nvram.bin;
+# aux.img and disk.img, which the caller put there, are the state folder's own and are
+# written to.
 # An emulator that ends right away fails here, with the end of its log.
 #
 # Input by environment: MACOS_VM_ARM64_BUNDLE, `true` loads Config.cpio, the kernel
 # additions of that project; without it the guest starts as Apple made it (default false).
 #
-# Usage: boot_arm64.sh <image folder> <state folder> <cpus> <memory in MB> <ssh port>
+# Usage: boot_arm64.sh <image folder> <system folder> <state folder> <cpus> <memory in MB> <ssh port>
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-[ $# -eq 5 ] || { echo "usage: $0 <image folder> <state folder> <cpus> <memory in MB> <ssh port>" >&2; exit 2; }
+[ $# -eq 6 ] || { echo "usage: $0 <image folder> <system folder> <state folder> <cpus> <memory in MB> <ssh port>" >&2; exit 2; }
 image="$(cd "$1" && pwd)"
-vm="$(cd "$2" && pwd)"
-cpus="$3"
-memory="$4"
-port="$5"
+system="$(cd "$2" && pwd)"
+vm="$(cd "$3" && pwd)"
+cpus="$4"
+memory="$5"
+port="$6"
 source "$here/macos_vm_lib.sh"
 
 packages=()
 while IFS= read -r name; do packages+=("$name"); done < "$image/packages.txt"
 bash "$here/../../../tool/ci/apt_install.sh" "${packages[@]}"
 
-VM_QEMU="$image/qemu-system-aarch64"
+# The machine reads nvram.bin without its first 16 KiB, as boot-ambrosia.sh trims it.
+dd if="$system/nvram.bin" of="$vm/aux.img" bs=16384 skip=1 status=none
+ecid="$(python3 - "$system/config.json" <<'PYTHON'
+import base64
+import json
+import plistlib
+import sys
+
+with open(sys.argv[1], encoding="utf8") as config:
+    print(plistlib.loads(base64.b64decode(json.load(config)["ecid"]))["ECID"])
+PYTHON
+)"
+export VM_QEMU="$image/qemu-system-aarch64"
 VM_ARGS=(
   -accel "tcg,thread=multi"
-  -M "vmapple,uuid=$(cat "$image/ecid"),memory-backend=ram,dump-guest-core=off"
+  -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
   -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on"
   -smp "$cpus" -bios "$image/ambrosia.bin"
   -drive "file=$vm/aux.img,if=pflash,format=raw"

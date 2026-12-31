@@ -3,7 +3,7 @@
 # monitor and screen, the web server a guest is set up from, and ssh into the guest.
 #
 # Source it after setting `vm`, the folder of one machine, as an absolute path. It
-# sources tool/ci/capability_lib.sh. In the folder: pid, port, monitor (qemu's control
+# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, monitor (qemu's control
 # socket), qemu.log, known_hosts, id_ed25519, shots/last.png and the other screens;
 # while an image is built also web/ (what the guest may fetch), posts/ (the last text
 # the guest posted under each name) and guest.log (all of them).
@@ -12,7 +12,8 @@
 #   vm_need_numbers <NAME=value…>
 #                             ends the script when a value is no whole number
 #   image_files <x64|arm64>   prints the names of an image folder's files; the first is
-#                             `arch`, a file that holds that word
+#                             `arch`, a file that holds that word. For arm64 it is the
+#                             emulator's folder, since its system is pulled apart
 #   image_arch <folder>       prints that word, or ends the script
 #   vm_args <cpus> <MB> <port> <code> <vars> <opencore>
 #                             fills the array VM_ARGS with the machine every script
@@ -38,18 +39,10 @@
 #   vm_type <text>            types the text and the return key
 #   vm_serve                  serves web/ to the guest and keeps what it posts; the
 #                             server's process id goes to server.pid
-: "${MACOS_VM_LOGIN_LIMIT:=900}"      # seconds the guest may take to answer ssh
-: "${MACOS_VM_LOGIN_PAUSE:=10}"       # seconds between two tries of ssh
-: "${MACOS_VM_TRY_LIMIT:=40}"         # seconds one short command over ssh may take
-: "${MACOS_VM_LOST_LIMIT:=120}"       # seconds without an answer until a connection is lost
-: "${MACOS_VM_END_LIMIT:=300}"        # seconds a guest may take to shut down
-: "${MACOS_VM_START_PAUSE:=3}"        # seconds qemu gets to refuse its arguments
-: "${MACOS_VM_MENU_PAUSE:=12}"        # seconds until the boot menu takes a key
-: "${MACOS_VM_RECOVERY_PAUSE:=200}"   # seconds until the recovery system shows its window
-: "${MACOS_VM_TERMINAL_PAUSE:=25}"    # seconds until the terminal takes keys
 
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$lib_dir/../../../tool/ci/capability_lib.sh"
+source "$lib_dir/macos_vm_limits.sh"
 
 vm_fail() {
   echo "::error::macos-vm: $*" >&2
@@ -68,7 +61,7 @@ vm_need_numbers() {
 image_files() {
   case "$1" in
     x64) printf '%s\n' arch OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 ssh_host.pub disk.qcow2 ;;
-    arm64) printf '%s\n' arch qemu-system-aarch64 ambrosia.bin Config.cpio packages.txt ecid aux.img ssh_host.pub disk.img ;;
+    arm64) printf '%s\n' arch qemu-system-aarch64 ambrosia.bin Config.cpio packages.txt ;;
     *) vm_fail "the arch is x64 or arm64, got '$1'" ;;
   esac
 }
@@ -201,7 +194,7 @@ vm_ssh() {
 
 # The password is the user's own name and no secret: ssh listens on 127.0.0.1 only, and
 # boot_macos_vm.sh turns the password login off. VM_LOGIN names another user than
-# runner while the arm64 image is built.
+# runner while an arm64 system gets its user.
 vm_ssh_password() {
   local user="${VM_LOGIN:-runner}"
   vm_ssh_options

@@ -7,8 +7,8 @@
 # piece is decrypted; then decrypt, decompress and untar into the image folder. The
 # image folder appears only when all of it succeeded, and its files are read only.
 #
-# A piece that is already there with the right hash is not downloaded again, so a run
-# that broke off goes on where it stopped. An image folder that a run finished from the
+# A piece that is already there with the right hash is not downloaded again, so a
+# download that broke off goes on where it stopped; a piece is deleted once unpacked. An image folder that a run finished from the
 # same digest is used as it is.
 #
 # Input by environment:
@@ -100,6 +100,8 @@ unpack() {
   local name
   while IFS= read -r name; do
     decrypt_from "$pieces/$name" | zstd -q -d -c || return 1
+    # The disk does not hold a large image twice, so a piece goes once it is unpacked.
+    rm -f "$pieces/$name"
   done <<< "$names"
 }
 unpack | tar -xf - -C "$image.part" || vm_fail "the image could not be decrypted and unpacked"
