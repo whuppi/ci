@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Boots a ready macOS image in a virtual machine and waits for ssh.
 #
-# The image folder (fetch_image.sh, build_image.sh or build_arm64_image.sh makes it) is
-# only read, so every boot starts from the same bytes. x64 runs under KVM, the same
-# machine on Intel and AMD hosts (macos_vm_lib.sh): the disk and OpenCore each get a
-# qcow2 overlay in the state folder, and the firmware's variables are copied there.
-# arm64 is emulated without KVM and far slower (boot_arm64.sh): its disk is copied
-# there, since that machine opens the disk twice and takes no overlay.
+# The image folder is only read, so every boot starts from the same bytes. x64 runs
+# under KVM, the same machine on Intel and AMD hosts (macos_vm_lib.sh): the disk and
+# OpenCore each get a qcow2 overlay in the state folder, and the firmware's variables are
+# copied there. arm64 is emulated without KVM and far slower (boot_arm64.sh): its image
+# folder holds the emulator, and the system comes from a folder of its own, whose disk is
+# copied, since that machine opens the disk twice and takes no overlay.
 #
-# ssh is forwarded from 127.0.0.1 only, and the guest's host key is known from the
-# image. The first login uses the image's password; it installs a key made for this run
-# and turns that login off.
+# ssh is forwarded from 127.0.0.1 only, and the guest's host key is checked: x64 has it in
+# the image, arm64 reads it at the first answer (add_user_arm64.sh, which also makes the
+# user). The first login uses a password; it installs a key made for this run and turns
+# that login off.
 #
 # On failure it names the last screen, prints the end of qemu's log and ends the
 # machine. prepare_host.sh must have run on this host.
 #
 # Input by environment:
 #   MACOS_VM_IMAGE_DIR    the image folder (default $RUNNER_TEMP/macos-vm-image)
+#   MACOS_VM_SYSTEM_DIR   arm64 only: the pulled system (default $RUNNER_TEMP/macos-vm-system)
 #   MACOS_VM_DIR          the state folder (default $RUNNER_TEMP/macos-vm)
 #   INPUTS_ARCH           x64 or arm64 (default x64); the image must be of that arch
 #   INPUTS_CPUS           virtual CPUs (default 4)
@@ -25,6 +27,8 @@
 #   MACOS_VM_*_LIMIT      the time limits macos_vm_lib.sh and run_row_in_macos_vm.sh
 #                         declare; the ones set here are kept in the state folder, where
 #                         run_row_in_macos_vm.sh reads them
+#   IOS_SIMULATOR_SCALE   what the ios-simulator capability multiplies its limits by in
+#                         the guest; kept in the state folder too
 #   RESULT_FILE           when set, a file that gets dir=<state folder> and port=<port>
 #
 # Usage: boot_macos_vm.sh
@@ -54,21 +58,29 @@ found="$(image_arch "$image")"
 while IFS= read -r name; do
   [ -f "$image/$name" ] || vm_fail "$image holds no $name; fetch_image.sh makes the image folder"
 done < <(image_files "$arch")
+system="${MACOS_VM_SYSTEM_DIR:-$temp/macos-vm-system}"
+if [ "$arch" = arm64 ]; then
+  for name in disk.img nvram.bin config.json digest; do
+    [ -f "$system/$name" ] || vm_fail "$system holds no $name; pull_tart_image.sh makes that folder"
+  done
+fi
 image="$(cd "$image" && pwd)"
 if vm_alive; then vm_fail "a virtual machine already runs in $vm; stop_macos_vm.sh ends it"; fi
 
 rm -rf "$vm/shots"
 rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$vm/aux.img" \
   "$vm/serial.log" "$vm/id_ed25519" "$vm/id_ed25519.pub" "$vm/known_hosts"
-env | awk -F= '/^MACOS_VM_[A-Z]+_LIMIT=[0-9]+$/ { print ": \"${" $1 ":=" $2 "}\"" }' > "$vm/limits.sh"
+{
+  env | awk -F= '/^MACOS_VM_[A-Z0-9_]+_LIMIT=[0-9]+$/ { print ": \"${" $1 ":=" $2 "}\"" }'
+  printf 'export IOS_SIMULATOR_SCALE=%q\n' "${IOS_SIMULATOR_SCALE:-1}"
+} > "$vm/limits.sh"
 ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
 
 echo "macos-vm: starting $arch ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
 if [ "$arch" = arm64 ]; then
-  cp --reflink=auto --sparse=always "$image/disk.img" "$vm/disk.img"
-  cp "$image/aux.img" "$vm/aux.img"
-  chmod u+w "$vm/disk.img" "$vm/aux.img"
-  bash "$here/boot_arm64.sh" "$image" "$vm" "$cpus" "$memory" "$port"
+  cp --reflink=auto --sparse=always "$system/disk.img" "$vm/disk.img"
+  bash "$here/boot_arm64.sh" "$image" "$system" "$vm" "$cpus" "$memory" "$port"
+  bash "$here/add_user_arm64.sh" "$vm" || vm_give_up "the arm64 machine did not come up; the lines above say why"
 else
   for name in disk OpenCore; do
     qemu-img create -q -f qcow2 -F qcow2 -b "$image/$name.qcow2" "$vm/$name.qcow2"
@@ -78,10 +90,9 @@ else
   vm_args "$cpus" "$memory" "$port" "$image/OVMF_CODE.fd" "$vm/OVMF_VARS.fd" "$vm/OpenCore.qcow2"
   vm_start -drive "id=hd,if=none,format=qcow2,cache=unsafe,discard=unmap,file=$vm/disk.qcow2" \
     -device "ide-hd,bus=sata.4,drive=hd,rotation_rate=1"
+  vm_known_host "$image/ssh_host.pub"
+  vm_wait_login || vm_give_up "the virtual machine did not come up"
 fi
-vm_known_host "$image/ssh_host.pub"
-
-vm_wait_login || vm_give_up "the virtual machine did not come up"
 
 # sshd reads its settings anew for each connection, so the next one sees the change.
 install_key() {

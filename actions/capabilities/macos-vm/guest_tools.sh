@@ -3,7 +3,13 @@
 # window, through softwareupdate.
 #
 # The flag file makes softwareupdate offer the tools; without it they are not listed.
+# A system that has them already is left as it is.
 set -euo pipefail
+
+if xcode-select -p > /dev/null 2>&1; then
+  clang --version
+  exit 0  # passes: the tools are there, and clang just ran
+fi
 
 flag=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
 sudo touch "$flag"
