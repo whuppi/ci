@@ -15,7 +15,7 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 
 mkdir -p "$dir/bin" "$dir/posts" "$dir/home"
-stubs="diskutil shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep"
+stubs="diskutil shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep stat pgrep"
 for stub in $stubs; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/bin/$stub"; done
 cat > "$dir/bin/curl" <<'STUB'
 #!/bin/sh
@@ -49,6 +49,8 @@ cat > "$dir/bin/softwareupdate" <<'STUB'
 STUB
 printf '#!/bin/sh\nexit "${TOOLS_ARE_THERE:-1}"\n' > "$dir/bin/xcode-select"
 printf '#!/bin/sh\necho "$ARCHS"\n' > "$dir/bin/lipo"
+printf '#!/bin/sh\necho "${CONSOLE:-}"\n' > "$dir/bin/stat"
+printf '#!/bin/sh\n[ -z "${SOUND:-}" ] || echo "$SOUND"\n' > "$dir/bin/pgrep"
 cat > "$dir/bin/sudo" <<'STUB'
 #!/bin/sh
 echo "sudo $*" >> "$CALLS"
@@ -131,7 +133,15 @@ run 0 bash "$here/guest_quiet.sh" --
 has "$dir/calls" "sudo -n mdutil -a -i off"
 has "$dir/calls" "sudo -n softwareupdate --schedule off"
 has "$dir/calls" "sudo -n tmutil disable"
-[ "$(wc -l < "$dir/calls" | tr -d ' ')" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
+[ "$(grep -c '^sudo' "$dir/calls")" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
+hasnt "$dir/calls" "STOP"
+run 0 bash "$here/guest_quiet.sh" CONSOLE=admin SOUND=343 --
+hasnt "$dir/calls" "STOP"
+run 0 bash "$here/guest_quiet.sh" CONSOLE=root SOUND=343 --
+has "$dir/calls" "sudo -n kill -STOP 343"
+run 0 bash "$here/guest_quiet.sh" CONSOLE=root --
+hasnt "$dir/calls" "STOP"
+ok "audiomxd is halted only while nobody is logged in at the screen"
 run 1 bash "$here/guest_quiet.sh" SUDO_FAILS=mdutil --
 has "$dir/out" "could not switch off: Spotlight's index"
 has "$dir/out" "switched off: Time Machine"
