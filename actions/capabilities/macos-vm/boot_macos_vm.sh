@@ -22,7 +22,9 @@
 #   MACOS_VM_DIR          the state folder (default $RUNNER_TEMP/macos-vm)
 #   INPUTS_ARCH           x64 or arm64 (default x64); the image must be of that arch
 #   INPUTS_CPUS           virtual CPUs (default 4)
-#   INPUTS_MEMORY_MB      memory in MB (default 12288 for x64, 8192 for arm64)
+#   INPUTS_MEMORY_MB      memory in MB (default 12288 for x64, 8192 for arm64 and beside
+#                         a phone)
+#   MACOS_VM_ANDROID      true when an Android phone will run on the host beside the machine
 #   MACOS_VM_PORT         the host port forwarded to the guest's ssh (default 2222)
 #   MACOS_VM_*_LIMIT      the time limits macos_vm_lib.sh and run_row_in_macos_vm.sh
 #                         declare; the ones set here are kept in the state folder, where
@@ -46,7 +48,7 @@ arch="${INPUTS_ARCH:-x64}"
 cpus="${INPUTS_CPUS:-4}"
 memory="${INPUTS_MEMORY_MB:-}"
 if [ -z "$memory" ]; then
-  if [ "$arch" = arm64 ]; then memory=8192; else memory=12288; fi
+  if [ "$arch" = arm64 ] || [ "${MACOS_VM_ANDROID:-false}" = true ]; then memory=8192; else memory=12288; fi
 fi
 port="${MACOS_VM_PORT:-2222}"
 

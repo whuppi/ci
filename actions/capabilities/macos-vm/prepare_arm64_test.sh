@@ -114,6 +114,12 @@ has "$dir/calls" "fetch_image arm64 ghcr.io/o/e@sha256:1"
 hasnt "$dir/calls" "git "
 ok "an archive that is named is fetched, and nothing is built"
 fresh
+echo 'MACOS_VM_ARM64_EMULATOR="ghcr.io/o/pinned@sha256:2"' > "$dir/other-pins"
+run 0 prepare_arm64.sh MACOS_VM_PINS="$dir/other-pins" --
+has "$dir/calls" "fetch_image arm64 ghcr.io/o/pinned@sha256:2"
+hasnt "$dir/calls" "git "
+ok "with none named, the archive tool/versions.env pins is fetched"
+fresh
 run 1 prepare_arm64.sh INPUTS_IMAGE=ghcr.io/o/e@sha256:1 FETCH_EXIT=1 --
 hasnt "$dir/calls" "git "
 ok "an archive that cannot be fetched is red, never a reason to build"

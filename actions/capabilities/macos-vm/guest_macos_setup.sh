@@ -19,6 +19,9 @@
 #   chrome, firefox  their install scripts; a major version is the package's floor
 #   safari           remote automation switched on, as the safari capability does
 #   fat-volume       make_volume.sh
+#   android-emulator the Android command line tools, the phone's address and a JDK. The phone
+#                    itself runs on the Linux host under KVM (run_row_in_macos_vm.sh), with
+#                    its keys api-level, android-emulator-* and hw-accel
 #   ios-simulator    install_runtime.sh, name_device.sh, wait_simulator.sh,
 #                    prove_safari_page.sh and lost_page.sh; it needs an Xcode in the image.
 #                    A row with no ios-simulator-runtime gets the newest one the image has
@@ -64,13 +67,14 @@ while IFS= read -r key; do
     fvm | fvm-floor | java | chrome | firefox | safari | fat-volume) ;;
     rust | rust-vendor-paths | rust-targets | rust-target-dir-file) ;;
     ios-simulator | ios-simulator-model | ios-simulator-runtime) ;;
+    # The phone's keys, which the host serves.
+    android-emulator | android-emulator-* | api-level | hw-accel | report-json) ;;
     # The row itself, and what the host does before or after the target.
     name | runner | class | portability | job_timeout_minutes) ;;
     make | args | timeout_minutes | hung | unread | free-disk-space | machine | pair | macos-vm) ;;
     # The value keys of a cache or an emulator, which mean nothing without their own key.
     rust-cache-key | registry-cache-path | artifact-cache-name | artifact-cache-paths) ;;
     artifact-cache-ready-files | artifact-cache-key-paths | artifact-cache-key-files | artifact-cache-make) ;;
-    android-emulator-reconcile | report-json) ;;
     # Caches that only save time.
     cache | gradle-cache | registry-cache | artifact-cache) saved="$saved $key" ;;
     *) bad="$bad $key" ;;
@@ -160,7 +164,7 @@ if [ -n "$(value_of rust)" ]; then
   add_line '. "$RUNNER_TEMP/cargo-env.sh"'
 fi
 
-if [ -n "$(value_of java)" ]; then
+if [ -n "$(value_of java)" ] || [ -n "$(value_of android-emulator)" ]; then
   echo "macos-vm: guest setup: java"
   version="$(pin_of JDK_VERSION)"
   sha="$(pin_of "JDK_SHA256_$pin")"
@@ -171,6 +175,21 @@ if [ -n "$(value_of java)" ]; then
   add_line "export JAVA_HOME=$(printf '%q' "$state/jdk/Contents/Home")"
   add_line 'export PATH="$JAVA_HOME/bin:$PATH"'
   java -version
+fi
+
+if [ -n "$(value_of android-emulator)" ]; then
+  echo "macos-vm: guest setup: android"
+  # run_row_in_macos_vm.sh copied the host's command line tools here: they are Java and
+  # run on both systems. Gradle fetches what else a build names, with the licences given.
+  add_line 'export ANDROID_HOME="$HOME/android-sdk"'
+  add_line 'export ANDROID_SDK_ROOT="$ANDROID_HOME"'
+  add_line 'export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"'
+  add_line 'export ANDROID_SERIAL=10.0.2.2:5555'
+  level="$(value_of api-level)"
+  add_line "export ANDROID_EMULATOR_LEVEL=$(printf '%q' "${level:-30}")"
+  yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
+  sdkmanager platform-tools > /dev/null
+  [ -x "$ANDROID_HOME/platform-tools/adb" ] || die "sdkmanager installed no adb"
 fi
 
 if [ -n "$(value_of chrome)" ]; then

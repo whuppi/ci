@@ -3,8 +3,9 @@
 # Cirrus Labs' registry, and the emulator that runs it.
 #
 # We store no copy of macOS for arm64. Our own archive holds only the emulator and its
-# firmware; with INPUTS_IMAGE empty there is none, and the emulator is built here, which
-# takes about 20 minutes on a hosted runner. An archive that is named and cannot be
+# firmware. With INPUTS_IMAGE empty the archive is the one tool/versions.env pins as
+# MACOS_VM_ARM64_EMULATOR; when it pins none, the emulator is built here, which takes about
+# 20 minutes on a hosted runner. An archive that is named and cannot be
 # fetched is an error, never a reason to build.
 #
 # The emulator reads a raw disk only. An image whose config says diskFormat asif, Apple's
@@ -20,6 +21,7 @@
 #   MACOS_VM_SYSTEM_DIR   the folder it goes to (required)
 #   MACOS_VM_IMAGE_DIR    the folder the emulator goes to (required)
 #   INPUTS_IMAGE          the emulator's archive, as fetch_image.sh takes it, or empty
+# Override for the offline test: MACOS_VM_PINS, the file of pins (default tool/versions.env).
 #
 # Usage: prepare_arm64.sh
 set -euo pipefail
@@ -52,10 +54,14 @@ pull_system &
 pull=$!
 trap 'kill "$pull" 2>/dev/null || true' EXIT
 
-if [ -n "${INPUTS_IMAGE:-}" ]; then
-  INPUTS_ARCH=arm64 bash "$here/fetch_image.sh"
+archive="${INPUTS_IMAGE:-}"
+if [ -z "$archive" ]; then
+  archive="$(sed -n 's/^MACOS_VM_ARM64_EMULATOR="\(.*\)"$/\1/p' "${MACOS_VM_PINS:-$here/../../../tool/versions.env}")"
+fi
+if [ -n "$archive" ]; then
+  INPUTS_IMAGE="$archive" INPUTS_ARCH=arm64 bash "$here/fetch_image.sh"
 else
-  echo "macos-vm: no archive of the emulator is named, so it is built here (about 20 minutes)"
+  echo "macos-vm: no archive of the emulator is named or pinned, so it is built here (about 20 minutes)"
   bash "$here/build_arm64_emulator.sh" "$image_dir.build" "$image_dir"
   rm -rf "${image_dir:?}.build"
 fi

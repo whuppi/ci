@@ -145,6 +145,7 @@ runs:
       if: steps.row.outputs.macos-vm != ''
       with:
         arch: ${{ steps.row.outputs.macos-vm }}
+        android: ${{ steps.row.outputs.android-emulator }}
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main

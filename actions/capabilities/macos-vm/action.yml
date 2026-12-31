@@ -16,13 +16,17 @@ inputs:
     required: false
     default: x64
   image:
-    description: Our archive by its digest, <registry>/<repository>@sha256:<64 hex digits>; a tag is refused. For x64 it is the system, and empty is the one tool/versions.env pins; for arm64 it is the emulator alone, and empty builds it, about 20 minutes.
+    description: Our archive by its digest, <registry>/<repository>@sha256:<64 hex digits>; a tag is refused. For x64 it is the system, and empty is the one tool/versions.env pins; for arm64 it is the emulator alone, and empty takes the one tool/versions.env pins, or builds it, about 20 minutes, when it pins none.
     required: false
     default: ""
   system:
     description: The Cirrus Labs image an arm64 machine runs, <name>:<tag>, which tool/versions.env must pin.
     required: false
     default: macos-golden-gate-xcode:27.2
+  android:
+    description: "'true' when the row has an Android phone: it runs on the host under KVM, so the host keeps its Android SDK and the machine gets 8192 MB unless memory-mb says otherwise."
+    required: false
+    default: "false"
   simulator-scale:
     description: What the iOS simulator's time limits are multiplied by in the machine; empty means 1 for x64 and 6 for arm64.
     required: false
@@ -75,6 +79,7 @@ runs:
       shell: bash
       env:
         INPUTS_ARCH: ${{ inputs.arch }}
+        MACOS_VM_ANDROID: ${{ inputs.android }}
       run: |
         set -euo pipefail
         bash "$GITHUB_ACTION_PATH/prepare_host.sh"
@@ -118,6 +123,7 @@ runs:
         IOS_SIMULATOR_SCALE: ${{ inputs.simulator-scale || (inputs.arch == 'arm64' && '6' || '1') }}
         MACOS_VM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/state', runner.temp) || '' }}
         INPUTS_CPUS: ${{ inputs.cpus }}
+        MACOS_VM_ANDROID: ${{ inputs.android }}
         INPUTS_MEMORY_MB: ${{ inputs.memory-mb }}
         MACOS_VM_LOGIN_LIMIT: ${{ inputs.login-limit || (inputs.arch == 'arm64' && '2700' || '900') }}
         MACOS_VM_TRY_LIMIT: ${{ inputs.command-limit || (inputs.arch == 'arm64' && '300' || '40') }}

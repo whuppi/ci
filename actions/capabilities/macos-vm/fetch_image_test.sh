@@ -22,6 +22,7 @@ cat > "$dir/bin/oras" <<'STUB'
 echo "oras $*" >> "$CALLS"
 case "$1 $2" in
   "manifest fetch") cp "$REGISTRY/manifest.json" "$4" ;;
+  "push "*) echo pushed > "$5" ;;
   "blob fetch") sleep "${BLOB_SLEEP:-0}"; cp "$REGISTRY/${5##*sha256:}" "$4" ;;
 esac
 STUB
@@ -122,6 +123,10 @@ ok "a piece in another's place is refused at the seal"
 
 # --- pack_image.sh push ----------------------------------------------------
 
+run 0 pack_image.sh RESULT_FILE="$dir/result" -- push "$dir/pieces" ghcr.io/o/image:x
+has "$dir/calls" "ghcr.io/o/image:x index.txt:text/plain piece-0001.bin:application/octet-stream"
+has "$dir/result" "digest=sha256:$(echo pushed | openssl dgst -sha256 -r | cut -d' ' -f1)"
+ok "sealed, encrypted pieces are pushed, and the manifest's digest is the result"
 no_push() { if grep -F "oras push" "$dir/calls" > /dev/null; then fail "something was pushed"; fi; }
 run 1 pack_image.sh -- push "$dir/swapped" ghcr.io/o/image:x
 no_push

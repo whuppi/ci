@@ -5,8 +5,11 @@
 # It runs on a GitHub-hosted Linux runner only, where the machine is thrown away after
 # the job; anywhere else it refuses, since it would remove a person's tools.
 #
-# With --keep-tools, or INPUTS_ARCH=arm64 in the environment, the runner's tool cache stays, except CodeQL: the build of the arm64
-# emulator needs its Go.
+# With --keep-tools, or INPUTS_ARCH=arm64 in the environment, the runner's tool cache
+# stays, except CodeQL: the pull of the arm64 system needs its Go.
+#
+# With MACOS_VM_ANDROID=true the host's Android SDK stays: the row's phone runs beside the
+# machine.
 #
 # Usage: clear_disk.sh [--keep-tools]
 set -euo pipefail
@@ -18,8 +21,10 @@ fi
 
 tools=/opt/hostedtoolcache
 if [ "${1:-}" = --keep-tools ] || [ "${INPUTS_ARCH:-x64}" = arm64 ]; then tools=/opt/hostedtoolcache/CodeQL; fi
+android=(/usr/local/lib/android)
+if [ "${MACOS_VM_ANDROID:-false}" = true ]; then android=(); fi
 df -h /
-sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup "$tools" \
+sudo rm -rf /usr/share/dotnet ${android[@]+"${android[@]}"} /opt/ghc /usr/local/.ghcup "$tools" \
   /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /usr/lib/google-cloud-sdk /opt/az
 sudo docker image prune -af > /dev/null || echo "::warning::macos-vm: the container images could not be removed"
 df -h /
