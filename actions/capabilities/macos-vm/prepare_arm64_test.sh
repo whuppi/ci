@@ -17,7 +17,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin"
-cp "$here"/*.sh "$here"/*.go "$scripts/"
+cp "$here"/*.sh "$here"/*.go "$here"/*.py "$scripts/"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 pinned="sha256:$(printf '%064d' 7)"
@@ -35,7 +35,8 @@ cat > "$3" <<'PULLER'
 #!/usr/bin/env bash
 echo "pull $*" >> "$CALLS"
 [ -z "${PULL_FAILS:-}" ] || exit 1
-echo disk > "$3/disk.img"
+printf '{"diskFormat": "%s"}' "${FORMAT:-raw}" > "$3/config.json"
+if [ "${FORMAT:-raw}" = asif ]; then gzip -d -c "$FIXTURE" > "$3/disk.img"; else { head -c 512 /dev/zero; echo "${TABLE-EFI PART}"; } > "$3/disk.img"; fi
 PULLER
 chmod +x "$3"
 STUB
@@ -72,7 +73,7 @@ run() {
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   : > "$dir/calls"
-  env -u CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST PATH="$dir/bin:$PATH" CALLS="$dir/calls" INPUTS_IMAGE="" \
+  env -u CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST PATH="$dir/bin:$PATH" CALLS="$dir/calls" FIXTURE="$here/fixtures/small.asif.gz" INPUTS_IMAGE="" \
     MACOS_VM_SYSTEM_DIR="$dir/system" MACOS_VM_IMAGE_DIR="$dir/image" \
     ${vars[@]+"${vars[@]}"} bash "$scripts/$script" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$script: exit $got, expected $want"; }
@@ -120,6 +121,21 @@ fresh
 run 1 prepare_arm64.sh PULL_FAILS=1 --
 has "$dir/out" "could not be pulled"
 ok "a system that cannot be pulled is red"
+fresh
+run 0 prepare_arm64.sh INPUTS_IMAGE=x FORMAT=asif --
+[ "$(head -c 520 "$dir/system/disk.img" | tail -c 8)" = "EFI PART" ] || fail "the ASIF disk was not converted"
+[ "$(ls "$dir/system" | tr '\n' ' ')" = "config.json digest disk.img " ] || { ls "$dir/system" >&2; fail "the ASIF image is still there"; }
+run 0 prepare_arm64.sh INPUTS_IMAGE=x FORMAT=asif --
+hasnt "$dir/calls" "pull "
+ok "an ASIF disk is converted once, and only the raw one is kept"
+fresh
+run 1 prepare_arm64.sh INPUTS_IMAGE=x FORMAT=qcow9 --
+has "$dir/out" "has the format 'qcow9'"
+ok "a disk of an unknown format is red by name"
+fresh
+run 1 prepare_arm64.sh INPUTS_IMAGE=x TABLE=nothing --
+has "$dir/out" "no EFI PART"
+ok "a raw disk with no partition table is red before anything boots"
 fresh
 run 1 prepare_arm64.sh BUILD_FAILS=1 --
 [ ! -e "$dir/image" ] || fail "a build that failed left an emulator"
