@@ -171,10 +171,13 @@ if [ -n "$(value_of java)" ] || [ -n "$(value_of android-emulator)" ]; then
   bash "$root/tool/fetch_verified.sh" \
     "https://aka.ms/download-jdk/microsoft-jdk-$version-macos-$jdk_arch.tar.gz" "$sha" "$RUNNER_TEMP/jdk.tar.gz"
   mkdir -p "$state/jdk"
-  tar -xzf "$RUNNER_TEMP/jdk.tar.gz" -C "$state/jdk" --strip-components 1
-  add_line "export JAVA_HOME=$(printf '%q' "$state/jdk/Contents/Home")"
+  tar -xzf "$RUNNER_TEMP/jdk.tar.gz" -C "$state/jdk"
+  # The archive names its top folder after the build, so Java is looked up, never assumed.
+  java_bin="$(find "$state/jdk" -path '*/Contents/Home/bin/java' | sed -n 1p)"
+  [ -n "$java_bin" ] || die "the JDK's archive holds no Contents/Home/bin/java"
+  add_line "export JAVA_HOME=$(printf '%q' "${java_bin%/bin/java}")"
   add_line 'export PATH="$JAVA_HOME/bin:$PATH"'
-  java -version
+  "$JAVA_HOME/bin/java" -version
 fi
 
 if [ -n "$(value_of android-emulator)" ]; then
