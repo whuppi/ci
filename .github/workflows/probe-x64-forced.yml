@@ -1,0 +1,54 @@
+name: Probe, two rows in the x64 macOS machine, without a switch
+# The two rows as checks.yml generates them for the virtual machine, less the switch step
+# and its two keys `machine` and `pair`: no hosted Mac can take a row away here.
+on:
+  push:
+    branches: [probe/x64-forced]
+permissions: {}
+jobs:
+  rows:
+    name: ${{ matrix.name }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "action: row (macos-x64) [portability] [VM]", make: check-row, java: true, macos-vm: "x64", timeout_minutes: 50, job_timeout_minutes: 54, class: portability }
+          - { name: "capability: Android emulator API 30 (macos-x64) [VM]", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", macos-vm: "x64", timeout_minutes: 45, job_timeout_minutes: 49, class: base }
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: feat/macos-vm
+          persist-credentials: false
+          path: ci
+      # A row without the image's key would fail late, at the fetch.
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forced-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/macos-vm/qemu.log
+            ${{ runner.temp }}/macos-vm/shots/
+            /tmp/emulator-stdout.log
+            /tmp/emulator-cmd.log
+          if-no-files-found: ignore
+          retention-days: 7
