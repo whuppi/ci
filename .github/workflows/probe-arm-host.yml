@@ -1,27 +1,28 @@
-name: Probe, what GitHub's ARM Linux machine can do
+name: Probe, what GitHub's ARM Windows machine can do
 on:
   push:
     branches: [probe/arm-host]
 permissions: {}
 jobs:
-  host:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+  windows:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
     steps:
       - name: The processor and virtualization
+        shell: pwsh
         run: |
-          lscpu | head -30
-          echo "--- kvm"
-          ls -l /dev/kvm 2>&1 || true
-          sudo dmesg 2>/dev/null | grep -iE 'kvm|hyp|EL2|virtuali' | head -20 || true
-          echo "--- features"
-          grep -m1 Features /proc/cpuinfo
-          grep -m1 -E 'CPU implementer|CPU part' /proc/cpuinfo; grep -m1 'CPU part' /proc/cpuinfo
-          echo "--- hypervisor"
-          systemd-detect-virt || true
-          sudo dmidecode -s system-product-name 2>/dev/null || true
-          nproc; free -g | sed -n 2p; df -h / | tail -1
-          echo "--- can KVM be loaded"
-          sudo modprobe kvm 2>&1 | head -3 || true
-          ls -l /dev/kvm 2>&1 || true
-          sudo apt-get install -y -qq cpu-checker > /dev/null 2>&1 && sudo kvm-ok 2>&1 | head -5 || true
+          $ErrorActionPreference = 'Continue'
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions, VMMonitorModeExtensions
+          Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer, Model, HypervisorPresent, TotalPhysicalMemory
+          Write-Output '--- systeminfo, Hyper-V lines'
+          systeminfo | Select-String -Pattern 'Hyper-V|hypervisor|Virtualization|OS Name|OS Version' | ForEach-Object { $_.Line }
+          Write-Output '--- features'
+          foreach ($f in 'Microsoft-Hyper-V-All','Microsoft-Hyper-V','HypervisorPlatform','VirtualMachinePlatform','Microsoft-Windows-Subsystem-Linux') {
+            try { $s = Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop; Write-Output "$f : $($s.State)" } catch { Write-Output "$f : $($_.Exception.Message)" }
+          }
+          Write-Output '--- device guard and hypervisor launch'
+          bcdedit /enum '{current}' | Select-String -Pattern 'hypervisorlaunchtype|description'
+          Write-Output '--- try to switch the hypervisor platform on'
+          try { Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart -ErrorAction Stop | Format-List RestartNeeded } catch { Write-Output "refused: $($_.Exception.Message)" }
+          Write-Output '--- wsl'
+          wsl --status 2>&1 | Select-Object -First 12
