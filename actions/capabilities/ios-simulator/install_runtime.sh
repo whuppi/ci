@@ -321,7 +321,8 @@ download_runtime() {
 
 # Builds the shared cache of the system libraries of the runtime just fetched. Without it
 # the first boot runs while the Mac builds it: the data migration of iOS 26.3.1 took 265
-# to 443 seconds in five first boots on a hosted Mac, and 51 on the next device. GitHub
+# to 443 seconds in five first boots on a hosted Mac, and 51 on the next device; three others of iOS 26
+# needed 557 to 768. GitHub
 # builds it the same way for each runtime of its images. The boot judges the runtime, so
 # a cache that was not built is a warning.
 build_shared_cache() {

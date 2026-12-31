@@ -102,6 +102,24 @@ case "$1 $2" in
       printf '\tFinished\n'
       exit 0
     fi
+    if [ "${STILL_BOOT:-}" = "$(cat "$STATE/current")" ] && { [ ! -e "$STATE/second_boots" ] || [ "$3" != UDID-second ]; }; then
+      echo "[2026-12-17 10:07:34 +0000] Status=0, isTerminal=NO, Elapsed=00:00."
+      printf '\tBooting\n\n'
+      echo "[2026-12-17 10:07:40 +0000] Status=1, isTerminal=NO, Elapsed=00:06."
+      printf '\tWaiting on BackBoard\n\n'
+      echo "$$" > "$STATE/hung.pid"
+      exec sleep 30
+    fi
+    if [ "${MOVING_BOOT:-}" = "$(cat "$STATE/current")" ]; then
+      for i in 1 2 3 4 5 6 7 8; do
+        echo "[2026-12-17 10:07:4$i +0000] Status=2, isTerminal=NO, Elapsed=00:0$i."
+        printf '\tWaiting on Data Migration\n'
+        sleep 0.4
+      done
+      echo "[2026-12-17 10:18:17 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:09."
+      printf '\tFinished\n'
+      exit 0
+    fi
     if [ "${HANG_BOOT:-}" = "$(cat "$STATE/current")" ]; then echo "$$" > "$STATE/hung.pid"; exec sleep 30; fi
     if [ -e "$STATE/boot_fails" ] && [ "$(cat "$STATE/boot_fails")" = "$(cat "$STATE/current")" ]; then echo "the device did not boot" >&2; exit 1; fi ;;
   "simctl shutdown") ;;
@@ -562,6 +580,29 @@ if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status 
 child="$(cat "$STATE/hung_child.pid")"
 if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
 ok "a second terminal bootstatus other than Finished fails its version, naming the status text, and no third device is made"
+
+# A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs: it gets a new device
+# too, long before the boot limit. One that goes on saying something may take longer.
+stood="ios-simulator: 17.0: the device did not boot: it stood at 'Waiting on BackBoard' for 1 seconds"
+prep still
+touch "$dir/state-still/second_boots"
+run still '17.0' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+want_status 0 "a boot that stood still, and then one that did not"
+grep -Fx "::warning::$stood; booting once more, with a new device" "$out" > /dev/null || fail "the hang is not said, with its line: $(cat "$out")"
+grep -F "the booted devices of the stub" "$out" > /dev/null || fail "the load of the Mac is not printed at a hang: $(cat "$out")"
+has_call "xcrun simctl get_app_container UDID-second com.apple.mobilesafari" || fail "the version is not proven on the new device: $(cat "$STATE/calls")"
+if kill -0 "$(cat "$STATE/hung.pid")" 2>/dev/null; then fail "the bootstatus that stood still still runs"; fi
+prep still2
+run still2 '17.0,18.6' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+want_status 1 "two boots that stood still"
+grep -Fx "::error::$stood; it was the second device" "$err" > /dev/null || fail "the second hang is not named: $(cat "$err")"
+[ "$(grep -c "xcrun simctl create" "$STATE/calls")" = 1 ] || fail "a third device was made: $(cat "$STATE/calls")"
+grep -E '^18\.6 +ok' "$out" > /dev/null || fail "18.6 did not run after the hangs: $out"
+prep moving
+run moving '17.0' MOVING_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=2
+want_status 0 "a boot longer than the limit of a hang that goes on saying something"
+if grep "xcrun simctl create" "$STATE/calls" > /dev/null; then fail "a boot that moved got a second device: $(cat "$STATE/calls")"; fi
+ok "a boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT gets one new device, and one that moves is waited for"
 
 # A device that never reports a terminal status is ended at the boot limit, and
 # the walk goes on.

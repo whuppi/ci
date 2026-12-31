@@ -14,8 +14,9 @@
 #       that failed by itself, in Apple's simulator and before any command of ours: the
 #       device is deleted, a new one of the same type, runtime and name is made and
 #       booted, and a warning says so and why, so that a runtime that fails often is
-#       seen. A second failure fails. Nothing else gets a second device: a device that
-#       reports nothing until IOS_SIMULATOR_BOOT_LIMIT would take that time twice.
+#       seen. A boot that says nothing new for IOS_SIMULATOR_STILL_LIMIT hangs, and is
+#       such a failure too. A second failure fails. Nothing else gets a second device: a
+#       slow boot that reaches IOS_SIMULATOR_BOOT_LIMIT would take that time twice.
 #
 #       After Finished the process must exit within IOS_SIMULATOR_COMMAND_LIMIT, or it is
 #       ended there. Returns 1 after an error line that names the status or the limit; at
@@ -44,11 +45,13 @@ stop_tree() {
 }
 
 # bootstatus_wait <name> <udid> <folder>: one boot. Returns 0 when the device is up, 3
-# when bootstatus says that the boot failed, with its words in `boot_said`, and 1 after
-# an error line for anything else. <folder> takes its log.
+# when bootstatus says that the boot failed, or says nothing new for
+# IOS_SIMULATOR_STILL_LIMIT, with the words in `boot_said`, and 1 after an error line for
+# anything else. <folder> takes its log.
 bootstatus_wait() {
   local v="$1" udid="$2" log="$3/bootstatus.log" status_file="$3/bootstatus.status"
-  local pid off=0 size st=0 terminal tline ttext finished_deadline=""
+  local pid off=0 size st=0 terminal tline ttext finished_deadline="" still_deadline
+  still_deadline="$(clock_at "$IOS_SIMULATOR_STILL_LIMIT")"
   boot_said=""
   : > "$log"
   rm -f "$status_file"
@@ -60,6 +63,7 @@ bootstatus_wait() {
     if [ "${size:-0}" -gt "$off" ]; then
       dd if="$log" bs=1 skip="$off" count="$((size - off))" 2>/dev/null || true
       off="$size"
+      still_deadline="$(clock_at "$IOS_SIMULATOR_STILL_LIMIT")"
     fi
     if terminal="$(terminal_status "$log")"; then
       IFS=$'\t' read -r tline ttext <<< "$terminal"
@@ -79,6 +83,13 @@ bootstatus_wait() {
           return 1
         fi
       fi
+    fi
+    if [ -z "$finished_deadline" ] && clock_past "$(clock_at)" "$still_deadline"; then
+      stop_tree "$pid"
+      wait "$pid" 2>/dev/null || true
+      boot_said="it stood at '$(awk 'NF { sub(/^[ \t]+/, ""); last = $0 } END { print last }' "$log")' for $IOS_SIMULATOR_STILL_LIMIT seconds"
+      mac_load
+      return 3
     fi
     sleep 0.1
   done
