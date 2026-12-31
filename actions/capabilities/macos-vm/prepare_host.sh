@@ -11,6 +11,8 @@
 #
 # Input by environment: INPUTS_ARCH, x64 or arm64 (default x64).
 #
+# Override for the offline test: MACOS_VM_KVM, the kvm device (default /dev/kvm).
+#
 # Usage: prepare_host.sh [<more packages>...]
 set -euo pipefail
 
@@ -19,7 +21,7 @@ if [ "${INPUTS_ARCH:-x64}" = arm64 ]; then
   bash "$here/../../../tool/ci/apt_install.sh" socat imagemagick sshpass zstd "$@"
   exit 0  # passes: the emulated machine needs nothing more of the host
 fi
-kvm=/dev/kvm
+kvm="${MACOS_VM_KVM:-/dev/kvm}"
 
 if [ -e "$kvm" ] && [ ! -w "$kvm" ]; then
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
