@@ -1,0 +1,377 @@
+name: Probe, arm64 macOS on hosted Linux
+on:
+  push:
+    branches: [probe/arm64]
+permissions: {}
+jobs:
+  arm64:
+    name: arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_IMAGE: ""
+      MACOS_VM_SYSTEM: macos-golden-gate-vanilla:27.2
+      MACOS_VM_LOGIN_LIMIT: "5400"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "1800"
+      MACOS_VM_ARM64_TOOLS_LIMIT: "7200"
+      S: ci/actions/capabilities/macos-vm
+      OUT: /tmp/probe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: feat/macos-vm
+          path: ci
+          persist-credentials: false
+      - name: Folders
+        run: |
+          mkdir -p "$OUT"
+          for name in IMAGE:image SYSTEM:system; do echo "MACOS_VM_${name%%:*}_DIR=$RUNNER_TEMP/v/${name#*:}" >> "$GITHUB_ENV"; done
+          echo "MACOS_VM_DIR=$RUNNER_TEMP/v/state" >> "$GITHUB_ENV"
+      - name: Prepare the host
+        run: |
+          lscpu | grep 'Model name'
+          bash "$S/prepare_host.sh"
+          bash "$S/clear_disk.sh"
+          bash "$S/mount_volume.sh" "$RUNNER_TEMP/v" 15
+      - name: The system and the emulator
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          bash "$S/prepare_arm64.sh" 2>&1 | tee "$OUT/prepare.txt"
+          ls -lsh "$RUNNER_TEMP"/v/* | tee -a "$OUT/prepare.txt"; df -h / "$RUNNER_TEMP/v" | tee -a "$OUT/prepare.txt"
+      - name: Start the machine and leave it running
+        run: |
+          cat > "$OUT/facts.sh" <<'EOF'
+          # As soon as admin can log in, whatever boot_macos_vm.sh still does.
+          vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"; export VM_LOGIN="admin"; T0=$SECONDS
+          until [ -s "$vm/known_hosts" ] && bounded 600 vm_ssh_password true 2>/dev/null; do [ ! -f "$OUT/exit" ] || exit 1; sleep 15; done
+          echo "ADMIN LOGIN after $((SECONDS-T0)) s"
+          vm_ssh_password 'sw_vers; uname -a; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcode-select -p
+            time (i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done)
+            time (dd if=/dev/zero bs=1m count=200 2>/dev/null | shasum -a 256)
+            time (for j in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/true; done)' 2>&1
+          echo "the same loops on the host:"
+          time (i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done)
+          time (dd if=/dev/zero bs=1M count=200 2>/dev/null | sha256sum)
+          EOF
+          cat > "$OUT/boot.sh" <<'EOF'
+          code=0; T0=$SECONDS
+          bash "$S/boot_macos_vm.sh" || code=$?
+          echo "BOOT exit $code after $((SECONDS-T0)) s"
+          if [ "$code" = 0 ]; then
+            vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"
+            bounded 3600 vm_ssh 'time git clone --depth 1 https://github.com/octocat/Hello-World hello && ls hello' || code=$?
+            echo "CLONE exit $code after $((SECONDS-T0)) s"
+          fi
+          echo "$code" > "$OUT/exit"
+          EOF
+          nohup bash "$OUT/boot.sh" > "$OUT/boot.txt" 2>&1 < /dev/null &
+          nohup bash "$OUT/facts.sh" > "$OUT/facts.txt" 2>&1 < /dev/null &
+      - name: Wait 1
+        id: w1
+        if: success()
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 1
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-01
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 2
+        id: w2
+        if: steps.w1.outcome == 'success' && steps.w1.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 2
+        if: steps.w1.outcome == 'success' && steps.w1.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-02
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 3
+        id: w3
+        if: steps.w2.outcome == 'success' && steps.w2.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 3
+        if: steps.w2.outcome == 'success' && steps.w2.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-03
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 4
+        id: w4
+        if: steps.w3.outcome == 'success' && steps.w3.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 4
+        if: steps.w3.outcome == 'success' && steps.w3.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-04
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 5
+        id: w5
+        if: steps.w4.outcome == 'success' && steps.w4.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 5
+        if: steps.w4.outcome == 'success' && steps.w4.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-05
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 6
+        id: w6
+        if: steps.w5.outcome == 'success' && steps.w5.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 6
+        if: steps.w5.outcome == 'success' && steps.w5.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-06
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 7
+        id: w7
+        if: steps.w6.outcome == 'success' && steps.w6.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 7
+        if: steps.w6.outcome == 'success' && steps.w6.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-07
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 8
+        id: w8
+        if: steps.w7.outcome == 'success' && steps.w7.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 8
+        if: steps.w7.outcome == 'success' && steps.w7.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-08
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 9
+        id: w9
+        if: steps.w8.outcome == 'success' && steps.w8.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 9
+        if: steps.w8.outcome == 'success' && steps.w8.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-09
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 10
+        id: w10
+        if: steps.w9.outcome == 'success' && steps.w9.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 10
+        if: steps.w9.outcome == 'success' && steps.w9.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-10
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 11
+        id: w11
+        if: steps.w10.outcome == 'success' && steps.w10.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 11
+        if: steps.w10.outcome == 'success' && steps.w10.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-11
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 12
+        id: w12
+        if: steps.w11.outcome == 'success' && steps.w11.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 12
+        if: steps.w11.outcome == 'success' && steps.w11.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-12
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 13
+        id: w13
+        if: steps.w12.outcome == 'success' && steps.w12.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 13
+        if: steps.w12.outcome == 'success' && steps.w12.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-13
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 14
+        id: w14
+        if: steps.w13.outcome == 'success' && steps.w13.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 14
+        if: steps.w13.outcome == 'success' && steps.w13.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-14
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 15
+        id: w15
+        if: steps.w14.outcome == 'success' && steps.w14.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 15
+        if: steps.w14.outcome == 'success' && steps.w14.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-15
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 16
+        id: w16
+        if: steps.w15.outcome == 'success' && steps.w15.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 16
+        if: steps.w15.outcome == 'success' && steps.w15.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-16
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 17
+        id: w17
+        if: steps.w16.outcome == 'success' && steps.w16.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 17
+        if: steps.w16.outcome == 'success' && steps.w16.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-17
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 18
+        id: w18
+        if: steps.w17.outcome == 'success' && steps.w17.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 18
+        if: steps.w17.outcome == 'success' && steps.w17.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-18
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 19
+        id: w19
+        if: steps.w18.outcome == 'success' && steps.w18.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 19
+        if: steps.w18.outcome == 'success' && steps.w18.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-19
+          path: /tmp/probe/
+          retention-days: 3
+      - name: Wait 20
+        id: w20
+        if: steps.w19.outcome == 'success' && steps.w19.outputs.done != 'true'
+        run: |
+          for _ in $(seq 40); do [ ! -f "$OUT/exit" ] || break; sleep 15; done
+          tail -n 15 "$OUT/boot.txt" "$OUT/facts.txt"; tail -n 5 "$MACOS_VM_DIR/serial.log" | cut -c1-200 || true
+          cp -R "$MACOS_VM_DIR/serial.log" "$MACOS_VM_DIR/qemu.log" "$MACOS_VM_DIR/shots" "$OUT/" 2>/dev/null || true
+          if [ -f "$OUT/exit" ]; then echo "done=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Logs 20
+        if: steps.w19.outcome == 'success' && steps.w19.outputs.done != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arm64-20
+          path: /tmp/probe/
+          retention-days: 3
+      - name: The result
+        if: always()
+        run: |
+          cat "$OUT/facts.txt" "$OUT/boot.txt" || true
+          [ "$(cat "$OUT/exit" 2>/dev/null)" = 0 ] || { echo "::error::the machine did not come up, or the clone failed"; exit 1; }
