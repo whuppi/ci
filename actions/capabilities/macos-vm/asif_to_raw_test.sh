@@ -20,7 +20,7 @@ run() {
   shift 2
   python3 "$here/asif_to_raw.py" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want, for $*"; }
-  grep -F -- "$text" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the output lacks: $text"; }
+  [ -z "$text" ] || grep -F -- "$text" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the output lacks: $text"; }
 }
 
 python3 - "$dir" <<'PYTHON'
@@ -71,7 +71,7 @@ ok "the newer directory counts, bitmaps are skipped, a table at 4096 bytes is fo
 run 1 "no EFI PART at its second sector" "$dir/no-table.asif" "$dir/none.raw"
 run 1 "this is no ASIF image" "$dir/small.want" "$dir/none.raw"
 run 1 "inside a chunk it says it has" "$dir/cut.asif" "$dir/none.raw"
-[ -z "$(ls "$dir" | grep '^none' || true)" ] || fail "a failed conversion left a file"
+[ -z "$(find "$dir" -name 'none*')" ] || fail "a failed conversion left a file"
 ok "a disk with no partition table, another file and an image that was cut off are red and leave no disk"
 
 run 0 "" --check "$dir/small.want"
