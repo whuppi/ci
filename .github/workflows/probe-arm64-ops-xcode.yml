@@ -9,7 +9,6 @@ jobs:
   # The row as the package defines it: the consumer's hook compiles the engine on the system
   # that runs the tests. Nothing is built elsewhere and nothing is left out.
   row:
-    if: false
     name: the whole row on ${{ matrix.system }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360
