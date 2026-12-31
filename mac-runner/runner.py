@@ -460,6 +460,12 @@ def variable_name(args: argparse.Namespace) -> str:
     return "OWN_RUNNER_" + "".join(c if c.isalnum() else "_" for c in args.name).upper()
 
 
+def check_name(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Refuses a machine whose heartbeat would overwrite the list of people that actions/plan reads."""
+    if variable_name(args) == "OWN_RUNNER_AUTHORS":
+        parser.error("--name authors is taken: OWN_RUNNER_AUTHORS lists the people whose pull requests an own machine runs")
+
+
 def set_variable(args: argparse.Namespace, seen: int) -> None:
     """The heartbeat: when this machine last had a free slot and room for a VM (0: off), its runs-on labels, and the hosted
     labels it stands in for."""
@@ -645,6 +651,7 @@ def main() -> None:
     sub.add_parser("status", help="what runs now").set_defaults(func=cmd_status)
     sub.add_parser("clean", help="remove leftovers of a crashed serve").set_defaults(func=cmd_clean)
     args = parser.parse_args()
+    check_name(parser, args)
     if args.command != "prepare" and not args.org:
         parser.error("--org is required: name the organization this machine serves, e.g. --org <org> serve")
     STATE.mkdir(parents=True, exist_ok=True)

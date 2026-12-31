@@ -21,7 +21,9 @@ description: >
   `macos-15-intel`). A label a fresh heartbeat names resolves to that machine's
   labels; every other label resolves to itself. Only a pull request's run may
   use an own machine, and one that carries the hosted label does not, nor one
-  whose head branch lives in another repository than the workflow's (a fork).
+  whose head branch lives in another repository than the workflow's (a fork),
+  nor one whose author or actor is not in the organization variable
+  OWN_RUNNER_AUTHORS, a JSON list of logins; without it nobody's run does.
   A job reads its runner as fromJSON(needs.<plan job>.outputs.runners)[<label>].
 
 inputs:
@@ -82,12 +84,13 @@ inputs:
     description: >
       Whether an own machine may be used at all. Empty (the default) decides
       from the run itself: yes for a pull request that does not carry the
-      label named by `hosted-label` and whose head branch lives in the
-      repository the workflow runs in, no for every other run (a pull request
+      label named by `hosted-label`, whose head branch lives in the
+      repository the workflow runs in, and whose author and actor are both
+      in OWN_RUNNER_AUTHORS, no for every other run (a pull request
       from a fork, a push, a schedule, a manual run), so those still show what
       only a hosted image shows and still write the caches a hosted runner
       reads. 'true' or 'false' overrides that, and 'true' is not checked
-      against a fork: a workflow must never set it from anything a pull
+      against a fork or the list: a workflow must never set it from anything a pull
       request controls.
     required: false
     default: ''
@@ -183,6 +186,8 @@ runs:
         EVENT: ${{ github.event_name }}
         REPO: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        RUN_ACTOR: ${{ github.actor }}
         PR_LABELS: ${{ steps.labels.outputs.labels }}
         LABELS_READ: ${{ steps.labels.outputs.read }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_runners.sh"

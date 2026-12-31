@@ -134,6 +134,16 @@ class NamesCarryNoOwner(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn("--org is required", proc.stderr)
 
+    def test_a_machine_never_takes_the_name_of_the_people_variable(self) -> None:
+        # Its heartbeat would overwrite OWN_RUNNER_AUTHORS, which actions/plan reads.
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).parent / "runner.py"), "--org", "o", "--name", "Authors", "off"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("--name authors is taken", proc.stderr)
+
 
 class DemandCount(unittest.TestCase):
     def setUp(self) -> None:

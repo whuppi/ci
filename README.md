@@ -476,7 +476,7 @@ What you bring:
 |:---|:---|
 | The secret `pub-credentials` | for `release.yml`: the pub.dev credential |
 | The secret `CI_ACTIONS_TOKEN` | only for `upgrade-check.yml` called with `sweepActions: true`. Everything else runs on `GITHUB_TOKEN` |
-| Organization variables | none to create by hand. The Mac controller writes its own `OWN_RUNNER_<NAME>`, and `actions/plan` reads them |
+| Organization variables | only for an organization with a Mac of its own: `OWN_RUNNER_AUTHORS`, the JSON list of the logins whose pull requests it may run. The Mac controller writes its own `OWN_RUNNER_<NAME>`, and `actions/plan` reads them |
 | Labels | `labels.yml` syncs every label of `tool/labels.json` |
 | People | `triage.yml` assigns no one unless you pass `assignee`. `auto-close.yml` mentions no one unless you pass `maintainers-mention` |
 

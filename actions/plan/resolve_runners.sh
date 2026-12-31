@@ -4,7 +4,8 @@
 # INPUTS_LABELS (space-separated hosted labels), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
 # or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
-# in), all used when INPUTS_OWN is empty, and NOW for tests.
+# in), PR_AUTHOR (the pull request's author) and RUN_ACTOR (whose push or click made
+# the run), all used when INPUTS_OWN is empty, and NOW for tests.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -45,7 +46,19 @@ if [ -z "$own_allowed" ]; then
     # it never reaches an own machine. An empty HEAD_REPO (a deleted fork) is
     # another repository too.
     if [ -n "${REPO:-}" ] && [ "${HEAD_REPO:-}" = "$REPO" ]; then
-      own_allowed=true
+      # A branch of this repository can hold code from outside too: a bot's bump of a
+      # dependency, or another member's push. So the organization lists the people whose
+      # code its machine runs, and both the author and the actor are on the list. A
+      # variable that is not a JSON list of logins, or is not there, lists nobody.
+      if jq -e --arg author "${PR_AUTHOR:-}" --arg actor "${RUN_ACTOR:-}" '
+          (.OWN_RUNNER_AUTHORS // "" | if type == "string" then (try fromjson catch null) else . end) as $list
+          | ($list | type) == "array" and all($list[]; type == "string")
+            and all($author, $actor; . != "" and (ascii_downcase as $who | any($list[]; ascii_downcase == $who)))
+        ' >/dev/null <<<"$variables"; then
+        own_allowed=true
+      else
+        echo "plan: OWN_RUNNER_AUTHORS does not name both the pull request's author (${PR_AUTHOR:-unknown}) and who started this run (${RUN_ACTOR:-unknown}); hosted runners only" >&2
+      fi
     else
       echo "plan: the pull request comes from another repository (${HEAD_REPO:-unknown}); hosted runners only" >&2
     fi
