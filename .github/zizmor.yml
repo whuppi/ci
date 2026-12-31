@@ -24,3 +24,10 @@ rules:
     ignore:
       - self-retry.yml
       - self-triage.yml
+  # secrets-outside-env: the key of the encrypted macOS image. Every macOS row
+  # needs it, on pull requests of this repository too, so an environment with a
+  # protection rule would stop them. It opens that image and nothing else.
+  secrets-outside-env:
+    config:
+      allow:
+        - MACOS_VM_IMAGE_KEY

@@ -20,7 +20,7 @@ deadline="$(clock_at "$MACOS_VM_LOGIN_LIMIT")"
 while :; do
   vm_alive || vm_fail "the virtual machine ended before ssh answered"
   # A guest that does not answer yet gives no key, which is not yet a fault.
-  ssh-keyscan -T 60 -t ed25519 -p "$(cat "$vm/port")" 127.0.0.1 2>/dev/null |
+  ssh-keyscan -T "$MACOS_VM_TRY_LIMIT" -t ed25519 -p "$(cat "$vm/port")" 127.0.0.1 2>/dev/null |
     awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
   if [ -s "$vm/hostkey" ]; then break; fi
   if clock_past "$(clock_at)" "$deadline"; then vm_fail "ssh did not answer within $MACOS_VM_LOGIN_LIMIT seconds"; fi

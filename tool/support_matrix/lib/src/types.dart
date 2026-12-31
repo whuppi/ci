@@ -42,7 +42,7 @@ class Runner {
 /// to be had: a runner's `vm`. Each row of that runner is then two jobs of a
 /// run, one on the runner and one in the machine, and one of them runs it.
 class StandIn {
-  /// Creates a stand-in.
+  /// Creates a substitute.
   const StandIn(this.runner, this.keys, this.minutes);
 
   /// The runner key the virtual machine boots on.

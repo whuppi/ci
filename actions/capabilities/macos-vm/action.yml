@@ -16,7 +16,7 @@ inputs:
     required: false
     default: x64
   image:
-    description: Our archive by its digest, <registry>/<repository>@sha256:<64 hex digits>; a tag is refused. For x64 it is the system and required; for arm64 it is the emulator alone, and empty builds it, about 20 minutes.
+    description: Our archive by its digest, <registry>/<repository>@sha256:<64 hex digits>; a tag is refused. For x64 it is the system, and empty is the one tool/versions.env pins; for arm64 it is the emulator alone, and empty builds it, about 20 minutes.
     required: false
     default: ""
   system:

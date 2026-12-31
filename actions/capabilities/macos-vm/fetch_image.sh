@@ -12,7 +12,9 @@
 # same digest is used as it is.
 #
 # Input by environment:
-#   INPUTS_IMAGE           <registry>/<repository>@sha256:<64 hex digits> (required)
+#   INPUTS_IMAGE           <registry>/<repository>@sha256:<64 hex digits>; empty for x64 is
+#                          MACOS_VM_X64_IMAGE of tool/versions.env (MACOS_VM_PINS names
+#                          another file)
 #   INPUTS_ARCH            x64 or arm64 (default x64); an image of the other is refused
 #   MACOS_VM_IMAGE_KEY     the key the image was packed with (required)
 #   MACOS_VM_IMAGE_DIR     the image folder (default $RUNNER_TEMP/macos-vm-image);
@@ -29,6 +31,9 @@ source "$here/macos_vm_lib.sh"
 source "$here/registry_lib.sh"
 
 ref="${INPUTS_IMAGE:-}"
+if [ -z "$ref" ] && [ "${INPUTS_ARCH:-x64}" = x64 ]; then
+  ref="$(sed -n 's/^MACOS_VM_X64_IMAGE="\(.*\)"$/\1/p' "${MACOS_VM_PINS:-$here/../../../tool/versions.env}")"
+fi
 repository="${ref%@*}"
 digest="${ref##*@}"
 hex="${digest#sha256:}"
