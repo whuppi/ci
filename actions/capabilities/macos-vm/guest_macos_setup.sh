@@ -66,16 +66,13 @@ while IFS= read -r key; do
     ios-simulator | ios-simulator-model | ios-simulator-runtime) ;;
     # The row itself, and what the host does before or after the target.
     name | runner | class | portability | job_timeout_minutes) ;;
-    make | args | timeout_minutes | hung | unread | free-disk-space | macos-vm) ;;
+    make | args | timeout_minutes | hung | unread | free-disk-space | machine | pair | macos-vm) ;;
     # The value keys of a cache or an emulator, which mean nothing without their own key.
-    cache-save | cache-backend | rust-cache-save | rust-vendor-root | rust-engine-glob) ;;
-    registry-cache-path | registry-cache-fresh | registry-cache-missing | pods-cache-target | pods-cache-fresh) ;;
-    artifact-cache-*) ;;
+    rust-cache-key | registry-cache-path | artifact-cache-name | artifact-cache-paths) ;;
+    artifact-cache-ready-files | artifact-cache-key-paths | artifact-cache-key-files | artifact-cache-make) ;;
     android-emulator-reconcile | report-json) ;;
     # Caches that only save time.
-    rust-cache | rust-cache-key | rust-engine-key | rust-ghcr-target)
-      if [ -n "$(value_of rust)" ]; then saved="$saved $key"; fi ;;
-    gradle-cache | registry-cache | pods-cache | artifact-cache) saved="$saved $key" ;;
+    cache | gradle-cache | registry-cache | artifact-cache) saved="$saved $key" ;;
     *) bad="$bad $key" ;;
   esac
 done < <(awk -F'\t' '/^[ \t]*(#|$)/ { next } { sub(/^\+/, "", $1); print $1 }' "$root/tool/row_keys.txt")

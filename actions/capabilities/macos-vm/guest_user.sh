@@ -4,7 +4,9 @@
 #
 # The last post, `written`, ends with the word done only when every file is in place;
 # add_user.sh looks for it.
+# SETUP_VOLUMES is for the offline test: the folder of the volumes.
 H=http://10.0.2.2:8000
+volumes="${SETUP_VOLUMES:-/Volumes}"
 say() { curl -s --max-time 30 --data-binary @- "$H/$1" > /dev/null; }
 
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -12,8 +14,8 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
   sleep 10
 done
 diskutil mount "Mac - Data" 2>&1 | say mount
-V=$(ls -d "/Volumes/Mac - Data" /Volumes/Data 2>/dev/null | sed -n 1p)
-(diskutil list; ls /Volumes) 2>&1 | say volumes
+V=$(ls -d "$volumes/Mac - Data" "$volumes/Data" 2>/dev/null | sed -n 1p)
+(diskutil list; ls "$volumes") 2>&1 | say volumes
 
 write_all() {
   [ -n "$V" ] || { echo "no data volume"; return 1; }

@@ -7,10 +7,20 @@
 # Run by `make test-tools`.
 set -euo pipefail
 
-here="$(cd "$(dirname "$0")" && pwd)"
+real="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$real/../../.." && pwd)"
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/bin" "$dir/vm" "$dir/work"
+
+# The scripts run in a copy of their tree with a short key list; the real list is
+# guest_macos_setup_test.sh's.
+here="$dir/ci/actions/capabilities/macos-vm"
+mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
+cp "$real"/*.sh "$here/"
+cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+printf 'make\nfvm\ttrue\nlinux-packages\n' > "$dir/ci/tool/row_keys.txt"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
