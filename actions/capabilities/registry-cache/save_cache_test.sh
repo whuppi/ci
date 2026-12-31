@@ -1,183 +1,130 @@
 #!/usr/bin/env bash
-# Proves save_cache.sh offline. A stub oras records what it is asked to push and tag
-# and keeps the archive it was given; the PATH holds only the programs the
-# script needs, so the test decides whether zstd exists. Nothing reaches a
-# registry. Covers:
-#   an exact hit saves nothing; a credential-bearing path is refused by name
-#   (each of the five patterns) before anything is archived or pushed; the path
-#   list (comments, blanks, trimming, ~, globs, a path that does not exist); the
-#   zstd and the gzip archive with their media types; the push arguments; the
-#   fallback tag; a failed push is a warning and the script still ends 0; the
-#   symlink flag on Windows (cygpath); the work folder is removed
+# Proves save_cache.sh offline, with a stub registry (fixtures/oras) and a stub gh.
+#
+# Covers: nothing is saved from a ref that is not protected; a young exact hit saves nothing and an
+# old one does; a path that can hold a credential is refused; an archive is cut into pieces; the
+# token is in no argument; a 429 waits and is asked again, five times at most; a failed or hanging
+# push is a warning; a package that is not public gets no archive, and a missing one a few bytes.
 # Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/rt" "$dir/home"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
-
-real_tar=$(command -v tar)
-bash_bin=$(command -v bash)
-have_zstd=false; if command -v zstd >/dev/null 2>&1; then have_zstd=true; fi
-
-# --- the PATH the script runs with ---------------------------------------
-
-# oras push <ref> --artifact-type .. --annotation .. <file:media>: logs, keeps the
-# archive (its cwd holds it) as $PUSHED, fails when PUSH_FAIL is set.
-# oras tag <ref> <tag>: logs.
-cat > "$dir/oras.stub" <<'STUB'
-#!/usr/bin/env bash
-echo "oras $*" >> "$ORDER_LOG"
-if [ "$1" = push ]; then
-  [ -z "${PUSH_FAIL:-}" ] || exit 1
-  for last; do :; done
-  cp "${last%%:*}" "$PUSHED"
-fi
-exit 0
-STUB
-cat > "$dir/tar.stub" <<STUB
-#!/usr/bin/env bash
-echo "tar \$*" >> "\$ORDER_LOG"
-exec "$real_tar" "\$@"
-STUB
-printf '#!/usr/bin/env bash\n[ "$1" = -u ] && shift\nprintf "%%s\\n" "$1"\n' > "$dir/cygpath.stub"
-chmod +x "$dir/oras.stub" "$dir/tar.stub" "$dir/cygpath.stub"
-
-# farm <folder> <zstd|nozstd> <cyg|nocyg>: a folder of the programs save_cache.sh calls.
-farm() {
-  mkdir -p "$1"
-  local t
-  for t in bash cat cp rm mkdir sed gzip du cut date basename dirname tr; do ln -s "$(command -v "$t")" "$1/$t"; done
-  cp "$dir/oras.stub" "$1/oras"; cp "$dir/tar.stub" "$1/tar"
-  if [ "$2" = zstd ]; then ln -s "$(command -v zstd)" "$1/zstd"; fi
-  if [ "$3" = cyg ]; then cp "$dir/cygpath.stub" "$1/cygpath"; fi
-}
-farm "$dir/bin-gz" nozstd nocyg
-farm "$dir/bin-cyg" nozstd cyg
-if $have_zstd; then farm "$dir/bin-zst" zstd nocyg; fi
-
-# --- the files to save ---------------------------------------------------
-
-mkdir -p "$dir/home/cache/sub" "$dir/data"
-echo "a" > "$dir/home/cache/a.txt"
-echo "b" > "$dir/home/cache/sub/b.txt"
-echo "one" > "$dir/data/one.log"
-echo "two" > "$dir/data/two.log"
-echo "keep" > "$dir/data/keep.txt"
-
-# --- running the script --------------------------------------------------
-
-# run <bin folder> <expected exit> <INPUTS_PATH text> [VAR=value...]: runs save_cache.sh with
-# INPUTS_KEY=k1 INPUTS_NAME=fam REF=ref-exact FALLBACK_REF=ref:fb-tag (empty with NO_FALLBACK=1)
-# and no state file. Output in $dir/out, the order log in $dir/order, the pushed
-# archive in $dir/pushed.
-run() {
-  local binp="$1" want="$2" paths="$3" fb="reg/pkg:v2-fam-fb" got=0
-  shift 3
-  if [ "${NO_FALLBACK:-}" = 1 ]; then fb=""; fi
-  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/pushed"
-  env -i HOME="$dir/home" PATH="$binp" ORDER_LOG="$dir/order" PUSHED="$dir/pushed" \
-    REF=ref-exact FALLBACK_REF="$fb" STATE="$dir/state" INPUTS_PATH="$paths" INPUTS_KEY=k1 INPUTS_NAME=fam \
-    RUNNER_TEMP="$dir/rt" "$@" \
-    "$bash_bin" "$here/save_cache.sh" > "$dir/out" 2>&1 || got=$?
-  if [ "$got" != "$want" ]; then cat "$dir/out" >&2; fail "exit $got, expected $want"; fi
-}
-
-has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
-hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
-pushes() { grep -c '^oras push' "$dir/order" || true; }
-
-# --- nothing to do -------------------------------------------------------
-
-rm -f "$dir/state"
-printf 'true' > "$dir/state"
-run "$dir/bin-gz" 0 "$dir/data"
-[ "$(cat "$dir/out")" = "exact hit on restore — nothing to save" ] || { cat "$dir/out" >&2; fail "exact hit line"; }
-[ ! -s "$dir/order" ] || fail "an exact hit archived or pushed something"
-ok "an exact hit on restore saves nothing"
-rm -f "$dir/state"
-
-run "$dir/bin-gz" 0 "$dir/data/missing.bin
-# a comment line only"
-has "$dir/out" "::warning::registry-cache: nothing to save for fam (no listed path exists)"
-[ "$(pushes)" = 0 ] || fail "pushed with no existing path"
-ok "no listed path exists: a warning, no push, the script ends 0"
-
-# --- credential paths ----------------------------------------------------
-
+# A literal ~ in a path: the script under test expands it, never this shell.
 tilde='~'
-for bad in "$tilde/.ssh/id_ed25519" /x/.cargo/credentials.toml /home/u/.netrc /home/u/.gnupg "$tilde/.docker/config.json"; do
-  expect="${bad/#\~/$dir/home}"
-  run "$dir/bin-gz" 1 "$dir/data
-$bad"
-  has "$dir/out" "::error::registry-cache: refusing to archive a credential-bearing path: $expect"
-  [ "$(pushes)" = 0 ] || fail "pushed with a credential path: $bad"
+
+mkdir -p "$dir/bin" "$dir/store" "$dir/rt" "$dir/home/kept"
+cp "$here/fixtures/oras" "$dir/bin/oras"
+# gh api <path> --jq .visibility: the word in $dir/visibility, a 404 for missing, or no end.
+cat > "$dir/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+word="$(cat "$VISIBILITY")"
+case "$word:$2" in
+  hang:*) exec sleep 60 ;;
+  broken:*) echo "gh: HTTP 500" >&2; exit 1 ;;
+  missing:* | *:orgs/*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+  *) echo "$word" ;;
+esac
+STUB
+chmod +x "$dir/bin/oras" "$dir/bin/gh"
+export PATH="$dir/bin:$PATH" HOME="$dir/home" ORAS_STORE="$dir/store" ORAS_LOG="$dir/calls" RUNNER_TEMP="$dir/rt" VISIBILITY="$dir/visibility"
+head -c 300000 /dev/urandom > "$HOME/kept/blob"
+
+# save <expected exit> [VAR=value...]: output in $dir/out, calls in $dir/calls.
+save() {
+  local want="$1" got=0
+  shift
+  : > "$dir/calls"
+  env REF=localhost:1/p/cache:slot PACKAGE=p/cache STATE="$dir/state" INPUTS_KEY=k INPUTS_PATH="$tilde/kept" REF_PROTECTED=true \
+    ACTOR=me TOKEN=s3cret REGISTRY_CACHE_RETRY_PAUSE=0 "$@" bash "$here/save_cache.sh" > "$dir/out" 2>&1 || got=$?
+  [ "$got" = "$want" ] || fail "exit $got, wanted $want: $(cat "$dir/out")"
+  [ ! -e "$dir/rt/registry-cache-save" ] || fail "the work folder was left behind"
+}
+pushes() { grep -c '^oras push' "$dir/calls" || true; }
+says() { grep -F -- "$1" "$dir/out" > /dev/null || fail "no '$1' in: $(cat "$dir/out")"; }
+
+for word in false ""; do
+  save 0 REF_PROTECTED="$word"
+  [ ! -s "$dir/calls" ] || fail "a ref that is not protected called the registry: $(cat "$dir/calls")"
+  says "this ref is not protected"
 done
-ok "each of the five credential patterns is refused by name, with ~ expanded, and nothing is pushed"
+ok "a ref that is not protected saves nothing and asks the registry nothing"
 
-# --- the path list and the archive ---------------------------------------
+save 0
+[ "$(pushes)" = 1 ] || fail "$(pushes) pushes, wanted 1"
+says "in 1 piece(s)"
+grep -F -- 'io.whuppi.ci-cache.key=k' "$dir/calls" > /dev/null || fail "the key is no annotation"
+if grep -F s3cret "$dir/calls" > /dev/null; then fail "the token is an argument"; fi
+save 0 REGISTRY_CACHE_PIECE_BYTES=100000
+if grep -F 'in 1 piece(s)' "$dir/out" > /dev/null; then fail "the archive was not cut: $(cat "$dir/out")"; fi
+ok "an archive is pushed with its key as an annotation, in pieces when it is large, and the token is in no argument"
 
-run "$dir/bin-gz" 0 "$dir/data/keep.txt $tilde/cache/a.txt $dir/data/*.log"
-"$real_tar" -tPzf "$dir/pushed" | sed 's#/$##' | sort > "$dir/listed"
-want_list=$(printf '%s\n' "$dir/data/keep.txt" "$dir/home/cache/a.txt" "$dir/data/one.log" "$dir/data/two.log" | sort)
-[ "$(cat "$dir/listed")" = "$want_list" ] || { cat "$dir/listed" >&2; fail "space-separated paths"; }
-ok "paths separated by spaces are each a path, with ~ and globs expanded in every one"
+echo "true 3600" > "$dir/state"
+save 0
+[ "$(pushes)" = 0 ] || fail "a young exact hit was saved again"
+echo "true $((8 * 86400))" > "$dir/state"
+save 0
+[ "$(pushes)" = 1 ] || fail "an exact hit of 8 days was not saved again"
+echo "false 3600" > "$dir/state"
+save 0
+[ "$(pushes)" = 1 ] || fail "an archive of another key was not replaced"
+rm "$dir/state"
+ok "an exact hit younger than 7 days saves nothing; an older one and another key's archive are replaced"
 
-list="   # a comment
-$dir/data/*.log   # globbed
-  ~/cache  
+for bad in "$tilde/.ssh/id" /x/.cargo/credentials.toml "$tilde/.netrc" "$tilde/.gnupg" "$tilde/.docker/config.json"; do
+  save 1 INPUTS_PATH="$tilde/kept $bad"
+  says "::error::registry-cache: refusing to archive a credential-bearing path"
+  [ "$(pushes)" = 0 ] || fail "$bad: something was pushed"
+done
+save 0 INPUTS_PATH="$tilde/none"
+says "no listed path exists"
+ok "a path that can hold a credential is refused, and no path at all is a warning"
 
-$dir/data/nope.txt"
-run "$dir/bin-gz" 0 "$list"
-[ "$(pushes)" = 1 ] || fail "expected one push"
-"$real_tar" -tPzf "$dir/pushed" | sed 's#/$##' | sort > "$dir/listed"
-want_list=$(printf '%s\n' "$dir/data/one.log" "$dir/data/two.log" "$dir/home/cache" "$dir/home/cache/a.txt" "$dir/home/cache/sub" "$dir/home/cache/sub/b.txt" | sort)
-[ "$(cat "$dir/listed")" = "$want_list" ] || { cat "$dir/listed" >&2; fail "archive members"; }
-ok "gzip: comments, blanks and spaces are dropped, ~ and globs expand, a missing path is skipped; the archive holds exactly the rest"
-has "$dir/order" "oras push ref-exact --artifact-type application/vnd.whuppi.ci-cache.v1 --annotation org.opencontainers.image.created="
-has "$dir/order" "--annotation io.whuppi.ci-cache.key=k1 --annotation io.whuppi.ci-cache.family=fam cache.tgz:application/vnd.whuppi.ci-cache.tar+gzip"
-grep -E 'created=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z ' "$dir/order" >/dev/null || fail "created annotation shape"
-has "$dir/order" "tar --posix -cPf - --files-from"
-ok "gzip: the push arguments, the media type and the tar flags are the ones the capability used"
-grep -E '^saved [0-9.]+[BKMG]? to ref-exact$' "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "saved line"; }
-has "$dir/order" "oras tag ref-exact v2-fam-fb"
-has "$dir/out" "fallback tag now points here: reg/pkg:v2-fam-fb"
-[ ! -d "$dir/rt/registry-cache-save" ] || fail "the work folder was left behind"
-ok "the fallback tag is re-pointed at the new archive, and the work folder is removed"
+echo 2 > "$dir/busy"
+save 0 ORAS_BUSY="$dir/busy"
+[ "$(pushes)" = 3 ] || fail "$(pushes) pushes after two answers 429, wanted 3"
+says "saved "
+echo 1 > "$dir/busy"
+save 0 ORAS_BUSY="$dir/busy" ORAS_AFTER=886.07ms
+says "push 2 of 6 in 1 seconds"
+echo 1 > "$dir/busy"
+save 0 ORAS_BUSY="$dir/busy" ORAS_AFTER=0.4s
+says "push 2 of 6 in 1 seconds"
+echo 9 > "$dir/busy"
+save 0 ORAS_BUSY="$dir/busy"
+[ "$(pushes)" = 6 ] || fail "$(pushes) pushes, wanted 6"
+says "::warning::registry-cache: the push to localhost:1/p/cache:slot was answered 429 6 times"
+ok "a 429 waits the time it names and is asked again, five times at most"
 
-NO_FALLBACK=1 run "$dir/bin-gz" 0 "$dir/data/keep.txt"
-hasnt "$dir/order" "oras tag"
-ok "no fallback ref: no tag call"
+save 0 ORAS_FAIL=push
+says "::warning::registry-cache: the push to localhost:1/p/cache:slot failed"
+save 0 ORAS_FAIL=hang-push REGISTRY_CACHE_PUSH_LIMIT=1
+says "did not end in 1 seconds"
+ok "a push that fails or hangs is a warning"
 
-if $have_zstd; then
-  run "$dir/bin-zst" 0 "$dir/data/keep.txt"
-  has "$dir/order" "cache.tzst:application/vnd.whuppi.ci-cache.tar+zstd"
-  zstd -d -c "$dir/pushed" | "$real_tar" -tPf - | grep -F "$dir/data/keep.txt" >/dev/null || fail "zstd archive members"
-  ok "zstd on PATH: a zstd archive with its media type"
-else
-  echo "skipped: the zstd archive (no zstd on this machine)"
-fi
-
-# --- failures and Windows ------------------------------------------------
-
-run "$dir/bin-gz" 0 "$dir/data/keep.txt" PUSH_FAIL=1
-has "$dir/out" "::warning::registry-cache: push to ref-exact failed (does the job grant packages: write?)"
-hasnt "$dir/order" "oras tag"
-[ ! -d "$dir/rt/registry-cache-save" ] || fail "the work folder was left behind after a failed push"
-ok "a failed push is a warning, the fallback is not re-pointed, the script ends 0"
-
-run "$dir/bin-cyg" 0 "$dir/data/keep.txt"
-has "$dir/order" "tar --posix -h -cPf - --files-from"
-ok "with cygpath on PATH tar stores symlink targets (-h)"
-run "$dir/bin-gz" 0 "$dir/data/keep.txt" REGISTRY_CACHE_FORK=true
-[ "$(cat "$dir/out")" = "registry-cache: a pull request from a fork has a read-only token, so fam is not saved" ] || { cat "$dir/out" >&2; fail "fork skip line"; }
-[ ! -s "$dir/order" ] || fail "a fork's run archived or pushed something"
-run "$dir/bin-gz" 0 "$dir/data/keep.txt" REGISTRY_CACHE_FORK=false
-[ "$(pushes)" = 1 ] || fail "a run that is not a fork did not push"
-ok "a pull request from a fork saves nothing, with one plain line"
+ghcr=REF=ghcr.io/p/cache:slot
+echo public > "$dir/visibility"
+save 0 "$ghcr"
+says "saved "
+echo private > "$dir/visibility"
+save 0 "$ghcr"
+[ "$(pushes)" = 0 ] || fail "a private package was given an archive"
+says "https://github.com/users/p/packages/container/cache/settings"
+echo missing > "$dir/visibility"
+save 0 "$ghcr"
+[ "$(pushes)" = 1 ] && grep -F 'readme.txt:text/plain' "$dir/calls" > /dev/null || fail "a missing package: $(cat "$dir/calls")"
+says "is not public, so nothing is saved to it"
+echo broken > "$dir/visibility"
+save 0 "$ghcr"
+[ "$(pushes)" = 0 ] || fail "an unknown package was given an archive"
+echo hang > "$dir/visibility"
+save 0 "$ghcr" REGISTRY_CACHE_VISIBILITY_LIMIT=1
+[ "$(pushes)" = 0 ] || fail "a package GitHub did not answer for was given an archive"
+says "did not say whether the package p/cache is public"
+ok "only a public package gets an archive: a missing one gets a few bytes, and the warning links its settings"
 
 echo "save_cache_test: all cases pass"

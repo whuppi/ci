@@ -212,8 +212,9 @@ ok "build: a make that fails fails the step with its status"
 steps="$(yq -r '.runs.steps[] | (.name // "-") + "|" + (.uses // "-" | sub("@.*"; ""))' "$here/action.yml")"
 [ "$(grep -n 'Build when not restored' <<< "$steps" | cut -d: -f1)" = "$(($(wc -l <<< "$steps") - 1))" ] \
   || fail "the build is not the step before the last: $steps"
-[ "$(tail -n 1 <<< "$steps")" = "Save what was built|actions/cache/save" ] || fail "the last step does not save: $steps"
-if grep -E 'actions/cache$' <<< "$steps" > /dev/null; then fail "a post step saves: $steps"; fi
+[ "$(tail -n 1 <<< "$steps")" = "Save what was built|whuppi/ci/actions/capabilities/registry-cache" ] || fail "the last step does not save: $steps"
+[ "$(yq -r '[.runs.steps[] | select(.name == "Restore") | .with | has("fallback")] | .[0]' "$here/action.yml")" = false ] \
+  || fail "the restore names a fallback: a finished artifact is used on its exact key only"
 ok "the artifact is saved in the step right after its build, before the row's own target"
 
 # --- usage ---------------------------------------------------------------

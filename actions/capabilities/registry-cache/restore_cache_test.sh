@@ -1,179 +1,150 @@
 #!/usr/bin/env bash
-# Proves restore_cache.sh offline. A stub oras serves archives the test builds, a stub
-# tar can pose as GNU tar, and a stub cygpath poses as Git bash on Windows;
-# nothing reaches a registry. Covers:
-#   an exact hit (gzip archive, zstd archive), a fallback hit, a miss with and
-#   without a fallback, a registry entry that holds no archive, an archive that
-#   cannot be extracted (a miss and a warning, never a failure), the GNU-only
-#   --no-overwrite-dir flag, the Windows work folder through cygpath, the result
-#   file, the state file and the removal of the work folder
+# Proves restore_cache.sh offline, on archives that save_cache.sh put in a stub registry (fixtures/oras).
+#
+# Tests: restore_cache.sh cache_lib.sh
+#
+# Covers: the same key is a hit; another key is a miss without fallback, with no download, and
+# hit=false with it; every failure (no answer, a registry that hangs, a pull that fails or hangs, a
+# torn archive, another format, an unpack that fails) is a miss with status 0; an archive with a
+# member outside the paths, with .. or below its own link is refused before anything is unpacked.
 # Run by `make test-tools`.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/bin" "$dir/serve" "$dir/rt"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
+# A literal ~ in a path: the script under test expands it, never this shell.
+tilde='~'
 
-real_tar=$(command -v tar)
-have_zstd=false; if command -v zstd >/dev/null 2>&1; then have_zstd=true; fi
+mkdir -p "$dir/bin" "$dir/store" "$dir/rt" "$dir/home"
+cp "$here/fixtures/oras" "$dir/bin/oras"
+chmod +x "$dir/bin/oras"
+export PATH="$dir/bin:$PATH" HOME="$dir/home" ORAS_STORE="$dir/store" ORAS_LOG="$dir/calls" RUNNER_TEMP="$dir/rt"
 
-# --- the archives the stub oras serves -----------------------------------
+# save <slot> <key> <paths>: an archive in the stub registry.
+save() {
+  REF="localhost:1/p/cache:$1" PACKAGE=p/cache STATE="$dir/none" INPUTS_KEY="$2" INPUTS_PATH="$3" REF_PROTECTED=true \
+    ACTOR=a TOKEN=t bash "$here/save_cache.sh" > "$dir/save.out" 2>&1 || fail "save: $(cat "$dir/save.out")"
+  grep '^saved ' "$dir/save.out" > /dev/null || fail "nothing was saved: $(cat "$dir/save.out")"
+}
+# restore <slot> <key> <fallback> <paths> [VAR=value...]: hit in $hit, output in $dir/out.
+restore() {
+  local slot="$1" key="$2" fallback="$3" paths="$4"
+  shift 4
+  : > "$dir/calls"; rm -f "$dir/result"
+  env REF="localhost:1/p/cache:$slot" STATE="$dir/state" INPUTS_KEY="$key" INPUTS_FALLBACK="$fallback" INPUTS_PATH="$paths" \
+    RESULT_FILE="$dir/result" "$@" bash "$here/restore_cache.sh" > "$dir/out" 2>&1 || fail "a restore exited $?: $(cat "$dir/out")"
+  hit="$(sed -n 's/^hit=//p' "$dir/result")"
+  [ ! -e "$dir/rt/registry-cache-restore" ] || fail "the work folder was left behind"
+}
+# missed <case> <words of the output>: a miss that left no state and unpacked nothing.
+missed() {
+  [ -z "$hit" ] || fail "$1: hit is '$hit', wanted a miss"
+  [ ! -e "$dir/state" ] || fail "$1: a miss left a state file"
+  [ ! -e "$HOME/kept" ] || fail "$1: a miss unpacked something"
+  grep -F -- "$2" "$dir/out" > /dev/null || fail "$1: no '$2' in: $(cat "$dir/out")"
+}
+fill() { mkdir -p "$HOME/kept/sub"; echo hello > "$HOME/kept/sub/a.txt"; }
+gone() { rm -rf "$HOME/kept"; }
 
-mkdir -p "$dir/payload/sub"
-echo "hello" > "$dir/payload/marker.txt"
-echo "nested" > "$dir/payload/sub/nested.txt"
-"$real_tar" -cPf - "$dir/payload" | gzip -6 > "$dir/serve/cache.tgz"
-if $have_zstd; then "$real_tar" -cPf - "$dir/payload" | zstd -q -3 -o "$dir/serve/cache.tzst"; fi
-echo "this is not an archive" > "$dir/serve/broken.tgz"
-rm -rf "$dir/payload"
+fill
+# A key of any length, and paths with ~, a comment and a glob.
+key="k-$(printf '%0300d' 1)/x:y z"
+paths="$tilde/kept   # what is kept
+$tilde/none*"
+save slot "$key" "$paths"
 
-# oras pull <ref> -o <dir>: serves $SERVE/<file> for a ref listed in SERVE_MAP
-# ("ref=file" words); any other ref fails. Every call is logged.
-cat > "$dir/bin/oras" <<'STUB'
-#!/usr/bin/env bash
-echo "oras $*" >> "$ORDER_LOG"
-[ "$1" = pull ] || exit 2
-ref="$2"; out="$4"
-for pair in ${SERVE_MAP:-}; do
-  if [ "${pair%%=*}" = "$ref" ]; then
-    file="${pair#*=}"
-    [ "$file" = none ] && exit 0
-    cp "$SERVE/$file" "$out/cache.${file##*.}"
-    exit 0
-  fi
-done
-exit 1
-STUB
-# tar: logs its arguments, answers --version as GNU tar when GNU_TAR is set, and
-# drops --no-overwrite-dir, which bsdtar does not know, before it runs the real one.
+gone
+restore slot "$key" false "$paths"
+[ "$hit" = true ] || fail "the same key: hit '$hit': $(cat "$dir/out")"
+[ "$(cat "$HOME/kept/sub/a.txt")" = hello ] || fail "the file did not come back"
+grep -E '^true [0-9]+$' "$dir/state" > /dev/null || fail "the state is $(cat "$dir/state")"
+grep -E '^age=[0-9]+$' "$dir/result" > /dev/null || fail "no age in the result"
+ok "the same key is a hit: the files come back, and the state says so"
+
+gone
+restore slot "${key}2" false "$paths"
+missed "another key" "has another key"
+if grep 'oras pull' "$dir/calls" > /dev/null; then fail "another key without fallback was downloaded"; fi
+ok "another key without fallback is a miss, and nothing is downloaded"
+restore slot "${key}2" true "$paths"
+[ "$hit" = false ] && [ -f "$HOME/kept/sub/a.txt" ] || fail "fallback: hit '$hit'"
+grep -E '^false ' "$dir/state" > /dev/null || fail "fallback: the state is not false"
+ok "another key with fallback is used, and is not exact"
+
+gone
+restore empty "$key" true "$paths"
+missed "an empty slot" "no cache for localhost:1/p/cache:empty"
+restore slot "$key" true "$paths" ORAS_FAIL=fetch
+missed "no answer" "::warning::registry-cache: the registry gave no answer"
+restore slot "$key" true "$paths" ORAS_FAIL=pull
+missed "a failed pull" "::warning::registry-cache: the pieces of"
+restore slot "$key" true "$paths" ORAS_FAIL=torn-pull
+missed "a torn archive" "cannot be read"
+restore slot "$key" true "$paths" ORAS_FAIL=hang-fetch REGISTRY_CACHE_ASK_LIMIT=1
+missed "a registry that hangs" "did not end in 1 seconds"
+restore slot "$key" true "$paths" ORAS_FAIL=hang-pull REGISTRY_CACHE_PULL_LIMIT=1
+missed "a pull that hangs" "did not end in 1 seconds"
+ok "an empty slot, no answer, a failed pull, a torn archive and a registry that hangs are each a miss with status 0"
+
+digest="$(cat "$dir/store/slot")"
+cp "$dir/store/$digest.d/manifest" "$dir/manifest"
+jq '.annotations["io.whuppi.ci-cache.format"] = "2"' "$dir/manifest" > "$dir/store/$digest.d/manifest"
+restore slot "$key" true "$paths"
+missed "another format" "a miss"
+jq '.layers[0].annotations["org.opencontainers.image.title"] = "../evil"' "$dir/manifest" > "$dir/store/$digest.d/manifest"
+restore slot "$key" true "$paths"
+missed "a strange piece" "which is no piece of an archive"
+ok "an archive of another format, or with a piece of another name, is a miss"
+
+fill
+echo out > "$HOME/outside.txt"
+save wide k "$tilde/kept $tilde/outside.txt"
+gone; rm "$HOME/outside.txt"
+restore wide k true "$tilde/kept"
+missed "a member outside" "outside.txt' is outside the paths of this cache"
+[ ! -e "$HOME/outside.txt" ] || fail "the member outside the paths was unpacked"
+fill
+save climb k "$tilde/kept/sub/../../kept"
+gone
+restore climb k true "$tilde/kept"
+missed "a member with .." "is outside the paths of this cache"
+ok "an archive with a member outside the paths, or with .., is refused before anything is unpacked"
+
+# An archive that makes a link and then writes through it: two archives' members in one list.
+mkdir -p "$HOME/kept" "$dir/target"
+ln -s "$dir/target" "$HOME/kept/way"
+tar --posix -cPf "$dir/link.tar" "$HOME/kept/way"
+rm "$HOME/kept/way"; mkdir "$HOME/kept/way"; echo evil > "$HOME/kept/way/evil.txt"
+tar --posix -rPf "$dir/link.tar" "$HOME/kept/way/evil.txt"
+save linked k "$tilde/kept"
+gone
+digest="$(cat "$dir/store/linked")"
+rm "$dir/store/$digest.d/files/"*
+gzip -c "$dir/link.tar" > "$dir/store/$digest.d/files/cache.tgz.aaa"
+jq '.layers = [{annotations: {"org.opencontainers.image.title": "cache.tgz.aaa"}}]' "$dir/store/$digest.d/manifest" > "$dir/manifest"
+cp "$dir/manifest" "$dir/store/$digest.d/manifest"
+restore linked k true "$tilde/kept"
+missed "a member below a link" "lies below a link of the archive"
+[ ! -e "$dir/target/evil.txt" ] || fail "a member was written through the link"
+ok "an archive with a member below its own link is refused"
+
+# A tar that lists and cannot unpack: what it wrote is removed.
+real_tar="$(command -v tar)"
 cat > "$dir/bin/tar" <<STUB
 #!/usr/bin/env bash
-if [ "\$1" = --version ]; then
-  if [ -n "\${GNU_TAR:-}" ]; then echo "tar (GNU tar) 1.35"; else echo "bsdtar 3.5.3"; fi
-  exit 0
-fi
-echo "tar \$*" >> "\$ORDER_LOG"
-args=()
-for a in "\$@"; do [ "\$a" = --no-overwrite-dir ] || args+=("\$a"); done
-exec "$real_tar" "\${args[@]}"
+case " \$* " in *" -xPf "*) "$real_tar" "\$@"; exit 1 ;; esac
+exec "$real_tar" "\$@"
 STUB
-# cygpath -u <path>: answers a path of its own, so a test sees the work folder move.
-printf '#!/usr/bin/env bash\necho "$CYG_ROOT"\n' > "$dir/bin/cygpath"
-chmod +x "$dir/bin/oras" "$dir/bin/tar"
-chmod +x "$dir/bin/cygpath"
-# cygpath is only on PATH for the Windows case: it is moved in and out.
-mv "$dir/bin/cygpath" "$dir/cygpath.stub"
-
-# --- running the script --------------------------------------------------
-
-# run <SERVE_MAP> [VAR=value...]: runs restore_cache.sh with REF=ref-exact and
-# FALLBACK_REF=ref-fallback (empty with NO_FALLBACK=1); the exit status must be 0.
-# Output in $dir/out, order log in $dir/order, result in $dir/result, state in
-# $dir/state.
-run() {
-  local map="$1" fb=ref-fallback
-  shift
-  if [ "${NO_FALLBACK:-}" = 1 ]; then fb=""; fi
-  : > "$dir/order"; : > "$dir/out"; rm -f "$dir/result" "$dir/state"
-  env ORDER_LOG="$dir/order" SERVE="$dir/serve" SERVE_MAP="$map" REF=ref-exact FALLBACK_REF="$fb" \
-    STATE="$dir/state" RUNNER_TEMP="$dir/rt" RESULT_FILE="$dir/result" PATH="$dir/bin:$PATH" "$@" \
-    bash "$here/restore_cache.sh" > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "restore exited non-zero for: $map"; }
-}
-
-has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
-hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
-# gone / back: the payload is wiped before a run and must be back after it.
-gone() { rm -rf "$dir/payload"; }
-back() {
-  [ "$(cat "$dir/payload/marker.txt" 2>/dev/null)" = hello ] && [ "$(cat "$dir/payload/sub/nested.txt" 2>/dev/null)" = nested ] \
-    || fail "$1: the payload did not come back"
-}
-result_is() { # result_is <hit>
-  [ "$(cat "$dir/result")" = "hit=$1" ] || { cat "$dir/result" >&2; fail "result file is not hit=$1"; }
-  [ "$(cat "$dir/state")" = "$1" ] || fail "state file is not $1"
-}
-
-# --- hits ----------------------------------------------------------------
-
+chmod +x "$dir/bin/tar"
+fill
+save fresh k "$tilde/kept"
 gone
-run "ref-exact=cache.tgz"
-back "exact gzip"
-result_is true
-grep -E "^restored [0-9.]+[BKMG]? from ref-exact \(exact: true\)$" "$dir/out" >/dev/null || { cat "$dir/out" >&2; fail "exact hit line"; }
-[ ! -d "$dir/rt/registry-cache-restore" ] || fail "the work folder was left behind"
-hasnt "$dir/order" "ref-fallback"
-ok "exact hit, gzip archive: files restored, hit=true in the result and the state file, the work folder removed, the fallback not pulled"
+restore fresh k true "$tilde/kept"
+missed "an unpack that fails" "could not be unpacked, and what it wrote was removed"
+ok "an unpack that fails is a miss, and what it wrote is gone"
 
-if $have_zstd; then
-  gone
-  run "ref-exact=cache.tzst"
-  back "exact zstd"
-  result_is true
-  ok "exact hit, zstd archive: files restored"
-else
-  echo "skipped: exact hit with a zstd archive (no zstd on this machine)"
-fi
-
-gone
-run "ref-fallback=cache.tgz"
-back "fallback"
-result_is false
-has "$dir/out" "(exact: false)"
-has "$dir/out" "from ref-fallback"
-has "$dir/order" "oras pull ref-exact -o"
-ok "fallback hit: the exact ref is tried first, the files are restored, hit=false"
-
-# --- misses --------------------------------------------------------------
-
-gone
-run ""
-result_is false
-[ "$(cat "$dir/out")" = "no cache for ref-exact or ref-fallback" ] || { cat "$dir/out" >&2; fail "miss line"; }
-[ ! -d "$dir/payload" ] || fail "a miss restored something"
-NO_FALLBACK=1 run ""
-[ "$(cat "$dir/out")" = "no cache for ref-exact" ] || { cat "$dir/out" >&2; fail "miss line without a fallback"; }
-[ "$(grep -c '^oras pull' "$dir/order")" = 1 ] || { cat "$dir/order" >&2; fail "more than one pull without a fallback"; }
-ok "a miss prints the refs it tried, restores nothing, and sets hit=false; without a fallback only the exact ref is tried"
-
-run "ref-exact=none"
-result_is false
-has "$dir/out" "::warning::registry-cache: ref-exact holds no archive; treating as miss"
-ok "a registry entry without an archive is a miss with a warning"
-
-gone
-run "ref-exact=broken.tgz"
-result_is false
-has "$dir/out" "::warning::registry-cache: could not extract ref-exact — treating as a miss ("
-[ ! -d "$dir/rt/registry-cache-restore" ] || fail "the work folder was left behind after a failed extract"
-ok "an archive that cannot be extracted is a miss with a warning, never a failure"
-
-# --- tar flags and Windows -----------------------------------------------
-
-gone
-run "ref-exact=cache.tgz" GNU_TAR=1
-has "$dir/order" "tar --no-overwrite-dir -xPf -"
-back "GNU tar"
-gone
-run "ref-exact=cache.tgz"
-has "$dir/order" "tar -xPf -"
-hasnt "$dir/order" "--no-overwrite-dir"
-ok "GNU tar gets --no-overwrite-dir; any other tar does not"
-
-gone
-mkdir -p "$dir/cyg"
-cp "$dir/cygpath.stub" "$dir/bin/cygpath"; chmod +x "$dir/bin/cygpath"
-run "ref-exact=cache.tgz" CYG_ROOT="$dir/cyg"
-rm -f "$dir/bin/cygpath"
-has "$dir/order" "oras pull ref-exact -o $dir/cyg/registry-cache-restore"
-back "cygpath"
-ok "with cygpath on PATH the work folder is the converted RUNNER_TEMP"
-
-run "ref-exact=cache.tgz" RESULT_FILE=
-[ ! -e "$dir/result" ] || fail "a result file with RESULT_FILE empty"
-[ "$(cat "$dir/state")" = true ] || fail "no state file with RESULT_FILE empty"
-ok "with no result file named, the state file is still written"
 echo "restore_cache_test: all cases pass"

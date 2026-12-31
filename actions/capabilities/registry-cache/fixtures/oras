@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# A stub of oras for the offline tests: it keeps what it is given in the folder ORAS_STORE.
+#
+# It answers the calls that restore_cache.sh, save_cache.sh and check_registry_cache.sh make, and
+# logs each one to ORAS_LOG when that is set. ORAS_STORE/<slot> holds the digest of a slot,
+# ORAS_STORE/<digest>/ its manifest and files.
+#   ORAS_FAIL    words: fetch, pull or push ends with an error; hang-fetch, hang-pull or hang-push
+#                never ends; torn-pull changes the bytes of the first file
+#   ORAS_BUSY    a file with a number: so many pushes are answered 429 before one is taken
+#   ORAS_AFTER   the retry-after of such an answer
+set -euo pipefail
+
+[ -z "${ORAS_LOG:-}" ] || echo "oras $*" >> "$ORAS_LOG"
+asked() { case " ${ORAS_FAIL:-} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+trouble() {
+  if asked "hang-$1"; then exec sleep 60; fi
+  if asked "$1"; then echo "Error: the registry is away" >&2; exit 1; fi
+}
+sum() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+held() {  # <ref>: the digest a reference names
+  case "$1" in
+    *@sha256:*) printf '%s' "${1##*@sha256:}" ;;
+    *) [ -f "$ORAS_STORE/${1##*:}" ] || { echo "Error: $1: not found" >&2; exit 1; }; cat "$ORAS_STORE/${1##*:}" ;;
+  esac
+}
+
+case "$1" in
+  version) echo "Version: stub" ;;
+  manifest)
+    trouble fetch
+    if [ "$3" = --descriptor ]; then
+      digest="$(held "$4")"
+      printf '{"digest":"sha256:%s"}\n' "$digest"
+    else
+      digest="$(held "$3")"
+      cat "$ORAS_STORE/$digest.d/manifest"
+    fi ;;
+  pull)
+    trouble pull
+    digest="$(held "$2")"
+    cp "$ORAS_STORE/$digest.d/files/"* "$4/"
+    if asked torn-pull; then for f in "$4"/*; do echo torn > "$f"; break; done; fi ;;
+  push)
+    trouble push
+    cat > /dev/null
+    if [ -n "${ORAS_BUSY:-}" ] && [ "$(cat "$ORAS_BUSY")" -gt 0 ]; then
+      echo "$(($(cat "$ORAS_BUSY") - 1))" > "$ORAS_BUSY"
+      echo "Error: response status code 429: toomanyrequests: retry-after: ${ORAS_AFTER:-}, allowed: 44000/minute" >&2
+      exit 1
+    fi
+    slot="${2##*:}"
+    shift 2
+    notes='{}' layers='[]'
+    new="$ORAS_STORE/new.d"
+    rm -rf "${new:?}"; mkdir -p "$new/files"
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --annotation) notes="$(jq -c --arg k "${2%%=*}" --arg v "${2#*=}" '.[$k] = $v' <<< "$notes")"; shift 2 ;;
+        --username | --artifact-type) shift 2 ;;
+        --*) shift ;;
+        *)
+          cp "${1%%:*}" "$new/files/"
+          layers="$(jq -c --arg t "${1%%:*}" '. + [{annotations: {"org.opencontainers.image.title": $t}}]' <<< "$layers")"
+          shift ;;
+      esac
+    done
+    jq -n --argjson a "$notes" --argjson l "$layers" '{annotations: $a, layers: $l}' > "$new/manifest"
+    digest="$(sum "$new/manifest")"
+    rm -rf "$ORAS_STORE/${digest:?}.d"
+    mv "$new" "$ORAS_STORE/$digest.d"
+    printf '%s' "$digest" > "$ORAS_STORE/$slot" ;;
+  *) echo "stub oras: unknown call $*" >&2; exit 2 ;;
+esac

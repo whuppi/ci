@@ -67,6 +67,7 @@ cat > "$dir/bin/ssh" <<'STUB'
 echo "ssh $*" >> "$CALLS"
 [ -z "${SSH_DOWN:-}" ] || exit 255
 case "$*" in
+  *"cloud-init status --wait"*) exit "${CLOUD_INIT_EXIT:-0}" ;;
   *"uname -r"*) printf '5.4.0-stub\nldd (Ubuntu GLIBC 2.31-0ubuntu9) 2.31\n' ;;
 esac
 STUB
@@ -100,6 +101,15 @@ run() {
 has() { grep -F -- "$2" "$1" >/dev/null || { cat "$1" >&2; fail "$1 lacks: $2"; }; }
 hasnt() { if grep -F -- "$2" "$1" >/dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 line_of() { grep -n -F -- "$2" "$1" | sed -n 1p | cut -d: -f1; }
+
+# --- the wait for cloud-init ----------------------------------------------
+
+run 0 CLOUD_INIT_EXIT=2
+has "$dir/out" "linux-vm: up"
+run 1 CLOUD_INIT_EXIT=255
+has "$dir/out" "::error::linux-vm: cloud-init did not finish in the guest (exit 255)"
+hasnt "$dir/out" "linux-vm: up"
+ok "the guest is up only once cloud-init has finished: a warning of its own passes, a wait that fails does not"
 
 # --- a normal boot -------------------------------------------------------
 
