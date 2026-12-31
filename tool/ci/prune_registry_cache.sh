@@ -32,8 +32,14 @@ kind=$(gh api "users/$OWNER" --jq .type)
 if [ "$kind" = Organization ]; then base="orgs/$OWNER"; else base="users/$OWNER"; fi
 echo "package $pkg: versions with no tag go after 2 days, every version after 30"
 
+listing_error=$(mktemp)
 versions=$(gh api --paginate "$base/packages/container/$enc/versions?per_page=100" \
-  --jq '.[] | [.id, ((now - (.updated_at | fromdateiso8601)) | floor), ((.metadata.container.tags // []) | join(","))] | @tsv') || {
+  --jq '.[] | [.id, ((now - (.updated_at | fromdateiso8601)) | floor), ((.metadata.container.tags // []) | join(","))] | @tsv' 2> "$listing_error") || {
+  if grep -q 'HTTP 404' "$listing_error"; then
+    echo "prune-registry-cache: $pkg does not exist yet, nothing to prune"
+    exit 0
+  fi
+  cat "$listing_error" >&2
   echo "::error::prune-registry-cache: the versions of $pkg could not be listed" >&2
   exit 1
 }
