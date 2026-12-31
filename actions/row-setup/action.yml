@@ -17,7 +17,8 @@ inputs:
       A row as JSON (the matrix through the toJSON function). The row
       carries every switch; tool/row_keys.txt lists the keys and their
       defaults, and a key it does not list fails the step. Pass the
-      rust-crates-* outputs, env-file, launch-watchdog and linux-vm-dir
+      rust-crates-* outputs, env-file, launch-watchdog, linux-vm-dir and
+      macos-vm-dir
       of this action to actions/row-run.
     required: true
   row-extra-keys:
@@ -48,6 +49,9 @@ outputs:
   linux-vm-dir:
     description: "The state folder of the virtual machine when linux-vm ran, else empty; pass it to actions/row-run"
     value: ${{ steps.linux-vm.outputs.dir }}
+  macos-vm-dir:
+    description: "The state folder of the macOS virtual machine when macos-vm ran, else empty; pass it to actions/row-run"
+    value: ${{ steps.macos-vm.outputs.dir }}
 
 runs:
   using: composite
@@ -114,11 +118,12 @@ runs:
         ROW_ARTIFACT_CACHE: ${{ steps.row.outputs.artifact-cache }}
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
 
     # ── Always, unless the row says it needs no Flutter SDK ──
     - id: fvm
       uses: whuppi/ci/actions/capabilities/fvm@main
-      if: steps.row.outputs.fvm == 'true'
+      if: steps.row.outputs.fvm == 'true' && steps.row.outputs.macos-vm == ''
       with:
         floor: ${{ steps.row.outputs.fvm-floor }}
 
@@ -130,6 +135,17 @@ runs:
       with:
         image: ${{ steps.row.outputs.linux-vm }}
 
+    # A row whose machine is a macOS virtual machine: the value is the machine's
+    # processor. Every capability of the row is set up in the guest
+    # (macos-vm/guest_macos_setup.sh), so the host sets up none of them. The
+    # image's key is the MACOS_VM_IMAGE_KEY of the step that uses this action.
+    # A machine that does not start fails the step with its reason.
+    - id: macos-vm
+      uses: whuppi/ci/actions/capabilities/macos-vm@main
+      if: steps.row.outputs.macos-vm != ''
+      with:
+        arch: ${{ steps.row.outputs.macos-vm }}
+
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main
       if: steps.row.outputs.free-disk-space == 'true'
@@ -138,7 +154,7 @@ runs:
     # that installs.
     - id: rust
       uses: whuppi/ci/actions/capabilities/rust@main
-      if: steps.row.outputs.rust == 'true' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.rust == 'true' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
       with:
         vendor-paths: ${{ steps.row.outputs.rust-vendor-paths }}
         target-dir-file: ${{ steps.row.outputs.rust-target-dir-file }}
@@ -149,32 +165,32 @@ runs:
         cache-key: ${{ steps.row.outputs.rust-cache-key != '' && steps.row.outputs.rust-cache-key || steps.row.outputs.make }}
 
     - uses: whuppi/ci/actions/capabilities/java@main
-      if: steps.row.outputs.java == 'true'
+      if: steps.row.outputs.java == 'true' && steps.row.outputs.macos-vm == ''
 
     # A row inside the virtual machine gets its browsers, display and FAT volume
     # in the guest (linux-vm/guest_setup.sh), so the host sets up none of them.
     # A row's chrome or firefox is true (the pinned build), false or empty
     # (off), or a major version (the package's floor build).
     - uses: whuppi/ci/actions/capabilities/chrome@main
-      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.chrome != '' && steps.row.outputs.chrome != 'false' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
       with:
         floor: ${{ steps.row.outputs.chrome != 'true' && steps.row.outputs.chrome || '' }}
 
     - uses: whuppi/ci/actions/capabilities/firefox@main
-      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.firefox != '' && steps.row.outputs.firefox != 'false' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
       with:
         floor: ${{ steps.row.outputs.firefox != 'true' && steps.row.outputs.firefox || '' }}
 
     - uses: whuppi/ci/actions/capabilities/safari@main
-      if: steps.row.outputs.safari == 'true'
+      if: steps.row.outputs.safari == 'true' && steps.row.outputs.macos-vm == ''
 
     - uses: whuppi/ci/actions/capabilities/headless-display@main
-      if: steps.row.outputs.headless-display == 'true' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.headless-display == 'true' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
 
     # A row inside the virtual machine gets its packages in the guest
     # (linux-vm/run_row_in_vm.sh), so the host installs none.
     - uses: whuppi/ci/actions/capabilities/linux-packages@main
-      if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.linux-packages != '' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
       with:
         packages: ${{ steps.row.outputs.linux-packages }}
 
@@ -183,12 +199,12 @@ runs:
 
     - id: fat-volume
       uses: whuppi/ci/actions/capabilities/fat-volume@main
-      if: steps.row.outputs.fat-volume != '' && steps.row.outputs.linux-vm == ''
+      if: steps.row.outputs.fat-volume != '' && steps.row.outputs.linux-vm == '' && steps.row.outputs.macos-vm == ''
       with:
         kind: ${{ steps.row.outputs.fat-volume }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: steps.row.outputs.gradle-cache == 'true' && steps.cache.outputs.restore == 'true'
+      if: steps.row.outputs.gradle-cache == 'true' && steps.cache.outputs.restore == 'true' && steps.row.outputs.macos-vm == ''
       with:
         phase: restore
 
@@ -196,7 +212,7 @@ runs:
     # in tool/row_keys.txt). The save half is in actions/row-run, with the same
     # slot and key, so the two always name one archive.
     - uses: whuppi/ci/actions/capabilities/registry-cache@main
-      if: steps.row.outputs.registry-cache != '' && steps.cache.outputs.restore == 'true'
+      if: steps.row.outputs.registry-cache != '' && steps.cache.outputs.restore == 'true' && steps.row.outputs.macos-vm == ''
       with:
         phase: restore
         slot: ${{ steps.row.outputs.registry-cache }}-${{ steps.cache.outputs.system }}
@@ -204,7 +220,7 @@ runs:
         path: ${{ steps.row.outputs.registry-cache-path }}
 
     - uses: whuppi/ci/actions/capabilities/artifact-cache@main
-      if: steps.row.outputs.artifact-cache == 'true'
+      if: steps.row.outputs.artifact-cache == 'true' && steps.row.outputs.macos-vm == ''
       with:
         name: ${{ steps.row.outputs.artifact-cache-name }}
         paths: ${{ steps.row.outputs.artifact-cache-paths }}
@@ -217,7 +233,7 @@ runs:
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: steps.row.outputs.ios-simulator == 'true'
+      if: steps.row.outputs.ios-simulator == 'true' && steps.row.outputs.macos-vm == ''
       with:
         model: ${{ steps.row.outputs.ios-simulator-model }}
         runtime: ${{ steps.row.outputs.ios-simulator-runtime }}

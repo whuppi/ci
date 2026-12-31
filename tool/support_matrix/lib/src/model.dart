@@ -145,6 +145,17 @@ Model parseModel(String yamlText,
     runners[entry.key] = _runner(
         entry.value, entry.key, 'runners.${entry.key}', rangeNames, runnerLabels);
   }
+  for (final MapEntry<String, Runner> entry in runners.entries) {
+    final StandIn? vm = entry.value.vm;
+    if (vm == null) {
+      continue;
+    }
+    final Runner? host = runners[vm.runner];
+    if (host == null || host.vm != null || vm.runner == entry.key) {
+      throw FormatException(
+          'runners.${entry.key}.vm.runner: "${vm.runner}" must be another runner of the model, one with no vm of its own');
+    }
+  }
 
   final List<String>? unread =
       top.containsKey('unread') ? _unreadPatterns(top['unread']) : null;
@@ -602,7 +613,7 @@ Runner _runner(
 ) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path,
-      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown'});
+      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown', 'vm'});
   int? ceiling;
   if (map.containsKey('ceiling')) {
     ceiling = _int(map['ceiling'], '$path.ceiling');
@@ -657,6 +668,23 @@ Runner _runner(
     scarce,
     ceiling,
     slowdown,
+    map.containsKey('vm') ? _standIn(map['vm'], '$path.vm') : null,
+  );
+}
+
+/// Reads a runner's `vm`: the runner the virtual machine boots on, the row
+/// keys of its job, and the minutes it adds to a row's limit.
+StandIn _standIn(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'runner', 'keys', 'minutes'});
+  final int minutes = _int(_need(map, path, 'minutes'), '$path.minutes');
+  if (minutes < 0) {
+    throw FormatException('$path.minutes: must be a whole number of minutes, 0 or above');
+  }
+  return StandIn(
+    _string(_need(map, path, 'runner'), '$path.runner'),
+    _textMap(_need(map, path, 'keys'), '$path.keys'),
+    minutes,
   );
 }
 

@@ -5,7 +5,15 @@ library;
 class Runner {
   /// Creates a runner.
   const Runner(this.title, this.at,
-      [this.versions = const <String, String>{}, this.scarce, this.ceiling, this.slowdown]);
+      [this.versions = const <String, String>{},
+      this.scarce,
+      this.ceiling,
+      this.slowdown,
+      this.vm]);
+
+  /// The virtual machine that can run this runner's rows on another runner;
+  /// null when the model states none.
+  final StandIn? vm;
 
   /// The short name used in row names.
   final String title;
@@ -28,6 +36,24 @@ class Runner {
   /// How many times slower than a desk this machine may be; null when the
   /// model states none.
   final int? slowdown;
+}
+
+/// A virtual machine that stands in for a runner whose machines are not always
+/// to be had: a runner's `vm`. Each row of that runner is then two jobs of a
+/// run, one on the runner and one in the machine, and one of them runs it.
+class StandIn {
+  /// Creates a stand-in.
+  const StandIn(this.runner, this.keys, this.minutes);
+
+  /// The runner key the virtual machine boots on.
+  final String runner;
+
+  /// The row keys the machine's job carries beside the row's own; they say
+  /// that the row runs in the machine, where its capabilities are set up.
+  final Map<String, String> keys;
+
+  /// The minutes the machine adds to a row's limit: its boot, and its speed.
+  final int minutes;
 }
 
 /// What decides whether a proof passes, and so what a person does when it is

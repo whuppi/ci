@@ -3,6 +3,8 @@
 /// table (`tool/support.plan.json`) names.
 library;
 
+import 'dart:convert';
+
 import 'permissions.dart';
 import 'types.dart';
 
@@ -94,6 +96,71 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
 /// Whether [row] keeps the unread files.
 bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
 
+/// What follows a row's name in the name of its virtual machine's job. The
+/// scripts that pair the two jobs of a row read the same mark.
+const String standInMark = ' [VM]';
+
+/// The row field that says which job of a pair a row is, and its two values.
+const String machineField = 'machine';
+
+/// The row field of the virtual machine's row that names the row it pairs with.
+const String pairField = 'pair';
+
+/// Whether [row] is the first job of a pair: the row on its own runner, which a
+/// virtual machine's job stands in for.
+bool isPairFirst(RunRow row) => row.keys[machineField] == 'hosted';
+
+/// [rows] with the virtual machine of each row's runner written in, from
+/// [runners]. A row of a runner with a `vm` becomes two rows, one after the
+/// other: itself, marked as the first of a pair, and the machine's row on the
+/// machine's runner, named with [standInMark], with the machine's keys
+/// beside the row's own and the machine's minutes on its limit. A walk row
+/// and a staged row get the machine's row alone: a walk runs one machine at a
+/// time, and the stages of a cell group hand files on, so each needs one kind
+/// of machine. The machine is always enough; the row's own runner is a gain
+/// when it has a machine to give.
+List<RunRow> withStandIns(List<RunRow> rows, Map<String, Runner> runners) {
+  final List<RunRow> out = <RunRow>[];
+  for (final RunRow row in rows) {
+    final StandIn? vm = runners[row.runner]?.vm;
+    if (vm == null) {
+      out.add(row);
+      continue;
+    }
+    final bool alone = row.walked || row.stage != null;
+    if (!alone) {
+      out.add(_copy(row,
+          keys: <String, String>{...row.keys, machineField: 'hosted'}));
+    }
+    out.add(_copy(row,
+        name: alone ? row.name : '${row.name}$standInMark',
+        runner: vm.runner,
+        timeoutMinutes: row.timeoutMinutes + vm.minutes,
+        keys: <String, String>{
+          ...row.keys,
+          ...vm.keys,
+          if (!alone) machineField: 'vm',
+          if (!alone) pairField: row.name,
+        }));
+  }
+  return out;
+}
+
+RunRow _copy(RunRow row,
+        {String? name, String? runner, int? timeoutMinutes, required Map<String, String> keys}) =>
+    RunRow(name ?? row.name, row.rowClass, runner ?? row.runner, row.check, row.args,
+        keys, timeoutMinutes ?? row.timeoutMinutes, row.cells, row.walked,
+        hung: row.hung,
+        grant: row.grant,
+        grantWhy: row.grantWhy,
+        onForks: row.onForks,
+        stage: row.stage,
+        stageAfter: row.stageAfter);
+
+/// Why a job that holds a pair reads the run: the virtual machine's job asks
+/// whether the other job of its pair has started.
+const String pairPermissionsWhy = 'a row of two machines asks which of its two jobs runs it';
+
 /// The rows jobs of [rows], in id order. A row group is one job; a rarer
 /// class's job waits for the base jobs of the same grant that hold rows. Rows
 /// that keep the unread files wait only for the base job of their own kind: a
@@ -169,7 +236,11 @@ const String defaultPermissionsWhy = 'reads the checkout the row runs in';
 /// The job's `permissions`: the default `contents: read`, with the grant laid
 /// over it, scope by scope in alphabetical order.
 Map<String, String> permissionsOf(RowJob job) {
-  final Map<String, String> all = <String, String>{'contents': defaultContentsLevel, ...job.grant};
+  final Map<String, String> all = <String, String>{
+    'contents': defaultContentsLevel,
+    if (job.rows.any(isPairFirst)) 'actions': 'read',
+    ...job.grant,
+  };
   return <String, String>{for (final String k in all.keys.toList()..sort()) k: all[k]!};
 }
 
@@ -185,8 +256,11 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     out.writeln("    if: ${ifOf(job)}");
     out.writeln('    permissions:');
     for (final MapEntry<String, String> entry in permissionsOf(job).entries) {
-      final String why =
-          job.grant.containsKey(entry.key) ? job.grantWhy : defaultPermissionsWhy;
+      final String why = job.grant.containsKey(entry.key)
+          ? job.grantWhy
+          : entry.key == 'actions'
+              ? pairPermissionsWhy
+              : defaultPermissionsWhy;
       out.writeln('      ${entry.key}: ${entry.value}  # $why');
     }
     out.writeln('    # The contexts reference, "Context availability", has the row');
@@ -203,6 +277,11 @@ String rowJobsText(List<RowJob> jobs, String steps) {
       out.writeln('          - { ${_matrixFields(row).join(', ')} }');
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
+    if (job.rows.any(isPairFirst)) {
+      out.writeln('    # The first job of a pair may never get its machine: the gate judges the');
+      out.writeln('    # row by the job that ran it, never by this job\'s result.');
+      out.writeln("    continue-on-error: \${{ matrix.$machineField == 'hosted' }}");
+    }
     out.writeln('    timeout-minutes: \${{ matrix.job_timeout_minutes }}');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {
@@ -260,6 +339,7 @@ String planTableJson(List<RowJob> jobs) {
         '"runners": {$counts}, "grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
+        '"pairs": ${jsonEncode(<String>[for (final RunRow row in job.rows) if (isPairFirst(row)) row.name])}, '
         '"one_at_a_time": ${job.oneAtATime}}');
     out.write(i == jobs.length - 1 ? '\n' : ',\n');
   }

@@ -12,6 +12,10 @@ inputs:
     description: The plan table the support tool generated, read from the workspace
     required: false
     default: 'tool/support.plan.json'
+  row-step:
+    description: "How the name of the step that runs a row begins, in the jobs of the run. A row that a hosted machine or a virtual machine may run (actions/switch) is judged by it: one of its two jobs ran that step green and none ran it red, else the gate fails. The calling job needs the permission actions, at read"
+    required: false
+    default: 'Run the row'
 runs:
   using: composite
   steps:
@@ -22,6 +26,19 @@ runs:
         JOBS: ${{ inputs.jobs }}
         TABLE: ${{ inputs.table }}
       run: bash "$GITHUB_ACTION_PATH/judge.sh"
+    - name: Judge the rows of two machines
+      if: always()
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        JOBS: ${{ inputs.jobs }}
+        TABLE: ${{ inputs.table }}
+        ROW_STEP: ${{ inputs.row-step }}
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        GH_TOKEN: ${{ github.token }}
+      run: SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_ACTION_PATH/judge_pairs.sh"
     - name: The Actions cache is empty
       if: always()
       shell: bash

@@ -11,6 +11,10 @@
 # pair's state. It keeps one open issue labelled with the unattended ledger's label (role unattended-ledger): created
 # or edited while any pair is red, closed (with a comment) when none is.
 #
+# A row that two jobs of a run could run (tool/ci/row_pairs.sh) is read as the
+# gate reads it: the job that did not get a machine is no failure when the
+# other job ran the row green, and is not listed.
+#
 # A red first attempt updated less than 30 minutes ago may still be re-run by
 # the retry, so then the script says so and changes nothing.
 #
@@ -53,7 +57,8 @@ is_red() { # conclusion -> status 0 when the run counts as red
 # pairs: workflow<TAB>event<TAB>run<TAB>created<TAB>updated<TAB>attempt<TAB>conclusion
 pairs=$(mktemp)
 rows=$(mktemp)
-trap 'rm -f "$pairs" "$rows"' EXIT
+pair_jobs=$(mktemp)
+trap 'rm -f "$pairs" "$rows" "$pair_jobs"' EXIT
 # id and name of every workflow of the repository, tab-separated, one per line
 workflows=$($GH api "repos/$repo/actions/workflows" --paginate --jq '.workflows[] | "\(.id)\t\(.name)"')
 known() { awk -F'\t' '{ print $2 }' <<<"$workflows" | while IFS= read -r n; do printf '%s, ' "$(clean "$n")"; done | sed 's/, $//'; }
@@ -109,8 +114,17 @@ while IFS=$'\t' read -r name event run created updated attempt conclusion; do
         elif .conclusion == "cancelled" then "cancelled"
         else "failed" end),
        .name, $step] | @tsv')
+  # ids of the jobs of a pair whose row the other job ran green, between commas
+  spared=","
+  if $GH api "repos/$repo/actions/runs/$run/jobs?filter=latest&per_page=100" --paginate --jq '.jobs[]' | jq -s '.' > "$pair_jobs" \
+    && verdicts=$(JOBS_FILE="$pair_jobs" bash "${BASH_SOURCE[0]%/*}/row_pairs.sh"); then
+    while IFS=$'\t' read -r verdict _ first second; do
+      case "$verdict" in hosted | vm | both) spared+="$first,$second," ;; esac
+    done <<< "$verdicts"
+  fi
   while IFS=$'\t' read -r job kind jname step; do
     printf '%s' "$job" | grep -E '^[0-9]+$' >/dev/null || continue
+    case "$spared" in *",$job,"*) continue ;; esac
     case "$kind" in
       norunner) class="no runner" ;;
       step) class="failed at step \`$(clean "$step")\`" ;;

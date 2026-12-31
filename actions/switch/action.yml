@@ -1,0 +1,84 @@
+name: Hosted machine or virtual machine
+description: >
+  Decides whether this job runs its row. A row that may run on a hosted machine
+  or in a virtual machine is two jobs of one run, and the support tool writes
+  both: the hosted row carries `machine: hosted`, the virtual machine's row
+  `machine: vm` and `pair`, the hosted row's name. The virtual machine's job
+  runs on a plentiful runner, so it starts at once: it asks whether the hosted
+  job has its machine, waits until that job is two minutes old, and when the
+  hosted job still has none it claims the row (an artifact of the run, named
+  for the run's attempt) and runs it. The hosted job looks for the claim first
+  and leaves the row when it finds one. Every error and every doubt means the
+  row runs, on both sides, and nothing is ever cancelled. A re-run claims at
+  once. On a pull request from a fork, which holds no key for the image, the
+  virtual machine's job leaves the row and the hosted machine alone runs it. A
+  row that is no pair always runs.
+
+  Call it as a step of the job, before the step that runs the row, and gate
+  that step on the `run` output: the gate (actions/gate) reads from the jobs of
+  the run which job's row step ran, and fails a row that ran on neither. The
+  job needs the permission actions at read, and its hosted leg is given
+  `continue-on-error`, as the support tool writes it.
+
+inputs:
+  row:
+    description: "The row as JSON (the matrix through the toJSON function)"
+    required: true
+  token:
+    description: "The token that reads the run's jobs and artifacts; it needs actions at read"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  run:
+    description: "true when this job runs the row, false when the other job of the pair does"
+    value: ${{ steps.hosted.outputs.run || steps.vm.outputs.run || 'true' }}
+  machine:
+    description: "hosted or vm for a job of a pair, empty for any other row"
+    value: ${{ steps.name.outputs.machine }}
+
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      env:
+        INPUTS_ROW: ${{ inputs.row }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/claim_name.sh"
+
+    - id: hosted
+      if: steps.name.outputs.machine == 'hosted'
+      shell: bash
+      env:
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        CLAIM: ${{ steps.name.outputs.claim }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/ask_hosted.sh"
+
+    - id: vm
+      if: steps.name.outputs.machine == 'vm'
+      shell: bash
+      env:
+        REPOSITORY: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        PARTNER: ${{ steps.name.outputs.partner }}
+        EVENT: ${{ github.event_name }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        CLAIM_FILE: ${{ runner.temp }}/row-claim/claim.txt
+        GH_TOKEN: ${{ inputs.token }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/ask_vm.sh"
+
+    # The claim, before the row starts. An upload that fails fails this job, and
+    # the hosted job, which then finds no claim, runs the row.
+    - name: Claim the row
+      if: steps.vm.outputs.run == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.name.outputs.claim }}
+        path: ${{ runner.temp }}/row-claim/claim.txt
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 1

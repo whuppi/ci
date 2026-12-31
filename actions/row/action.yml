@@ -59,6 +59,7 @@ runs:
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
         env-file: ${{ steps.setup.outputs.env-file }}
         linux-vm-dir: ${{ steps.setup.outputs.linux-vm-dir }}
+        macos-vm-dir: ${{ steps.setup.outputs.macos-vm-dir }}
         rust-crates-slot: ${{ steps.setup.outputs.rust-crates-slot }}
         rust-crates-key: ${{ steps.setup.outputs.rust-crates-key }}
         rust-crates-paths: ${{ steps.setup.outputs.rust-crates-paths }}
