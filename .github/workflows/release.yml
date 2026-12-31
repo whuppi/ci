@@ -62,14 +62,14 @@ jobs:
       # Backstop: even if a faulty merge skipped the PR check, refuse to
       # release a lane whose changelog adds more than one new version.
       - name: Version sanity
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           BRANCH: ${{ inputs.branch }}
         with:
           mode: --check-versions
       - name: Check changelog relevance
         id: check
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           BRANCH: ${{ inputs.branch }}
           BEFORE: ${{ github.event.before }}
@@ -95,21 +95,21 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           submodules: recursive
           persist-credentials: false
-      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - uses: whuppi/ci/actions/capabilities/fvm@v17.0.0
       - name: Stamp the tree as the tag's
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         with:
           mode: --stamp-tree
           tag: ${{ env.TAG }}
       - name: Build filtered changelog
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           mode: --stamp-changelog
           tag: ${{ env.TAG }}
       - name: Flatten README banner for pub.dev
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         with:
           mode: --stamp-readme
       - name: Ephemeral commit (clean git for pub)
@@ -156,7 +156,7 @@ jobs:
           persist-credentials: false
       - name: Find + create release
         id: find
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: ${{ inputs.branch }}
@@ -178,7 +178,7 @@ jobs:
           ref: ${{ needs.discover.outputs.tag }}
           persist-credentials: false
       - name: Add git install snippet
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -201,7 +201,7 @@ jobs:
           ref: ${{ needs.discover.outputs.tag }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - uses: whuppi/ci/actions/capabilities/fvm@v17.0.0
       - name: Materialize pub.dev credentials
         env:
           PUB_CREDS: ${{ secrets.pub-credentials }}
@@ -216,7 +216,7 @@ jobs:
       # pub uploads the file as it is and builds nothing here.
       - run: fvm dart pub publish --from-archive="$RUNNER_TEMP/pub-archive/archive.tar.gz" --force
       - name: Add pub.dev install snippet
-        uses: whuppi/ci/actions/release-tool@main
+        uses: whuppi/ci/actions/release-tool@v17.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
