@@ -356,7 +356,10 @@ jobs:
             guest 300 "tail -2000 ~/Library/Logs/CoreSimulator/$udid/system.log" > "$OUT/phone-system.txt" 2>&1 || true
             guest 900 "$session xcrun simctl spawn $udid log show --last 30m --style compact | grep -E 'SpringBoard|backboardd|MobileSafari|[Mm]etal' | grep -iE 'error|fault|metal|display|session|openurl|http' | tail -1500" > "$OUT/phone-log.txt" 2>&1 || true
             guest 600 "log show --last 30m --style compact | grep -E 'Sim' | grep -iE 'error|fault|metal|display|session|gpu' | tail -1500" > "$OUT/mac-log.txt" 2>&1 || true
-            guest 300 'tar -C ~/Library/Logs -cf - DiagnosticReports 2> /dev/null' > "$OUT/reports.tar" || true
+            # The system's folder holds the reports of WindowServer and of the phone's WebKit.
+            guest 600 'sudo tar -C / -cf - Library/Logs/DiagnosticReports Users/admin/Library/Logs/DiagnosticReports 2> /dev/null' > "$OUT/reports.tar" || true
+            tar -tf "$OUT/reports.tar" | sed -n 's/.*DiagnosticReports\/\([A-Za-z.]*\)-20.*/\1/p' | sort | uniq -c | sort -rn | head -12 > "$OUT/crashes.txt" || true
+            say "programs that crashed: $(tr -s ' ' < "$OUT/crashes.txt" | tr '\n' ';')"
             say "audiomxd and configd at the end: $(hungry)"
             kill "$sampler" "$server" 2> /dev/null || true
             say "host in this phase: $(awk '{ l += $3; e += $5; if ($3 > L) L = $3; if ($5 > E) E = $5; if ($7 > M) M = $7; if (!F || $9 < F) F = $9 } END { if (NR) printf "load %.1f on average, %.1f at most; emulator %.1f processors on average, %.1f at most, %d MiB at most; %d MiB free at the least", l / NR, L, e / NR, E, M, F }' "$OUT/host-use.txt")"
