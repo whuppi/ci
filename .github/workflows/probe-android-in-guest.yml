@@ -1,0 +1,147 @@
+name: Probe - the Android phone started by a Mac in a machine
+
+# A probe branch only. Boots the x64 macOS machine as a row does, then starts the
+# Android phone inside it: with macOS's own hypervisor where the runner's
+# processor hands it on (Intel), and with software alone where it does not (AMD).
+on:
+  push:
+    branches: ['probe/android-in-guest']
+
+permissions: {}
+
+jobs:
+  phone:
+    name: android in the guest (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c779cfb0a4d5a7242fd574d6628a896b256a94cf
+          persist-credentials: false
+          path: ci
+
+      # The machine's boot clears the runner's Android SDK, and the command line
+      # tools are Java, so they run in the guest as they are.
+      - name: The runner, and its command line tools set aside
+        shell: bash
+        run: |
+          set -euo pipefail
+          model="$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')"
+          vmx=no
+          if grep -qw vmx /proc/cpuinfo; then vmx=yes; fi
+          echo "::notice::probe: host processor '$model', vmx $vmx"
+          free -m
+          df -h /
+          cp -R "${ANDROID_HOME:?}/cmdline-tools/latest" "$RUNNER_TEMP/cmdline-tools"
+
+      - name: Boot the x64 machine
+        id: vm
+        uses: ./ci/actions/capabilities/macos-vm
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        with:
+          arch: x64
+
+      - name: The phone in the guest
+        shell: bash
+        env:
+          DIR: ${{ steps.vm.outputs.dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/probe/guest.sh" <<'GUEST'
+          set -uo pipefail
+          cd /Users/runner/ci || exit 1
+          ci=/Users/runner/ci
+          source tool/ci/capability_lib.sh
+          source tool/versions.env
+          note() { echo "::notice::probe: $*"; }
+          resources() {
+            echo "--- $1"
+            vm_stat | sed -n 1,6p
+            sysctl vm.swapusage hw.memsize
+            df -h /
+          }
+          hv="$(sysctl -n kern.hv_support)"
+          note "guest processor '$(sysctl -n machdep.cpu.brand_string)', kern.hv_support $hv"
+          sysctl machdep.cpu.features
+          resources before
+
+          echo "--- JDK and SDK"
+          bash tool/fetch_verified.sh \
+            "https://aka.ms/download-jdk/microsoft-jdk-$JDK_VERSION-macos-x64.tar.gz" "$JDK_SHA256_MACOS_X64" /tmp/jdk.tar.gz || exit 1
+          mkdir -p /Users/runner/jdk && tar -xzf /tmp/jdk.tar.gz -C /Users/runner/jdk && rm -f /tmp/jdk.tar.gz || exit 1
+          java_bin="$(find /Users/runner/jdk -path '*/Contents/Home/bin/java' | sed -n 1p)"
+          [ -n "$java_bin" ] || exit 1
+          export JAVA_HOME="${java_bin%/bin/java}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_HOME=/Users/runner/android-sdk
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export INPUTS_API_LEVEL=30 INPUTS_IMAGE="" RUNNER_OS=macOS CI=true
+          started=$SECONDS
+          RESULT_FILE="" bash actions/capabilities/android-emulator/emulator_version.sh || exit 1
+          note "emulator and API 30 image installed in $((SECONDS - started))s"
+          accel="$("$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tr '\n' ' ')"
+          note "emulator -accel-check: $accel"
+          bash actions/capabilities/android-emulator/adb_start.sh || exit 1
+
+          # With the hypervisor: the Mac's side of the capability, as the deleted row
+          # ran it, but with no snapshot. Without: the same with -accel off, in one
+          # probe copy of the script, and the whole run ended at 40 minutes.
+          limit=3600
+          if [ "$hv" != 1 ]; then
+            limit=2400
+            export ANDROID_EMULATOR_BOOT_LIMIT=2400 ANDROID_EMULATOR_ADB_LIMIT=300 ANDROID_EMULATOR_SETTLE_LIMIT=1800
+            export ANDROID_EMULATOR_IDLE_LIMIT=1800 ANDROID_EMULATOR_FOCUS_LIMIT=900
+            sed -i '' 's/-port 5554 -avd test "\$@"/-port 5554 -avd test -accel off "$@"/' actions/capabilities/android-emulator/emulator.sh
+            grep -q -- '-accel off' actions/capabilities/android-emulator/emulator.sh || { echo "the launch line was not changed"; exit 1; }
+          fi
+          mkdir -p /Users/runner/work && cd /Users/runner/work || exit 1
+          printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" > env.sh
+          export INPUTS_ENV_FILE=/Users/runner/work/env.sh ROW_TIMEOUT=60 ROW_MAKE=check-android-emulator
+          export SNAP_FLAG=-no-snapshot INPUTS_FIREFOX_ANDROID=false INPUTS_RECONCILE=false
+          export ANDROID_EMULATOR_LEVEL=30 GITHUB_WORKSPACE=/Users/runner/work
+          started=$SECONDS
+          status=0
+          BOUNDED_GROUP=1 bounded "$limit" bash "$ci/actions/capabilities/android-emulator/emulator.sh" run \
+            "bash $ci/actions/capabilities/android-emulator/check_android_emulator.sh" 2>&1 | tee phone.log
+          status=${PIPESTATUS[0]}
+          boot="$(sed -n 's/.*\(boot_completed after [0-9]*s\).*/\1/p' phone.log | sed -n 1p)"
+          focus="$(sed -n 's/.*\(a window has the focus after [0-9]*s\).*/\1/p' phone.log | sed -n 1p)"
+          input=unknown
+          grep -q 'rejected input' phone.log && input=rejected
+          grep -q 'sdk level 30' phone.log && input=taken
+          note "phone: ${boot:-no boot_completed}; ${focus:-no focus}; input $input; run ended $status after $((SECONDS - started))s, hv $hv"
+          resources after
+          du -sh "$ANDROID_HOME" /Users/runner/.android/avd 2>/dev/null
+          exit "$status"
+          GUEST
+          vm="$(cd "$DIR" && pwd)"
+          if [ -f "$vm/limits.sh" ]; then source "$vm/limits.sh"; fi
+          source ci/actions/capabilities/macos-vm/macos_vm_lib.sh
+          COPYFILE_DISABLE=1 tar -C ci --exclude=.git -cf - . | vm_ssh 'rm -rf ci && mkdir ci && tar -C ci -xf -'
+          tar -C "$RUNNER_TEMP" -cf - cmdline-tools |
+            vm_ssh 'mkdir -p android-sdk/cmdline-tools && tar -C android-sdk/cmdline-tools -xf - && mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest'
+          vm_ssh 'cat > guest.sh' < "$RUNNER_TEMP/probe/guest.sh"
+          vm_ssh 'bash -l guest.sh'
+
+      - name: Stop the machine
+        if: always() && steps.vm.outputs.dir != ''
+        shell: bash
+        env:
+          MACOS_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh
+
+      - name: The runner after
+        if: always()
+        shell: bash
+        run: |
+          free -m
+          df -h /
