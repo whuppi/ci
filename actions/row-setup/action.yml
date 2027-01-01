@@ -132,6 +132,21 @@ runs:
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
         ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
 
+    # A row that asks for x86Sim is checked before any capability runs: it needs
+    # the iOS keys, a Linux X64 runner, no virtual machine and a runtime x86Sim boots.
+    - name: Check the row's x86sim key
+      if: steps.row.outputs.x86sim != 'false' && steps.row.outputs.x86sim != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/x86sim/check_x86sim_key.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
+        ROW_X86SIM: ${{ steps.row.outputs.x86sim }}
+        ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
+        ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_LINUX_VM: ${{ steps.row.outputs.linux-vm }}
+
     # ── Always, unless the row says it needs no Flutter SDK ──
     - id: fvm
       uses: whuppi/ci/actions/capabilities/fvm@main
@@ -253,7 +268,15 @@ runs:
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main
-      if: steps.row.outputs.ios-simulator == 'true' && steps.row.outputs.macos-vm == ''
+      if: steps.row.outputs.ios-simulator == 'true' && steps.row.outputs.macos-vm == '' && steps.row.outputs.x86sim != 'true'
+      with:
+        model: ${{ steps.row.outputs.ios-simulator-model }}
+        runtime: ${{ steps.row.outputs.ios-simulator-runtime }}
+
+    # The same keys on a Linux runner: Apple's simulator on x86Sim.
+    - id: x86sim
+      uses: whuppi/ci/actions/capabilities/x86sim@main
+      if: steps.row.outputs.x86sim == 'true'
       with:
         model: ${{ steps.row.outputs.ios-simulator-model }}
         runtime: ${{ steps.row.outputs.ios-simulator-runtime }}

@@ -206,6 +206,7 @@ runs:
         ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
         ROW_IOS_SIMULATOR_MODEL: ${{ steps.row.outputs.ios-simulator-model }}
         ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
+        ROW_X86SIM: ${{ steps.row.outputs.x86sim }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
         ROW_RUST_VENDOR_PATHS: ${{ steps.row.outputs.rust-vendor-paths }}
         ROW_RUST_TARGET_DIR_FILE: ${{ steps.row.outputs.rust-target-dir-file }}
@@ -237,6 +238,15 @@ runs:
       if: always() && steps.row.outputs.gradle-cache == 'true' && steps.cache.outputs.save == 'true' && inputs.macos-vm-dir == ''
       with:
         phase: save
+
+    # A row on x86Sim says so at its end, passed or failed: nothing else in its
+    # log tells it from a Mac's row.
+    - name: Say what the phone ran on
+      if: always() && steps.row.outputs.x86sim == 'true'
+      shell: bash
+      env:
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/x86sim/say_x86sim.sh"
 
     # The save half of the rust capability: the outside crates that the build
     # downloaded, never a target folder. A red row saves them too, since cargo

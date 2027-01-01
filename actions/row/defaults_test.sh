@@ -50,6 +50,7 @@ cache	auto
 ios-simulator	false
 ios-simulator-model	iPhone 16
 ios-simulator-runtime	
+x86sim	false
 rust	false
 rust-vendor-paths	
 rust-target-dir-file	
