@@ -105,8 +105,9 @@ exec "$@"
 STUB
 printf '#!/bin/sh\necho "safaridriver $*" >> "$CALLS"\n' > "$dir/bin/safaridriver"
 printf '#!/bin/sh\necho "clang $*" >> "$CALLS"\nexit "${CLANG_EXIT:-0}"\n' > "$dir/bin/clang"
-# ASSISTANT: a setup assistant is over the desktop. The test never asks this machine.
-printf '#!/bin/sh\necho "pgrep $*" >> "$CALLS"\n[ -n "${ASSISTANT:-}" ]\n' > "$dir/bin/pgrep"
+# ASSISTANT_OF: the id of the user a setup assistant runs as; `pgrep -u` finds it for that
+# user alone, and pgrep with no user finds anyone's. The test never asks this machine.
+printf '#!/bin/sh\necho "pgrep $*" >> "$CALLS"\n[ -n "${ASSISTANT_OF:-}" ] || exit 1\n[ "$1" != -u ] || [ "$2" = "$ASSISTANT_OF" ]\n' > "$dir/bin/pgrep"
 printf '#!/bin/sh\necho "pkill $*" >> "$CALLS"\n' > "$dir/bin/pkill"
 printf '#!/bin/sh\necho plistbuddy >> "$CALLS"\n' > "$dir/bin/plistbuddy"
 mkdir -p "$dir/home"
@@ -162,9 +163,12 @@ if grep plistbuddy "$dir/calls" > /dev/null; then fail "the setup went on with n
 ok "a row with Safari gets the launcher as the driver it starts, and a build that fails ends the setup"
 setup 0 "guest setup done"
 if grep pkill "$dir/calls" > /dev/null; then fail "something was ended with no setup assistant over the desktop"; fi
-setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT=1
-grep -F 'sudo pkill -x Setup Assistant' "$dir/calls" > /dev/null || fail "it was not ended: $(cat "$dir/calls")"
-ok "a setup assistant over the desktop at the end of the setup is ended, with a warning"
+setup 0 "guest setup done" ASSISTANT_OF="$(($(id -u) + 1))"
+if grep pkill "$dir/calls" > /dev/null; then fail "another user's setup assistant was ended: $(cat "$dir/calls")"; fi
+ok "a setup assistant of another user, as macOS's set-up user runs at the console, is left alone"
+setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT_OF="$(id -u)"
+grep -F "sudo pkill -u $(id -u) -x Setup Assistant" "$dir/calls" > /dev/null || fail "it was not ended: $(cat "$dir/calls")"
+ok "the row's user's setup assistant over the desktop at the end of the setup is ended, with a warning"
 setup 0 "guest setup done" ROW_LABEL=macos-26 ROW_VIRTUAL_MAC=mac-26
 grep -F "check_label macos-26 mac-26" "$dir/calls" > /dev/null || fail "the system was not compared with the row's label: $(cat "$dir/calls")"
 setup 1 "" ROW_LABEL=macos-26 LABEL_EXIT=1 ROW_SAFARI=true
