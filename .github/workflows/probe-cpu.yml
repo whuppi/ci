@@ -1,0 +1,179 @@
+name: Probe, why one processor model runs the arm64 machine twice as slowly
+on:
+  push:
+    branches: [probe/cpu]
+permissions: {}
+# No suite. Small programs, each leaning on one thing a translator does, run natively on the
+# Linux host and translated in the arm64 macOS machine on the same runner. The ratio of the two
+# for each program, per processor model, says what is slow on which model. Twelve copies, since
+# GitHub picks the processor; each prints its own. The release monitor, as the rows use it.
+env:
+  CI_REF: ab19d14047949bf804ffc39971c70550a2f0c418
+defaults:
+  run:
+    shell: bash
+jobs:
+  cpu:
+    name: processor ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: none
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - name: Folders and programs
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/probe/bench.c" <<'EOF'
+          #include <pthread.h>
+          #include <stdatomic.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <sys/mman.h>
+          #include <sys/wait.h>
+          #include <time.h>
+          #include <unistd.h>
+
+          static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+          static volatile unsigned long long sink;
+
+          /* Integer work in one loop. */
+          static void *compute(void *unused) {
+              unsigned long long x = 88172645463325252ULL;
+              for (long i = 0; i < 300000000L; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; }
+              sink = x; return unused;
+          }
+          /* Calls through a table, which a translator has to look up. */
+          static int f0(int a) { return a + 1; } static int f1(int a) { return a ^ 3; }
+          static int f2(int a) { return a * 5; } static int f3(int a) { return a - 7; }
+          static int (*volatile table[4])(int) = { f0, f1, f2, f3 };
+          static void calls(void) { int a = 1; for (long i = 0; i < 100000000L; i++) a = table[(a ^ i) & 3](a); sink = a; }
+          /* Loads that wait for memory, all over 256 MB. */
+          static void chase(void) {
+              long n = 1L << 25; long *next = malloc(n * sizeof *next);
+              for (long i = 0; i < n; i++) next[i] = (i * 40503L + 12345) & (n - 1);
+              long at = 0; for (long i = 0; i < 20000000L; i++) at = next[at]; sink = at; free(next);
+          }
+          static void calls_to_kernel(void) { for (int i = 0; i < 1000000; i++) sink = getppid(); }
+          static void faults(void) {
+              for (int r = 0; r < 4; r++) {
+                  size_t n = 256UL << 20; char *p = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+                  for (size_t i = 0; i < n; i += 4096) p[i] = 1; munmap(p, n);
+              }
+          }
+          static atomic_long counter;
+          static void *add(void *unused) { for (int i = 0; i < 5000000; i++) atomic_fetch_add(&counter, 1); return unused; }
+          static void threads(void *(*work)(void *), int n) {
+              pthread_t t[8]; for (int i = 0; i < n; i++) pthread_create(&t[i], 0, work, 0);
+              for (int i = 0; i < n; i++) pthread_join(t[i], 0);
+          }
+          /* Two threads that wake each other through pipes. */
+          static int to[2], from[2];
+          static void *pong(void *unused) { char c; for (int i = 0; i < 20000; i++) { if (read(to[0], &c, 1) != 1 || write(from[1], &c, 1) != 1) break; } return unused; }
+          static void wake(void) {
+              char c = 0; pthread_t t; if (pipe(to) || pipe(from)) return; pthread_create(&t, 0, pong, 0);
+              for (int i = 0; i < 20000; i++) { if (write(to[1], &c, 1) != 1 || read(from[0], &c, 1) != 1) break; }
+              pthread_join(t, 0);
+          }
+          static void spawn(void) {
+              for (int i = 0; i < 100; i++) {
+                  pid_t p = fork(); if (p == 0) { execl("/usr/bin/true", "true", (char *)0); _exit(1); } waitpid(p, 0, 0);
+              }
+          }
+          #define TIME(name, what) do { double t = now(); what; printf("%s %.0f\n", name, (now() - t) * 1000); fflush(stdout); } while (0)
+          int main(void) {
+              TIME("compute-1", compute(0)); TIME("compute-2", threads(compute, 2)); TIME("compute-4", threads(compute, 4));
+              TIME("calls", calls()); TIME("memory", chase()); TIME("kernel-calls", calls_to_kernel());
+              TIME("page-faults", faults()); TIME("atomics-4", threads(add, 4)); TIME("wake-pingpong", wake()); TIME("fork-exec", spawn());
+              return 0;
+          }
+          EOF
+          cat > "$RUNNER_TEMP/probe/bench.js" <<'EOF'
+          const say = typeof print === "function" ? print : console.log;
+          function time(name, work) { const t = Date.now(); work(); say(name + " " + (Date.now() - t)); }
+          time("js-numbers", () => { let x = 0; for (let i = 0; i < 300000000; i++) x = (x + i * 7) % 1000003; if (x < 0) say(x); });
+          time("js-objects", () => { let keep = []; for (let i = 0; i < 3000000; i++) { keep.push({ a: i, b: "s" + (i % 10), c: [i] }); if (keep.length > 100000) keep = []; } });
+          time("js-shapes", () => { const fs = []; for (let i = 0; i < 2000; i++) fs.push(new Function("o", "return o.a + " + i)); let s = 0; for (let r = 0; r < 300; r++) for (const f of fs) s += f({ a: r }); if (s < 0) say(s); });
+          time("js-json", () => { const o = []; for (let i = 0; i < 2000; i++) o.push({ key: "k" + i, data: "x".repeat(100) }); for (let r = 0; r < 100; r++) JSON.parse(JSON.stringify(o)); });
+          EOF
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The host, and the programs natively
+        run: |
+          { echo "model: $(lscpu | sed -n 's/^Model name: *//p')"
+            lscpu | grep -E '^(Thread|Core|L1d|L2|L3)' | tr -s ' '
+            echo "flags: $(grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512f|waitpkg|umip|pku|la57|invpcid|pcid|md_clear|ibrs_enhanced|vmx|svm|rdt_a|fsgsbase|tsc_deadline_timer)$' | tr '\n' ' ')"
+            grep -H . /sys/devices/system/cpu/vulnerabilities/{meltdown,spectre_v2,l1tf,mds} | sed 's|.*/||' | cut -c1-100
+            for m in kvm_intel kvm_amd; do [ -d /sys/module/$m ] && echo "$m: $(grep -H . /sys/module/$m/parameters/{ept,npt,nested,unrestricted_guest,avic,enable_apicv} 2>/dev/null | sed 's|.*/||' | tr '\n' ' ')"; done
+          } | tee "$OUT/result.txt"
+          gcc -O2 -pthread -o "$P/bench" "$P/bench.c"
+          "$P/bench" | sed 's/^/host /' | tee -a "$OUT/result.txt"
+          node "$P/bench.js" | sed 's/^/host /' | tee -a "$OUT/result.txt"
+      - name: The machine
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          bash prepare_host.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          export vm="$MACOS_VM_DIR"; mkdir -p "$vm"
+          source ./macos_vm_lib.sh
+          RESULT_FILE="" bash boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          grep -hoE "(monitor: (version [^,]*, on a CPU .*|register plan [0-9]+|.*waits by [a-z ]+)|MWAIT.*|.*TLB of one.*)" "$vm/qemu.log" | sort -u | tee -a "$OUT/result.txt"
+          tar -C "$P" -cf - bench.c bench.js | vm_ssh "tar -C /tmp -xf -"
+          # The guest is left to finish its boot, so that both runs meet the same quiet system.
+          for _ in $(seq 1 40); do
+            load="$(bounded_out 300 vm_ssh 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || load=99
+            awk -v l="${load:-99}" 'BEGIN { exit !(l < 2.0) }' && break
+            sleep 20
+          done
+          echo "guest load before: $load" | tee -a "$OUT/result.txt"
+          bounded 900 vm_ssh 'cd /tmp && s=$(date +%s) && clang -O2 -o bench bench.c && echo "guest clang-seconds $(( $(date +%s) - s ))"' | tee -a "$OUT/result.txt"
+          jsc=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
+          # Twice: the first run translates the programs, the second finds them translated.
+          for run in first second; do
+            bounded 1500 vm_ssh "cd /tmp && ./bench && $jsc bench.js" | sed "s/^/guest-$run /" | tee -a "$OUT/result.txt" ||
+              echo "guest-$run failed" | tee -a "$OUT/result.txt"
+          done
+          bounded 60 vm_ssh 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=600 vm_wait_end || vm_quit
+          cp "$vm/qemu.log" "$OUT/qemu.log" || true
+          bash stop_macos_vm.sh
+      - name: The ratios
+        if: always()
+        run: |
+          python3 -I - "$OUT/result.txt" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import re, sys
+          rows, head = {}, []
+          for line in open(sys.argv[1]):
+              found = re.match(r"(host|guest-first|guest-second) ([a-z0-9-]+) (\d+)$", line.strip())
+              if found:
+                  rows.setdefault(found.group(2), {})[found.group(1)] = int(found.group(3))
+              else:
+                  head.append(line.rstrip())
+          print("```")
+          print("\n".join(head))
+          print("%-16s %9s %11s %12s %8s %8s" % ("program (ms)", "host", "guest first", "guest second", "first/x", "second/x"))
+          for name, r in rows.items():
+              h, a, b = r.get("host", 0), r.get("guest-first", 0), r.get("guest-second", 0)
+              print("%-16s %9d %11d %12d %8.2f %8.2f" % (name, h, a, b, a / h if h else 0, b / h if h else 0))
+          print("```")
+          EOF
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "cpu-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
