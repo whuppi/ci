@@ -1,0 +1,894 @@
+name: Probe, cellar's web suite in x86Sim's Safari with the translator fixed
+on:
+  push:
+    branches: [probe/x86sim-built]
+permissions: {}
+# Does releasing the link records of dropped blocks end the crawl of a long-lived page? x86Sim v0.24.0 as
+# released, but for its translator library, built here from the same source with the fix in dynarmic. Then
+# cellar's whole web suite in one page, which crawled after about 2,500 tests without the fix.
+# The program is young and by strangers: it runs with no secret and no rights, held to commits and digests.
+defaults:
+  run:
+    shell: bash
+env:
+  OUT: /tmp/x86sim
+  X86SIM_CI_FIDELITY: fast
+  # Functions of both jobs, written to a file by each job's first step.
+  LIB: |
+    say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+    # timed <name> <command>: its time, its end and the least free memory meanwhile go to the
+    # job summary, whichever way it ends. A function given to it runs without `set -e`.
+    timed() {
+      local name="$1" began=$SECONDS first code=0 least; shift
+      first=$(($(wc -l < "$OUT/memory.txt") + 1))
+      "$@" || code=$?
+      least="$(tail -n "+$first" "$OUT/memory.txt" | awk 'NR == 1 || $2 < m { m = $2 } END { print (NR ? m " MiB" : "not measured") }')"
+      if [ "$code" = 0 ]; then say "- **$name: passed, $((SECONDS - began)) s** (least free memory $least)"
+      else say "- **$name: FAILED with $code after $((SECONDS - began)) s** (least free memory $least), see the log of this step"; fi
+      return "$code"
+    }
+    # The host made ready, x86Sim's repository at its commit and its release by digest.
+    host_ready() {
+      local commit=5e96f78ea5302bc36e6a6b39a4a6a32f8664a554 # v0.24.0
+      local data="$RUNNER_TEMP/x86sim-data"
+      say "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')"
+      nohup bash -c 'while :; do echo "$(date +%T) $(awk "/^MemAvailable/ { print int(\$2 / 1024) }" /proc/meminfo) $(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$OUT/memory.txt" 2> /dev/null < /dev/null &
+      bash ci/actions/capabilities/macos-vm/clear_disk.sh
+      git init -q x86sim
+      git -C x86sim fetch -q --depth 1 https://github.com/x86sim/x86sim "$commit"
+      git -C x86sim checkout -q FETCH_HEAD
+      [ "$(git -C x86sim rev-parse HEAD)" = "$commit" ]
+      mkdir -p "$data/data" "$data/cache"
+      { echo "X86SIM_DATA=$data/data"; echo "X86SIM_CACHE=$data/cache"; echo "X86SIM_CI_DIR=$RUNNER_TEMP/x86sim-ci"; } >> "$GITHUB_ENV"
+      export X86SIM_DATA="$data/data" X86SIM_CACHE="$data/cache" X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci"
+      bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.24.0/x86sim-0.24.0-x86_64.AppImage \
+        b26abb39f6f03b6f86ea29991b01cdf2d96ba82349e6f49e809df2f8a67a379a "$RUNNER_TEMP/x86sim.AppImage"
+      x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+      rm "$RUNNER_TEMP/x86sim.AppImage"
+      # It refuses a boot while the load is over twice the processors, and its own translation,
+      # just before, leaves it higher than that. 0 switches the refusal off.
+      "$X86SIM_CI_DIR/bin/x86sim" limits set X86SIM_MAX_LOAD=0
+      sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+    }
+    # open_page <device>: serves one page on this machine, opens it in the device's Safari and
+    # waits for the address that only the page's own script asks for.
+    open_page() {
+      local device="$1" server began=$SECONDS ran=0 opened=0
+      printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+      python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+      sleep 1
+      for _ in 1 2 3 4; do
+        if timeout 150 x86sim --phone "$device" openurl http://localhost:8099/; then opened=1; fi
+        for _ in $(seq 1 30); do
+          if grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1; then ran=1; break 2; fi
+          sleep 2
+        done
+      done
+      if [ "$ran" = 1 ]; then
+        say "  - the page's script ran after $((SECONDS - began)) s: $(python3 -c 'import sys, re, urllib.parse as u; print(u.unquote(re.search(r"/ran\?(\S+)", sys.stdin.read()).group(1)))' < "$OUT/page.log")"
+      else
+        say "  - the page's script did not run in $((SECONDS - began)) s (openurl accepted: $opened); asked for: $(tr '\n' ' ' < "$OUT/page.log" 2> /dev/null)"
+      fi
+      sleep 5  # the script reports before the page is drawn
+      phone_says "$device" page
+      kill "$server"
+      [ "$ran" = 1 ]
+    }
+    # phone_says <device> <name>: its screen, what is on it, its web processes and Safari's log.
+    phone_says() {
+      local to="$OUT/$2"
+      timeout 120 x86sim --phone "$1" screenshot "$to.png" || echo "no screenshot"
+      timeout 120 x86sim --phone "$1" snapshot > "$to-screen.txt" 2>&1 || true
+      timeout 120 x86sim --phone "$1" logs com.apple.mobilesafari > "$to-safari.txt" 2>&1 || true
+      ps -Ao pid,etime,rss,args | grep -iE 'safari|webkit' | grep -v grep > "$to-processes.txt" || true
+      echo "::group::the phone's screen as text"; head -n 60 "$to-screen.txt"; echo "::endgroup::"
+    }
+    # The newest logs x86Sim left, the kernel's words and the machine's state.
+    host_says() {
+      df -h /; free -m
+      sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
+      mkdir -p "$OUT/logs"
+      # The phone's own folders are closed to the runner's user, so this reads them as root.
+      sudo find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
+        while IFS= read -r file; do sudo tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done || true
+    }
+  # Serves one page and logs what is asked for.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    new Image().src = "/ran?" + encodeURIComponent(navigator.userAgent);</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+  # A stand-in for `xcrun simctl`: exactly the calls that tool/phone_browser.sh and the
+  # scripts of actions/capabilities/ios-simulator make of a booted device, each put into
+  # x86Sim's own command, with a line of its time and end in calls.txt. Any other call is refused.
+  XCRUN: |
+    #!/usr/bin/env bash
+    set -uo pipefail
+    began=$(date +%s.%N)
+    call="$*" code=0
+    refuse() { echo "xcrun stand-in: no such call here: $call" >&2; code=64; }
+    if [ "${1:-}" != simctl ] || [ $# -lt 2 ]; then
+      refuse
+    else
+      verb="$2"; shift 2
+      case "$verb" in
+        openurl) x86sim --phone "$1" openurl "$2" || code=$? ;;
+        terminate) x86sim --phone "$1" terminate "$2" || code=$? ;;
+        io) if [ "${2:-}" = screenshot ]; then x86sim --phone "$1" screenshot "$3" || code=$?; else refuse; fi ;;
+        spawn) device="$1"; shift; x86sim --phone "$device" spawn "$@" || code=$? ;;
+        bootstatus) x86sim --phone "$1" wait home 600 || code=$? ;;
+        list)
+          case "${1:-}" in
+            devices) x86sim device list || code=$? ;;
+            runtimes) x86sim runtime list || code=$? ;;
+            *) refuse ;;
+          esac ;;
+        *) refuse ;;
+      esac
+    fi
+    awk -v b="$began" -v n="$(date +%s.%N)" -v c="$code" -v w="$call" 'BEGIN { printf "%6.1f s  exit %3d  %s\n", n - b, c, substr(w, 1, 200) }' >> "$OUT/calls.txt"
+    exit "$code"
+  # Reads the json report of a `dart test` run: the counts, the time to the first test, what failed.
+  READ_REPORT: |
+    import json, sys
+    tests, errors, done = {}, {}, None
+    for line in open(sys.argv[1], encoding="utf-8"):
+        try: event = json.loads(line)
+        except ValueError: continue
+        kind = event.get("type")
+        if kind == "testStart": tests[event["test"]["id"]] = [event["test"]["name"], event["time"], None, None, False]
+        elif kind == "error": errors.setdefault(event["testID"], []).append(event["error"])
+        elif kind == "testDone" and event["testID"] in tests:
+            test = tests[event["testID"]]
+            test[2] = event["time"]; test[3] = "skipped" if event.get("skipped") else event["result"]; test[4] = event.get("hidden", False)
+        elif kind == "done": done = event
+    real = {i: t for i, t in tests.items() if not t[0].startswith("loading ") and not t[4]}
+    count = {}
+    for t in real.values(): count[t[3] or "never ended"] = count.get(t[3] or "never ended", 0) + 1
+    print("  - the report: %d tests, %s; ended: %s" % (len(real), ", ".join("%d %s" % (n, w) for w, n in sorted(count.items())), done and done.get("success")))
+    if real:
+        first = min(t[1] for t in real.values()); last = max(t[2] or t[1] for t in real.values())
+        print("  - the first test began after %.0f s, the tests took %.0f s" % (first / 1000, (last - first) / 1000))
+        slow = sorted((t for t in real.values() if t[2]), key=lambda t: t[1] - t[2])[:8]
+        for t in slow: print("  - slow: %.1f s, %s" % ((t[2] - t[1]) / 1000, t[0][:160]))
+    for i, t in tests.items():
+        if i in errors: print("  - failed: %s: %s" % (t[0][:200], " | ".join(errors[i])[:400].replace("\n", " ")))
+jobs:
+  suite:
+    name: cellar's whole suite, translator fixed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 220
+    env:
+      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
+      X86SIM_CI_MODEL: iPhone 17 Pro
+      SETTINGS: PROFILE=1
+      PARTS: 1
+      TESTS_PATCH: |
+        --- a/src/dynarmic/interface/A64/a64.h
+        +++ b/src/dynarmic/interface/A64/a64.h
+        @@ -44,6 +44,8 @@
+                 std::uint64_t fastmem_faults = 0, checked_retranslations = 0;
+                 /// x86Sim: interpreted (UserConfig::interpret_threshold): blocks run, guest instructions run, PCs sent to translation
+                 std::uint64_t interp_blocks = 0, interp_insns = 0, interp_unsupported = 0;
+        +        /// x86Sim: records of jump sites in translated code, kept to link and unlink them (EmitX64::PatchTable)
+        +        std::uint64_t link_records = 0;
+                 /// x86Sim: translated in the background (UserConfig::start_background_translation): blocks, and the time they took
+                 std::uint64_t background_blocks = 0, background_ns = 0;
+                 /// x86Sim (X86SIM_A64_PROFILE only): of translate_ns, the translating threads' CPU time, and the time spent
+        --- a/src/dynarmic/backend/x64/a64_interface.cpp
+        +++ b/src/dynarmic/backend/x64/a64_interface.cpp
+        @@ -271,6 +271,7 @@
+         Jit::SharedStats Jit::GetSharedStats(const SharedCode& shared) {
+             SharedStats s = shared.stats;
+             s.fastmem_faults = shared.emitter.FastmemFaults();
+        +    s.link_records = shared.emitter.LinkRecords();
+             s.checked_retranslations = shared.emitter.CheckedRetranslations();
+             return s;
+         }
+        --- a/src/dynarmic/backend/x64/emit_x64.h
+        +++ b/src/dynarmic/backend/x64/emit_x64.h
+        @@ -239,6 +239,7 @@
+             /// x86Sim: registers a static AOT image block on its first lookup (callers hold the emitter lock).
+             std::optional<BlockDescriptor> GetBasicBlock(IR::LocationDescriptor descriptor);
+             /// x86Sim: the AOT image has a block for descriptor (registered or not yet): no lock (the image is immutable)
+        +    size_t LinkRecords() const { return patch_information.records(); }
+             bool InStaticImage(IR::LocationDescriptor descriptor) const {
+                 if (!static_image.active) return false;
+                 const size_t i = static_image.Index(descriptor.Value());
+        @@ -383,6 +384,7 @@
+                     stubs.clear();
+                 }
+                 size_t size() const { return heads.size(); }
+        +        size_t records() const { return sites.size(); }
+                 size_t MemoryBytes() const { return heads.bucket_count() * 24 + sites.capacity() * 8 + next.capacity() * 4; }
+         
+             private:
+        --- a/tests/CMakeLists.txt
+        +++ b/tests/CMakeLists.txt
+        @@ -78,6 +78,7 @@
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/nan_trap.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/reciprocals.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/drop_live.cpp)
+        +        target_architecture_specific_sources(dynarmic_tests "x86_64" A64/link_records.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/background.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/x86sim_codegen.cpp)
+             endif()
+        --- /dev/null
+        +++ b/tests/A64/link_records.cpp
+        @@ -0,0 +1,240 @@
+        +/* This file is part of the dynarmic project.
+        + * SPDX-License-Identifier: 0BSD
+        + */
+        +
+        +#include <atomic>
+        +#include <filesystem>
+        +#include <functional>
+        +#include <string>
+        +#include <thread>
+        +#include <utility>
+        +#include <vector>
+        +
+        +#include <catch2/catch_test_macros.hpp>
+        +
+        +#include "./testenv.h"
+        +#include "dynarmic/interface/A64/a64.h"
+        +
+        +using namespace Dynarmic;
+        +
+        +// x86Sim: in shared translations a jump site of a translated block is recorded, to link it to its target and unlink it
+        +// again. The record belongs to the block whose code holds the site: a dropped block's sites are unlinked, as a thread
+        +// may still be inside it, and their records go.
+        +
+        +namespace {
+        +
+        +constexpr u64 kPage = 0x1000;
+        +constexpr u32 kSvc = 0xd4000001, kNop = 0xd503201f;
+        +
+        +u32 Branch(u64 from, u64 to) {
+        +    return 0x14000000u | (static_cast<u32>(static_cast<s64>(to - from) >> 2) & 0x3FFFFFFu);
+        +}
+        +u32 MovX0(u32 value) {
+        +    return 0xd2800000u | (value << 5);
+        +}
+        +
+        +// The Jit that the callbacks halt: the one of the calling thread
+        +thread_local A64::Jit* current = nullptr;
+        +
+        +struct Env final : A64TestEnv {
+        +    std::function<void()> on_read;
+        +
+        +    void CallSVC(u32) override { current->HaltExecution(); }
+        +    std::uint64_t MemoryRead64(u64 vaddr) override {
+        +        if (auto run = std::exchange(on_read, nullptr)) {
+        +            run();
+        +        }
+        +        return A64TestEnv::MemoryRead64(vaddr);
+        +    }
+        +    void Put(u64 address, u32 instruction) { code_mem[address / 4] = instruction; }
+        +};
+        +
+        +A64::UserConfig Config(Env& env) {
+        +    A64::UserConfig conf{&env};
+        +    conf.shared_translations = true;
+        +    conf.enable_cycle_counting = false;
+        +    return conf;
+        +}
+        +
+        +u64 Run(A64::Jit& jit) {
+        +    current = &jit;
+        +    jit.SetRegister(0, 0);
+        +    jit.SetPC(0);
+        +    jit.Run();
+        +    jit.ClearHalt(HaltReason::UserDefined1);
+        +    return jit.GetRegister(0);
+        +}
+        +
+        +}  // namespace
+        +
+        +TEST_CASE("the link records of a dropped block go with it", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, Branch(0, kPage));  // outside the page that is dropped
+        +    env.Put(kPage, Branch(kPage, kPage + 16));
+        +    env.Put(kPage + 16, Branch(kPage + 16, kPage + 32));
+        +    env.Put(kPage + 32, MovX0(5));
+        +    env.Put(kPage + 36, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    const auto round = [&] {
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +        REQUIRE(Run(jit) == 5);
+        +    };
+        +    REQUIRE(Run(jit) == 5);
+        +    round();
+        +    const u64 early = A64::Jit::GetSharedStats(*shared).link_records;
+        +    REQUIRE(early > 0);
+        +    for (int i = 0; i < 200; i++) {
+        +        round();
+        +    }
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == early);
+        +}
+        +
+        +// The first block is dropped while a thread is inside it, then the block it jumps to. Its jump must not lead into the
+        +// old translation of that one.
+        +TEST_CASE("a dropped block does not jump into a block dropped after it", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, 0xf9400041);  // ldr x1, [x2]: calls back while the block runs
+        +    env.Put(4, Branch(4, kPage));
+        +    env.Put(kPage, MovX0(5));
+        +    env.Put(kPage + 4, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    REQUIRE(Run(jit) == 5);
+        +    REQUIRE(Run(jit) == 5);
+        +    env.on_read = [&] {
+        +        jit.InvalidateCacheRange(0, 4);
+        +        env.Put(kPage, MovX0(7));
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +    };
+        +    CHECK(Run(jit) == 7);
+        +    CHECK(Run(jit) == 7);
+        +
+        +    // and in the other order
+        +    env.on_read = [&] {
+        +        env.Put(kPage, MovX0(9));
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +        jit.InvalidateCacheRange(0, 4);
+        +    };
+        +    CHECK(Run(jit) == 9);
+        +    CHECK(Run(jit) == 9);
+        +}
+        +
+        +// The image builder joins a block to the one emitted before it (the jump's record turns into a marker that patches
+        +// nothing), and takes that back for a block that cannot be saved. Either way every record has a block, and goes with it.
+        +TEST_CASE("the records of joined blocks go with them", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(3 * kPage / 4, kNop);
+        +    constexpr u64 first = kPage - 8, second = kPage, third = kPage + 16;
+        +    constexpr u32 kAdd = 0x91000400;  // add x0, x0, #1
+        +    env.Put(first, kAdd);
+        +    env.Put(first + 4, Branch(first + 4, second));
+        +    env.Put(second, kAdd);
+        +    env.Put(second + 4, Branch(second + 4, third));  // joined to the block before
+        +    env.Put(third, kAdd);
+        +    env.Put(third + 4, kSvc);  // calls the host, so it is not saved: the join to it is taken back
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    std::vector<u64> successors;
+        +    for (const u64 pc : {first, second, third}) {
+        +        REQUIRE(jit.PretranslateCollect(pc, successors));
+        +    }
+        +    const auto run = [&] {
+        +        current = &jit;
+        +        jit.SetRegister(0, 0);
+        +        jit.SetPC(first);  // not through page 0's start: that page holds the first block alone
+        +        jit.Run();
+        +        jit.ClearHalt(HaltReason::UserDefined1);
+        +        return jit.GetRegister(0);
+        +    };
+        +    REQUIRE(run() == 3);
+        +    const u64 all = A64::Jit::GetSharedStats(*shared).link_records;
+        +    REQUIRE(all > 0);
+        +
+        +    jit.InvalidateCacheRange(0, kPage);  // the first block, whose record is the marker of the join
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records < all);
+        +    jit.InvalidateCacheRange(0, 3 * kPage);
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
+        +    CHECK(run() == 3);
+        +}
+        +
+        +// Blocks that come from a saved cache are not emitted here: their records are given to them by where the site lies.
+        +TEST_CASE("the records of blocks from a saved cache go with them", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, 0x91000400);  // add x0, x0, #1
+        +    env.Put(4, Branch(4, kPage));
+        +    env.Put(kPage, 0x91000800);  // add x0, x0, #2
+        +    env.Put(kPage + 4, Branch(kPage + 4, kPage + 4));
+        +    A64::UserConfig conf{&env};
+        +    conf.shared_translations = true;
+        +
+        +    const auto run = [&](A64::Jit& jit) {
+        +        env.ticks_left = 100;
+        +        jit.SetRegister(0, 0);
+        +        jit.SetPC(0);
+        +        jit.Run();
+        +        return jit.GetRegister(0);
+        +    };
+        +    const std::string path = (std::filesystem::temp_directory_path() / "dynarmic_link_records.bin").string();
+        +    constexpr std::uint8_t uuid[16] = {};
+        +    {
+        +        const auto shared = A64::Jit::MakeSharedCode(conf);
+        +        A64::Jit jit{conf, shared};
+        +        REQUIRE(run(jit) == 3);
+        +        REQUIRE(A64::Jit::SavePersistentCache(*shared, path, uuid, 1, 0, 2 * kPage) > 0);
+        +    }
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +    REQUIRE(A64::Jit::LoadPersistentCache(*shared, path, uuid, 1, 0, 2 * kPage) > 0);
+        +    std::filesystem::remove(path);
+        +    REQUIRE(A64::Jit::GetSharedStats(*shared).link_records > 0);
+        +    REQUIRE(run(jit) == 3);
+        +
+        +    env.Put(kPage, 0x91001400);  // add x0, x0, #5: the loaded block that the first one jumps to is dropped
+        +    jit.InvalidateCacheRange(kPage, 4);
+        +    CHECK(run(jit) == 6);
+        +    jit.InvalidateCacheRange(0, 2 * kPage);
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
+        +    CHECK(run(jit) == 6);
+        +}
+        +
+        +// Two threads run through blocks on two pages while a third drops one page and then the other, again and again.
+        +TEST_CASE("pages are dropped under running threads", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, Branch(0, kPage));
+        +    env.Put(kPage, Branch(kPage, 16));
+        +    env.Put(16, Branch(16, kPage + 16));
+        +    env.Put(kPage + 16, MovX0(5));
+        +    env.Put(kPage + 20, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +
+        +    std::atomic<bool> stop{false};
+        +    std::atomic<u64> wrong{0}, runs{0};
+        +    const auto runner = [&] {
+        +        A64::Jit jit{conf, shared};
+        +        while (!stop) {
+        +            wrong += Run(jit) != 5;
+        +            runs++;
+        +        }
+        +    };
+        +    std::thread a{runner}, b{runner};
+        +    A64::Jit dropper{conf, shared};
+        +    for (int i = 0; i < 20000 || runs < 1000; i++) {
+        +        dropper.InvalidateCacheRange(i % 2 ? 0 : kPage, 4);
+        +    }
+        +    stop = true;
+        +    a.join();
+        +    b.join();
+        +    CHECK(wrong == 0);
+        +}
+      FIX_PATCH: |
+        --- a/src/dynarmic/backend/x64/emit_x64.h
+        +++ b/src/dynarmic/backend/x64/emit_x64.h
+        @@ -13,6 +13,7 @@
+         #include <optional>
+         #include <string>
+         #include <type_traits>
+        +#include <utility>
+         #include <vector>
+         
+         #include <sys/mman.h>
+        @@ -230,6 +231,7 @@
+                 CodePtr entrypoint;  // Entrypoint of emitted code
+                 u32 size;            // Length in bytes of emitted code
+                 u32 persistable = 0; // x86Sim: no host calls, may go to the persistent cache (was a separate vector)
+        +        u32 records = 0;     // x86Sim: its first link record (PatchTable)
+             };
+         
+             explicit EmitX64(BlockOfCode& code);
+        @@ -239,7 +241,7 @@
+             /// x86Sim: registers a static AOT image block on its first lookup (callers hold the emitter lock).
+             std::optional<BlockDescriptor> GetBasicBlock(IR::LocationDescriptor descriptor);
+             /// x86Sim: the AOT image has a block for descriptor (registered or not yet): no lock (the image is immutable)
+        -    size_t LinkRecords() const { return patch_information.records(); }
+        +    size_t LinkRecords() const { return patch_information.RecordCount(); }
+             bool InStaticImage(IR::LocationDescriptor descriptor) const {
+                 if (!static_image.active) return false;
+                 const size_t i = static_image.Index(descriptor.Value());
+        @@ -332,66 +334,144 @@
+             // x86Sim (Speed 6): link sites per target as singly linked lists in one pool: a robin_map target -> head (index+1)
+             // and 12 bytes per site (site pointer tagged with the kind in its top bits, next index). Was a robin_map of
+             // std::vector (40 B buckets for every block ever registered, since Patch() used operator[]): SpringBoard 195 MB.
+        +    // x86Sim: the jump sites of translated code, by the block each leads to, to link and unlink them. A record belongs
+        +    // to the block whose code holds the site and goes when that block is dropped, so a target's list is as long as the
+        +    // live blocks that jump to it. Records of a block being emitted are collected until it is registered.
+             class PatchTable {
+             public:
+        -        // x86Sim (Speed 11): robin hood probing stays short at 0.9; the default 0.5 left half of the 24 B buckets empty
+        +        struct Record {
+        +            u64 site;    // the address, and the PatchInformation::Kind in the top bits
+        +            u64 target;  // the location it leads to
+        +            u32 next, prev;  // the other records of this target (0: none). A free record keeps the next free one in next
+        +            u32 owned;       // the next record of the same block
+        +            s32 stub;
+        +        };
+        +
+                 PatchTable() { heads.max_load_factor(0.9f); }
+        -        // x86sim-retail: empty, its memory given back (clear keeps the bucket arrays and the vectors' capacity)
+                 void Release() {
+                     decltype(heads){}.swap(heads);
+                     heads.max_load_factor(0.9f);
+        -            decltype(sites){}.swap(sites);
+        -            decltype(next){}.swap(next);
+        -            decltype(stubs){}.swap(stubs);
+        +            decltype(records){}.swap(records);
+        +            free = building = 0;
+        +            live = 0;
+                 }
+        -        // stub: REL32: where the unlinked site goes, from the site
+        +        /// A site of the block being emitted
+                 void Add(const IR::LocationDescriptor& target, PatchInformation::Kind kind, CodePtr site, s32 stub = 0) {
+        -            u32& head = heads[target.Value()];
+        -            sites.push_back(reinterpret_cast<u64>(site) | (static_cast<u64>(kind) << 61));
+        -            next.push_back(head);
+        -            stubs.push_back(stub);
+        -            head = static_cast<u32>(sites.size());
+        +            AddTo(building, target, kind, site, stub);
+                 }
+        -        /// Takes back the last Add, which was for target.
+        -        void DropLast(const IR::LocationDescriptor& target) {
+        +        /// A site of the block whose records start at `block`
+        +        void AddTo(u32& block, const IR::LocationDescriptor& target, PatchInformation::Kind kind, CodePtr site, s32 stub = 0) {
+        +            u32 i = free;
+        +            if (i) {
+        +                free = records[i - 1].next;
+        +            } else {
+        +                records.emplace_back();
+        +                i = static_cast<u32>(records.size());
+        +            }
+                     u32& head = heads[target.Value()];
+        -            ASSERT(head == sites.size());
+        -            head = next.back();
+        -            sites.pop_back();
+        -            next.pop_back();
+        -            stubs.pop_back();
+        +            records[i - 1] = {reinterpret_cast<u64>(site) | (static_cast<u64>(kind) << 61), target.Value(), head, 0, block, stub};
+        +            if (head) {
+        +                records[head - 1].prev = i;
+        +            }
+        +            head = i;
+        +            block = i;
+        +            live++;
+        +        }
+        +        /// The records of the block that was being emitted, for it to keep
+        +        u32 TakeBuilding() { return std::exchange(building, 0); }
+        +        /// Appends `more` to the records of `block`
+        +        void Splice(u32& block, u32 more) {
+        +            if (!more) {
+        +                return;
+        +            }
+        +            u32 last = more;
+        +            while (records[last - 1].owned) {
+        +                last = records[last - 1].owned;
+        +            }
+        +            records[last - 1].owned = block;
+        +            block = more;
+        +        }
+        +        /// f(target, kind, site, stub) for each site in the block's code
+        +        template<typename F>
+        +        void ForEachOwned(u32 block, F&& f) const {
+        +            for (u32 i = block; i; i = records[i - 1].owned) {
+        +                Call(records[i - 1], f);
+        +            }
+                 }
+        +        /// Forgets the block's records. Its sites must lead nowhere by then.
+        +        void ReleaseOwned(u32& block) {
+        +            for (u32 i = std::exchange(block, 0); i;) {
+        +                const u32 owned = records[i - 1].owned;
+        +                Remove(i);
+        +                i = owned;
+        +            }
+        +        }
+        +        /// Forgets the newest record that leads to `target`, one of `block`'s
+        +        void DropLast(u32& block, const IR::LocationDescriptor& target) {
+        +            const auto it = heads.find(target.Value());
+        +            ASSERT(it != heads.end());
+        +            const u32 gone = it->second;
+        +            u32* link = &block;
+        +            while (*link != gone) {
+        +                ASSERT(*link);
+        +                link = &records[*link - 1].owned;
+        +            }
+        +            *link = records[gone - 1].owned;
+        +            Remove(gone);
+        +        }
+                 bool count(const IR::LocationDescriptor& target) const { return heads.count(target.Value()) != 0; }
+                 template<typename F>
+                 void ForEachSite(const IR::LocationDescriptor& target, F&& f) const {
+                     const auto it = heads.find(target.Value());
+        -            for (u32 i = it == heads.end() ? 0 : it->second; i; i = next[i - 1]) {
+        -                f(static_cast<PatchInformation::Kind>(sites[i - 1] >> 61), reinterpret_cast<CodePtr>(sites[i - 1] & ~(u64(7) << 61)), stubs[i - 1]);
+        +            for (u32 i = it == heads.end() ? 0 : it->second; i; i = records[i - 1].next) {
+        +                Call(records[i - 1], [&](u64, PatchInformation::Kind kind, CodePtr site, s32 stub) { f(kind, site, stub); });
+                     }
+                 }
+                 template<typename F>
+                 void ForEach(F&& f) const {
+                     for (const auto& [target, head] : heads) {
+        -                for (u32 i = head; i; i = next[i - 1]) {
+        -                    f(target, static_cast<PatchInformation::Kind>(sites[i - 1] >> 61), reinterpret_cast<CodePtr>(sites[i - 1] & ~(u64(7) << 61)), stubs[i - 1]);
+        +                for (u32 i = head; i; i = records[i - 1].next) {
+        +                    Call(records[i - 1], f);
+                         }
+                     }
+                 }
+                 void clear() {
+                     heads.clear();
+        -            sites.clear();
+        -            next.clear();
+        -            stubs.clear();
+        +            records.clear();
+        +            free = building = 0;
+        +            live = 0;
+                 }
+                 size_t size() const { return heads.size(); }
+        -        size_t records() const { return sites.size(); }
+        -        size_t MemoryBytes() const { return heads.bucket_count() * 24 + sites.capacity() * 8 + next.capacity() * 4; }
+        +        size_t RecordCount() const { return live; }
+        +        size_t MemoryBytes() const { return heads.bucket_count() * 24 + records.capacity() * sizeof(Record); }
+         
+             private:
+        +        template<typename F>
+        +        static void Call(const Record& r, F&& f) {
+        +            f(r.target, static_cast<PatchInformation::Kind>(r.site >> 61), reinterpret_cast<CodePtr>(r.site & ~(u64(7) << 61)), r.stub);
+        +        }
+        +        // out of its target's list and free; the caller has taken it out of its block's
+        +        void Remove(u32 i) {
+        +            const Record r = records[i - 1];
+        +            if (r.next) {
+        +                records[r.next - 1].prev = r.prev;
+        +            }
+        +            if (r.prev) {
+        +                records[r.prev - 1].next = r.next;
+        +            } else if (r.next) {
+        +                heads[r.target] = r.next;
+        +            } else {
+        +                heads.erase(r.target);
+        +            }
+        +            records[i - 1].next = free;
+        +            free = i;
+        +            live--;
+        +        }
+        +
+                 tsl::robin_map<u64, u32, PcHash, std::equal_to<u64>, MetaAlloc<std::pair<u64, u32>, kMetaLinks>> heads;
+        -        std::vector<u64, MetaAlloc<u64, kMetaLinks>> sites;
+        -        std::vector<u32, MetaAlloc<u32, kMetaLinks>> next;
+        -        std::vector<s32, MetaAlloc<s32, kMetaLinks>> stubs;
+        +        std::vector<Record, MetaAlloc<Record, kMetaLinks>> records;
+        +        u32 free = 0, building = 0;
+        +        size_t live = 0;
+             };
+             void Patch(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr);
+             virtual void Unpatch(const IR::LocationDescriptor& target_desc);
+        --- a/src/dynarmic/backend/x64/emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/emit_x64.cpp
+        @@ -756,7 +756,9 @@
+             Patch(descriptor, entrypoint);
+         
+             BlockDescriptor block_desc{entrypoint, static_cast<u32>(size)};
+        -    block_descriptors.insert({IR::LocationDescriptor{descriptor.Value()}, block_desc});
+        +    const auto [found, added] = block_descriptors.insert({IR::LocationDescriptor{descriptor.Value()}, block_desc});
+        +    patch_information.Splice(found.value().records, patch_information.TakeBuilding());
+        +    block_desc.records = found->second.records;
+             lf_map.Set(descriptor.Value(), entrypoint);
+             return block_desc;
+         }
+        @@ -824,6 +826,17 @@
+                     continue;
+                 }
+         
+        +        // Its own jumps first: a thread may still be inside the block, and what it jumps to may be dropped later,
+        +        // when nothing here would remember the jump.
+        +        if (it != block_descriptors.end()) {
+        +            const CodePtr save_code_ptr = code.getCurr();
+        +            patch_information.ForEachOwned(it->second.records, [&](u64 target, PatchInformation::Kind kind, CodePtr site, s32 stub) {
+        +                PatchSite(kind, site, IR::LocationDescriptor{target}, nullptr, stub);
+        +            });
+        +            code.SetCodePtr(save_code_ptr);
+        +            patch_information.ReleaseOwned(it.value().records);
+        +        }
+        +
+                 Unpatch(descriptor);
+         
+                 if (it != block_descriptors.end()) {
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        @@ -1032,9 +1032,9 @@
+                 before.size--;
+                 return false;
+             }
+        -    patch_information.DropLast(final_jump->target);
+        -    patch_information.Add(final_jump->target, PatchInformation::JOINED, before.entrypoint,
+        -                          static_cast<s32>(final_jump->site + final_jump->stub - static_cast<const u8*>(before.entrypoint)));
+        +    patch_information.DropLast(before.records, final_jump->target);
+        +    patch_information.AddTo(before.records, final_jump->target, PatchInformation::JOINED, before.entrypoint,
+        +                            static_cast<s32>(final_jump->site + final_jump->stub - static_cast<const u8*>(before.entrypoint)));
+             before.size = static_cast<u32>(final_jump->start - static_cast<const u8*>(before.entrypoint));
+             code.SetCodePtr(final_jump->start);
+             return true;
+        @@ -1054,7 +1054,7 @@
+             const_cast<u8*>(jump.site)[4] = 0xCC;
+             auto& before = block_descriptors.find(jump.block).value();
+             before.size = static_cast<u32>(jump.site + 5 - static_cast<const u8*>(before.entrypoint));
+        -    patch_information.Add(jump.target, PatchInformation::REL32, jump.site, jump.stub);
+        +    patch_information.AddTo(before.records, jump.target, PatchInformation::REL32, jump.site, jump.stub);
+         }
+         
+         // Every other block ends in an int3 (JoinFinalJump).
+        @@ -2413,14 +2413,29 @@
+                     }
+                 }
+             }
+        +    std::vector<std::pair<u64, std::pair<u64, u64>>> owners;  // code offset -> its size and descriptor
+        +    if (!lazy) {
+        +        for (const auto& [desc_v, off, sz] : entries) {
+        +            owners.push_back({off, {sz, desc_v}});
+        +        }
+        +        std::sort(owners.begin(), owners.end());
+        +    }
+             for (const auto& l : (lazy ? decltype(links){} : links)) {
+                 const auto kind = static_cast<PatchInformation::Kind>(l.kind_stub & 0xFF);
+                 if ((kind != PatchInformation::REL32 && kind != PatchInformation::JOINED) || static_cast<u64>(l.site_off) + 4 > hdr.code_size) {
+                     continue;
+                 }
+                 CodePtr site = begin + l.site_off;
+        -        patch_information.Add(IR::LocationDescriptor{l.target}, kind, site, static_cast<s32>(l.kind_stub) >> 8);
+        +        const auto stub = static_cast<s32>(l.kind_stub) >> 8;
+        +        const auto after = std::upper_bound(owners.begin(), owners.end(), u64(l.site_off), [](u64 at, const auto& o) { return at < o.first; });
+        +        if (after != owners.begin() && l.site_off < std::prev(after)->first + std::prev(after)->second.first) {
+        +            if (const auto found = block_descriptors.find(IR::LocationDescriptor{std::prev(after)->second.second}); found != block_descriptors.end()) {
+        +                patch_information.AddTo(found.value().records, IR::LocationDescriptor{l.target}, kind, site, stub);
+        +            }
+        +        }
+        +        // A site in no block of the file (none is saved) gets no record: it is never linked, and the dispatcher serves it.
+             }
+        +    patch_information.TakeBuilding();
+             if (!lazy && !std::getenv("X86SIM_A64_JITCACHE_NOLINK")) {
+                 code.EnableWriting();
+                 for (const auto& [desc, bd] : block_descriptors) {
+      # One line a minute: how many tests are done, and how large the page's process, its translated
+      # code and the host's free memory are.
+      SAMPLE: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        began=$SECONDS
+        while sleep 60; do
+          page="$(x86sim --phone "$DEVICE" ps WebContent --sort cpu --json 2> /dev/null | jq -r '.processes[0] | "page process \(.pid): \(.rss_mb) MB resident, \(.pss_mb) MB its own share"')"
+          newest="$(sudo find "$X86SIM_CACHE" -path '*x86sim-a64/com.apple.WebKit.WebContent*' -type f -printf '%T@ %p\n' 2> /dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)"
+          code=""
+          if [ -n "$newest" ]; then code="$(sudo grep 'profile: wall' "$newest" | tail -n 1 | grep -oE 'cpu [0-9.]+s translate|blocks [0-9]+ insns|code [0-9.]+ MB|interp blocks [0-9]+|background blocks [0-9]+' | tr '\n' ',')"; fi
+          done="$(cat cellar/test-results/web.json 2> /dev/null | grep '"type":"testDone"' | grep -vc '"hidden":true')"
+          echo "minute $(((SECONDS - began) / 60)): part $(cat "$OUT/part" 2> /dev/null), $done tests, $page, host free $(tail -n 1 "$OUT/memory.txt" | cut -d' ' -f2) MiB, $code"
+        done
+      # The busiest page process of the phone: where its time goes, by x86Sim's own profiler.
+      PROFILE: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        sleep "$2"
+        x86sim --phone "$DEVICE" ps --sort cpu 2>&1 | head -n 15
+        pid="$(x86sim --phone "$DEVICE" ps WebContent --sort cpu --json | jq -r '.processes[0].pid')"
+        timeout 180 x86sim profile "$DEVICE" "$pid" --secs 15 --format text --out "$OUT/profile-$1.txt" 2>&1 | head -n 40
+        top -b -n 1 -H | head -n 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: The host, x86Sim, Dart and the stand-in
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/stand-in"
+          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
+          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
+      - name: The translator library, built with the fix
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          build_library() {
+            set -euo pipefail
+            git clone -q https://github.com/whuppi/dynarmic x86sim/external/dynarmic
+            git -C x86sim/external/dynarmic checkout -q cbb19d538ca1f665ef1200be4dfcd05d316fda49 # x86Sim v0.24.0's
+            git -C x86sim/external/dynarmic submodule update -q --init --recursive
+            printf '%s' "$TESTS_PATCH" | git -C x86sim/external/dynarmic apply -
+            printf '%s' "$FIX_PATCH" | git -C x86sim/external/dynarmic apply -
+            git -C x86sim/external/dynarmic diff --stat
+            # x86Sim's own script for the packages and compiler of its release builds
+            sudo x86sim/build/release/deps-ubuntu.sh 2>&1 | tee "$OUT/deps.log" | tail -n 5
+            cmake -S x86sim/linux/arm64jit -B "$RUNNER_TEMP/jit" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+            ninja -C "$RUNNER_TEMP/jit" arm64jit a64hugecopy
+            local name file found
+            for name in libarm64jit.so a64hugecopy; do
+              found=0
+              while IFS= read -r file; do
+                cp "$RUNNER_TEMP/jit/$name" "$file"
+                if [ "$name" = libarm64jit.so ]; then strip --strip-debug "$file"; fi
+                echo "replaced $file"; found=1
+              done < <(find "$X86SIM_CI_DIR/appimage" -type f -name "$name")
+              [ "$found" = 1 ] || { echo "no $name in the AppImage"; exit 1; }
+            done
+            cp "$RUNNER_TEMP/jit/libarm64jit.so" "$OUT/libarm64jit.so"
+            sha256sum "$OUT/libarm64jit.so"
+          }
+          export -f build_library
+          timed "translator library, built and put in" bash -c build_library
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: Boot a device from it, and take it
+        id: phone
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "boot" x86sim/ci/x86sim-ci.sh boot 1
+          # A booted device of the pool stands frozen until someone takes it; the lease outlasts the job.
+          DEVICE="$(x86sim pool take --pool ci --ttl 20000)"; echo "taken: $DEVICE"
+          [ -n "$DEVICE" ]
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+      - name: cellar's web suite, in one page
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence-suite" CI_TOOL_ROOT="$PWD/ci"
+          # A program of the phone reads its settings when it starts, and the page's starts with the suite.
+          read -ra pairs <<< "$SETTINGS"
+          x86sim translator "$DEVICE" set "${pairs[@]}"
+          x86sim translator "$DEVICE"
+          sudo sysctl -q -w kernel.perf_event_paranoid=1
+          printf '%s' "$PROFILE" > "$RUNNER_TEMP/profile.sh"
+          sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
+          (cd cellar && dart pub get --enforce-lockfile > /dev/null)
+          (for at in 1 2 3 4 5 6; do bash "$RUNNER_TEMP/profile.sh" "$at" 420; done > "$OUT/profiles.txt" 2>&1) &
+          printf '%s' "$SAMPLE" > "$RUNNER_TEMP/sample.sh"
+          bash "$RUNNER_TEMP/sample.sh" > "$OUT/curve.txt" 2>&1 & sampler=$!
+          printf '%s' "$READ_REPORT" > "$RUNNER_TEMP/read_report.py"
+          code=0
+          for part in $(seq 1 "$PARTS"); do
+            echo "$part" > "$OUT/part"
+            timed "cellar's suite with $SETTINGS, part $part of $PARTS, at most 90 minutes" timeout --kill-after=60 5400 \
+              make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x --total-shards=$PARTS --shard-index=$((part - 1))" \
+              > >(tee "$OUT/cellar-$part.txt") 2>&1 || code=$?
+            python3 "$RUNNER_TEMP/read_report.py" cellar/test-results/web.json | tee -a "$GITHUB_STEP_SUMMARY" || true
+            cp cellar/test-results/web.json "$OUT/web-$part.json" || true
+          done
+          kill "$sampler" || true
+          { echo '```'; cat "$OUT/curve.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cat "$OUT/profiles.txt" || true
+          exit "$code"
+      - name: What the phone and the host say at the end
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          cat "$OUT/calls.txt" || true
+          host_says
+          if [ -x "$RUNNER_TEMP/x86sim-ci/bin/x86sim" ]; then
+            timeout 600 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+            timeout 300 x86sim/ci/x86sim-ci.sh down || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: suite-fixed, path: /tmp/x86sim/, retention-days: 7 }
+
