@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Tests: fetch_image.sh pack_image.sh registry_lib.sh
-# Proves the encrypted image's way through a registry offline: a stub of oras serves
-# files of a folder, and openssl, zstd and tar are real. A good image is unpacked; a
-# missing key, a tag, a wrong piece, a wrong seal, a hanging download and another arch
-# are refused; and pack_image.sh pushes nothing that is not encrypted and sealed.
+# Proves an image's way through a registry offline, both kinds: a stub of oras serves
+# files of a folder, a stub of split stands for GNU split's --filter, which a Mac lacks,
+# and openssl, zstd and tar are real. A good image is unpacked; a missing key, a tag, a
+# wrong piece, a wrong seal, a hanging download, another arch and the other kind of
+# archive are refused; an arm64 image is packed, pushed and fetched with no key; and
+# pack_image.sh pushes nothing that is neither sealed nor a plain arm64 emulator.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -26,7 +28,19 @@ case "$1 $2" in
   "blob fetch") sleep "${BLOB_SLEEP:-0}"; cp "$REGISTRY/${5##*sha256:}" "$4" ;;
 esac
 STUB
-chmod +x "$dir/bin/oras"
+cat > "$dir/bin/split" <<'STUB'
+#!/usr/bin/env python3
+import os, subprocess, sys
+
+words = sys.argv[1:]
+size = int(words[words.index("-b") + 1])
+command = [word for word in words if word.startswith("--filter=")][0][len("--filter="):]
+data = sys.stdin.buffer.read()
+for number, start in enumerate(range(0, len(data), size), 1):
+    env = dict(os.environ, FILE="%s%04d.bin" % (words[-1], number))
+    subprocess.run([os.environ["SHELL"], "-c", command], input=data[start:start + size], env=env, check=True)
+STUB
+chmod +x "$dir/bin/oras" "$dir/bin/split"
 : > "$dir/marker"
 
 # An image of small files, packed as pack_image.sh packs it, with smaller cuts.
@@ -42,18 +56,18 @@ for cut in "$dir"/cut-*; do
 done
 MACOS_VM_IMAGE_KEY="$key" python3 "$here/image_pieces.py" seal "$dir/pieces"
 
-# serve <pieces folder>: puts the folder into the registry and sets digest.
+# serve <pieces folder> [<manifest's type>]: puts the folder into the registry and sets digest.
 serve() {
-  digest="$(python3 - "$1" "$dir/registry" <<'PYTHON'
+  digest="$(python3 - "$1" "$dir/registry" "${2:-}" <<'PYTHON'
 import hashlib, json, os, shutil, sys
-source, registry = sys.argv[1:]
+source, registry, kind = sys.argv[1:]
 layers = []
 for name in sorted(os.listdir(source)):
     data = open(os.path.join(source, name), "rb").read()
     sha = hashlib.sha256(data).hexdigest()
     shutil.copy(os.path.join(source, name), os.path.join(registry, sha))
     layers.append({"digest": "sha256:" + sha, "annotations": {"org.opencontainers.image.title": name}})
-manifest = json.dumps({"layers": layers}).encode()
+manifest = json.dumps(dict({"layers": layers}, **({"artifactType": kind} if kind else {}))).encode()
 open(os.path.join(registry, "manifest.json"), "wb").write(manifest)
 print("sha256:" + hashlib.sha256(manifest).hexdigest())
 PYTHON
@@ -68,7 +82,7 @@ run() {
   shift
   : > "$dir/calls"
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" REGISTRY="$dir/registry" RUNNER_TEMP="$dir" MACOS_VM_ORAS_DIR="$dir/bin" \
-    REGISTRY_CACHE_MARKER="$dir/marker" MACOS_VM_IMAGE_DIR="$dir/got" MACOS_VM_IMAGE_KEY="$key" \
+    REGISTRY_CACHE_MARKER="$dir/marker" MACOS_VM_IMAGE_DIR="$dir/got" MACOS_VM_IMAGE_KEY="$key" COPYFILE_DISABLE=1 \
     INPUTS_IMAGE="ghcr.io/o/image@$digest" ${vars[@]+"${vars[@]}"} bash "$here/$script" "$@" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "$script: exit $got, expected $want"; }
 }
@@ -94,8 +108,9 @@ run 1 fetch_image.sh INPUTS_IMAGE=ghcr.io/o/image:latest --
 has "$dir/out" "named by its digest"
 ok "a tag is refused"
 run 1 fetch_image.sh INPUTS_ARCH=arm64 --
-has "$dir/out" "arm64 was asked for"
-ok "an image of another arch is refused"
+has "$dir/out" "the archive is encrypted, and one for arm64 is plain; nothing was unpacked"
+[ ! -e "$dir/got" ] || fail "the wrong kind was unpacked"
+ok "an encrypted archive is refused where an arm64 one, which is plain, is wanted"
 fresh
 run 1 fetch_image.sh BLOB_SLEEP=20 MACOS_VM_PIECE_LIMIT=0.2 --
 has "$dir/out" "not every piece of the image came"
@@ -146,4 +161,78 @@ ok "a folder that holds anything else is not pushed"
 run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- pack "$dir/image" "$dir/new"
 has "$dir/out" "MACOS_VM_IMAGE_KEY is not set"
 ok "packing with no key is an error that says so"
+
+# --- the plain arm64 archive ---------------------------------------------------
+
+plain_type=application/vnd.whuppi.macos-vm.plain.v1
+mkdir -p "$dir/arm/licenses/qemu"
+echo arm64 > "$dir/arm/arch"
+for name in qemu-system-aarch64 rootstock.bin ambrosia.bin Config.cpio packages.txt SOURCES.txt; do echo "this is $name" > "$dir/arm/$name"; done
+echo "the licence" > "$dir/arm/licenses/qemu/COPYING"
+
+run 0 pack_image.sh MACOS_VM_IMAGE_KEY= -- pack "$dir/arm" "$dir/arm-pieces"
+[ "$(head -c 4 "$dir/arm-pieces/piece-0001.bin" | od -An -tx1 | tr -d ' \n')" = 28b52ffd ] || fail "a plain piece is not compressed alone"
+has "$dir/arm-pieces/index.txt" "piece-0001.bin plain"
+ok "an arm64 image is packed with no key, plain"
+run 0 pack_image.sh MACOS_VM_IMAGE_KEY= -- push "$dir/arm-pieces" ghcr.io/o/image:x
+has "$dir/calls" "oras push --artifact-type $plain_type"
+has "$dir/calls" "index.txt:text/plain piece-0001.bin:application/octet-stream"
+ok "and pushed with no key, and the manifest says it is plain"
+run 0 pack_image.sh -- push "$dir/pieces" ghcr.io/o/image:x
+has "$dir/calls" "oras push --artifact-type application/vnd.whuppi.macos-vm.v1"
+ok "an encrypted push keeps its type"
+
+serve "$dir/arm-pieces" "$plain_type"
+fresh
+run 0 fetch_image.sh INPUTS_ARCH=arm64 MACOS_VM_IMAGE_KEY= --
+diff -r "$dir/arm" "$dir/got" -x digest > /dev/null || fail "the plain image came back changed: $(diff -r "$dir/arm" "$dir/got" -x digest)"
+ok "it is fetched with no key, its licences and SOURCES.txt with it"
+fresh
+run 1 fetch_image.sh --
+has "$dir/out" "the archive is plain, and one for x64 is encrypted; nothing was unpacked"
+ok "a plain archive is refused where an x64 one, which is encrypted, is wanted"
+fresh
+serve "$dir/arm-pieces" something/else
+run 1 fetch_image.sh INPUTS_ARCH=arm64 --
+has "$dir/out" "which is no image"
+ok "a manifest of another type is refused"
+
+# pieces_of <out> <folder> [<entries>...]: a plain pieces folder made by hand of those files.
+pieces_of() {
+  local out="$1" from="$2"
+  shift 2
+  mkdir -p "$out"
+  (cd "$from" && COPYFILE_DISABLE=1 tar -cf - "$@") | zstd -q -c > "$out/piece-0001.bin"
+  printf 'format 1\nid 00\npieces 1\npiece-0001.bin plain\n' > "$out/index.txt"
+}
+pieces_of "$dir/bare" "$dir/arm" arch qemu-system-aarch64 rootstock.bin ambrosia.bin Config.cpio packages.txt
+serve "$dir/bare" "$plain_type"
+fresh
+run 1 fetch_image.sh INPUTS_ARCH=arm64 --
+has "$dir/out" "holds no SOURCES.txt or no licenses folder"
+[ ! -e "$dir/got" ] || fail "an image without its papers was unpacked"
+ok "a plain archive without its licences and SOURCES.txt is refused"
+
+echo macos > "$dir/arm/disk.qcow2"
+pieces_of "$dir/smuggled" "$dir/arm" arch qemu-system-aarch64 disk.qcow2 licenses
+run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- push "$dir/smuggled" ghcr.io/o/image:x
+has "$dir/out" "this one holds 'disk.qcow2'; nothing was pushed"
+no_push
+rm "$dir/arm/disk.qcow2"
+mkdir "$dir/x64-inside"
+echo x64 > "$dir/x64-inside/arch"
+pieces_of "$dir/x64-plain" "$dir/x64-inside" arch
+run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- push "$dir/x64-plain" ghcr.io/o/image:x
+has "$dir/out" "only an arm64 archive is published plain; nothing was pushed"
+no_push
+cp -R "$dir/arm-pieces" "$dir/uncompressed"
+echo "a plain file" > "$dir/uncompressed/piece-0001.bin"
+run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- push "$dir/uncompressed" ghcr.io/o/image:x
+has "$dir/out" "is not a compressed piece; nothing was pushed"
+no_push
+ok "a plain push holds the emulator alone: no disk, no x64 image, no other bytes"
+rm "$dir/arm/SOURCES.txt"
+run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- pack "$dir/arm" "$dir/new"
+has "$dir/out" "holds no SOURCES.txt or no licenses folder"
+ok "an arm64 image without its papers is not packed"
 echo "fetch_image_test: all cases pass"
