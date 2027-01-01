@@ -3,12 +3,11 @@ on:
   push:
     branches: [probe/rootstock-simulator]
 permissions: {}
-# The simulator boots there but opens no page and gives no picture. Two causes are in question:
-# nobody is logged in at the screen, and macOS has no Metal device. Each job changes the machine
-# between two boots and then asks the same of the simulator:
-#   login      somebody logged in, no graphics device
-#   both       somebody logged in, and reims' graphics device on lavapipe (Vulkan on the processor)
-# The third, graphics with nobody logged in, runs in run 53065161697.
+# The simulator boots there, but Safari opened no page: the phone's WebKit ended at its start
+# with "Library not loaded ... WebKit (no such file)". It lives only in the shared cache of the
+# simulator's system libraries, and the pulled image has none built. So both jobs build it first:
+#   both    somebody logged in, and reims' graphics device on lavapipe (Vulkan on the processor)
+#   plain   nobody logged in and no graphics device: does the cache alone suffice?
 # The programs are days old and by strangers: no secret, no rights, and every download is held
 # to a commit or a digest.
 defaults:
@@ -61,7 +60,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: login, graphics: "false", login: "true" }
+          - { name: plain, graphics: "false", login: "false" }
           - { name: both, graphics: "true", login: "true" }
     env:
       GRAPHICS: ${{ matrix.graphics }}
@@ -339,13 +338,20 @@ jobs:
             tar -tf "$OUT/reports.tar" | sed -n 's/.*DiagnosticReports\/\([A-Za-z.]*\)-20.*/\1/p' | sort | uniq -c | sort -rn | head -12 > "$OUT/crashes.txt" || true
             say "programs that crashed: $(tr -s ' ' < "$OUT/crashes.txt" | tr '\n' ';')"
             say "audiomxd and configd at the end: $(hungry)"
-            kill "$sampler" "$server" 2> /dev/null || true
+            kill "$sampler" "$server" "$held" 2> /dev/null || true
             say "host in this phase: $(awk '{ l += $3; e += $5; if ($3 > L) L = $3; if ($5 > E) E = $5; if ($7 > M) M = $7; if (!F || $9 < F) F = $9 } END { if (NR) printf "load %.1f on average, %.1f at most; emulator %.1f processors on average, %.1f at most, %d MiB at most; %d MiB free at the least", l / NR, L, e / NR, E, M, F }' "$OUT/host-use.txt")"
           }
           guest 600 "$session xcrun simctl list -j devices available" > "$OUT/devices.json" || stop "simctl list devices failed"
           phone="$(jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name | startswith("iPhone"))][0] | select(. != null) | "\(.udid) \(.name)"' "$OUT/devices.json")"
           [ -n "$phone" ] || stop "the image has no iPhone with iOS 27.2"
           udid="${phone%% *}"
+          # With nobody logged in, macOS may end the user's services, the simulator's with them,
+          # some time after the last ssh connection closes. This one stays open.
+          vm_ssh_password 'sleep 9000' > /dev/null 2>&1 & held=$!
+          T="$(date +%s)"
+          guest 3000 "$session xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-27-2" > "$OUT/cache.txt" 2>&1 ||
+            { tail -5 "$OUT/cache.txt"; finish; stop "the shared cache of iOS 27.2 was not built: $(tail -1 "$OUT/cache.txt" | cut -c1-200)"; }
+          say "shared cache of iOS 27.2 built: $(($(date +%s) - T)) s"
           T="$(date +%s)"
           guest 2400 "$session xcrun simctl bootstatus $udid -b" > "$OUT/bootstatus.txt" 2>&1 || { tail -20 "$OUT/bootstatus.txt"; finish; stop "the simulator did not boot: $(tail -2 "$OUT/bootstatus.txt" | tr '\n' ' ')"; }
           say "${phone#* } booted: $(($(date +%s) - T)) s"
