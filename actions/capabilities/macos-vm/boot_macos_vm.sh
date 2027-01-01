@@ -81,6 +81,8 @@ ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
 echo "macos-vm: starting $arch ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
 if [ "$arch" = arm64 ]; then
   cp --reflink=auto --sparse=always "$system/disk.img" "$vm/disk.img"
+  # A fetched system's files are read only, and the copy is the machine's to write.
+  chmod u+w "$vm/disk.img"
   bash "$here/boot_arm64.sh" "$image" "$system" "$vm" "$cpus" "$memory" "$port"
   bash "$here/add_user_arm64.sh" "$vm" || vm_give_up "the arm64 machine did not come up; the lines above say why"
 else

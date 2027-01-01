@@ -11,17 +11,26 @@
 #          prints the manifest's digest, the only name fetch_image.sh takes. A folder
 #          that holds anything but sealed, encrypted pieces is refused. A push that
 #          broke off is run again: the registry keeps the layers it already has.
+#   stream does both at once, for an image that the disk cannot hold a second time: each
+#          piece is packed, sealed, pushed and deleted before the next one is made. It
+#          reads the image twice, once to count the pieces, which every seal names.
+#          What it pushes is what pack and push make, and it prints the digest. A run
+#          that broke off starts again from the first piece.
 #
-# The key is MACOS_VM_IMAGE_KEY in the environment, 32 characters or more, for both. It
-# is never an argument of a command and is never printed.
+# A sparse file (the raw disk of arm64) is stored with its holes, where tar is GNU's.
 #
-# Input by environment, for `push`:
+# The key is MACOS_VM_IMAGE_KEY in the environment, 32 characters or more, for all
+# three. It is never an argument of a command and is never printed.
+#
+# Input by environment, for `push` and `stream`:
 #   MACOS_VM_REGISTRY_USER, MACOS_VM_REGISTRY_TOKEN
 #                 the login; with no token the login oras already has is used
 #   RESULT_FILE   when set, a file that gets digest=<sha256:…>
+# Override for the offline test: MACOS_VM_PIECE_BYTES, where `stream` cuts (default 512 MiB).
 #
 # Usage: pack_image.sh pack <image folder> <pieces folder>
 #        pack_image.sh push <pieces folder> <registry>/<repository>:<tag>
+#        pack_image.sh stream <image folder> <work folder> <registry>/<repository>:<tag>
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,22 +38,59 @@ source "$here/macos_vm_lib.sh"
 source "$here/registry_lib.sh"
 
 usage() {
-  echo "usage: $0 pack <image folder> <pieces folder> | push <pieces folder> <registry>/<repository>:<tag>" >&2
+  echo "usage: $0 pack <image folder> <pieces folder> | push <pieces folder> <registry>/<repository>:<tag> |" >&2
+  echo "       stream <image folder> <work folder> <registry>/<repository>:<tag>" >&2
   exit 2
 }
 
-pack() {
-  local image="$1" out="$2" name arch files=()
-  arch="$(image_arch "$image")"
+# image_tar <image folder>: writes the image's files as one tar stream.
+image_tar() {
+  local name arch files=() sparse=() version
+  arch="$(image_arch "$1")"
   while IFS= read -r name; do
-    [ -f "$image/$name" ] || vm_fail "$image holds no $name; build_image.sh makes the image folder"
+    [ -f "$1/$name" ] || vm_fail "$1 holds no $name; it is not a whole image folder"
     files+=("$name")
   done < <(image_files "$arch")
-  if [ -d "$out" ] && [ -n "$(ls -A "$out")" ]; then vm_fail "$out is not empty; give a new folder for the pieces"; fi
-  mkdir -p "$out"
+  version="$(tar --version)"
+  case "$version" in *"GNU tar"*) sparse=(--sparse) ;; esac
+  COPYFILE_DISABLE=1 tar ${sparse[@]+"${sparse[@]}"} -cf - -C "$1" "${files[@]}"
+}
+
+new_folder() {
+  if [ -d "$1" ] && [ -n "$(ls -A "$1")" ]; then vm_fail "$1 is not empty; give a new folder for the pieces"; fi
+  mkdir -p "$1"
+}
+
+need_tag() {
+  case "$1" in
+    *@* | *[!A-Za-z0-9._:/-]*) vm_fail "$2 takes <registry>/<repository>:<tag>, got '$1'" ;;
+    */*:*) ;;
+    *) vm_fail "$2 takes <registry>/<repository>:<tag>, got '$1'" ;;
+  esac
+}
+
+stream() {
+  local image="$1" work="$2" ref="$3" bytes="${MACOS_VM_PIECE_BYTES:-536870912}" total count digest
+  need_tag "$ref" stream
+  vm_need_numbers MACOS_VM_PIECE_BYTES="$bytes"
+  new_folder "$work"
+  get_oras "$ref"
+  total="$(image_tar "$image" | wc -c | tr -d ' ')"
+  count=$(((total + bytes - 1) / bytes))
+  echo "macos-vm: the image is $total bytes, in $count pieces"
+  image_tar "$image" |
+    CIPHER_WORDS="${CIPHER[*]}" python3 "$here/image_pieces.py" stream "$work" "$ref" "$bytes" "$count"
+  digest="sha256:$(sha256_of "$work/manifest.json")"
+  echo "macos-vm: pushed ${ref%:*}@$digest"
+  write_result digest "$digest"
+}
+
+pack() {
+  local image="$1" out="$2"
+  new_folder "$out"
   # GNU split hands each cut to the filter,
   # so an unencrypted piece is never on the disk. The filter names the file in $FILE.
-  tar -cf - -C "$image" "${files[@]}" |
+  image_tar "$image" |
     CIPHER_WORDS="${CIPHER[*]}" SHELL=/bin/bash split -b 536870912 -a 4 --numeric-suffixes=1 --additional-suffix=.bin \
       --filter='set -o pipefail; zstd -q -3 -T0 -c | openssl enc $CIPHER_WORDS -salt -out "$FILE" && echo "macos-vm: packed ${FILE##*/}"' \
       - "$out/piece-"
@@ -54,11 +100,7 @@ pack() {
 
 push() {
   local pieces="$1" ref="$2" list name layers digest work
-  case "$ref" in
-    *@* | *[!A-Za-z0-9._:/-]*) vm_fail "push takes <registry>/<repository>:<tag>, got '$ref'" ;;
-    */*:*) ;;
-    *) vm_fail "push takes <registry>/<repository>:<tag>, got '$ref'" ;;
-  esac
+  need_tag "$ref" push
   list="$(python3 "$here/image_pieces.py" names "$pieces")"
   [ "$(ls -A "$pieces" | sort)" = "$(printf 'index.txt\n%s\n' "$list" | sort)" ] ||
     vm_fail "$pieces holds something other than index.txt and the pieces it lists; nothing was pushed"
@@ -79,9 +121,9 @@ push() {
   write_result digest "$digest"
 }
 
-[ $# -eq 3 ] || usage
-case "$1" in
-  pack) need_image_key; pack "$2" "$3" ;;
-  push) need_image_key; push "$2" "$3" ;;
+case "${1:-} $#" in
+  "pack 3") need_image_key; pack "$2" "$3" ;;
+  "push 3") need_image_key; push "$2" "$3" ;;
+  "stream 4") need_image_key; stream "$2" "$3" "$4" ;;
   *) usage ;;
 esac

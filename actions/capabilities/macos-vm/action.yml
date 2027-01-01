@@ -3,8 +3,9 @@ description: >
   Boots macOS in a virtual machine on a GitHub-hosted x64 Linux runner and waits
   until ssh answers, both under KVM; the code of an arm64 system is translated by
   Rootstock, which is slower and needs an ubuntu-26.04 runner. It frees the runner's disk and gets the system: for x64 our encrypted
-  image, by its digest; for arm64 one of Cirrus Labs' public images, by the
-  digest tool/versions.env pins, with an emulator from our own archive or built here;
+  image, by its digest; for arm64 our encrypted copy of a Cirrus Labs image when
+  tool/versions.env pins one made from the image asked for, else that public image
+  by its pinned digest, with an emulator from our own archive or built here;
   run_row_in_macos_vm.sh runs a make target in the machine and stop_macos_vm.sh
   ends it, both found in this folder. The image's key comes from the environment
   variable MACOS_VM_IMAGE_KEY of the step that uses this action. A machine that

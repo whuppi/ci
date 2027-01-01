@@ -11,9 +11,10 @@
 #   vm_fail <text>            prints an error and ends the script
 #   vm_need_numbers <NAME=value…>
 #                             ends the script when a value is no whole number
-#   image_files <x64|arm64>   prints the names of an image folder's files; the first is
-#                             `arch`, a file that holds that word. For arm64 it is the
-#                             emulator's folder, since its system is pulled apart
+#   image_files <x64|arm64|arm64-system>
+#                             prints the names of an image folder's files; the first is
+#                             `arch`, a file that holds that word. arm64 is the
+#                             emulator's folder, arm64-system the macOS it runs
 #   image_arch <folder>       prints that word, or ends the script
 #   vm_args <cpus> <MB> <port> <code> <vars> <opencore>
 #                             fills the array VM_ARGS with the machine every script
@@ -66,7 +67,8 @@ image_files() {
   case "$1" in
     x64) printf '%s\n' arch OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 ssh_host.pub disk.qcow2 ;;
     arm64) printf '%s\n' arch qemu-system-aarch64 rootstock.bin ambrosia.bin Config.cpio packages.txt ;;
-    *) vm_fail "the arch is x64 or arm64, got '$1'" ;;
+    arm64-system) printf '%s\n' arch disk.img config.json nvram.bin ;;
+    *) vm_fail "the arch is x64, arm64 or arm64-system, got '$1'" ;;
   esac
 }
 
@@ -74,7 +76,7 @@ image_arch() {
   local arch
   [ -f "$1/arch" ] || vm_fail "$1 holds no file named arch, so it is no image folder"
   arch="$(cat "$1/arch")"
-  case "$arch" in x64 | arm64) ;; *) vm_fail "$1/arch says '$arch'; it must say x64 or arm64" ;; esac
+  case "$arch" in x64 | arm64 | arm64-system) ;; *) vm_fail "$1/arch says '$arch'; it must say x64, arm64 or arm64-system" ;; esac
   printf '%s' "$arch"
 }
 

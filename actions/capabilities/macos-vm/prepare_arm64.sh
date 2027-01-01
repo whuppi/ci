@@ -2,8 +2,14 @@
 # Gets the two halves of the arm64 machine side by side: the macOS system, straight from
 # Cirrus Labs' registry, and the emulator that runs it.
 #
-# We store no copy of macOS for arm64. Our own archive holds only the emulator, Rootstock
-# and the firmware. With INPUTS_IMAGE empty the archive is the one tool/versions.env pins as
+# The system is our own copy of the Cirrus Labs image when tool/versions.env pins one,
+# MACOS_VM_ARM64_IMAGE, and MACOS_VM_ARM64_IMAGE_SOURCE, the digest it was made from, is
+# the digest pinned for MACOS_VM_SYSTEM; otherwise that image is pulled from Cirrus Labs.
+# A pinned copy that cannot be fetched is an error, never a reason to pull. Fetching it
+# needs MACOS_VM_IMAGE_KEY.
+#
+# Our other archive holds the emulator, Rootstock and the firmware. With INPUTS_IMAGE
+# empty the archive is the one tool/versions.env pins as
 # MACOS_VM_ARM64_EMULATOR; when it pins none, the emulator is built here, which takes about
 # 20 minutes on a hosted runner. An archive that is named and cannot be
 # fetched is an error, never a reason to build.
@@ -21,7 +27,8 @@
 #   MACOS_VM_SYSTEM_DIR   the folder it goes to (required)
 #   MACOS_VM_IMAGE_DIR    the folder the emulator goes to (required)
 #   INPUTS_IMAGE          the emulator's archive, as fetch_image.sh takes it, or empty
-# Override for the offline test: MACOS_VM_PINS, the file of pins (default tool/versions.env).
+# Override for the offline test: MACOS_VM_PINS, the file that pins our archives (default
+# tool/versions.env).
 #
 # Usage: prepare_arm64.sh
 set -euo pipefail
@@ -30,9 +37,35 @@ here="$(cd "$(dirname "$0")" && pwd)"
 system="${MACOS_VM_SYSTEM:-macos-golden-gate-xcode:27.2}"
 system_dir="${MACOS_VM_SYSTEM_DIR:?prepare_arm64.sh: MACOS_VM_SYSTEM_DIR is not set}"
 image_dir="${MACOS_VM_IMAGE_DIR:?prepare_arm64.sh: MACOS_VM_IMAGE_DIR is not set}"
+pins="${MACOS_VM_PINS:-$here/../../../tool/versions.env}"
+
+# pinned <name> <file>: prints the value the file pins for the name, or nothing.
+pinned() {
+  sed -n "s/^$1=\"\(.*\)\"\$/\1/p" "$2"
+}
+
+own="$(pinned MACOS_VM_ARM64_IMAGE "$pins")"
+if [ -n "$own" ]; then
+  of="CIRRUS_$(printf '%s' "$system" | tr 'a-z' 'A-Z' | tr -c 'A-Z0-9' '_')_DIGEST"
+  wanted="$(pinned "$of" "$here/../../../tool/versions.env")"
+  if [ -z "$wanted" ] || [ "$(pinned MACOS_VM_ARM64_IMAGE_SOURCE "$pins")" != "$wanted" ]; then
+    echo "macos-vm: our copy is not made from $system as pinned, so it is pulled from Cirrus Labs"
+    own=""
+  fi
+fi
+if [ -n "$own" ]; then
+  # Two fetches run side by side below, and one of them must not install oras under the other.
+  source "$here/registry_lib.sh"
+  get_oras "$own"
+fi
 
 pull_system() {
   local format disk="$system_dir/disk.img"
+  if [ -n "$own" ]; then
+    INPUTS_IMAGE="$own" INPUTS_ARCH=arm64-system MACOS_VM_IMAGE_DIR="$system_dir" bash "$here/fetch_image.sh" || return 1
+    python3 "$here/asif_to_raw.py" --check "$disk" || return 1
+    return 0  # passes: our copy holds the raw disk, and it has its partition table
+  fi
   bash "$here/pull_tart_image.sh" "$system" "$system_dir"
   format="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("diskFormat", "raw"))' "$system_dir/config.json")"
   case "$format" in
@@ -56,7 +89,7 @@ trap 'kill "$pull" 2>/dev/null || true' EXIT
 
 archive="${INPUTS_IMAGE:-}"
 if [ -z "$archive" ]; then
-  archive="$(sed -n 's/^MACOS_VM_ARM64_EMULATOR="\(.*\)"$/\1/p' "${MACOS_VM_PINS:-$here/../../../tool/versions.env}")"
+  archive="$(pinned MACOS_VM_ARM64_EMULATOR "$pins")"
 fi
 if [ -n "$archive" ]; then
   INPUTS_IMAGE="$archive" INPUTS_ARCH=arm64 bash "$here/fetch_image.sh"

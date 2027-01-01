@@ -7,6 +7,10 @@
 # piece is decrypted; then decrypt, decompress and untar into the image folder. The
 # image folder appears only when all of it succeeded, and its files are read only.
 #
+# The system of arm64 (arm64-system) is too large to wait for whole: image_pieces.py
+# fetches its pieces while tar unpacks them, and checks the hash and the seal of each
+# piece before that piece is decrypted. A run that broke off starts again.
+#
 # A piece that is already there with the right hash is not downloaded again, so a
 # download that broke off goes on where it stopped; a piece is deleted once unpacked. An image folder that a run finished from the
 # same digest is used as it is.
@@ -15,7 +19,8 @@
 #   INPUTS_IMAGE           <registry>/<repository>@sha256:<64 hex digits>; empty for x64 is
 #                          MACOS_VM_X64_IMAGE of tool/versions.env (MACOS_VM_PINS names
 #                          another file)
-#   INPUTS_ARCH            x64 or arm64 (default x64); an image of the other is refused
+#   INPUTS_ARCH            x64, arm64 or arm64-system (default x64); an image of another
+#                          is refused
 #   MACOS_VM_IMAGE_KEY     the key the image was packed with (required)
 #   MACOS_VM_IMAGE_DIR     the image folder (default $RUNNER_TEMP/macos-vm-image);
 #                          the pieces wait beside it in <folder>.pieces
@@ -81,6 +86,11 @@ fetch_layer() {
   return 1
 }
 
+# What is fetched before anything is unpacked: every layer, or none for the system of
+# arm64, which is fed to tar as it comes.
+fetch_first="$layers"
+if [ "${INPUTS_ARCH:-x64}" = arm64-system ]; then fetch_first=""; fi
+
 started=()
 failed=0
 wait_started() {
@@ -89,20 +99,25 @@ wait_started() {
   started=()
 }
 while read -r name layer; do
+  [ -n "$name" ] || continue  # passes: an empty list is one empty line, with nothing to fetch
   fetch_layer "$name" "$layer" &
   started+=("$!")
   if [ "${#started[@]}" -eq 4 ]; then wait_started; fi
-done <<< "$layers"
+done <<< "$fetch_first"
 wait_started
 [ "$failed" -eq 0 ] || vm_fail "not every piece of the image came; what came is kept in $pieces for the next run"
-
-python3 "$here/image_pieces.py" check "$pieces"
-names="$(python3 "$here/image_pieces.py" names "$pieces")"
 
 rm -rf "${image:?}" "$image.part"
 mkdir -p "$image.part"
 unpack() {
-  local name
+  if [ "${INPUTS_ARCH:-x64}" = arm64-system ]; then
+    MACOS_VM_PIECE_LIMIT="$MACOS_VM_PIECE_LIMIT" CIPHER_WORDS="${CIPHER[*]}" \
+      python3 "$here/image_pieces.py" feed "$pieces" "$repository" "$pieces/manifest.json" || return 1
+    return 0  # passes: every piece was fetched, checked and fed to tar
+  fi
+  python3 "$here/image_pieces.py" check "$pieces" || return 1
+  local name names
+  names="$(python3 "$here/image_pieces.py" names "$pieces")" || return 1
   while IFS= read -r name; do
     decrypt_from "$pieces/$name" | zstd -q -d -c || return 1
     # The disk does not hold a large image twice, so a piece goes once it is unpacked.

@@ -21,6 +21,10 @@ cat > "$dir/bin/oras" <<'STUB'
 #!/usr/bin/env bash
 echo "oras $*" >> "$CALLS"
 case "$1 $2" in
+  "blob push") cp "$4" "$REGISTRY/$(openssl dgst -sha256 -r "$4" | cut -d' ' -f1)" ;;
+  "manifest push") cp "$6" "$REGISTRY/manifest.json" ;;
+esac
+case "$1 $2" in
   "manifest fetch") cp "$REGISTRY/manifest.json" "$4" ;;
   "push "*) echo pushed > "$5" ;;
   "blob fetch") sleep "${BLOB_SLEEP:-0}"; cp "$REGISTRY/${5##*sha256:}" "$4" ;;
@@ -146,4 +150,33 @@ ok "a folder that holds anything else is not pushed"
 run 1 pack_image.sh MACOS_VM_IMAGE_KEY= -- pack "$dir/image" "$dir/new"
 has "$dir/out" "MACOS_VM_IMAGE_KEY is not set"
 ok "packing with no key is an error that says so"
+# --- the system of arm64: streamed both ways --------------------------------
+
+mkdir -p "$dir/system"
+echo arm64-system > "$dir/system/arch"
+for name in config.json nvram.bin; do echo "this is $name" > "$dir/system/$name"; done
+head -c 40000 /dev/urandom > "$dir/system/disk.img"
+rm -rf "$dir/registry"
+mkdir "$dir/registry"
+run 0 pack_image.sh RESULT_FILE="$dir/result" MACOS_VM_PIECE_BYTES=9000 -- stream "$dir/system" "$dir/work" ghcr.io/o/image:x
+digest="sha256:$(openssl dgst -sha256 -r "$dir/registry/manifest.json" | cut -d' ' -f1)"
+has "$dir/result" "digest=$digest"
+[ "$(ls "$dir/work")" = manifest.json ] || { ls "$dir/work" >&2; fail "pieces are left after the stream"; }
+ok "an image is packed and pushed piece by piece, and no piece stays"
+fresh
+run 0 fetch_image.sh INPUTS_ARCH=arm64-system --
+for name in "$dir"/system/*; do cmp "$name" "$dir/got/${name##*/}" || fail "${name##*/} came back changed"; done
+[ ! -e "$dir/got.pieces" ] || fail "the pieces are still there"
+ok "what was streamed in comes back, every file as it was"
+fresh
+run 1 fetch_image.sh INPUTS_ARCH=arm64-system MACOS_VM_IMAGE_KEY="another key, also longer than 32 characters" --
+has "$dir/out" "the seal of piece-0001.bin does not match"
+[ ! -e "$dir/got" ] || fail "an image with a wrong seal was unpacked"
+ok "a streamed piece with a wrong seal is refused"
+fresh
+run 1 fetch_image.sh INPUTS_ARCH=arm64-system BLOB_SLEEP=20 MACOS_VM_PIECE_LIMIT=0.2 --
+has "$dir/out" "could not be fetched with the hash"
+[ ! -e "$dir/got" ] || fail "an image that did not come was unpacked"
+ok "a streamed download that hangs is red at its limit"
+fresh
 echo "fetch_image_test: all cases pass"

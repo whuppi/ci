@@ -19,6 +19,8 @@ scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin"
 cp "$here"/*.sh "$here"/*.go "$here"/*.py "$scripts/"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+mkdir -p "$dir/ci/actions/capabilities/registry-cache"
+echo 'echo "install_oras" >> "$CALLS"' > "$dir/ci/actions/capabilities/registry-cache/install_oras.sh"
 printf '#!/usr/bin/env bash\necho "apt" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 pinned="sha256:$(printf '%064d' 7)"
 echo "CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST=\"$pinned\"" > "$dir/pins"
@@ -35,6 +37,10 @@ echo archive > "$3"
 STUB
 cat > "$scripts/fetch_image.sh" <<'STUB'
 echo "fetch_image $INPUTS_ARCH $INPUTS_IMAGE" >> "$CALLS"
+if [ "$INPUTS_ARCH" = arm64-system ]; then
+  mkdir -p "$MACOS_VM_IMAGE_DIR"
+  { head -c 512 /dev/zero; echo "EFI PART"; } > "$MACOS_VM_IMAGE_DIR/disk.img"
+fi
 exit "${FETCH_EXIT:-0}"
 STUB
 
@@ -173,6 +179,30 @@ fresh
 run 1 prepare_arm64.sh INPUTS_IMAGE=x TABLE=nothing --
 has "$dir/out" "no EFI PART"
 ok "a raw disk with no partition table is red before anything boots"
+
+# --- our copy of the system ------------------------------------------------
+
+printf 'MACOS_VM_ARM64_IMAGE="ghcr.io/o/s@sha256:3"\nMACOS_VM_ARM64_IMAGE_SOURCE="%s"\n' "$pinned" > "$dir/own-pins"
+fresh
+run 0 prepare_arm64.sh MACOS_VM_PINS="$dir/own-pins" INPUTS_IMAGE=x --
+has "$dir/calls" "fetch_image arm64-system ghcr.io/o/s@sha256:3"
+has "$dir/calls" "fetch_image arm64 x"
+hasnt "$dir/calls" "pull "
+[ "$(sed -n 1p "$dir/calls")" = install_oras ] || { cat "$dir/calls" >&2; fail "oras is not installed before the two fetches"; }
+ok "our copy of the pinned system is fetched, and nothing is pulled"
+fresh
+run 1 prepare_arm64.sh MACOS_VM_PINS="$dir/own-pins" INPUTS_IMAGE=x FETCH_EXIT=1 --
+hasnt "$dir/calls" "pull "
+ok "a copy that cannot be fetched is red, never a reason to pull"
+fresh
+sed 's/_SOURCE=.*/_SOURCE="sha256:other"/' "$dir/own-pins" > "$dir/old-pins"
+run 0 prepare_arm64.sh MACOS_VM_PINS="$dir/old-pins" INPUTS_IMAGE=x --
+has "$dir/out" "pulled from Cirrus Labs"
+has "$dir/calls" "pull cirruslabs/macos-golden-gate-xcode"
+hasnt "$dir/calls" "arm64-system"
+ok "a copy made from another digest is not used"
+
+# Last: the pull of a build that failed goes on, and would write into a later case's calls.
 fresh
 run 1 prepare_arm64.sh BUILD_FAILS=1 --
 [ ! -e "$dir/image" ] || fail "a build that failed left an emulator"
