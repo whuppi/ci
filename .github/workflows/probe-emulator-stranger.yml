@@ -1,0 +1,62 @@
+name: Probe, the arm64 emulator's archive as a stranger gets it
+# The job has no permission and no secret, and no step logs in to the registry. It fetches
+# the emulator this tree pins, by its digest, and then boots check-row on macOS 27 through
+# the tree's own row action. The action hands the machine's steps the job's token for the
+# registry, so the probe first takes those lines out of its own checkout: nothing logs in.
+# The branch holds the code under test, so the job reads its own commit.
+on:
+  push:
+    branches: [probe/emulator-stranger]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  stranger:
+    name: Fetch with no login, then check-row on macOS 27
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Take the registry token out of the machine's steps
+        run: |
+          action=ci/actions/capabilities/macos-vm/action.yml
+          grep -n 'MACOS_VM_REGISTRY_TOKEN' "$action"
+          sed -i '/MACOS_VM_REGISTRY_TOKEN: /d' "$action"
+          if grep -q 'MACOS_VM_REGISTRY_TOKEN' "$action"; then echo "::error::the action still hands out the token"; exit 1; fi
+      - name: Fetch the pinned emulator with no login
+        run: |
+          pin="$(sed -n 's/^MACOS_VM_ARM64_EMULATOR="\(.*\)"$/\1/p' ci/tool/versions.env)"
+          echo "the pin: $pin"
+          export DOCKER_CONFIG="$RUNNER_TEMP/no-login"
+          mkdir -p "$DOCKER_CONFIG"
+          INPUTS_ARCH=arm64 INPUTS_IMAGE="$pin" MACOS_VM_IMAGE_DIR="$RUNNER_TEMP/stranger" \
+            bash ci/actions/capabilities/macos-vm/fetch_image.sh
+          (cd "$RUNNER_TEMP/stranger" && find . -type f | sort && cat SOURCES.txt)
+          if [ -e "$DOCKER_CONFIG/config.json" ]; then echo "::error::something logged in"; cat "$DOCKER_CONFIG/config.json"; exit 1; fi
+          rm -rf "${RUNNER_TEMP:?}/stranger"
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: '{"make":"check-row","java":true,"macos-vm":"arm64","macos-vm-system":"27","timeout_minutes":75,"job_timeout_minutes":90,"class":"base"}'
+      - name: No login to the registry was left behind
+        if: always()
+        run: |
+          file="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+          if [ -f "$file" ] && jq -e '(.auths // {}) | has("ghcr.io")' "$file" > /dev/null; then echo "::error::a login to ghcr.io is there"; exit 1; fi
+          echo "No login to ghcr.io. The probe deleted the two token lines of the machine's action in its own checkout on the runner, so that nothing logs in; the rest is the tree's row action." | tee -a "$GITHUB_STEP_SUMMARY"
+          cat test-results/report.txt
+      - name: Keep what the row left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stranger
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
