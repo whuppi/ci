@@ -1,0 +1,414 @@
+name: Probe, a real web suite in an iPhone simulator on Linux
+on:
+  push:
+    branches: [probe/x86sim-suite]
+permissions: {}
+# Two questions about x86Sim, which runs Apple's iOS simulator on Linux without macOS:
+#   suite     does `dart test` run a real suite in its Safari, through tool/phone_browser.sh
+#             as it is, with a stand-in for the few `xcrun simctl` calls that script makes?
+#   runtimes  which of the older iOS versions that the rows need does it fetch, boot and browse with?
+# The program is young and by strangers: it runs with no secret and no rights, the
+# repository held to a commit and the release to a digest.
+defaults:
+  run:
+    shell: bash
+env:
+  OUT: /tmp/x86sim
+  X86SIM_CI_FIDELITY: fast
+  # Functions of both jobs, written to a file by each job's first step.
+  LIB: |
+    say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+    # timed <name> <command>: its time, its end and the least free memory meanwhile go to the
+    # job summary, whichever way it ends. A function given to it runs without `set -e`.
+    timed() {
+      local name="$1" began=$SECONDS first code=0 least; shift
+      first=$(($(wc -l < "$OUT/memory.txt") + 1))
+      "$@" || code=$?
+      least="$(tail -n "+$first" "$OUT/memory.txt" | awk 'NR == 1 || $2 < m { m = $2 } END { print (NR ? m " MiB" : "not measured") }')"
+      if [ "$code" = 0 ]; then say "- **$name: passed, $((SECONDS - began)) s** (least free memory $least)"
+      else say "- **$name: FAILED with $code after $((SECONDS - began)) s** (least free memory $least), see the log of this step"; fi
+      return "$code"
+    }
+    # The host made ready, x86Sim's repository at its commit and its release by digest.
+    host_ready() {
+      local commit=6f5f799262bb87d4187921adf78808625ace73f8 # v0.23.0
+      local data="$RUNNER_TEMP/x86sim-data"
+      say "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')"
+      nohup bash -c 'while :; do echo "$(date +%T) $(awk "/^MemAvailable/ { print int(\$2 / 1024) }" /proc/meminfo) $(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$OUT/memory.txt" 2> /dev/null < /dev/null &
+      bash ci/actions/capabilities/macos-vm/clear_disk.sh
+      git init -q x86sim
+      git -C x86sim fetch -q --depth 1 https://github.com/x86sim/x86sim "$commit"
+      git -C x86sim checkout -q FETCH_HEAD
+      [ "$(git -C x86sim rev-parse HEAD)" = "$commit" ]
+      mkdir -p "$data/data" "$data/cache"
+      { echo "X86SIM_DATA=$data/data"; echo "X86SIM_CACHE=$data/cache"; echo "X86SIM_CI_DIR=$RUNNER_TEMP/x86sim-ci"; } >> "$GITHUB_ENV"
+      export X86SIM_DATA="$data/data" X86SIM_CACHE="$data/cache" X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci"
+      bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.23.0/x86sim-0.23.0-x86_64.AppImage \
+        dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466 "$RUNNER_TEMP/x86sim.AppImage"
+      x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+      rm "$RUNNER_TEMP/x86sim.AppImage"
+      # It refuses a boot while the load is over twice the processors, and its own translation,
+      # just before, leaves it higher than that. 0 switches the refusal off.
+      "$X86SIM_CI_DIR/bin/x86sim" limits set X86SIM_MAX_LOAD=0
+      sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+    }
+    # open_page <device>: serves one page on this machine, opens it in the device's Safari and
+    # waits for the address that only the page's own script asks for.
+    open_page() {
+      local device="$1" server began=$SECONDS ran=0 opened=0
+      printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+      python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+      sleep 1
+      for _ in 1 2 3 4; do
+        if timeout 150 x86sim --phone "$device" openurl http://localhost:8099/; then opened=1; fi
+        for _ in $(seq 1 30); do
+          if grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1; then ran=1; break 2; fi
+          sleep 2
+        done
+      done
+      if [ "$ran" = 1 ]; then
+        say "  - the page's script ran after $((SECONDS - began)) s: $(python3 -c 'import sys, re, urllib.parse as u; print(u.unquote(re.search(r"/ran\?(\S+)", sys.stdin.read()).group(1)))' < "$OUT/page.log")"
+      else
+        say "  - the page's script did not run in $((SECONDS - began)) s (openurl accepted: $opened); asked for: $(tr '\n' ' ' < "$OUT/page.log" 2> /dev/null)"
+      fi
+      sleep 5  # the script reports before the page is drawn
+      phone_says "$device" page
+      kill "$server"
+      [ "$ran" = 1 ]
+    }
+    # phone_says <device> <name>: its screen, what is on it, its web processes and Safari's log.
+    phone_says() {
+      local to="$OUT/$2"
+      timeout 120 x86sim --phone "$1" screenshot "$to.png" || echo "no screenshot"
+      timeout 120 x86sim --phone "$1" snapshot > "$to-screen.txt" 2>&1 || true
+      timeout 120 x86sim --phone "$1" logs com.apple.mobilesafari > "$to-safari.txt" 2>&1 || true
+      ps -Ao pid,etime,rss,args | grep -iE 'safari|webkit' | grep -v grep > "$to-processes.txt" || true
+      echo "::group::the phone's screen as text"; head -n 60 "$to-screen.txt"; echo "::endgroup::"
+    }
+    # The newest logs x86Sim left, the kernel's words and the machine's state.
+    host_says() {
+      df -h /; free -m
+      sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
+      mkdir -p "$OUT/logs"
+      find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
+        while IFS= read -r file; do tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done
+    }
+  # Serves one page and logs what is asked for.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    new Image().src = "/ran?" + encodeURIComponent(navigator.userAgent);</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+  # A stand-in for `xcrun simctl`: exactly the calls that tool/phone_browser.sh and the
+  # scripts of actions/capabilities/ios-simulator make of a booted device, each put into
+  # x86Sim's own command, with a line of its time and end in calls.txt. Any other call is refused.
+  XCRUN: |
+    #!/usr/bin/env bash
+    set -uo pipefail
+    began=$(date +%s.%N)
+    call="$*" code=0
+    refuse() { echo "xcrun stand-in: no such call here: $call" >&2; code=64; }
+    if [ "${1:-}" != simctl ] || [ $# -lt 2 ]; then
+      refuse
+    else
+      verb="$2"; shift 2
+      case "$verb" in
+        openurl) x86sim --phone "$1" openurl "$2" || code=$? ;;
+        terminate) x86sim --phone "$1" terminate "$2" || code=$? ;;
+        io) if [ "${2:-}" = screenshot ]; then x86sim --phone "$1" screenshot "$3" || code=$?; else refuse; fi ;;
+        spawn) device="$1"; shift; x86sim --phone "$device" spawn "$@" || code=$? ;;
+        bootstatus) x86sim --phone "$1" wait home 600 || code=$? ;;
+        list)
+          case "${1:-}" in
+            devices) x86sim device list || code=$? ;;
+            runtimes) x86sim runtime list || code=$? ;;
+            *) refuse ;;
+          esac ;;
+        *) refuse ;;
+      esac
+    fi
+    awk -v b="$began" -v n="$(date +%s.%N)" -v c="$code" -v w="$call" 'BEGIN { printf "%6.1f s  exit %3d  %s\n", n - b, c, substr(w, 1, 200) }' >> "$OUT/calls.txt"
+    exit "$code"
+  # Reads the json report of a `dart test` run: the counts, the time to the first test, what failed.
+  READ_REPORT: |
+    import json, sys
+    tests, errors, done = {}, {}, None
+    for line in open(sys.argv[1], encoding="utf-8"):
+        try: event = json.loads(line)
+        except ValueError: continue
+        kind = event.get("type")
+        if kind == "testStart": tests[event["test"]["id"]] = [event["test"]["name"], event["time"], None, None, False]
+        elif kind == "error": errors.setdefault(event["testID"], []).append(event["error"])
+        elif kind == "testDone" and event["testID"] in tests:
+            test = tests[event["testID"]]
+            test[2] = event["time"]; test[3] = "skipped" if event.get("skipped") else event["result"]; test[4] = event.get("hidden", False)
+        elif kind == "done": done = event
+    real = {i: t for i, t in tests.items() if not t[0].startswith("loading ") and not t[4]}
+    count = {}
+    for t in real.values(): count[t[3] or "never ended"] = count.get(t[3] or "never ended", 0) + 1
+    print("  - the report: %d tests, %s; ended: %s" % (len(real), ", ".join("%d %s" % (n, w) for w, n in sorted(count.items())), done and done.get("success")))
+    if real:
+        first = min(t[1] for t in real.values()); last = max(t[2] or t[1] for t in real.values())
+        print("  - the first test began after %.0f s, the tests took %.0f s" % (first / 1000, (last - first) / 1000))
+        slow = sorted((t for t in real.values() if t[2]), key=lambda t: t[1] - t[2])[:8]
+        for t in slow: print("  - slow: %.1f s, %s" % ((t[2] - t[1]) / 1000, t[0][:160]))
+    for i, t in tests.items():
+        if i in errors: print("  - failed: %s: %s" % (t[0][:200], " | ".join(errors[i])[:400].replace("\n", " ")))
+jobs:
+  suite:
+    name: A real suite in Safari of iOS 27.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
+      X86SIM_CI_MODEL: iPhone 17 Pro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: The host, x86Sim, Dart and the stand-in
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/stand-in"
+          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
+          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: Boot a device from it, and take it
+        id: phone
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "boot" x86sim/ci/x86sim-ci.sh boot 1
+          # A booted device of the pool stands frozen until someone takes it; the lease outlasts the job.
+          DEVICE="$(x86sim pool take --ttl 20000)"; echo "taken: $DEVICE"
+          [ -n "$DEVICE" ]
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+      - name: Each call of the stand-in once
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          # Shown, not judged: the table says which call x86Sim answers as `simctl` does.
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          try() { echo "::group::$*"; timeout 180 "$@" 2>&1 | head -n 25 || true; echo "::endgroup::"; }
+          try xcrun simctl bootstatus "$DEVICE"
+          try xcrun simctl list devices booted
+          try xcrun simctl list runtimes
+          try xcrun simctl io "$DEVICE" screenshot "$OUT/call.png"
+          try xcrun simctl spawn "$DEVICE" launchctl list
+          try xcrun simctl openurl "$DEVICE" http://localhost:1/
+          try xcrun simctl spawn "$DEVICE" log show --start "$(date -d '-3 minutes' '+%Y-%m-%d %H:%M:%S')" --style compact --predicate 'process == "MobileSafari"'
+          try xcrun simctl terminate "$DEVICE" com.apple.mobilesafari
+          try xcrun simctl terminate "$DEVICE" com.apple.mobilesafari
+          cat "$OUT/calls.txt"
+      - name: The capability's own page proof
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          IOS_SIMULATOR_UDID="$DEVICE" timed "prove_safari_page.sh" timeout 900 bash ci/actions/capabilities/ios-simulator/prove_safari_page.sh
+      - name: make check-phone-browser
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          # IOS_SIMULATOR_UDID stays unset: with it the check also ends Safari's processes by
+          # their path on a Mac, which is not their path here.
+          export PHONE_DEVICE="$DEVICE" PHONE_DART=dart PHONE_EVIDENCE_DIR="$OUT/evidence-check"
+          code=0; timed "make check-phone-browser" make -C ci check-phone-browser PHONE=iphone-safari || code=$?
+          phone_says "$DEVICE" after-check
+          exit "$code"
+      - name: cellar's web suite
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence-suite" CI_TOOL_ROOT="$PWD/ci"
+          # The one change to the suite: its 4 minutes to load become 20, so that a slow start is
+          # a number in the report and not the end of the run.
+          sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
+          git -C cellar diff --stat
+          (cd cellar && dart --version && dart pub get --enforce-lockfile)
+          # The row's own command line: 12 is the factor it has on a hosted Mac.
+          code=0
+          timed "cellar, make test-web" timeout --kill-after=60 10800 make -C cellar test-web DART=dart BROWSER=iphone-safari VARIANT=normal COMPILER=js SLOWDOWN=12 > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
+          phone_says "$DEVICE" after-suite
+          cp -r cellar/test-results "$OUT/cellar-results" || echo "cellar left no results"
+          printf '%s' "$READ_REPORT" > "$RUNNER_TEMP/read_report.py"
+          if [ -s "$OUT/cellar-results/web.json" ]; then python3 "$RUNNER_TEMP/read_report.py" "$OUT/cellar-results/web.json" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          exit "$code"
+      - name: What the phone and the host say at the end
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          cat "$OUT/calls.txt" || true
+          host_says
+          if [ -x "$RUNNER_TEMP/x86sim-ci/bin/x86sim" ]; then
+            timeout 600 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+            timeout 300 x86sim/ci/x86sim-ci.sh down || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: suite, path: /tmp/x86sim/, retention-days: 7 }
+
+  runtimes:
+    name: iOS ${{ matrix.ios }}, boot and a page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: "26.2", model: iPhone 16 }
+          - { ios: "15.5", model: iPhone 13 }
+          - { ios: "15.4", model: iPhone 13 }
+    env:
+      IOS: ${{ matrix.ios }}
+      MODEL: ${{ matrix.model }}
+      # Reads the payload of an Apple package (pbzx, gzip or plain) and writes its cpio archive.
+      READ_PAYLOAD: |
+        import gzip, lzma, shutil, struct, sys
+        source, out = open(sys.argv[1], "rb"), sys.stdout.buffer
+        magic = source.read(4)
+        if magic == b"pbzx":
+            source.read(8)
+            while True:
+                head = source.read(16)
+                if len(head) < 16: break
+                size = struct.unpack(">QQ", head)[1]
+                data = source.read(size)
+                out.write(lzma.decompress(data) if data[:6] == b"\xfd7zXZ\0" else data)
+        else:
+            source.seek(0)
+            shutil.copyfileobj(gzip.GzipFile(fileobj=source) if magic[:2] == b"\x1f\x8b" else source, out, 1 << 20)
+      # A link of the runtime that starts at / means the runtime's root, not this machine's.
+      FIX_LINKS: |
+        import os, sys
+        root, fixed = sys.argv[1], 0
+        for folder, names, files in os.walk(root):
+            for name in names + files:
+                path = os.path.join(folder, name)
+                if os.path.islink(path) and os.readlink(path).startswith("/"):
+                    target = os.path.relpath(root + os.readlink(path), folder)
+                    os.remove(path); os.symlink(target, path); fixed += 1
+        print("links made relative:", fixed)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - name: The host and x86Sim
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+      - name: The runtime, as x86Sim offers it
+        id: offered
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          x86sim runtime list all || true
+          x86sim runtime list all --json > "$OUT/catalogue.json"
+          build="$(jq -r --arg v "$IOS" '[.runtimes[] | select(.platform == "ios" and .version == $v and .beta == false and .alt_of == "")][0].build // ""' "$OUT/catalogue.json")"
+          if [ -z "$build" ]; then
+            say "- x86Sim's catalogue has no iOS $IOS; its iOS versions: $(jq -r '[.runtimes[] | select(.platform == "ios") | .version] | unique | join(", ")' "$OUT/catalogue.json")"
+            exit 0
+          fi
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          timed "iOS $IOS ($build), download and unpack" timeout 5400 x86sim runtime fetch "$build"
+      - name: A runtime it does not offer, put in its place by hand
+        if: env.BUILD == ''
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          place() {
+            set -euo pipefail
+            local url sum work package payload bundle root build home
+            source ci/tool/versions.env
+            url="IOS_RUNTIME_${IOS/./_}_URL" sum="IOS_RUNTIME_${IOS/./_}_SHA256" work="$RUNNER_TEMP/package"
+            mkdir -p "$work"
+            bash ci/tool/fetch_verified.sh "${!url}" "${!sum}" "$work/runtime.dmg"
+            7z x -y "-o$work/image" "$work/runtime.dmg" > /dev/null; rm "$work/runtime.dmg"
+            package="$(find "$work/image" -name '*.pkg' -type f -print -quit)"; [ -n "$package" ]
+            7z x -y "-o$work/open" "$package" > /dev/null; rm -r "$work/image"
+            find "$work/open" -maxdepth 3 -exec ls -ld {} +
+            payload="$(find "$work/open" -name 'Payload*' -type f -print -quit)"; [ -n "$payload" ]
+            bundle="extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS $IOS.simruntime"
+            mkdir -p "$work/root/$bundle"
+            printf '%s' "$READ_PAYLOAD" > "$RUNNER_TEMP/read_payload.py"
+            python3 "$RUNNER_TEMP/read_payload.py" "$payload" | cpio -idm --quiet --no-absolute-filenames -D "$work/root/$bundle"
+            rm -r "$work/open"
+            root="$work/root/$bundle/Contents/Resources/RuntimeRoot"
+            [ -d "$root" ] || { find "$work/root" -maxdepth 9 | head -40; exit 1; }
+            printf '%s' "$FIX_LINKS" > "$RUNNER_TEMP/fix_links.py"
+            python3 "$RUNNER_TEMP/fix_links.py" "$root"
+            build="$(python3 -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1], "rb"))["ProductBuildVersion"])' "$root/System/Library/CoreServices/SystemVersion.plist")"
+            home="$X86SIM_DATA/runtimes/ios-$IOS-$build-arm64"
+            mkdir -p "$X86SIM_DATA/runtimes"
+            mv "$work/root" "$home"
+            ln -s "$bundle/Contents/Resources/RuntimeRoot" "$home/RuntimeRoot"
+            file "$home/RuntimeRoot/usr/lib/dyld_sim"
+            grep -aoE 'PROJECT:dyld-[0-9.]+' "$home/RuntimeRoot/usr/lib/dyld_sim" | sort -u
+            ls -l "$home/RuntimeRoot/System/Library/Caches/com.apple.dyld" || echo "it has no shared cache of its own"
+            echo "BUILD=$build" >> "$GITHUB_ENV"
+          }
+          # In a shell of its own, where its `set -e` holds.
+          export -f place
+          timed "iOS $IOS from Apple's package, put in place" bash -c place
+          x86sim runtime list || true
+      - name: Translate
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation" timeout 5400 x86sim aot update
+      - name: Boot
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "create the device" timeout 1800 x86sim device create --model "$MODEL" --os "$BUILD" phone
+          x86sim fidelity phone fast
+          boot() {
+            timeout 300 x86sim start phone --wait 120 &&
+              timeout 1260 x86sim --phone phone wait home 1200
+          }
+          if timed "first boot" boot; then exit 0; fi
+          phone_says phone first-boot
+          # Its own issue 592: a first boot after the code cache was built can hang, and a stop and a start pass.
+          timeout 120 x86sim stop phone || true
+          timed "second boot" boot
+      - name: A page in Safari
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS $IOS, a page in Safari" open_page phone
+      - name: What the phone and the host say at the end
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          if command -v x86sim > /dev/null; then
+            phone_says phone end
+            timeout 300 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+          fi
+          host_says
+          tail -n 40 "$OUT"/logs/* 2> /dev/null | tail -n 400 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "ios-${{ matrix.ios }}", path: /tmp/x86sim/, retention-days: 7 }
