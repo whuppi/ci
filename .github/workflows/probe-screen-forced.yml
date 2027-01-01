@@ -1,0 +1,197 @@
+name: Probe, the rows that need a screen in the arm64 macOS machine, without a switch
+# Four rows of this repository through its own row actions, each in the arm64 macOS machine
+# with the screen its keys ask for, and no hosted Mac that could take a row away:
+#   Chrome         the device alone: check-chrome, then a page in headless Chrome whose own
+#                  script must run, since check-chrome asks for versions only
+#   Safari         the device and a login: check-safari, a session from Safari's driver
+#   phone browser  the device and a login: check-phone-browser, a suite in Safari on an iPhone
+#   simulator      the device and a login: check-ios-simulator
+# Each row runs its target three times in the one machine, so one run says steady or not for
+# what comes after the boot. The phone itself boots once a job, so the two phone rows are
+# two boots.
+#
+# The emulator's archive that tool/versions.env pins was built before the pins of the two
+# fork branches, so the first job builds it from this branch's pins, pushes it, and hands
+# its digest to the rows. Once tool/versions.env pins that digest, the job `emulator`, the
+# `needs` and the step `Pin the emulator this run built` leave this file.
+on:
+  push:
+    branches: [probe/screen-forced]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  REPOSITORY: ghcr.io/whuppi/ci/macos-arm64-emulator
+jobs:
+  emulator:
+    name: The emulator, from this branch's pins
+    # The rows' own Ubuntu: the emulator is bound to the libraries of the one it is built on.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      S: ci/actions/capabilities/macos-vm
+      MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+      MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+      MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          path: ci
+          persist-credentials: false
+      - name: Refuse to start without the key
+        run: '[ "${#MACOS_VM_IMAGE_KEY}" -ge 32 ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Build
+        env: { INPUTS_ARCH: arm64 }
+        run: |
+          bash "$S/clear_disk.sh"
+          bash "$S/build_arm64_emulator.sh" "$RUNNER_TEMP/work" "$RUNNER_TEMP/emulator"
+      - name: Pack and push
+        id: push
+        run: |
+          bash "$S/pack_image.sh" pack "$RUNNER_TEMP/emulator" "$RUNNER_TEMP/pieces"
+          RESULT_FILE="$GITHUB_OUTPUT" bash "$S/pack_image.sh" push "$RUNNER_TEMP/pieces" "$REPOSITORY:run-$GITHUB_RUN_ID"
+      - name: Fetch it back and compare
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          INPUTS_ARCH: arm64
+        run: |
+          INPUTS_IMAGE="$REPOSITORY@$DIGEST" MACOS_VM_IMAGE_DIR="$RUNNER_TEMP/back" bash "$S/fetch_image.sh"
+          for file in "$RUNNER_TEMP"/emulator/*; do cmp "$file" "$RUNNER_TEMP/back/${file##*/}"; done
+          { echo "The line for tool/versions.env:"; echo; echo "    MACOS_VM_ARM64_EMULATOR=\"$REPOSITORY@$DIGEST\""; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+  rows:
+    name: ${{ matrix.name }}
+    needs: emulator
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Chrome, the device alone, three turns", make: thrice-chrome-page, chrome: true, macos-vm: "arm64", timeout_minutes: 60, job_timeout_minutes: 64, class: base }
+          - { name: "Safari, the device and a login, three turns", make: thrice-check-safari, safari: true, macos-vm: "arm64", timeout_minutes: 60, job_timeout_minutes: 64, class: base }
+          - { name: "Phone browser Safari on an iPhone, iOS 27.2, three turns", make: thrice-check-phone-browser, ios-simulator: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", macos-vm: "arm64", timeout_minutes: 170, job_timeout_minutes: 175, class: base }
+          - { name: "iOS simulator, newest runtime, three turns", make: thrice-check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", macos-vm: "arm64", timeout_minutes: 150, job_timeout_minutes: 155, class: base }
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      # A row without the image's key would fail late, at the fetch.
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Pin the emulator this run built
+        env:
+          DIGEST: ${{ needs.emulator.outputs.digest }}
+        run: |
+          case "$DIGEST" in sha256:*) ;; *) echo "::error::the job before this one gave no digest: '$DIGEST'"; exit 1 ;; esac
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$REPOSITORY@$DIGEST\"|" ci/tool/versions.env
+          grep -F "$DIGEST" ci/tool/versions.env
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The three turns, and the page for Chrome
+        run: |
+          # Two targets of this probe alone, in the package the row runs in. A turn's line is
+          # written when its make has ended, with what it ended with: a turn that is ended
+          # from outside leaves no line, and nothing here says "passed" for it.
+          cat > turns.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          mkdir -p test-results
+          failed=0
+          for turn in 1 2 3; do
+            began=$SECONDS; code=0
+            echo "=== turn $turn of $1 ==="
+            make "$1" || code=$?
+            if [ "$code" = 0 ]; then echo "turn $turn: passed in $((SECONDS - began)) s" | tee -a test-results/turns.txt
+            else echo "turn $turn: FAILED with exit $code after $((SECONDS - began)) s" | tee -a test-results/turns.txt; failed=1; fi
+          done
+          exit "$failed"
+          EOF
+          cat > page.sh <<'EOF'
+          #!/usr/bin/env bash
+          # Opens one page in headless Chrome, and passes only when the page's own script ran.
+          set -euo pipefail
+          source ci/tool/ci/wait_lib.sh
+          : "${PAGE_LIMIT:=180}"
+          dir="$(mktemp -d)"
+          printf '<!doctype html><p id=a>not yet</p><script>document.getElementById("a").textContent = "the script ran in " + navigator.userAgent</script>' > "$dir/index.html"
+          (cd "$dir" && exec python3 -m http.server 8099 --bind 127.0.0.1) > "$dir/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          sleep 3
+          code=0; began=$SECONDS
+          bounded "$PAGE_LIMIT" "$CHROME_EXECUTABLE" --headless --disable-gpu --no-first-run --user-data-dir="$dir/profile" \
+            --dump-dom http://127.0.0.1:8099/ > "$dir/dom.txt" 2> "$dir/chrome.log" || code=$?
+          if grep -o 'the script ran in [^<]*' "$dir/dom.txt"; then echo "page: Chrome opened it and ran its script in $((SECONDS - began)) s"
+          else
+            echo "::error::page: Chrome gave no page whose script ran, exit $code after $((SECONDS - began)) s"
+            tail -20 "$dir/chrome.log"
+            exit 1
+          fi
+          EOF
+          {
+            printf '\n# Of the probe: three turns of one target, and a page in headless Chrome.\n'
+            printf 'thrice-%%:\n\t@bash turns.sh $*\n'
+            printf 'chrome-page: check-chrome\n\t@bash page.sh\n'
+          } >> Makefile
+          tail -6 Makefile
+      # The host's memory every 15 s: free, swapped out, and the load.
+      - name: Watch the host
+        run: |
+          cat > "$RUNNER_TEMP/watch.sh" <<'EOF'
+          while sleep 15; do
+            echo "$(date -u +%T) free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) swapped $(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { print int((t - $2) / 1024) }' /proc/meminfo) load $(cut -d' ' -f1 /proc/loadavg)"
+          done >> "$RUNNER_TEMP/host.txt"
+          EOF
+          nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 < /dev/null &
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: What the turns said
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+          OUTCOME: ${{ steps.row.outcome }}
+        run: |
+          touch "$RUNNER_TEMP/host.txt"
+          {
+            echo "### $NAME: the row's step ended with $OUTCOME"
+            echo "- host: $(lscpu | sed -n 's/^Model name: *//p'), $(free -m | awk '/^Mem/ { print $2 }') MiB"
+            for turn in 1 2 3; do
+              line="$(grep "^turn $turn: " test-results/turns.txt 2> /dev/null || true)"
+              echo "- ${line:-turn $turn: no result, the row ended or was ended before this turn did}"
+            done
+            awk '{ if (!F || $3 < F) F = $3; if ($5 > W) W = $5; if ($7 > L) L = $7 } END { if (NR) printf "- host: %d MiB free at the least, %d MiB swapped at the most, load %.1f at the most\n", F, W, L; else print "- host: not measured" }' "$RUNNER_TEMP/host.txt"
+            sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -3 | sed 's/^/- kernel: /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/host.txt
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+            ${{ runner.temp }}/macos-vm-volume/state/serial.log
+            ${{ runner.temp }}/macos-vm-volume/state/shots/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
