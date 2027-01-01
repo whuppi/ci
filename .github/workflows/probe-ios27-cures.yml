@@ -26,6 +26,7 @@ env:
   CI_REF: 445fdf449f0dd7daa1b172fbe795d3ffe6b6a427
   PINS: |
     CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_3_DIGEST="sha256:94b7a957fc748b3e0a8c70a13f51bd81500cd7114b08669525b50446275fc896"
+    CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_1_DIGEST="sha256:9ae66619fed9abc4740efefc0e2f6ac9440560095c79fa1ebe2b95d89d9b61b9"
 defaults:
   run:
     shell: bash
@@ -41,17 +42,15 @@ jobs:
         include:
           - { arm: d, copy: 1, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
           - { arm: e, copy: 1, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
-          - { arm: f, copy: 1, system: "macos-golden-gate-xcode:27.2", install: "false", settle: "true" }
           - { arm: d, copy: 2, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
           - { arm: e, copy: 2, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
-          - { arm: f, copy: 2, system: "macos-golden-gate-xcode:27.2", install: "false", settle: "true" }
     env:
       INSTALL: ${{ matrix.install }}
       SETTLE: ${{ matrix.settle }}
       ARM: ${{ matrix.arm }}
       ROW_IOS_SIMULATOR: "true"
       ROW_IOS_SIMULATOR_RUNTIME: newest
-      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17
       ROW_CACHE: "off"
       INPUTS_ARCH: arm64
       INPUTS_CPUS: "4"
@@ -78,16 +77,6 @@ jobs:
           { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
             echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
           printf '%s' "$PINS" >> ci/tool/versions.env
-          # The older image has no pin: its tag's digest is read from the registry and written down.
-          if [ "$ARM" = e ]; then
-            repo=cirruslabs/macos-golden-gate-xcode
-            token="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)"
-            digest="$(curl -fsSI -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.manifest.v1+json" "https://ghcr.io/v2/$repo/manifests/27.1" |
-              tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" { print $2 }')"
-            [ -n "$digest" ] || { echo "::error::the registry named no digest for 27.1"; exit 1; }
-            printf '\nCIRRUS_MACOS_GOLDEN_GATE_XCODE_27_1_DIGEST="%s"\n' "$digest" >> ci/tool/versions.env
-            echo "image: $repo:27.1 is $digest" | tee "$RUNNER_TEMP/out/image.txt"
-          fi
           cp -R ci pkg/ci
           (cd pkg && bash ci/tool/ci/self_package.sh ci)
           mkdir -p pkg/probe
@@ -192,11 +181,27 @@ jobs:
           say() { echo "probe: $(date +%s) $*"; }
           room() { df -g /System/Volumes/Data | awk 'NR == 2 { print $4 " GB free of " $2 }'; }
           dir=/Users/runner/runtime-export; mkdir -p "$dir"
-          xcrun simctl list runtimes > /dev/null 2>&1
           say "disk before: $(room)"
+          # Apple's command exits 70 with "Unable to connect to simulator" while the simulator
+          # service is not up, which takes minutes here. As install_runtime.sh does, the list is
+          # asked first, and here until it answers quickly twice; then the download is tried again.
+          quick=0
+          for _ in $(seq 1 60); do
+            t=$(date +%s)
+            if xcrun simctl list runtimes > /dev/null 2>&1 && [ $(($(date +%s) - t)) -le 10 ]; then quick=$((quick + 1)); else quick=0; fi
+            [ "$quick" -lt 2 ] || break
+            sleep 20
+          done
+          say "the simulator service answers: $quick quick answers"
           t=$(date +%s)
-          xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 -exportPath "$dir" > /tmp/download.log 2>&1
-          code=$?
+          for try in 1 2 3 4 5 6; do
+            xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 -exportPath "$dir" > /tmp/download.log 2>&1
+            code=$?
+            say "try $try: exit $code: $(tr '\r' '\n' < /tmp/download.log | grep -v '^$' | tail -2 | tr '\n' ' ' | cut -c1-200)"
+            grep -q 'Unable to connect to simulator' /tmp/download.log || break
+            sleep 60
+            xcrun simctl list runtimes > /dev/null 2>&1
+          done
           tr '\r' '\n' < /tmp/download.log | tail -5
           say "download and export: $(($(date +%s) - t)) s, exit $code, $(du -sh "$dir" | cut -f1) on disk"
           bundle="$(ls -d "$dir"/*.exportedBundle "$dir"/*.dmg 2>/dev/null | head -1)"
@@ -347,7 +352,6 @@ jobs:
           {
             echo "### arm ${{ matrix.arm }}, copy ${{ matrix.copy }}"; echo '```'; cat "$OUT/phases.txt"
             cat "$OUT/cold/probe.txt" "$OUT/warm/probe.txt" 2>/dev/null | cut -c1-330 || true
-            cat "$OUT/image.txt" 2>/dev/null || true
             # The wait repeats itself; a line is shown when what it waits for changes.
             grep -h "probe:" "$OUT/before.txt" 2>/dev/null | awk -F' s: ' '/settle at/ { if ($2 == last) next; last = $2 } { print }' | cut -c1-330 || true
             # The row's setup, which holds the phone's first boot, and then every change of a
@@ -403,6 +407,13 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          # A job that measured nothing is red. A page that failed is a measurement; no page is not.
+          missing=0
+          for half in cold warm; do
+            grep -qE "probe: [0-9]+ $half page [0-9]+:" "$OUT/$half/probe.txt" 2>/dev/null ||
+              { echo "::error::the $half half has no pages, so this job measured nothing of it"; missing=1; }
+          done
+          exit "$missing"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "arm-${{ matrix.arm }}-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
