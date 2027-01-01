@@ -92,21 +92,42 @@ env:
       sudo find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
         while IFS= read -r file; do sudo tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done || true
     }
-    # The translator library of one kind, in every place the release has it.
+    # Every device and server of x86Sim stopped: a library put under a running one may not be the one it loads.
+    stop_all() {
+      if [ -x "$X86SIM_CI_DIR/bin/x86sim" ]; then timeout 600 "$X86SIM_CI_DIR/bin/x86sim" pool down --pool ci --delete --force || true; fi
+      sudo pkill -9 -f 'darlingserver|launchd_sim' || true
+      sleep 5
+    }
+    # The translator library of one kind, in every place a copy of it lies.
     use_library() {
       local file found=0
       while IFS= read -r file; do
-        cp "$OUT/libs/$1.so" "$file"
+        sudo cp "$OUT/libs/$1.so" "$file"
+        echo "put in $file"
         found=1
-      done < <(find "$X86SIM_CI_DIR/appimage" -type f -name libarm64jit.so)
-      [ "$found" = 1 ] || { echo "no libarm64jit.so in the AppImage"; return 1; }
+      done < <(sudo find "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE" -type f -name libarm64jit.so 2> /dev/null)
+      [ "$found" = 1 ] || { echo "no libarm64jit.so found"; return 1; }
       say "- library in place: $1, $(sha256sum "$OUT/libs/$1.so" | cut -c1-16)"
+    }
+    # What the running processes really have mapped: each must be the library asked for, or the run says nothing.
+    loaded_library() {
+      local want pid range path got bad=0 seen=0
+      want="$(sha256sum "$OUT/libs/$1.so" | cut -d' ' -f1)"
+      for pid in $(ps -e -o pid=); do
+        read -r range path < <(sudo awk '$6 ~ "libarm64jit.so$" { print $1, $6; exit }' "/proc/$pid/maps" 2> /dev/null) || continue
+        got="$(sudo sha256sum "/proc/$pid/map_files/$range" 2> /dev/null | cut -d' ' -f1)"
+        [ -n "$got" ] || continue
+        seen=$((seen + 1))
+        if [ "$got" != "$want" ]; then bad=$((bad + 1)); echo "process $pid has ${got:0:16} from $path"; fi
+      done
+      say "  - processes with the translator mapped: $seen, of them with another library: $bad"
+      [ "$seen" -gt 0 ] && [ "$bad" = 0 ]
     }
 jobs:
   suite:
     name: Three libraries, the same tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
       X86SIM_CI_MODEL: iPhone 17 Pro
@@ -1327,10 +1348,12 @@ jobs:
         n="$1" lib="$2" dir="$OUT/run-$1-$2"
         mkdir -p "$dir"
         source "$RUNNER_TEMP/lib.sh"
+        stop_all > "$dir/down.log" 2>&1
         use_library "$lib" || exit 1
         timeout 600 x86sim/ci/x86sim-ci.sh boot 1 > "$dir/boot.log" 2>&1 || { tail -n 20 "$dir/boot.log"; exit 1; }
         DEVICE="$(x86sim pool take --pool ci --ttl 20000)"
-        [ -n "$DEVICE" ] || exit 1
+        [ -n "$DEVICE" ] || { echo "no device to take"; exit 1; }
+        loaded_library "$lib" || exit 2
         read -ra pairs <<< "$SETTINGS"
         x86sim translator "$DEVICE" set "${pairs[@]}" > /dev/null
         touch "$dir/began"
@@ -1354,7 +1377,7 @@ jobs:
           awk '/profile: drops: translated/ { n = 0 } /profile: drops: / { sub(/.*profile: drops: /, ""); line[++n] = $0 } END { for (i = 1; i <= n; i++) print line[i] }' "$dir/page.log" > "$OUT/drops.txt"
           { echo '```'; cat "$OUT/drops.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
         fi
-        timeout 600 x86sim/ci/x86sim-ci.sh down --delete > "$dir/down.log" 2>&1 || true
+        stop_all >> "$dir/down.log" 2>&1
       TIMES: |
         import json, sys
         
@@ -1383,20 +1406,6 @@ jobs:
                         total[g][0 if e['result'] == 'success' else 1] += 1
                         total[g][2] += (e['time'] - starts[i]) / 1000
         print('; '.join(f'{g}: {ok} passed, {bad} failed, {s:.1f} s' for g, (ok, bad, s) in total.items()))
-      SMALLER: |
-        import sys
-        
-        # The long-range test at a quarter of its size, the same for every library, so that seven runs fit in the hour.
-        path = sys.argv[1]
-        text = open(path).read()
-        for old, new in [
-            ('const length = (16 << 20) + 3 * 4096 + 5;', 'const length = (4 << 20) + 3 * 4096 + 5;'),
-            ('const some = (16 << 20) + 200;', 'const some = (4 << 20) + 200;'),
-            ("expect(inner.calls.where((c) => c.startsWith('range')), hasLength(2));", "expect(inner.calls.where((c) => c.startsWith('range')), isNotEmpty);"),
-        ]:
-            assert text.count(old) == 1, old
-            text = text.replace(old, new)
-        open(path, 'w').write(text)
       XCRUN: |
         #!/usr/bin/env bash
         set -uo pipefail
@@ -1490,20 +1499,24 @@ jobs:
           source "$RUNNER_TEMP/lib.sh"
           timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
       - name: The tests, with each library
-        timeout-minutes: 60
+        timeout-minutes: 140
         run: |
           source "$RUNNER_TEMP/lib.sh"
-          python3 -c 'import os; open(os.environ["RUNNER_TEMP"] + "/smaller.py", "w").write(os.environ["SMALLER"])'
-          python3 "$RUNNER_TEMP/smaller.py" cellar/test/batteries/sealed_objects_battery.dart
           printf '%s' "$RUN" > "$RUNNER_TEMP/run.sh"
           printf '%s' "$TIMES" > "$RUNNER_TEMP/times.py"
           sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
           (cd cellar && dart pub get --enforce-lockfile > /dev/null)
-          n=0
+          n=0 failed=0
           for library in count unpatched a ab ab a unpatched; do
             n=$((n + 1))
-            bash "$RUNNER_TEMP/run.sh" "$n" "$library" || say "- run $n, library $library: did not run"
+            code=0
+            bash "$RUNNER_TEMP/run.sh" "$n" "$library" || code=$?
+            if [ "$code" != 0 ]; then say "- run $n, library $library: did not run ($code)"; failed=$((failed + 1)); fi
+            # a swap that does not take makes every later run the same library: stop at once
+            if [ "$code" = 2 ]; then break; fi
           done
+          # green only when all seven ran
+          [ "$failed" = 0 ]
       - name: What the host says at the end
         if: always()
         run: |
