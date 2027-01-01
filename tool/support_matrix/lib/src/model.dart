@@ -32,6 +32,7 @@ Model parseModel(String yamlText,
     'doc_link',
     'probe',
     'row_steps',
+    'outside_steps',
     'row_keys',
     'ranges',
     'claims',
@@ -124,6 +125,13 @@ Model parseModel(String yamlText,
     }
   }
 
+  String? outsideSteps;
+  if (top.containsKey('outside_steps')) {
+    outsideSteps = _string(top['outside_steps'], 'outside_steps');
+    if (outsideSteps.trim().isEmpty) {
+      throw const FormatException('outside_steps: is empty');
+    }
+  }
   String? rowSteps;
   if (top.containsKey('row_steps')) {
     rowSteps = _string(top['row_steps'], 'row_steps');
@@ -214,6 +222,7 @@ Model parseModel(String yamlText,
     docLink: docLink,
     probe: probe,
     rowSteps: rowSteps,
+    outsideSteps: outsideSteps,
     rowKeys: rowKeys,
     ranges: ranges,
     claims: claims,

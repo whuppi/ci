@@ -473,7 +473,11 @@ The tool gives a row the machine of its label unless the row or its check states
 
 Every row on a label of macOS has the field `label`: the system it claims, which the row's first step compares with the machine it finds. A row on such a label may not carry the keys that boot a machine (`machine-key`). A row of another label may, as whuppi/ci's own rows that prove each machine do; one that boots a machine needing the key is a job of its own, marked `needs_key` in the plan table, which a run without the key leaves out. A row that may run in a machine whose image needs the key has the field `needs_key`, true in the runs that put it there, and so has a row that boots such a machine itself: `.github/row-steps.yml` gives the key to exactly those rows, so a package's file names no machine. `check` and `write` say in a `support: note:` line how many rows need the hosted runner, and why.
 
-### Release rows
+### The strangers' workflow
+
+Rows that need the image key cannot run in a pull request from a fork, which gets no secret. With `virtual_macs: true` the tool writes them a second time, into the workflow that carries the block `outside-rows` (on `pull_request_target`, beside its blocks `runner-labels` and `gate-needs`), with the steps of the file `outside_steps` names and the environment `outside`. A row that a machine with an encrypted image would run is then marked `needs_key`, so a run without the key leaves its job out and no hosted Mac takes it. What the workflow may hold is the workflow lint's to say.
+
+## Release rows
 
 A release's Mac jobs are rows the tool writes, so the switch decides in a release as in the checks. A check states `at_release: also` (its rows run in the checks and in the release) or `at_release: only` (in the release alone, with no job in the checks). For each such check, `write` fills one block, `release-<check>`, with the matrix lines of the check's rows: the fields of a row in the checks (the label pair, `label`, `virtual_mac`, both limits, `needs_key`), with `cache: off`, since a release builds from nothing. The lines go under `matrix: include:` of a job of the release workflow; the job, its steps, its uploads and its `needs` are the package's. The workflow is named in `generated:` and its file name says `release`, or `bad-release-block` refuses it.
 
@@ -820,6 +824,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `walk-base` | A row of a walk computes to the class `base`. A walk is never base, since its ends are rows of their own. | Type the lines of the walk a class other than `base` in the table's class column, with its `why`. | `src/rows.dart` |
 | `walk-not-scarce` | A `*` row over a walking table runs on a runner the model does not mark `scarce`, without a `walk_why`. Walking answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `walk_why` with the reason, or take `walk_by` out. | `src/rows.dart` |
 | `machine-key` | A row on a label that has a machine carries a key that boots one. | Take the key off; the run writes it. | `src/rows.dart` |
+| `bad-outside-block` | Rows need the image key and no generated workflow carries the block `outside-rows`, or one that does lacks its `runner-labels` or `gate-needs` block, or the model states no `outside_steps`. | Add the marker lines and the key. | `bin/support_matrix.dart` |
 | `bad-release-block` | A check states `at_release` and no release workflow under `generated:` carries its block `release-<check>`, or a file with release blocks carries no `runner-labels` block. | Add the marker lines. | `bin/support_matrix.dart` |
 | `stale-no-virtual-mac` | A check states `no_virtual_mac` and none of its rows would run in a machine anyway, or a row states it and no machine stands for its runner. | Take the key off. | `src/rows.dart` |
 | `no-virtual-mac` | `virtual_macs` is `true` and a macOS row that no virtual Mac runs states no `no_virtual_mac` with its `roadmap` line. | Give it a place a machine serves, or state both. | `src/rows.dart` |
@@ -983,6 +988,7 @@ With `probe` in the model, `write` makes a Dart file that asks a running browser
 | Block | Holds |
 |---|---|
 | `rows` | The whole rows jobs, one for each row class, grant, walk and stage the rows fall in and one more for those of its rows that keep the unread files, each with its `needs`, `if`, permissions, matrix and the steps of the `row_steps` file. A matrix line is `- { name: "...", runner: ..., make: ..., args: "...", <row keys>, timeout_minutes: N, class: <class> }`; `args` is left out when the row has none, a row of a macOS label has `label` after `runner`, and a row a machine may stand in for has `virtual_mac` there too, with its limits and a changed `args` as expressions of what the run uses. A file with rows and no `rows` block is `bad-rows-block`. |
+| `outside-rows` | The rows jobs of the strangers' workflow: those of `rows` whose rows need the image key and no grant that writes, each under the environment `outside`, with the steps of the `outside_steps` file. |
 | `gate-needs` | The `needs:` line of the gate job: every other job of the workflow. A workflow with none is `bad-gate-block`. |
 | `runner-labels` | The hosted runner labels the rows ask for, for a workflow that reads them; a row a machine may stand in for asks for `<label>><machine>`. |
 | `fast` | One line for each check that is not local and has no `not_in_check`: `- { name: "...", make: ..., <row keys>, timeout_minutes: N }`. The row keys are those of the check's base cell, with the first runner for runner factors and the first value for the others; a check of the group `static` also says `unread: keep`. |

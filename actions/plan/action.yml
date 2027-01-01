@@ -110,6 +110,10 @@ inputs:
     description: "For the manual run of whuppi/ci's own checks alone: on or off, in place of the model's `virtual_macs`, which is the switch of the virtual Macs (the plan table holds it). No package and no release passes it. Empty (the default) takes the model's answer; any other value is an error"
     required: false
     default: ''
+  outside-only:
+    description: "true in the strangers' workflow (pull_request_target, the base branch's): the run takes the jobs whose rows need the image key, and only for a pull request from a fork or from Dependabot; every other run takes none. Empty counts as false"
+    required: false
+    default: ''
   holds-key:
     description: "true when this run holds the key of a machine's image (pass `secrets.MACOS_VM_IMAGE_KEY != ''`); empty counts as false. A machine that needs the key is used only with it, and a job whose rows need it is dropped without it. A pull request from a fork and one from Dependabot hold no secret"
     required: false
@@ -184,6 +188,8 @@ runs:
         REPOSITORY: ${{ github.repository }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         HOLDS_KEY: ${{ inputs.holds-key }}
+        OUTSIDE: ${{ inputs.outside-only == 'true' }}
+        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
       run: |
         out="$(bash "$GITHUB_ACTION_PATH/jobs.sh")"
         echo "jobs=$out" >> "$GITHUB_OUTPUT"

@@ -108,6 +108,12 @@ run 1 RESULTS=0 GUEST_SAID=0 RESULTS_TAR="$dir/link.tar"
 has "$dir/out" "no regular file and no folder"
 [ ! -e "$dir/work/test-results" ] || fail "results of an archive with a link were placed"
 ok "the results are placed after they are read through, and an archive with a link is refused"
+sha=0123456789abcdef0123456789abcdef01234567
+run 0 GUEST_SAID=0 ROW_SOURCE_REPOSITORY=stranger/pkg ROW_SOURCE_COMMIT="$sha" ROW_SOURCE_PREPARE="bash ci/tool/ci/self_package.sh ci" ROW_SOURCE_FOLDER=ci
+has "$dir/calls" "ROW_UNREAD=drop bash /Users/runner/ci/actions/capabilities/macos-vm/guest_fetch.sh stranger/pkg $sha /Users/runner/work/work ci bash ci/tool/ci/self_package.sh ci"
+if grep -F "rm -rf /Users/runner/work/work && mkdir" "$dir/calls" > /dev/null; then fail "the workspace of the runner was sent to the guest"; fi
+[ "$(grep -n 'guest_fetch.sh' "$dir/calls" | cut -d: -f1)" -lt "$(grep -n -- '-setup.sh$' "$dir/calls" | cut -d: -f1)" ] || fail "the setup ran before the fetch"
+ok "a row with a source fetches it in the guest, by its commit, before the setup, and sends no tree of the runner"
 
 run 1 ROW_LINUX_PACKAGES=jq GUEST_SAID=0
 has "$dir/out" "linux-packages"

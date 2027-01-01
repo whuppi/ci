@@ -5,7 +5,9 @@ row_keys: tool/row_keys.txt
 row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
-generated: [.github/workflows/checks.yml]
+generated: [.github/workflows/checks.yml, .github/workflows/outside.yml]
+# The steps of the strangers\' workflow: rows that need the image key, for a pull request from a fork.
+outside_steps: .github/outside-steps.yml
 # The virtual Macs run the Mac rows of a run that names no switch, a fork's run among them.
 virtual_macs: true
 

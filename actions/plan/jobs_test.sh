@@ -112,4 +112,26 @@ said="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["base"]' "${pr_sam
 [ -z "$said" ] || { echo "FAIL: a run that starts no release said: $said" >&2; exit 1; }
 echo "ok: a run that starts no release says nothing"
 
+# --- the strangers' road ------------------------------------------------------
+target=(EVENT=pull_request_target REPOSITORY=whuppi/ci OUTSIDE=true)
+check "the strangers' workflow takes the rows that need the key, of every class, for a fork" \
+  '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci HOLDS_KEY=true
+check "and for a pull request of Dependabot, which holds no key" \
+  '["rows-floor-key"]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR='dependabot[bot]' HOLDS_KEY=true
+check "none for a pull request of this repository, whose own run held the key" \
+  '[]' CLASSES='["base"]' "${target[@]}" HEAD_REPO=whuppi/ci PR_AUTHOR=ann HOLDS_KEY=true
+check "a stranger's run without the key is red: its rows never fall to a hosted Mac" \
+  error CLASSES='["base"]' "${target[@]}" HEAD_REPO=someone/ci
+check "an OUTSIDE that is neither true nor false is refused" error CLASSES='[]' OUTSIDE=yes
+left="$(env -i PATH="$PATH" TABLE="$dir/table.json" CLASSES='["floor"]' "${pr_fork[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
+case "$left" in
+  *"0 rows"*) echo "FAIL: $left" >&2; exit 1 ;;
+  *) echo "ok: a run without the key names no rows that the table counts none of" ;;
+esac
+printf '%s' '{"jobs":[{"id":"rows-base-needs-key","class":"base","needs_key":true,"runners":{"macos-15-intel":2},"grant":[],"waits_for":[],"same_repository":false}]}' > "$dir/keyed.json"
+left="$(env -i PATH="$PATH" TABLE="$dir/keyed.json" CLASSES='["base"]' "${pr_fork[@]}" bash "$here/jobs.sh" 2>&1 >/dev/null)"
+case "$left" in
+  *"2 rows need the image key"*"strangers' workflow"*"never on a hosted Mac"*) echo "ok: a fork's own run says which rows it leaves out and where they run" ;;
+  *) echo "FAIL: the notice of a fork's own run: $left" >&2; exit 1 ;;
+esac
 echo "jobs_test: all cases pass"

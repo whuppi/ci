@@ -128,11 +128,12 @@ A green gate says that every job its pull request must pass was judged. Two fact
 - GitHub's required checks read the newest run of a workflow on a commit ("required status checks only evaluate the latest check suite for each workflow", in GitHub's "Troubleshooting required status checks"). So every run of a workflow with a required gate answers for the whole pull request, and a run that judges less than another must not exist in that workflow.
 - A skipped job counts as passed, and a commit can be the head of pull requests into two branches, or of one whose base branch was changed.
 
-So a repository has two workflows with a gate, and each gate's name says what it judged:
+So a repository has two workflows with a gate, and a third when its rows need the image key, and each gate's name says what it judged:
 
 | Workflow | Started by | Judges | Gate on a pull request into `dev` |
 |---|---|---|---|
 | the checks workflow | a push to the pull request, a reopen; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
+| the strangers' workflow, on `pull_request_target` ([below](#a-strangers-rows-that-need-the-key)) | a push to the pull request, a reopen | the rows that need the image key, of a pull request from a fork or from Dependabot; none for any other | `gate: Rows with the image key into dev` |
 | the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
 
 - **An edit starts the pull request workflow alone.** It changes nothing a row reads, so it starts no run of the checks workflow, and no run of the checks workflow takes fewer classes than the pull request's base and labels ask for.
@@ -142,7 +143,7 @@ So a repository has two workflows with a gate, and each gate's name says what it
 - **No label starts a run.** The plan reads the pull request's labels when it runs (`actions/plan/pull_labels.sh`), so a test label counts from the next run on, and a notice names the ones it read. For the commit that stands, a person re-runs all jobs once the run has ended: a re-run keeps its event and reads the labels anew. When the labels cannot be read, the run takes every class, on hosted runners, since a label may have asked for either.
 - **A re-run by hand counts as an attempt of the automatic retry** (`tool/ci/retry_run.sh`), which counts the attempts of a run whoever started them. So a job that fails after it is not run again by itself, and a job that never got a machine has fewer tries left. A person who re-ran the run is watching it, so nothing resets the count.
 
-`tool/lint_workflows.sh` refuses a gate on `pull_request` whose name does not end with the expression, a workflow with a gate that runs on `edited`, `labeled` or `unlabeled` and is not the caller of `pull-request.yml`, that caller without `edited`, without a gate or with rows, and a repository with a gate on `pull_request` and no such caller. `tool/ci/required_checks.sh` computes the names of a branch from the tree, and refuses a gate name with any other expression.
+`tool/lint_workflows.sh` refuses a gate on `pull_request` or `pull_request_target` whose name does not end with the expression, a workflow with a gate that runs on `edited`, `labeled` or `unlabeled` and is not the caller of `pull-request.yml`, that caller without `edited`, without a gate or with rows, and a repository with a gate on `pull_request` and no such caller. `tool/ci/required_checks.sh` computes the names of a branch from the tree, those of `pull_request_target` among them, and refuses a gate name with any other expression.
 
 ### How a capability is written
 
@@ -162,6 +163,19 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 - **The output is no command.** `tool/ci/guest_output.sh` prints it between `::stop-commands::<a random word>` and its end.
 - **The way to the host is closed.** `tool/ci/close_host.sh` runs qemu under a group whose new connections to any address of the runner, to `169.254.0.0/16` and to Azure's platform address `168.63.129.16` are refused, but for name resolution and the adb port of a phone on the runner.
 - **The image key reaches setup alone.** `actions/row` takes it as `image-key` and hands it to `row-setup`; `row-run`, which runs the package's code, has no copy.
+
+### A stranger's rows that need the key
+
+A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its steps in `outside_steps`), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a run of it without the key is red.
+
+Its safety rests on the job holding nothing else, not on the machine's wall alone:
+
+- **The runner never holds the tree.** No checkout. The machine fetches the head commit by its forty hex digits, with its submodules, and deletes the unread files there (`macos-vm/guest_fetch.sh`). A row that names a source must run in a macOS virtual machine (`tool/ci/check_source.sh`).
+- **One secret, a token that reads.** The image key goes to the setup step alone, and is gone before the stranger's first byte.
+- **A person starts it.** The rows' jobs name the environment `outside`, which has a reviewer and no secret (`.github/reviews.yml`). GitHub's approval of outside contributors does not hold this trigger, so without it anyone could start a machine for hours.
+- **The lint holds each of these** (`tool/lint_workflows.sh`, the strangers' road), and `.github/zizmor.yml` allows the trigger for this one file.
+
+Both gates are required for every pull request. One cost: the rows are the base branch's, so a stranger's change to an Intel row's own line in `tool/support.yaml` is tried only after the merge.
 
 ### The paths a run takes
 

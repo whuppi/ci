@@ -147,8 +147,19 @@ copy_in() {
 send_scripts() {
   tar -C "$vm" -cf - "$run.sh" "$run-setup.sh" | vm_ssh "tar -C /Users/runner -xf -"
 }
-bounded "$MACOS_VM_COPY_LIMIT" copy_in "$work" "$guest_work_q" || vm_fail "the workspace could not be copied into the virtual machine"
 bounded "$MACOS_VM_COPY_LIMIT" copy_in "$ci" /Users/runner/ci || vm_fail "the ci tree could not be copied into the virtual machine"
+if [ -z "${ROW_SOURCE_COMMIT:-}" ]; then
+  bounded "$MACOS_VM_COPY_LIMIT" copy_in "$work" "$guest_work_q" || vm_fail "the workspace could not be copied into the virtual machine"
+else
+  # The strangers' road: the machine fetches the tree itself, so the runner never holds it.
+  fetch="$(printf 'ROW_UNREAD=%q bash /Users/runner/ci/actions/capabilities/macos-vm/guest_fetch.sh %q %q %q %q' \
+    "${ROW_UNREAD:-drop}" "$ROW_SOURCE_REPOSITORY" "$ROW_SOURCE_COMMIT" "$guest_work" "${ROW_SOURCE_FOLDER:-.}")"
+  read -r -a words <<< "${ROW_SOURCE_PREPARE:-}"
+  for word in ${words[@]+"${words[@]}"}; do fetch="$fetch $(printf '%q' "$word")"; done
+  vm_ssh_command
+  BOUNDED_GROUP=1 bounded "$MACOS_VM_COPY_LIMIT" bash "$here/../../../tool/ci/guest_output.sh" "${VM_SSH[@]}" "$fetch" ||
+    vm_fail "the virtual machine could not fetch $ROW_SOURCE_REPOSITORY at $ROW_SOURCE_COMMIT"
+fi
 bounded "$MACOS_VM_TRY_LIMIT" send_scripts || vm_fail "the row's scripts could not be copied into the virtual machine"
 
 if [ "$phone" = true ] || [ "$guest_phone" = true ]; then

@@ -7,3 +7,4 @@ code_owners: true
 dismiss_stale: true
 environments:
   release: { reviewers: [chaudharydeepanshu] }
+  outside: { reviewers: [chaudharydeepanshu] }   # holds a stranger\'s rows that need the image key; no secret
