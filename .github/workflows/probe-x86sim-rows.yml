@@ -1,0 +1,128 @@
+name: Probe, iPhone Safari rows on x86Sim
+# Three rows of this repository through its own row actions, each with the x86sim key, on a
+# hosted Linux runner: the phone browser check and the simulator check on iOS 27.2, 26.5 and
+# 26.3.1, three turns of each in the one row, one job per version. The branch holds the code
+# under test, so the jobs read their own commit.
+on:
+  push:
+    branches: [probe/x86sim-rows]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  rows:
+    name: iOS ${{ matrix.ios-simulator-runtime }} on x86Sim
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { make: probe-turns, ios-simulator: true, x86sim: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", timeout_minutes: 110, job_timeout_minutes: 115, class: base }
+          - { make: probe-turns, ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.5", ios-simulator-model: "iPhone 17e", timeout_minutes: 110, job_timeout_minutes: 115, class: base }
+          - { make: probe-turns, ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.3.1", ios-simulator-model: "iPhone 16", timeout_minutes: 110, job_timeout_minutes: 115, class: base }
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The turns
+        run: |
+          # A turn's line is written when its make has ended, with what it ended with: a
+          # turn that is ended from outside leaves no line, and nothing says "passed" for it.
+          cat > turns.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          mkdir -p test-results
+          failed=0
+          for check in check-phone-browser check-ios-simulator; do
+            for turn in 1 2 3; do
+              began=$SECONDS; code=0
+              echo "=== $check, turn $turn ==="
+              log="test-results/$check-$turn.log"
+              make "$check" 2>&1 | tee "$log" || code=$?
+              said=""
+              if grep -F 'phone-browser: iphone-safari ran the suite' "$log" > /dev/null; then said="; the suite itself ran in the phone's Safari"; fi
+              if [ "$code" = 0 ]; then echo "$check turn $turn: passed in $((SECONDS - began)) s$said" | tee -a test-results/turns.txt
+              else
+                why="$(grep -E '::error::' "$log" | sed -n 1p)"
+                [ -n "$why" ] || why="$(grep -E '^make.*Error' "$log" | sed -n 1p)"
+                echo "$check turn $turn: FAILED with exit $code after $((SECONDS - began)) s$said: $why" | tee -a test-results/turns.txt
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"
+          EOF
+          printf '\n# Of the probe: three turns of two checks.\nprobe-turns:\n\t@bash turns.sh\n' >> Makefile
+          tail -4 Makefile
+      # The host's memory every 15 s: free, swapped out, and the load.
+      - name: Watch the host
+        run: |
+          cat > "$RUNNER_TEMP/watch.sh" <<'EOF'
+          while sleep 15; do
+            echo "$(date -u +%T) free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) swapped $(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { print int((t - $2) / 1024) }' /proc/meminfo) load $(cut -d' ' -f1 /proc/loadavg)"
+          done >> "$RUNNER_TEMP/host.txt"
+          EOF
+          nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 < /dev/null &
+      - name: Run the row with this checkout's own actions
+        id: row
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: What the turns said
+        if: always()
+        env:
+          NAME: iOS ${{ matrix.ios-simulator-runtime }}
+          OUTCOME: ${{ steps.row.outcome }}
+        run: |
+          touch "$RUNNER_TEMP/host.txt"
+          {
+            echo "### $NAME on x86Sim: the row's step ended with $OUTCOME"
+            echo "- host: $(lscpu | sed -n 's/^Model name: *//p'), $(free -m | awk '/^Mem/ { print $2 }') MiB"
+            for check in check-phone-browser check-ios-simulator; do
+              for turn in 1 2 3; do
+                line="$(grep "^$check turn $turn: " test-results/turns.txt 2> /dev/null || true)"
+                echo "- ${line:-$check turn $turn: no result, the row ended or was ended before this turn did}"
+              done
+            done
+            awk '{ if (!F || $3 < F) F = $3; if ($5 > W) W = $5; if ($7 > L) L = $7 } END { if (NR) printf "- host: %d MiB free at the least, %d MiB swapped at the most, load %.1f at the most\n", F, W, L; else print "- host: not measured" }' "$RUNNER_TEMP/host.txt"
+            sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -3 | sed 's/^/- kernel: /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # launchd's own log of the phone: what it says of each process that ended.
+      - name: The phone's launchd log
+        if: always()
+        run: |
+          mkdir -p test-results
+          sudo find "$RUNNER_TEMP/x86sim/cache" -type f -path '*/com.apple.CoreSimulator.SimDevice.*/launchd.log' -exec cat {} + 2> /dev/null | tee test-results/phone-launchd.log > /dev/null || true
+          grep -E 'WebKit\.(WebContent|Networking).*exited due to' test-results/phone-launchd.log | tail -n 20 || echo "no line of a page or network process that ended"
+          # The wallpaper extensions the phone started, before and after its second boot began.
+          since="$(cat "$RUNNER_TEMP/x86sim/second-boot" 2> /dev/null || true)"
+          awk -v since="$since" '/Successfully spawned [A-Za-z0-9]*Poster/ {
+              if (since != "" && $1 " " substr($2, 1, 8) >= since) { after++; last = substr($2, 1, 8) } else before++ }
+            END { printf "- wallpaper extension starts: %d before the second boot, %d after it (last %s); the first boot on iOS 27.2 had 99\n",
+              before, after, (last == "" ? "none" : last) }' test-results/phone-launchd.log |
+            { if [ -n "$since" ]; then tee -a "$GITHUB_STEP_SUMMARY"; else echo "no second boot was recorded"; fi; }
+      # x86Sim's own words of Safari, where an abort of it is written, and of its load.
+      - name: x86Sim's log of Safari
+        if: always()
+        run: |
+          mkdir -p test-results/x86sim-logs
+          sudo find "$RUNNER_TEMP/x86sim/cache" -type f -path '*/private/var/tmp/x86sim-a64*/MobileSafari.*.log' 2> /dev/null |
+            while IFS= read -r file; do
+              sudo tail -c 200000 "$file" | tee "test-results/x86sim-logs/$(basename "$(dirname "$file")")-$(basename "$file")" > /dev/null || true
+            done
+          grep -rhE 'translator fatal|abort_with|SIGABRT' test-results/x86sim-logs | tail -n 30 || echo "x86Sim's logs of Safari hold no line of an abort"
+      - name: Keep what the row left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: x86sim-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/host.txt
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
