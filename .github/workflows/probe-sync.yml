@@ -1,0 +1,254 @@
+name: Probe, what a full sync and a wake-up cost in the arm64 machine
+on:
+  push:
+    branches: [probe/sync]
+permissions: {}
+# No suite. One script (full syncs and wake-ups) runs on a hosted Mac and in the arm64 macOS
+# machine, there once for each way of attaching the root disk:
+#   as-is      the drive as boot_arm64.sh has it: QEMU's default cache=writeback, aio=threads
+#   unsafe     cache=unsafe: a flush or barrier of the guest returns without reaching the
+#              host's disk; writes stay in the host's page cache, as they do now
+#   io_uring   aio=io_uring, where this QEMU has it
+#   as-is-2    the first once more, for drift
+# The only change to ci's script is the drive's words, in this job's own checkout. QEMU's own
+# count and time of flushes (info blockstats) are read before and after each test.
+env:
+  CI_REF: ab19d14047949bf804ffc39971c70550a2f0c418
+defaults:
+  run:
+    shell: bash
+jobs:
+  hosted:
+    name: hosted macos-15
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: The measuring script
+        run: |
+          cat > "$RUNNER_TEMP/measure.py" <<'EOF'
+          import fcntl, os, subprocess, sys, threading, time
+
+          FULL, BARRIER = 51, 85  # macOS: F_FULLFSYNC, F_BARRIERFSYNC
+
+          def spread(values):
+              values = sorted(values)
+              pick = lambda q: values[min(len(values) - 1, int(q * len(values)))] * 1000
+              return "median %.3f ms, p90 %.3f, p99 %.3f, most %.3f" % (pick(0.5), pick(0.9), pick(0.99), values[-1] * 1000)
+
+          def syncs(kind, count, path):
+              fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+              times = []
+              for i in range(count):
+                  os.pwrite(fd, os.urandom(4096), (i % 256) * 4096)
+                  began = time.perf_counter()
+                  if kind == "fsync":
+                      os.fsync(fd)
+                  else:
+                      fcntl.fcntl(fd, FULL if kind == "full" else BARRIER)
+                  times.append(time.perf_counter() - began)
+              os.close(fd)
+              os.unlink(path)
+              return times
+
+          def run(test):
+              base = "/tmp/sync.probe"
+              if test in ("fsync", "full", "barrier"):
+                  began = time.time()
+                  times = syncs(test, 1000, base)
+                  print("%s x1000: %.1f s, %s" % (test, time.time() - began, spread(times)))
+              elif test == "full-4":
+                  all_times, began = [], time.time()
+                  workers = [threading.Thread(target=lambda n=n: all_times.extend(syncs("full", 250, base + str(n)))) for n in range(4)]
+                  for w in workers:
+                      w.start()
+                  for w in workers:
+                      w.join()
+                  print("full, 4 at once x250 each: %.1f s, %s" % (time.time() - began, spread(all_times)))
+              elif test == "dirty":
+                  times = []
+                  for i in range(10):
+                      with open(base, "wb") as out:
+                          out.write(os.urandom(64 << 20))
+                          out.flush()
+                          began = time.perf_counter()
+                          fcntl.fcntl(out.fileno(), FULL)
+                          times.append(time.perf_counter() - began)
+                  os.unlink(base)
+                  print("full after 64 MB written x10: %s" % spread(times))
+              elif test == "wake":
+                  for length, count in ((0.001, 2000), (0.01, 500)):
+                      late = []
+                      for _ in range(count):
+                          began = time.perf_counter()
+                          time.sleep(length)
+                          late.append(time.perf_counter() - began - length)
+                      print("sleep %d ms x%d, late by: %s" % (length * 1000, count, spread(late)))
+                  # One thread wakes another that has been waiting for 5 ms.
+                  go, done, sent, late = threading.Event(), threading.Event(), [0.0], []
+                  def waiter():
+                      for _ in range(1000):
+                          go.wait()
+                          late.append(time.perf_counter() - sent[0])
+                          go.clear()
+                          done.set()
+                  thread = threading.Thread(target=waiter)
+                  thread.start()
+                  for _ in range(1000):
+                      time.sleep(0.005)
+                      sent[0] = time.perf_counter()
+                      go.set()
+                      done.wait()
+                      done.clear()
+                  thread.join()
+                  print("a sleeping thread woken by another x1000: %s" % spread(late))
+              elif test == "wake-busy":
+                  busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(2)]
+                  try:
+                      print("with two busy processes:")
+                      run("wake")
+                  finally:
+                      for one in busy:
+                          one.kill()
+
+          run(sys.argv[1])
+          EOF
+      - run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu; sw_vers -productVersion
+          for test in fsync full barrier full-4 dirty wake wake-busy; do python3 -I "$RUNNER_TEMP/measure.py" "$test"; done 2>&1 |
+            tee -a "$RUNNER_TEMP/result.txt"
+      - if: always()
+        run: |
+          { echo "### hosted macos-15"; echo '```'; cat "$RUNNER_TEMP/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sync-hosted
+          path: |
+            ${{ runner.temp }}/result.txt
+            ${{ runner.temp }}/measure.py
+          retention-days: 7
+
+  machine:
+    name: the arm64 machine, macOS 15
+    needs: hosted
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: none
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - name: Folders
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"
+            echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/macos-vm-translated-code"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: sync-hosted, path: "${{ runner.temp }}/hosted" }
+      - name: The drive's words become a variable
+        run: |
+          file=ci/actions/capabilities/macos-vm/boot_arm64.sh
+          words='file=$vm/disk.img,if=none,id=root,format=raw'
+          [ "$(grep -cF "$words" "$file")" = 1 ] || { echo "::error::boot_arm64.sh no longer names the root drive so"; exit 1; }
+          sed -i 's|file=$vm/disk.img,if=none,id=root,format=raw|file=$vm/disk.img,if=none,id=root,format=raw${PROBE_DRIVE:-}|' "$file"
+          grep -F 'id=root' "$file"
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          bash prepare_host.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          { echo "host: $(lscpu | sed -n 's/^Model name: *//p'), kernel $(uname -r)"
+            echo "halt_poll_ns $(cat /sys/module/kvm/parameters/halt_poll_ns)"
+            echo "io_uring in QEMU: $(ldd "$V/image/qemu-system-aarch64" | grep -o 'liburing[^ ]*' || echo none)"; } | tee "$OUT/result.txt"
+      - name: Each way of attaching the disk
+        run: |
+          cp "$RUNNER_TEMP/hosted/result.txt" "$OUT/hosted.txt"
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          mkdir -p "$vm"
+          source "$C/macos_vm_lib.sh"
+          say() { echo "$*" | tee -a "$OUT/result.txt"; }
+          blockstats() { printf 'info blockstats\n' | socat -T 10 - "UNIX-CONNECT:$vm/monitor" | tr -d '\r' | grep -a '^root' || true; }
+          measure() {
+            local tag="$1" test before after
+            for test in fsync full barrier full-4 dirty wake wake-busy; do
+              before="$(blockstats)"
+              bounded 900 vm_ssh "python3 -I /tmp/measure.py $test" 2>&1 | sed "s/^/$tag | /" | tee -a "$OUT/result.txt" ||
+                say "$tag | $test: failed"
+              after="$(blockstats)"
+              printf '%s\n%s\n' "$before" "$after" | python3 -I -c '
+          import re, sys
+          before, after = sys.stdin.read().strip().split("\n")[:2]
+          get = lambda line, key: int(re.search(key + r"=(\d+)", line).group(1))
+          n = get(after, "flush_operations") - get(before, "flush_operations")
+          t = get(after, "flush_total_time_ns") - get(before, "flush_total_time_ns")
+          w = get(after, "wr_operations") - get(before, "wr_operations")
+          print("    QEMU: %d flushes and barriers, %.3f ms each, %d writes" % (n, t / max(n, 1) / 1e6, w))' |
+                sed "s/^/$tag | /" | tee -a "$OUT/result.txt" || say "$tag | QEMU's counts could not be read"
+            done
+          }
+          calm() {
+            local began=$SECONDS load=99
+            while [ $((SECONDS-began)) -lt 420 ]; do
+              load="$(bounded_out 300 vm_ssh 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || load=99
+              if awk -v l="${load:-99}" 'BEGIN { exit !(l < 2.0) }'; then break; fi
+              sleep 20
+            done
+            say "calm after $((SECONDS-began)) s, load $load"
+          }
+          for variant in as-is: unsafe:,cache=unsafe io_uring:,aio=io_uring as-is-2:; do
+            tag="${variant%%:*}"; export PROBE_DRIVE="${variant#*:}"
+            say "== $tag (drive words added: '${PROBE_DRIVE}')"
+            if ! RESULT_FILE="" bash "$C/boot_macos_vm.sh" > "$OUT/boot-$tag.txt" 2>&1; then
+              say "$tag | NOT MEASURED: the machine did not start: $(grep -a -m3 -iE 'uring|error' "$OUT/boot-$tag.txt" | cut -c1-300 | tr '\n' ' ')"
+              bash "$C/stop_macos_vm.sh" || true
+              continue
+            fi
+            vm_ssh 'cat > /tmp/measure.py' < "$RUNNER_TEMP/measure.py"
+            # Right after the boot, while the guest still has its first work, then once it is calm.
+            bounded 900 vm_ssh 'sysctl -n vm.loadavg; python3 -I /tmp/measure.py full' 2>&1 | sed "s/^/$tag | just booted: /" | tee -a "$OUT/result.txt" ||
+              say "$tag | just booted: failed"
+            calm
+            measure "$tag"
+            if [ "$tag" = unsafe ]; then
+              # What was written and synced is read again after a restart of the guest, and
+              # after QEMU itself ends and starts on the same disk, as it does for a screen.
+              vm_ssh 'dd if=/dev/urandom of=$HOME/restart.probe bs=1m count=256 2>/dev/null; sync; shasum $HOME/restart.probe' > "$OUT/sum-before.txt"
+              for how in restart new-qemu; do
+                if [ "$how" = restart ]; then
+                  bounded 60 vm_ssh 'sudo shutdown -r now' || true
+                  sleep 60
+                else
+                  bounded 60 vm_ssh 'sudo shutdown -h now' || true
+                  MACOS_VM_END_LIMIT=600 vm_wait_end || vm_quit
+                  bash "$C/boot_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 8192 2222 >> "$OUT/boot-$tag.txt" 2>&1 || say "$tag | QEMU did not start again"
+                fi
+                got=""
+                for _ in $(seq 1 60); do
+                  got="$(bounded_out 60 vm_ssh 'shasum $HOME/restart.probe' 2>/dev/null)" && break
+                  got=""; sleep 15
+                done
+                if [ "$got" = "$(cat "$OUT/sum-before.txt")" ]; then say "$tag | after $how: the 256 MB file reads the same"
+                else say "$tag | after $how: NOT THE SAME or no answer: '$got'"; fi
+              done
+            fi
+            bounded 60 vm_ssh 'sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=600 vm_wait_end || say "$tag | the guest did not switch itself off"
+            bash "$C/stop_macos_vm.sh" || true
+          done
+      - if: always()
+        run: |
+          { echo "### the arm64 machine"; echo '```'; cat "$OUT/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: sync-machine, path: "${{ runner.temp }}/out/", retention-days: 7 }
