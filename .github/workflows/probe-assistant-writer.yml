@@ -1,0 +1,137 @@
+name: Probe, who sets MiniBuddyLaunch, and whether ending the assistant once is enough
+# Run 53103313376 showed that loginwindow opens the assistant because runner's
+# com.apple.loginwindow MiniBuddyLaunch is 1 ("MiniBuddyLaunch pref is set"), and that it
+# is 1 again at the login although the first boot had set it to false. Two jobs:
+#   writer   who sets the key: every log line that names it, loginwindow's own strings about
+#            the assistant, and the preference file's time, with the key set false as before
+#   end-it   waits for the assistant, ends it, sets the key false, and watches 8 minutes:
+#            whether ending it once is enough
+on:
+  push:
+    branches: [probe/assistant-writer]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  watch:
+    name: ${{ matrix.way }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [writer, end-it, skip-file]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Pin the emulator the forced probe built
+        run: |
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -F "$EMULATOR" ci/tool/versions.env
+      - name: Set the key false, or make the marker file, in the guest's first boot
+        env:
+          WAY: ${{ matrix.way }}
+        run: |
+          cat > patch.py <<'EOF'
+          import os
+          if os.environ["WAY"] == "skip-file":
+              # What Mac administrators use: an empty .skipbuddy in the user's home, and no key.
+              lines = ['    touch /Users/runner/.skipbuddy',
+                       '    echo "macos-vm: probe: $(ls -l /Users/runner/.skipbuddy)"']
+          else:
+              lines = ['    defaults write com.apple.loginwindow MiniBuddyLaunch -bool false',
+                       '    echo "macos-vm: probe: after the write: $(defaults read com.apple.loginwindow 2>&1 | tr \'\\n\' \' \')"']
+          path = "ci/actions/capabilities/macos-vm/guest_screen.sh"
+          text = open(path).read()
+          mark = 'sudo defaults write "$window" autoLoginUser -string runner\n'
+          assert text.count(mark) == 1
+          open(path, "w").write(text.replace(mark, mark + "\n".join(lines) + "\n"))
+          EOF
+          python3 patch.py
+          rm patch.py
+          grep -n -E 'MiniBuddyLaunch|skipbuddy' ci/actions/capabilities/macos-vm/guest_screen.sh
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The watcher
+        env:
+          WAY: ${{ matrix.way }}
+        run: |
+          cat > watch.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          say() { echo "$*" | tee -a "$out/facts.txt"; }
+          # shellcheck disable=SC2009
+          procs() { ps -Ao pid,ppid,user,lstart,args | grep -E 'Setup Assistant.app/Contents/MacOS/Setup Assistant' | grep -v grep; }
+          say "guest booted: $(sysctl -n kern.boottime)"
+          say "watch begins: $(date '+%T')"
+          say "preferences at the start: $(defaults read com.apple.loginwindow 2>&1 | tr '\n' ' ')"
+          say "files: $(ls -lT ~/Library/Preferences/com.apple.loginwindow.plist ~/.skipbuddy 2>&1 | tr '\n' ' ')"
+          if [ "__WAY__" = end-it ]; then
+            limit=$((SECONDS + 420))
+            until [ -n "$(procs)" ] || [ "$SECONDS" -ge "$limit" ]; do sleep 5; done
+            say "at $(date '+%T') the assistant: $(procs)"
+            sudo pkill -x "Setup Assistant"; say "ended, exit $?"
+            defaults write com.apple.loginwindow MiniBuddyLaunch -bool false
+            defaults delete com.apple.loginwindow MiniBuddyLaunchCount 2> /dev/null
+          fi
+          seen=""
+          end=$((SECONDS + 480))
+          while [ "$SECONDS" -lt "$end" ]; do
+            now="$(procs)"
+            if [ -n "$now" ] && [ "$now" != "$seen" ]; then say "at $(date '+%T') it is there:"; say "$now"; seen="$now"; fi
+            sleep 5
+          done
+          say "watch ends: $(date '+%T'), $([ -n "$seen" ] && echo "the setup assistant was seen after the start of the watch" || echo "NO setup assistant was seen")"
+          say "preferences at the end: $(defaults read com.apple.loginwindow 2>&1 | tr '\n' ' ')"
+          if [ "__WAY__" = writer ]; then
+            say "--- every line that names the key"
+            sudo log show --last 40m --style compact --predicate 'eventMessage CONTAINS[c] "MiniBuddyLaunch" OR eventMessage CONTAINS "SACSetMiniBuddy" OR eventMessage CONTAINS "MiniBuddyItem"' > "$out/log.txt" 2>&1
+            grep -v "Predicate" "$out/log.txt" | head -60 | cut -c1-300 | tee -a "$out/facts.txt"
+            lw=/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow
+            # In the order of the program, so that the strings beside a name stay beside it.
+            strings "$lw" > "$out/loginwindow-strings.txt"
+            say "--- loginwindow's strings: $(grep -c . "$out/loginwindow-strings.txt") in all; with skipbuddy: $(grep -c -i skipbuddy "$out/loginwindow-strings.txt")"
+            grep -i -E 'skipbuddy' "$out/loginwindow-strings.txt" | tee -a "$out/facts.txt"
+            say "--- the strings beside miniBuddyOption and MiniBuddyLaunch"
+            grep -i -C8 -E 'miniBuddyOption|MiniBuddyLaunch' "$out/loginwindow-strings.txt" | cut -c1-200 | head -200 | tee -a "$out/facts.txt"
+          fi
+          exit 0  # the facts are the result
+          EOF
+          sed -i "s/__WAY__/$WAY/g" watch.sh
+          printf '\n# Of the probe.\nassistant-watch:\n\t@bash watch.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"setup assistant","make":"assistant-watch","fvm":false,"macos-vm":"arm64","macos-vm-screen":"login","timeout_minutes":45,"job_timeout_minutes":60,"class":"base"}'
+      - name: The facts
+        if: always()
+        env:
+          WAY: ${{ matrix.way }}
+        run: |
+          echo "### $WAY" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f test-results/facts.txt ]; then tee -a "$GITHUB_STEP_SUMMARY" < test-results/facts.txt
+          else echo "no facts came back"; fi
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant-${{ matrix.way }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
