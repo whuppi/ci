@@ -67,9 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { job: new, name: "new, macOS 27.2 and Xcode 27.2", system: "macos-golden-gate-xcode:27.2", check: "27.2", graphics: "false" }
           - { job: old, name: "old, macOS 15 and Xcode 16.4", system: "macos-sequoia-xcode:16.4", check: "15.6", graphics: "true" }
-          - { job: mid, name: "mid, macOS 26 and Xcode 26.5", system: "macos-tahoe-xcode:26.5", check: "26.6", graphics: "true" }
     env:
       # ci pins the other two images itself. This is the digest GitHub's package page shows for the tag 26.5.
       CIRRUS_MACOS_TAHOE_XCODE_26_5_DIGEST: sha256:923c98d32e40ffadb6e6815a9722124b7a57bdf7d7763a708a2b28d1970831bd
@@ -134,6 +132,25 @@ jobs:
             done
             vm_known_host "$vm/hostkey"; vm_wait_login || stop "ssh answers, but the login fails"
             say "login by ssh: $(($(date +%s) - t0)) s after the start"
+            settle
+          }
+          # settle: a guest may restart itself in its first minutes, and ssh answers in between. It
+          # is up when the same boot has answered for 90 s in a row, within 10 minutes.
+          settle() {
+            local t0 now boot="" since=0 up=0 restarts panics
+            t0="$(date +%s)"
+            while [ $(($(date +%s) - t0)) -lt 600 ]; do
+              vm_alive || stop "the emulator ended after ssh had answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+              now="$(guest 60 'sysctl -n kern.bootsessionuuid' 2> /dev/null)" || now=""
+              if [ -n "$now" ] && [ "$now" = "$boot" ]; then
+                if [ $(($(date +%s) - since)) -ge 90 ]; then up=1; break; fi
+              else boot="$now"; since="$(date +%s)"; fi
+              sleep 10
+            done
+            restarts="$(grep -c 'VM reset asked for' "$vm/qemu.log" || true)"
+            [ "$up" = 1 ] || stop "the guest did not stay up for 90 s within 10 minutes; it restarted itself $restarts times"
+            panics="$(guest 60 'ls /Library/Logs/DiagnosticReports | grep -i panic' 2> /dev/null | tr '\n' ' ' || true)"
+            say "the guest stayed up for 90 s, $(($(date +%s) - t0)) s after the first login; restarts by itself: $restarts; panic reports: ${panics:-none}"
           }
           sampler() {
             trap '' HUP; trap - EXIT INT TERM
