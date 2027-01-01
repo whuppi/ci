@@ -1,0 +1,218 @@
+name: Probe, cellar's unit row with and without the host's disk behind a guest's sync
+on:
+  push:
+    branches: [probe/unit]
+permissions: {}
+# cellar test-unit in the arm64 macOS 15 machine, through ci's own scripts, twice in one job on
+# one runner from the same pristine disk: once with the root disk as boot_arm64.sh has it
+# (as-is) and once with cache=unsafe, which answers a guest's flush and barrier without writing
+# the image to the host's disk. The second job has the two the other way round, so the
+# processor and the order drop out. Each run starts with an empty file of translated code, as a
+# row does. Before each row the guest makes 500 syncs of each kind, which says how many host
+# flushes one of them costs. The release monitor. Nothing else of the row differs from the
+# earlier probe; the only change to ci's script is the drive's words, in this checkout.
+env:
+  CI_REF: ab19d14047949bf804ffc39971c70550a2f0c418
+  CELLAR_REF: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf
+defaults:
+  run:
+    shell: bash
+jobs:
+  unit:
+    name: ${{ matrix.order }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ["as-is unsafe", "unsafe as-is"]
+    env:
+      ORDER: ${{ matrix.order }}
+      MAKE_TARGET: test-unit
+      MAKE_ARGS: SLOWDOWN=6
+      ROW_CACHE: "off"
+      ROW_LABEL: macos-15
+      ROW_VIRTUAL_MAC: mac-15
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: none
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+    steps:
+      - name: Folders and scripts
+        run: |
+          echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          # Stamps each line, and at each part of the row notes the flushes that have reached the volume.
+          cat > "$RUNNER_TEMP/probe/stamp.py" <<'EOF'
+          import os, re, sys, time
+          device = os.environ["LOOP"]
+          def flushes():
+              for line in open("/proc/diskstats"):
+                  fields = line.split()
+                  if fields[2] == device:
+                      return int(fields[18]), int(fields[19])
+              return -1, -1
+          with open(sys.argv[1], "a") as out:
+              for line in sys.stdin.buffer:
+                  text = line.decode("utf-8", "replace")
+                  out.write("%.1f %s" % (time.time(), text))
+                  if "=== Unit" in text or "tests passed" in text or "tests failed" in text:
+                      count, ms = flushes()
+                      out.write("%.1f @flushes %d %d\n" % (time.time(), count, ms))
+                  out.flush()
+                  sys.stdout.write(text)
+                  sys.stdout.flush()
+          EOF
+          # QEMU's own count of the guest's flushes and barriers, from its monitor.
+          cat > "$RUNNER_TEMP/probe/monitor.py" <<'EOF'
+          import re, socket, sys
+          def until_prompt(sock, got=b""):
+              while not got.rstrip().endswith(b"(qemu)"):
+                  more = sock.recv(65536)
+                  if not more:
+                      break
+                  got += more
+              return got
+          sock = socket.socket(socket.AF_UNIX)
+          sock.settimeout(60)
+          sock.connect(sys.argv[1])
+          until_prompt(sock)
+          sock.sendall(b"info blockstats\n")
+          answer = until_prompt(sock).decode("utf-8", "replace")
+          answer = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", answer).replace("\r", "")
+          found = re.findall(r"^(\S+?):.*?flush_operations=(\d+).*?flush_total_time_ns=(\d+)", answer, re.M)
+          if not found:
+              print("unread", repr(answer[:300]), file=sys.stderr)
+          print(sum(int(n) for _, n, _ in found), sum(int(t) for _, _, t in found))
+          EOF
+          cat > "$RUNNER_TEMP/probe/syncs.py" <<'EOF'
+          import fcntl, os, sys, time
+          kind = sys.argv[1]
+          fd = os.open("/tmp/syncs.probe", os.O_CREAT | os.O_WRONLY, 0o600)
+          began = time.time()
+          for i in range(500):
+              os.pwrite(fd, os.urandom(4096), (i % 256) * 4096)
+              if kind == "fsync":
+                  os.fsync(fd)
+              else:
+                  fcntl.fcntl(fd, 51 if kind == "full" else 85)
+          print("%.1f" % ((time.time() - began) * 2))  # ms each
+          EOF
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: "${{ env.CELLAR_REF }}", path: pkg, submodules: recursive, fetch-depth: "0", persist-credentials: false }
+      - name: The drive's words become a variable
+        run: |
+          file=ci/actions/capabilities/macos-vm/boot_arm64.sh
+          words='file=$vm/disk.img,if=none,id=root,format=raw'
+          [ "$(grep -cF "$words" "$file")" = 1 ] || { echo "::error::boot_arm64.sh no longer names the root drive so"; exit 1; }
+          sed -i 's|file=$vm/disk.img,if=none,id=root,format=raw|file=$vm/disk.img,if=none,id=root,format=raw${PROBE_DRIVE:-}|' "$file"
+          grep -F 'id=root' "$file"
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          { echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), order: $ORDER"; } | tee "$OUT/phases.txt"
+          bash prepare_host.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "LOOP=$(basename "$(findmnt -no SOURCE "$V")")" >> "$GITHUB_ENV"
+      - name: Both runs
+        run: |
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          mkdir -p "$vm"
+          source "$C/macos_vm_lib.sh"
+          say() { echo "$*" | tee -a "$OUT/phases.txt"; }
+          flushes() { awk -v d="$LOOP" '$3 == d { print $19 }' /proc/diskstats; }
+          qemu() { python3 -I "$P/monitor.py" "$vm/monitor" 2>> "$OUT/monitor.txt" || echo "0 0"; }
+          n=0
+          for variant in $ORDER; do
+            n=$((n+1)); tag="$n-$variant"
+            case "$variant" in unsafe) export PROBE_DRIVE=",cache=unsafe" ;; *) export PROBE_DRIVE="" ;; esac
+            export MACOS_VM_TRANSLATED="$RUNNER_TEMP/translated-$n"
+            say "== $tag (drive words added: '$PROBE_DRIVE')"
+            T=$SECONDS
+            RESULT_FILE="" bash "$C/boot_macos_vm.sh" > "$OUT/boot-$tag.txt" 2>&1 || { say "$tag | BOOT FAILED"; bash "$C/stop_macos_vm.sh" || true; continue; }
+            say "$tag | boot: $((SECONDS-T)) s"
+            # A calm guest, then what one sync of each kind costs the host.
+            for _ in $(seq 1 30); do
+              load="$(bounded_out 300 vm_ssh 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || load=99
+              awk -v l="${load:-99}" 'BEGIN { exit !(l < 2.0) }' && break
+              sleep 20
+            done
+            vm_ssh 'cat > /tmp/syncs.py' < "$P/syncs.py"
+            before="$(flushes)"; sleep 60; idle=$(( $(flushes) - before ))
+            say "$tag | guest load $load; idle, host flushes in 60 s: $idle"
+            for kind in fsync barrier full; do
+              before="$(flushes)"; read -r q0 t0 <<< "$(qemu)"; T=$SECONDS
+              each="$(bounded_out 900 vm_ssh "python3 -I /tmp/syncs.py $kind")" || each=failed
+              after="$(flushes)"; read -r q1 t1 <<< "$(qemu)"; took=$((SECONDS-T))
+              say "$tag | 500 $kind syncs: $each ms each, host flushes $((after - before)) (idle would give $((idle * took / 60))), QEMU flushes and barriers $((q1 - q0)) taking $(( (t1 - t0) / 1000000 )) ms"
+            done
+            # A slow processor may need more than three hours for the first run; the second gets what is left.
+            left=$(( (BEGAN + 348 * 60 - $(date +%s)) / 60 ))
+            if [ "$n" = 1 ] && [ "$left" -gt 210 ]; then left=210; fi
+            T=$SECONDS; code=0
+            ( cd "$GITHUB_WORKSPACE/pkg" && ROW_TIMEOUT="$left" bash "$C/run_row_in_macos_vm.sh" "$MAKE_TARGET" $MAKE_ARGS ) 2>&1 |
+              python3 -I -u "$P/stamp.py" "$OUT/row-$tag.txt" || code=$?
+            say "$tag | row: $((SECONDS-T)) s, exit $code"
+            rm -rf "$GITHUB_WORKSPACE/pkg/test-results"
+            read -r q t <<< "$(qemu)"
+            say "$tag | QEMU since boot: $q flushes and barriers, $((t / 1000000)) ms in them"
+            bounded 60 vm_ssh 'sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=600 vm_wait_end || say "$tag | the guest did not switch itself off"
+            cp "$vm/qemu.log" "$OUT/qemu-$tag.log" 2>/dev/null || true
+            bash "$C/stop_macos_vm.sh" | tee -a "$OUT/phases.txt"
+            rm -f "$MACOS_VM_TRANSLATED"
+          done
+      - name: The table
+        if: always()
+        run: |
+          python3 -I - "$OUT" <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, os, re, sys
+          # A hosted macos-15 on the same commit of cellar (cellar run 53129200748).
+          hosted = {"VM tests": 1072, "committed stores": 221, "stress": 143}
+          starts = [("=== Unit: VM", "VM tests"), ("=== Unit: the committed", "committed stores"), ("=== Unit: stress", "stress")]
+          print("```")
+          print(open(sys.argv[1] + "/phases.txt").read().rstrip())
+          for path in sorted(glob.glob(sys.argv[1] + "/row-*.txt")):
+              parts, marks, flush_at = {}, [], []
+              name = None
+              # A test's own output can hold a bare carriage return, whose rest carries no stamp.
+              for line in open(path, errors="replace", newline="\n"):
+                  stamp, _, text = line.partition(" ")
+                  if not re.fullmatch(r"\d+\.\d", stamp):
+                      continue
+                  at = float(stamp)
+                  for needle, part in starts:
+                      if needle in text and not text.startswith("fvm "):
+                          name, began = part, at
+                  found = re.match(r"@flushes (\d+) (\d+)", text)
+                  if found and name:
+                      flush_at.append((name, int(found.group(1)), int(found.group(2))))
+                  if name and re.search(r"\d+ tests (passed|failed)", text):
+                      parts[name] = (at - began, text.strip()[:80])
+              print("--", os.path.basename(path))
+              for part, (seconds, said) in parts.items():
+                  notes = [f for f in flush_at if f[0] == part]
+                  count = notes[-1][1] - notes[0][1] if len(notes) > 1 else -1
+                  ms = notes[-1][2] - notes[0][2] if len(notes) > 1 else -1
+                  print("%-18s %6.0f s, hosted %5d s, factor %4.2f, host flushes %d taking %d ms; %s"
+                        % (part, seconds, hosted[part], seconds / hosted[part], count, ms, said))
+          print("```")
+          EOF
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "unit-${{ strategy.job-index }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
