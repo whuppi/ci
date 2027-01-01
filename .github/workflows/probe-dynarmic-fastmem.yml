@@ -3416,12 +3416,13 @@ jobs:
         diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
         --- a/tests/CMakeLists.txt
         +++ b/tests/CMakeLists.txt
-        @@ -81,6 +81,9 @@
+        @@ -81,6 +81,10 @@
                  # ── whuppi patch ──
                  target_architecture_specific_sources(dynarmic_tests "x86_64" A64/link_records.cpp)
                  target_architecture_specific_sources(dynarmic_tests "x86_64" A64/invalidation_grain.cpp)
         +        # ── whuppi patch ──
         +        target_architecture_specific_sources(dynarmic_tests "x86_64" A64/fastmem_table.cpp)
+        +        target_link_libraries(dynarmic_tests PRIVATE tsl::robin_map)  # the table is tested on its own
         +        # ── end whuppi patch ──
                  target_architecture_specific_sources(dynarmic_tests "x86_64" A64/full_cache.cpp)
                  # ── end whuppi patch ──
