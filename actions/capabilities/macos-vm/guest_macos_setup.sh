@@ -22,7 +22,8 @@
 #   android-emulator the Android command line tools, the phone's address and a JDK. The phone
 #                    itself runs on the Linux host under KVM (run_row_in_macos_vm.sh), with
 #                    its keys api-level, android-emulator-* and hw-accel
-#   ios-simulator    install_runtime.sh, name_device.sh, wait_simulator.sh,
+#   ios-simulator    install_runtime.sh, name_device.sh, the shared cache of the runtime's
+#                    libraries, wait_simulator.sh,
 #                    prove_safari_page.sh and lost_page.sh; it needs an Xcode in the image.
 #                    A row with no ios-simulator-runtime gets the newest one the image has
 #
@@ -36,6 +37,7 @@
 #   MACOS_VM_GUEST_DIR   the state folder in the guest (default ~/setup), which gets env.sh
 #
 # Usage: guest_macos_setup.sh [--check]
+: "${MACOS_VM_PHONE_CACHE_LIMIT:=900}"   # seconds simctl may take to list the devices, and then to build the shared cache of the phone's libraries
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -242,6 +244,18 @@ if [ -n "$(value_of ios-simulator)" ]; then
   version="$(result_of version)"
   SIMULATOR_UDID="$(result_of udid)" bash "$simulator/name_device.sh"
   udid="$(result_of udid)"
+  # A pulled system has no shared cache of the phone's system libraries, and without one the
+  # phone's WebKit ends at its start, "Library not loaded". install_runtime.sh builds it
+  # for a runtime it fetched, never for one of the image; a cache that is there costs
+  # seconds. The list of devices is keyed by the runtime's own name.
+  phone_runtime="$(bounded_out "$MACOS_VM_PHONE_CACHE_LIMIT" xcrun simctl list -j devices | python3 -c '
+import json, sys
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    if any(device["udid"] == sys.argv[1] for device in devices):
+        print(runtime)' "$udid")" || phone_runtime=""
+  [ -n "$phone_runtime" ] || die "the device $udid is in no runtime of simctl's list, so the shared cache of its libraries cannot be built"
+  bounded "$MACOS_VM_PHONE_CACHE_LIMIT" xcrun simctl runtime dyld_shared_cache update "$phone_runtime" ||
+    die "the shared cache of $phone_runtime was not built, and the phone's browser does not start without it"
   bash "$simulator/wait_simulator.sh" "$udid" "$version"
   IOS_SIMULATOR_UDID="$udid" bash "$simulator/prove_safari_page.sh"
   bash "$simulator/lost_page.sh" arm

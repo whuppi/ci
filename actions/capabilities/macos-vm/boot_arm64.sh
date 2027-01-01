@@ -18,6 +18,8 @@
 # Input by environment:
 #   MACOS_VM_ARM64_BUNDLE   `true` loads Config.cpio, the kernel additions of that project;
 #                           without it the guest starts as Apple made it (default false)
+#   MACOS_VM_GRAPHICS       `true` adds the graphics device that screen_lib.sh describes, and
+#                           with it those kernel additions (default false)
 #   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
 #                           state folder). It grows to 15 GB at most; a row used 1 to 2
 #
@@ -75,6 +77,10 @@ VM_ARGS=(
   -device "virtio-net-pci,netdev=net0,romfile="
   -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/monitor,server,nowait"
 )
+if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then
+  source "$here/screen_lib.sh"
+  screen_device "$image"
+fi
 if [ "${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then
   VM_ARGS+=(-device "loader,file=$image/Config.cpio,addr=0x120000000,force-raw=on")
 fi

@@ -138,6 +138,8 @@ runs:
     # A row whose machine is a macOS virtual machine: the value is the machine's
     # processor. Every capability of the row is set up in the guest
     # (macos-vm/guest_macos_setup.sh), so the host sets up none of them. The
+    # keys chrome, safari and ios-simulator tell the arm64 machine which screen
+    # the row needs (macos-vm/screen_level.sh). The
     # image's key is the MACOS_VM_IMAGE_KEY of the step that uses this action.
     # A machine that does not start fails the step with its reason.
     - id: macos-vm
@@ -146,6 +148,9 @@ runs:
       with:
         arch: ${{ steps.row.outputs.macos-vm }}
         android: ${{ steps.row.outputs.android-emulator }}
+        chrome: ${{ steps.row.outputs.chrome }}
+        safari: ${{ steps.row.outputs.safari }}
+        ios-simulator: ${{ steps.row.outputs.ios-simulator }}
 
     # ── On demand ──
     - uses: whuppi/ci/actions/capabilities/free-disk-space@main

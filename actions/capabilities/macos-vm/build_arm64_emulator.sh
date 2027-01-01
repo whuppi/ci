@@ -42,15 +42,19 @@ unzip -q "$work/ambrosia.zip" -d "$work/firmware"
 cp "$work/rootstock/monitor/monitor.bin" "$out.part/rootstock.bin"
 cp "$work/firmware/ambrosia-$AMBROSIA_VERSION/ambrosia.bin" "$out.part/"
 
-git init -q "$source"
-git -C "$source" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu "$REIMS_VGPU_COMMIT"
-git -C "$source" checkout -q FETCH_HEAD
-git -C "$source" submodule update --init --depth 1 vendor/qemu
-qemu="$(git -C "$source/vendor/qemu" rev-parse HEAD)"
-if [ "$qemu" != "$REIMS_VGPU_QEMU_COMMIT" ]; then
-  echo "::error::macos-vm: reims-vgpu $REIMS_VGPU_COMMIT brings QEMU $qemu, and tool/versions.env pins $REIMS_VGPU_QEMU_COMMIT" >&2
-  exit 1
-fi
+# at_commit <folder> <repository> <commit>: the folder holds that commit of our copy.
+at_commit() {
+  git init -q "$1"
+  git -C "$1" fetch -q --depth 1 "https://github.com/whuppi/$2" "$3"
+  git -C "$1" checkout -q FETCH_HEAD
+  [ "$(git -C "$1" rev-parse HEAD)" = "$3" ] ||
+    { echo "::error::macos-vm: whuppi/$2 gave another commit than $3, which tool/versions.env pins" >&2; exit 1; }
+}
+at_commit "$source" reims-vgpu "$REIMS_VGPU_COMMIT"
+# The project names the original QEMU as its submodule, so ours is put in its place by
+# hand: the installer builds what is checked out there and fetches nothing over it.
+rm -rf "${source:?}/vendor/qemu"
+at_commit "$source/vendor/qemu" qemu-reims-vgpu "$REIMS_VGPU_QEMU_COMMIT"
 (
   cd "$source"
   # Its checks of the host are for its graphics device, which the machine does not have.
@@ -59,6 +63,8 @@ fi
   bash scripts/install-ctl.sh --yes
 )
 cp "$work/data/reims-ctl/qemu/current/bin/qemu-system-aarch64" "$out.part/"
+grep -a REIMS_VGPU_LINUX_FLOOR "$out.part/qemu-system-aarch64" > /dev/null ||
+  { echo "::error::macos-vm: the QEMU that was built does not read REIMS_VGPU_LINUX_FLOOR, so a row could get no screen from it" >&2; exit 1; }
 
 kexts="$source/guest/prebuilt-arm64e"
 make -C "$source/firmware/ambrosia" config-bundle GRAFT="$kexts/Graft-arm64e.kext" \

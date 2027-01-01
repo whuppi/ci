@@ -25,6 +25,10 @@
 #   INPUTS_MEMORY_MB      memory in MB (default 12288 for x64, 8192 for arm64 and beside
 #                         a phone)
 #   MACOS_VM_ANDROID      true when an Android phone will run on the host beside the machine
+#   MACOS_VM_SCREEN       arm64 only: none, device or login, as screen_level.sh decides it
+#                         (default none). With a screen the machine is started twice
+#                         (screen_arm64.sh) and gets 6144 MB, since the host draws the
+#                         screen on its processors and needs the rest
 #   MACOS_VM_PORT         the host port forwarded to the guest's ssh (default 2222)
 #   MACOS_VM_*_LIMIT      the time limits macos_vm_lib.sh and run_row_in_macos_vm.sh
 #                         declare; the ones set here are kept in the state folder, where
@@ -51,6 +55,17 @@ if [ -z "$memory" ]; then
   if [ "$arch" = arm64 ] || [ "${MACOS_VM_ANDROID:-false}" = true ]; then memory=8192; else memory=12288; fi
 fi
 port="${MACOS_VM_PORT:-2222}"
+screen="${MACOS_VM_SCREEN:-none}"
+case "$screen" in
+  none) ;;
+  device | login)
+    [ "$arch" = arm64 ] || vm_fail "a screen ($screen) is given to the arm64 machine only; the x64 machine has its display in its image"
+    # The translator takes up to 3.3 GB beside the guest and the drawing 0.6, and a host
+    # that swaps the guest's memory to its disk stops the whole guest until it is read back.
+    [ "${MACOS_VM_ANDROID:-false}" != true ] || vm_fail "a row with a screen ($screen) and an Android phone does not fit into this host's memory"
+    if [ -z "${INPUTS_MEMORY_MB:-}" ]; then memory=6144; fi ;;
+  *) vm_fail "MACOS_VM_SCREEN is none, device or login, got '$screen'" ;;
+esac
 
 vm_need_numbers "INPUTS_CPUS=$cpus" "INPUTS_MEMORY_MB=$memory" "MACOS_VM_PORT=$port" \
   "MACOS_VM_LOGIN_LIMIT=$MACOS_VM_LOGIN_LIMIT" "MACOS_VM_TRY_LIMIT=$MACOS_VM_TRY_LIMIT" \
@@ -106,6 +121,10 @@ bounded "$MACOS_VM_TRY_LIMIT" install_key || vm_give_up "the run's key could not
 bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sw_vers; uname -m' || vm_give_up "the run's key does not open the guest"
 if bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password true > /dev/null 2>&1; then
   vm_give_up "the guest still takes the image's password"
+fi
+if [ "$screen" != none ]; then
+  bash "$here/screen_arm64.sh" "$image" "$system" "$vm" "$cpus" "$memory" "$port" "$screen" ||
+    vm_give_up "the machine did not get its screen; the lines above say why"
 fi
 
 echo "macos-vm: up"

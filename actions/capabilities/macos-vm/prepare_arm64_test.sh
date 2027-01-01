@@ -53,13 +53,18 @@ STUB
 cat > "$dir/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >> "$CALLS"
-if [ "${3:-}" = rev-parse ]; then echo "${QEMU_COMMIT:-c1}"; fi
+if [ "$1" = init ]; then mkdir -p "$3"; fi
+# A folder answers with the commit that was fetched into it; QEMU_COMMIT is another one for QEMU's.
+if [ "${3:-}" = fetch ]; then for last; do :; done; echo "$last" > "$2/.fetched"; fi
+if [ "${3:-}" = rev-parse ]; then
+  case "$2" in */vendor/qemu) echo "${QEMU_COMMIT:-$(cat "$2/.fetched")}" ;; *) cat "$2/.fetched" ;; esac
+fi
 [ "${3:-}" = checkout ] || exit 0
 mkdir -p "$2/scripts"
 cat > "$2/scripts/install-ctl.sh" <<'BUILD'
 [ -z "${BUILD_FAILS:-}" ] || exit 1
 mkdir -p "$XDG_DATA_HOME/reims-ctl/qemu/current/bin"
-printf '#!/usr/bin/env bash\necho "qemu $*" >> "$CALLS"\nexit "${ABI_EXIT:-0}"\n' > "$XDG_DATA_HOME/reims-ctl/qemu/current/bin/qemu-system-aarch64"
+printf '#!/usr/bin/env bash\n# reads %s\necho "qemu $*" >> "$CALLS"\nexit "${ABI_EXIT:-0}"\n' "${FLOOR_NAME:-REIMS_VGPU_LINUX_FLOOR}" > "$XDG_DATA_HOME/reims-ctl/qemu/current/bin/qemu-system-aarch64"
 chmod +x "$XDG_DATA_HOME/reims-ctl/qemu/current/bin/qemu-system-aarch64"
 BUILD
 STUB
@@ -136,7 +141,8 @@ hasnt "$dir/calls" "fetch_image"
 [ ! -e "$dir/image.build" ] || fail "the build's own files are still there"
 has "$dir/calls" "fetch https://github.com/steelbrain/rootstock/releases/download/v9/rootstock-9-x86_64.tar.gz d9"
 has "$dir/calls" "fetch https://github.com/steelbrain/ambrosia/releases/download/v8/ambrosia-8.zip d8"
-has "$dir/calls" "https://github.com/steelbrain/reims-vgpu c0"
+has "$dir/calls" "https://github.com/whuppi/reims-vgpu c0"
+has "$dir/calls" "https://github.com/whuppi/qemu-reims-vgpu c1"
 has "$dir/calls" "check=abi"
 ok "with no archive named the emulator is built from the pins, and the packages of its libraries are listed"
 fresh
@@ -179,12 +185,15 @@ run 1 prepare_arm64.sh BUILD_FAILS=1 --
 ok "a build that fails is red and leaves no emulator"
 fresh
 run 1 prepare_arm64.sh QEMU_COMMIT=c2 --
-has "$dir/out" "brings QEMU c2, and tool/versions.env pins c1"
+has "$dir/out" "whuppi/qemu-reims-vgpu gave another commit than c1"
 [ ! -e "$dir/image" ] || fail "a build of another QEMU left an emulator"
+run 1 prepare_arm64.sh FLOOR_NAME=nothing --
+has "$dir/out" "does not read REIMS_VGPU_LINUX_FLOOR"
+[ ! -e "$dir/image" ] || fail "a QEMU without our patch left an emulator"
 run 1 prepare_arm64.sh FETCH_FAILS=1 --
 [ ! -e "$dir/image" ] || fail "a build without its firmware left an emulator"
 run 1 prepare_arm64.sh ABI_EXIT=1 --
 has "$dir/out" "do not fit together"
 [ ! -e "$dir/image" ] || fail "two halves that do not fit left an emulator"
-ok "another QEMU than the pinned one, a digest that fails and halves that do not fit are red"
+ok "another QEMU than the pinned one, one without our patch, a digest that fails and halves that do not fit are red"
 echo "prepare_arm64_test: all cases pass"

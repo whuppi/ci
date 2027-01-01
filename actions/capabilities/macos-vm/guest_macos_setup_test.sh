@@ -70,4 +70,46 @@ check 1 "linux-vm" ROW_LINUX_VM=ubuntu-20.04
 ok "a key the guest cannot serve is refused by name"
 check 0 "" ROW_HEADLESS_DISPLAY=false ROW_ANDROID_EMULATOR=false
 ok "a key that says false is not asked for"
+
+# --- the phone's shared cache ----------------------------------------------
+# The setup itself, for a row with an iOS simulator and nothing else: the scripts of the
+# simulator's capability and the programs of a Mac are stubs that write their words down.
+phone="$dir/actions/capabilities/ios-simulator"
+mkdir -p "$phone" "$dir/bin" "$dir/work"
+cp "$root/tool/versions.env" "$dir/tool/"
+for name in wait_simulator prove_safari_page lost_page; do printf 'echo "%s $*" >> "$CALLS"\n' "$name" > "$phone/$name.sh"; done
+printf 'printf "udid=U-1\\nversion=27.2\\ndeveloper_dir=/Xcode\\n" >> "$RESULT_FILE"\n' > "$phone/install_runtime.sh"
+printf 'echo "udid=${NAMED:-U-1}" >> "$RESULT_FILE"\n' > "$phone/name_device.sh"
+printf '#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac\n' > "$dir/bin/uname"
+printf '#!/bin/sh\nexit 0\n' > "$dir/bin/ls"
+printf '#!/bin/sh\nexit 0\n' > "$dir/bin/pod"
+cat > "$dir/bin/xcrun" <<'STUB'
+#!/bin/sh
+echo "xcrun $*" >> "$CALLS"
+case "$*" in
+  "simctl list -j devices")
+    echo '{"devices": {"com.apple.CoreSimulator.SimRuntime.iOS-26-0": [{"udid": "U-0"}], "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{"udid": "U-1"}]}}' ;;
+  "simctl runtime dyld_shared_cache update"*) sleep "${CACHE_SLEEP:-0}"; exit "${CACHE_EXIT:-0}" ;;
+esac
+STUB
+chmod +x "$dir"/bin/*
+# setup <expected exit> <text of the output> [VAR=value...]
+setup() {
+  local want="$1" text="$2" got=0 out
+  shift 2
+  : > "$dir/calls"
+  out="$(cd "$dir/work" && env PATH="$dir/bin:$PATH" CALLS="$dir/calls" HOME="$dir/home" MACOS_VM_GUEST_DIR="$dir/state" \
+    ROW_FVM=false ROW_IOS_SIMULATOR=true "$@" bash "$here/guest_macos_setup.sh" 2>&1)" || got=$?
+  [ "$got" = "$want" ] || fail "the setup ended with $got, expected $want, for $*: $out"
+  case "$out" in *"$text"*) ;; *) fail "the setup's output for $* lacks '$text': $out" ;; esac
+}
+setup 0 "guest setup done"
+[ "$(grep -n -E 'dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-27-2|^wait_simulator U-1 27.2' "$dir/calls" | cut -d: -f2 | cut -d' ' -f1 | tr '\n' ' ')" = "xcrun wait_simulator " ] ||
+  fail "the cache of the device's own runtime was not built before the phone's boot: $(cat "$dir/calls")"
+ok "the shared cache of the runtime the device is in is built before the phone boots"
+setup 1 "the shared cache of com.apple.CoreSimulator.SimRuntime.iOS-27-2 was not built" CACHE_EXIT=1
+setup 1 "was not built" CACHE_SLEEP=30 MACOS_VM_PHONE_CACHE_LIMIT=1
+if grep wait_simulator "$dir/calls" > /dev/null; then fail "the phone was booted without its cache"; fi
+setup 1 "the device U-9 is in no runtime" NAMED=U-9
+ok "a cache that fails or hangs, and a device in no runtime, are red before the phone boots"
 echo "guest_macos_setup_test: all cases pass"
