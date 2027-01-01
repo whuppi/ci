@@ -4,6 +4,7 @@ library;
 import 'calls.dart';
 import 'lock.dart';
 import 'space.dart';
+import 'places.dart';
 import 'types.dart';
 
 /// The rows derived from a model, and what is wrong with the specs.
@@ -102,6 +103,11 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
   final Set<String> placed = <String>{};
   final Set<String> names = <String>{};
   final Map<String, Set<RowClass>> stageClasses = <String, Set<RowClass>>{};
+  // For the stale words: the checks whose rows a machine could take, those
+  // whose rows it does take, and the row entries that do.
+  final Set<String> couldUseMac = <String>{};
+  final Set<String> usingMac = <String>{};
+  final Set<int> macSpecs = <int>{};
 
   for (int i = 0; i < model.rows.length; i++) {
     for (final _Plan plan in _expandSpec(model, model.rows[i], problems)) {
@@ -323,6 +329,52 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         problems.add(Problem('timeout-over-ceiling',
             '$who: the job takes ${timeoutMinutes + reportMinutes} minutes, over the runner\'s $ceiling; split the walk'));
       }
+      final Label? place = model.places.labels[spec.runner];
+      final bool claims = place != null && place.os == model.places.claimedOs;
+      final Machine? machine = model.places.machineFor(spec.runner);
+      VirtualMac? virtualMac;
+      String? why;
+      if (machine == null) {
+        why = 'no virtual Mac for ${spec.runner}';
+      } else {
+        final Set<String> machineKeys = <String>{
+          for (final Machine m in model.places.machines.values) ...m.keys.keys,
+        };
+        for (final String k in keys.keys.where(machineKeys.contains)) {
+          problems.add(Problem('machine-key',
+              '$who: $k boots a machine, and the run writes it on a row of a label that has one; remove it'));
+        }
+        final String? lacked = machine.lackedBy(keys);
+        if (lacked == null) {
+          couldUseMac.add(check.name);
+        }
+        if (lacked != null) {
+          why = '${machine.name} lacks $lacked: ${machine.lacks[lacked]}';
+        } else if (check.noVirtualMac != null) {
+          why = 'no_virtual_mac: ${check.noVirtualMac}';
+        } else {
+          usingMac.add(check.name);
+          macSpecs.add(i);
+          final int minutes = spec.virtualMacMinutes ??
+              check.virtualMacMinutes ??
+              machine.bootMinutes +
+                  machine.slowdown * timeoutMinutes +
+                  (model.places.needsLogin(keys) ? machine.loginMinutes : 0);
+          if (minutes + reportMinutes > _hostedCeiling) {
+            problems.add(Problem('timeout-over-ceiling',
+                '$who: the job takes ${minutes + reportMinutes} minutes in ${machine.name}, over the runner\'s $_hostedCeiling; state virtual_mac_minutes or no_virtual_mac'));
+          }
+          virtualMac = VirtualMac(machine.name, machine.host, minutes, <String>[
+            for (final String arg in args)
+              check.innerLimitSeconds != null && arg == 'SLOWDOWN=$slowdown'
+                  ? 'SLOWDOWN=${slowdown * machine.slowdown}'
+                  : arg,
+          ]);
+        }
+      }
+      final bool needsKey = model.places.machines.values.any((Machine m) =>
+          m.secret &&
+          m.keys.entries.every((MapEntry<String, String> e) => keys[e.key] == e.value));
       if (plan.cells != null && rowClass == RowClass.base) {
         problems.add(Problem('walk-base',
             '$who: a walk is never base; its ends are rows of their own'));
@@ -346,7 +398,11 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           grantWhy: check.permissionsWhy,
           onForks: check.onForks,
           stage: stage,
-          stageAfter: stageAfter));
+          stageAfter: stageAfter,
+          label: claims ? spec.runner : null,
+          virtualMac: virtualMac,
+          noVirtualMacWhy: claims ? why : null,
+          needsKey: needsKey));
     }
   }
   for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {
@@ -360,6 +416,20 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
   for (final Check check in model.checks.values) {
     if (check.world != null && !check.isLocal && !run.contains(check.name)) {
       problems.add(Problem('check-not-run', '${check.name} has no row'));
+    }
+    if (check.noVirtualMac != null && !couldUseMac.contains(check.name)) {
+      problems.add(Problem('stale-no-virtual-mac',
+          'checks.${check.name}.no_virtual_mac: none of its rows would run in a machine anyway'));
+    }
+    if (check.virtualMacMinutes != null && !usingMac.contains(check.name)) {
+      problems.add(Problem('stale-virtual-mac-minutes',
+          'checks.${check.name}.virtual_mac_minutes: none of its rows runs in a machine'));
+    }
+  }
+  for (int i = 0; i < model.rows.length; i++) {
+    if (model.rows[i].virtualMacMinutes != null && !macSpecs.contains(i)) {
+      problems.add(Problem('stale-virtual-mac-minutes',
+          'rows[$i].virtual_mac_minutes: the row runs in no machine'));
     }
   }
   return Derived(rows, problems);
@@ -473,7 +543,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
     final String stageHead = spec.cell.substring(0, spec.cell.length - 1);
     return <_Plan>[
       for (final FactorValue value in world.factors.last.values)
-        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes)),
+        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes)),
     ];
   }
   final Factor table = world.factors.last;
@@ -505,7 +575,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
-        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes)),
+        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes)),
     ];
   }
   // A walk is never base. The table's first and last value, and a value typed
@@ -520,7 +590,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
           value.name == lastName ||
           value.tableClass == RowClass.base)
         _Plan.alone(
-          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes),
+          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes),
           value.title,
           '${table.arg}=${value.name}',
           source.walkSeconds,
@@ -544,7 +614,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   for (final String walk in order) {
     final List<FactorValue> members = groups[walk]!;
     plans.add(_Plan.walk(
-      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes),
+      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
       source.walkTitle!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',

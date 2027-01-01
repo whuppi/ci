@@ -1,46 +1,9 @@
-/// The standard title of each runner key a tool knows, read from a data file
-/// beside it, and the checks that hold a model's runner labels to it. The
-/// table of machines is data, not code: this file names no machine.
+/// The checks that hold a model's runner titles to the standard title the
+/// tool's places file gives each runner key it knows.
 library;
-
-import 'dart:io';
 
 import 'names.dart';
 import 'types.dart';
-
-/// The path of the runner-title data file: `data/runner_labels.txt` beside
-/// the tool package, found from this file's own place.
-final String runnerLabelsPath =
-    '${File.fromUri(Platform.script).parent.parent.path}/data/runner_labels.txt';
-
-/// The runner-title table read from the data file at [path], default
-/// [runnerLabelsPath]: `<key><TAB><title>` lines, blank lines and lines that
-/// start with `#` skipped. A file that is not there, or a line that is not
-/// key and title, is a [FormatException] naming the place.
-Map<String, String> readRunnerLabels([String? path]) {
-  final String file = path ?? runnerLabelsPath;
-  final File source = File(file);
-  if (!source.existsSync()) {
-    throw FormatException('runner_labels: $file does not exist');
-  }
-  final Map<String, String> labels = <String, String>{};
-  final List<String> lines = source.readAsLinesSync();
-  for (int i = 0; i < lines.length; i++) {
-    final String line = lines[i];
-    if (line.trim().isEmpty || line.trim().startsWith('#')) {
-      continue;
-    }
-    final List<String> parts = line.split('\t');
-    if (parts.length != 2 ||
-        parts[0].trim().isEmpty ||
-        parts[1].trim().isEmpty) {
-      throw FormatException(
-          'runner_labels:$file:${i + 1}: wants `<key><TAB><title>`, found the line: $line');
-    }
-    labels[parts[0].trim()] = parts[1].trim();
-  }
-  return labels;
-}
 
 /// One `runner-title` problem for each runner of [model] whose title is not
 /// the [labels] table's for its key, and one `duplicate-runner-title` for

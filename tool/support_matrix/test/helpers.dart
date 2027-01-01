@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/places.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/scan_cache.dart';
 import 'package:support_matrix/src/types.dart';
@@ -101,7 +102,8 @@ String scannerSnapshot() {
 }
 
 /// The fixture model.
-Model fixtureModel() => parseModel(fixture('support.yaml'));
+Model fixtureModel() =>
+    parseModel(fixture('support.yaml'), places: readPlaces('data/places.json'));
 
 /// The fixture's lock.
 Lock fixtureLock() => decodeLock(fixture('support.lock.json'));

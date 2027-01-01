@@ -109,6 +109,7 @@ Expanded expandTables(Model model, {TableText? readFile}) {
       exceptions: model.exceptions,
       extraCalls: model.extraCalls,
       unread: model.unread,
+      places: model.places,
     ),
     problems,
   );

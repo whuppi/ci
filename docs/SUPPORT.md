@@ -30,39 +30,55 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
 | `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
 | `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
-| `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
+| `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row in macos-vm mac-15 (ubuntu-x64); action: row in macos-vm mac-26 (ubuntu-x64); action: row in macos-vm mac-27 (ubuntu-x64); action: row in macos-vm mac-15-intel (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
 | `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
 | `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64); capability: Android emulator API 30 (macos-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
-## Rows that never run in a virtual machine
+## Where the Mac rows run
 
-Each row of a runner with a `vm` can run in that virtual machine, but for the rows of a check that states `vm: false`. These rows run on their runner's own machine alone, also where the runner's `vm` says `use: always`.
+A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
 
-| Row | Runner | Why not in the virtual machine |
+| Row | Label | Machine |
 |---|---|---|
-| capability: Chrome (macos-arm64) [portability] | `macos-15` | a headless Chrome opens no page in the x64 machine, and a check can leave only every machine at once; in the arm64 machine it opens one |
-| capability: Registry cache (macos-arm64) [portability] | `macos-15` | a row in the machine restores and saves no cache yet, and the pinned oras is installed on the runner, not in the machine |
-| capability: Chrome floor (macos-arm64) [sample] | `macos-15` | no floor build of Chrome has opened a page in a macOS machine yet |
-| capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
-| capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
-| capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
-| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | a headless Chrome opens no page in the x64 machine, and a check can leave only every machine at once; in the arm64 machine it opens one |
-| capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | the iOS simulator gives no picture in the machine, which has no graphics device |
-| capability: iOS 15.2 (macos-arm64) | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS runtimes 16 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS runtimes 17 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS runtimes 18 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 26.4 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 26.4.1 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 26.5 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 27.0 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 27.1 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 27.2 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
-| capability: iOS 27.3 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: Firefox (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Chrome (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Safari (macos-arm64) | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Registry cache (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: SDK floor (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: FAT volume (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: FAT volume exFAT (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Chrome floor (macos-arm64) [sample] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+| capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+| capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | none: mac-27 lacks ios-simulator: the simulator of iOS 27 opens no page in an hour on some of GitHub's processors |
+| action: row (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| action: row (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
+| action: ci_tool wrapper (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: SDK floor (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
+| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | none: mac-15-intel lacks chrome: a headless Chrome opens no page there |
+| capability: Android emulator API 30 (macos-x64) | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
+| capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+| capability: iOS 15.2 (macos-arm64) | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS runtimes 16 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS runtimes 17 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS runtimes 18 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 26.4 (macos-arm64) | `macos-26` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 26.4.1 (macos-arm64) | `macos-26` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 26.5 (macos-arm64) | `macos-26` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 27.0 (macos-arm64) | `xcode-27` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 27.1 (macos-arm64) | `xcode-27` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 27.2 (macos-arm64) | `xcode-27` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+| capability: iOS 27.3 (macos-arm64) | `xcode-27` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
+
+What a run in a machine does not show:
+
+- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
+- `mac-15-intel`: graphics are drawn on the processor; it has the Command Line Tools and no Xcode; a cache of the row itself is neither restored nor saved.
+- `mac-26`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
 
 ## World: capabilities
 
@@ -372,7 +388,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: row
 
-12 combinations, 8 exist: tested 8.
+36 combinations, 16 exist: tested 12, argued 4.
 
 ### `make check-row`: each place, normal and with one thing changed
 
@@ -380,6 +396,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 |---|---|
 | linux / host | 🟩 tested |
 | linux / ubuntu-20.04 | 🟩 tested |
+| linux / mac-15 | 🟩 tested |
+| linux / mac-26 | 🟩 tested |
+| linux / mac-27 | 🟩 tested |
+| linux / mac-15-intel | 🟩 tested |
 | macos / host | 🟩 tested |
 | windows / host | 🟩 tested |
 
@@ -389,6 +409,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 |---|---|
 | linux / host | 🟩 tested |
 | linux / ubuntu-20.04 | 🟩 tested |
+| linux / mac-15 | 🟨 argued |
+| linux / mac-26 | 🟨 argued |
+| linux / mac-27 | 🟨 argued |
+| linux / mac-15-intel | 🟨 argued |
 | macos / host | 🟩 tested |
 | windows / host | 🟩 tested |
 
@@ -401,6 +425,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | action: row (macos-arm64) [portability] | `make check-row` |
 | action: row (windows-x64) [portability] | `make check-row` |
 | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-row WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
+| action: row in macos-vm mac-15 (ubuntu-x64) | `make check-row WHERE=mac-15` with macos-vm: arm64, macos-vm-system: 15 |
+| action: row in macos-vm mac-26 (ubuntu-x64) | `make check-row WHERE=mac-26` with macos-vm: arm64, macos-vm-system: 26 |
+| action: row in macos-vm mac-27 (ubuntu-x64) | `make check-row WHERE=mac-27` with macos-vm: arm64, macos-vm-system: 27 |
+| action: row in macos-vm mac-15-intel (ubuntu-x64) | `make check-row WHERE=mac-15-intel` with macos-vm: x64 |
 | action: row (macos-x64) [portability] | `make check-row` |
 | action: ci_tool wrapper (ubuntu-x64) | `make check-ci-tool` |
 | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-ci-tool WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
@@ -408,23 +436,40 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | action: ci_tool wrapper (windows-x64) [portability] | `make check-ci-tool` |
 | action: row (windows-arm64) [portability] | `make check-row` |
 
+### Rules for what does not run
+
+| Rule | Where | Verdict | Why | Cells |
+|---|---|---|---|---|
+| 1 | `check=check-ci-tool, where=mac-15\|mac-26\|mac-27\|mac-15-intel` | argued | the row world proves each machine with check-row; ci_tool on a macOS runner proves the wrapper on macOS | 4 |
+
+
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-ci-tool with where=mac-15; check=check-ci-tool with where=mac-26; check=check-ci-tool with where=mac-27; check=check-ci-tool with where=mac-15-intel.
 ### Cannot exist
 
 | Where | Why |
 |---|---|
 | `where=ubuntu-20.04, system=macos\|windows` | the machine boots under KVM on a Linux runner |
+| `where=mac-15\|mac-26\|mac-27\|mac-15-intel, system=macos\|windows` | the machine boots on a Linux runner |
 
 <details>
-<summary>All 8 cells of row</summary>
+<summary>All 16 cells of row</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
 | `row/check-row/linux/host` | 🟩 tested | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability] |
 | `row/check-row/linux/ubuntu-20.04` | 🟩 tested | action: row in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-row/linux/mac-15` | 🟩 tested | action: row in macos-vm mac-15 (ubuntu-x64) |
+| `row/check-row/linux/mac-26` | 🟩 tested | action: row in macos-vm mac-26 (ubuntu-x64) |
+| `row/check-row/linux/mac-27` | 🟩 tested | action: row in macos-vm mac-27 (ubuntu-x64) |
+| `row/check-row/linux/mac-15-intel` | 🟩 tested | action: row in macos-vm mac-15-intel (ubuntu-x64) |
 | `row/check-row/macos/host` | 🟩 tested | action: row (macos-arm64) [portability]; action: row (macos-x64) [portability] |
 | `row/check-row/windows/host` | 🟩 tested | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
 | `row/check-ci-tool/linux/host` | 🟩 tested | action: ci_tool wrapper (ubuntu-x64) |
 | `row/check-ci-tool/linux/ubuntu-20.04` | 🟩 tested | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
+| `row/check-ci-tool/linux/mac-15` | 🟨 argued | rule 1 |
+| `row/check-ci-tool/linux/mac-26` | 🟨 argued | rule 1 |
+| `row/check-ci-tool/linux/mac-27` | 🟨 argued | rule 1 |
+| `row/check-ci-tool/linux/mac-15-intel` | 🟨 argued | rule 1 |
 | `row/check-ci-tool/macos/host` | 🟩 tested | action: ci_tool wrapper (macos-arm64) [portability] |
 | `row/check-ci-tool/windows/host` | 🟩 tested | action: ci_tool wrapper (windows-x64) [portability] |
 

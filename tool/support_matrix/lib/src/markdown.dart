@@ -3,10 +3,10 @@
 library;
 
 import 'calls.dart';
-import 'jobs.dart';
 import 'lock.dart';
 import 'proofs.dart';
 import 'releases.dart';
+import 'places.dart';
 import 'types.dart';
 import 'verdict.dart';
 
@@ -70,7 +70,7 @@ String renderDoc(
     _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
   _proofTable(out, model, rows, releases);
-  _ownRunnerRows(out, model, rows);
+  _claimedRows(out, model, rows);
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);
   }
@@ -438,23 +438,58 @@ void _grid(
   );
 }
 
-/// Writes the rows that never run in their runner's virtual machine, each with
-/// its check's reason; nothing for a model with no such row.
-void _ownRunnerRows(StringBuffer out, Model model, List<RunRow> rows) {
-  final List<(RunRow, String)> kept = keptOnOwnRunner(rows, model.runners, model.checks);
-  if (kept.isEmpty) {
+/// Writes, for each row of a claimed label, the machine that may stand in for
+/// it or why none does, and, once for each machine named, what a run there does
+/// not show; nothing for a model with no such row.
+void _claimedRows(StringBuffer out, Model model, List<RunRow> rows) {
+  final List<RunRow> claimed = <RunRow>[
+    for (final RunRow row in rows)
+      if (row.label != null) row,
+  ];
+  if (claimed.isEmpty) {
     return;
   }
-  out.writeln('## Rows that never run in a virtual machine');
+  out.writeln('## Where the Mac rows run');
   out.writeln();
-  out.writeln('Each row of a runner with a `vm` can run in that virtual machine, but for the '
-      'rows of a check that states `vm: false`. These rows run on their runner\'s own '
-      'machine alone, also where the runner\'s `vm` says `use: always`.');
+  out.writeln('A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named '
+      'here in place of the hosted runner of its label; any other run, and a row with no machine, uses the '
+      'hosted runner of the label.');
   out.writeln();
-  _table(out, <String>['Row', 'Runner', 'Why not in the virtual machine'], <List<String>>[
-    for (final (RunRow row, String why) in kept)
-      <String>[_cell(row.name), _cell(row.runner, code: true), _cell(why)],
+  final Set<String> named = <String>{};
+  _table(out, <String>['Row', 'Label', 'Machine'], <List<String>>[
+    for (final RunRow row in claimed)
+      <String>[
+        _cell(row.name),
+        _cell(row.label!, code: true),
+        _cell(_machineText(model, row, named)),
+      ],
   ]);
+  if (named.isEmpty) {
+    return;
+  }
+  out.writeln('What a run in a machine does not show:');
+  out.writeln();
+  for (final String name in named.toList()..sort()) {
+    out.writeln('- `$name`: ${model.places.machines[name]!.notShown}.');
+  }
+  out.writeln();
+}
+
+/// The machine of [row] with its system and tools, its name added to [named],
+/// or why it has none.
+String _machineText(Model model, RunRow row, Set<String> named) {
+  final VirtualMac? virtualMac = row.virtualMac;
+  if (virtualMac == null) {
+    return 'none: ${row.noVirtualMacWhy}';
+  }
+  final Machine machine = model.places.machines[virtualMac.machine]!;
+  named.add(machine.name);
+  return <String>[
+    machine.name,
+    '${machine.os} ${machine.version}',
+    for (final MapEntry<String, String> tool in machine.tools.entries)
+      tool.value.isEmpty ? 'no ${tool.key}' : '${tool.key} ${tool.value}',
+  ].join(', ');
 }
 
 /// Writes the table of the rows of [world] with the command that runs each.

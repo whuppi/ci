@@ -25,6 +25,7 @@ import 'package:support_matrix/src/lock.dart';
 import 'package:support_matrix/src/markdown.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/names.dart';
+import 'package:support_matrix/src/places.dart';
 import 'package:support_matrix/src/probe.dart';
 import 'package:support_matrix/src/proofs.dart';
 import 'package:support_matrix/src/releases.dart';
@@ -125,9 +126,10 @@ int _run(List<String> args) {
   final Model model;
   final Map<String, String> runnerLabels;
   try {
-    runnerLabels = readRunnerLabels();
+    final Places places = readPlaces();
+    runnerLabels = places.titles;
     Model parsed =
-        parseModel(File(modelPath).readAsStringSync(), runnerLabels: runnerLabels);
+        parseModel(File(modelPath).readAsStringSync(), places: places);
     final String? rowKeys = parsed.rowKeys;
     if (rowKeys != null) {
       readRowKeys(treeRowKeysPath(rowKeys));

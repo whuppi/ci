@@ -1,6 +1,8 @@
 /// The types the support gate passes between its stages.
 library;
 
+import 'places.dart';
+
 /// A machine a CI row runs on.
 class Runner {
   /// Creates a runner.
@@ -8,12 +10,7 @@ class Runner {
       [this.versions = const <String, String>{},
       this.scarce,
       this.ceiling,
-      this.slowdown,
-      this.vm]);
-
-  /// The virtual machine that can run this runner's rows on another runner;
-  /// null when the model states none.
-  final StandIn? vm;
+      this.slowdown]);
 
   /// The short name used in row names.
   final String title;
@@ -38,42 +35,25 @@ class Runner {
   final int? slowdown;
 }
 
-/// How a runner's rows use its virtual machine: a `vm`'s `use`.
-enum StandInUse {
-  /// Two jobs, and one of them runs the row: the runner's own when it gets a
-  /// machine in time, else the virtual machine's.
-  fallback,
+/// The machine a row may run on instead of its label, and what the row is
+/// there: its limit and its `make` arguments.
+class VirtualMac {
+  /// Creates one.
+  const VirtualMac(this.machine, this.host, this.timeoutMinutes, this.args);
 
-  /// One job, in the virtual machine. The runner's own machines are never
-  /// asked for.
-  always,
+  /// The machine's name in the tool's places file.
+  final String machine;
 
-  /// Two jobs: the virtual machine's always runs the row and must pass, and
-  /// the runner's own runs it too when it gets a machine.
-  both,
-}
+  /// The label the machine boots on: what the plan answers for the row's pair
+  /// exactly when the run uses the machine.
+  final String host;
 
-/// A virtual machine that stands in for a runner whose machines are not always
-/// to be had: a runner's `vm`. By its [use], each row of that runner is two
-/// jobs of a run, one on the runner and one in the machine, or the machine's
-/// job alone.
-class StandIn {
-  /// Creates a substitute.
-  const StandIn(this.runner, this.keys, this.minutes,
-      [this.use = StandInUse.fallback]);
+  /// The row's limit in minutes when it runs in the machine.
+  final int timeoutMinutes;
 
-  /// How the runner's rows use the machine.
-  final StandInUse use;
-
-  /// The runner key the virtual machine boots on.
-  final String runner;
-
-  /// The row keys the machine's job carries beside the row's own; they say
-  /// that the row runs in the machine, where its capabilities are set up.
-  final Map<String, String> keys;
-
-  /// The minutes the machine adds to a row's limit: its boot, and its speed.
-  final int minutes;
+  /// The row's `NAME=value` pairs there; a `SLOWDOWN` is multiplied by the
+  /// machine's.
+  final List<String> args;
 }
 
 /// What decides whether a proof passes, and so what a person does when it is
@@ -154,12 +134,17 @@ class Check {
     this.permissions = const <String, String>{},
     this.permissionsWhy,
     this.onForks = false,
-    this.noVmWhy,
+    this.noVirtualMac,
+    this.virtualMacMinutes,
   });
 
-  /// Why the check's rows never run in their runner's virtual machine (the
-  /// check's `vm: false` and its `vm_why`); null for a check that runs there.
-  final String? noVmWhy;
+  /// Why the check's rows never run in a virtual Mac in place of their
+  /// label (`no_virtual_mac`); null for a check whose rows may.
+  final String? noVirtualMac;
+
+  /// The limit in minutes of the check's rows in a machine, in place of the
+  /// computed one; null for the computed one.
+  final int? virtualMacMinutes;
 
   /// Whether the check's rows run on a pull request from a fork although their
   /// grant writes: GitHub lowers a fork's token to read, and the capabilities
@@ -644,7 +629,11 @@ const int reportMinutes = 4;
 /// Its class is computed; a table's class column is the only typed class.
 class RowSpec {
   /// Creates a row spec.
-  const RowSpec(this.cell, this.runner, [this.timeoutMinutes]);
+  const RowSpec(this.cell, this.runner,
+      [this.timeoutMinutes, this.virtualMacMinutes]);
+
+  /// The row's limit in minutes in a machine, or null to take the check's.
+  final int? virtualMacMinutes;
 
   /// The id of the cell the row sits on.
   final String cell;
@@ -866,7 +855,11 @@ class Model {
     this.exceptions = const <CallException>[],
     this.extraCalls = const <ExtraCall>[],
     this.unread,
+    this.places = const Places(),
   });
+
+  /// The labels and machines the tool knows.
+  final Places places;
 
   /// The gitignore patterns naming the files no row reads, when the model
   /// names any.
@@ -1027,7 +1020,25 @@ class RunRow {
     this.onForks = false,
     this.stage,
     this.stageAfter,
+    this.label,
+    this.virtualMac,
+    this.noVirtualMacWhy,
+    this.needsKey = false,
   });
+
+  /// The runner key when it is a label the places file claims, which the row
+  /// claims and its first step compares with the machine it runs on.
+  final String? label;
+
+  /// The machine that may stand in for the row's label; null when none may.
+  final VirtualMac? virtualMac;
+
+  /// Why a row of a [label] has no virtual Mac; null when it has one.
+  final String? noVirtualMacWhy;
+
+  /// Whether the row's own keys boot a machine that needs the image key,
+  /// whatever the run's switch says.
+  final bool needsKey;
 
   /// The check's `on_forks`.
   final bool onForks;

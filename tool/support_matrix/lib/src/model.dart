@@ -4,18 +4,20 @@ library;
 import 'package:yaml/yaml.dart';
 
 import 'permissions.dart';
+import 'places.dart';
 import 'types.dart';
 
 /// Parses [yamlText] into a [Model].
 ///
-/// [runnerLabels] is the table of standard runner labels, read from the tool's
-/// data file by the caller; a runner key the table knows takes that title
-/// when the model gives none.
+/// [places] is the tool's table of labels and machines, read from its data
+/// file by the caller; a runner key it knows takes that title when the model
+/// gives none.
 ///
 /// Throws a [FormatException] whose message starts with the path of the
 /// offending key, such as `worlds.web.factors.browser.from: ...`.
 Model parseModel(String yamlText,
-    {Map<String, String> runnerLabels = const <String, String>{}}) {
+    {Places places = const Places()}) {
+  final Map<String, String> runnerLabels = places.titles;
   final Object? root = _load(yamlText);
   final Map<String, Object?> top = _map(root, '');
   if (top.containsKey('paths')) {
@@ -145,18 +147,6 @@ Model parseModel(String yamlText,
     runners[entry.key] = _runner(
         entry.value, entry.key, 'runners.${entry.key}', rangeNames, runnerLabels);
   }
-  for (final MapEntry<String, Runner> entry in runners.entries) {
-    final StandIn? vm = entry.value.vm;
-    if (vm == null) {
-      continue;
-    }
-    final Runner? host = runners[vm.runner];
-    if (host == null || host.vm != null || vm.runner == entry.key) {
-      throw FormatException(
-          'runners.${entry.key}.vm.runner: "${vm.runner}" must be another runner of the model, one with no vm of its own');
-    }
-  }
-
   final List<String>? unread =
       top.containsKey('unread') ? _unreadPatterns(top['unread']) : null;
 
@@ -188,11 +178,12 @@ Model parseModel(String yamlText,
         throw FormatException(
             '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
       }
-      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes'});
+      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout_minutes') ? _int(item['timeout_minutes'], '$at.timeout_minutes') : null,
+        _virtualMacMinutes(item, at),
       ));
     }
   }
@@ -233,7 +224,21 @@ Model parseModel(String yamlText,
         ? _exceptions(top['exceptions'], variants)
         : const <CallException>[],
     unread: unread,
+    places: places,
   );
+}
+
+/// The `virtual_mac_minutes` of a check or a row: a whole number above 0, or null
+/// when it states none.
+int? _virtualMacMinutes(Map<String, Object?> map, String path) {
+  if (!map.containsKey('virtual_mac_minutes')) {
+    return null;
+  }
+  final int minutes = _int(map['virtual_mac_minutes'], '$path.virtual_mac_minutes');
+  if (minutes < 1) {
+    throw FormatException('$path.virtual_mac_minutes: must be a whole number of minutes above 0');
+  }
+  return minutes;
 }
 
 /// The patterns of the `unread` key: non-empty text, none holding a control
@@ -613,7 +618,7 @@ Runner _runner(
 ) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path,
-      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown', 'vm'});
+      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown'});
   int? ceiling;
   if (map.containsKey('ceiling')) {
     ceiling = _int(map['ceiling'], '$path.ceiling');
@@ -668,38 +673,7 @@ Runner _runner(
     scarce,
     ceiling,
     slowdown,
-    map.containsKey('vm') ? _standIn(map['vm'], '$path.vm') : null,
   );
-}
-
-/// Reads a runner's `vm`: the runner the virtual machine boots on, the row
-/// keys of its job, the minutes it adds to a row's limit, and how the
-/// runner's rows use it.
-StandIn _standIn(Object? node, String path) {
-  final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'runner', 'keys', 'minutes', 'use'});
-  final int minutes = _int(_need(map, path, 'minutes'), '$path.minutes');
-  if (minutes < 0) {
-    throw FormatException('$path.minutes: must be a whole number of minutes, 0 or above');
-  }
-  return StandIn(
-    _string(_need(map, path, 'runner'), '$path.runner'),
-    _textMap(_need(map, path, 'keys'), '$path.keys'),
-    minutes,
-    map.containsKey('use')
-        ? _standInUse(_string(map['use'], '$path.use'), '$path.use')
-        : StandInUse.fallback,
-  );
-}
-
-StandInUse _standInUse(String text, String path) {
-  for (final StandInUse use in StandInUse.values) {
-    if (use.name == text) {
-      return use;
-    }
-  }
-  throw FormatException(
-      '$path: "$text" is not one of ${StandInUse.values.map((StandInUse u) => u.name).join(', ')}');
 }
 
 /// Reads a `slowdown` key of a runner or a factor value: a whole number above 0,
@@ -765,8 +739,8 @@ Check _check(
     'permissions',
     'permissions_why',
     'on_forks',
-    'vm',
-    'vm_why',
+    'no_virtual_mac',
+    'virtual_mac_minutes',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -808,22 +782,15 @@ Check _check(
   final Map<String, String> permissions = statesPermissions
       ? _permissions(map['permissions'], '$path.permissions')
       : const <String, String>{};
-  String? noVmWhy;
-  if (map.containsKey('vm')) {
-    if (_flag(map['vm'], '$path.vm')) {
-      throw FormatException(
-          '$path.vm: only false is stated; a check runs in its runner\'s virtual machine unless it says otherwise');
+  String? noVirtualMac;
+  if (map.containsKey('no_virtual_mac')) {
+    noVirtualMac = _string(map['no_virtual_mac'], '$path.no_virtual_mac');
+    if (noVirtualMac.trim().isEmpty) {
+      throw FormatException('$path.no_virtual_mac: is empty; say why the check\'s rows cannot run in a machine');
     }
-    noVmWhy = map.containsKey('vm_why') ? _string(map['vm_why'], '$path.vm_why') : null;
-    if (noVmWhy == null || noVmWhy.trim().isEmpty) {
-      throw FormatException(
-          '$path.vm_why: a check that states vm: false says why its rows cannot run in the virtual machine');
+    if (noVirtualMac != noVirtualMac.trim() || _hasControl(noVirtualMac)) {
+      throw FormatException('$path.no_virtual_mac: must be one line without a control character');
     }
-    if (noVmWhy != noVmWhy.trim() || _hasControl(noVmWhy)) {
-      throw FormatException('$path.vm_why: must be one line without a control character');
-    }
-  } else if (map.containsKey('vm_why')) {
-    throw FormatException('$path.vm_why: only a check with vm: false has one');
   }
   final bool onForks =
       map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
@@ -852,7 +819,8 @@ Check _check(
     permissions: permissions,
     permissionsWhy: permissionsWhy,
     onForks: onForks,
-    noVmWhy: noVmWhy,
+    noVirtualMac: noVirtualMac,
+    virtualMacMinutes: _virtualMacMinutes(map, path),
   );
 }
 

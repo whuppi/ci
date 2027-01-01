@@ -3,8 +3,6 @@
 /// table (`tool/support.plan.json`) names.
 library;
 
-import 'dart:convert';
-
 import 'permissions.dart';
 import 'types.dart';
 
@@ -24,7 +22,12 @@ class RowJob {
     this.grantWhy = '',
     this.onForks = false,
     this.keepsUnread = false,
+    this.needsKey = false,
   });
+
+  /// Whether the rows boot a machine that needs the image key, whatever the
+  /// run's switch says: a run without the key leaves the job out.
+  final bool needsKey;
 
   /// Whether the rows keep the files no other row reads (`unread: keep`). They
   /// are the only rows a pull request of such files alone takes, so they are a
@@ -78,7 +81,10 @@ bool isRarerClass(RowClass rowClass) => rowClassRarity(rowClass) >= 2;
 
 /// The job id of a row group.
 String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
-    {String? stage, bool onForks = false, bool keepsUnread = false}) {
+    {String? stage,
+    bool onForks = false,
+    bool keepsUnread = false,
+    bool needsKey = false}) {
   final List<String> scopes = <String>[
     for (final MapEntry<String, String> entry in grant.entries)
       '${entry.key}-${entry.value}',
@@ -88,6 +94,7 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
     if (keepsUnread) 'unread-keep',
     ...scopes,
     if (onForks) 'on-forks',
+    if (needsKey) 'needs-key',
     if (stage != null) 'stage-$stage',
     if (oneAtATime) 'one-at-a-time',
   ].join('-');
@@ -95,134 +102,6 @@ String rowJobId(RowClass rowClass, Map<String, String> grant, bool oneAtATime,
 
 /// Whether [row] keeps the unread files.
 bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
-
-/// What follows a row's name in the name of its virtual machine's job, where
-/// the row's own runner comes first ([StandInUse.fallback]). The scripts that
-/// pair the two jobs of a row read the same mark.
-const String standInMark = ' [VM]';
-
-/// What follows a row's name in the name of the job on its own runner, where
-/// the virtual machine's job is the row ([StandInUse.both]).
-const String ownRunnerMark = ' [hosted]';
-
-/// The row field that says which job of a pair a row is. `hosted` is the job on
-/// the row's own runner, which may never get a machine; `vm` the machine's job
-/// that waits for it and claims the row; `vm-required` the machine's job that
-/// always runs the row.
-const String machineField = 'machine';
-
-/// The row field of a pair's marked row: the name of the row it pairs with.
-const String pairField = 'pair';
-
-/// Whether [row] is the job of a pair on the row's own runner, which may never
-/// get a machine.
-bool isPairFirst(RunRow row) => row.keys[machineField] == 'hosted';
-
-/// Whether [row] is the job of a pair whose name is the row's own: the other
-/// job carries a mark after that name, and names this one in its `pair`.
-bool isPairBase(RunRow row) =>
-    row.keys.containsKey(machineField) && !row.keys.containsKey(pairField);
-
-/// [rows] with the virtual machine of each row's runner written in, from
-/// [runners]. The machine's row is on the machine's runner, with the machine's
-/// keys beside the row's own and the machine's minutes on its limit. What a
-/// row of a runner with a `vm` becomes is the machine's `use`:
-///
-/// - [StandInUse.fallback]: two rows, itself on its own runner and the
-///   machine's row, named with [standInMark]. One of the two jobs runs it.
-/// - [StandInUse.always]: the machine's row alone, under the row's name.
-/// - [StandInUse.both]: two rows, the machine's under the row's name, which
-///   always runs, and the row on its own runner, named with [ownRunnerMark],
-///   which runs too when it gets a machine.
-///
-/// A walk row and a staged row get the machine's row alone whatever the use: a
-/// walk runs one machine at a time, and the stages of a cell group hand files
-/// on, so each needs one kind of machine.
-///
-/// A row of a check that states `vm: false` ([checks]) stays as it is, on its
-/// own runner alone, whatever the use and walked or not: a row that exists
-/// runs somewhere, so under [StandInUse.always] it is the one row of its
-/// runner that still asks for the runner's own machine ([keptOnOwnRunner]).
-List<RunRow> withStandIns(List<RunRow> rows, Map<String, Runner> runners,
-    [Map<String, Check> checks = const <String, Check>{}]) {
-  final List<RunRow> out = <RunRow>[];
-  for (final RunRow row in rows) {
-    final StandIn? vm = runners[row.runner]?.vm;
-    if (vm == null || checks[row.check]?.noVmWhy != null) {
-      out.add(row);
-      continue;
-    }
-    final bool alone =
-        vm.use == StandInUse.always || row.walked || row.stage != null;
-    RunRow machine(String name, Map<String, String> fields) => _copy(row,
-        name: name,
-        runner: vm.runner,
-        timeoutMinutes: row.timeoutMinutes + vm.minutes,
-        keys: <String, String>{...row.keys, ...vm.keys, ...fields});
-    if (alone) {
-      out.add(machine(row.name, const <String, String>{}));
-    } else if (vm.use == StandInUse.both) {
-      out.add(machine(row.name, const <String, String>{machineField: 'vm-required'}));
-      out.add(_copy(row,
-          name: '${row.name}$ownRunnerMark',
-          keys: <String, String>{
-            ...row.keys,
-            machineField: 'hosted',
-            pairField: row.name,
-          }));
-    } else {
-      out.add(_copy(row,
-          keys: <String, String>{...row.keys, machineField: 'hosted'}));
-      out.add(machine('${row.name}$standInMark',
-          <String, String>{machineField: 'vm', pairField: row.name}));
-    }
-  }
-  return out;
-}
-
-/// The rows of [rows] that never run in their runner's virtual machine, each
-/// with its check's reason: the rows of a check with `vm: false` on a runner
-/// with a `vm`, in table order.
-List<(RunRow, String)> keptOnOwnRunner(
-    List<RunRow> rows, Map<String, Runner> runners, Map<String, Check> checks) => <(RunRow, String)>[
-      for (final RunRow row in rows)
-        if (runners[row.runner]?.vm != null && checks[row.check]?.noVmWhy != null)
-          (row, checks[row.check]!.noVmWhy!),
-    ];
-
-/// One line for each check whose rows keep a job on a runner whose `vm` says
-/// [StandInUse.always]: the runner's machines are still asked for, by these
-/// rows alone, which is worth a reader's notice and is no problem.
-List<String> standInNotices(
-    List<RunRow> rows, Map<String, Runner> runners, Map<String, Check> checks) {
-  final Map<String, int> counts = <String, int>{};
-  for (final (RunRow row, String _) in keptOnOwnRunner(rows, runners, checks)) {
-    if (runners[row.runner]!.vm!.use == StandInUse.always) {
-      final String key = '${row.check}\t${row.runner}';
-      counts[key] = (counts[key] ?? 0) + 1;
-    }
-  }
-  return <String>[
-    for (final MapEntry<String, int> entry in counts.entries)
-      'checks.${entry.key.split('\t').first}: vm: false keeps ${entry.value} of its rows on '
-          '${entry.key.split('\t').last}, whose vm says use: always; those rows still need that runner\'s own machines',
-  ];
-}
-
-RunRow _copy(RunRow row,
-        {String? name, String? runner, int? timeoutMinutes, required Map<String, String> keys}) =>
-    RunRow(name ?? row.name, row.rowClass, runner ?? row.runner, row.check, row.args,
-        keys, timeoutMinutes ?? row.timeoutMinutes, row.cells, row.walked,
-        hung: row.hung,
-        grant: row.grant,
-        grantWhy: row.grantWhy,
-        onForks: row.onForks,
-        stage: row.stage,
-        stageAfter: row.stageAfter);
-
-/// Why a job that holds a pair reads the run: the virtual machine's job asks
-/// whether the other job of its pair has started.
-const String pairPermissionsWhy = 'a row of two machines asks which of its two jobs runs it';
 
 /// The rows jobs of [rows], in id order. A row group is one job; a rarer
 /// class's job waits for the base jobs of the same grant that hold rows. Rows
@@ -234,7 +113,10 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
   final Map<String, RunRow> first = <String, RunRow>{};
   for (final RunRow row in rows) {
     final String id = rowJobId(row.rowClass, row.grant, row.walked,
-        stage: row.stage, onForks: row.onForks, keepsUnread: _keepsUnread(row));
+        stage: row.stage,
+        onForks: row.onForks,
+        keepsUnread: _keepsUnread(row),
+        needsKey: row.needsKey);
     groups.putIfAbsent(id, () => <RunRow>[]).add(row);
     first.putIfAbsent(id, () => row);
   }
@@ -246,12 +128,15 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       if (isRarerClass(sample.rowClass))
         for (final bool kind in <bool>[if (!keeps) false, true])
           rowJobId(RowClass.base, sample.grant, false,
-              onForks: sample.onForks, keepsUnread: kind),
+              onForks: sample.onForks, keepsUnread: kind, needsKey: sample.needsKey),
     ].where(groups.containsKey).toList();
     final String? previous = sample.stageAfter == null
         ? null
         : rowJobId(sample.rowClass, sample.grant, false,
-            stage: sample.stageAfter, onForks: sample.onForks, keepsUnread: keeps);
+            stage: sample.stageAfter,
+            onForks: sample.onForks,
+            keepsUnread: keeps,
+            needsKey: sample.needsKey);
     final String? stageWait = groups.containsKey(previous) ? previous : null;
     final List<String> whys = <String>{
       for (final RunRow row in groups[id]!)
@@ -264,6 +149,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       grant: sample.grant,
       onForks: sample.onForks,
       keepsUnread: keeps,
+      needsKey: sample.needsKey,
       waitsFor: <String>[?stageWait, ...bases],
       oneAtATime: sample.walked,
       rows: groups[id]!,
@@ -301,7 +187,6 @@ const String defaultPermissionsWhy = 'reads the checkout the row runs in';
 Map<String, String> permissionsOf(RowJob job) {
   final Map<String, String> all = <String, String>{
     'contents': defaultContentsLevel,
-    if (job.rows.any(isPairFirst)) 'actions': 'read',
     ...job.grant,
   };
   return <String, String>{for (final String k in all.keys.toList()..sort()) k: all[k]!};
@@ -314,16 +199,16 @@ String rowJobsText(List<RowJob> jobs, String steps) {
   final StringBuffer out = StringBuffer();
   for (final RowJob job in jobs) {
     out.writeln('  ${job.id}:');
-    out.writeln('    name: \${{ matrix.name }}');
+    final bool hasVirtualMac = job.rows.any((RunRow r) => r.virtualMac != null);
+    out.writeln(hasVirtualMac
+        ? "    name: \${{ matrix.name }}\${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}"
+        : '    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
     out.writeln("    if: ${ifOf(job)}");
     out.writeln('    permissions:');
     for (final MapEntry<String, String> entry in permissionsOf(job).entries) {
-      final String why = job.grant.containsKey(entry.key)
-          ? job.grantWhy
-          : entry.key == 'actions'
-              ? pairPermissionsWhy
-              : defaultPermissionsWhy;
+      final String why =
+          job.grant.containsKey(entry.key) ? job.grantWhy : defaultPermissionsWhy;
       out.writeln('      ${entry.key}: ${entry.value}  # $why');
     }
     out.writeln('    # The contexts reference, "Context availability", has the row');
@@ -332,7 +217,15 @@ String rowJobsText(List<RowJob> jobs, String steps) {
     out.writeln('    strategy:');
     out.writeln('      fail-fast: false');
     if (job.oneAtATime) {
-      out.writeln('      max-parallel: 1');
+      // One machine at a time is the scarce hosted runner's rule: where every
+      // row has one machine and the run uses it, the rule does not hold.
+      final Set<String> keys = <String>{
+        for (final RunRow r in job.rows) _runnerKey(r),
+      };
+      final RunRow any = job.rows.first;
+      out.writeln(keys.length == 1 && any.virtualMac != null
+          ? '      max-parallel: \${{ ${_inMachine(any)} && 8 || 1 }}'
+          : '      max-parallel: 1');
     }
     out.writeln('      matrix:');
     out.writeln('        include:');
@@ -340,11 +233,6 @@ String rowJobsText(List<RowJob> jobs, String steps) {
       out.writeln('          - { ${_matrixFields(row).join(', ')} }');
     }
     out.writeln('    runs-on: \${{ matrix.runner }}');
-    if (job.rows.any(isPairFirst)) {
-      out.writeln('    # A pair\'s job on the row\'s own runner may never get its machine: the gate judges the');
-      out.writeln('    # row by the job that ran it, never by this job\'s result.');
-      out.writeln("    continue-on-error: \${{ matrix.$machineField == 'hosted' }}");
-    }
     out.writeln('    timeout-minutes: \${{ matrix.job_timeout_minutes }}');
     out.writeln('    steps:');
     for (final String line in steps.split('\n')) {
@@ -356,22 +244,65 @@ String rowJobsText(List<RowJob> jobs, String steps) {
   return out.toString();
 }
 
+/// The expression that is true where the run puts [row], one a machine may
+/// stand in for, in that machine: the plan answers the row's pair with the
+/// machine's host label exactly then, and with the row's own label when not.
+/// For an own Mac it answers an array of labels, and an array compared with a
+/// text is false in GitHub's expressions (both become numbers, NaN), which is
+/// right: the row then runs on the Mac, not in the machine.
+String _inMachine(RunRow row) =>
+    "fromJSON(needs.plan.outputs.runners)['${_runnerKey(row)}'] == '${row.virtualMac!.host}'";
+
+/// A matrix value that is [there] where the run puts [row] in its machine, else
+/// [here]. Both are literals of an expression.
+String _either(RunRow row, String there, String here) =>
+    '"\${{ ${_inMachine(row)} && $there || $here }}"';
+
+/// The label the row's runner is asked for: the row's own, paired with the
+/// machine that may stand in for it.
+String _runnerKey(RunRow row) {
+  final VirtualMac? virtualMac = row.virtualMac;
+  return virtualMac == null ? row.runner : '${row.runner}>${virtualMac.machine}';
+}
+
+/// The runner labels of the plan step: each row's runner, as its matrix asks
+/// for it.
+Set<String> runnerKeysOf(List<RowJob> jobs) => <String>{
+      for (final RowJob job in jobs)
+        for (final RunRow row in job.rows) _runnerKey(row),
+    };
+
 /// The matrix fields of one row, in the order the rows of a workflow have
 /// always carried them. The runner is the plan's resolved label, read at the
-/// row's own label as a literal index: zizmor's `obfuscation` audit refuses a
-/// computed index.
-List<String> _matrixFields(RunRow row) => <String>[
-      'name: "${row.name}"',
-      'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${row.runner}\'] }}"',
-      'make: ${row.check}',
-      if (row.args.isNotEmpty) 'args: "${row.args.join(' ')}"',
-      for (final MapEntry<String, String> c in row.keys.entries)
-        '${c.key}: ${scalarOf(c.value)}',
+/// row's own key as a literal index: zizmor's `obfuscation` audit refuses a
+/// computed index. A row a machine may stand in for decides its machine, its
+/// limit and its `SLOWDOWN` by what the plan says the run uses.
+List<String> _matrixFields(RunRow row) {
+  final VirtualMac? virtualMac = row.virtualMac;
+  final String args = row.args.join(' ');
+  return <String>[
+    'name: "${row.name}"',
+    'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${_runnerKey(row)}\'] }}"',
+    if (virtualMac != null) 'virtual_mac: ${_either(row, "'${virtualMac.machine}'", "''")}',
+    if (row.label != null) 'label: "${row.label}"',
+    'make: ${row.check}',
+    if (row.args.isNotEmpty)
+      virtualMac == null || virtualMac.args.join(' ') == args
+          ? 'args: "$args"'
+          : 'args: ${_either(row, "'${virtualMac.args.join(' ')}'", "'$args'")}',
+    for (final MapEntry<String, String> c in row.keys.entries)
+      '${c.key}: ${scalarOf(c.value)}',
+    if (virtualMac == null) ...<String>[
       'timeout_minutes: ${row.timeoutMinutes}',
       'job_timeout_minutes: ${row.timeoutMinutes + reportMinutes}',
-      if (row.hung != null) 'hung: ${row.hung}',
-      'class: ${rowClassName(row.rowClass)}',
-    ];
+    ] else ...<String>[
+      'timeout_minutes: ${_either(row, '${virtualMac.timeoutMinutes}', '${row.timeoutMinutes}')}',
+      'job_timeout_minutes: ${_either(row, '${virtualMac.timeoutMinutes + reportMinutes}', '${row.timeoutMinutes + reportMinutes}')}',
+    ],
+    if (row.hung != null) 'hung: ${row.hung}',
+    'class: ${rowClassName(row.rowClass)}',
+  ];
+}
 
 /// [value] as a YAML scalar of a generated line: `true` and `false` as they
 /// are, every other text in quotes, so a version such as `37.0` stays text.
@@ -402,10 +333,26 @@ String planTableJson(List<RowJob> jobs) {
         '"runners": {$counts}, "grant": [${grant.join(', ')}], "stage": $stage, "waits_for": '
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
-        '"pairs": ${jsonEncode(<String>[for (final RunRow row in job.rows) if (isPairBase(row)) row.name])}, '
+        '${job.needsKey ? '"needs_key": true, ' : ''}'
         '"one_at_a_time": ${job.oneAtATime}}');
     out.write(i == jobs.length - 1 ? '\n' : ',\n');
   }
   out.write('  ]\n}\n');
   return out.toString();
+}
+
+/// One line for each reason a row of a claimed label runs on the hosted runner
+/// alone, with how many rows it holds there.
+List<String> hostedNotices(List<RunRow> rows) {
+  final Map<String, int> counts = <String, int>{};
+  for (final RunRow row in rows) {
+    final String? why = row.noVirtualMacWhy;
+    if (why != null) {
+      counts[why] = (counts[why] ?? 0) + 1;
+    }
+  }
+  return <String>[
+    for (final MapEntry<String, int> e in counts.entries)
+      '${e.value} ${e.value == 1 ? 'row needs' : 'rows need'} the hosted runner: ${e.key}',
+  ];
 }

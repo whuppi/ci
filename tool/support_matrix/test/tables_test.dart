@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 
 import 'package:support_matrix/src/model.dart';
+import 'package:support_matrix/src/places.dart';
 import 'package:support_matrix/src/rows.dart';
 import 'package:support_matrix/src/tables.dart';
 import 'package:support_matrix/src/types.dart';
@@ -83,6 +84,13 @@ List<String> rowLines(Model model) => deriveRows(model)
     .toList();
 
 void main() {
+  test('a model with tables keeps the places it was read with', () {
+    final Places places = readPlaces('data/places.json');
+    final Expanded out = expandTables(parseModel(tableModel(), places: places),
+        readFile: (String path) => levelsText);
+    expect(out.model.places, same(places));
+  });
+
   group('the table file', () {
     test('a good table fills values, labels, keys and classes in order', () {
       final Expanded result = filled(tableModel());

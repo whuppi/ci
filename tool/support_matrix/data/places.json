@@ -1,0 +1,85 @@
+{
+  "claimed_os": "macos",
+  "tools": ["xcode"],
+  "login": { "safari": "", "ios-simulator": "", "screen": "login" },
+  "labels": {
+    "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "ubuntu-24.04-arm": { "title": "ubuntu-arm64", "os": "linux", "cpu": "arm64" },
+    "ubuntu-26.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64" },
+    "windows-2025-vs2026": { "title": "windows-x64", "os": "windows", "cpu": "x64" },
+    "windows-11-arm": { "title": "windows-arm64", "os": "windows", "cpu": "arm64" },
+    "macos-15": { "title": "macos-arm64", "os": "macos", "version": "15", "xcode": "16", "cpu": "arm64" },
+    "macos-26": { "title": "macos-arm64", "os": "macos", "version": "26", "xcode": "26", "cpu": "arm64" },
+    "xcode-27": { "title": "macos-arm64", "os": "macos", "version": "27", "xcode": "27", "cpu": "arm64" },
+    "macos-15-intel": { "title": "macos-x64", "os": "macos", "version": "15", "xcode": "16", "cpu": "x64" }
+  },
+  "machines": {
+    "mac-15": {
+      "for": ["macos-15"],
+      "host": "ubuntu-26.04",
+      "keys": { "macos-vm": "arm64", "macos-vm-system": "15" },
+      "os": "macos",
+      "version": "15.7.7",
+      "xcode": "16.4",
+      "cpu": "arm64",
+      "boot_minutes": 12,
+      "login_minutes": 8,
+      "slowdown": 2,
+      "secret": false,
+      "lacks": {},
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+    },
+    "mac-26": {
+      "for": ["macos-26"],
+      "host": "ubuntu-26.04",
+      "keys": { "macos-vm": "arm64", "macos-vm-system": "26" },
+      "os": "macos",
+      "version": "26.6.2",
+      "xcode": "26.5",
+      "cpu": "arm64",
+      "boot_minutes": 12,
+      "login_minutes": 8,
+      "slowdown": 2,
+      "secret": false,
+      "lacks": {},
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+    },
+    "mac-27": {
+      "for": ["xcode-27"],
+      "host": "ubuntu-26.04",
+      "keys": { "macos-vm": "arm64", "macos-vm-system": "27" },
+      "os": "macos",
+      "version": "27.2",
+      "xcode": "27.2",
+      "cpu": "arm64",
+      "boot_minutes": 12,
+      "login_minutes": 8,
+      "slowdown": 2,
+      "secret": false,
+      "lacks": {
+        "ios-simulator": "the simulator of iOS 27 opens no page in an hour on some of GitHub's processors"
+      },
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+    },
+    "mac-15-intel": {
+      "for": ["macos-15-intel"],
+      "host": "ubuntu-24.04",
+      "keys": { "macos-vm": "x64" },
+      "os": "macos",
+      "version": "15.8.5",
+      "xcode": "",
+      "cpu": "x64",
+      "boot_minutes": 8,
+      "login_minutes": 0,
+      "slowdown": 2,
+      "secret": true,
+      "lacks": {
+        "chrome": "a headless Chrome opens no page there",
+        "safari": "nobody can be logged in at its screen",
+        "ios-simulator": "nobody can be logged in at its screen",
+        "screen": "nobody can be logged in at its screen"
+      },
+      "not_shown": "graphics are drawn on the processor; it has the Command Line Tools and no Xcode; a cache of the row itself is neither restored nor saved"
+    }
+  }
+}

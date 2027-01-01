@@ -74,6 +74,20 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `test-example-android` | test | product |  |  | `test-example-android` | int: Android (ubuntu-x64); int: Android API 37 (ubuntu-x64) |
 | `test-example-device` | test | product |  |  | `test-example-device` | a developer's machine only |
 
+## Where the Mac rows run
+
+A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
+
+| Row | Label | Machine |
+|---|---|---|
+| pkg: Web (macos-arm64) [portability] | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+| pkg: Web Safari (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+| pkg: Unit (macos-arm64) [portability] | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
+
+What a run in a machine does not show:
+
+- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
+
 ## World: web
 
 180 combinations, 144 exist: tested 7, covered 1, todo 134, no verdict 2.

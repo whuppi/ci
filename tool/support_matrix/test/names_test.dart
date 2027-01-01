@@ -3,16 +3,18 @@ import 'package:test/test.dart';
 import 'package:support_matrix/src/model.dart';
 import 'package:support_matrix/src/names.dart';
 import 'package:support_matrix/src/rows.dart';
+import 'package:support_matrix/src/places.dart';
 import 'package:support_matrix/src/runner_labels.dart';
 import 'package:support_matrix/src/types.dart';
 import 'helpers.dart';
 
 /// The runner-title table the checks read, from the tool's data file.
-final Map<String, String> standardLabels = readRunnerLabels('data/runner_labels.txt');
+final Places places = readPlaces('data/places.json');
+final Map<String, String> standardLabels = places.titles;
 
 /// [yaml] run through the checks that read the model alone.
 List<Problem> modelProblems(String yaml) {
-  final Model model = parseModel(yaml, runnerLabels: standardLabels);
+  final Model model = parseModel(yaml, places: places);
   return <Problem>[
     ...checkRunnerLabels(model, standardLabels),
     ...checkNames(model, const <RunRow>[]),
@@ -39,7 +41,7 @@ void main() {
         smallModel(
           runners: '  macos-15: { at: { where: here } }',
         ),
-        runnerLabels: standardLabels,
+        places: places,
       );
       expect(model.runners['macos-15']!.title, 'macos-arm64');
       expect(kinds(checkRunnerLabels(model, standardLabels)), isEmpty);
