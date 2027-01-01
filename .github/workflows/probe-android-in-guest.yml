@@ -1,8 +1,10 @@
 name: Probe - the Android phone started by a Mac in a machine
 
-# A probe branch only. Boots the x64 macOS machine as a row does, then starts the
-# Android phone inside it: with macOS's own hypervisor where the runner's
-# processor hands it on (Intel), and with software alone where it does not (AMD).
+# A probe branch only. Says whether the phone in the x64 machine is slow or stuck,
+# and whether a fault is the nesting's or Android's image: the phone's kernel
+# console with a wall clock on each line and the emulator's processor time, with
+# one processor, with two and with software alone, and a plain QEMU booting a tiny
+# Linux kernel with macOS's hypervisor and without.
 on:
   push:
     branches: ['probe/android-in-guest']
@@ -13,12 +15,12 @@ jobs:
   phone:
     name: android in the guest (${{ matrix.copy }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        copy: [1, 2, 3, 4, 5, 6]
+        copy: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,19 +28,23 @@ jobs:
           persist-credentials: false
           path: ci
 
-      # The machine's boot clears the runner's Android SDK, and the command line
-      # tools are Java, so they run in the guest as they are.
-      - name: The runner, and its command line tools set aside
+      - name: The runner, its command line tools, and the tiny kernel
         shell: bash
         run: |
           set -euo pipefail
           model="$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')"
           vmx=no
           if grep -qw vmx /proc/cpuinfo; then vmx=yes; fi
-          echo "::notice::probe: host processor '$model', vmx $vmx"
+          echo "::notice::probe: host processor '$model', vmx $vmx, kernel $(uname -r), kvm_intel nested $(cat /sys/module/kvm_intel/parameters/nested 2>/dev/null || echo absent)"
           free -m
           df -h /
           cp -R "${ANDROID_HOME:?}/cmdline-tools/latest" "$RUNNER_TEMP/cmdline-tools"
+          mkdir -p "$RUNNER_TEMP/tiny"
+          base=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/netboot-3.25.1
+          bash ci/tool/fetch_verified.sh "$base/vmlinuz-virt" \
+            e0d2b6564c86a6979191387635e362b980ae948046dc0e4c85112064245adea2 "$RUNNER_TEMP/tiny/vmlinuz"
+          bash ci/tool/fetch_verified.sh "$base/initramfs-virt" \
+            229a8c43670fb2bebcfa8d8970cd91db64475b96ac00e7b949f6b681ff61c878 "$RUNNER_TEMP/tiny/initramfs"
 
       - name: Boot the x64 machine
         id: vm
@@ -48,7 +54,7 @@ jobs:
         with:
           arch: x64
 
-      - name: The phone in the guest
+      - name: The two kernels in the guest
         shell: bash
         env:
           DIR: ${{ steps.vm.outputs.dir }}
@@ -58,22 +64,69 @@ jobs:
           cat > "$RUNNER_TEMP/probe/guest.sh" <<'GUEST'
           set -uo pipefail
           cd /Users/runner/ci || exit 1
-          ci=/Users/runner/ci
-          source tool/ci/capability_lib.sh
           source tool/versions.env
           note() { echo "::notice::probe: $*"; }
-          resources() {
-            echo "--- $1"
-            vm_stat | sed -n 1,6p
-            sysctl vm.swapusage hw.memsize
-            df -h /
-          }
           hv="$(sysctl -n kern.hv_support)"
-          note "guest processor '$(sysctl -n machdep.cpu.brand_string)', kern.hv_support $hv"
-          sysctl machdep.cpu.features
-          resources before
+          note "guest '$(sysctl -n machdep.cpu.brand_string)', kern.hv_support $hv, $(sysctl -n hw.ncpu) processors"
+          sysctl machdep.cpu.features machdep.cpu.leaf7_features kern.hv_vmm_present
+          df -h /
 
-          echo "--- JDK and SDK"
+          # stamp: each line of standard input with the seconds since the start.
+          stamp() { perl -MTime::HiRes=time -ne 'BEGIN { $| = 1; $s = time } printf "[w %8.1f] %s", time - $s, $_'; }
+          # last_kernel <log>: the kernel's own clock on its last line, and the wall clock then.
+          last_kernel() {
+            awk '/^\[w +[0-9.]+\] \[ *[0-9]+\.[0-9]+\]/ {
+              w = $2; sub(/\]/, "", w); k = $0; sub(/^\[w +[0-9.]+\] \[ */, "", k); sub(/\].*/, "", k); K = k; W = w }
+              END { if (K == "") print "no kernel line"; else printf "kernel %ss at wall %ss", K, W }' "$1"
+          }
+          # cpu_of <pattern>: the processor time and load of the process.
+          cpu_of() { ps -A -o time=,%cpu=,rss=,command= | grep -i "$1" | grep -v grep | head -1 | awk '{ print "cpu time " $1 ", " $2 "% now, " int($3 / 1024) " MB" }'; }
+
+          echo "::group::QEMU from MacPorts"
+          bash tool/fetch_verified.sh \
+            https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg \
+            87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63 /tmp/macports.pkg &&
+            sudo installer -pkg /tmp/macports.pkg -target / &&
+            export PATH="/opt/local/bin:/opt/local/sbin:$PATH" &&
+            sudo /opt/local/bin/port -N selfupdate > /tmp/port.log 2>&1 &&
+            sudo /opt/local/bin/port -N -b install qemu >> /tmp/port.log 2>&1
+          qemu_status=$?
+          tail -15 /tmp/port.log
+          echo "::endgroup::"
+          qemu="$(ls /opt/local/bin/qemu-system-x86_64 2>/dev/null)"
+          note "QEMU: ${qemu:+$("$qemu" --version | head -1)}${qemu:-none, install ended $qemu_status}"
+
+          # tiny <name> <limit> <qemu words>: the tiny kernel until it starts its init.
+          tiny() {
+            local name="$1" limit="$2" log="/tmp/tiny-$1.log" started
+            shift 2
+            started=$SECONDS
+            : > "$log"
+            "$qemu" "$@" -m 1024 -kernel /Users/runner/tiny/vmlinuz -initrd /Users/runner/tiny/initramfs \
+              -append 'console=ttyS0 printk.time=1 panic=-1' -nographic -no-reboot < /dev/null 2>&1 | stamp > "$log" &
+            while [ $((SECONDS - started)) -lt "$limit" ]; do
+              grep -qE 'Run /init|Alpine Init|Kernel panic' "$log" && break
+              pgrep -f qemu-system-x86_64 > /dev/null || break
+              sleep 2
+            done
+            local how=no-userspace
+            grep -qE 'Run /init|Alpine Init' "$log" && how=reached-userspace
+            grep -q 'Kernel panic' "$log" && how=panic
+            note "tiny kernel $name: $how after $((SECONDS - started))s wall, $(last_kernel "$log"), $(cpu_of qemu-system)"
+            pkill -f qemu-system-x86_64
+            sleep 2
+            echo "--- the last lines of tiny $name"
+            tail -12 "$log"
+          }
+          if [ -n "$qemu" ]; then
+            if [ "$hv" = 1 ]; then
+              tiny hvf-1cpu 300 -accel hvf -cpu host -smp 1
+              tiny hvf-2cpu 300 -accel hvf -cpu host -smp 2
+            fi
+            tiny tcg-1cpu 900 -accel tcg -smp 1
+          fi
+
+          echo "::group::JDK, SDK and the phone"
           bash tool/fetch_verified.sh \
             "https://aka.ms/download-jdk/microsoft-jdk-$JDK_VERSION-macos-x64.tar.gz" "$JDK_SHA256_MACOS_X64" /tmp/jdk.tar.gz || exit 1
           mkdir -p /Users/runner/jdk && tar -xzf /tmp/jdk.tar.gz -C /Users/runner/jdk && rm -f /tmp/jdk.tar.gz || exit 1
@@ -84,51 +137,65 @@ jobs:
           export ANDROID_HOME=/Users/runner/android-sdk
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          export INPUTS_API_LEVEL=30 INPUTS_IMAGE="" RUNNER_OS=macOS CI=true
-          started=$SECONDS
+          export INPUTS_API_LEVEL=30 INPUTS_IMAGE="" RUNNER_OS=macOS CI=true ANDROID_I_WANT_MY_TCG=yes
+          export ANDROID_AVD_HOME=/Users/runner/.android/avd
           RESULT_FILE="" bash actions/capabilities/android-emulator/emulator_version.sh || exit 1
-          note "emulator and API 30 image installed in $((SECONDS - started))s"
-          accel="$("$ANDROID_HOME/emulator/emulator" -accel-check 2>&1 | tr '\n' ' ')"
-          note "emulator -accel-check: $accel"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$emulator" -accel-check 2>&1
           bash actions/capabilities/android-emulator/adb_start.sh || exit 1
+          avdmgr="$(bash actions/capabilities/android-emulator/avdmanager_path.sh)" || exit 1
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package 'system-images;android-30;aosp_atd;x86_64' > /dev/null || exit 1
+          printf 'hw.ramSize=2048M\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          echo "::endgroup::"
 
-          # With the hypervisor: the Mac's side of the capability, as the deleted row
-          # ran it, but with no snapshot. Without: the same with -accel off, in one
-          # probe copy of the script, and the whole run ended at 40 minutes.
-          limit=3600
-          if [ "$hv" != 1 ]; then
-            limit=2400
-            export ANDROID_EMULATOR_BOOT_LIMIT=2400 ANDROID_EMULATOR_ADB_LIMIT=300 ANDROID_EMULATOR_SETTLE_LIMIT=1800
-            export ANDROID_EMULATOR_IDLE_LIMIT=1800 ANDROID_EMULATOR_FOCUS_LIMIT=900
-            sed -i '' 's/-port 5554 -avd test "\$@"/-port 5554 -avd test -accel off "$@"/' actions/capabilities/android-emulator/emulator.sh
-            grep -q -- '-accel off' actions/capabilities/android-emulator/emulator.sh || { echo "the launch line was not changed"; exit 1; }
+          # phone <name> <limit> <emulator words>: one boot, sampled each minute.
+          phone() {
+            local name="$1" limit="$2" log="/tmp/phone-$1.log" started booted=""
+            shift 2
+            started=$SECONDS
+            : > "$log"
+            "$emulator" -port 5554 -avd test -no-snapshot -wipe-data -gpu swiftshader_indirect -no-window -noaudio \
+              -no-boot-anim -show-kernel -verbose "$@" < /dev/null 2>&1 | stamp > "$log" &
+            while [ $((SECONDS - started)) -lt "$limit" ]; do
+              sleep 60
+              pgrep -f qemu-system > /dev/null || break
+              booted="$("$adb" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+              echo "phone $name: wall $((SECONDS - started))s, $(last_kernel "$log"), $(cpu_of qemu-system), adb $("$adb" devices | awk '/^emulator/ { print $2 }'), boot_completed ${booted:-no}"
+              [ "$booted" = 1 ] && break
+            done
+            note "phone $name: boot_completed ${booted:-no} after $((SECONDS - started))s, $(last_kernel "$log"), $(cpu_of qemu-system)"
+            "$adb" -s emulator-5554 emu kill > /dev/null 2>&1
+            sleep 5
+            pkill -9 -f qemu-system
+            sleep 2
+            echo "::group::phone $name: accelerator lines, the first and last kernel lines"
+            grep -iE 'hvf|hypervisor|accel|cpu model|-cpu|cores' "$log" | head -20
+            grep -E '^\[w +[0-9.]+\] \[ *[0-9]+\.' "$log" | head -15
+            echo ...
+            grep -E '^\[w +[0-9.]+\] \[ *[0-9]+\.' "$log" | tail -40
+            echo ... the last lines of the emulator
+            tail -15 "$log"
+            echo "::endgroup::"
+          }
+          if [ "$hv" = 1 ]; then
+            phone hvf-1cpu 1200 -cores 1
+            phone hvf-2cpu 1200 -cores 2
+            phone software 1200 -cores 2 -accel off
+          else
+            phone software 2400 -cores 2 -accel off
           fi
-          mkdir -p /Users/runner/work && cd /Users/runner/work || exit 1
-          printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" > env.sh
-          export INPUTS_ENV_FILE=/Users/runner/work/env.sh ROW_TIMEOUT=60 ROW_MAKE=check-android-emulator
-          export SNAP_FLAG=-no-snapshot INPUTS_FIREFOX_ANDROID=false INPUTS_RECONCILE=false
-          export ANDROID_EMULATOR_LEVEL=30 GITHUB_WORKSPACE=/Users/runner/work
-          started=$SECONDS
-          status=0
-          BOUNDED_GROUP=1 bounded "$limit" bash "$ci/actions/capabilities/android-emulator/emulator.sh" run \
-            "bash $ci/actions/capabilities/android-emulator/check_android_emulator.sh" 2>&1 | tee phone.log
-          status=${PIPESTATUS[0]}
-          boot="$(sed -n 's/.*\(boot_completed after [0-9]*s\).*/\1/p' phone.log | sed -n 1p)"
-          focus="$(sed -n 's/.*\(a window has the focus after [0-9]*s\).*/\1/p' phone.log | sed -n 1p)"
-          input=unknown
-          grep -q 'rejected input' phone.log && input=rejected
-          grep -q 'sdk level 30' phone.log && input=taken
-          note "phone: ${boot:-no boot_completed}; ${focus:-no focus}; input $input; run ended $status after $((SECONDS - started))s, hv $hv"
-          resources after
-          du -sh "$ANDROID_HOME" /Users/runner/.android/avd 2>/dev/null
-          exit "$status"
+          df -h /
+          vm_stat | sed -n 1,6p
+          uptime
           GUEST
           vm="$(cd "$DIR" && pwd)"
           if [ -f "$vm/limits.sh" ]; then source "$vm/limits.sh"; fi
           source ci/actions/capabilities/macos-vm/macos_vm_lib.sh
           COPYFILE_DISABLE=1 tar -C ci --exclude=.git -cf - . | vm_ssh 'rm -rf ci && mkdir ci && tar -C ci -xf -'
-          tar -C "$RUNNER_TEMP" -cf - cmdline-tools |
-            vm_ssh 'mkdir -p android-sdk/cmdline-tools && tar -C android-sdk/cmdline-tools -xf - && mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest'
+          tar -C "$RUNNER_TEMP" -cf - cmdline-tools tiny |
+            vm_ssh 'mkdir -p android-sdk/cmdline-tools && tar -xf - && mv cmdline-tools android-sdk/cmdline-tools/latest'
           vm_ssh 'cat > guest.sh' < "$RUNNER_TEMP/probe/guest.sh"
           vm_ssh 'bash -l guest.sh'
 
@@ -145,3 +212,4 @@ jobs:
         run: |
           free -m
           df -h /
+          sudo dmesg | grep -iE 'kvm|vmx|oops|BUG|general protection' | tail -30 || true
