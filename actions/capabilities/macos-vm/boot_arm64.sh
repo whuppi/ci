@@ -7,6 +7,11 @@
 # error when it cannot. It keeps the code it translated in a file, so that code used twice
 # is translated once. It takes up to 5 GB of memory beside the guest's.
 #
+# The guest stands still while the host reads its memory back from a swap on a disk. So
+# where 9 GiB stay beside the guest's memory, qemu runs without the swap, as Rootstock's
+# docs/qemu.md asks. With less the swap stays allowed: Linux would end the machine for want
+# of memory, which is worse than a slow one.
+#
 # The arguments of qemu follow boot-ambrosia.sh of
 # github.com/steelbrain/experiment-macOS-arm64-on-linux-x86, without its graphics card.
 # The emulator, Rootstock and the firmware come from the image folder. The machine's
@@ -20,6 +25,8 @@
 #                           without it the guest starts as Apple made it (default false)
 #   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
 #                           state folder). It grows to 15 GB at most; a row used 1 to 2
+# Overrides for the offline test: MACOS_VM_MEMINFO, the host's numbers, and MACOS_VM_CGROUP,
+# the control group of a machine without swap.
 #
 # Usage: boot_arm64.sh <image folder> <system folder> <state folder> <cpus> <memory in MB> <ssh port>
 set -euo pipefail
@@ -79,4 +86,11 @@ if [ "${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then
   VM_ARGS+=(-device "loader,file=$image/Config.cpio,addr=0x120000000,force-raw=on")
 fi
 printf '%s\n' "$port" > "$vm/port"
+total="$(awk '/^MemTotal:/ { printf "%d", $2 / 1024 }' "${MACOS_VM_MEMINFO:-/proc/meminfo}" 2>/dev/null || true)"
+beside=$((${total:-0} - memory))
+if [ "$beside" -ge 9216 ]; then
+  if vm_no_swap; then echo "macos-vm: $beside MiB stay beside the guest, so it runs without the host's swap"
+  else echo "::warning::macos-vm: the host gave no control group, so the guest's memory may go to its swap" >&2; fi
+fi
 vm_start
+vm_watch_memory
