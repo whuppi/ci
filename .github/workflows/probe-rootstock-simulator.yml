@@ -7,8 +7,8 @@ permissions: {}
 # nobody is logged in at the screen, and macOS has no Metal device. Each job changes the machine
 # between two boots and then asks the same of the simulator:
 #   login      somebody logged in, no graphics device
-#   graphics   reims' graphics device on lavapipe (Vulkan on the processor), nobody logged in
-#   both
+#   both       somebody logged in, and reims' graphics device on lavapipe (Vulkan on the processor)
+# The third, graphics with nobody logged in, runs in run 53065161697.
 # The programs are days old and by strangers: no secret, no rights, and every download is held
 # to a commit or a digest.
 defaults:
@@ -37,41 +37,19 @@ env:
     http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
 jobs:
   emulator:
-    # reims' QEMU refuses its device before Linux 7.2, for the sake of a GPU's driver. agent-sim's
-    # patch lets it start when Vulkan runs on the processor. A build over 20 minutes is given up:
-    # the jobs then take the release's QEMU with agent-sim's library in front of it.
+    # Hands on the QEMU that run 53065161697 built in 1170 s: reims-vgpu 383581f with its QEMU
+    # 7747a17 and agent-sim's patch. Only this job may read other runs' artifacts, and none of
+    # the strangers' code runs in it.
     name: QEMU with agent-sim's patch
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
-      - name: Build
-        id: build
-        continue-on-error: true
-        timeout-minutes: 20
-        run: |
-          began=$SECONDS; R="$RUNNER_TEMP/reims"
-          git init -q "$R"
-          git -C "$R" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu 383581f9353dddb1d0ab76fc07f5e115801222ae
-          git -C "$R" checkout -q FETCH_HEAD
-          git -C "$R" submodule update --init --depth 1 vendor/qemu
-          [ "$(git -C "$R/vendor/qemu" rev-parse HEAD)" = 7747a17a7e39b273985efc0d8038f3c56d4a2ec4 ]
-          P="$RUNNER_TEMP/floor.patch"
-          bash ci/tool/fetch_verified.sh https://raw.githubusercontent.com/Developing-Gamer/agent-sim/ae6b78a22a48080b84ad17e0e3a1dd27f2a3ab5b/patches/reims-qemu/0001-kernel-floor-off-for-cpu-vulkan.patch \
-            ef004ea6aa4e363b1f942ee0901613a50330168a09190b9eca21d7624753e3a2 "$P"
-          git -C "$R/vendor/qemu" apply "$P"
-          (cd "$R" && REIMS_INSTALL_SKIP_HOST_CHECKS=1 scripts/install-ctl.sh --yes)
-          Q="$(readlink -f "$HOME/.local/share/reims-ctl/qemu/current")"
-          "$Q/bin/qemu-system-aarch64" -device help > "$RUNNER_TEMP/devices"; grep '"reims-graphics-pci"' "$RUNNER_TEMP/devices"
-          "$Q/bin/qemu-system-aarch64" -accel help > "$RUNNER_TEMP/accels"; grep rootstock "$RUNNER_TEMP/accels"
-          tar -C "$Q" -cf "$RUNNER_TEMP/qemu.tar" .
-          echo "- QEMU built in $((SECONDS - began)) s" | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: ${{ steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: qemu, path: "${{ runner.temp }}/qemu.tar", retention-days: 7 }
-      - if: ${{ steps.build.outcome != 'success' }}
-        run: echo "- no QEMU was built; the release's runs, with the library in front" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: qemu, run-id: 53065161697, github-token: "${{ github.token }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qemu, path: qemu/qemu.tar, retention-days: 7 }
 
   simulator:
     name: ${{ matrix.name }}
@@ -84,7 +62,6 @@ jobs:
       matrix:
         include:
           - { name: login, graphics: "false", login: "true" }
-          - { name: graphics, graphics: "true", login: "false" }
           - { name: both, graphics: "true", login: "true" }
     env:
       GRAPHICS: ${{ matrix.graphics }}
@@ -296,7 +273,8 @@ jobs:
           setting > "$OUT/autologin-before.txt"
           say "automatic login as the image has it: $(tr '\n' ';' < "$OUT/autologin-before.txt" | cut -c1-300)"
           if [ "$LOGIN" = true ]; then
-            guest 300 'sudo sysadminctl -autologin set -userName admin -password admin' 2>&1 || stop "macOS refused to set the automatic login"
+            # Setting it again never returns in this guest, and the image has it already.
+            grep 'Automatic login user: admin' "$OUT/autologin-before.txt" > /dev/null || stop "the image does not log admin in by itself"
           else
             guest 300 'sudo sysadminctl -autologin off; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser; sudo rm -f /etc/kcpassword' 2>&1 || true
           fi
