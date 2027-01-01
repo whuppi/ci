@@ -149,7 +149,8 @@ watch() {
 # may or may not have been saved when the watch was killed.
 watch 6 ANDROID_EMULATOR_SCREENS_KEPT=3
 kept="$(ls "$dir/work/test-results" | wc -l | tr -d ' ')"
-[ "$kept" = 3 ] || fail "$kept screens were kept, not 3: $(ls "$dir/work/test-results")"
+# A kill between the save of a screen and the removal of the oldest leaves one more.
+[ "$kept" = 3 ] || [ "$kept" = 4 ] || fail "$kept screens were kept, not 3: $(ls "$dir/work/test-results")"
 [ -s "$dir/work/test-results/android-browser-screen-000003.png" ] || fail "the newest screen was not kept: $(ls "$dir/work/test-results")"
 if compgen -G "$dir/work/test-results/*-2359*.png" > /dev/null; then fail "a screen from before midnight outlived newer ones: $(ls "$dir/work/test-results")"; fi
 hasnt "$dir/calls" "am start"

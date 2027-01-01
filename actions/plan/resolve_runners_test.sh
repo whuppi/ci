@@ -41,26 +41,13 @@ JSON
 echo '{"virtual_macs": true, "jobs": []}' > "$work/on.json"
 echo '{"virtual_macs": false, "jobs": []}' > "$work/off.json"
 echo '{"virtual_macs": "on", "jobs": []}' > "$work/bad.json"
-# The brake's read, through the curl that stands for GitHub's API: STUB_BODY is the file,
-# STUB_FAIL makes every call fail; each call is counted in $work/calls.
-cat > "$work/curl" <<'STUB'
-#!/usr/bin/env bash
-echo "$*" >> "$STUB_CALLS"
-[ -z "${STUB_FAIL:-}" ] || exit 22
-case "${!#}" in
-  */commits/brake) printf '0123456789abcdef0123456789abcdef01234567' ;;
-  *) printf '%s' "${STUB_BODY:-on}" ;;
-esac
-STUB
-chmod +x "$work/curl"
-# pairs <name> <expected runners, without _switch> VAR=value...: the model says on and
-# there is no brake, unless a VAR says otherwise.
+# pairs <name> <expected runners, without _switch> VAR=value...: the model says on, unless
+# a VAR says otherwise.
 pairs() {
   local name="$1" want="$2" out got code=0
   shift 2
-  : > "$work/calls"
-  out="$(env PATH="$work:$PATH" STUB_CALLS="$work/calls" BRAKE_PAUSE=0 PLACES_FILE="$work/places.json" \
-    TABLE="$work/on.json" INPUTS_BRAKE=none INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 \
+  out="$(env PLACES_FILE="$work/places.json" \
+    TABLE="$work/on.json" INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 \
     INPUTS_LABELS="macos-15>mac-15 macos-15-intel>mac-15-intel macos-15" INPUTS_VARIABLES='{}' "$@" \
     RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>"$work/err")" || code=$?
   got="$(sed -n 's/^runners=//p' <<<"$out" | jq -c 'del(._switch)')"
@@ -81,11 +68,9 @@ switched "on by the model"
 noted "machine mac-15: on by the model, the rows of macos-15 run on it"
 pairs "on with no key: a machine that needs it stays on its label" "$free"
 pairs "a key said to be false is no key" "$free" INPUTS_HOLDS_KEY=false
-pairs "the model says off: every pair is its label, and no brake is read" "$off" TABLE="$work/off.json" INPUTS_BRAKE=whuppi/ci
+pairs "the model says off: every pair is its label" "$off" TABLE="$work/off.json"
 switched "off by the model"
 noted "machine mac-15: off, off by the model"
-[ ! -s "$work/calls" ] || { echo "FAIL: the brake was read though the model says off" >&2; exit 1; }
-echo "ok: an off model reads no brake"
 pairs "a table without virtual_macs is off" "$off" TABLE="$work/plan.json"
 pairs "a fork's run, with empty variables and no key, takes the model's true" "$free" \
   EVENT=pull_request REPO=whuppi/ci HEAD_REPO=someone/ci PR_LABELS='[]'
@@ -96,17 +81,6 @@ pairs "and can turn an off model on" "$free" TABLE="$work/off.json" INPUTS_VIRTU
 switched "on by the input virtual-macs"
 pairs "the hosted label moves no row out of a virtual Mac" "$free" EVENT=pull_request PR_LABELS='["hosted-runners"]' INPUTS_HOSTED_LABEL=hosted-runners
 pairs "labels that could not be read keep the machines" "$free" EVENT=pull_request LABELS_READ=false
-pairs "the brake says on: the machines are used" "$free" INPUTS_BRAKE=whuppi/ci STUB_BODY=on
-[ "$(wc -l < "$work/calls" | tr -d ' ')" = 2 ] || { echo "FAIL: the brake was not read once for all rows: $(cat "$work/calls")" >&2; exit 1; }
-echo "ok: the brake is read once, not once a row"
-pairs "the brake says off: every pair is its label" "$off" INPUTS_BRAKE=whuppi/ci STUB_BODY=$'off\nApple wrote'
-switched "off by the brake of whuppi/ci at 0123456: Apple wrote"
-noted "::warning::plan: virtual Macs off by the brake of whuppi/ci at 0123456: Apple wrote"
-pairs "a brake that cannot be read is off" "$off" INPUTS_BRAKE=whuppi/ci STUB_FAIL=1
-switched "off: the brake could not be read"
-pairs "nonsense in the brake is off" "$off" INPUTS_BRAKE=whuppi/ci STUB_BODY=maybe
-switched "neither on nor off"
-pairs "the brake goes before the input of the manual run" "$off" INPUTS_VIRTUAL_MACS=on INPUTS_BRAKE=whuppi/ci STUB_BODY=off
 # Made apart: bash 3.2 expands the braces of a quoted string inside a command substitution.
 own_mac="$(jq -n '{OWN_RUNNER_MAC: ({seen:900,labels:["self-hosted","macOS","vm"],for:["macos-15"]}|tojson)}')"
 pairs "an own machine goes before the table's, which is then left out of the list" \
@@ -118,7 +92,7 @@ echo "ok: each machine has one notice line that says on or off and why"
 refused() {
   local name="$1" text="$2" code=0
   shift 2
-  env PLACES_FILE="$work/places.json" TABLE="$work/on.json" INPUTS_BRAKE=none INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 \
+  env PLACES_FILE="$work/places.json" TABLE="$work/on.json" INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 \
     INPUTS_LABELS="macos-15>mac-15" INPUTS_VARIABLES='{}' "$@" \
     RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" > "$work/out" 2>&1 || code=$?
   if [ "$code" = 1 ] && grep -F -- "$text" "$work/out" > /dev/null; then echo "ok: $name"; else echo "FAIL: $name: exit $code: $(cat "$work/out")" >&2; exit 1; fi

@@ -91,10 +91,6 @@ inputs:
     description: Seconds the copy of test-results out of the machine may take; empty means 60 for x64 and 240 for arm64.
     required: false
     default: ""
-  brake:
-    description: "The repository whose brake is read before a virtual machine boots (the plan action's `brake`, docs/BRAKE.md): owner/name, or `none` for no brake"
-    required: false
-    default: "whuppi/ci"
 
 outputs:
   dir:
@@ -168,13 +164,6 @@ runs:
         MACOS_VM_REGISTRY_USER: ${{ github.actor }}
         MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
       run: bash "$GITHUB_ACTION_PATH/fetch_image.sh"
-
-    - name: Read the brake once more
-      shell: bash
-      env:
-        BRAKE_REPO: ${{ inputs.brake }}
-        BRAKE_TOKEN: ${{ github.token }}
-      run: bash "$GITHUB_ACTION_PATH/check_brake.sh"
 
     - name: Boot the virtual machine
       id: boot

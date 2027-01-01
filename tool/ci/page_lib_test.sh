@@ -88,9 +88,11 @@ has "$dir/page" 'new Image().src = "/loaded"'
 has "$dir/page" 'new Image().src = "/frames/"'
 ok "a page that runs its script passes, and the browser is closed"
 
-run 1 nothing 0.5
+# The limit holds the start of the page's server and of the opener too, so a busy
+# machine needs more than a moment of it.
+run 1 nothing 5
 has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
-has "$dir/out" "(limit 0.5s): the browser never asked for the page"
+has "$dir/out" "(limit 5s): the browser never asked for the page"
 has "$dir/out" "phone_browser: iphone-safari has the page"
 grep -E '^report for port [0-9]+, browser closed: 0$' "$dir/out" > /dev/null || { fail "the report was not made with the port and the browser open"; }
 has "$dir/calls" "simctl terminate DEVICE-1 com.apple.mobilesafari"
@@ -112,7 +114,7 @@ has "$dir/out" "did not load it in 0.4s"
 has "$dir/out" "::error::a-phone: iphone-safari did not show a page of this machine in"
 ok "each try gets twice the time of the one before, and the limit ends them all"
 
-run 1 fetches 1
+run 1 fetches 5
 has "$dir/out" "the browser asked for the page, and the page's script never ran"
 ok "a page that is fetched and never runs fails, and the error says so"
 
@@ -137,7 +139,7 @@ run 0 loads 60 FRAMES="0 0 3 12 10 11 9"
 run 1 loads 60 PAGE_DRAWN_LIMIT=2 FRAMES="1 1 1 1 1 1 1 1"
 ok "a slow page and one that starts late pass, and a frame a second is not a page that is drawn"
 
-run 1 refuses 0.5
+run 1 refuses 5
 has "$dir/out" "the browser never asked for the page"
 has "$dir/out" "the device refused the address"
 has "$dir/out" "report for port"

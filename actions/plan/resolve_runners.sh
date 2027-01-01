@@ -5,9 +5,7 @@
 # `<label>><machine>` of tool/support_matrix/data/places.json), TABLE (the plan table, default
 # tool/support.plan.json, whose `virtual_macs` is the switch of the virtual Macs),
 # INPUTS_VIRTUAL_MACS (on or off, the manual run of whuppi/ci's own checks alone; empty takes
-# the table's answer), INPUTS_BRAKE (the repository whose brake is read when the switch is on,
-# default whuppi/ci, `none` for no brake; tool/ci/brake.sh), BRAKE_TOKEN (the token that reads
-# it, may be empty), INPUTS_HOLDS_KEY (true when this run holds the key of a machine's image),
+# the table's answer), INPUTS_HOLDS_KEY (true when this run holds the key of a machine's image),
 # INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false or empty), EVENT, PR_LABELS, LABELS_READ
 # (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives in), PR_AUTHOR
@@ -15,8 +13,8 @@
 # INPUTS_OWN is empty, and NOW for tests. PLACES_FILE names the table of places for a test.
 #
 # A pair is answered by, in this order: an own machine that stands in for the label; else the
-# host of the pair's machine, when the switch is on, the brake is not pulled and the machine
-# needs no key or the run holds it; else the label. The hosted label on a pull request keeps
+# host of the pair's machine, when the switch is on and the machine needs no key or the run
+# holds it; else the label. The hosted label on a pull request keeps
 # an own machine away and moves no row out of a virtual Mac. Beside the labels the answer holds
 # `_switch`, the switch's decision as a sentence, when any row has a machine.
 set -euo pipefail
@@ -82,7 +80,7 @@ if [ "$own_allowed" != true ]; then beats='[]'; fi
 
 # The switch for our machines is the model's `virtual_macs`, which the plan table holds, so a
 # pull request from a fork has it too. Only the manual run of whuppi/ci's own checks names
-# another answer (INPUTS_VIRTUAL_MACS). The brake can turn the machines off and never on.
+# another answer (INPUTS_VIRTUAL_MACS).
 table="${TABLE:-tool/support.plan.json}"
 [ -f "$table" ] || { echo "::error::plan: the plan table $table is missing" >&2; exit 1; }
 switch="$(jq -r 'if has("virtual_macs") | not then "off"
@@ -96,26 +94,6 @@ case "${INPUTS_VIRTUAL_MACS:-}" in
   on | off) switch="$INPUTS_VIRTUAL_MACS" decided="by the input virtual-macs" ;;
   *) echo "::error::plan: the input virtual-macs is '$INPUTS_VIRTUAL_MACS'; it is on or off" >&2; exit 1 ;;
 esac
-
-# The brake is read once, and only when a machine is about to be used: its answer says
-# whether the switch's on still holds.
-brake_read=""
-brake_says=""
-read_brake() {
-  [ -z "$brake_read" ] || return 0  # passes: the brake was read for an earlier row
-  brake_read=yes
-  local answer state commit reason
-  answer="$(BRAKE_REPO="${INPUTS_BRAKE:-}" BRAKE_TOKEN="${BRAKE_TOKEN:-}" bash "$here/../../tool/ci/brake.sh")"
-  state="$(sed -n 's/^state=//p' <<< "$answer")"
-  commit="$(sed -n 's/^commit=//p' <<< "$answer")"
-  reason="$(sed -n 's/^reason=//p' <<< "$answer")"
-  case "$state" in
-    on) brake_says="" ;;
-    off) brake_says="off by the brake of ${INPUTS_BRAKE:-whuppi/ci} at ${commit:0:7}: $reason" ;;
-    *) brake_says="off: the brake could not be read ($reason)" ;;
-  esac
-  [ -z "$brake_says" ] || echo "::warning::plan: virtual Macs $brake_says; the rows run on hosted Macs" >&2
-}
 
 runners='{}'
 own=""
@@ -137,14 +115,10 @@ for entry in ${INPUTS_LABELS:-}; do
     host="$(jq -r --arg m "$machine" '.machines[$m].host // ""' "$places")"
     [ -n "$host" ] || { echo "::error::plan: $entry names a machine that $places does not list" >&2; exit 1; }
     secret="$(jq -r --arg m "$machine" '.machines[$m].secret // false' "$places")"
-    if [ "$switch" = on ]; then read_brake; fi
-    if [ "$switch" != on ]; then note="off $decided"
-    elif [ -n "$brake_says" ]; then note="$brake_says"
-    else note="on $decided"
-    fi
+    if [ "$switch" = on ]; then note="on $decided"; else note="off $decided"; fi
     macs_note="$note"
     why=""
-    if [ "$note" != "on $decided" ]; then why="$note"
+    if [ "$switch" != on ]; then why="$note"
     elif [ "$secret" = true ] && [ "${INPUTS_HOLDS_KEY:-}" != true ]; then why="this run holds no image key"
     fi
     if [ -z "$why" ]; then

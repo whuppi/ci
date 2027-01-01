@@ -28,10 +28,6 @@ inputs:
     description: "The key of a macOS machine's image (secrets.MACOS_VM_IMAGE_KEY), for the rows that say they need it (needs_key), else empty. It reaches row-setup alone, so the step that runs the package's code has no copy of it; do not give it in this step's env"
     required: false
     default: ''
-  brake:
-    description: "The repository whose brake is read before a virtual machine boots (the plan action's `brake`, docs/BRAKE.md): owner/name, or `none` for no brake"
-    required: false
-    default: 'whuppi/ci'
   row-overrides:
     description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
@@ -57,7 +53,6 @@ runs:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
-        brake: ${{ inputs.brake }}
 
     - uses: whuppi/ci/actions/row-run@main
       env:

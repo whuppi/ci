@@ -1256,9 +1256,9 @@ outside "$work/outside-java-off" actions/setup-java "java-version: 17"
 clean "$(outside_section "$out")" "the same action without it"
 ok "an outside action that writes the Actions cache, or that has no line in the table, is a finding"
 
-# --- one switch and one brake in whuppi ---------------------------------------
+# --- one switch in whuppi ---------------------------------------
 
-brake_section() {
+switch_section() {
   awk '/^── in a repository of whuppi, the virtual Macs have one switch/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
 }
 # planned <dir> <with lines>: a repository whose plan job passes them to whuppi/ci's plan.
@@ -1270,24 +1270,18 @@ planned() {
   } > "$1/.github/workflows/demo.yml"
   git -C "$1" add -A
 }
-planned "$work/brake-other" 'brake: someone/else'
-GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-other"
-flagged "$(brake_section "$out")" "it names the brake 'someone/else'" "another brake in whuppi"
-planned "$work/brake-none" 'brake: none'
-GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-none"
-flagged "$(brake_section "$out")" "it names the brake 'none'" "no brake in whuppi"
-planned "$work/brake-macs" 'virtual-macs: "on"'
-GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-macs"
-flagged "$(brake_section "$out")" "it passes virtual-macs" "another switch in whuppi"
-planned "$work/brake-own" 'brake: whuppi/ci'
-GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-own"
-clean "$(brake_section "$out")" "whuppi's own brake named"
-GITHUB_REPOSITORY_OWNER=someone lint "$work/brake-none"
-clean "$(brake_section "$out")" "a repository outside whuppi with no brake"
-git -C "$work/brake-none" remote add origin https://github.com/whuppi/demo.git
-GITHUB_REPOSITORY_OWNER='' lint "$work/brake-none"
-flagged "$(brake_section "$out")" "it names the brake 'none'" "the owner taken from the origin"
-ok "in whuppi a plan step passes no other switch and no other brake"
+planned "$work/switch-macs" 'virtual-macs: "on"'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/switch-macs"
+flagged "$(switch_section "$out")" "it passes virtual-macs" "another switch in whuppi"
+planned "$work/switch-none" 'token: x'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/switch-none"
+clean "$(switch_section "$out")" "a plan step with no switch of its own"
+GITHUB_REPOSITORY_OWNER=someone lint "$work/switch-macs"
+clean "$(switch_section "$out")" "a repository outside whuppi with a switch of its own"
+git -C "$work/switch-macs" remote add origin https://github.com/whuppi/demo.git
+GITHUB_REPOSITORY_OWNER='' lint "$work/switch-macs"
+flagged "$(switch_section "$out")" "it passes virtual-macs" "the owner taken from the origin"
+ok "in whuppi a plan step passes no other switch"
 
 # --- no yq, and a root that is not a folder ---------------------------------
 

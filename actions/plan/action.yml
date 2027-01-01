@@ -110,10 +110,6 @@ inputs:
     description: "For the manual run of whuppi/ci's own checks alone: on or off, in place of the model's `virtual_macs`, which is the switch of the virtual Macs (the plan table holds it). No package and no release passes it. Empty (the default) takes the model's answer; any other value is an error"
     required: false
     default: ''
-  brake:
-    description: "The repository whose brake is read when the switch is on, owner/name: the file `brake` on its branch `brake` (docs/BRAKE.md). It can only turn the virtual Macs off. `none` is no brake, for a user outside the organization; inside it, leave it alone. A brake that cannot be read is pulled"
-    required: false
-    default: 'whuppi/ci'
   holds-key:
     description: "true when this run holds the key of a machine's image (pass `secrets.MACOS_VM_IMAGE_KEY != ''`); empty counts as false. A machine that needs the key is used only with it, and a job whose rows need it is dropped without it. A pull request from a fork and one from Dependabot hold no secret"
     required: false
@@ -201,8 +197,6 @@ runs:
         INPUTS_MAX_AGE: ${{ inputs.max-age }}
         INPUTS_OWN: ${{ inputs.own }}
         INPUTS_VIRTUAL_MACS: ${{ inputs.virtual-macs }}
-        INPUTS_BRAKE: ${{ inputs.brake }}
-        BRAKE_TOKEN: ${{ inputs.token }}
         INPUTS_HOLDS_KEY: ${{ inputs.holds-key }}
         INPUTS_HOSTED_LABEL: ${{ inputs.hosted-label }}
         EVENT: ${{ github.event_name }}
