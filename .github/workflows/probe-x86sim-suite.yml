@@ -90,7 +90,7 @@ env:
       df -h /; free -m
       sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
       mkdir -p "$OUT/logs"
-      find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
+      find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
         while IFS= read -r file; do tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done
     }
   # Serves one page and logs what is asked for.
@@ -288,9 +288,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 27.2 boots in the job above, so here it tests these steps; x86Sim's docs call 26.3.1
+          # checked and 26.2 not; 26.5 takes the other of its two builders of a code cache.
+          - { ios: "27.2", model: iPhone 16 }
           - { ios: "26.2", model: iPhone 16 }
-          - { ios: "15.5", model: iPhone 13 }
-          - { ios: "15.4", model: iPhone 13 }
+          - { ios: "26.3.1", model: iPhone 16 }
+          - { ios: "26.5", model: iPhone 16 }
     env:
       IOS: ${{ matrix.ios }}
       MODEL: ${{ matrix.model }}
@@ -400,6 +403,9 @@ jobs:
           phone_says phone first-boot
           # Its own issue 592: a first boot after the code cache was built can hang, and a stop and a start pass.
           timeout 120 x86sim stop phone || true
+          echo "::group::what the phone's first process said"
+          find "$X86SIM_DATA" -name lsim.out -exec tail -n 80 {} +
+          echo "::endgroup::"
           timed "second boot" boot
       - name: A page in Safari
         run: |
