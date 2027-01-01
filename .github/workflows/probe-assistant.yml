@@ -1,0 +1,115 @@
+name: Probe, what opens the setup assistant after runner's first login in arm64 macOS
+# One machine with the screen level login and nothing else on it. Every command of the row runs
+# in runner's session, so a script there watches for the setup assistant and reads who starts
+# it. It changes nothing in the guest, and takes no picture of the screen (screencapture puts
+# a permission question on it). It answers:
+#   which processes of the setup assistant start, when, with which words, and their parent
+#   which launch agents of the image name it, and what mbuseragent's own program says
+#   what the system's log says of the launch
+#   which settings of the assistant runner has when it opens
+on:
+  push:
+    branches: [probe/assistant]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  watch:
+    name: Who opens the setup assistant
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Pin the emulator the forced probe built
+        run: |
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -F "$EMULATOR" ci/tool/versions.env
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The watcher
+        run: |
+          cat > watch.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          say() { echo "$*" | tee -a "$out/facts.txt"; }
+          # shellcheck disable=SC2009
+          procs() { ps -Ao pid,ppid,user,lstart,args | grep -Ei 'setup assistant|mbuseragent|mbsetup|mbbuddy|minibuddy' | grep -v grep; }
+          say "guest booted: $(sysctl -n kern.boottime)"
+          say "runner's login window process started: $(ps -Ao user,lstart,comm | grep -m1 'loginwindow' )"
+          say "watch begins: $(date '+%T')"
+          say "--- the assistant's settings of runner, before"
+          defaults read com.apple.SetupAssistant >> "$out/facts.txt" 2>&1
+          say "--- launch agents and daemons that name it"
+          grep -l -Ei 'setup assistant|mbuseragent|minibuddy|buddy' /System/Library/LaunchAgents/*.plist /System/Library/LaunchDaemons/*.plist /Library/LaunchAgents/*.plist 2> /dev/null | while read -r file; do
+            echo "=== $file"; plutil -p "$file"
+          done > "$out/agents.txt"
+          grep '===' "$out/agents.txt" | tee -a "$out/facts.txt"
+          say "--- disabled services of this session"
+          launchctl print-disabled "gui/$(id -u)" | grep -Ei 'buddy|setup|mbuser' >> "$out/facts.txt" 2>&1
+          agent=/System/Library/CoreServices/mbuseragent
+          [ -x "$agent" ] || agent="$(grep -rhoE '/[^<"]*mbuseragent[^<"]*' /System/Library/LaunchAgents 2> /dev/null | head -1)"
+          say "--- mbuseragent's program: $agent"
+          strings "$agent" 2> /dev/null | grep -Ei 'didsee|lastseen|skip|minibuddy|setup assistant|managed|buddy' | sort -u > "$out/mbuseragent-strings.txt"
+          assistant="/System/Library/CoreServices/Setup Assistant.app/Contents/MacOS/Setup Assistant"
+          strings "$assistant" 2> /dev/null | grep -Ei 'didsee|lastseen|skipsetup|skip[A-Z]|minibuddy|apple ?id|signin|managed' | sort -u > "$out/assistant-strings.txt"
+          say "--- watching for 7 minutes"
+          seen=""
+          until_=$((SECONDS + 420))
+          while [ "$SECONDS" -lt "$until_" ]; do
+            now="$(procs)"
+            if [ -n "$now" ] && [ "$now" != "$seen" ]; then
+              say "at $(date '+%T'):"; say "$now"
+              for pid in $(awk '{ print $1 }' <<< "$now"); do
+                parent="$(ps -o ppid= -p "$pid" | tr -d ' ')"
+                say "process $pid, its parent: $(ps -o pid=,user=,args= -p "$parent")"
+                sudo launchctl procinfo "$pid" > "$out/procinfo-$pid.txt" 2>&1
+                grep -Ei 'program path|domain|service|label' "$out/procinfo-$pid.txt" | head -12 >> "$out/facts.txt"
+              done
+              seen="$now"
+            fi
+            sleep 5
+          done
+          say "watch ends: $(date '+%T')"
+          say "--- the assistant's settings of runner, after"
+          defaults read com.apple.SetupAssistant >> "$out/facts.txt" 2>&1
+          say "--- the log's lines of the launch"
+          sudo log show --last 20m --style compact --predicate 'process == "mbuseragent" OR process == "Setup Assistant" OR (process == "launchd" AND (eventMessage CONTAINS[c] "mbuser" OR eventMessage CONTAINS[c] "setupassistant" OR eventMessage CONTAINS[c] "Setup Assistant"))' > "$out/log.txt" 2>&1
+          grep -c . "$out/log.txt" | sed 's/^/log lines: /' | tee -a "$out/facts.txt"
+          grep -Ei 'launch|spawn|minibuddy|because|reason|should|skip' "$out/log.txt" | head -80 | cut -c1-300
+          EOF
+          printf '\n# Of the probe.\nassistant-watch:\n\t@bash watch.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"Who opens the setup assistant","make":"assistant-watch","fvm":false,"macos-vm":"arm64","macos-vm-screen":"login","timeout_minutes":45,"job_timeout_minutes":60,"class":"base"}'
+      - name: The facts
+        if: always()
+        run: |
+          if [ -f test-results/facts.txt ]; then tee -a "$GITHUB_STEP_SUMMARY" < test-results/facts.txt
+          else echo "no facts came back"; fi
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
