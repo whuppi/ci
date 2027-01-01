@@ -1,0 +1,158 @@
+name: Probe, dart test -p safari in a busy arm64 machine, with and without the launcher
+# One machine, a compile running on all its processors, and a suite of one test run in
+# Safari twenty times, in turn: ten times with what the row's setup put into
+# SAFARI_EXECUTABLE (safari/safari_launch.c), ten times without it, so that package:test
+# starts safaridriver itself. Green means that all ten with it passed and that the runs
+# without it showed the fault, "Connection refused". After them, fifteen bare starts of the
+# driver say what a start that never answers ends with.
+# It runs through the row action of the tree it is pushed with.
+on:
+  push:
+    branches: [probe/safari-launch]
+permissions: {}
+# A later push of the branch replaces a run that is still going.
+concurrency:
+  group: probe-safari-launch
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  PROBE: |
+    import os, shlex, shutil, socket, subprocess, sys, threading, time
+
+    OUT = open(sys.argv[1], "a")
+    def say(line):
+        print(line, flush=True)
+        OUT.write(line + "\n"); OUT.flush()
+
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    DART = shlex.split(os.environ.get("DART", "dart"))
+    TURNS = 10
+
+    def write(name, text):
+        path = os.path.join(HERE, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f: f.write(text)
+        return path
+
+    suite = os.path.join(HERE, "tiny")
+    write("tiny/pubspec.yaml", "name: tiny\nenvironment:\n  sdk: '>=3.5.0 <4.0.0'\ndev_dependencies:\n  test: 1.34.0\n")
+    write("tiny/test/one_test.dart", "import 'package:test/test.dart';\n\nvoid main() {\n  test('one', () => expect(1 + 1, 2));\n}\n")
+    subprocess.run(DART + ["pub", "get"], cwd=suite, check=True, timeout=600)
+    launcher = os.environ.get("SAFARI_EXECUTABLE")
+    if not launcher:
+        say("FAIL: the setup put no launcher into SAFARI_EXECUTABLE")
+        sys.exit(1)
+
+    big = "".join(
+        f"struct s{i} {{ double a[8]; int b; }};\n"
+        f"double f{i}(struct s{i} *p, int n) {{ double t = 0; for (int k = 0; k < n; k++) "
+        f"{{ p->a[k & 7] += k * {i}.5; t += p->a[(k + {i}) & 7] / (1.0 + k); }} return t + p->b; }}\n"
+        for i in range(1500))
+    big_c = write("big.c", big)
+    stop = threading.Event()
+    def compile_forever(n):
+        while not stop.is_set():
+            subprocess.run(["clang", "-O2", "-c", big_c, "-o", os.path.join(HERE, f"big{n}.o")], check=True)
+    for n in range(os.cpu_count()):
+        threading.Thread(target=compile_forever, args=(n,), daemon=True).start()
+    say(f"{os.cpu_count()} compiles run beside the suite; the launcher is {launcher}")
+
+    results = {"with the launcher": [], "without it": []}
+    for turn in range(1, TURNS + 1):
+        for arm in results:
+            env = dict(os.environ)
+            if arm == "without it":
+                del env["SAFARI_EXECUTABLE"]
+            began = time.monotonic()
+            try:
+                done = subprocess.run(DART + ["test", "-p", "safari", "--reporter", "expanded"], cwd=suite, env=env,
+                                      capture_output=True, text=True, timeout=900)
+                code, words = done.returncode, done.stdout + done.stderr
+            except subprocess.TimeoutExpired:
+                code, words = "no end in 900 s", ""
+            refused = "Connection refused" in words
+            results[arm].append((code, refused))
+            load = subprocess.run(["sysctl", "-n", "vm.loadavg"], capture_output=True, text=True).stdout.strip()
+            say(f"turn {turn}, {arm}: exit {code}{', Connection refused' if refused else ''}, {time.monotonic() - began:.0f} s, load {load}")
+            if code != 0:
+                say("    " + " | ".join(words.strip().splitlines()[-6:])[:900])
+    stop.set()
+
+    say("bare starts of safaridriver, until its status answers (60 s at most):")
+    for turn in range(1, 16):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+        began = time.monotonic()
+        child = subprocess.Popen(["safaridriver", "--port", str(port)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        answered = False
+        while time.monotonic() - began < 60 and not answered and child.poll() is None:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=20) as c:
+                    c.sendall(b"GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                    answered = c.recv(64).startswith(b"HTTP/")
+            except OSError:
+                time.sleep(0.05)
+        took = time.monotonic() - began
+        ended = child.poll()
+        child.kill()
+        out, err = child.communicate(timeout=30)
+        say(f"  start {turn}: {'answered' if answered else 'NO answer'} after {took:.1f} s" +
+            (f", it had ended with {ended}" if ended is not None else "") + (f": {(out + err).strip()[:300]}" if not answered else ""))
+
+    for arm, turns in results.items():
+        say(f"{arm}: {sum(code == 0 for code, _ in turns)} of {len(turns)} passed, {sum(r for _, r in turns)} with Connection refused")
+    if any(code != 0 for code, _ in results["with the launcher"]):
+        say("FAIL: a run with the launcher did not pass")
+        sys.exit(1)
+    if not any(refused for _, refused in results["without it"]):
+        say("FAIL: no run without the launcher showed the fault, so this run proves nothing about it")
+        sys.exit(1)
+jobs:
+  suite:
+    name: ten turns each
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "ten turns each", make: measure-launch, safari: true, macos-vm: "arm64", timeout_minutes: 190, job_timeout_minutes: 200, class: base }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 200
+    permissions:
+      contents: read # the checkout of the pushed tree
+      packages: read # the pull of the emulator's archive from our registry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Add the probe's target to the package
+        run: |
+          printf '%s' "$PROBE" > probe.py
+          printf '\n# Of the probe.\nmeasure-launch:\n\t@mkdir -p test-results && /usr/bin/python3 probe.py test-results/turns.txt\n' >> Makefile
+          tail -4 Makefile
+      - name: Run the row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: The turns
+        if: always()
+        run: |
+          { echo '```'; cat test-results/turns.txt 2> /dev/null || echo "no turns: the row ended before the target wrote any"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the turns
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safari-launch
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
