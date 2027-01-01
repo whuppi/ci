@@ -745,6 +745,7 @@ Check _check(
     'on_forks',
     'no_virtual_mac',
     'virtual_mac_minutes',
+    'at_release',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -796,6 +797,18 @@ Check _check(
       throw FormatException('$path.no_virtual_mac: must be one line without a control character');
     }
   }
+  AtRelease? atRelease;
+  if (map.containsKey('at_release')) {
+    final String value = _string(map['at_release'], '$path.at_release');
+    atRelease = switch (value) {
+      'also' => AtRelease.also,
+      'only' => AtRelease.only,
+      _ => throw FormatException('$path.at_release: "$value" is not also or only'),
+    };
+    if (world == null) {
+      throw FormatException('$path.at_release: the check has no world, so no rows to write into a release');
+    }
+  }
   final bool onForks =
       map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
   if (map.containsKey('on_forks') && !permissions.values.contains('write')) {
@@ -825,6 +838,7 @@ Check _check(
     onForks: onForks,
     noVirtualMac: noVirtualMac,
     virtualMacMinutes: _virtualMacMinutes(map, path),
+    atRelease: atRelease,
   );
 }
 

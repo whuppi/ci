@@ -119,6 +119,15 @@ class Proof {
   final String? write;
 }
 
+/// Where a check's rows run beside the checks: `at_release`.
+enum AtRelease {
+  /// In the checks and in the release.
+  also,
+
+  /// In the release alone.
+  only,
+}
+
 /// A `make` target the gate knows about.
 class Check {
   /// Creates a check.
@@ -140,7 +149,12 @@ class Check {
     this.onForks = false,
     this.noVirtualMac,
     this.virtualMacMinutes,
+    this.atRelease,
   });
+
+  /// Whether the check's rows are written into the release workflow too, or
+  /// alone (`at_release`); null for a check the release does not run.
+  final AtRelease? atRelease;
 
   /// Why the check's rows never run in a virtual Mac in place of their
   /// label (`no_virtual_mac`); null for a check whose rows may.
@@ -1032,7 +1046,11 @@ class RunRow {
     this.virtualMac,
     this.noVirtualMacWhy,
     this.needsKey = false,
+    this.atRelease,
   });
+
+  /// The check's `at_release`.
+  final AtRelease? atRelease;
 
   /// The runner key when it is a label the places file claims, which the row
   /// claims and its first step compares with the machine it runs on.

@@ -473,6 +473,48 @@ The tool gives a row the machine of its label unless the check states `no_virtua
 
 Every row on a label of macOS has the field `label`: the system it claims, which the row's first step compares with the machine it finds. A row on such a label may not carry the keys that boot a machine (`machine-key`). A row of another label may, as whuppi/ci's own rows that prove each machine do; one that boots a machine needing the key is a job of its own, marked `needs_key` in the plan table, which a run without the key leaves out. A row that may run in a machine whose image needs the key has the field `needs_key`, true in the runs that put it there, and so has a row that boots such a machine itself: `.github/row-steps.yml` gives the key to exactly those rows, so a package's file names no machine. `check` and `write` say in a `support: note:` line how many rows need the hosted runner, and why.
 
+### Release rows
+
+A release's Mac jobs are rows the tool writes, so the switch and the brake decide in a release as in the checks. A check states `at_release: also` (its rows run in the checks and in the release) or `at_release: only` (in the release alone, with no job in the checks). For each such check, `write` fills one block, `release-<check>`, with the matrix lines of the check's rows: the fields of a row in the checks (the label pair, `label`, `virtual_mac`, both limits, `needs_key`), with `cache: off`, since a release builds from nothing. The lines go under `matrix: include:` of a job of the release workflow; the job, its steps, its uploads and its `needs` are the package's. The workflow is named in `generated:` and its file name says `release`, or `bad-release-block` refuses it.
+
+The release has a `plan` job of its own, which runs the `plan` action on the model's plan table and so reads the switch and the brake: its `with:` holds the block `runner-labels` with the labels of the release's rows, and a job that holds a release block `needs` it and takes `runs-on: ${{ matrix.runner }}`. A step of a release job passes `row: ${{ toJSON(matrix) }}` to `actions/row`, with the image key given by `needs_key` as in the checks. Since the release runs each such target, a proof of an `artifact` of the check needs nothing more for `not-released`.
+
+A value the factor's base choice takes passes no argument, so a make target of a release row defaults it (`ROW ?= linux`).
+
+```yaml
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      runners: ${{ steps.plan.outputs.runners }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        uses: whuppi/ci/actions/plan@vX.Y.Z
+        with:
+          event: ${{ github.event_name }}
+          variables: ${{ toJSON(vars) }}
+          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
+          # support:begin runner-labels
+          # support:end runner-labels
+  compile:
+    needs: [plan]
+    strategy:
+      matrix:
+        include:
+          # support:begin release-compile-macos
+          # support:end release-compile-macos
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: whuppi/ci/actions/row@vX.Y.Z
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+        with:
+          row: ${{ toJSON(matrix) }}
+```
+
 ### virtual_macs
 
 `true` or `false`, absent is `false`: the one switch of the virtual Macs, whether a run puts its Mac rows in them ("Virtual Macs", above). The tool writes `"virtual_macs": true` into the plan table for a model that says so, and the `plan` action reads it there, so a package's workflow gets no line. Errors: `virtual_macs: must be true or false`.
@@ -537,6 +579,7 @@ A check that is not local also has these keys:
 | `permissions_why` | text | yes, with `permissions` | Why the rows hold each scope; written as a comment on the job's `permissions:` line. Errors: `a check that states permissions says why it needs each one`, `only a check with permissions has one`. |
 | `on_forks` | `true` or `false` | no; only with a `write` permission | The check's rows also run on a pull request from a fork. Without it a rows job with a write grant is dropped there. With it the job stays, GitHub lowers its token to read ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): "if the workflow was triggered by a pull request event other than pull_request_target from a forked repository, and the Send write tokens to workflows from pull requests setting is not selected, the permissions are adjusted to change any write permissions to read only"). Rows with it are a job of their own, `rows-<class>-<grant>-on-forks`. Errors: `must be true or false`, `only a check with a write permission has one`. |
 | `no_virtual_mac` | one line | no | Why the check's rows never run in a virtual Mac ("Virtual Macs", below). Every row of the check stays on the hosted runner. Errors: `is empty; say why the check's rows cannot run in a machine`, `must be one line without a control character`. A check that no machine would take anyway is `stale-no-virtual-mac`. |
+| `at_release` | `also` or `only` | no | Whether the check's rows are written into the release workflow too, or alone ("Release rows", above). The check has a world. Errors: `"x" is not also or only`, `the check has no world, so no rows to write into a release`. |
 | `virtual_mac_minutes` | whole number above 0 | no | The limit in minutes of the check's rows in a machine, in place of the computed one. Errors: `must be a whole number of minutes above 0`. One that no row reads is `stale-virtual-mac-minutes`. |
 
 ```yaml
@@ -776,6 +819,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `walk-base` | A row of a walk computes to the class `base`. A walk is never base, since its ends are rows of their own. | Type the lines of the walk a class other than `base` in the table's class column, with its `why`. | `src/rows.dart` |
 | `walk-not-scarce` | A `*` row over a walking table runs on a runner the model does not mark `scarce`, without a `walk_why`. Walking answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `walk_why` with the reason, or take `walk_by` out. | `src/rows.dart` |
 | `machine-key` | A row on a label that has a machine carries a key that boots one. | Take the key off; the run writes it. | `src/rows.dart` |
+| `bad-release-block` | A check states `at_release` and no release workflow under `generated:` carries its block `release-<check>`, or a file with release blocks carries no `runner-labels` block. | Add the marker lines. | `bin/support_matrix.dart` |
 | `stale-no-virtual-mac` | A check states `no_virtual_mac` and none of its rows would run in a machine anyway. | Take the key off. | `src/rows.dart` |
 | `stale-virtual-mac-minutes` | A check or a row states `virtual_mac_minutes` that no row in a machine reads. | Take the key off. | `src/rows.dart` |
 | `virtual-mac-system` | The tool's own places file, judged by its test: a machine serves a label of another macOS major, Xcode major or processor, or for an unknown label. | Fix `places.json`. | `src/places.dart` |

@@ -15,7 +15,14 @@ import 'types.dart';
 class Generated {
   /// Creates a result.
   const Generated(this.blocks, this.problems,
-      {this.rowJobs = const <RowJob>[], this.planTable = '', this.notices = const <String>[]});
+      {this.rowJobs = const <RowJob>[],
+      this.planTable = '',
+      this.notices = const <String>[],
+      this.releaseRunnerLabels = ''});
+
+  /// The `runner-labels` block of a file that holds release rows: the labels
+  /// of those rows.
+  final String releaseRunnerLabels;
 
   /// What a reader should know and nothing is wrong with, one line each.
   final List<String> notices;
@@ -61,7 +68,21 @@ Generated generateBlocks(
       if (!check.isLocal && check.notInCheck == null) check,
   ];
 
-  final List<RowJob> jobs = rowJobsOf(rows);
+  final List<RowJob> jobs = rowJobsOf(<RunRow>[
+    for (final RunRow row in rows)
+      if (row.atRelease != AtRelease.only) row,
+  ]);
+  final Map<String, List<RunRow>> released = <String, List<RunRow>>{};
+  for (final RunRow row in rows) {
+    if (row.atRelease != null) {
+      released.putIfAbsent(row.check, () => <RunRow>[]).add(row);
+    }
+  }
+  final List<String> releaseLabels = <String>{
+    for (final List<RunRow> of in released.values)
+      for (final RunRow row in of) runnerKeyOf(row),
+  }.toList()
+    ..sort();
   final List<String> fast = <String>[];
   for (final Check check in notInCheck) {
     final Map<String, String>? keys =
@@ -108,6 +129,8 @@ Generated generateBlocks(
   final List<String> labels = runnerKeysOf(jobs).toList()..sort();
   return Generated(<String, String>{
     'rows': rowJobsText(jobs, rowSteps),
+    for (final MapEntry<String, List<RunRow>> e in released.entries)
+      'release-${e.key}': releaseRowsText(e.value),
     'runner-labels': "runner-labels: '${labels.join(' ')}'\n",
     'fast': _lines(fast),
     'make-check': 'check: ${notInCheck.map((Check c) => c.name).join(' ')}\n',
@@ -121,7 +144,8 @@ Generated generateBlocks(
       problems,
       rowJobs: jobs,
       planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
-      notices: hostedNotices(rows));
+      notices: hostedNotices(rows),
+      releaseRunnerLabels: "runner-labels: '${releaseLabels.join(' ')}'\n");
 }
 
 /// The last line of the `readme` block for a model with `doc_link`: a link to

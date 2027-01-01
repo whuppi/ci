@@ -402,7 +402,8 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           label: claims ? spec.runner : null,
           virtualMac: virtualMac,
           noVirtualMacWhy: claims ? why : null,
-          needsKey: needsKey));
+          needsKey: needsKey,
+          atRelease: check.atRelease));
     }
   }
   for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {

@@ -26,6 +26,10 @@ final RegExp _sharedWorkflow =
 /// An expression of GitHub's, left in a text after the matrix was filled in.
 final RegExp _expression = RegExp(r'\$\{\{.*?\}\}');
 
+/// Whether [path] is a workflow that releases, by its file name.
+bool isReleaseWorkflow(String path) =>
+    _releaseName.hasMatch(path.split('/').last);
+
 /// The release workflows of the folder the tool runs in, and for each make
 /// target the files that run it.
 class Releases {

@@ -33,6 +33,12 @@ jobs:
           # This run exists to test the own machine, so it says so: a manual
           # run would stay on hosted runners otherwise.
           own: 'true'
+      - name: An own Mac is free
+        shell: bash
+        env:
+          OWN: ${{ steps.plan.outputs.own }}
+        run: |
+          [ -n "$OWN" ] || { echo "::error::mac-runner: no own Mac is free, and a hosted one would prove nothing of it" >&2; exit 1; }
 
   job:
     name: "plan: A job on the picked runner"
@@ -47,16 +53,13 @@ jobs:
           persist-credentials: false
       - name: Where this runs
         shell: bash
-        env:
-          WHERE: ${{ needs.pick.outputs.own != '' && 'own machine' || 'hosted' }}
         run: |
-          echo "picked: $WHERE; runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
           sw_vers
           sysctl -n hw.ncpu hw.memsize
       - name: The internet is reachable
         shell: bash
         run: curl -fsS -m 20 -o /dev/null https://api.github.com/zen
-      - name: The Mac and its network are not (own Mac only)
-        if: needs.pick.outputs.own != ''
+      - name: The Mac and its network are not
         shell: bash
         run: bash tool/ci/probe_mac_network.sh

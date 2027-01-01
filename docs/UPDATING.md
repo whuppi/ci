@@ -118,6 +118,12 @@ Do these on the branch that moves the `whuppi/ci` pins.
 
 5. Nothing for the brake: the plan and the rows read the one of whuppi/ci on their own ([`BRAKE.md`](BRAKE.md)). Pass no `brake` input and no `virtual-macs` input; the workflow lint refuses both in a repository of whuppi.
 
+**A release's Mac jobs.** The workflow lint refuses a Mac label written by hand, in a release and in a manual run's runner choices too.
+
+1. In `tool/support.yaml`, give each check that the release runs `at_release: also` (the checks run it too) or `at_release: only`, with rows on the runners it needs. Name the release workflow under `generated:`.
+2. In the release workflow, add a `plan` job and the marker blocks `runner-labels` and `release-<check>`, as [Release rows](../tool/support_matrix/README.md#release-rows) shows, and give the matrix jobs `needs: [plan]`, `runs-on: ${{ matrix.runner }}` and `row: ${{ toJSON(matrix) }}`. Delete the matrix lines written by hand, and take a Mac label out of the choices of a `runner` input. Give a make target that takes a factor's value a default (`ROW ?= linux`).
+3. Run `make support-write`.
+
 ## Moving to 17.0.0
 
 Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking lines name every change; here are the ones with more than one step.

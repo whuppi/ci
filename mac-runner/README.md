@@ -116,7 +116,7 @@ The pick is made once, when the run starts. A run that picked the Mac waits for 
 
 ### 7. Check it
 
-`.github/workflows/mac-runner-selftest.yml` runs the pick, one job on the picked runner, and, on the Mac, the network limits. It is a `workflow_dispatch` workflow of the whuppi/ci repository; to run it in your organization, copy it into a repository that also has the `actions/plan` action, and run it by hand after the image, Tart, Softnet or the controller changes.
+`.github/workflows/mac-runner-selftest.yml` runs the pick, one job on the own Mac, and its network limits, and is red when no own Mac is free. It is a `workflow_dispatch` workflow of the whuppi/ci repository; to run it in your organization, copy it into a repository that also has the `actions/plan` action, and run it by hand after the image, Tart, Softnet or the controller changes.
 
 ## When the Mac has room
 

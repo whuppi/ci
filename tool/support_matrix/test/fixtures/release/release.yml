@@ -1,0 +1,81 @@
+name: Release
+on:
+  push:
+    branches: [dev, prod]
+    paths: ['CHANGELOG.md', 'CHANGELOG.pre.md']
+  workflow_dispatch:
+    inputs:
+      branch:
+        type: choice
+        options: [dev, prod]
+permissions: {}
+jobs:
+  # The plan reads the model's switch and the brake, as the checks' plan does.
+  plan:
+    name: "release: Plan"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      runners: ${{ steps.plan.outputs.runners }}
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+      - id: plan
+        uses: whuppi/ci/actions/plan@v18.0.0
+        with:
+          event: ${{ github.event_name }}
+          variables: ${{ toJSON(vars) }}
+          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
+          # support:begin runner-labels
+          # support:end runner-labels
+
+  compile:
+    needs: [plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin release-compile-macos
+          # support:end release-compile-macos
+          # support:begin release-compile-ios
+          # support:end release-compile-ios
+          # support:begin release-compile-linux
+          # support:end release-compile-linux
+    name: "compile: ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+      - uses: whuppi/ci/actions/row@v18.0.0
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+        with:
+          row: ${{ toJSON(matrix) }}
+      - uses: actions/upload-artifact@0000000000000000000000000000000000000000
+        with:
+          name: bin-${{ matrix.make }}
+          path: out/
+
+  accept:
+    needs: [plan, compile]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # support:begin release-accept
+          # support:end release-accept
+    name: "accept: ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@0000000000000000000000000000000000000000
+      - uses: whuppi/ci/actions/row@v18.0.0
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+        with:
+          row: ${{ toJSON(matrix) }}

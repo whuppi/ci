@@ -260,7 +260,11 @@ String _either(RunRow row, String there, String here) =>
 
 /// The label the row's runner is asked for: the row's own, paired with the
 /// machine that may stand in for it.
-String _runnerKey(RunRow row) {
+String _runnerKey(RunRow row) => runnerKeyOf(row);
+
+/// The label [row] asks the plan's runners for: its own, or the pair of it and
+/// the machine that may stand in for it.
+String runnerKeyOf(RunRow row) {
   final VirtualMac? virtualMac = row.virtualMac;
   return virtualMac == null ? row.runner : '${row.runner}>${virtualMac.machine}';
 }
@@ -272,14 +276,25 @@ Set<String> runnerKeysOf(List<RowJob> jobs) => <String>{
         for (final RunRow row in job.rows) _runnerKey(row),
     };
 
+/// The matrix lines of the rows of one check, as the release workflow's job
+/// takes them under `matrix: include:`: the fields of the checks' rows, with
+/// `cache: off`, since a release builds from nothing.
+String releaseRowsText(List<RunRow> rows) => <String>[
+      for (final RunRow row in rows)
+        '- { ${_matrixFields(row, release: true).join(', ')} }\n',
+    ].join();
+
 /// The matrix fields of one row, in the order the rows of a workflow have
 /// always carried them. The runner is the plan's resolved label, read at the
 /// row's own key as a literal index: zizmor's `obfuscation` audit refuses a
 /// computed index. A row a machine may stand in for decides its machine, its
 /// limit and its `SLOWDOWN` by what the plan says the run uses.
-List<String> _matrixFields(RunRow row) {
+List<String> _matrixFields(RunRow row, {bool release = false}) {
   final VirtualMac? virtualMac = row.virtualMac;
   final String args = row.args.join(' ');
+  final Map<String, String> keys = release
+      ? <String, String>{...row.keys, 'cache': 'off'}
+      : row.keys;
   return <String>[
     'name: "${row.name}"',
     'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${_runnerKey(row)}\'] }}"',
@@ -296,7 +311,7 @@ List<String> _matrixFields(RunRow row) {
       virtualMac == null || virtualMac.args.join(' ') == args
           ? 'args: "$args"'
           : 'args: ${_either(row, "'${virtualMac.args.join(' ')}'", "'$args'")}',
-    for (final MapEntry<String, String> c in row.keys.entries)
+    for (final MapEntry<String, String> c in keys.entries)
       '${c.key}: ${scalarOf(c.value)}',
     if (virtualMac == null) ...<String>[
       'timeout_minutes: ${row.timeoutMinutes}',

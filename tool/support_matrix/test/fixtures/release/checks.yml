@@ -1,0 +1,13 @@
+name: Checks
+on: { workflow_dispatch: {} }
+jobs:
+# support:begin rows
+# support:end rows
+  gate:
+    name: "gate: Checks"
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: true
+    # support:begin gate-needs
+    # support:end gate-needs

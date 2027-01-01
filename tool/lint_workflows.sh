@@ -97,6 +97,10 @@
 #        `virtual-macs` (the model's virtual_macs is the switch) and no `brake`
 #        but whuppi/ci. A repository is whuppi's when GITHUB_REPOSITORY_OWNER
 #        says so, else when its origin is github.com/whuppi/.
+#  19. a Mac job is a row the model writes — no label of the claimed system of
+#        the tool's data/places.json is a runs-on, a matrix runner or a choice or
+#        default of a runner input outside a support:begin block, in an
+#        expression neither, but as the index into a plan's runners.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -920,6 +924,44 @@ if [ "$owner" = whuppi ]; then
   done
 fi
 end_section "no workflow names another switch or another brake"
+
+# ── 19. a Mac job is a row the model writes ───────────────────────────
+# A label of the claimed system of places.json (the Macs) in a runs-on, a matrix
+# runner or a runner input, outside a support:begin block, is a Mac job the
+# switch of the virtual Macs never moves. The index into a plan's runners is the plan's answer, which the
+# switch and an own machine decide, so it is left alone.
+begin "no Mac label is written by hand: a Mac job is a row the model writes"
+mac_labels="$(jq -r '.claimed_os as $os | .labels | to_entries[] | select(.value.os == $os) | .key' "$tool_root/tool/support_matrix/data/places.json")"
+[ -n "$mac_labels" ] || { echo "lint_workflows: no label of the claimed system in the places file" >&2; exit 2; }
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  # The blocks the model writes are blanked, which keeps every line in place.
+  by_hand="$(awk '
+    /^[[:space:]]*# support:end / { inblock = 0 }
+    inblock { print ""; next }
+    /^[[:space:]]*# support:begin / { inblock = 1 }
+    { print }
+  ' "$f")"
+  while IFS= read -r value; do
+    [ -n "$value" ] || continue
+    for label in $mac_labels; do
+      if [[ "$value" == *'${{'* ]]; then
+        rest="$(sed -E "s/outputs\.runners\)\[[^]]*\]//g" <<<"$value")"
+        [[ "$rest" == *"'$label'"* ]] || continue
+      else
+        [ "$value" = "$label" ] || continue
+      fi
+      finding "$f" "$(line_of "$f" 1 "$label")" "$label is a Mac label written by hand; the model writes a Mac job: a row of tool/support.yaml, with at_release for a release"
+    done
+  done < <(yq -o=json '.' <<<"$by_hand" 2>/dev/null | jq -r '
+    (.on // {} | objects | [.workflow_dispatch, .workflow_call] | .[] | objects | .inputs.runner // empty
+      | (.default, (.options // [])[])),
+    ((.jobs // {}) | .[] | objects
+      | ([.["runs-on"]] | .. | strings),
+        ([.strategy.matrix.runner? // empty] | .. | strings),
+        ((.strategy.matrix.include? // []) | if type == "array" then .[] | objects | .runner // empty else empty end))
+    | strings' | LC_ALL=C sort -u)
+done
+end_section "no Mac label is written by hand"
 
 echo ""
 if [ "$status" -eq 0 ]; then

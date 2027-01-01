@@ -1440,4 +1440,73 @@ lint "$repo"
 clean "$(waits_section "$out")" "a stated environment with no reviewer, as a private app states it"
 ok "a job that releases or deploys runs in a stated environment, whatever its file is called"
 
+# --- a Mac job is a row the model writes --------------------------------------
+
+mac_section() {
+  awk '/^── no Mac label is written by hand/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+repo="$work/mac"
+new_repo "$repo"
+workflow "$repo" x.yml "$push" '  a:
+    runs-on: macos-15
+    steps:
+      - run: echo a'
+lint "$repo"
+flagged "$(mac_section "$out")" "macos-15 is a Mac label written by hand" "a literal runs-on"
+workflow "$repo" x.yml "$push" '  a:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, macos-26]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: echo a'
+lint "$repo"
+flagged "$(mac_section "$out")" "macos-26 is a Mac label written by hand" "a matrix runner list"
+workflow "$repo" x.yml "$push" '  a:
+    strategy:
+      matrix:
+        include:
+          - { name: a, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - run: echo a'
+lint "$repo"
+flagged "$(mac_section "$out")" "macos-15-intel is a Mac label written by hand" "a matrix include runner"
+workflow "$repo" x.yml 'on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        type: choice
+        options: [ubuntu-24.04, macos-15]
+        default: ubuntu-24.04' '  a:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - run: echo a'
+lint "$repo"
+flagged "$(mac_section "$out")" "macos-15 is a Mac label written by hand" "a choice of a runner input"
+workflow "$repo" x.yml "$push" "  a:
+    runs-on: \${{ inputs.runner || 'xcode-27' }}
+    steps:
+      - run: echo a"
+lint "$repo"
+flagged "$(mac_section "$out")" "xcode-27 is a Mac label written by hand" "a label inside an expression"
+workflow "$repo" x.yml "$push" "  a:
+    runs-on: \${{ fromJSON(needs.pick.outputs.runners)['macos-15'] }}
+    steps:
+      - run: echo a
+  b:
+    strategy:
+      matrix:
+        include:
+          # support:begin release-t
+          - { name: b, runner: macos-15 }
+          # support:end release-t
+          - { name: c, runner: ubuntu-24.04 }
+    runs-on: \${{ matrix.runner }}
+    steps:
+      - run: echo b"
+lint "$repo"
+clean "$(mac_section "$out")" "the plan's answer and the model's rows"
+ok "a Mac label written by hand is refused, and the model's rows and the plan's answers are not"
+
 echo "lint_workflows_test: all cases pass"

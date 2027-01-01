@@ -1,0 +1,45 @@
+# A package whose release compiles and accepts on Macs: the shape of
+# pdf_manipulator's release, as a support model.
+generated: [.github/workflows/checks.yml, .github/workflows/release.yml]
+virtual_macs: true
+
+runners:
+  ubuntu-24.04: { title: ubuntu-x64,  at: { system: linux } }
+  macos-15:     { title: macos-arm64, at: { system: macos } }
+
+checks:
+  compile-macos: { group: compile, title: macOS libraries, world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
+  compile-ios:   { group: compile, title: iOS libraries,   world: build, at: { system: macos }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
+  compile-linux: { group: compile, title: Linux libraries, world: build, at: { system: linux }, keys: { rust: true, rust-vendor-paths: "vendor/engine" }, kind: build, subject: artifact, timeout_minutes: 45, not_in_check: "a release build", at_release: also }
+  accept:        { group: accept,  title: Build,           world: accept, kind: test, subject: artifact, timeout_minutes: 45, not_in_check: "it builds apps against released files", at_release: only }
+
+worlds:
+  build:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos] }
+  accept:
+    view: [system]
+    factors:
+      check:  { from: check }
+      system: { from: runner, values: [linux, macos] }
+      target:
+        arg: ROW
+        values:
+          linux:   { title: "Linux x64", keys: { headless-display: true, linux-packages: "ninja-build libgtk-3-dev" } }
+          ios:     { title: iOS }
+          ios-sim: { title: "iOS simulator" }
+          macos:   { title: macOS }
+    never:
+      - { at: { system: linux, target: [ios, ios-sim, macos] }, why: "Apple's systems build on a Mac" }
+      - { at: { system: macos, target: linux }, why: "a Linux app builds on Linux" }
+
+rows:
+  - { cell: build/compile-macos/macos, runner: macos-15 }
+  - { cell: build/compile-ios/macos,   runner: macos-15 }
+  - { cell: build/compile-linux/linux, runner: ubuntu-24.04 }
+  - { cell: accept/accept/macos/ios,     runner: macos-15 }
+  - { cell: accept/accept/macos/ios-sim, runner: macos-15 }
+  - { cell: accept/accept/macos/macos,   runner: macos-15 }
+  - { cell: accept/accept/linux/linux,   runner: ubuntu-24.04 }

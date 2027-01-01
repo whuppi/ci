@@ -852,6 +852,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
       problems.add(Problem('stale-block', '$path: ${names.join(', ')}'));
     }
   }
+  problems.addAll(_releaseProblems(model));
   if (model.generated.isNotEmpty) {
     if (generated.rowJobs.isNotEmpty && !carried.contains('rows')) {
       problems.add(Problem('bad-rows-block',
@@ -911,11 +912,47 @@ String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 /// contract is in `actions/plan`).
 const String planTablePath = 'tool/support.plan.json';
 
+/// The problems of the checks that state `at_release`: each needs its block,
+/// `release-<check>`, in a release workflow of `generated`, which takes the
+/// labels of its rows in a `runner-labels` block for its plan job.
+List<Problem> _releaseProblems(Model model) {
+  final Map<String, Set<String>> carried = <String, Set<String>>{};
+  for (final String path in model.generated) {
+    final File file = File(path);
+    if (file.existsSync()) {
+      carried[path] = blocksIn(file.readAsStringSync()).keys.toSet();
+    }
+  }
+  final List<Problem> problems = <Problem>[];
+  for (final Check check in model.checks.values) {
+    if (check.atRelease == null) {
+      continue;
+    }
+    final String block = 'release-${check.name}';
+    final bool held = carried.entries.any((MapEntry<String, Set<String>> e) =>
+        isReleaseWorkflow(e.key) && e.value.contains(block));
+    if (!held) {
+      problems.add(Problem('bad-release-block',
+          'checks.${check.name} states at_release and no release workflow under generated: carries the block $block; add its marker lines under the matrix include of the job that runs it'));
+    }
+  }
+  for (final MapEntry<String, Set<String>> e in carried.entries) {
+    if (e.value.any((String name) => name.startsWith('release-')) &&
+        !e.value.contains('runner-labels')) {
+      problems.add(Problem('bad-release-block',
+          '${e.key}: holds release rows and no runner-labels block; put its marker lines in the with: of the plan step'));
+    }
+  }
+  return problems;
+}
+
 /// The blocks of the generated file [text]: the analysis's blocks, and the
 /// `gate-needs` line that names every job of the file.
 Map<String, String> _blocksFor(String text, Generated generated) =>
     <String, String>{
       ...generated.blocks,
+      if (blocksIn(text).keys.any((String name) => name.startsWith('release-')))
+        'runner-labels': generated.releaseRunnerLabels,
       'gate-needs': gateNeedsLine(
           text, <String>[for (final RowJob job in generated.rowJobs) job.id]),
     };
@@ -1059,6 +1096,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
   final List<Problem> problems = <Problem>[
     ...analysis.derived.problems,
     ...analysis.generated.problems,
+    ..._releaseProblems(model),
   ];
   final Map<String, String> changed = <String, String>{};
   for (final String path in model.generated) {
