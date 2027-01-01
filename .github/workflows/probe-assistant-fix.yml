@@ -1,0 +1,131 @@
+name: Probe, what keeps the setup assistant away after runner's first login
+# The probe before this one (run 53100808911) saw Setup Assistant -MiniBuddyYes start two
+# minutes after the login, opened through LaunchServices, and writing "ensuring LoginWindow
+# launch preference is set". mbuseragent started only after it, so it does not open it.
+# Each job patches guest_screen.sh on this branch's tree before the machine's first boot and
+# watches 8 minutes, well past 5 minutes after the login. The three ways:
+#   launch-key  runner's com.apple.loginwindow MiniBuddyLaunch is false before the login
+#   skip-list   the same, and Apple's administrator setting SkipSetupItems as a managed preference
+#   seen-keys   the same as launch-key, and every DidSee and LastSeen key of the assistant
+# Each writes what loginwindow says of the launch and what runner's settings are.
+on:
+  push:
+    branches: [probe/assistant-fix]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  watch:
+    name: ${{ matrix.way }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [launch-key, skip-list, seen-keys]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Pin the emulator the forced probe built
+        run: |
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -F "$EMULATOR" ci/tool/versions.env
+      - name: Patch the guest's first boot
+        env:
+          WAY: ${{ matrix.way }}
+        run: |
+          cat > patch.py <<'EOF'
+          import os, sys
+          way = os.environ["WAY"]
+          lines = ['    defaults write com.apple.loginwindow MiniBuddyLaunch -bool false']
+          if way == "skip-list":
+              items = ("AppleID iCloudStorage iCloudDiagnostics SafetyAndHandling Privacy Siri ScreenTime Intelligence "
+                       "TouchID Accessibility Appearance TermsOfAddress SoftwareUpdate Welcome Diagnostics Location "
+                       "Payment Restore FileVault EnableLockdownMode OSShowcase")
+              lines += ['    sudo mkdir -p "$root/Library/Managed Preferences"',
+                        '    sudo defaults write "$root/Library/Managed Preferences/com.apple.SetupAssistant.managed" SkipSetupItems -array ' + items]
+          if way == "seen-keys":
+              lines += ['    for seen in ActivationLock AppStore AppearanceSetup LockdownMode SyncSetup SyncSetup2 TermsOfAddress iCloudLoginForStorageServices; do',
+                        '      defaults write com.apple.SetupAssistant "DidSee$seen" -bool true',
+                        '    done',
+                        '    for last in AgeRangeSelection Diagnostics GlassTintUpsell Intelligence Siri Sync iCloudStorageServices; do',
+                        '      defaults write com.apple.SetupAssistant "LastSeen${last}ProductVersion" "$(sw_vers -productVersion)"',
+                        '    done',
+                        '    defaults write com.apple.SetupAssistant MiniBuddyShouldLaunchToResumeSetup -bool false']
+          path = "ci/actions/capabilities/macos-vm/guest_screen.sh"
+          text = open(path).read()
+          mark = 'sudo defaults write "$window" autoLoginUser -string runner\n'
+          assert text.count(mark) == 1
+          open(path, "w").write(text.replace(mark, mark + "\n".join(lines) + "\n"))
+          print("\n".join(lines))
+          EOF
+          python3 patch.py
+          rm patch.py
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The watcher
+        run: |
+          cat > watch.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          say() { echo "$*" | tee -a "$out/facts.txt"; }
+          # shellcheck disable=SC2009
+          procs() { ps -Ao pid,ppid,user,lstart,args | grep -E 'Setup Assistant|mbuseragent|mbusertrampoline' | grep -v grep; }
+          say "guest booted: $(sysctl -n kern.boottime)"
+          say "runner's login window started: $(ps -Ao user,lstart,comm | grep -m1 'loginwindow')"
+          say "watch begins: $(date '+%T')"
+          say "--- loginwindow of runner, at the start: $(defaults read com.apple.loginwindow 2>&1 | tr '\n' ' ')"
+          say "--- managed preference: $(sudo ls -l '/Library/Managed Preferences' 2>&1 | tr '\n' ' ')"
+          seen=""
+          end=$((SECONDS + 480))
+          while [ "$SECONDS" -lt "$end" ]; do
+            now="$(procs)"
+            if [ -n "$now" ] && [ "$now" != "$seen" ]; then say "at $(date '+%T'):"; say "$now"; seen="$now"; fi
+            sleep 5
+          done
+          say "watch ends: $(date '+%T'), $([ -n "$seen" ] && echo "the setup assistant was seen" || echo "NO setup assistant was seen")"
+          say "--- loginwindow of runner, at the end: $(defaults read com.apple.loginwindow 2>&1 | tr '\n' ' ')"
+          say "--- the assistant's settings: $(defaults read com.apple.SetupAssistant 2>&1 | tr '\n' ' ')"
+          sudo log show --last 20m --style compact --predicate '(process == "loginwindow" AND (eventMessage CONTAINS[c] "buddy" OR eventMessage CONTAINS[c] "Setup Assistant" OR eventMessage CONTAINS[c] "SetupAssistant")) OR (process == "Setup Assistant" AND eventMessage CONTAINS "MacBuddyX")' > "$out/log.txt" 2>&1
+          say "--- what loginwindow says of it"
+          grep 'loginwindow' "$out/log.txt" | head -40 | cut -c1-300 | tee -a "$out/facts.txt"
+          grep -E 'Running as MiniBuddy|launch reason|LoginWindow|regulatory|Safety' "$out/log.txt" | head -20 | cut -c1-300 | tee -a "$out/facts.txt"
+          exit 0  # the facts are the result, and a search that finds no line is one
+          EOF
+          printf '\n# Of the probe.\nassistant-watch:\n\t@bash watch.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"setup assistant","make":"assistant-watch","fvm":false,"macos-vm":"arm64","macos-vm-screen":"login","timeout_minutes":45,"job_timeout_minutes":60,"class":"base"}'
+      - name: The facts
+        if: always()
+        env:
+          WAY: ${{ matrix.way }}
+        run: |
+          echo "### $WAY" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f test-results/facts.txt ]; then tee -a "$GITHUB_STEP_SUMMARY" < test-results/facts.txt
+          else echo "no facts came back"; fi
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant-${{ matrix.way }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
