@@ -119,6 +119,18 @@ runs:
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
+
+    # A row that names its screen is checked before any capability runs: a
+    # runner that is no Mac and boots no macOS machine cannot give it one.
+    - name: Check the row's screen key
+      if: steps.row.outputs.macos-vm-screen != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/macos-vm/check_screen_key.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
 
     # ── Always, unless the row says it needs no Flutter SDK ──
     - id: fvm
@@ -139,7 +151,8 @@ runs:
     # processor. Every capability of the row is set up in the guest
     # (macos-vm/guest_macos_setup.sh), so the host sets up none of them. The
     # keys chrome, safari and ios-simulator tell the arm64 machine which screen
-    # the row needs (macos-vm/screen_level.sh). The
+    # the row needs (macos-vm/screen_level.sh), and macos-vm-screen names it for
+    # a row that has none of them. The
     # image's key is the MACOS_VM_IMAGE_KEY of the step that uses this action.
     # A machine that does not start fails the step with its reason.
     - id: macos-vm
@@ -148,6 +161,7 @@ runs:
       with:
         arch: ${{ steps.row.outputs.macos-vm }}
         android: ${{ steps.row.outputs.android-emulator }}
+        screen: ${{ steps.row.outputs.macos-vm-screen }}
         chrome: ${{ steps.row.outputs.chrome }}
         safari: ${{ steps.row.outputs.safari }}
         ios-simulator: ${{ steps.row.outputs.ios-simulator }}

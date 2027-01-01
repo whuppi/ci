@@ -48,7 +48,7 @@ while IFS=$'\t' read -r key default; do
 done < "$keys"
 check 0 "" "${defaults[@]}"
 ok "the same row passes with every key written out, as actions/row-setup gives them"
-check 0 "" ROW_MACHINE=vm ROW_PAIR=x ROW_MACOS_VM=arm64
+check 0 "" ROW_MACHINE=vm ROW_PAIR=x ROW_MACOS_VM=arm64 ROW_MACOS_VM_SCREEN=login
 printf 'machine\npair\nmacos-vm\n' >> "$keys"
 check 0 "" ROW_MACHINE=vm ROW_PAIR=x ROW_MACOS_VM=arm64
 ok "the keys that choose the machine pass"

@@ -39,6 +39,7 @@ hw-accel	false
 fat-volume	
 linux-vm	
 macos-vm	
+macos-vm-screen	
 gradle-cache	false
 android-emulator	false
 android-emulator-image	

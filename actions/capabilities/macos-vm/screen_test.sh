@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: screen_level.sh screen_lib.sh prepare_screen.sh screen_arm64.sh guest_screen.sh
+# Tests: screen_level.sh check_screen_key.sh screen_lib.sh prepare_screen.sh screen_arm64.sh guest_screen.sh
 # Proves the arm64 machine's screen offline.
 #   level    which keys of a row ask for which screen
 #   host     prepare_screen.sh: the package, udmabuf and lavapipe's file
@@ -59,6 +59,25 @@ ok "the x64 machine, which has its display in its image, gets none"
 if env INPUTS_ARCH=arm64 INPUTS_SCREEN=window bash "$scripts/screen_level.sh" > "$dir/out" 2>&1; then fail "an unknown level passed"; fi
 has "$dir/out" "none, device or login, got 'window'"
 ok "an unknown level is refused by name"
+
+# key <expected exit> <text of the output> [VAR=value...]
+key() {
+  local want="$1" text="$2" got=0
+  shift 2
+  env -u ROW_MACOS_VM -u ROW_MACOS_VM_SCREEN "$@" bash "$scripts/check_screen_key.sh" > "$dir/out" 2>&1 || got=$?
+  [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "check_screen_key.sh: exit $got, expected $want, for: $*"; }
+  if [ -n "$text" ]; then has "$dir/out" "$text"; fi
+}
+key 0 "" RUNNER_OS=Linux
+[ ! -s "$dir/out" ] || fail "a row without the key got a line about it"
+key 0 "asks for the screen 'login'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_MACOS_VM_SCREEN=login
+key 0 "changes nothing on this Mac" RUNNER_OS=macOS ROW_MACOS_VM_SCREEN=device
+ok "the key is taken in the machine, and changes nothing on a Mac, which has its screen"
+key 1 "carries macos-vm-screen: login and runs on Linux with no macos-vm" RUNNER_OS=Linux ROW_MACOS_VM_SCREEN=login
+key 1 "carries macos-vm-screen: device and runs on Windows" RUNNER_OS=Windows ROW_MACOS_VM_SCREEN=device
+key 1 "is device or login, got 'window'" RUNNER_OS=macOS ROW_MACOS_VM_SCREEN=window
+key 1 "is device or login, got 'none'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_MACOS_VM_SCREEN=none
+ok "a row of another runner that carries the key, and an unknown value, are refused by the key's name"
 
 # --- host ------------------------------------------------------------------
 
@@ -198,6 +217,10 @@ for image in arm old; do
   echo libslirp0 > "$dir/$image/packages.txt"
   for name in rootstock.bin ambrosia.bin Config.cpio; do echo "$name" > "$dir/$image/$name"; done
 done
+# The memory of a hosted runner, 15,982 MiB, and a group tree of the test's own, so that a
+# rule on the host's memory reads the same on every machine.
+echo "MemTotal:       16365568 kB" > "$dir/meminfo"
+mkdir -p "$dir/cgroup"
 echo "the arm64 disk" > "$dir/system/disk.img"
 echo "sha256:x" > "$dir/system/digest"
 python3 - "$dir/system" <<'PYTHON'
@@ -252,6 +275,7 @@ boot() {
   : > "$dir/calls"
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FLAGS="$dir/flags" VM="$dir/vm" RUNNER_TEMP="$dir" INPUTS_ARCH=arm64 \
     MACOS_VM_DIR="$dir/vm" MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_SYSTEM_DIR="$dir/system" MACOS_VM_ICD_DIR="$dir/icd" \
+    MACOS_VM_MEMINFO="$dir/meminfo" MACOS_VM_CGROUP="$dir/cgroup" \
     MACOS_VM_START_PAUSE=0.3 MACOS_VM_LOGIN_PAUSE=0.2 MACOS_VM_SCREEN_PAUSE=0.2 MACOS_VM_TRY_LIMIT=5 MACOS_VM_END_LIMIT=20 \
     "$@" bash "$scripts/boot_macos_vm.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want, for: $*"; }
