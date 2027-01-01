@@ -227,7 +227,11 @@ jobs:
           ROW_TIMEOUT: "110"
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "g. check-phone-browser, iOS $RUNTIME"
-          cd ci && bash actions/capabilities/macos-vm/run_row_in_macos_vm.sh check-phone-browser 2>&1 | tee "$OUT/phone-browser.txt"
+          # ci's own rows run in a small package that runs this repository's code, not in its
+          # folder, which names no Flutter version: the package is made as checks.yml makes it.
+          rm -rf "$V/self"; mkdir -p "$V/self"; cp -R ci "$V/self/ci"
+          (cd "$V/self" && bash ci/tool/ci/self_package.sh ci)
+          cd "$V/self" && bash ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh check-phone-browser 2>&1 | tee "$OUT/phone-browser.txt"
           say "$(grep -E 'phone-browser: iphone-safari ran' "$OUT/phone-browser.txt" | tail -1)"
           pass
 
