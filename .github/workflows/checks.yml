@@ -415,7 +415,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Firefox (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
+          - { name: "capability: Firefox (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-firefox, firefox: true, machine: "hosted", timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
+          - { name: "capability: Firefox (macos-arm64) [portability] [VM]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: check-firefox, firefox: true, macos-vm: "arm64", machine: "vm", pair: "capability: Firefox (macos-arm64) [portability]", timeout_minutes: 75, job_timeout_minutes: 79, class: portability }
           - { name: "capability: Firefox (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "capability: Chrome (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
           - { name: "capability: Chrome (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
