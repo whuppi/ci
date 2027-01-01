@@ -28,6 +28,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
 - Added the row field `needs_key`, true on a row that runs in a machine whose image needs the key, so a step that gives the key names no machine → in `.github/row-steps.yml` set `MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`, then run `make support-write`
 - Added the model key `virtual_macs`, the one switch of the virtual Macs: when it is `true` every Mac row of the repository runs in one, a pull request from a fork among them → add it to `tool/support.yaml`, then run `make support-write`, as `docs/UPDATING.md`, "Moving to 18.0.0", says
 - Added the brake: one file on the branch `brake` of whuppi/ci sends every Mac row back to a hosted Mac without a release, and a machine refuses to boot when it was pulled after the plan (`docs/BRAKE.md`)
+- Changed the arm64 virtual Mac's disks to answer a guest's sync without a write to the runner's disk, as the x64 machine's do, so rows that sync often run faster
 - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
 - Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
 

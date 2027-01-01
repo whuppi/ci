@@ -69,6 +69,13 @@ with open(sys.argv[1], encoding="utf8") as config:
 PYTHON
 )"
 export VM_QEMU="$image/qemu-system-aarch64"
+# The drives are the x64 machine's (boot_macos_vm.sh). cache=unsafe answers a flush or a
+# barrier of the guest without writing the image to the runner's disk; macOS syncs often, and
+# each of those writes made it wait. A restart of the guest, or a new qemu on the same disk,
+# still reads what was written, from the runner's memory. Given up: what was synced does not
+# survive a crash or a power cut of the runner, which ends the job anyway. discard=unmap
+# hands back to the runner the room a file deleted in the guest frees, where the guest says so.
+fast_disk="cache=unsafe,discard=unmap"
 # Cirrus' images start tart-guest-agent as root at every boot. On macOS it looks for a
 # console port named tart-version-<2 or more>, the port Tart gives its guests, and with none
 # it sends launchd a SIGTERM, which shuts the system down. So the machine has that port.
@@ -77,10 +84,10 @@ VM_ARGS=(
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
   -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on,prealloc=on"
   -smp "$cpus" -bios "$image/ambrosia.bin"
-  -drive "file=$vm/aux.img,if=pflash,format=raw"
-  -drive "file=$vm/disk.img,if=pflash,format=raw"
-  -drive "file=$vm/aux.img,if=none,id=aux,format=raw"
-  -drive "file=$vm/disk.img,if=none,id=root,format=raw"
+  -drive "file=$vm/aux.img,if=pflash,format=raw,$fast_disk"
+  -drive "file=$vm/disk.img,if=pflash,format=raw,$fast_disk"
+  -drive "file=$vm/aux.img,if=none,id=aux,format=raw,$fast_disk"
+  -drive "file=$vm/disk.img,if=none,id=root,format=raw,$fast_disk"
   -device "vmapple-virtio-blk-pci,variant=aux,drive=aux"
   -device "vmapple-virtio-blk-pci,variant=root,drive=root"
   -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"

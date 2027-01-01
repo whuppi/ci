@@ -252,6 +252,11 @@ has "$dir/out" "the row asks for macOS 26, and the machine runs macOS 27.2"
 hasnt "$dir/out" "macos-vm: up"
 if alive; then fail "the machine still runs"; fi
 ok "a guest of another major version is red before the row"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
+for drive in aux.img,if=pflash disk.img,if=pflash "aux.img,if=none,id=aux" "disk.img,if=none,id=root"; do
+  has "$dir/calls" "file=$dir/vm/$drive,format=raw,cache=unsafe,discard=unmap"
+done
+ok "every drive of the arm64 machine answers a guest's sync without the runner's disk, and takes its trims"
 run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_MACOS=27 NO_XCODE=1
 has "$dir/out" "the row runs in macOS 27.2, no Xcode"
 run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
