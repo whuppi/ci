@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # which of the three lose the page says what loses it: the samples, the timed parts, or Safari alone
-        mode: [parts-and-samples, parts-only, suite-only]
+        mode: [parts-and-samples, parts-only]  # suite-only passed: 7200 tests, 523 skipped, 1503 s
     env:
       MODE: ${{ matrix.mode }}
       DART_SHA256: 84ce7e50f18a724d6a29b33af5c4a16b160e9fb64622e12d575b3c9e3420509b
@@ -263,8 +263,9 @@ jobs:
         if: always()
         run: |
           for dir in "$OUT"/age/*/; do
+            [ -d "$dir" ] || continue
             echo "=================== ${dir%/}"
-            cat "$dir/process.txt" 2> /dev/null
+            cat "$dir/process.txt" 2> /dev/null || true
             sed -n '/Sort by top of stack/,+25p' "$dir/sample.txt" 2> /dev/null
           done
           # what phone_browser.sh saw of the page, should the suite lose it
