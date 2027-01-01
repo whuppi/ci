@@ -1,0 +1,597 @@
+name: Probe, what makes the iOS simulator steady in arm64 macOS on Rootstock
+on:
+  push:
+    branches: [probe/simulator-steady]
+permissions: {}
+# The same machine opened a page in the phone's Safari once in two tries. Every job here runs the
+# phone twice: cold, and again after a clean shutdown that kept the disk, the phone and the
+# translated code, as an image that was warmed once would. Each run opens a page that reports
+# three times, each time in a fresh Safari. Against `as it was` each job changes one thing:
+#   as it was    8 GiB for the guest, the host's own swap; a third run without the translated code
+#   memory       6 GiB, no swap on a disk, the emulator never swapped
+#   threads      lavapipe draws with 2 threads, not with one for each processor
+#   calm         macOS has no wallpaper, no widgets, no transparency and no crash dialogs
+#   suspend      memory's settings; is a running machine saved and brought back?
+#   everything   all of these, and the phone without the services that no test asks for
+# The programs are days old and by strangers: no secret, no rights, and every download is held
+# to a commit or a digest. The translated code holds Apple's, so it is measured, never uploaded.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  # Serves one page under every address. Its script asks for /ran and that address, so such a
+  # line in the log proves that a browser loaded the page and ran it.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    fetch("/ran" + location.pathname);</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+  # Every 15 s: the host's load, memory and swap, and which threads of the emulator took how many
+  # processors. Its last line, at SIGTERM, sums the run up.
+  SAMPLER: |
+    import collections, glob, os, re, signal, sys, time
+    pid, hz, mib = sys.argv[1], os.sysconf("SC_CLK_TCK"), 1 << 20
+    page = os.sysconf("SC_PAGE_SIZE")
+    def text(path):
+        try:
+            with open(path) as f: return f.read()
+        except OSError: return ""
+    def number(path, name):
+        m = re.search(name + r"\s+(\d+)", text(path)); return int(m[1]) if m else 0
+    def threads():
+        took = collections.Counter()
+        for path in glob.glob(f"/proc/{pid}/task/*/stat"):
+            name, _, rest = text(path).partition(" (")[2].rpartition(")")
+            words = rest.split()
+            if words: took[(path, re.sub(r"[\d/:-]+", "#", name).strip())] = (int(words[11]) + int(words[12])) / hz
+        return took
+    def swapped(): return [number("/proc/vmstat", n) * page / mib for n in ("pswpin", "pswpout")]
+    rows, total, began, first = [], collections.Counter(), time.time(), swapped()
+    def end(*_):
+        took = max(1, time.time() - began); now = swapped()
+        kinds = ", ".join(f"{k} {v / took:.2f}" for k, v in total.most_common(5))
+        if rows: print(f"SUM emulator {sum(r[0] for r in rows) / len(rows):.2f} processors on average ({kinds}); load {max(r[1] for r in rows):.1f} at most; least free memory {min(r[2] for r in rows)} MiB; emulator {max(r[3] for r in rows)} MiB at most, {max(r[4] for r in rows)} MiB of it in swap at most; host swapped {now[0] - first[0]:.0f} MiB in and {now[1] - first[1]:.0f} MiB out", flush=True)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, end)
+    was, at, swap = threads(), time.time(), first
+    while os.path.exists(f"/proc/{pid}/stat"):
+        time.sleep(15)
+        now, then, swap2 = threads(), time.time(), swapped()
+        kinds = collections.Counter()
+        for key, took in now.items(): kinds[key[1]] += max(0, took - was.get(key, 0))
+        total.update(kinds)
+        status = f"/proc/{pid}/status"
+        row = (sum(kinds.values()) / (then - at), float(text("/proc/loadavg").split()[0]), number("/proc/meminfo", "MemAvailable:") // 1024,
+               number(status, "VmRSS:") // 1024, number(status, "VmSwap:") // 1024)
+        rows.append(row)
+        print(time.strftime("%H:%M:%S", time.gmtime()), f"load {row[1]} emulator {row[0]:.2f} free {row[2]} rss {row[3]} swapped {row[4]} in {swap2[0] - swap[0]:.0f} out {swap2[1] - swap[1]:.0f} |",
+              " ".join(f"{k}={v / (then - at):.2f}" for k, v in kinds.most_common(6)), flush=True)
+        was, at, swap = now, then, swap2
+    end()
+  # save <socket> <file>: stops the machine and writes its state; the machine goes on if that is
+  # refused. load <socket> <file>: into an emulator that was started to wait for a state.
+  STATE: |
+    import json, os, socket, sys, time
+    what, path, file = sys.argv[1:4]
+    s = socket.socket(socket.AF_UNIX); s.settimeout(600); s.connect(path); f = s.makefile("rw")
+    def ask(command, **words):
+        f.write(json.dumps({"execute": command, "arguments": words}) + "\n"); f.flush()
+        while True:
+            line = f.readline()
+            if not line: raise SystemExit(f"{command}: the emulator hung up")
+            answer = json.loads(line)
+            if "error" in answer: raise RuntimeError(f"{command}: {answer['error']['desc']}")
+            if "return" in answer: return answer["return"]
+    json.loads(f.readline()); ask("qmp_capabilities"); began = time.time()
+    try:
+        ask("migrate-set-parameters", **{"max-bandwidth": 1 << 40})
+        if what == "save": ask("stop"); ask("migrate", uri="file:" + file)
+        else: ask("migrate-incoming", uri="file:" + file, **{"exit-on-error": False})
+        while True:
+            state = ask("query-migrate")
+            if state.get("status") == "completed": break
+            if state.get("status") in ("failed", "cancelled"): raise RuntimeError(state.get("error-desc", "no reason given"))
+            if time.time() - began > 900: raise RuntimeError(f"not done in 900 s: {state}")
+            time.sleep(0.5)
+        if what == "load": ask("cont")
+        print(f"{what}: done in {time.time() - began:.1f} s, {os.path.getsize(file) >> 20} MiB")
+    except RuntimeError as why:
+        print(f"{what}: refused: {why}")
+        if what == "save":
+            try: ask("cont"); print("the machine goes on")
+            except RuntimeError as worse: print(f"the machine does not go on: {worse}")
+        sys.exit(1)
+jobs:
+  emulator:
+    # Hands on the QEMU that run 53065161697 built in 1170 s: reims-vgpu 383581f with its QEMU
+    # 7747a17 and agent-sim's patch. Only this job may read other runs' artifacts, and none of
+    # the strangers' code runs in it.
+    name: QEMU with agent-sim's patch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: qemu, run-id: 53065161697, github-token: "${{ github.token }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qemu, path: qemu/qemu.tar, retention-days: 7 }
+
+  simulator:
+    name: ${{ matrix.name }}
+    needs: emulator
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: as it was, file: as-it-was, memory: 8192, swap: disk, threads: "", calm: "false", slim: "false", suspend: "false" }
+          - { name: memory, file: memory, memory: 6144, swap: none, threads: "", calm: "false", slim: "false", suspend: "false" }
+          - { name: threads, file: threads, memory: 8192, swap: disk, threads: "2", calm: "false", slim: "false", suspend: "false" }
+          - { name: calm, file: calm, memory: 8192, swap: disk, threads: "", calm: "true", slim: "false", suspend: "false" }
+          - { name: suspend, file: suspend, memory: 6144, swap: none, threads: "", calm: "false", slim: "false", suspend: "true" }
+          - { name: everything, file: everything, memory: 6144, swap: none, threads: "2", calm: "true", slim: "true", suspend: "false" }
+    env:
+      MEMORY: ${{ matrix.memory }}
+      SWAP: ${{ matrix.swap }}
+      THREADS: ${{ matrix.threads }}
+      CALM: ${{ matrix.calm }}
+      SLIM: ${{ matrix.slim }}
+      INPUTS_ARCH: arm64
+      OUT: /tmp/probe
+      MACOS_VM_TRY_LIMIT: "120"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/built" }
+      - name: What every step uses
+        run: |
+          mkdir -p "$OUT"; date +%s > "$OUT/began"
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+          printf '%s' "$SAMPLER" > "$RUNNER_TEMP/sampler.py"
+          printf '%s' "$STATE" > "$RUNNER_TEMP/state.py"
+          cat > "$RUNNER_TEMP/probe.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase, and passed closes it as the step's
+          # last act. A step that ends in any other way, also one ended from outside, is reported
+          # as not passed; one that is killed leaves its opening line alone, which the last step finds.
+          set -euo pipefail
+          V="$RUNNER_TEMP/v"; vm="$V/state"; R="$RUNNER_TEMP/rootstock"
+          export VM_LOGIN=admin MACOS_VM_LOGIN_LIMIT=1200
+          export ROOTSTOCK_MONITOR="$R/monitor.bin" ROOTSTOCK_STORE_FILE="$RUNNER_TEMP/translated-code"
+          source "$S/macos_vm_lib.sh"
+          WHY=""; PASSED=0; HELPERS=()
+          say() { echo "$*" | tee -a "$OUT/results.txt"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          phase() {
+            PHASE="$1"; P0="$(date +%s)"; echo "$PHASE" >> "$OUT/begun.txt"
+            trap 'ended $?' EXIT; trap 'WHY="it was ended from outside"; exit 143' TERM INT HUP
+          }
+          passed() { PASSED=1; }
+          ended() {
+            local took=$(($(date +%s) - P0))
+            trap - TERM INT HUP
+            echo "$PHASE" >> "$OUT/ended.txt"
+            [ "${#HELPERS[@]}" = 0 ] || kill "${HELPERS[@]}" 2> /dev/null || true
+            if [ "$1" = 0 ] && [ "$PASSED" = 1 ]; then say "**$PHASE: passed, $took s**"; return; fi
+            say "**$PHASE: FAILED after $took s**: ${WHY:-a command ended with $1, see the log of this step}"
+            if [ -f "$vm/qemu.log" ]; then
+              if vm_alive; then echo "the emulator still runs"; else echo "the emulator has ended"; fi
+              echo "--- qemu.log"; tail -40 "$vm/qemu.log" | cut -c1-300
+              echo "--- serial.log"; tail -30 "$vm/serial.log" | cut -c1-300
+            fi
+          }
+          minutes_left() { echo $((335 - ($(date +%s) - $(cat "$OUT/began")) / 60)); }
+          # guest <seconds> <command>: runs it in the guest, in bash.
+          guest() { bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
+          at_screen() { guest 120 'stat -f %Su /dev/console' || echo "no answer"; }
+          wait_ssh() {
+            local t0="$1"
+            until [ -s "$vm/hostkey" ]; do
+              vm_alive || stop "the emulator ended before ssh answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+              [ $(($(date +%s) - t0)) -lt 1500 ] || stop "no ssh in 1500 s"
+              ssh-keyscan -T 30 -t ed25519 -p 2222 127.0.0.1 2> /dev/null | awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
+              sleep 2
+            done
+            vm_known_host "$vm/hostkey"; vm_wait_login || stop "ssh answers, but the login fails"
+          }
+          # start_machine <graphics>: starts it, and waits until the login by ssh works.
+          start_machine() {
+            local t0; t0="$(date +%s)"; rm -f "$vm/hostkey" "$vm/qmp"
+            export MACOS_VM_ARM64_BUNDLE="$1"
+            bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 "$MEMORY" 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            tr '\0' ' ' < "/proc/$(cat "$vm/pid")/cmdline" >> "$OUT/command.txt"; echo >> "$OUT/command.txt"
+            wait_ssh "$t0"
+            say "login by ssh: $(($(date +%s) - t0)) s after the start, graphics $1"
+          }
+          # start_at_screen: the machine with its graphics device and admin logged in there.
+          start_at_screen() {
+            local t0 who=""; start_machine true; t0="$(date +%s)"
+            while [ $(($(date +%s) - t0)) -lt 900 ]; do who="$(at_screen)"; [ "$who" != admin ] || break; sleep 5; done
+            [ "$who" = admin ] || stop "nobody was logged in at the screen after 900 s"
+            say "login at the screen: $(($(date +%s) - t0)) s after ssh"
+          }
+          # stop_machine <name>: a clean shutdown; keeps the logs under that name, and empties the
+          # host's file cache, so that the next start reads from the disk as a fresh machine would.
+          stop_machine() {
+            local t0; t0="$(date +%s)"
+            guest 60 'sudo shutdown -h now' || true
+            if MACOS_VM_END_LIMIT=420 vm_wait_end; then say "shut down: $(($(date +%s) - t0)) s"
+            else say "the guest did not switch itself off in 420 s, so it is ended"; vm_quit; fi
+            cp "$vm/serial.log" "$OUT/serial-$1.log"; cp "$vm/qemu.log" "$OUT/qemu-$1.log"
+            sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+            say "kept on the disk after $1: $(du -m "$ROOTSTOCK_STORE_FILE" | cut -f1) MiB of translated code, $(df -m --output=used "$V" | tail -1 | tr -d ' ') MiB in the system's volume"
+          }
+          session="sudo launchctl asuser 501 sudo -u admin -H"
+          # programs <file>: the guest's programs by the processor time they have taken in all.
+          programs() {
+            guest 120 'ps -Ao time,pcpu,comm; uptime; sysctl vm.swapusage; vm_stat' > "$1" 2> /dev/null || true
+            awk '$1 ~ /^[0-9]+:[0-9]+\.[0-9]+$/ { split($1, t, ":"); n = split($0, p, "/"); printf "%d %s\n", t[1] * 60 + t[2], p[n] }' "$1" | sort -rn | head -12 | awk '{ s = $1; $1 = ""; printf "%s %ss;", $0, s }'
+          }
+          # slim_phone: the phone goes on without services that no test here asks for. launchd
+          # keeps the list for the next boot. One call for all, since each call starts a program.
+          slim_phone() {
+            guest 900 "root=\$($session xcrun simctl getenv $udid IPHONE_SIMULATOR_ROOT); [ -d \"\$root\" ] || exit 3
+              jobs=(); for name in $(tr '\n' ' ' < "$RUNNER_TEMP/phone-services.txt"); do
+                file=\"\$root/System/Library/LaunchDaemons/\$name.plist\"; if [ -f \"\$file\" ]; then jobs+=(\"\$file\"); else echo \"no file: \$name\"; fi; done
+              echo \"files: \${#jobs[@]}\"; $session xcrun simctl spawn $udid launchctl unload -w \"\${jobs[@]}\"
+              $session xcrun simctl spawn $udid launchctl print-disabled system
+              for what in ReduceMotionEnabled EnhancedBackgroundContrastEnabled; do $session xcrun simctl spawn $udid defaults write com.apple.Accessibility \$what -bool true; done" \
+              > "$OUT/slim.txt" 2>&1 || say "the phone's services were not all switched off, see slim.txt"
+            say "phone services off: $(grep -cE '=> (true|disabled)' "$OUT/slim.txt" || true) of $(wc -l < "$RUNNER_TEMP/phone-services.txt")"
+          }
+          # open_page <run> <number>: a fresh Safari; status 1 when the page did not report in 600 s.
+          open_page() {
+            local t0 tries=0 accepted="" left
+            guest 120 "$session xcrun simctl terminate $udid com.apple.mobilesafari" > /dev/null 2>&1 || true
+            t0="$(date +%s)"
+            while left=$((600 - ($(date +%s) - t0))); [ "$left" -gt 0 ]; do
+              if [ -z "$accepted" ]; then
+                tries=$((tries + 1))
+                if guest "$left" "$session xcrun simctl openurl $udid http://10.0.2.2:8099/$1/$2" 2>> "$OUT/openurl.txt"; then accepted=$(($(date +%s) - t0)); fi
+              fi
+              if grep -F "GET /ran/$1/$2 " "$OUT/page.log" > /dev/null 2>&1; then
+                TIMES+=("$(($(date +%s) - t0))")
+                say "$1, page $2: reported after $(($(date +%s) - t0)) s (accepted after $accepted s, try $tries, asked for $(grep -cF "GET /$1/$2 " "$OUT/page.log") times)"; return 0
+              fi
+              sleep 2
+            done
+            say "$1, page $2: NO report in 600 s (accepted after ${accepted:-never} s, $tries tries, asked for $(grep -cF "GET /$1/$2 " "$OUT/page.log" || true) times)"
+            return 1
+          }
+          helpers() {  # helpers <run>: the page's server, the sampler, and a connection that stays open
+            touch "$OUT/page.log"
+            python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & HELPERS+=("$!")
+            vm_ssh_password 'sleep 20000' > /dev/null 2>&1 & HELPERS+=("$!")
+            vmstat -t 60 > "$OUT/vmstat-$1.txt" 2>&1 & HELPERS+=("$!")
+            python3 -u "$RUNNER_TEMP/sampler.py" "$(cat "$vm/pid")" > "$OUT/host-$1.txt" 2>&1 & sampler=$!; HELPERS+=("$!")
+          }
+          find_phone() {
+            local phone
+            guest 600 "$session xcrun simctl list -j devices available" > "$OUT/devices.json" || stop "simctl list devices failed"
+            phone="$(jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name | startswith("iPhone"))][0] | select(. != null) | "\(.udid) \(.name)"' "$OUT/devices.json")"
+            [ -n "$phone" ] || stop "the image has no iPhone with iOS 27.2"
+            udid="${phone%% *}"
+          }
+          boot_phone() {  # boot_phone <run>
+            local t0; t0="$(date +%s)"
+            guest 2400 "$session xcrun simctl bootstatus $udid -b" > "$OUT/bootstatus-$1.txt" 2>&1 || stop "the simulator did not boot: $(tail -2 "$OUT/bootstatus-$1.txt" | tr '\n' ' ')"
+            BOOTED=$(($(date +%s) - t0)); say "$1: phone booted in $BOOTED s"
+          }
+          # run_phone <run> <pages>: boots the phone, opens the pages, writes what it cost, and
+          # switches the phone off. Status 1 when not every page reported.
+          run_phone() {
+            local run="$1" pages="$2" n reported=0 t0 load
+            TIMES=(); helpers "$run"; find_phone
+            guest 900 "$session xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-27-2" > "$OUT/cache-$run.txt" 2>&1 || stop "the phone's shared cache was not built"
+            boot_phone "$run"
+            if [ "$SLIM" = true ]; then
+              if [ "$run" = cold ]; then slim_phone; fi
+              t0="$(date +%s)"; load=99
+              while [ $(($(date +%s) - t0)) -lt 300 ]; do
+                load="$(guest 120 'sysctl -n vm.loadavg' | awk '{ print $2 }' || true)"
+                ! awk -v l="${load:-99}" 'BEGIN { exit !(l < 4) }' || break
+                sleep 5
+              done
+              say "$run: the guest's load is ${load:-unknown}, $(($(date +%s) - t0)) s after the phone's boot"
+            fi
+            for n in $(seq 1 "$pages"); do
+              if [ "$(minutes_left)" -lt 20 ]; then say "$run, page $n: not opened, the job has no time left"; break; fi
+              if open_page "$run" "$n"; then reported=$((reported + 1)); fi
+            done
+            guest 300 "$session xcrun simctl io $udid screenshot /tmp/phone.png > /dev/null 2>&1; cat /tmp/phone.png" > "$OUT/phone-$run.png" || say "$run: simctl gave no screenshot"
+            if vm_shot end; then cp "$vm/shots/end.png" "$OUT/desktop-$run.png"; fi
+            say "$run: programs by time taken:$(programs "$OUT/programs-$run.txt")"
+            kill "$sampler" 2> /dev/null || true; wait "$sampler" 2> /dev/null || true
+            guest 300 'sudo tar -C / -cf - Library/Logs/DiagnosticReports Users/admin/Library/Logs/DiagnosticReports 2> /dev/null' > "$OUT/reports-$run.tar" || true
+            say "$run: programs that crashed so far: $(tar -tf "$OUT/reports-$run.tar" 2> /dev/null | sed -n 's/.*DiagnosticReports\/\([A-Za-z.]*\)-2027.*/\1/p' | sort | uniq -c | sort -rn | head -8 | tr -s ' ' | tr '\n' ';')"
+            say "$run: host: $(sed -n 's/^SUM //p' "$OUT/host-$run.txt")"
+            say "$run: lavapipe's longest stops: $(grep -oE 'completes command buffers again, after [0-9.]+ s' "$vm/qemu.log" | grep -oE '[0-9.]+ s' | sort -rn | head -4 | tr '\n' ',')"
+            say "**$run: $reported of $pages pages reported, phone booted in $BOOTED s, pages after ${TIMES[*]:-none} s**"
+            [ "$reported" = "$pages" ]
+          }
+          phone_off() { guest 300 "$session xcrun simctl shutdown $udid" || say "the phone did not shut down in 300 s"; }
+          EOF
+          # Names of the phone's services as x86Sim's list of features and the busiest programs of
+          # the earlier runs give them. What Safari, WebKit, apps, trust and preferences need stays.
+          cat > "$RUNNER_TEMP/phone-services.txt" <<'EOF'
+          com.apple.diagnosticd
+          com.apple.mobileassetd
+          com.apple.assetsubscriptiond
+          com.apple.linkd
+          com.apple.intelligenceplatformd
+          com.apple.intelligencecontextd
+          com.apple.intelligencetasksd
+          com.apple.chronod
+          com.apple.PosterBoard
+          com.apple.searchd
+          com.apple.corespotlightservice
+          com.apple.assistantd
+          com.apple.assistant_cdmd
+          com.apple.corespeechd
+          com.apple.sirittsd
+          com.apple.siriinferenced
+          com.apple.geod
+          com.apple.navd
+          com.apple.locationd
+          com.apple.assetsd
+          com.apple.financed
+          com.apple.passd
+          com.apple.healthd
+          com.apple.healthappd
+          com.apple.finhealthd
+          com.apple.fitnessintelligenced
+          com.apple.homed
+          com.apple.rapportd
+          com.apple.sharingd
+          com.apple.gamed
+          com.apple.gamesaved
+          com.apple.managedappdistributiond
+          com.apple.syncdefaultsd
+          com.apple.appstored
+          com.apple.itunescloudd
+          com.apple.storekitd
+          com.apple.cloudd
+          com.apple.bird
+          com.apple.calaccessd
+          com.apple.remindd
+          com.apple.telephonyutilities.callservicesd
+          com.apple.UsageTrackingAgent
+          com.apple.ScreenTimeAgent
+          com.apple.biomed
+          com.apple.apsd
+          com.apple.triald
+          com.apple.duetexpertd
+          com.apple.suggestd
+          com.apple.photoanalysisd
+          com.apple.mediaanalysisd
+          EOF
+
+      - name: a. The host
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "a. host"
+          say "kernel $(uname -r), $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p')"
+          say "memory: $(free -m | awk '/^Mem/ { print $2 " MiB, " $7 " free" }'); swap as it comes: $(swapon --show=NAME,TYPE,SIZE,USED --noheadings | tr -s ' ' | tr '\n' ';')"
+          [ -e /dev/kvm ] || stop "this machine has no /dev/kvm"
+          sudo chmod 666 /dev/kvm
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 unzip mesa-vulkan-drivers vulkan-tools clang lld cpio make
+          if [ "$SWAP" = none ]; then
+            sudo swapoff -a
+            if sudo modprobe zram 2> "$OUT/zram.txt" && z="$(sudo zramctl --find --size 4G --algorithm lz4 2>> "$OUT/zram.txt")" && sudo mkswap "$z" > /dev/null && sudo swapon -p 100 "$z"; then
+              say "the swap is now compressed memory: $(swapon --show=NAME,SIZE --noheadings | tr -s ' ' | tr '\n' ';')"
+            else say "no compressed swap, so none at all: $(tail -1 "$OUT/zram.txt")"; fi
+            # The emulator goes into a group of its own that is never swapped, whatever swap there is.
+            sudo mkdir -p /sys/fs/cgroup/emulator
+            echo 0 | sudo tee /sys/fs/cgroup/emulator/memory.swap.max > /dev/null || stop "the emulator's group takes no limit on swap"
+          fi
+          # The nightly reims-vgpu has the guest's side; the monitor is beta.7's, which mends a
+          # program that stands for good on a host that is a virtual machine itself.
+          G=https://github.com/steelbrain; mkdir -p "$R/rs" "$R/built"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          cp "$R/rs/monitor/monitor.bin" "$ROOTSTOCK_MONITOR"
+          tar -C "$R/built" -xf "$RUNNER_TEMP/built/qemu.tar"
+          Q="$R/built/bin/qemu-system-aarch64"; echo "$Q" > "$R/qemu-path"
+          missing="$(ldd "$Q" | grep 'not found' || true)"
+          [ -z "$missing" ] || stop "the emulator lacks libraries: $missing"
+          # 0: it can. 2: nobody has tried this macOS or the CPU could not be tested. 1: it cannot.
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$ROOTSTOCK_MONITOR,check=27.2" 2>&1)" || code=$?
+          say "Rootstock's own check: exit $code, $(tail -1 <<< "$answer")"
+          [ "$code" = 0 ] || [ "$code" = 2 ] || stop "Rootstock cannot run here: $answer"
+          [ -e /dev/udmabuf ] || sudo modprobe udmabuf || true
+          sudo chmod 666 /dev/udmabuf || stop "this machine has no /dev/udmabuf"
+          echo advise | sudo tee /sys/kernel/mm/transparent_hugepage/shmem_enabled > /dev/null
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"; [ -n "$icd" ] || stop "Mesa's lavapipe is not installed"
+          echo "$icd" > "$R/icd"
+          VK_DRIVER_FILES="$icd" vulkaninfo > "$OUT/vulkan.txt" 2>&1 || { tail -20 "$OUT/vulkan.txt"; stop "Vulkan does not start on lavapipe"; }
+          say "Vulkan: $(grep -m1 deviceName "$OUT/vulkan.txt" | sed 's/.*= *//'); gives an address again: $(grep -iE 'bufferDeviceAddressCaptureReplay ' "$OUT/vulkan.txt" | tr -s ' \t' ' ' | sort -u | tr '\n' ';')"
+          # The guest's side: three kernel extensions, one of which installs the Metal driver, and a
+          # boot driver. The firmware loads them from Config.cpio, made by the project's own make
+          # from the commit of this QEMU, since the two sides must speak the same version.
+          git init -q "$R/source"
+          git -C "$R/source" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu 383581f9353dddb1d0ab76fc07f5e115801222ae
+          git -C "$R/source" checkout -q FETCH_HEAD
+          P="$R/source/guest/prebuilt-arm64e"
+          make -C "$R/source/firmware/ambrosia" config-bundle GRAFT="$P/Graft-arm64e.kext" REIMS_GRAPHICS="$P/ReimsGraphics.kext" RGFXGATE="$P/RgfxGate.kext"
+          cp "$R/source/firmware/ambrosia/build/Config.cpio" "$R/Config.cpio"
+          passed
+
+      - name: b. The system, by its digest
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "b. pull and disk"
+          bash "$S/clear_disk.sh"
+          # The rest stays free for the translated code and a saved state, kept outside the volume.
+          bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          mkdir -p "$vm" "$V/image"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$vm/disk.img"; rm "$V/system/disk.img"
+          say "disk: $(df -h --output=used,avail "$V" | tail -1) used and free in the volume, $(df -h --output=avail / | tail -1) free beside it"
+          cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$R/Config.cpio" "$V/image/"
+          printf '%s\n' libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 > "$V/image/packages.txt"
+          # boot_arm64.sh starts this in the emulator's place. It changes two words, adds the
+          # graphics device, and notes all words, with which `again` starts the same machine to
+          # wait for a saved state.
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=$ROOTSTOCK_MONITOR,store=$ROOTSTOCK_STORE_FILE,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          words+=(-name "guest,debug-threads=on" -qmp "unix:$vm/qmp,server=on,wait=off")
+          # boot_arm64.sh adds Config.cpio when MACOS_VM_ARM64_BUNDLE is true; the device goes with it.
+          if [ "\${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then words+=(-device "reims-graphics-pci,resolution=1280x800"); fi
+          printf '%s\0' "\${words[@]}" > "$R/words"
+          exec "$R/emulator" "\${words[@]}"
+          EOF
+          cat > "$R/emulator" <<EOF
+          #!/usr/bin/env bash
+          export REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=info AGENT_SIM_MAC_KERNEL_FLOOR=off
+          export VK_DRIVER_FILES="$(cat "$R/icd")"
+          if [ -n "$THREADS" ]; then export LP_NUM_THREADS="$THREADS"; fi
+          if [ -d /sys/fs/cgroup/emulator ]; then echo "\$\$" | sudo tee /sys/fs/cgroup/emulator/cgroup.procs > /dev/null || exit 9; fi
+          exec "$(cat "$R/qemu-path")" "\$@"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64" "$R/emulator"
+          passed
+
+      - name: c. First boot, with no graphics device
+        id: first
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "c. first boot"
+          start_machine false
+          vm_ssh_password 'cat > /tmp/quiet.sh; echo admin | sudo -S bash /tmp/quiet.sh' < "$S/guest_quiet.sh" > "$OUT/quiet.txt" 2>&1 || echo "not all could be switched off, see quiet.txt"
+          if [ "$CALM" = true ]; then
+            guest 600 'defaults write com.apple.universalaccess reduceTransparency -bool true
+              defaults write com.apple.universalaccess reduceMotion -bool true
+              defaults write NSGlobalDomain NSAutomaticWindowAnimationsEnabled -bool false
+              defaults write com.apple.CrashReporter DialogType none
+              sudo defaults write /Library/Preferences/com.apple.CrashReporter DialogType none
+              for file in $(ls /System/Library/LaunchAgents/*.plist | grep -iE "wallpaper|chronod|notificationcenterui"); do
+                label="$(plutil -extract Label raw "$file")"; echo "$file: $label"
+                sudo launchctl disable "user/501/$label"; sudo launchctl disable "gui/501/$label"
+              done
+              sudo launchctl print-disabled user/501 | grep -iE "wallpaper|chronod|notificationcenterui"; true' > "$OUT/calm.txt" 2>&1 || stop "macOS's screen could not be calmed, see calm.txt"
+            say "macOS's screen: $(grep -cE '=> (true|disabled)' "$OUT/calm.txt" || true) agents off"
+          fi
+          if [ "$SLIM" = true ]; then guest 120 'sudo launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist' || say "macOS's diagnosticd stays on"; fi
+          T="$(date +%s)"; load=99
+          while [ $(($(date +%s) - T)) -lt 600 ]; do
+            load="$(guest 120 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || stop "the guest stopped answering while it became quiet"
+            ! awk -v l="${load:-99}" 'BEGIN { exit !(l < 1.5) }' || break
+            sleep 15
+          done
+          say "quiet: load $load after $(($(date +%s) - T)) s"
+          say "this processor's speed, a shell loop of 200000 (1.4 s and 2.9 s in the earlier green and failed runs): $(guest 1200 'TIMEFORMAT=%R; time (i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done)' 2>&1 | tail -1) s"
+          say "xcodebuild -version: $(guest 1200 'TIMEFORMAT=%R; time xcodebuild -version > /dev/null' 2>&1 | tail -1) s"
+          stop_machine first
+          passed
+
+      - name: d. The phone, cold
+        id: cold
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. cold"
+          start_at_screen
+          if [ "${{ matrix.suspend }}" = true ]; then pages=1; else pages=3; fi
+          all=0; run_phone cold "$pages" || all=1
+          if [ "${{ matrix.suspend }}" = true ]; then
+            [ "$all" = 0 ] || stop "the page did not report"
+            passed; exit 0  # passes: the next step saves the machine as it now runs
+          fi
+          phone_off; stop_machine cold
+          [ "$all" = 0 ] || stop "not every page reported"
+          passed
+
+      - name: e. The phone again, after a clean shutdown
+        if: ${{ !cancelled() && steps.first.outcome == 'success' && matrix.suspend == 'false' }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "e. warm"
+          if vm_alive; then say "the cold run broke off, so its machine is shut down first"; stop_machine cold; fi
+          start_at_screen
+          all=0; run_phone warm 3 || all=1
+          phone_off; stop_machine warm
+          [ "$all" = 0 ] || stop "not every page reported"
+          passed
+
+      - name: f. The same without the translated code
+        if: ${{ !cancelled() && steps.first.outcome == 'success' && matrix.file == 'as-it-was' }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "f. warm phone, no translated code"
+          if vm_alive; then say "the run before broke off, so its machine is shut down first"; stop_machine warm; fi
+          [ "$(minutes_left)" -gt 60 ] || stop "the job has no time left for it"
+          rm "$ROOTSTOCK_STORE_FILE"
+          start_at_screen
+          all=0; run_phone untranslated 3 || all=1
+          stop_machine untranslated
+          [ "$all" = 0 ] || stop "not every page reported"
+          passed
+
+      - name: g. The machine saved and brought back
+        if: ${{ !cancelled() && steps.cold.outcome == 'success' && matrix.suspend == 'true' }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "g. suspend"
+          # again: starts the machine with the same words, waiting for a state, and loads it.
+          again() {
+            local t0; t0="$(date +%s)"; rm -f "$vm/qmp"
+            mapfile -d '' -t VM_ARGS < "$R/words"; export VM_QEMU="$R/emulator"
+            vm_start -S -incoming defer
+            for _ in $(seq 1 60); do [ ! -S "$vm/qmp" ] || break; sleep 1; done
+            python3 "$RUNNER_TEMP/state.py" load "$vm/qmp" "$1" 2>&1 | tee -a "$OUT/state.txt" || return 1
+            guest 120 'uptime' || return 1
+            say "brought back: ssh answers $(($(date +%s) - t0)) s after the start of the emulator"
+          }
+          size() { say "state: $(du -m "$1" | cut -f1) MiB, $(($(zstd -q -1 -T0 -c "$1" | wc -c) >> 20)) MiB compressed"; }
+          state="$RUNNER_TEMP/state.bin"; find_phone
+          if python3 "$RUNNER_TEMP/state.py" save "$vm/qmp" "$state" 2>&1 | tee -a "$OUT/state.txt"; then
+            say "with the graphics device: $(tail -1 "$OUT/state.txt")"; size "$state"; cp "$vm/qemu.log" "$OUT/qemu-saved.log"; vm_quit
+            again "$state" || stop "the saved machine did not come back: $(tail -1 "$OUT/state.txt"); $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            TIMES=(); helpers back
+            open_page back 1 || stop "the machine came back, but its phone opens no page"
+            passed; exit 0  # passes: the machine came back with its phone
+          fi
+          say "with the graphics device: $(grep refused "$OUT/state.txt" | tail -1); the library says: $(grep -i 'snapshot refused' "$vm/qemu.log" | tail -1 | cut -c1-400)"
+          cp "$vm/qemu.log" "$OUT/qemu-refused.log"
+          # Is it the graphics device alone? The same without it, where nobody is at the screen.
+          guest 120 true || say "the machine does not answer after the refusal"
+          phone_off; stop_machine refused; start_machine false; rm -f "$state"
+          python3 "$RUNNER_TEMP/state.py" save "$vm/qmp" "$state" 2>&1 | tee -a "$OUT/state.txt" || stop "without the graphics device it is not saved either: $(grep refused "$OUT/state.txt" | tail -1)"
+          say "without the graphics device: $(tail -1 "$OUT/state.txt")"; size "$state"; vm_quit
+          again "$state" || stop "without the graphics device it was saved, but did not come back: $(tail -1 "$OUT/state.txt")"
+          stop "a machine with the graphics device cannot be saved on lavapipe; one without it can"
+
+      - name: The end of the machine
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/probe.sh"
+          touch "$OUT/begun.txt" "$OUT/ended.txt"
+          while IFS= read -r name; do say "**$name: NOT passed, its step was killed before it could say why**"; done < <(grep -vxFf "$OUT/ended.txt" "$OUT/begun.txt" || true)
+          sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -20 > "$OUT/kernel.txt" || true
+          [ ! -s "$OUT/kernel.txt" ] || say "the kernel ended programs for want of memory: $(tail -1 "$OUT/kernel.txt" | cut -c1-200)"
+          cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" 2> /dev/null || true
+          if vm_alive; then vm_quit; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "steady-${{ matrix.file }}", path: /tmp/probe/, retention-days: 7 }
