@@ -67,7 +67,7 @@ jobs:
              endif()
         --- /dev/null
         +++ b/tests/A64/link_records.cpp
-        @@ -0,0 +1,240 @@
+        @@ -0,0 +1,244 @@
         +/* This file is part of the dynarmic project.
         + * SPDX-License-Identifier: 0BSD
         + */
@@ -214,6 +214,15 @@ jobs:
         +    A64::Jit jit{conf, shared};
         +
         +    std::vector<u64> successors;
+        +    // what the first block holds by itself: as many records as when its jump is joined
+        +    u64 alone = 0;
+        +    {
+        +        const auto other = A64::Jit::MakeSharedCode(conf);
+        +        A64::Jit builder{conf, other};
+        +        REQUIRE(builder.PretranslateCollect(first, successors));
+        +        alone = A64::Jit::GetSharedStats(*other).link_records;
+        +    }
+        +    REQUIRE(alone > 0);
         +    for (const u64 pc : {first, second, third}) {
         +        REQUIRE(jit.PretranslateCollect(pc, successors));
         +    }
@@ -230,51 +239,46 @@ jobs:
         +    REQUIRE(all > 0);
         +
         +    jit.InvalidateCacheRange(0, kPage);  // the first block, whose record is the marker of the join
-        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records < all);
+        +    CHECK(all - A64::Jit::GetSharedStats(*shared).link_records == alone);
         +    jit.InvalidateCacheRange(0, 3 * kPage);
         +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
         +    CHECK(run() == 3);
         +}
         +
         +// Blocks that come from a saved cache are not emitted here: their records are given to them by where the site lies.
+        +// The cache is made as x86Sim's are: without cycle counting. The block with the svc is not saved.
         +TEST_CASE("the records of blocks from a saved cache go with them", "[a64][link-records]") {
         +    Env env;
-        +    env.code_mem.assign(2 * kPage / 4, kNop);
-        +    env.Put(0, 0x91000400);  // add x0, x0, #1
+        +    env.code_mem.assign(3 * kPage / 4, kNop);
+        +    constexpr u32 kAdd = 0x91000400;  // add x0, x0, #1
+        +    env.Put(0, kAdd);
         +    env.Put(4, Branch(4, kPage));
-        +    env.Put(kPage, 0x91000800);  // add x0, x0, #2
-        +    env.Put(kPage + 4, Branch(kPage + 4, kPage + 4));
-        +    A64::UserConfig conf{&env};
-        +    conf.shared_translations = true;
+        +    env.Put(kPage, kAdd);
+        +    env.Put(kPage + 4, Branch(kPage + 4, 2 * kPage));
+        +    env.Put(2 * kPage, kSvc);
+        +    const auto conf = Config(env);
         +
-        +    const auto run = [&](A64::Jit& jit) {
-        +        env.ticks_left = 100;
-        +        jit.SetRegister(0, 0);
-        +        jit.SetPC(0);
-        +        jit.Run();
-        +        return jit.GetRegister(0);
-        +    };
         +    const std::string path = (std::filesystem::temp_directory_path() / "dynarmic_link_records.bin").string();
         +    constexpr std::uint8_t uuid[16] = {};
         +    {
         +        const auto shared = A64::Jit::MakeSharedCode(conf);
         +        A64::Jit jit{conf, shared};
-        +        REQUIRE(run(jit) == 3);
-        +        REQUIRE(A64::Jit::SavePersistentCache(*shared, path, uuid, 1, 0, 2 * kPage) > 0);
+        +        REQUIRE(Run(jit) == 2);
+        +        REQUIRE(A64::Jit::SavePersistentCache(*shared, path, uuid, 1, 0, 3 * kPage) > 0);
         +    }
         +    const auto shared = A64::Jit::MakeSharedCode(conf);
         +    A64::Jit jit{conf, shared};
-        +    REQUIRE(A64::Jit::LoadPersistentCache(*shared, path, uuid, 1, 0, 2 * kPage) > 0);
+        +    REQUIRE(A64::Jit::LoadPersistentCache(*shared, path, uuid, 1, 0, 3 * kPage) == 2);
         +    std::filesystem::remove(path);
         +    REQUIRE(A64::Jit::GetSharedStats(*shared).link_records > 0);
-        +    REQUIRE(run(jit) == 3);
+        +    REQUIRE(Run(jit) == 2);
         +
         +    env.Put(kPage, 0x91001400);  // add x0, x0, #5: the loaded block that the first one jumps to is dropped
         +    jit.InvalidateCacheRange(kPage, 4);
-        +    CHECK(run(jit) == 6);
-        +    jit.InvalidateCacheRange(0, 2 * kPage);
+        +    CHECK(Run(jit) == 6);
+        +    jit.InvalidateCacheRange(0, 3 * kPage);
         +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
-        +    CHECK(run(jit) == 6);
+        +    CHECK(Run(jit) == 6);
         +}
         +
         +// Two threads run through blocks on two pages while a third drops one page and then the other, again and again.
@@ -850,11 +854,13 @@ jobs:
             cat "out/$name.txt"
             printf '%s' "$patch" | git -C dynarmic apply -R -
             echo "- $name: exit $code" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$code" != 0 ]
+            [ "$code" != 0 ] || missed=1
           }
+          missed=0
           check "$JOIN_MUTATION" "the records of joined blocks go with them" mutation-join
           check "$LOAD_MUTATION" "the records of blocks from a saved cache go with them" mutation-load
           cmake --build build --target dynarmic_tests
+          [ "$missed" = 0 ]
       - name: All the translator's A64 tests, with the fix
         if: ${{ !cancelled() }}
         timeout-minutes: 30
