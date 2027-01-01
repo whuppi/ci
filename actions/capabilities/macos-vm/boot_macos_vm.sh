@@ -22,6 +22,8 @@
 #   MACOS_VM_DIR          the state folder (default $RUNNER_TEMP/macos-vm)
 #   INPUTS_ARCH           x64 or arm64 (default x64); the image must be of that arch
 #   INPUTS_CPUS           virtual CPUs (default 4)
+#   MACOS_VM_MACOS        arm64 only: the major version the guest must answer, as
+#                         system_choice.sh gives it; empty holds it to none
 #   INPUTS_MEMORY_MB      memory in MB (default 12288 for x64, 8192 for arm64 and beside
 #                         a phone)
 #   MACOS_VM_ANDROID      true when an Android phone will run on the host beside the machine
@@ -85,7 +87,7 @@ image="$(cd "$image" && pwd)"
 if vm_alive; then vm_fail "a virtual machine already runs in $vm; stop_macos_vm.sh ends it"; fi
 
 rm -rf "$vm/shots"
-rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$vm/aux.img" "$vm/memory" \
+rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$vm/aux.img" "$vm/memory" "$vm/system" \
   "$vm/serial.log" "$vm/id_ed25519" "$vm/id_ed25519.pub" "$vm/known_hosts"
 {
   env | awk -F= '/^MACOS_VM_[A-Z0-9_]+_LIMIT=[0-9]+$/ { print ": \"${" $1 ":=" $2 "}\"" }'
@@ -126,6 +128,18 @@ fi
 if [ "$screen" != none ]; then
   bash "$here/screen_arm64.sh" "$image" "$system" "$vm" "$cpus" "$memory" "$port" "$screen" ||
     vm_give_up "the machine did not get its screen; the lines above say why"
+fi
+# What the row runs in, by the guest's own word. Another major version than the row's is
+# red here, before the row. stop_macos_vm.sh prints the line again at the row's end.
+if [ -n "${MACOS_VM_MACOS:-}" ]; then
+  said="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh 'sw_vers -productVersion; xcodebuild -version 2>/dev/null || true')" ||
+    vm_give_up "the guest did not say which macOS it runs"
+  macos="$(sed -n 1p <<< "$said")"
+  [ "${macos%%.*}" = "$MACOS_VM_MACOS" ] ||
+    vm_give_up "the row asks for macOS $MACOS_VM_MACOS, and the machine runs macOS ${macos:-unknown}"
+  xcode="$(awk '$1 == "Xcode" { print $2; exit }' <<< "$said")"
+  printf 'macOS %s, %s\n' "$macos" "${xcode:+Xcode }${xcode:-no Xcode}" > "$vm/system"
+  echo "macos-vm: the row runs in $(cat "$vm/system")"
 fi
 
 echo "macos-vm: up"

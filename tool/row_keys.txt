@@ -29,6 +29,8 @@ pair
 # unread is drop (the files of tool/unread.txt are deleted before the row runs)
 # or keep (a row that reads the whole tree); cache is auto, off, read, save or
 # write, for every cache of the row (tool/ci/cache_mode.sh says what each does);
+# macos-vm-system is 27, 26 or 15, the macOS of the arm64 machine, 27 when empty
+# (actions/capabilities/macos-vm/systems.txt); a Mac runs its own macOS;
 # macos-vm-screen is device or login, the screen a row needs in the arm64 macOS
 # machine when no other key says so, as a target that opens an app's window
 # (actions/capabilities/macos-vm/check_screen_key.sh); a Mac has its screen.
@@ -51,6 +53,7 @@ hw-accel	false
 fat-volume
 linux-vm
 macos-vm
+macos-vm-system
 macos-vm-screen
 +cache	auto
 gradle-cache	false

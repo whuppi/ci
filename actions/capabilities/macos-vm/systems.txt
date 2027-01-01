@@ -1,0 +1,7 @@
+# The macOS systems an arm64 machine can boot, one line per number a row names with
+# `macos-vm-system`: <number><TAB><name>:<tag> of a Cirrus Labs image. Each image is pinned
+# by digest in tool/versions.env (CIRRUS_<NAME>_<TAG>_DIGEST). The number is the major
+# version the booted guest must answer. A row without the key gets the first line.
+27	macos-golden-gate-xcode:27.2
+26	macos-tahoe-xcode:26.5
+15	macos-sequoia-xcode:16.4

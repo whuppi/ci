@@ -85,6 +85,7 @@ case "$last" in
   "bash -s")
     if grep mdutil > /dev/null; then echo "quiet as $user" >> "$CALLS"; exit "${QUIET_EXIT:-0}"; fi
     sleep "${TOOLS_SLEEP:-0}" ;;
+  "sw_vers -productVersion"*) printf '%s\n' "${GUEST_MACOS:-27.2}"; [ -z "${NO_XCODE:-}" ] && printf 'Xcode %s\nBuild version 1A1\n' "${GUEST_XCODE:-27.2}"; exit 0 ;;
   sw_vers*) echo "a stub of macOS" ;;
 esac
 STUB
@@ -237,6 +238,25 @@ run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" HOME_EXIT=1
 has "$dir/out" "a home that is not its own"
 hasnt "$dir/calls" "quiet as"
 ok "a user whose home is another's is red at once, before the long steps"
+
+# --- the system the row runs in -------------------------------------------
+
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_MACOS=26 GUEST_MACOS=26.6.2 GUEST_XCODE=26.5
+has "$dir/out" "the row runs in macOS 26.6.2, Xcode 26.5"
+env MACOS_VM_DIR="$dir/vm" bash "$scripts/stop_macos_vm.sh" > "$dir/out"
+has "$dir/out" "the row ran in macOS 26.6.2, Xcode 26.5"
+[ ! -e "$dir/vm/system" ] || fail "the line of this machine is left for the next"
+ok "a row is told its macOS and Xcode at the boot and again at its end"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_MACOS=26 GUEST_MACOS=27.2
+has "$dir/out" "the row asks for macOS 26, and the machine runs macOS 27.2"
+hasnt "$dir/out" "macos-vm: up"
+if alive; then fail "the machine still runs"; fi
+ok "a guest of another major version is red before the row"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_MACOS=27 NO_XCODE=1
+has "$dir/out" "the row runs in macOS 27.2, no Xcode"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
+hasnt "$dir/out" "the row runs in"
+ok "a system without Xcode says so, and a machine held to no version says nothing"
 
 # --- the host's memory -----------------------------------------------------
 

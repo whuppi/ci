@@ -119,7 +119,18 @@ runs:
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_MACOS_VM_SYSTEM: ${{ steps.row.outputs.macos-vm-system }}
         ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
+
+    # A row that names the macOS of the machine is checked the same way.
+    - name: Check the row's system key
+      if: steps.row.outputs.macos-vm-system != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/macos-vm/check_system_key.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_MACOS_VM_SYSTEM: ${{ steps.row.outputs.macos-vm-system }}
 
     # A row that names its screen is checked before any capability runs: a
     # runner that is no Mac and boots no macOS machine cannot give it one.
@@ -176,6 +187,7 @@ runs:
       with:
         arch: ${{ steps.row.outputs.macos-vm }}
         android: ${{ steps.row.outputs.android-emulator }}
+        macos: ${{ steps.row.outputs.macos-vm-system }}
         screen: ${{ steps.row.outputs.macos-vm-screen }}
         chrome: ${{ steps.row.outputs.chrome }}
         safari: ${{ steps.row.outputs.safari }}

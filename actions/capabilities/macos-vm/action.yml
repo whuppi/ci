@@ -23,9 +23,13 @@ inputs:
     required: false
     default: ""
   system:
-    description: The Cirrus Labs image an arm64 machine runs, <name>:<tag>, which tool/versions.env must pin.
+    description: The Cirrus Labs image an arm64 machine runs, <name>:<tag>, which tool/versions.env must pin; empty means the one `macos` names.
     required: false
-    default: macos-golden-gate-xcode:27.2
+    default: ""
+  macos:
+    description: "The row's `macos-vm-system` key, the major version of macOS of an arm64 machine (systems.txt); empty means 27. A guest that answers another major version fails the boot."
+    required: false
+    default: ""
   android:
     description: "'true' when the row has an Android phone: it runs on the host under KVM, so the host keeps its Android SDK and the machine gets 8192 MB unless memory-mb says otherwise."
     required: false
@@ -109,6 +113,15 @@ runs:
         ROW_IOS_SIMULATOR: ${{ inputs.ios-simulator }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/screen_level.sh"
 
+    - name: Decide the system
+      id: system
+      shell: bash
+      env:
+        INPUTS_ARCH: ${{ inputs.arch }}
+        INPUTS_SYSTEM: ${{ inputs.system }}
+        ROW_MACOS_VM_SYSTEM: ${{ inputs.macos }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/system_choice.sh"
+
     - name: Prepare the host
       shell: bash
       env:
@@ -121,7 +134,8 @@ runs:
         bash "$GITHUB_ACTION_PATH/prepare_screen.sh"
         bash "$GITHUB_ACTION_PATH/clear_disk.sh"
 
-    # The arm64 disk is a raw file of up to 93 GB, which each boot copies. What stays free
+    # The arm64 disk is a raw file of up to 140 GB, of which the volume holds the written
+    # part alone (about 70 GB), and which each boot copies as a reference. What stays free
     # beside the volume holds the translated code, which grows to 15 GB at most.
     - name: Mount a compressed volume
       if: inputs.arch == 'arm64'
@@ -133,7 +147,7 @@ runs:
       shell: bash
       env:
         INPUTS_IMAGE: ${{ inputs.image }}
-        MACOS_VM_SYSTEM: ${{ inputs.system }}
+        MACOS_VM_SYSTEM: ${{ steps.system.outputs.system }}
         MACOS_VM_IMAGE_DIR: ${{ runner.temp }}/macos-vm-volume/image
         MACOS_VM_SYSTEM_DIR: ${{ runner.temp }}/macos-vm-volume/system
         MACOS_VM_REGISTRY_USER: ${{ github.actor }}
@@ -162,6 +176,7 @@ runs:
         MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated-code
         INPUTS_CPUS: ${{ inputs.cpus }}
         MACOS_VM_ANDROID: ${{ inputs.android }}
+        MACOS_VM_MACOS: ${{ steps.system.outputs.macos }}
         MACOS_VM_SCREEN: ${{ steps.screen.outputs.level }}
         MACOS_VM_SCREEN_LIMIT: ${{ inputs.screen-limit || '900' }}
         INPUTS_MEMORY_MB: ${{ inputs.memory-mb }}

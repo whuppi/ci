@@ -75,10 +75,10 @@ done
 #   A value key whose default is not empty or false (android-emulator-reconcile)
 #   is not handed to this
 #   script: its capability's own key is the one that is refused.
-#   macos-vm, macos-vm-screen   a row runs in one machine, this one or that
+#   macos-vm, macos-vm-system, macos-vm-screen   a row runs in one machine, this one or that
 #   x86sim            the phone runs on the runner itself, not in the machine
 bad=""
-for key in macos-vm macos-vm-screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make gradle-cache registry-cache registry-cache-path; do
+for key in macos-vm macos-vm-system macos-vm-screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make gradle-cache registry-cache registry-cache-path; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;
