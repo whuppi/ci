@@ -74,7 +74,7 @@ jobs:
         with: { repository: whuppi/pdf_manipulator, ref: 9fa2b336b1cf379cfbd6093909886f2bb61ac7fa, path: pkg, submodules: recursive, persist-credentials: false }
       - name: What every step uses
         run: |
-          mkdir -p "$OUT"
+          mkdir -p "$OUT"; : > "$OUT/host-use.txt"  # the memory samples; phase counts its lines
           V="$RUNNER_TEMP/v"
           { echo "BEGAN=$(date +%s)"; echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"
             echo "MACOS_VM_DIR=$V/state"; echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/translated-code"; } >> "$GITHUB_ENV"
