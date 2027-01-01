@@ -109,7 +109,7 @@ jobs:
           for d in /dev/kvm /dev/udmabuf /dev/dri; do say "$d: $(ls -ld "$d" 2> /dev/null || echo missing)"; done
           [ -e /dev/kvm ] || stop "this machine has no /dev/kvm"
           sudo chmod 666 /dev/kvm
-          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 unzip
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 unzip
           # The nightly reims-vgpu has the QEMU; the monitor in it is beta.5.1. beta.7 mends a
           # program that stands for good on a host that is a virtual machine itself, as this one
           # is, and has the same interface, 8.
@@ -151,7 +151,7 @@ jobs:
           # An image folder as boot_arm64.sh reads it. Its emulator is a wrapper that changes two
           # words, so the machine is otherwise the one the emulated comparison ran.
           cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$V/image/"
-          printf '%s\n' libfdt1 libslirp0 libspice-server1 > "$V/image/packages.txt"
+          printf '%s\n' libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 > "$V/image/packages.txt"
           cat > "$V/image/qemu-system-aarch64" <<EOF
           #!/usr/bin/env bash
           words=(); before=""
@@ -334,6 +334,7 @@ jobs:
 
   x86sim:
     name: iOS 27 simulator on x86Sim, no macOS
+    if: false  # it has a file of its own, probe-x86sim.yml
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
