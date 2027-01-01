@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
+      # Other runs keep their machines.
       max-parallel: 6
       matrix:
         copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
@@ -119,7 +120,16 @@ jobs:
             lscpu | grep -E '^(Thread|Core|L1d|L2|L3)' | tr -s ' '
             echo "flags: $(grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -E '^(avx512f|waitpkg|umip|pku|la57|invpcid|pcid|md_clear|ibrs_enhanced|vmx|svm|rdt_a|fsgsbase|tsc_deadline_timer)$' | tr '\n' ' ')"
             grep -H . /sys/devices/system/cpu/vulnerabilities/{meltdown,spectre_v2,l1tf,mds} | sed 's|.*/||' | cut -c1-100
-            for m in kvm_intel kvm_amd; do [ -d /sys/module/$m ] && echo "$m: $(grep -H . /sys/module/$m/parameters/{ept,npt,nested,unrestricted_guest,avic,enable_apicv} 2>/dev/null | sed 's|.*/||' | tr '\n' ' ')"; done
+            # Each maker's module has some of these names only.
+            for m in kvm_intel kvm_amd; do
+              if [ -d "/sys/module/$m" ]; then
+                said=""
+                for name in ept npt nested unrestricted_guest avic enable_apicv; do
+                  if [ -r "/sys/module/$m/parameters/$name" ]; then said="$said $name=$(cat "/sys/module/$m/parameters/$name")"; fi
+                done
+                echo "$m:$said"
+              fi
+            done
           } | tee "$OUT/result.txt"
           gcc -O2 -pthread -o "$P/bench" "$P/bench.c"
           "$P/bench" | sed 's/^/host /' | tee -a "$OUT/result.txt"
