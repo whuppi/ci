@@ -1,0 +1,386 @@
+name: Probe, arm64 macOS under KVM and an iPhone simulator without macOS
+on:
+  push:
+    branches: [probe/rootstock]
+permissions: {}
+# Two independent questions, each answered on a machine that is thrown away:
+#   mac       does Rootstock run a whole arm64 macOS 27 with Xcode on a hosted Linux runner?
+#   x86sim    does x86Sim boot an iOS simulator on one, with no macOS at all?
+# Both programs are days old and by strangers. They run with no secret and no rights, and
+# every download is held to a commit or a digest.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  # Serves one page and logs what is asked for. The page's own script asks for /ran, so that
+  # line in the log proves that a browser loaded the page and ran it.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    fetch("/ran?" + encodeURIComponent(navigator.userAgent));</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+jobs:
+  library:
+    # Hands on the arm64 library an earlier run built. Only this job may read other runs'
+    # artifacts, and none of the strangers' code runs in it.
+    name: the library of an earlier run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: library, path: library, run-id: 53008974124, github-token: "${{ github.token }}" }
+      - run: cd library && sha256sum -c sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: library, path: library/, retention-days: 7 }
+
+  mac:
+    name: arm64 macOS on Rootstock
+    needs: library
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    env:
+      INPUTS_ARCH: arm64
+      OUT: /tmp/probe
+      MACOS_VM_TRY_LIMIT: "120"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - name: What every step uses
+        run: |
+          mkdir -p "$OUT"; date +%s > "$OUT/began"
+          cat > "$RUNNER_TEMP/probe.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase; its time and its end go to the
+          # job summary as the step ends, whichever way it ends.
+          set -euo pipefail
+          V="$RUNNER_TEMP/v"; vm="$V/state"; R="$RUNNER_TEMP/rootstock"
+          export VM_LOGIN=admin MACOS_VM_LOGIN_LIMIT=1200
+          export ROOTSTOCK_MONITOR="$R/monitor.bin" ROOTSTOCK_STORE_FILE="$RUNNER_TEMP/translated-code"
+          source "$S/macos_vm_lib.sh"
+          WHY=""
+          say() { echo "$*" | tee -a "$OUT/results.txt"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          phase() { PHASE="$1"; P0="$(date +%s)"; trap 'ended $?' EXIT; }
+          ended() {
+            local took=$(($(date +%s) - P0))
+            if [ "$1" = 0 ]; then say "**$PHASE: passed, $took s**"
+            else
+              say "**$PHASE: FAILED after $took s**: ${WHY:-a command ended with $1, see the log of this step}"
+              if [ -f "$vm/qemu.log" ]; then
+                if vm_alive; then echo "the emulator still runs"; else echo "the emulator has ended"; fi
+                echo "--- qemu.log"; tail -40 "$vm/qemu.log" | cut -c1-300
+                echo "--- serial.log"; tail -30 "$vm/serial.log" | cut -c1-300
+              fi
+            fi
+          }
+          # guest <seconds> <command>: runs it in the guest, in bash.
+          guest() { bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
+          # timed <name> <limit> <command>: the time by the guest's own clock, and by the host's
+          # with the login in it. The two differ when the guest's clock does not keep time.
+          timed() {
+            local line h0 inside
+            line="$(printf '%q' "TIMEFORMAT=%R; { time { $3 ; } > /tmp/timed.txt 2>&1 ; } 2>&1 | tail -1; exit \${PIPESTATUS[0]}")"
+            h0="$(date +%s)"; inside="$(guest "$2" "/bin/bash -c $line")" || stop "$1: the command failed or took over $2 s: ${inside:-no answer}"
+            say "$1: $inside s in the guest, $(($(date +%s) - h0)) s on the host"
+          }
+          EOF
+
+      - name: a. The host
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "a. host"
+          say "kernel $(uname -r), $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p')"
+          say "memory: $(free -g | awk '/^Mem/ { print $2 " GiB, " $7 " free" }'), clock: $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+          for d in /dev/kvm /dev/udmabuf /dev/dri; do say "$d: $(ls -ld "$d" 2> /dev/null || echo missing)"; done
+          [ -e /dev/kvm ] || stop "this machine has no /dev/kvm"
+          sudo chmod 666 /dev/kvm
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 unzip
+          # The nightly reims-vgpu has the QEMU; the monitor in it is beta.5.1. beta.7 mends a
+          # program that stands for good on a host that is a virtual machine itself, as this one
+          # is, and has the same interface, 8.
+          G=https://github.com/steelbrain; mkdir -p "$R/reims" "$R/rs"
+          bash ci/tool/fetch_verified.sh "$G/reims-vgpu/releases/download/nightly-2026-12-30.383581f/reims-vgpu-2026-12-30.383581f-linux-x86_64.tar.gz" \
+            f7e832142df28f3d3a616e125fd6779829e0aa14c8cd3c24f6e4cebc3f44fc5e "$R/reims.tgz"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/reims" --strip-components=1 --no-same-owner -xzf "$R/reims.tgz"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          cp "$R/rs/monitor/monitor.bin" "$ROOTSTOCK_MONITOR"
+          Q="$R/reims/qemu/bin/qemu-system-aarch64"
+          [ -x "$Q" ] || { find "$R/reims" -maxdepth 3 | head -60; stop "the archive has no qemu/bin/qemu-system-aarch64"; }
+          missing="$(ldd "$Q" | grep 'not found' || true)"
+          [ -z "$missing" ] || stop "the emulator lacks libraries: $missing"
+          say "$("$Q" --version | head -1)"
+          # The doctor also judges the graphics device, which is not used here, so it decides nothing.
+          code=0; timeout 120 "$R/reims/bin/reims-ctl" doctor > "$OUT/doctor.txt" 2>&1 || code=$?
+          cat "$OUT/doctor.txt"; say "reims-ctl doctor: exit $code, its kernel line: $(grep -i kernel "$OUT/doctor.txt" | head -1)"
+          # 0: it can. 2: nobody has tried this macOS or the CPU could not be tested. 1: it cannot.
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$ROOTSTOCK_MONITOR,check=27.2" 2>&1)" || code=$?
+          say "Rootstock's own check: exit $code, $answer"
+          [ "$code" = 0 ] || [ "$code" = 2 ] || stop "Rootstock cannot run here: $answer"
+
+      - name: b. The system, by its digest
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "b. pull and disk"
+          bash "$S/clear_disk.sh"
+          # The rest stays free for the translated code, which is kept outside the volume.
+          bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          # QEMU reads no ASIF. reims-ctl does, but writes a full copy of it; ours shares its blocks.
+          mkdir -p "$vm" "$V/image"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$vm/disk.img"; rm "$V/system/disk.img"
+          say "disk: $(df -h --output=used,avail "$V" | tail -1) used and free in the volume, $(df -h --output=avail / | tail -1) free beside it"
+          # An image folder as boot_arm64.sh reads it. Its emulator is a wrapper that changes two
+          # words, so the machine is otherwise the one the emulated comparison ran.
+          cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$V/image/"
+          printf '%s\n' libfdt1 libslirp0 libspice-server1 > "$V/image/packages.txt"
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=\$ROOTSTOCK_MONITOR,store=\$ROOTSTOCK_STORE_FILE,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          exec "$R/reims/qemu/bin/qemu-system-aarch64" "\${words[@]}"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64"
+
+      - name: c. Boot, and the speed comparison
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "c. boot and speed"
+          B0="$(date +%s)"
+          bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 8192 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+          tr '\0' ' ' < "/proc/$(cat "$vm/pid")/cmdline" > "$OUT/command.txt"
+          until [ -s "$vm/hostkey" ]; do
+            vm_alive || stop "the emulator ended before ssh answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            [ $(($(date +%s) - B0)) -lt 1500 ] || stop "no ssh in 1500 s"
+            ssh-keyscan -T 30 -t ed25519 -p 2222 127.0.0.1 2> /dev/null | awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
+            sleep 2
+          done
+          say "ssh answers: $(($(date +%s) - B0)) s after the start"
+          vm_known_host "$vm/hostkey"; vm_wait_login || stop "ssh answers, but the login fails"
+          say "login: $(($(date +%s) - B0)) s after the start (emulated: 156 s)"
+          say "$(guest 120 'echo "macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.ncpu) processors, at the screen: $(stat -f %Su /dev/console)"')"
+          vm_ssh_password 'cat > /tmp/quiet.sh; echo admin | sudo -S bash /tmp/quiet.sh' < "$S/guest_quiet.sh" > "$OUT/quiet.txt" 2>&1 || echo "not all could be switched off, see quiet.txt"
+          T="$(date +%s)"; load=99
+          while [ $(($(date +%s) - T)) -lt 900 ]; do
+            load="$(guest 120 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || stop "the guest stopped answering while it became quiet"
+            awk -v l="${load:-99}" 'BEGIN { exit !(l < 1.5) }' && break
+            sleep 15
+          done
+          say "quiet: load $load after $(($(date +%s) - T)) s"
+          guest 120 'ps -Ao pcpu,time,comm -r | head -15' > "$OUT/processes.txt"
+          timed "shell loop 200000 (emulated: about 189 s)" 1200 'i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done'
+          timed "sha256 of 200 MB (emulated: 35 s)" 900 'dd if=/dev/zero bs=1m count=200 | shasum -a 256'
+          timed "10 process starts" 600 'for j in 1 2 3 4 5 6 7 8 9 10; do /usr/bin/true; done'
+          timed "4 shell loops at once" 1800 'for k in 1 2 3 4; do (i=0; while [ $i -lt 50000 ]; do i=$((i+1)); done) & done; wait'
+          source ci/tool/versions.env
+          U="https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-macos-arm64-release.zip"
+          curl -fsSL --max-time 60 "$U.sha256sum" -o "$RUNNER_TEMP/dart.sum"
+          bash ci/tool/fetch_verified.sh "$U" "$(cut -d' ' -f1 "$RUNNER_TEMP/dart.sum")" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          cat > "$RUNNER_TEMP/spin.dart" <<'EOF'
+          // Sorts and sums lists for 60 seconds, and prints how often it could.
+          void main() {
+            final clock = Stopwatch()..start();
+            var rounds = 0, seed = 7;
+            while (clock.elapsed.inSeconds < 60) {
+              final list = List<int>.generate(1000, (_) => seed = (seed * 1103515245 + 12345) & 0x7fffffff)..sort();
+              seed ^= list.fold<int>(0, (a, b) => a ^ b);
+              rounds++;
+            }
+            print('$rounds rounds');
+          }
+          EOF
+          tar -C "$RUNNER_TEMP" -cf - dart-sdk spin.dart | vm_ssh_password 'tar -C /tmp -xf -'
+          timed "dart --version" 900 '/tmp/dart-sdk/bin/dart --version'
+          H="$(date +%s)"; rounds="$(guest 900 'cd /tmp && dart-sdk/bin/dart run spin.dart' | tail -1)" || stop "the Dart program failed: $rounds"
+          say "dart, 60 s by its own clock (emulated: 21,011 rounds): $rounds, $(($(date +%s) - H)) s on the host"
+
+      - name: d. Xcode's tools
+        id: tools
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. Xcode's tools"
+          for use in first second; do timed "xcodebuild -version, $use" 1800 'xcodebuild -version'; done
+          say "$(guest 300 'xcodebuild -version' | tr '\n' ' ')"
+          for use in first second; do timed "clang --version, $use (emulated: 63 s, then 0.9 s)" 1800 'clang --version'; done
+          guest 120 'printf "#include <stdio.h>\nint main(void){printf(\"x\");return 0;}\n" > /tmp/a.c'
+          for use in first second; do timed "clang, a small C file, $use" 1800 'clang -O2 /tmp/a.c -o /tmp/a'; done
+          [ "$(guest 120 /tmp/a)" = x ] || stop "the compiled program did not run"
+
+      - name: e. An iOS 27 simulator with a page in Safari
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "e. iOS simulator"
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+          python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+          # The machine has no graphics device and nobody is logged in at a screen: either may be
+          # why a simulator fails, so both are on record before it starts.
+          guest 300 'echo "at the screen: $(stat -f %Su /dev/console)"; pgrep -l WindowServer; system_profiler SPDisplaysDataType' > "$OUT/screen.txt" 2>&1 || true
+          cat "$OUT/screen.txt"
+          guest 1800 'xcrun simctl list runtimes' > "$OUT/runtimes.txt" 2>&1 || stop "simctl list runtimes: $(tail -2 "$OUT/runtimes.txt" | tr '\n' ' ')"
+          cat "$OUT/runtimes.txt"; say "runtimes: $(grep -E '^iOS' "$OUT/runtimes.txt" | tr '\n' ' ')"
+          guest 600 'xcrun simctl list -j devices available' > "$OUT/devices.json" || stop "simctl list devices failed"
+          phone="$(jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name | startswith("iPhone"))][0] | select(. != null) | "\(.udid) \(.name)"' "$OUT/devices.json")"
+          [ -n "$phone" ] || stop "the image has no iPhone with iOS 27"
+          udid="${phone%% *}"
+          evidence() {
+            guest 120 "xcrun simctl list devices booted; ps -Ao pcpu,time,comm -r | head -15; ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports | head -20" > "$OUT/simulator-end.txt" 2>&1 || true
+            guest 300 'log show --last 5m --style compact --predicate "process CONTAINS \"CoreSimulator\" OR process == \"SimMetalHost\" OR process == \"SimRenderServer\"" | tail -300' > "$OUT/simulator-log.txt" 2>&1 || true
+          }
+          T="$(date +%s)"
+          guest 2400 "xcrun simctl bootstatus $udid -b" > "$OUT/bootstatus.txt" 2>&1 || { evidence; tail -20 "$OUT/bootstatus.txt"; stop "the simulator did not boot: $(tail -2 "$OUT/bootstatus.txt" | tr '\n' ' ')"; }
+          say "${phone#* } booted: $(($(date +%s) - T)) s"
+          # The guest reaches this machine's own address as 10.0.2.2, and the simulator uses the
+          # guest's network.
+          T="$(date +%s)"; opened=0
+          for _ in 1 2 3 4 5; do
+            guest 180 "xcrun simctl openurl $udid http://10.0.2.2:8099/" && { opened=1; break; }
+            sleep 10
+          done
+          ran=0
+          for _ in $(seq 1 60); do grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1 && { ran=1; break; }; sleep 5; done
+          took=$(($(date +%s) - T))
+          guest 300 "xcrun simctl io $udid screenshot /tmp/phone.png" || echo "no screenshot"
+          guest 120 'cat /tmp/phone.png' > "$OUT/simulator.png" || true
+          evidence; kill "$server"
+          [ "$opened" = 1 ] || stop "simctl openurl failed five times"
+          [ "$ran" = 1 ] || stop "the page's script did not run in Safari; the screenshot shows what did"
+          say "Safari opened the page and ran its script: $took s"
+
+      - name: f. The library
+        id: library
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && needs.library.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: library, path: "${{ runner.temp }}/library" }
+      - name: f. The package
+        id: package
+        if: ${{ !cancelled() && steps.library.outcome == 'success' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: 9fa2b336b1cf379cfbd6093909886f2bb61ac7fa, path: pkg, submodules: false, persist-credentials: false }
+      - name: f. The Dart tests that load the Rust library
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "f. Dart tests with the library"
+          left() { echo $((19800 - ($(date +%s) - $(cat "$OUT/began")))); }
+          [ "$(left)" -gt 2700 ] || stop "too little time is left: $(left) s"
+          (cd "$RUNNER_TEMP/library" && sha256sum -c sha256)
+          F="$(jq -r .flutter pkg/.fvmrc)"
+          D="$(curl -fsSL --max-time 60 https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json |
+            jq -r --arg v "$F" '[.releases[] | select(.version == $v) | .dart_sdk_version][0]' | cut -d' ' -f1)"
+          echo "Flutter $F has Dart $D"
+          sdk() { # sdk <linux-x64|macos-arm64> <folder>
+            local u="https://storage.googleapis.com/dart-archive/channels/stable/release/$D/sdk/dartsdk-$1-release.zip"
+            curl -fsSL --max-time 60 "$u.sha256sum" -o "$RUNNER_TEMP/sum"
+            bash ci/tool/fetch_verified.sh "$u" "$(cut -d' ' -f1 "$RUNNER_TEMP/sum")" "$RUNNER_TEMP/$1.zip"
+            unzip -q "$RUNNER_TEMP/$1.zip" -d "$2"
+          }
+          G="$RUNNER_TEMP/guest"; mkdir -p "$G"
+          sdk linux-x64 "$RUNNER_TEMP/host"; sdk macos-arm64 "$G"
+          (
+            export PUB_CACHE="$G/pub-cache" PATH="$RUNNER_TEMP/host/dart-sdk/bin:$PATH"
+            cd pkg
+            dart pub get --no-example
+            # --packages runs the script without the package's build hook.
+            dart --packages=.dart_tool/package_config.json tool/generate_fixtures.dart
+            rm -rf .dart_tool .git
+            H=.dart_tool/hooks_runner/shared/pdf_manipulator/build/aarch64-apple-darwin
+            mkdir -p "$H"; cp "$RUNNER_TEMP/library/libpdf_manipulator_engine.dylib" "$H/"
+          )
+          mv pkg "$G/pkg"
+          T="$(date +%s)"; tar -C "$G" -cf - . | vm_ssh_password 'mkdir -p ~/p && tar -C ~/p -xf -'
+          say "copy into the guest: $(($(date +%s) - T)) s"
+          START='cd ~/p/pkg && export CI=true PUB_CACHE=$HOME/p/pub-cache PATH=$HOME/p/dart-sdk/bin:$PATH && mkdir -p test-results'
+          T="$(date +%s)"; guest 1800 "$START && dart pub get --offline --no-example" > "$OUT/pub.txt" 2>&1 || { tail -20 "$OUT/pub.txt"; stop "dart pub get failed"; }
+          say "pub get, offline: $(($(date +%s) - T)) s"
+          code=0; T="$(date +%s)"
+          guest "$(($(left) - 900))" "$START && dart test test/ops/runners/native_runner_test.dart --timeout=30x --concurrency=1 --reporter expanded --file-reporter json:test-results/ops-native.json" > "$OUT/test.txt" 2>&1 || code=$?
+          tail -40 "$OUT/test.txt" | cut -c1-300
+          guest 120 'cat ~/p/pkg/test-results/ops-native.json' > "$OUT/ops-native.json" || true
+          say "the suite: $(($(date +%s) - T)) s, exit $code, $(jq -rs '[.[] | select(.type == "testDone" and .hidden != true)] | "tests done \(length), not green \([.[] | select(.result != "success")] | length), skipped \([.[] | select(.skipped)] | length)"' "$OUT/ops-native.json" || echo "no report")"
+          [ "$code" = 0 ] || stop "dart test ended with $code (124: at its limit)"
+
+      - name: The end of the machine
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/probe.sh"
+          say "translated code: $(du -h "$ROOTSTOCK_STORE_FILE" 2> /dev/null | cut -f1), memory: $(free -m | awk '/^Mem/ { print $3 " MiB used" }')"
+          sudo dmesg | grep -iE 'out of memory|oom-kill|kvm' | tail -20 > "$OUT/kernel.txt" || true
+          cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" 2> /dev/null || true
+          if vm_alive; then vm_quit; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: rootstock, path: /tmp/probe/, retention-days: 7 }
+
+  x86sim:
+    name: iOS 27 simulator on x86Sim, no macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      OUT: /tmp/x86sim
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - name: The host and the release, by its digest
+        run: |
+          mkdir -p "$OUT"
+          echo "- kernel $(uname -r), $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p')" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash "$S/clear_disk.sh"
+          bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.23.0/x86sim-0.23.0-x86_64.AppImage \
+            dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466 "$RUNNER_TEMP/x86sim.AppImage"
+          date +%s > "$OUT/began"
+      - name: x86Sim's own action
+        id: sim
+        uses: x86sim/x86sim@6f5f799262bb87d4187921adf78808625ace73f8 # v0.23.0
+        with:
+          version: ${{ runner.temp }}/x86sim.AppImage
+          runtime: 24B8117
+          cache: "false"
+          data-dir: ${{ github.workspace }}/x86sim-data
+      - name: The action's time
+        if: always()
+        env: { OUTCOME: "${{ steps.sim.outcome }}" }
+        run: |
+          if [ -f "$OUT/began" ]; then echo "- **download from Apple, translation, first boot and boot: $OUTCOME, $(($(date +%s) - $(cat "$OUT/began"))) s** (each part's time is in the log of the step)" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          df -h /; free -m
+      - name: A page in Safari
+        env: { DEVICE: "${{ steps.sim.outputs.device }}" }
+        run: |
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+          python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+          began=$SECONDS; opened=0; ran=0
+          timeout 180 x86sim --phone "$DEVICE" openurl http://127.0.0.1:8099/ && opened=1
+          for _ in $(seq 1 60); do grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1 && { ran=1; break; }; sleep 5; done
+          took=$((SECONDS - began))
+          timeout 120 x86sim --phone "$DEVICE" screenshot "$OUT/simulator.png" || echo "no screenshot"
+          timeout 120 x86sim --phone "$DEVICE" snapshot > "$OUT/snapshot.txt" 2>&1 || true
+          cat "$OUT/snapshot.txt"; kill "$server"
+          if [ "$ran" = 1 ]; then echo "- **Safari opened the page and ran its script: $took s**" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "- **FAILED: the page's script did not run in $took s** (openurl accepted: $opened)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: x86sim, path: /tmp/x86sim/, retention-days: 7 }
+      - if: always()
+        uses: x86sim/x86sim/ci/cleanup@6f5f799262bb87d4187921adf78808625ace73f8 # v0.23.0
+        with: { name: x86sim-devices, summary: "false" }
