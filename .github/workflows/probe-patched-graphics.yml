@@ -1,0 +1,350 @@
+name: Probe, reims' graphics device with our patches, on lavapipe
+on:
+  push:
+    branches: [probe/patched-graphics]
+permissions: {}
+# reims-graphics-pci refuses a host Linux before 7.2. Our two patches let it start there on a CPU
+# Vulkan device alone (REIMS_VGPU_LINUX_FLOOR=cpu). Three questions:
+#   build     do the library and the QEMU of our fork branches build, is the C header the one
+#             cbindgen writes, and do the tests of the crates we changed pass?
+#   graphics  does an arm64 macOS guest get Metal 3 from that QEMU on lavapipe?
+#   refusal   without the new variable, is the device still refused on this kernel?
+# The programs are days old and by strangers: no secret, no rights, and every download is held
+# to a commit or a digest, but for Ubuntu's own packages.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  REIMS_SHA: 4d0e855abe85323f1e20ef6c3f38de5d29f850a8
+  QEMU_SHA: 21cd3dccde6f94e4ac88ca8dd2a8613b5757b448
+  REIMS_REPO: https://github.com/whuppi/reims-vgpu
+  QEMU_REPO: https://github.com/whuppi/qemu-reims-vgpu
+  CBINDGEN_VERSION: 0.29.4
+  NEXTEST_VERSION: 0.9.151
+jobs:
+  build:
+    name: The library, its tests, and QEMU
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - name: What every step uses
+        run: |
+          cat > "$RUNNER_TEMP/step.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase; its end goes to the job summary,
+          # whichever way it ends, with the reason where stop gave one.
+          set -euo pipefail
+          R="$RUNNER_TEMP/reims"
+          say() { echo "$*"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          WHY=""
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          phase() { PHASE="$1"; P0="$(date +%s)"; trap 'ended $?' EXIT; }
+          ended() {
+            if [ "$1" = 0 ]; then say "**$PHASE: passed, $(($(date +%s) - P0)) s**"
+            else say "**$PHASE: FAILED**: ${WHY:-a command ended with $1, see the log of this step}"; fi
+          }
+          EOF
+
+      - name: The two fork branches, at their commits
+        run: |
+          source "$RUNNER_TEMP/step.sh"; phase "sources"
+          git init -q "$R"
+          git -C "$R" fetch -q --depth 1 "$REIMS_REPO" "$REIMS_SHA"
+          git -C "$R" checkout -q FETCH_HEAD
+          [ "$(git -C "$R" rev-parse HEAD)" = "$REIMS_SHA" ] || stop "reims-vgpu is not at $REIMS_SHA"
+          # .gitmodules still names the original QEMU, so ours is put in vendor/qemu by hand.
+          # install-ctl.sh builds what is checked out there and fetches nothing over it.
+          rm -rf "$R/vendor/qemu"; git init -q "$R/vendor/qemu"
+          git -C "$R/vendor/qemu" fetch -q --depth 1 "$QEMU_REPO" "$QEMU_SHA"
+          git -C "$R/vendor/qemu" checkout -q FETCH_HEAD
+          [ "$(git -C "$R/vendor/qemu" rev-parse HEAD)" = "$QEMU_SHA" ] || stop "QEMU is not at $QEMU_SHA"
+
+      - name: Packages and Rust
+        run: |
+          source "$RUNNER_TEMP/step.sh"; phase "packages and Rust"
+          cd "$R"
+          . .github/retry.sh
+          retry apt_install build-essential pkg-config cmake clang \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
+            libxtst-dev libxkbcommon-dev libwayland-dev libwayland-bin libdecor-0-dev libegl-dev \
+            libgl-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev
+          # The toolchain of rust-toolchain.toml, a dated nightly.
+          retry rustup toolchain install
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest@${{ env.NEXTEST_VERSION }}
+
+      - name: The C header is the one cbindgen writes
+        run: |
+          source "$RUNNER_TEMP/step.sh"; phase "header"
+          cd "$R"
+          . .github/retry.sh
+          retry cargo fetch
+          retry cargo install --locked cbindgen --version "$CBINDGEN_VERSION"
+          cargo xtask header --check || stop "the committed reims_vgpu.h is not what cbindgen writes; see the log for the difference"
+
+      - name: The format, which does not stop the probe
+        run: |
+          source "$RUNNER_TEMP/step.sh"
+          cd "$R"
+          cargo fmt --all -- --check || say "**rustfmt would change our files, see the log of this step**"
+
+      - name: The tests of the crates we changed
+        run: |
+          source "$RUNNER_TEMP/step.sh"; phase "tests"
+          cd "$R"; ulimit -c 0
+          # The project's own profile for a runner with no GPU: every test but those that make a
+          # GPU device. It builds the tests of all three crates, reims-vgpu-c's among them.
+          cargo nextest run --profile ci --color never --status-level pass -p reims-vgpu -p reims-vgpu-c -p reims-vgpu-vulkan 2>&1 |
+            tee "$RUNNER_TEMP/tests.txt" || stop "tests failed: $(grep -m3 -E 'FAIL|^error' "$RUNNER_TEMP/tests.txt" | tr '\n' ';' | cut -c1-300)"
+          grep -E 'PASS .*a_cpu_device_alone_refuses_any_other' "$RUNNER_TEMP/tests.txt" > /dev/null ||
+            stop "the test of the refusal did not run: is its commit the one in REIMS_SHA?"
+          say "$(grep -E 'Summary' "$RUNNER_TEMP/tests.txt" | tail -1)"
+
+      - name: QEMU with our library
+        run: |
+          source "$RUNNER_TEMP/step.sh"; phase "QEMU"
+          cd "$R"
+          REIMS_INSTALL_SKIP_HOST_CHECKS=1 scripts/install-ctl.sh --yes || stop "install-ctl.sh failed"
+          Q="$(readlink -f "$HOME/.local/share/reims-ctl/qemu/current")"
+          A="$Q/bin/qemu-system-aarch64"
+          [ -x "$A" ] || stop "there is no qemu-system-aarch64 in $Q"
+          "$A" -device help > "$RUNNER_TEMP/devices"
+          grep '"reims-graphics-pci"' "$RUNNER_TEMP/devices" || stop "this QEMU has no reims-graphics-pci"
+          "$A" -accel help > "$RUNNER_TEMP/accels"
+          grep rootstock "$RUNNER_TEMP/accels" || stop "this QEMU has no Rootstock accelerator"
+          grep -a REIMS_VGPU_LINUX_FLOOR "$A" > /dev/null || stop "this QEMU does not read REIMS_VGPU_LINUX_FLOOR"
+          tar -C "$Q" -cf "$RUNNER_TEMP/qemu.tar" .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/qemu.tar", retention-days: 7 }
+
+  refusal:
+    name: Refused without the new variable
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      INPUTS_ARCH: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/built" }
+      - name: Start the device three ways
+        run: |
+          set -euo pipefail
+          say() { echo "$*"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { say "**FAILED**: $*"; echo "::error::$*"; exit 1; }
+          kernel="$(uname -r)"; say "kernel $kernel"
+          [ "$(printf '%s\n' 7.2 "$kernel" | sort -V | head -1)" != 7.2 ] || stop "kernel $kernel is not before 7.2, so this job shows nothing"
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 mesa-vulkan-drivers
+          mkdir -p "$RUNNER_TEMP/q"; tar -C "$RUNNER_TEMP/q" -xf "$RUNNER_TEMP/built/qemu.tar"
+          Q="$RUNNER_TEMP/q/bin/qemu-system-aarch64"
+          missing="$(ldd "$Q" | grep 'not found' || true)"
+          [ -z "$missing" ] || stop "the emulator lacks libraries: $missing"
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"; [ -n "$icd" ] || stop "Mesa's lavapipe is not installed"
+          export VK_DRIVER_FILES="$icd" REIMS_VGPU_WINDOW=0
+          floor='the device needs Linux 7.2 or later'
+          # start <name> [VAR=value]: the machine starts stopped (-S), so exit 124 means it stayed up.
+          start() {
+            local name="$1"; shift
+            code=0; env "$@" timeout 60 "$Q" -M virt -accel tcg -m 2G -nodefaults -display none -S \
+              -device reims-graphics-pci > "$RUNNER_TEMP/$name.txt" 2>&1 || code=$?
+            echo "--- $name: exit $code"; cut -c1-300 "$RUNNER_TEMP/$name.txt" | tail -30
+          }
+          start none
+          { [ "$code" != 124 ] && grep "$floor" "$RUNNER_TEMP/none.txt" > /dev/null; } || stop "with no variable the device was not refused by the floor (exit $code)"
+          say "no variable: refused, $(grep -m1 "$floor" "$RUNNER_TEMP/none.txt" | cut -c1-300)"
+          start old-name AGENT_SIM_MAC_KERNEL_FLOOR=off
+          { [ "$code" != 124 ] && grep "$floor" "$RUNNER_TEMP/old-name.txt" > /dev/null; } || stop "the old variable name let the device pass the floor (exit $code)"
+          say "old variable name: refused by the floor"
+          # The control: the new variable passes the floor. The graphics job judges the rest.
+          start new-name REIMS_VGPU_LINUX_FLOOR=cpu
+          ! grep "$floor" "$RUNNER_TEMP/new-name.txt" > /dev/null || stop "REIMS_VGPU_LINUX_FLOOR=cpu did not lift the floor"
+          say "new variable: past the floor (exit $code; 124 means the machine stayed up)"
+
+  graphics:
+    name: macOS with Metal on lavapipe
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      INPUTS_ARCH: arm64
+      OUT: /tmp/probe
+      MACOS_VM_TRY_LIMIT: "120"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/built" }
+      - name: What every step uses
+        run: |
+          mkdir -p "$OUT"
+          cat > "$RUNNER_TEMP/probe.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase; its time and its end go to the
+          # job summary as the step ends, whichever way it ends.
+          set -euo pipefail
+          V="$RUNNER_TEMP/v"; vm="$V/state"; R="$RUNNER_TEMP/rootstock"
+          export VM_LOGIN=admin MACOS_VM_LOGIN_LIMIT=1200
+          export ROOTSTOCK_MONITOR="$R/monitor.bin" ROOTSTOCK_STORE_FILE="$RUNNER_TEMP/translated-code"
+          source "$S/macos_vm_lib.sh"
+          WHY=""
+          say() { echo "$*" | tee -a "$OUT/results.txt"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          phase() { PHASE="$1"; P0="$(date +%s)"; trap 'ended $?' EXIT; }
+          ended() {
+            local took=$(($(date +%s) - P0))
+            if [ "$1" = 0 ]; then say "**$PHASE: passed, $took s**"
+            else
+              say "**$PHASE: FAILED after $took s**: ${WHY:-a command ended with $1, see the log of this step}"
+              if [ -f "$vm/qemu.log" ]; then
+                if vm_alive; then echo "the emulator still runs"; else echo "the emulator has ended"; fi
+                echo "--- qemu.log"; tail -40 "$vm/qemu.log" | cut -c1-300
+                echo "--- serial.log"; tail -30 "$vm/serial.log" | cut -c1-300
+              fi
+            fi
+          }
+          # start_machine: starts it, and waits until the login by ssh works.
+          start_machine() {
+            local t0; t0="$(date +%s)"; rm -f "$vm/hostkey"
+            bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 8192 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            until [ -s "$vm/hostkey" ]; do
+              vm_alive || stop "the emulator ended before ssh answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+              [ $(($(date +%s) - t0)) -lt 1500 ] || { vm_shot no-login || true; cp "$vm/shots/no-login.png" "$OUT/" 2> /dev/null || true; stop "no ssh in 1500 s"; }
+              ssh-keyscan -T 30 -t ed25519 -p 2222 127.0.0.1 2> /dev/null | awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
+              sleep 2
+            done
+            vm_known_host "$vm/hostkey"; vm_wait_login || stop "ssh answers, but the login fails"
+            say "login by ssh: $(($(date +%s) - t0)) s after the start"
+          }
+          # at_screen: who owns the screen, by macOS itself.
+          at_screen() { guest 120 'stat -f %Su /dev/console' || echo "no answer"; }
+          # guest <seconds> <command>: runs it in the guest, in bash.
+          guest() { bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
+          EOF
+
+      - name: a. The host, the firmware and our QEMU
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "a. host"
+          kernel="$(uname -r)"; say "kernel $kernel, $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p')"
+          [ "$(printf '%s\n' 7.2 "$kernel" | sort -V | head -1)" != 7.2 ] || stop "kernel $kernel is not before 7.2, so this job shows nothing about the floor"
+          [ -e /dev/kvm ] || stop "this machine has no /dev/kvm"
+          sudo chmod 666 /dev/kvm
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 unzip mesa-vulkan-drivers vulkan-tools clang lld cpio make
+          G=https://github.com/steelbrain; mkdir -p "$R/rs" "$R/built"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          cp "$R/rs/monitor/monitor.bin" "$ROOTSTOCK_MONITOR"
+          tar -C "$R/built" -xf "$RUNNER_TEMP/built/qemu.tar"
+          Q="$R/built/bin/qemu-system-aarch64"
+          echo "$Q" > "$R/qemu-path"
+          missing="$(ldd "$Q" | grep 'not found' || true)"
+          [ -z "$missing" ] || stop "the emulator lacks libraries: $missing"
+          say "$("$Q" --version | head -1)"
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$ROOTSTOCK_MONITOR,check=27.2" 2>&1)" || code=$?
+          say "Rootstock's own check: exit $code, $answer"
+          [ "$code" = 0 ] || [ "$code" = 2 ] || stop "Rootstock cannot run here: $answer"
+          [ -e /dev/udmabuf ] || sudo modprobe udmabuf || true
+          sudo chmod 666 /dev/udmabuf || stop "this machine has no /dev/udmabuf"
+          echo advise | sudo tee /sys/kernel/mm/transparent_hugepage/shmem_enabled > /dev/null
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"; [ -n "$icd" ] || stop "Mesa's lavapipe is not installed"
+          echo "$icd" > "$R/icd"
+          VK_DRIVER_FILES="$icd" vulkaninfo --summary > "$OUT/vulkan.txt" 2>&1 || { tail -20 "$OUT/vulkan.txt"; stop "Vulkan does not start on lavapipe"; }
+          say "Vulkan: $(grep -E 'deviceName|apiVersion|driverInfo' "$OUT/vulkan.txt" | sed 's/.*= *//' | tr '\n' ' ')"
+          # The guest's side, from the commit of the library, since the two must speak one version.
+          git init -q "$R/source"
+          git -C "$R/source" fetch -q --depth 1 "$REIMS_REPO" "$REIMS_SHA"
+          git -C "$R/source" checkout -q FETCH_HEAD
+          P="$R/source/guest/prebuilt-arm64e"
+          make -C "$R/source/firmware/ambrosia" config-bundle GRAFT="$P/Graft-arm64e.kext" REIMS_GRAPHICS="$P/ReimsGraphics.kext" RGFXGATE="$P/RgfxGate.kext"
+          cp "$R/source/firmware/ambrosia/build/Config.cpio" "$R/Config.cpio"
+          say "Config.cpio: $(stat -c %s "$R/Config.cpio") bytes"
+
+      - name: b. The system, by its digest
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "b. pull and disk"
+          bash "$S/clear_disk.sh"
+          bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          mkdir -p "$vm" "$V/image"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$vm/disk.img"; rm "$V/system/disk.img"
+          cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$V/image/"
+          printf '%s\n' libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 > "$V/image/packages.txt"
+          cp "$R/Config.cpio" "$V/image/"
+          # The emulator in the image folder is a wrapper: it puts Rootstock in the place of the
+          # emulation, and adds the graphics device when the machine boots with its bundle.
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=\$ROOTSTOCK_MONITOR,store=\$ROOTSTOCK_STORE_FILE,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          if [ "\${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then
+            words+=(-device "reims-graphics-pci,resolution=1280x800")
+            export REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=info REIMS_VGPU_LINUX_FLOOR=cpu
+            export VK_DRIVER_FILES="\$(cat "$R/icd")"
+          fi
+          exec "\$(cat "$R/qemu-path")" "\${words[@]}"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64"
+
+      - name: c. First boot, with no graphics device
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "c. first boot"
+          start_machine
+          # shellcheck disable=SC2016 # the guest's bash expands them
+          say "$(guest 120 'echo "macOS $(sw_vers -productVersion), at the screen: $(stat -f %Su /dev/console)"')"
+          vm_ssh_password 'cat > /tmp/quiet.sh; echo admin | sudo -S bash /tmp/quiet.sh' < "$S/guest_quiet.sh" > "$OUT/quiet.txt" 2>&1 || echo "not all could be switched off, see quiet.txt"
+          T="$(date +%s)"; load=99
+          while [ $(($(date +%s) - T)) -lt 600 ]; do
+            load="$(guest 120 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || stop "the guest stopped answering while it became quiet"
+            awk -v l="${load:-99}" 'BEGIN { exit !(l < 1.5) }' && break
+            sleep 15
+          done
+          say "quiet: load $load after $(($(date +%s) - T)) s"
+          guest 60 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=300 vm_wait_end || { say "the guest did not switch itself off in 300 s, so it is ended"; vm_quit; }
+          cp "$vm/qemu.log" "$OUT/qemu-first.log"
+
+      - name: d. Second boot, with the graphics device
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. graphics"
+          export MACOS_VM_ARM64_BUNDLE=true
+          start_machine
+          for _ in $(seq 1 60); do [ "$(at_screen)" != admin ] || break; sleep 10; done
+          sleep 60  # a login that falls back to the window shows in the next answer
+          who="$(at_screen)"; say "at the screen: $who"
+          guest 300 'system_profiler SPDisplaysDataType; echo "--- kexts"; kmutil showloaded 2> /dev/null | grep -iE "graft|reims|rgfx"; echo "--- driver"; ls -lO /Library/GPUBundles' > "$OUT/graphics.txt" 2>&1 || true
+          cat "$OUT/graphics.txt"
+          say "graphics in the guest: $(grep -E 'Chipset Model|Metal|Resolution|Vendor' "$OUT/graphics.txt" | sed 's/^ *//' | tr '\n' ';')"
+          if vm_shot desktop; then cp "$vm/shots/desktop.png" "$OUT/desktop-host.png"; else say "the host got no picture of the display"; fi
+          guest 120 'sudo launchctl asuser 501 sudo -u admin screencapture -x /tmp/desktop.png && cat /tmp/desktop.png' > "$OUT/desktop-guest.png" || say "screencapture gave no picture"
+          [ "$who" = admin ] || stop "nobody was logged in at the screen"
+          grep 'Metal 3' "$OUT/graphics.txt" > /dev/null || stop "macOS does not report Metal 3"
+          grep "the rt platform's device: llvmpipe" "$vm/qemu.log" > /dev/null || stop "the library's log does not name llvmpipe as its device"
+
+      - name: The library's lines, and the end of the machine
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/probe.sh"
+          grep -E 'reims-vgpu|reims-graphics|REIMS' "$vm/qemu.log" > "$OUT/library.txt" 2> /dev/null || true
+          echo "--- the library's and the device's lines ($(wc -l < "$OUT/library.txt")), the first 150"
+          head -150 "$OUT/library.txt" | cut -c1-400
+          echo "--- every warning and error line"
+          grep -iE 'warn|error|refused|fatal' "$OUT/library.txt" | head -80 | cut -c1-400 || true
+          cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" 2> /dev/null || true
+          if vm_alive; then vm_quit; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: graphics, path: /tmp/probe/, retention-days: 7 }
