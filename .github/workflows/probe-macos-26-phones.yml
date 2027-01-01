@@ -1,0 +1,284 @@
+name: Probe, iPhone rows in macOS 26 on Rootstock
+on:
+  push:
+    branches: [probe/macos-26-phones]
+permissions: {}
+# Apple's Xcode 26 still runs iOS 15 simulators. macOS 26.6.2 with Xcode 26.5 ran an iOS 15.5
+# iPhone on a hosted Linux runner, and a static page opened in it three times. Two questions:
+#   floor     iOS 15.5 with real work: ci's check-phone-browser, then pdf_manipulator's web
+#             suite for that phone, which runs WebAssembly:
+#             make test-ops-web BROWSER=iphone-safari VERSION=floor
+#   previous  iOS 26.2: does Xcode 26.5 install and boot it, three page tries, then
+#             check-phone-browser
+# The machine is made by ci's own scripts as they stand on feat/screen: the user runner logged
+# in at the screen, the setup assistant ended, no swap for the emulator, 6144 MB.
+# Each job stops at the first thing that fails. A step ended from outside says "no result".
+# The emulator's programs are by strangers, on a machine that is thrown away. The one secret is
+# the key of our own archive, in the env of the step that unpacks it and in no other.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = location.search + " " + navigator.userAgent;
+    fetch("/ran" + location.search + "&" + encodeURIComponent(navigator.userAgent));</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+jobs:
+  phones:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: floor, name: "floor, iOS 15.5 with real work", runtime: "15.5", model: "iPhone 13" }
+          - { job: previous, name: "previous, iOS 26.2", runtime: "26.2", model: "iPhone 16" }
+    env:
+      RUNTIME: ${{ matrix.runtime }}
+      MODEL: ${{ matrix.model }}
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      OUT: /tmp/probe
+      # Cirrus' image, by the digest GitHub's package page shows for the tag 26.5.
+      CIRRUS_MACOS_TAHOE_XCODE_26_5_DIGEST: sha256:923c98d32e40ffadb6e6815a9722124b7a57bdf7d7763a708a2b28d1970831bd
+      # The limits ci's macos-vm action gives an arm64 machine.
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SCREEN_LIMIT: "900"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: 182625afcac5ea7830b9077dd2d68dd8c09a2d44, path: ci, persist-credentials: false }
+      - if: matrix.job == 'floor'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: 9fa2b336b1cf379cfbd6093909886f2bb61ac7fa, path: pkg, submodules: recursive, persist-credentials: false }
+      - name: What every step uses
+        run: |
+          mkdir -p "$OUT"
+          V="$RUNNER_TEMP/v"
+          { echo "BEGAN=$(date +%s)"; echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"
+            echo "MACOS_VM_DIR=$V/state"; echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/translated-code"; } >> "$GITHUB_ENV"
+          echo 'CIRRUS_MACOS_TAHOE_XCODE_26_5_DIGEST="'"$CIRRUS_MACOS_TAHOE_XCODE_26_5_DIGEST"'"' >> ci/tool/versions.env
+          cat > "$RUNNER_TEMP/probe.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase, and pass, as the step's last line,
+          # closes it. Its end goes to the job summary whichever way the step ends.
+          set -euo pipefail
+          V="$RUNNER_TEMP/v"; vm="$MACOS_VM_DIR"
+          mkdir -p "$vm"
+          source "$S/macos_vm_lib.sh"
+          WHY=""; DONE=0; OUTSIDE=0
+          say() { echo "$*" | tee -a "$OUT/results.txt"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          pass() { DONE=1; }
+          outside() { OUTSIDE=1; exit 143; }
+          phase() { PHASE="$1"; P0="$(date +%s)"; L0="$(cat "$OUT/host-use.txt" 2> /dev/null | wc -l)"; trap 'ended $?' EXIT; trap outside INT TERM HUP; }
+          # memory <first line>: the least free memory and the swap from that line of the samples on.
+          memory() {
+            tail -n "+$(($1 + 1))" "$OUT/host-use.txt" 2> /dev/null | awk '
+              NF >= 11 { if (!F || $3 < F) F = $3; if (!n++) { i0 = $5; o0 = $7 } i1 = $5; o1 = $7; if ($9 > S) S = $9; if ($11 > G) G = $11 }
+              END { if (!n) print "no sample"; else printf "%d MiB free at the least; swapped in %.1f MiB, out %.1f MiB, %d MiB of swap in use at most, %.1f MiB of it the emulator'\''s", F, (i1 - i0) / 256, (o1 - o0) / 256, S, G / 1048576 }'
+          }
+          ended() {
+            local took=$(($(date +%s) - P0))
+            trap - INT TERM HUP
+            if [ "$OUTSIDE" = 1 ]; then say "**$PHASE: NO RESULT, ended from outside after $took s**"
+            elif [ "$1" = 0 ] && [ "$DONE" = 1 ]; then say "**$PHASE: passed, $took s**; $(memory "$L0")"
+            else
+              say "**$PHASE: FAILED after $took s**: ${WHY:-a command ended with $1, see the log of this step}; $(memory "$L0")"
+              if [ -f "$vm/qemu.log" ]; then
+                if vm_alive; then echo "the emulator still runs"; else echo "the emulator has ended"; fi
+                echo "--- qemu.log"; tail -30 "$vm/qemu.log" | cut -c1-300
+              fi
+              [ "$1" != 0 ] || exit 1
+            fi
+          }
+          # guest <seconds> <command>: runs it in the guest as runner, in bash, in the session at the screen.
+          guest() { bounded "$1" vm_ssh "/bin/bash -c $(printf '%q' "$2")"; }
+          # weigh: the folders a simulator runtime can be in, one level down.
+          weigh='for d in /Library/Developer/CoreSimulator/Profiles/Runtimes /Library/Developer/CoreSimulator/Images /Library/Developer/CoreSimulator/Cryptex /Library/Developer/CoreSimulator/Caches/dyld/* /System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime; do sudo find "$d" -mindepth 1 -maxdepth 1 2> /dev/null; done | sort'
+          EOF
+
+      - name: a. The host
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "a. host"
+          say "kernel $(uname -r), $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p'), $(free -g | awk '/^Mem/ { print $2 }') GiB"
+          nohup bash -c 'while :; do
+              echo "$(date -u +%T) free $(awk "/^MemAvailable/ { print int(\$2 / 1024) }" /proc/meminfo) $(awk "/^pswpin / { i = \$2 } /^pswpout / { o = \$2 } END { print \"in\", i, \"out\", o }" /proc/vmstat) used $(awk "/^SwapTotal/ { t = \$2 } /^SwapFree/ { f = \$2 } END { print int((t - f) / 1024) }" /proc/meminfo) guest $(cat /sys/fs/cgroup/macos-vm/memory.swap.current 2> /dev/null || echo 0)"
+              sleep 10
+            done' >> "$OUT/host-use.txt" 2> /dev/null < /dev/null &
+          bash "$S/prepare_host.sh"
+          bash "$S/prepare_screen.sh"
+          bash "$S/clear_disk.sh"
+          bash "$S/mount_volume.sh" "$V" 25
+          pass
+
+      - name: b. The emulator, from our archive
+        timeout-minutes: 20
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          INPUTS_IMAGE: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+          MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+          MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "b. emulator"
+          [ -n "$MACOS_VM_IMAGE_KEY" ] || stop "the secret MACOS_VM_IMAGE_KEY does not reach this branch"
+          bash "$S/fetch_image.sh"
+          pass
+
+      - name: c. The system, by its digest
+        timeout-minutes: 60
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "c. system"
+          bash "$S/pull_tart_image.sh" macos-tahoe-xcode:26.5 "$MACOS_VM_SYSTEM_DIR"
+          python3 "$S/asif_to_raw.py" --check "$MACOS_VM_SYSTEM_DIR/disk.img"
+          pass
+
+      - name: d. The machine, with its screen and a login
+        timeout-minutes: 60
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. boot, user and screen"
+          bash "$S/boot_macos_vm.sh" 2>&1 | tee "$OUT/boot.txt"
+          grep -x '0::/macos-vm' "/proc/$(cat "$vm/pid")/cgroup" > /dev/null || stop "the emulator is not in the group that may not swap"
+          [ "$(cat /sys/fs/cgroup/macos-vm/memory.swap.max)" = 0 ] || stop "the group may swap"
+          say "guest: $(guest 120 'echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(id -un) in $(launchctl managername), $(df -g /System/Volumes/Data | tail -1 | awk "{ print \$4 }") GB free"')"
+          pass
+
+      - name: e. The iOS runtime, its time and its weight
+        timeout-minutes: 120
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "e. iOS $RUNTIME"
+          vm_hold
+          guest 120 'mkdir -p ~/probe-ci'
+          tar -C ci -cf - actions tool | vm_ssh 'tar -C ~/probe-ci -xf -'
+          used() { guest 120 'df -k /System/Volumes/Data | tail -1' | awk '{ print $3 }'; }
+          guest 300 "$weigh" > "$OUT/before.txt"; u0="$(used)"; T="$(date +%s)"
+          guest 7200 "RESULT_FILE=/Users/runner/result.txt INPUTS_RUNTIME=$RUNTIME INPUTS_MODEL='$MODEL' IOS_SIMULATOR_SCALE=6 bash /Users/runner/probe-ci/actions/capabilities/ios-simulator/install_runtime.sh" 2>&1 | tee "$OUT/install.txt" ||
+            stop "iOS $RUNTIME was not installed: $(grep -v '^ *$' "$OUT/install.txt" | tail -1 | cut -c1-400)"
+          say "iOS $RUNTIME installed in $(($(date +%s) - T)) s; the guest's disk grew by $(($(used) - u0)) KB"
+          guest 300 "$weigh" > "$OUT/after.txt"
+          comm -13 "$OUT/before.txt" "$OUT/after.txt" > "$OUT/new.txt"; cat "$OUT/new.txt"
+          [ -s "$OUT/new.txt" ] || stop "no new folder of the runtime was found, so its weight is unknown"
+          vm_ssh 'cat > /Users/runner/new.txt' < "$OUT/new.txt"
+          say "on disk: $(guest 900 'while read -r p; do sudo du -sk "$p"; done < ~/new.txt' | awk '{ s += $1; split($0, f, "\t"); printf "%s %.1f GB; ", f[2], $1 / 1e6 } END { printf "together %.1f GB", s / 1e6 }')"
+          T="$(date +%s)"
+          weight="$(guest 3600 'set -o pipefail; z=/opt/homebrew/bin/zstd; [ -x $z ] || z="gzip -1"; tr "\n" "\0" < ~/new.txt | sudo xargs -0 tar -cf - 2> /dev/null | $z -c | wc -c; echo $z')" || weight=""
+          if [ -n "$weight" ]; then say "as an archive: $(echo "$weight" | awk 'NR == 1 { printf "%.1f GB", $1 / 1e9 } NR == 2 { print " packed with " $0 }' | tr -d '\n'), packed in $(($(date +%s) - T)) s"
+          else say "as an archive: not measured"; fi
+          pass
+
+      - name: f. Three tries of a page on the iPhone
+        if: matrix.job == 'previous'
+        timeout-minutes: 90
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "f. Safari in iOS $RUNTIME, three tries"
+          vm_hold
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"; : > "$OUT/page.log"
+          python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 &
+          server=$!
+          udid="$(guest 120 'sed -n s/^udid=//p ~/result.txt')"; [ -n "$udid" ] || stop "the install named no device"
+          reported() { grep -F "GET /ran?try=$1&" "$OUT/page.log" > /dev/null; }
+          good=0
+          for try in 1 2 3; do
+            T="$(date +%s)"; why=""
+            if guest 2400 "xcrun simctl bootstatus $udid -b" > "$OUT/bootstatus-$try.txt" 2>&1; then
+              booted=$(($(date +%s) - T)); P="$(date +%s)"; opened="openurl never accepted"; open=0
+              while left=$((900 - ($(date +%s) - P))); [ "$left" -gt 0 ]; do
+                if [ "$open" = 0 ] && guest "$left" "xcrun simctl openurl $udid 'http://10.0.2.2:8099/?try=$try'"; then open=1; opened="openurl accepted after $(($(date +%s) - P)) s"; fi
+                if reported "$try"; then break; fi
+                sleep 2
+              done
+              if reported "$try"; then good=$((good + 1)); say "try $try: booted in $booted s, $opened, the page's script ran after $(($(date +%s) - P)) s"
+              else why="booted in $booted s, $opened, no report from the page in 900 s"; fi
+            else why="the phone did not boot: $(tail -2 "$OUT/bootstatus-$try.txt" | tr '\n' ' ' | cut -c1-300)"; fi
+            [ -z "$why" ] || say "try $try FAILED: $why"
+            guest 300 "xcrun simctl io $udid screenshot /tmp/phone.png > /dev/null 2>&1; cat /tmp/phone.png; rm -f /tmp/phone.png" > "$OUT/phone-$try.png" || echo "no picture of try $try"
+            guest 600 "xcrun simctl shutdown $udid" || echo "the phone did not shut down after try $try"
+          done
+          kill "$server" 2> /dev/null || true
+          [ "$good" = 3 ] || stop "$good of 3 tries opened the page"
+          pass
+
+      - name: g. make check-phone-browser
+        timeout-minutes: 120
+        env:
+          ROW_IOS_SIMULATOR: "true"
+          ROW_IOS_SIMULATOR_RUNTIME: ${{ matrix.runtime }}
+          ROW_IOS_SIMULATOR_MODEL: ${{ matrix.model }}
+          ROW_TIMEOUT: "110"
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "g. check-phone-browser, iOS $RUNTIME"
+          cd ci && bash actions/capabilities/macos-vm/run_row_in_macos_vm.sh check-phone-browser 2>&1 | tee "$OUT/phone-browser.txt"
+          say "$(grep -E 'phone-browser: iphone-safari ran' "$OUT/phone-browser.txt" | tail -1)"
+          pass
+
+      - name: h. make test-ops-web BROWSER=iphone-safari VERSION=floor
+        if: matrix.job == 'floor'
+        timeout-minutes: 240
+        env:
+          ROW_RUST: "true"
+          ROW_RUST_VENDOR_PATHS: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser
+          ROW_RUST_TARGET_DIR_FILE: .pdf_manipulator/cargo-target-dir
+          ROW_ARTIFACT_CACHE: "true"
+          ROW_ARTIFACT_CACHE_MAKE: build-wasm build-wasm-asyncify
+          ROW_ARTIFACT_CACHE_READY_FILES: web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json
+          ROW_IOS_SIMULATOR: "true"
+          ROW_IOS_SIMULATOR_RUNTIME: ${{ matrix.runtime }}
+          ROW_IOS_SIMULATOR_MODEL: ${{ matrix.model }}
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "h. pdf_manipulator's web suite, iOS $RUNTIME"
+          # What the job's 360 minutes leave, less 15 for the results.
+          export ROW_TIMEOUT=$(((BEGAN + 345 * 60 - $(date +%s)) / 60)); say "the row has $ROW_TIMEOUT minutes, its setup included"
+          code=0
+          (cd pkg && bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh test-ops-web BROWSER=iphone-safari VERSION=floor) 2>&1 | tee "$OUT/web-suite.txt" || code=$?
+          mkdir -p "$OUT/test-results"; cp -R pkg/test-results/. "$OUT/test-results/" 2> /dev/null || true
+          for f in "$OUT"/test-results/ops-*.json; do
+            [ -f "$f" ] || continue
+            say "$(basename "$f"): $(python3 -c 'import json, sys
+          n = {"success": 0, "failure": 0, "error": 0}; skipped = 0; done = None
+          for line in open(sys.argv[1]):
+              try: e = json.loads(line)
+              except ValueError: continue
+              if e.get("type") == "testDone" and not e.get("hidden"):
+                  if e.get("skipped"): skipped += 1
+                  else: n[e["result"]] += 1
+              if e.get("type") == "done": done = e.get("success")
+          print(n["success"], "passed,", n["failure"] + n["error"], "failed,", skipped, "skipped, the run ended:", done)' "$f")"
+          done
+          [ "$code" = 0 ] || stop "make test-ops-web ended with $code"
+          pass
+
+      - name: The end of the machine
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/probe.sh"
+          say "host over the whole job: $(memory 0)"
+          say "translated code: $(du -h "$MACOS_VM_TRANSLATED" 2> /dev/null | cut -f1)"
+          sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -20 > "$OUT/kernel.txt" || true
+          if vm_alive; then
+            guest 300 'sudo tar -C / -cf - Library/Logs/DiagnosticReports Users/runner/Library/Logs/DiagnosticReports 2> /dev/null' > "$OUT/reports.tar" || true
+            vm_quit
+          fi
+          cp "$vm"/*.log "$OUT/" 2> /dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "macos-26-${{ matrix.job }}", path: /tmp/probe/, retention-days: 7 }
