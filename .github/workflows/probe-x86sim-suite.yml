@@ -283,19 +283,37 @@ jobs:
     name: Why the suite becomes slow, ${{ matrix.name }}
     if: ${{ contains(github.event.head_commit.message, 'speed only') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       matrix:
-        # Settings of x86Sim's translator that change no translated code. STATS prints its numbers.
+        # Settings of x86Sim's translator that change no translated code. PROFILE has each
+        # program write its numbers every ten seconds. The last job changes no setting: it runs
+        # the suite in three parts, each in a page of its own.
         include:
-          - { name: as it is, settings: STATS=1 }
-          - { name: no interpreter, settings: STATS=1 INTERP=0 BACKGROUND=0 }
-          - { name: the largest code cache, settings: STATS=1 CODECACHE_MB=2000 }
+          - { name: as it is, settings: PROFILE=1, parts: 1 }
+          - { name: no interpreter, settings: PROFILE=1 INTERP=0 BACKGROUND=0, parts: 1 }
+          - { name: the largest code cache, settings: PROFILE=1 CODECACHE_MB=2000, parts: 1 }
+          - { name: three parts, settings: PROFILE=1, parts: 3 }
     env:
       X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
       X86SIM_CI_MODEL: iPhone 17 Pro
       SETTINGS: ${{ matrix.settings }}
+      PARTS: ${{ matrix.parts }}
+      # One line a minute: how many tests are done, and how large the page's process, its translated
+      # code and the host's free memory are.
+      SAMPLE: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        began=$SECONDS
+        while sleep 60; do
+          page="$(x86sim --phone "$DEVICE" ps WebContent --sort cpu --json 2> /dev/null | jq -r '.processes[0] | "page process \(.pid): \(.rss_mb) MB resident, \(.pss_mb) MB its own share"')"
+          newest="$(sudo find "$X86SIM_CACHE" -path '*x86sim-a64/com.apple.WebKit.WebContent*' -type f -printf '%T@ %p\n' 2> /dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)"
+          code=""
+          if [ -n "$newest" ]; then code="$(sudo grep 'profile: wall' "$newest" | tail -n 1 | grep -oE 'cpu [0-9.]+s translate|blocks [0-9]+ insns|code [0-9.]+ MB|interp blocks [0-9]+|background blocks [0-9]+' | tr '\n' ',')"; fi
+          done="$(cat cellar/test-results/web.json 2> /dev/null | grep '"type":"testDone"' | grep -vc '"hidden":true')"
+          echo "minute $(((SECONDS - began) / 60)): part $(cat "$OUT/part" 2> /dev/null), $done tests, $page, host free $(tail -n 1 "$OUT/memory.txt" | cut -d' ' -f2) MiB, $code"
+        done
       # The busiest page process of the phone: where its time goes, by x86Sim's own profiler.
       PROFILE: |
         #!/usr/bin/env bash
@@ -356,11 +374,20 @@ jobs:
           sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
           (cd cellar && dart pub get --enforce-lockfile > /dev/null)
           (for at in 1 2 3 4; do bash "$RUNNER_TEMP/profile.sh" "$at" 420; done > "$OUT/profiles.txt" 2>&1) &
-          code=0
-          timed "cellar's suite with $SETTINGS, ended at 45 minutes" timeout --kill-after=60 2700 make -C cellar test-web DART=dart BROWSER=iphone-safari SLOWDOWN=12 > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
+          printf '%s' "$SAMPLE" > "$RUNNER_TEMP/sample.sh"
+          bash "$RUNNER_TEMP/sample.sh" > "$OUT/curve.txt" 2>&1 & sampler=$!
           printf '%s' "$READ_REPORT" > "$RUNNER_TEMP/read_report.py"
-          python3 "$RUNNER_TEMP/read_report.py" cellar/test-results/web.json | tee -a "$GITHUB_STEP_SUMMARY" || true
-          cp cellar/test-results/web.json "$OUT/web.json" || true
+          code=0
+          for part in $(seq 1 "$PARTS"); do
+            echo "$part" > "$OUT/part"
+            timed "cellar's suite with $SETTINGS, part $part of $PARTS, at most 45 minutes" timeout --kill-after=60 2700 \
+              make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x --total-shards=$PARTS --shard-index=$((part - 1))" \
+              > >(tee "$OUT/cellar-$part.txt") 2>&1 || code=$?
+            python3 "$RUNNER_TEMP/read_report.py" cellar/test-results/web.json | tee -a "$GITHUB_STEP_SUMMARY" || true
+            cp cellar/test-results/web.json "$OUT/web-$part.json" || true
+          done
+          kill "$sampler" || true
+          { echo '```'; cat "$OUT/curve.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           cat "$OUT/profiles.txt" || true
           exit "$code"
       - name: What the phone and the host say at the end
