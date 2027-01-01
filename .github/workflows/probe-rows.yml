@@ -7,7 +7,8 @@ permissions: {}
 # runner: the package's own make target with the row's own keys, through our row scripts.
 #   graphics "false"  the machine as our scripts start it: nobody logged in, no graphics device
 #   graphics "true"   for a row that needs a screen: reims' graphics device drawn on the
-#                     processor, and somebody logged in
+#                     processor; with state "login" somebody is logged in too, with state
+#                     "device" nobody is, which is all that headless Chrome needs
 # `hosted` is the row's limit in minutes on a hosted Mac, for comparison only.
 # The programs are days old and by strangers: no secret, no rights, and every download is held
 # to a commit or a digest.
@@ -43,9 +44,10 @@ jobs:
       max-parallel: 14
       matrix:
         include:
-          - { name: "pdf test-example-web", repo: pdf_manipulator, make: test-example-web, args: "", minutes: 240, hosted: 40, graphics: "true", why: "Chrome, headless too, finds its own helpers only in a login's session", keys: '{"cache-backend": "ghcr", "chrome": true, "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify"}' }
-          - { name: "pdf test-ops-web Chrome", repo: pdf_manipulator, make: test-ops-web, args: "", minutes: 240, hosted: 45, graphics: "true", why: "Chrome, headless too, finds its own helpers only in a login's session", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "chrome": true}' }
-          - { name: "cellar test-web Chrome", repo: cellar, make: test-web, args: "SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "true", why: "Chrome, headless too, finds its own helpers only in a login's session", keys: '{"chrome": true, "hung": "test-hung"}' }
+          - { name: "pdf test-example-web", repo: pdf_manipulator, make: test-example-web, args: "", minutes: 240, hosted: 40, graphics: "true", state: device, why: "headless Chrome hangs without a display, and needs no login", keys: '{"cache-backend": "ghcr", "chrome": true, "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify"}' }
+          - { name: "pdf test-ops-web Chrome", repo: pdf_manipulator, make: test-ops-web, args: "", minutes: 240, hosted: 45, graphics: "true", state: device, why: "headless Chrome hangs without a display, and needs no login", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "chrome": true}' }
+          - { name: "cellar test-web Chrome", repo: cellar, make: test-web, args: "SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "true", state: device, why: "headless Chrome hangs without a display, and needs no login", keys: '{"chrome": true, "hung": "test-hung"}' }
+          - { name: "cellar test-web Firefox", repo: cellar, make: test-web, args: "BROWSER=firefox SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "false", state: none, why: "headless Firefox needs no display", keys: '{"firefox": true, "hung": "test-hung"}' }
     env:
       NAME: ${{ matrix.name }}
       REPO: ${{ matrix.repo }}
@@ -55,10 +57,13 @@ jobs:
       HOSTED: ${{ matrix.hosted }}
       GRAPHICS: ${{ matrix.graphics }}
       WHY: ${{ matrix.why }}
+      STATE: ${{ matrix.state }}
       KEYS: ${{ matrix.keys }}
       INPUTS_ARCH: arm64
       INPUTS_CPUS: "4"
-      INPUTS_MEMORY_MB: "8192"
+      # Rootstock's docs/qemu.md: about 4.8 GiB stay beside macOS's memory at a desktop, and the
+      # runner has 15.
+      INPUTS_MEMORY_MB: ${{ matrix.graphics == 'true' && '6144' || '8192' }}
       OUT: /tmp/row
       # A simulator drawn on the processor needs several times a Mac's time.
       IOS_SIMULATOR_SCALE: "4"
@@ -150,6 +155,26 @@ jobs:
           V="$RUNNER_TEMP/v"; bash "$S/mount_volume.sh" "$V" 25
           bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
           python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$V/system/disk.raw"; mv "$V/system/disk.raw" "$V/system/disk.img"
+          if [ "$GRAPHICS" = true ]; then
+            # The same doc: macOS stands still while a page of it is read back from a disk. So the
+            # runner's swap on the disk goes, one in compressed memory takes its place for the
+            # host's own programs, and the emulator's group may not swap at all: memory.swap.max
+            # is what MemorySwapMax of a systemd scope sets.
+            echo "the runner's swap: $(swapon --show=NAME,SIZE,USED --noheadings | tr '\n' ';')" | tee -a "$OUT/phases.txt"
+            sudo swapoff -a
+            if ! sudo modprobe zram num_devices=1; then
+              bash ci/tool/ci/apt_install.sh "linux-modules-extra-$(uname -r)" || true
+              sudo modprobe zram num_devices=1 || true
+            fi
+            if [ -b /dev/zram0 ]; then
+              echo 4G | sudo tee /sys/block/zram0/disksize > /dev/null
+              sudo mkswap /dev/zram0 > /dev/null; sudo swapon -p 100 /dev/zram0
+            else echo "this kernel has no zram, so the host has no swap at all" | tee -a "$OUT/phases.txt"; fi
+            echo "swap now: $(swapon --show=NAME,SIZE --noheadings | tr '\n' ';')" | tee -a "$OUT/phases.txt"
+            echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control > /dev/null
+            sudo mkdir -p /sys/fs/cgroup/macos
+            echo 0 | sudo tee /sys/fs/cgroup/macos/memory.swap.max > /dev/null
+          fi
           # An image folder as boot_macos_vm.sh checks it. boot_arm64.sh loads Config.cpio only
           # when MACOS_VM_ARM64_BUNDLE is true, and the graphics device goes with it.
           mkdir -p "$V/image"; cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$R/Config.cpio" "$V/image/"
@@ -169,6 +194,9 @@ jobs:
             words+=(-device "reims-graphics-pci,resolution=1280x800")
             export REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=warn AGENT_SIM_MAC_KERNEL_FLOOR=off
             export VK_DRIVER_FILES="\$(cat "$R/icd")"
+          fi
+          if [ -d /sys/fs/cgroup/macos ]; then
+            echo "\$\$" | sudo tee /sys/fs/cgroup/macos/cgroup.procs > /dev/null || { echo "the emulator could not join the group that never swaps" >&2; exit 1; }
           fi
           exec "$Q" "\${words[@]}"
           EOF
@@ -221,7 +249,7 @@ jobs:
           else
             # The row scripts name /Users/runner; the image has it as a link to this user's home.
             cd /
-            sudo rm -rf /Users/runner; sudo ln -s "/Users/$user" /Users/runner
+            sudo mv /Users/runner /Users/runner.before; sudo ln -s "/Users/$user" /Users/runner
           fi
           sudo pkill -CONT audiomxd || true
           sync
@@ -248,10 +276,36 @@ jobs:
             done
             [ "$who" = "$user" ] || { say "$user was not logged in at the screen in $((SECONDS-T0)) s; the screen's owner: $who"; return 1; }
             say "PHASE boot with graphics until $user is logged in: $((SECONDS-T0)) s"
-            said="$(bounded_out 120 vm_ssh "SSH_ORIGINAL_COMMAND='echo \$(launchctl managername) \$(id -un); test -w \"\$TMPDIR\" && exit 7' /usr/local/bin/in-session")" || code=$?
-            say "a command sent into the session runs in: $said, exit $code"
-            [ "$code" = 7 ] && [ "$said" = "Aqua $user" ]
+            # The user owns the screen some seconds before the session there takes a command.
+            T0=$SECONDS
+            while :; do
+              code=0
+              said="$(bounded_out 120 vm_ssh "SSH_ORIGINAL_COMMAND='echo \$(launchctl managername) \$(id -un); test -w \"\$TMPDIR\" && exit 7' /usr/local/bin/in-session")" || code=$?
+              if [ "$code" = 7 ] && [ "$said" = "Aqua $user" ]; then break; fi
+              [ $((SECONDS-T0)) -lt 300 ] || { say "a command sent into the session still runs in: $said, exit $code"; return 1; }
+              sleep 5
+            done
+            say "a command sent into the session runs in: $said, $((SECONDS-T0)) s after the login"
           }
+          if [ "$STATE" = device ]; then
+            # The graphics device alone: the automatic login is switched off.
+            bounded 120 vm_ssh 'sudo rm -f /etc/kcpassword; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser; sudo pkill -CONT audiomxd; sync; sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=300 vm_wait_end || vm_quit
+            MACOS_VM_ARM64_BUNDLE=true bash "$S/boot_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" "$INPUTS_CPUS" "$INPUTS_MEMORY_MB" 2222 ||
+              stop "the emulator did not start with the graphics device"
+            for _ in $(seq 1 60); do
+              if bounded 60 vm_ssh true 2> /dev/null; then break; fi
+              sleep 10
+            done
+            sleep 120
+            owner="$(bounded_out 120 vm_ssh 'stat -f %Su /dev/console')" || stop "ssh does not answer after the start with the graphics device"
+            case "$owner" in runner | admin) stop "$owner is logged in, so this job cannot ask its question" ;; esac
+            say "THE SCREEN: a graphics device and nobody logged in, the screen's owner is $owner"
+            bounded_out 300 vm_ssh 'system_profiler SPDisplaysDataType; ps -Ao pcpu,time,comm -r | head -12' > "$OUT/graphics.txt" || true
+            say "graphics in the guest: $(grep -E 'Chipset Model|Metal|Resolution' "$OUT/graphics.txt" | sed 's/^ *//' | tr '\n' ';')"
+            grep Metal "$OUT/graphics.txt" > /dev/null || stop "macOS lists no Metal device"
+            exit 0  # passes: the machine is in the state this job asks about
+          fi
           if log_in runner; then who="runner"
           elif vm_alive && log_in admin; then who="admin"
           else stop "no command reaches the session at the screen, neither as runner nor as admin"; fi
@@ -295,9 +349,16 @@ jobs:
           ps -Ao pcpu,comm -r | sed -n 2,4p | sed 's|/.*/||'
           EOF
           look="$(cat "$RUNNER_TEMP/look.sh")"
+          # And what the host swapped in and out in that minute, in MiB.
           (
-            T0=$SECONDS
+            T0=$SECONDS; was_in=""; was_out=""
             while sleep 60 > /dev/null; do
+              read -r now_in now_out < <(awk '/^pswpin / { i = $2 } /^pswpout / { o = $2 } END { print int(i / 256), int(o / 256) }' /proc/vmstat)
+              if [ -n "$was_in" ]; then
+                line="$((SECONDS-T0)) s swapped in $((now_in - was_in)) MiB, out $((now_out - was_out)) MiB; the emulator's group: $(awk '{ print int($1 / 1048576) }' /sys/fs/cgroup/macos/memory.current 2> /dev/null || echo ?) MiB, in swap $(awk '{ print int($1 / 1048576) }' /sys/fs/cgroup/macos/memory.swap.current 2> /dev/null || echo ?) MiB"
+                echo "$line" >> "$OUT/host-swap.txt"; echo "    [host] $line"
+              fi
+              was_in="$now_in"; was_out="$now_out"
               seen="$(bounded_out 300 vm_ssh "$look" 2> /dev/null | tr '\n' ' ')" || seen="no answer"
               echo "$((SECONDS-T0)) s $seen" >> "$OUT/guest-use.txt"
               echo "    [guest] $((SECONDS-T0)) s $seen"
@@ -318,6 +379,13 @@ jobs:
             bounded 600 vm_ssh 'set -e; sudo mv /Users/admin/android-sdk ~/android-sdk; sudo chown -R runner ~/android-sdk
               echo "export ANDROID_HOME=\$HOME/android-sdk ANDROID_SDK_ROOT=\$HOME/android-sdk" >> ~/.bash_profile
               echo "the image has an Android SDK, handed to runner: $(cd ~/android-sdk; ls -d platforms/* build-tools/* ndk/* cmake/* licenses 2> /dev/null | tr "\n" " ")"' | tee -a "$OUT/phases.txt"
+          fi
+          if [[ "$MAKE_ARGS" == *BROWSER=firefox* ]]; then
+            # dart test starts Firefox with a window unless the package's dart_test.yaml passes
+            # --headless. Firefox reads the same wish from its environment, which the login shell
+            # of the row scripts hands on; the package's files stay as they are.
+            bounded 120 vm_ssh 'echo "export MOZ_HEADLESS=1" >> ~/.bash_profile'
+            echo "Firefox runs headless, by MOZ_HEADLESS=1 in the environment" | tee -a "$OUT/phases.txt"
           fi
           # What the job's minutes leave, less 8 for the results.
           export ROW_TIMEOUT=$(( (BEGAN + (MINUTES - 8) * 60 - $(date +%s)) / 60 )); echo "the row has $ROW_TIMEOUT minutes"
@@ -362,7 +430,9 @@ jobs:
           touch "$OUT/host-use.txt" "$OUT/guest-use.txt"
           least="$(awk '{ if ($3 > L) L = $3; if ($5 > M) M = $5; if (!F || $7 < F) F = $7; if ($9 > W) W = $9; if (!D || $11 < D) D = $11 } END { if (NR) printf "host load %.1f at most, emulator %d MiB at most, %d MiB free at the least, %d MiB swapped at most, volume %d MB free at the least", L, M, F, W, D }' "$OUT/host-use.txt")"
           guest="$(awk '$4 + 0 > 0 { n++; s += $4; if ($4 + 0 > L) L = $4 + 0 } END { if (n) printf "guest load %.1f on average, %.1f at most", s / n, L }' "$OUT/guest-use.txt")"
-          { echo "$least"; echo "$guest"; sudo dmesg | grep -iE 'out of memory|oom-kill' | head -5 || true
+          touch "$OUT/host-swap.txt"
+          swapped="$(awk '{ i += $5; o += $8; if ($5 + $8 > W) W = $5 + $8 } END { if (NR) printf "host swapped in %d MiB and out %d MiB in all, %d MiB in the worst minute", i, o, W }' "$OUT/host-swap.txt")"
+          { echo "guest memory $INPUTS_MEMORY_MB MB"; echo "$least"; echo "$swapped"; echo "$guest"; sudo dmesg | grep -iE 'out of memory|oom-kill' | head -5 || true
             echo "RESULT | $NAME | exit $code | row $((took / 60)) min, job $((($(date +%s) - BEGAN) / 60)) min, hosted limit $HOSTED min | graphics $GRAPHICS, at the screen $who"; } >> "$OUT/phases.txt"
           { echo "### $NAME"; echo '```'; cat "$OUT/phases.txt"; if [ -s "$OUT/why.txt" ]; then echo "--- why"; cat "$OUT/why.txt"; fi; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           cp "$MACOS_VM_DIR"/*.log "$OUT/" 2> /dev/null || true
