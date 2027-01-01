@@ -76,6 +76,9 @@ jobs:
             dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466 "$RUNNER_TEMP/x86sim.AppImage"
           # Given a file, the script downloads nothing.
           timed "install" x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+          # By itself it refuses a boot while the load is over twice the processors, and its own
+          # translation, just before, leaves it higher than that. 0 switches the refusal off.
+          "$X86SIM_CI_DIR/bin/x86sim" limits set X86SIM_MAX_LOAD=0
       - name: The iOS runtime, from Apple
         run: |
           source "$RUNNER_TEMP/timed.sh"
