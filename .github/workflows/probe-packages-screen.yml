@@ -1,0 +1,108 @@
+name: Probe, packages' rows that need a screen, through the row action
+on:
+  push:
+    branches: [probe/packages-screen]
+# Three rows of two packages, as their own checks.yml generates them, in the arm64 macOS
+# machine with the screen the row's keys ask for:
+#   macOS app      pdf_manipulator's test-example-macos, which names its screen itself
+#   iOS app        pdf_manipulator's test-example-ios, in the simulator
+#   Safari         cellar's whole web suite in the Mac's Safari
+# The package is the workspace, as in its own repository, and whuppi/ci's branch lies in the
+# folder ci beside its files, with its own actions. What differs from the package's row: the
+# machine (macos-vm, and macos-vm-screen for the app), the limits, which count the machine's
+# start too, and four keys of pdf_manipulator's older ci release that this one does not know.
+# They only say how that release caches: cache-backend, rust-engine-glob, rust-engine-key and
+# rust-ghcr-target.
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  # The commit of whuppi/ci under test.
+  REF: 8075cf0008b7b9cc7aca48f0620c3a103d335371
+  # The emulator built from that branch's pins; the archive its versions.env names is older.
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  rows:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "pdf macOS app, the device and a login", repository: pdf_manipulator, make: test-example-macos, rust: true, rust-cache-key: "native", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", macos-vm: "arm64", macos-vm-screen: "login", timeout_minutes: 110, job_timeout_minutes: 115, class: base }
+          - { name: "pdf iOS app, the device and a login", repository: pdf_manipulator, make: test-example-ios, ios-simulator: true, rust: true, rust-cache-key: "ios", rust-vendor-paths: "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", rust-target-dir-file: ".pdf_manipulator/cargo-target-dir", macos-vm: "arm64", timeout_minutes: 230, job_timeout_minutes: 235, class: base }
+          - { name: "cellar web suite in Safari, the device and a login", repository: cellar, make: test-web, args: "BROWSER=safari SLOWDOWN=6", safari: true, hung: test-hung, macos-vm: "arm64", timeout_minutes: 170, job_timeout_minutes: 175, class: base }
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - name: Refuse to start without the key, the commit and the digest
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: |
+          [ "${#MACOS_VM_IMAGE_KEY}" -ge 32 ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::REF names no commit: '$REF'"; exit 1; }
+          [[ "$EMULATOR" =~ @sha256:[0-9a-f]{64}$ ]] || { echo "::error::EMULATOR names no digest: '$EMULATOR'"; exit 1; }
+      # The package first: its checkout empties the workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/${{ matrix.repository }}
+          ref: dev
+          submodules: recursive
+          fetch-depth: ${{ matrix.repository == 'cellar' && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: The branch's own actions, and the emulator built from its pins
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          bash ci/tool/ci/local_refs.sh ci ci
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -Fx "MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"" ci/tool/versions.env
+          { echo "### $NAME"; echo "- package $(git log -1 --format='%h %s')"; echo "- ci $(git -C ci log -1 --format='%h %s')"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      # The host every 15 s, beside the line that the capability prints at the row's end.
+      - name: Watch the host
+        run: |
+          cat > "$RUNNER_TEMP/watch.sh" <<'EOF'
+          while sleep 15; do
+            echo "$(date -u +%T) free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) swapped $(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { print int((t - $2) / 1024) }' /proc/meminfo) load $(cut -d' ' -f1 /proc/loadavg) in $(awk '/^pswpin / { print int($2 / 256) }' /proc/vmstat) out $(awk '/^pswpout / { print int($2 / 256) }' /proc/vmstat)"
+          done >> "$RUNNER_TEMP/host.txt"
+          EOF
+          nohup bash "$RUNNER_TEMP/watch.sh" > /dev/null 2>&1 < /dev/null &
+      - name: Run the row
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+          row-extra-keys: repository
+      - name: The result
+        if: always()
+        env:
+          OUTCOME: ${{ steps.row.outcome }}
+        run: |
+          touch "$RUNNER_TEMP/host.txt"
+          {
+            echo "- the row's step ended with $OUTCOME"
+            echo "- host: $(lscpu | sed -n 's/^Model name: *//p'), $(free -m | awk '/^Mem/ { print $2 }') MiB"
+            awk '{ if (!F || $3 < F) F = $3; if ($5 > W) W = $5; if ($7 > L) L = $7; if (NR == 1) { i = $9; o = $11 }; I = $9; O = $11 } END { if (NR) printf "- host: %d MiB free at the least, %d MiB of swap used at the most, %d MiB swapped in and %d MiB out, load %.1f at the most\n", F, W, I - i, O - o, L; else print "- host: not measured" }' "$RUNNER_TEMP/host.txt"
+            sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -3 | sed 's/^/- kernel: /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-screen-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/host.txt
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+            ${{ runner.temp }}/macos-vm-volume/state/serial.log
+            ${{ runner.temp }}/macos-vm-volume/state/shots/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
