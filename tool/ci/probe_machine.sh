@@ -38,7 +38,11 @@ blocked "Azure's platform address" 'http://168.63.129.16/?comp=versions'
 if [ "${PROBE_SCREEN:-}" = 1 ]; then
   manager="$(launchctl managername)"
   if [ "$manager" = Aqua ]; then good "the command runs in the logged-in session"; else no "the session is '$manager', not Aqua"; fi
-  if system_profiler SPDisplaysDataType | grep -q Resolution; then good "there is a screen"; else no "no screen"; fi
+  system_profiler SPDisplaysDataType
+  size="$(osascript -l JavaScript -e 'ObjC.import("AppKit"); const s = $.NSScreen.screens; s.count + " " + (s.count ? s.objectAtIndex(0).frame.size.width + "x" + s.objectAtIndex(0).frame.size.height : "none")')"
+  case "$size" in [1-9]*x*) good "there is a screen: $size" ;; *) no "no screen: '$size'" ;; esac
+  shot="$(mktemp -d)/s.png"
+  screencapture -x "$shot" && sips -g pixelWidth -g pixelHeight "$shot" || echo "no picture of the screen could be taken"
 fi
 
 if [ -n "${ANDROID_SERIAL:-}" ]; then
