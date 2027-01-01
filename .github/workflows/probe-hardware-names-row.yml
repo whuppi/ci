@@ -1,0 +1,32 @@
+name: Probe, one row as a called workflow
+# The row arrives as text and becomes a matrix of one line, so the steps read it through
+# toJSON(matrix) as they do in a generated job today.
+on:
+  workflow_call:
+    inputs:
+      row:
+        type: string
+        required: true
+    outputs:
+      passed_on:
+        value: ${{ jobs.row.outputs.passed_on }}
+permissions: {}
+jobs:
+  row:
+    name: ${{ matrix.job }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ fromJSON(matrix.job_timeout_minutes) }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [row]
+        include: ${{ fromJSON(format('[{0}]', inputs.row)) }}
+    steps:
+      - id: row
+        env:
+          ROW: ${{ toJSON(matrix) }}
+        run: |
+          jq -e . <<< "$ROW"
+          echo "passed-on=false" >> "$GITHUB_OUTPUT"

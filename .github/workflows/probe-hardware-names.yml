@@ -1,0 +1,207 @@
+name: Probe, the names of drawn jobs
+# A throwaway trial: five forms of a drawn job, two draws each; draw 1 runs, draw 2 is skipped. The
+# last job prints what GitHub lists for each, as a job of the run and as a check of the commit.
+on:
+  push:
+    branches: [probe/hardware-chain]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    name: Plan of the names
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runners: ${{ steps.plan.outputs.runners }}
+    steps:
+      - id: plan
+        env:
+          RUNNERS: '{"ubuntu-24.04": "ubuntu-24.04"}'
+        run: echo "runners=$RUNNERS" >> "$GITHUB_OUTPUT"
+  bare-1:
+    name: bare - Web Safari [draw 1 of 2]
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}
+    steps:
+      - id: row
+        env:
+          ROW: >-
+            {"name": "bare - Web Safari", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "test-web", "job_timeout_minutes": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}", "draw": 1}
+          MATRIX: ${{ toJSON(matrix) }}
+        run: |
+          echo "a job with no strategy reads toJSON(matrix) as: $MATRIX"
+          jq -e . <<< "$ROW"
+          echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  bare-2:
+    name: bare - Web Safari [draw 2 of 2]
+    needs: [plan, bare-1]
+    if: ${{ !cancelled() && needs.bare-1.outputs.passed_on == 'true' }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}
+    steps:
+      - id: row
+        env:
+          ROW: >-
+            {"name": "bare - Web Safari", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "test-web", "job_timeout_minutes": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}", "draw": 2}
+          MATRIX: ${{ toJSON(matrix) }}
+        run: |
+          echo "a job with no strategy reads toJSON(matrix) as: $MATRIX"
+          jq -e . <<< "$ROW"
+          echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  key-1:
+    name: key - Web Safari [draw 1 of 2]
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['1']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  key-2:
+    name: key - Web Safari [draw 2 of 2]
+    needs: [plan, key-1]
+    if: ${{ !cancelled() && needs.key-1.outputs.passed_on == 'true' }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['1']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  empty-1:
+    name: empty - Web Safari [draw 1 of 2]
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  empty-2:
+    name: empty - Web Safari [draw 2 of 2]
+    needs: [plan, empty-1]
+    if: ${{ !cancelled() && needs.empty-1.outputs.passed_on == 'true' }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  mixed-1:
+    name: mixed - Web Safari [draw 1 of 2]${{ '' }}
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['1']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  mixed-2:
+    name: mixed - Web Safari [draw 2 of 2]${{ '' }}
+    needs: [plan, mixed-1]
+    if: ${{ !cancelled() && needs.mixed-1.outputs.passed_on == 'true' }}
+    outputs:
+      passed_on: ${{ steps.row.outputs.passed-on }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k: ['1']
+    steps:
+      - id: row
+        run: echo "passed-on=false" >> "$GITHUB_OUTPUT"
+  called-1:
+    name: called - Web Safari [draw 1 of 2]
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    permissions: {}
+    uses: ./.github/workflows/probe-hardware-names-row.yml
+    with:
+      row: >-
+        {"name": "called - Web Safari", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "test-web", "job_timeout_minutes": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}", "draw": 1}
+  called-2:
+    name: called - Web Safari [draw 2 of 2]
+    needs: [plan, called-1]
+    if: ${{ !cancelled() && needs.called-1.outputs.passed_on == 'true' }}
+    permissions: {}
+    uses: ./.github/workflows/probe-hardware-names-row.yml
+    with:
+      row: >-
+        {"name": "called - Web Safari", "runner": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", "make": "test-web", "job_timeout_minutes": "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] == 'ubuntu-26.04' && 9 || 5 }}", "draw": 2}
+  names:
+    name: What the forms are listed as
+    needs: [bare-1, bare-2, key-1, key-2, empty-1, empty-2, mixed-1, mixed-2, called-1, called-2]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          NEEDS: ${{ toJSON(needs) }}
+          FORMS: bare key empty mixed called
+        run: |
+          set -euo pipefail
+          api() { curl -fsS --retry 3 -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "$API/repos/$REPO/$1"; }
+          api "actions/runs/$RUN/jobs?filter=latest&per_page=100" > jobs.json
+          api "commits/$SHA/check-runs?filter=latest&per_page=100" > checks.json
+          python3 -I - <<'EOF'
+          import json, os
+          jobs = [(j['name'], j['conclusion'] or j['status']) for j in json.load(open('jobs.json'))['jobs']]
+          checks = [(c['name'], c['conclusion'] or c['status']) for c in json.load(open('checks.json'))['check_runs']]
+          needs = json.loads(os.environ['NEEDS'])
+          lines = []
+          for form in os.environ['FORMS'].split():
+              for where, rows in (('the run\'s jobs', jobs), ('the commit\'s checks', checks)):
+                  mine = sorted((n, e) for n, e in rows if n.startswith(f'{form} - '))
+                  ran = [n for n, e in mine if e == 'success']
+                  skipped = [n for n, e in mine if e == 'skipped']
+                  tail = ' / row' if form == 'called' else ''
+                  plain = ran == [f'{form} - Web Safari [draw 1 of 2]{tail}'] and skipped == [f'{form} - Web Safari [draw 2 of 2]']
+                  lines.append(f"{'proved' if plain else 'refuted'}: form {form} is listed plainly in {where}: ran {ran}, skipped {skipped}")
+              ran_out = needs[f'{form}-1']['outputs'].get('passed_on')
+              good = ran_out == 'false' and needs[f'{form}-2']['result'] == 'skipped'
+              lines.append(f"{'proved' if good else 'refuted'}: form {form} hands its output to the next job: passed_on={ran_out}, draw 2 {needs[form + '-2']['result']}")
+          print('\n'.join(lines))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(''.join(f'- {line}\n' for line in lines))
+          EOF
