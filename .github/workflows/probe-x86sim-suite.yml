@@ -209,7 +209,7 @@ jobs:
           source "$RUNNER_TEMP/lib.sh"
           timed "boot" x86sim/ci/x86sim-ci.sh boot 1
           # A booted device of the pool stands frozen until someone takes it; the lease outlasts the job.
-          DEVICE="$(x86sim pool take --ttl 20000)"; echo "taken: $DEVICE"
+          DEVICE="$(x86sim pool take --pool ci --ttl 20000)"; echo "taken: $DEVICE"
           [ -n "$DEVICE" ]
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
       - name: Each call of the stand-in once
@@ -280,6 +280,8 @@ jobs:
 
   runtimes:
     name: iOS ${{ matrix.ios }}, boot and a page
+    # And one whose message holds "suite only" leaves these out.
+    if: ${{ !contains(github.event.head_commit.message, 'suite only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
