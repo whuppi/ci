@@ -95,6 +95,11 @@ jobs:
           export ANDROID_EMULATOR_BOOT_LIMIT=1800 ANDROID_EMULATOR_ADB_LIMIT=300 ANDROID_EMULATOR_SETTLE_LIMIT=1800
           export ANDROID_EMULATOR_IDLE_LIMIT=1800 ANDROID_EMULATOR_FOCUS_LIMIT=900 ANDROID_EMULATOR_PAGE_LIMIT=1800
 
+          # adb comes before its server: the guest has the command line tools alone.
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes 2>/dev/null | "$sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$sdkmanager" platform-tools > /dev/null
+          [ -x "$ANDROID_HOME/platform-tools/adb" ] || { echo "sdkmanager installed no adb"; exit 1; }
           bash actions/capabilities/android-emulator/adb_start.sh || exit 1
           avdmgr=""
 
