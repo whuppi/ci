@@ -1,6 +1,6 @@
 name: Probe, dart test -p safari in a busy arm64 machine, with and without the launcher
 # One machine, a compile running on all its processors, and a suite of one test run in
-# Safari twenty times, in turn: ten times with what the row's setup put into
+# Safari twenty times, in turn, each after the guest's file cache was emptied: ten times with what the row's setup put into
 # SAFARI_EXECUTABLE (safari/safari_launch.c), ten times without it, so that package:test
 # starts safaridriver itself. Green means that all ten with it passed and that the runs
 # without it showed the fault, "Connection refused". After them, fifteen bare starts of the
@@ -59,12 +59,14 @@ env:
         threading.Thread(target=compile_forever, args=(n,), daemon=True).start()
     say(f"{os.cpu_count()} compiles run beside the suite; the launcher is {launcher}")
 
-    results = {"with the launcher": [], "without it": []}
+    results = {"without it": [], "with the launcher": []}
     for turn in range(1, TURNS + 1):
         for arm in results:
             env = dict(os.environ)
             if arm == "without it":
                 del env["SAFARI_EXECUTABLE"]
+            # Each run starts the driver cold: the files it loads leave the guest's memory first.
+            subprocess.run(["sudo", "-n", "purge"], check=True, timeout=600)
             began = time.monotonic()
             try:
                 done = subprocess.run(DART + ["test", "-p", "safari", "--reporter", "expanded"], cwd=suite, env=env,
@@ -77,7 +79,10 @@ env:
             load = subprocess.run(["sysctl", "-n", "vm.loadavg"], capture_output=True, text=True).stdout.strip()
             say(f"turn {turn}, {arm}: exit {code}{', Connection refused' if refused else ''}, {time.monotonic() - began:.0f} s, load {load}")
             if code != 0:
-                say("    " + " | ".join(words.strip().splitlines()[-6:])[:900])
+                name = f"turn-{turn}-{arm.split()[0]}.txt"
+                with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), name), "w") as f: f.write(words)
+                named = [w.strip() for w in words.splitlines() if "Exception" in w or "Error" in w or "safari" in w.lower()]
+                say(f"    its whole output is in {name}: " + " | ".join(named[:6])[:900])
     stop.set()
 
     say("bare starts of safaridriver, until its status answers (60 s at most):")
