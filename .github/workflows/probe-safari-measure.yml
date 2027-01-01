@@ -1,0 +1,270 @@
+name: Probe, what it costs to have Safari's driver port open in the arm64 machine
+# A test runner starts the driver and asks it for a session at once: 7 tries, 200 ms apart,
+# so whatever it started must listen within about 1.4 s. This measures, inside the guest in
+# the session at the screen, how long each way of getting a listening port takes:
+#   a start alone    /bin/sh, /bin/bash, python3 bare and with a relay's imports
+#   until listening  a python3 program, a native program, /bin/sh asking a python3 helper that
+#                    was started once and stays, and safaridriver itself (also until its
+#                    first answer)
+# each on an idle machine, and again 1, 5, 15 and 30 minutes into a compile that runs on all
+# processors beside it. Two jobs:
+#   warmed   the row's setup starts the driver once and ends it, as ci does today; nothing
+#            here starts it again until the compile has run 30 minutes, as in a row
+#   not      that start is taken out, so the first start here is the machine's first
+on:
+  push:
+    branches: [probe/safari-measure]
+permissions: {}
+# A later push of the branch replaces a run that is still going.
+concurrency:
+  group: probe-safari-measure
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  REF: 8f28eb680b652fc97db656bc2a3dbf40efb0a189
+  MEASURE: |
+    import os, socket, statistics, subprocess, sys, threading, time
+
+    OUT = open(sys.argv[1], "a")
+    ARM = sys.argv[2]
+    def say(line):
+        print(line, flush=True)
+        OUT.write(line + "\n"); OUT.flush()
+
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    PYTHON = "/usr/bin/python3"
+    LIMIT = 90.0
+    ROUNDS = 5
+
+    LISTEN_PY = (
+        "import socket, select, subprocess, threading, signal, sys, time\n"
+        "s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+        "s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(8); time.sleep(120)\n")
+    LISTEN_C = r'''
+    #include <arpa/inet.h>
+    #include <stdlib.h>
+    #include <unistd.h>
+    int main(int c, char **v) {
+      int s = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+      struct sockaddr_in a = {0};
+      setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+      a.sin_family = AF_INET; a.sin_port = htons(atoi(v[1])); a.sin_addr.s_addr = inet_addr("127.0.0.1");
+      if (bind(s, (struct sockaddr *)&a, sizeof a) || listen(s, 8)) return 1;
+      sleep(120); return 0;
+    }
+    '''
+    # Started once: reads a port from its pipe and listens there, until told the next one.
+    HELPER = (
+        "import os, socket, sys\n"
+        "held = None\n"
+        "while True:\n"
+        "    with open(sys.argv[1]) as pipe:\n"
+        "        for word in pipe.read().split():\n"
+        "            if held: held.close(); held = None\n"
+        "            if word != 'end':\n"
+        "                held = socket.socket(); held.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n"
+        "                held.bind(('127.0.0.1', int(word))); held.listen(8)\n")
+    ASK_SH = '#!/bin/sh\nprintf "%s\\n" "$2" > "$1"\nexec sleep 120\n'
+
+    def write(name, text, mode=0o644):
+        path = os.path.join(HERE, name)
+        with open(path, "w") as f: f.write(text)
+        os.chmod(path, mode)
+        return path
+
+    def free_port():
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    def ms(began):
+        return (time.monotonic() - began) * 1000
+
+    def run_once(command):
+        began = time.monotonic()
+        subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=LIMIT)
+        return ms(began)
+
+    def connect(port, began, child):
+        while ms(began) < LIMIT * 1000:
+            try:
+                return socket.create_connection(("127.0.0.1", port), timeout=1).close() or ms(began)
+            except OSError:
+                if child.poll() is not None: return None
+                time.sleep(0.005)
+        return None
+
+    def answer(port, began, child):
+        while ms(began) < LIMIT * 1000:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=30) as s:
+                    s.sendall(b"GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+                    if s.recv(16).startswith(b"HTTP/"): return ms(began)
+            except OSError:
+                if child.poll() is not None: return None
+            time.sleep(0.02)
+        return None
+
+    def listening(command_of, also_answer=False):
+        port = free_port()
+        began = time.monotonic()
+        child = subprocess.Popen(command_of(port), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            opened = connect(port, began, child)
+            answered = answer(port, began, child) if also_answer and opened is not None else None
+            return opened, answered
+        finally:
+            child.kill(); child.wait()
+
+    def line(name, values):
+        got = [v for v in values if v is not None]
+        none = len(values) - len(got)
+        if not got:
+            return f"  {name:44} nothing in {LIMIT:.0f} s, {none} of {len(values)}"
+        late = sum(v > 1400 for v in got) + none
+        return (f"  {name:44} median {statistics.median(got):7.0f} ms, most {max(got):7.0f} ms, "
+                f"over 1400 ms: {late} of {len(values)}")
+
+    def driver():
+        return listening(lambda p: ["safaridriver", "--port", str(p)], True)
+
+    def driver_starts(count):
+        both = [driver() for _ in range(count)]
+        say(line("listening: safaridriver", [b[0] for b in both]))
+        say(line("answering: safaridriver", [b[1] for b in both]))
+        say("  safaridriver, each start (listening/answering ms): " +
+            ", ".join(f"{a and round(a)}/{b and round(b)}" for a, b in both))
+
+    def first_start(when):
+        a, b = driver()
+        say(f"first start of safaridriver {when}: listening after {a and round(a)} ms, answering after {b and round(b)} ms")
+
+    def round_of(label, drivers):
+        load = subprocess.run(["sysctl", "-n", "vm.loadavg"], capture_output=True, text=True).stdout.strip()
+        swap = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True).stdout.strip()
+        say(f"== {label}: load {load}; swap {swap}")
+        starts = {
+            "/bin/sh -c :": ["/bin/sh", "-c", ":"],
+            "/bin/bash -c :": ["/bin/bash", "-c", ":"],
+            "python3 -c pass": [PYTHON, "-c", "pass"],
+            "python3 with a relay's imports": [PYTHON, "-c", "import socket, select, subprocess, threading, signal"],
+        }
+        for name, command in starts.items():
+            say(line("start: " + name, [run_once(command) for _ in range(ROUNDS)]))
+        ways = {
+            "python3 program": lambda p: [PYTHON, listen_py, str(p)],
+            "native program": lambda p: [native, str(p)],
+            "/bin/sh asking the warm helper": lambda p: [ask_sh, pipe, str(p)],
+        }
+        for name, command_of in ways.items():
+            say(line("listening: " + name, [listening(command_of)[0] for _ in range(ROUNDS)]))
+            with open(pipe, "w") as f: f.write("end\n")
+        if drivers:
+            driver_starts(ROUNDS)
+
+    say(f"python3 is {sys.executable}, {os.cpu_count()} processors")
+    listen_py = write("listen.py", LISTEN_PY)
+    ask_sh = write("ask.sh", ASK_SH, 0o755)
+    native = os.path.join(HERE, "listen_native")
+    source = write("listen.c", LISTEN_C)
+    began = time.monotonic()
+    subprocess.run(["clang", "-O2", "-o", native, source], check=True)
+    say(f"the native program compiled in {ms(began) / 1000:.1f} s")
+    pipe = os.path.join(HERE, "helper.pipe")
+    os.mkfifo(pipe)
+    helper = subprocess.Popen([PYTHON, write("helper.py", HELPER), pipe])
+
+    # A warmed machine has had one start, at its setup; a row's next one comes after its
+    # compile, so nothing starts the driver before then. A machine that is not warmed has its
+    # first start here, and is measured idle.
+    if ARM == "cold":
+        first_start("of this machine")
+    round_of("idle", ARM == "cold")
+
+    big = "".join(
+        f"struct s{i} {{ double a[8]; int b; }};\n"
+        f"double f{i}(struct s{i} *p, int n) {{ double t = 0; for (int k = 0; k < n; k++) "
+        f"{{ p->a[k & 7] += k * {i}.5; t += p->a[(k + {i}) & 7] / (1.0 + k); }} return t + p->b; }}\n"
+        for i in range(1500))
+    big_c = write("big.c", big)
+    stop = threading.Event()
+    done = []
+    def compile_forever(n):
+        while not stop.is_set():
+            began = time.monotonic()
+            subprocess.run(["clang", "-O2", "-c", big_c, "-o", os.path.join(HERE, f"big{n}.o")], check=True)
+            done.append(ms(began) / 1000)
+    workers = [threading.Thread(target=compile_forever, args=(n,), daemon=True) for n in range(os.cpu_count())]
+    for w in workers: w.start()
+    load_began = time.monotonic()
+    for minute in (1, 5, 15, 30):
+        time.sleep(max(0, minute * 60 - (time.monotonic() - load_began)))
+        if minute == 30:
+            first_start("after 30 min of compiling, with no start in between")
+        round_of(f"{minute} min of compiling beside it", minute == 30)
+        say(f"  compiles done so far: {len(done)}, the last took {done[-1]:.0f} s" if done else "  no compile has ended yet")
+    stop.set()
+    helper.kill()
+jobs:
+  measure:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "the driver warmed at the setup", arm: warmed, make: measure-safari, safari: true, macos-vm: "arm64", timeout_minutes: 100, job_timeout_minutes: 110, class: base }
+          - { name: "the driver not warmed", arm: cold, make: measure-safari, safari: true, macos-vm: "arm64", timeout_minutes: 100, job_timeout_minutes: 110, class: base }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 110
+    permissions:
+      contents: read # the checkout of ci
+      packages: read # the pull of the emulator's archive from our registry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Take the warm start out of the setup
+        if: matrix.arm == 'cold'
+        run: |
+          setup=ci/actions/capabilities/macos-vm/guest_macos_setup.sh
+          [ "$(grep -c 'check_safari.sh" --warm$' "$setup")" = 1 ] || { echo "::error::the warm start is not where this probe takes it out"; exit 1; }
+          sed -i '/check_safari.sh" --warm$/d' "$setup"
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Add the measuring target to the package
+        env:
+          ARM: ${{ matrix.arm }}
+        run: |
+          printf '%s' "$MEASURE" > measure.py
+          printf '\n# Of the probe.\nmeasure-safari:\n\t@mkdir -p test-results && /usr/bin/python3 measure.py test-results/measure.txt %s\n' "$ARM" >> Makefile
+          tail -4 Makefile
+      - name: Run the row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+          row-extra-keys: arm
+      - name: The numbers
+        if: always()
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          { echo "### $NAME"; echo '```'; cat test-results/measure.txt 2> /dev/null || echo "no numbers: the row ended before the target wrote any"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the numbers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safari-measure-${{ matrix.arm }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
