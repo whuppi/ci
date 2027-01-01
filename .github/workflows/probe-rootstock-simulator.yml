@@ -1,0 +1,398 @@
+name: Probe, the iOS simulator in arm64 macOS on Rootstock
+on:
+  push:
+    branches: [probe/rootstock-simulator]
+permissions: {}
+# The simulator boots there but opens no page and gives no picture. Two causes are in question:
+# nobody is logged in at the screen, and macOS has no Metal device. Each job changes the machine
+# between two boots and then asks the same of the simulator:
+#   login      somebody logged in, no graphics device
+#   graphics   reims' graphics device on lavapipe (Vulkan on the processor), nobody logged in
+#   both
+# The programs are days old and by strangers: no secret, no rights, and every download is held
+# to a commit or a digest.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  # Serves one page and logs what is asked for. The page's own script asks for /ran, so that
+  # line in the log proves that a browser loaded the page and ran it.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    fetch("/ran?" + encodeURIComponent(navigator.userAgent));</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+jobs:
+  emulator:
+    # reims' QEMU refuses its device before Linux 7.2, for the sake of a GPU's driver. agent-sim's
+    # patch lets it start when Vulkan runs on the processor. A build over 20 minutes is given up:
+    # the jobs then take the release's QEMU with agent-sim's library in front of it.
+    name: QEMU with agent-sim's patch
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - name: Build
+        id: build
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          began=$SECONDS; R="$RUNNER_TEMP/reims"
+          git init -q "$R"
+          git -C "$R" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu 383581f9353dddb1d0ab76fc07f5e115801222ae
+          git -C "$R" checkout -q FETCH_HEAD
+          git -C "$R" submodule update --init --depth 1 vendor/qemu
+          [ "$(git -C "$R/vendor/qemu" rev-parse HEAD)" = 7747a17a7e39b273985efc0d8038f3c56d4a2ec4 ]
+          P="$RUNNER_TEMP/floor.patch"
+          bash ci/tool/fetch_verified.sh https://raw.githubusercontent.com/Developing-Gamer/agent-sim/ae6b78a22a48080b84ad17e0e3a1dd27f2a3ab5b/patches/reims-qemu/0001-kernel-floor-off-for-cpu-vulkan.patch \
+            ef004ea6aa4e363b1f942ee0901613a50330168a09190b9eca21d7624753e3a2 "$P"
+          git -C "$R/vendor/qemu" apply "$P"
+          (cd "$R" && REIMS_INSTALL_SKIP_HOST_CHECKS=1 scripts/install-ctl.sh --yes)
+          Q="$(readlink -f "$HOME/.local/share/reims-ctl/qemu/current")"
+          "$Q/bin/qemu-system-aarch64" -device help > "$RUNNER_TEMP/devices"; grep '"reims-graphics-pci"' "$RUNNER_TEMP/devices"
+          "$Q/bin/qemu-system-aarch64" -accel help > "$RUNNER_TEMP/accels"; grep rootstock "$RUNNER_TEMP/accels"
+          tar -C "$Q" -cf "$RUNNER_TEMP/qemu.tar" .
+          echo "- QEMU built in $((SECONDS - began)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/qemu.tar", retention-days: 7 }
+      - if: ${{ steps.build.outcome != 'success' }}
+        run: echo "- no QEMU was built; the release's runs, with the library in front" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  simulator:
+    name: ${{ matrix.name }}
+    needs: emulator
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: login, graphics: "false", login: "true" }
+          - { name: graphics, graphics: "true", login: "false" }
+          - { name: both, graphics: "true", login: "true" }
+    env:
+      GRAPHICS: ${{ matrix.graphics }}
+      LOGIN: ${{ matrix.login }}
+      INPUTS_ARCH: arm64
+      OUT: /tmp/probe
+      MACOS_VM_TRY_LIMIT: "120"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with: { name: qemu, path: "${{ runner.temp }}/built" }
+      - name: What every step uses
+        run: |
+          mkdir -p "$OUT"; date +%s > "$OUT/began"
+          cat > "$RUNNER_TEMP/probe.sh" <<'EOF'
+          # Sourced by every step. phase <name> opens a phase; its time and its end go to the
+          # job summary as the step ends, whichever way it ends.
+          set -euo pipefail
+          V="$RUNNER_TEMP/v"; vm="$V/state"; R="$RUNNER_TEMP/rootstock"
+          export VM_LOGIN=admin MACOS_VM_LOGIN_LIMIT=1200
+          export ROOTSTOCK_MONITOR="$R/monitor.bin" ROOTSTOCK_STORE_FILE="$RUNNER_TEMP/translated-code"
+          source "$S/macos_vm_lib.sh"
+          WHY=""
+          say() { echo "$*" | tee -a "$OUT/results.txt"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
+          stop() { WHY="$*"; echo "::error::$*"; exit 1; }
+          phase() { PHASE="$1"; P0="$(date +%s)"; trap 'ended $?' EXIT; }
+          ended() {
+            local took=$(($(date +%s) - P0))
+            if [ "$1" = 0 ]; then say "**$PHASE: passed, $took s**"
+            else
+              say "**$PHASE: FAILED after $took s**: ${WHY:-a command ended with $1, see the log of this step}"
+              if [ -f "$vm/qemu.log" ]; then
+                if vm_alive; then echo "the emulator still runs"; else echo "the emulator has ended"; fi
+                echo "--- qemu.log"; tail -40 "$vm/qemu.log" | cut -c1-300
+                echo "--- serial.log"; tail -30 "$vm/serial.log" | cut -c1-300
+              fi
+            fi
+          }
+          # start_machine: starts it, and waits until the login by ssh works.
+          start_machine() {
+            local t0; t0="$(date +%s)"; rm -f "$vm/hostkey"
+            bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 8192 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            tr '\0' ' ' < "/proc/$(cat "$vm/pid")/cmdline" >> "$OUT/command.txt"; echo >> "$OUT/command.txt"
+            until [ -s "$vm/hostkey" ]; do
+              vm_alive || stop "the emulator ended before ssh answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+              [ $(($(date +%s) - t0)) -lt 1500 ] || { vm_shot no-login || true; cp "$vm/shots/no-login.png" "$OUT/" 2> /dev/null || true; stop "no ssh in 1500 s"; }
+              ssh-keyscan -T 30 -t ed25519 -p 2222 127.0.0.1 2> /dev/null | awk '$2 == "ssh-ed25519" { print $2 " " $3 }' > "$vm/hostkey" || true
+              sleep 2
+            done
+            vm_known_host "$vm/hostkey"; vm_wait_login || stop "ssh answers, but the login fails"
+            say "login by ssh: $(($(date +%s) - t0)) s after the start"
+          }
+          # at_screen: who owns the screen, by macOS itself.
+          at_screen() { guest 120 'stat -f %Su /dev/console' || echo "no answer"; }
+          # hungry: what audiomxd and configd take now, and have taken in all.
+          hungry() { guest 120 'ps -Ao pcpu,time,comm | grep -E "/(audiomxd|configd)$" | tr "\n" ";"' || echo "no answer"; }
+          # guest <seconds> <command>: runs it in the guest, in bash.
+          guest() { bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
+          # timed <name> <limit> <command>: the time by the guest's own clock, and by the host's
+          # with the login in it. The two differ when the guest's clock does not keep time.
+          timed() {
+            local line h0 inside
+            line="$(printf '%q' "TIMEFORMAT=%R; { time { $3 ; } > /tmp/timed.txt 2>&1 ; } 2>&1 | tail -1; exit \${PIPESTATUS[0]}")"
+            h0="$(date +%s)"; inside="$(guest "$2" "/bin/bash -c $line")" || stop "$1: the command failed or took over $2 s: ${inside:-no answer}"
+            say "$1: $inside s in the guest, $(($(date +%s) - h0)) s on the host"
+          }
+          EOF
+
+      - name: a. The host
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "a. host"
+          say "kernel $(uname -r), $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p')"
+          say "memory: $(free -g | awk '/^Mem/ { print $2 " GiB, " $7 " free" }'), clock: $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+          for d in /dev/kvm /dev/udmabuf /dev/dri; do say "$d: $(ls -ld "$d" 2> /dev/null || echo missing)"; done
+          [ -e /dev/kvm ] || stop "this machine has no /dev/kvm"
+          sudo chmod 666 /dev/kvm
+          bash "$S/prepare_host.sh" libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 unzip mesa-vulkan-drivers vulkan-tools clang lld cpio make
+          # The nightly reims-vgpu has the QEMU; the monitor in it is beta.5.1. beta.7 mends a
+          # program that stands for good on a host that is a virtual machine itself, as this one
+          # is, and has the same interface, 8.
+          G=https://github.com/steelbrain; mkdir -p "$R/reims" "$R/rs"
+          bash ci/tool/fetch_verified.sh "$G/reims-vgpu/releases/download/nightly-2026-12-30.383581f/reims-vgpu-2026-12-30.383581f-linux-x86_64.tar.gz" \
+            f7e832142df28f3d3a616e125fd6779829e0aa14c8cd3c24f6e4cebc3f44fc5e "$R/reims.tgz"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/reims" --strip-components=1 --no-same-owner -xzf "$R/reims.tgz"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          cp "$R/rs/monitor/monitor.bin" "$ROOTSTOCK_MONITOR"
+          Q="$R/reims/qemu/bin/qemu-system-aarch64"
+          [ -x "$Q" ] || { find "$R/reims" -maxdepth 3 | head -60; stop "the archive has no qemu/bin/qemu-system-aarch64"; }
+          # The QEMU of the job before this one has a switch for the kernel floor. Without that
+          # build the release's QEMU runs, with agent-sim's library in front of it for the same.
+          if [ -f "$RUNNER_TEMP/built/qemu.tar" ]; then
+            mkdir -p "$R/built"; tar -C "$R/built" -xf "$RUNNER_TEMP/built/qemu.tar"
+            Q="$R/built/bin/qemu-system-aarch64"; say "QEMU: built here, with agent-sim's patch"
+          else
+            A=https://raw.githubusercontent.com/Developing-Gamer/agent-sim/ae6b78a22a48080b84ad17e0e3a1dd27f2a3ab5b/patches/reims-qemu
+            bash ci/tool/fetch_verified.sh "$A/host-compat.c" 45901ec1c0ace180621146b997258ac332a71b1dd34f83de7f53227018dc554f "$R/host-compat.c"
+            cc -shared -fPIC -O2 -o "$R/host-compat.so" "$R/host-compat.c"
+            say "QEMU: the release's, with agent-sim's library in front"
+          fi
+          echo "$Q" > "$R/qemu-path"
+          missing="$(ldd "$Q" | grep 'not found' || true)"
+          [ -z "$missing" ] || stop "the emulator lacks libraries: $missing"
+          say "$("$Q" --version | head -1)"
+          # The doctor also judges the graphics device, which is not used here, so it decides nothing.
+          code=0; timeout 120 "$R/reims/bin/reims-ctl" doctor > "$OUT/doctor.txt" 2>&1 || code=$?
+          cat "$OUT/doctor.txt"; say "reims-ctl doctor: exit $code, its kernel line: $(grep -i kernel "$OUT/doctor.txt" | head -1)"
+          # 0: it can. 2: nobody has tried this macOS or the CPU could not be tested. 1: it cannot.
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$ROOTSTOCK_MONITOR,check=27.2" 2>&1)" || code=$?
+          say "Rootstock's own check: exit $code, $answer"
+          [ "$code" = 0 ] || [ "$code" = 2 ] || stop "Rootstock cannot run here: $answer"
+          [ "$GRAPHICS" = true ] || exit 0  # passes: the rest is for the graphics device
+          # What agent-sim's mac-host.sh gives the device on a host with no GPU.
+          [ -e /dev/udmabuf ] || sudo modprobe udmabuf || true
+          sudo chmod 666 /dev/udmabuf || stop "this machine has no /dev/udmabuf"
+          echo advise | sudo tee /sys/kernel/mm/transparent_hugepage/shmem_enabled > /dev/null
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"; [ -n "$icd" ] || stop "Mesa's lavapipe is not installed"
+          echo "$icd" > "$R/icd"
+          VK_DRIVER_FILES="$icd" vulkaninfo --summary > "$OUT/vulkan.txt" 2>&1 || { tail -20 "$OUT/vulkan.txt"; stop "Vulkan does not start on lavapipe"; }
+          say "Vulkan: $(grep -E 'deviceName|apiVersion|driverInfo' "$OUT/vulkan.txt" | sed 's/.*= *//' | tr '\n' ' ')"
+          # The guest's side: three kernel extensions, one of which installs the Metal driver, and a
+          # boot driver. The firmware loads them from Config.cpio, made by the project's own make
+          # from the commit of this QEMU, since the two sides must speak the same version.
+          git init -q "$R/source"
+          git -C "$R/source" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu 383581f9353dddb1d0ab76fc07f5e115801222ae
+          git -C "$R/source" checkout -q FETCH_HEAD
+          P="$R/source/guest/prebuilt-arm64e"
+          make -C "$R/source/firmware/ambrosia" config-bundle GRAFT="$P/Graft-arm64e.kext" REIMS_GRAPHICS="$P/ReimsGraphics.kext" RGFXGATE="$P/RgfxGate.kext"
+          cp "$R/source/firmware/ambrosia/build/Config.cpio" "$R/Config.cpio"
+          say "Config.cpio: $(stat -c %s "$R/Config.cpio") bytes"
+
+      - name: b. The system, by its digest
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "b. pull and disk"
+          bash "$S/clear_disk.sh"
+          # The rest stays free for the translated code, which is kept outside the volume.
+          bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          # QEMU reads no ASIF. reims-ctl does, but writes a full copy of it; ours shares its blocks.
+          mkdir -p "$vm" "$V/image"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$vm/disk.img"; rm "$V/system/disk.img"
+          say "disk: $(df -h --output=used,avail "$V" | tail -1) used and free in the volume, $(df -h --output=avail / | tail -1) free beside it"
+          # An image folder as boot_arm64.sh reads it. Its emulator is a wrapper that changes two
+          # words, so the machine is otherwise the one the emulated comparison ran.
+          cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$V/image/"
+          printf '%s\n' libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64 > "$V/image/packages.txt"
+          if [ "$GRAPHICS" = true ]; then cp "$R/Config.cpio" "$V/image/"; fi
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=\$ROOTSTOCK_MONITOR,store=\$ROOTSTOCK_STORE_FILE,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          # boot_arm64.sh adds Config.cpio when MACOS_VM_ARM64_BUNDLE is true; the device goes with it.
+          if [ "\${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then
+            words+=(-device "reims-graphics-pci,resolution=1280x800")
+            export REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=info AGENT_SIM_MAC_KERNEL_FLOOR=off
+            export VK_DRIVER_FILES="\$(cat "$R/icd")"
+            if [ -f "$R/host-compat.so" ]; then export LD_PRELOAD="$R/host-compat.so"; fi
+          fi
+          exec "\$(cat "$R/qemu-path")" "\${words[@]}"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64"
+
+      - name: c. First boot, with no graphics device
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "c. first boot"
+          start_machine
+          say "$(guest 120 'echo "macOS $(sw_vers -productVersion), $(uname -m), $(sysctl -n hw.ncpu) processors, at the screen: $(stat -f %Su /dev/console)"')"
+          vm_ssh_password 'cat > /tmp/quiet.sh; echo admin | sudo -S bash /tmp/quiet.sh' < "$S/guest_quiet.sh" > "$OUT/quiet.txt" 2>&1 || echo "not all could be switched off, see quiet.txt"
+          T="$(date +%s)"; load=99
+          while [ $(($(date +%s) - T)) -lt 600 ]; do
+            load="$(guest 120 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || stop "the guest stopped answering while it became quiet"
+            awk -v l="${load:-99}" 'BEGIN { exit !(l < 1.5) }' && break
+            sleep 15
+          done
+          say "quiet: load $load after $(($(date +%s) - T)) s"
+          guest 120 'ps -Ao pcpu,time,comm -r | head -15' > "$OUT/processes.txt"
+          timed "shell loop 200000 (emulated: about 189 s)" 1200 'i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done'
+
+      - name: d. Xcode's tools
+        id: tools
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. Xcode's tools"
+          for use in first second; do timed "xcodebuild -version, $use" 1800 'xcodebuild -version'; done
+          say "$(guest 300 'xcodebuild -version' | tr '\n' ' ')"
+          for use in first second; do timed "clang --version, $use (emulated: 63 s, then 0.9 s)" 1800 'clang --version'; done
+          guest 120 'printf "#include <stdio.h>\nint main(void){printf(\"x\");return 0;}\n" > /tmp/a.c'
+          for use in first second; do timed "clang, a small C file, $use" 1800 'clang -O2 /tmp/a.c -o /tmp/a'; done
+          [ "$(guest 120 /tmp/a)" = x ] || stop "the compiled program did not run"
+
+      - name: The machine this job asks about
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "second boot, graphics $GRAPHICS, login $LOGIN"
+          # Cirrus sets its image to log admin in by itself, yet the first boot ends at the login
+          # window. reims' source names a cause: a WindowServer that finds no display in 30 s.
+          setting() { guest 120 'sudo sysadminctl -autologin status; sudo defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser; ls -l /etc/kcpassword' 2>&1 || true; }
+          setting > "$OUT/autologin-before.txt"
+          say "automatic login as the image has it: $(tr '\n' ';' < "$OUT/autologin-before.txt" | cut -c1-300)"
+          if [ "$LOGIN" = true ]; then
+            guest 300 'sudo sysadminctl -autologin set -userName admin -password admin' 2>&1 || stop "macOS refused to set the automatic login"
+          else
+            guest 300 'sudo sysadminctl -autologin off; sudo defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUser; sudo rm -f /etc/kcpassword' 2>&1 || true
+          fi
+          setting > "$OUT/autologin-after.txt"
+          say "automatic login now: $(tr '\n' ';' < "$OUT/autologin-after.txt" | cut -c1-300)"
+          guest 60 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=300 vm_wait_end || { say "the guest did not switch itself off in 300 s, so it is ended"; vm_quit; }
+          cp "$vm/serial.log" "$OUT/serial-first.log"; cp "$vm/qemu.log" "$OUT/qemu-first.log"
+          export MACOS_VM_ARM64_BUNDLE="$GRAPHICS"
+          start_machine
+          T="$(date +%s)"
+          if [ "$LOGIN" = true ]; then
+            for _ in $(seq 1 60); do [ "$(at_screen)" != admin ] || break; sleep 10; done
+            say "waited for the login at the screen: $(($(date +%s) - T)) s"
+            sleep 60  # a login that falls back to the window shows in the next answer
+          else sleep 120; fi
+          who="$(at_screen)"; say "at the screen: $who"
+          say "audiomxd and configd, share and time: $(hungry)"
+          guest 300 'system_profiler SPDisplaysDataType; echo "--- kexts"; kmutil showloaded 2> /dev/null | grep -iE "graft|reims|rgfx"; echo "--- driver"; ls -lO /Library/GPUBundles; csrutil status; echo "--- session"; ps -Ao user,pid,pcpu,comm | grep -E "WindowServer|loginwindow|Dock$|Finder$"; launchctl print gui/501 | head -5' > "$OUT/graphics.txt" 2>&1 || true
+          cat "$OUT/graphics.txt"
+          say "graphics in the guest: $(grep -E 'Chipset Model|Metal|Resolution|Vendor' "$OUT/graphics.txt" | sed 's/^ *//' | tr '\n' ';')"
+          if [ "$GRAPHICS" = true ]; then
+            grep -iE 'reims|vulkan|llvmpipe' "$vm/qemu.log" | head -20 || true
+            if vm_shot desktop; then cp "$vm/shots/desktop.png" "$OUT/desktop-host.png"; else say "the host got no picture of the display"; fi
+          fi
+          guest 120 'sudo launchctl asuser 501 sudo -u admin screencapture -x /tmp/desktop.png && cat /tmp/desktop.png' > "$OUT/desktop-guest.png" || say "screencapture gave no picture"
+          if [ "$LOGIN" = true ]; then [ "$who" = admin ] || stop "nobody was logged in at the screen, so this job cannot ask its question"
+          else [ "$who" != admin ] || stop "admin was logged in at the screen, so this job cannot ask its question"; fi
+          if [ "$GRAPHICS" = true ]; then
+            grep Metal "$OUT/graphics.txt" > /dev/null || stop "macOS lists no Metal device"
+          fi
+
+      - name: The simulator
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "simulator, graphics $GRAPHICS, login $LOGIN"
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+          python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+          # Every 15 s: the host's load, the processors the emulator took since, its memory.
+          (
+            hz="$(getconf CLK_TCK)"; p="$(cat "$vm/pid")"; was=0; at=0
+            while [ -r "/proc/$p/stat" ]; do
+              ticks="$(awk '{ print $14 + $15 }' "/proc/$p/stat")"; now="$(date +%s)"
+              if [ "$at" != 0 ]; then
+                echo "$(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg) emulator $(awk -v t="$((ticks - was))" -v s="$((now - at))" -v h="$hz" 'BEGIN { printf "%.2f", t / h / s }') memory $(awk '/^VmRSS/ { print int($2 / 1024) }' "/proc/$p/status") free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)"
+              fi
+              was="$ticks"; at="$now"; sleep 15
+            done
+          ) > "$OUT/host-use.txt" 2>&1 & sampler=$!
+          # With somebody logged in, simctl runs in that person's session, as Xcode would.
+          session=""; [ "$LOGIN" = false ] || session="sudo launchctl asuser 501 sudo -u admin -H"
+          finish() {
+            guest 300 "$session xcrun simctl io $udid screenshot /tmp/phone.png" || say "simctl gave no screenshot at the end"
+            guest 120 'cat /tmp/phone.png' > "$OUT/simulator.png" 2> /dev/null || true
+            if [ "$GRAPHICS" = true ] && vm_shot end; then cp "$vm/shots/end.png" "$OUT/desktop-end.png"; fi
+            guest 300 "ps -Ao pcpu,time,comm -r | head -25; ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports | head -30; $session xcrun simctl list devices booted" > "$OUT/end.txt" 2>&1 || true
+            guest 300 'tail -400 ~/Library/Logs/CoreSimulator/CoreSimulator.log' > "$OUT/coresimulator.txt" 2>&1 || true
+            guest 300 "tail -2000 ~/Library/Logs/CoreSimulator/$udid/system.log" > "$OUT/phone-system.txt" 2>&1 || true
+            guest 900 "$session xcrun simctl spawn $udid log show --last 30m --style compact | grep -E 'SpringBoard|backboardd|MobileSafari|[Mm]etal' | grep -iE 'error|fault|metal|display|session|openurl|http' | tail -1500" > "$OUT/phone-log.txt" 2>&1 || true
+            guest 600 "log show --last 30m --style compact | grep -E 'Sim' | grep -iE 'error|fault|metal|display|session|gpu' | tail -1500" > "$OUT/mac-log.txt" 2>&1 || true
+            guest 300 'tar -C ~/Library/Logs -cf - DiagnosticReports 2> /dev/null' > "$OUT/reports.tar" || true
+            say "audiomxd and configd at the end: $(hungry)"
+            kill "$sampler" "$server" 2> /dev/null || true
+            say "host in this phase: $(awk '{ l += $3; e += $5; if ($3 > L) L = $3; if ($5 > E) E = $5; if ($7 > M) M = $7; if (!F || $9 < F) F = $9 } END { if (NR) printf "load %.1f on average, %.1f at most; emulator %.1f processors on average, %.1f at most, %d MiB at most; %d MiB free at the least", l / NR, L, e / NR, E, M, F }' "$OUT/host-use.txt")"
+          }
+          guest 600 "$session xcrun simctl list -j devices available" > "$OUT/devices.json" || stop "simctl list devices failed"
+          phone="$(jq -r '[.devices | to_entries[] | select(.key | endswith("iOS-27-2")) | .value[] | select(.name | startswith("iPhone"))][0] | select(. != null) | "\(.udid) \(.name)"' "$OUT/devices.json")"
+          [ -n "$phone" ] || stop "the image has no iPhone with iOS 27.2"
+          udid="${phone%% *}"
+          T="$(date +%s)"
+          guest 2400 "$session xcrun simctl bootstatus $udid -b" > "$OUT/bootstatus.txt" 2>&1 || { tail -20 "$OUT/bootstatus.txt"; finish; stop "the simulator did not boot: $(tail -2 "$OUT/bootstatus.txt" | tr '\n' ' ')"; }
+          say "${phone#* } booted: $(($(date +%s) - T)) s"
+          if guest 300 "$session xcrun simctl io $udid screenshot /tmp/home.png"; then
+            guest 120 'cat /tmp/home.png' > "$OUT/simulator-home.png" || true; say "the home screen gives a picture"
+          else say "the home screen gives no picture"; fi
+          # 20 minutes for the page, from the first try until its script reports.
+          T="$(date +%s)"; opened=0; ran=0; tries=0
+          while left=$((1200 - ($(date +%s) - T))); [ "$left" -gt 0 ]; do
+            if [ "$opened" = 0 ]; then
+              tries=$((tries + 1))
+              if guest "$left" "$session xcrun simctl openurl $udid http://10.0.2.2:8099/"; then opened=1; say "openurl accepted: $(($(date +%s) - T)) s, try $tries"; fi
+            fi
+            if grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1; then ran=1; break; fi
+            sleep 5
+          done
+          took=$(($(date +%s) - T)); sleep 10; finish
+          [ "$ran" = 1 ] || { [ "$opened" = 1 ] || stop "openurl failed $tries times in $took s"; stop "the page's script did not run in $took s; the screenshot shows what did"; }
+          say "Safari opened the page and ran its script: $took s"
+
+      - name: The end of the machine
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/probe.sh"
+          say "translated code: $(du -h "$ROOTSTOCK_STORE_FILE" 2> /dev/null | cut -f1), memory: $(free -m | awk '/^Mem/ { print $3 " MiB used" }')"
+          sudo dmesg | grep -iE 'out of memory|oom-kill|kvm' | tail -20 > "$OUT/kernel.txt" || true
+          cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" 2> /dev/null || true
+          if vm_alive; then vm_quit; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "simulator-${{ matrix.name }}", path: /tmp/probe/, retention-days: 7 }
