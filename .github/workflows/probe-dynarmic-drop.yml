@@ -67,7 +67,7 @@ jobs:
              endif()
         --- /dev/null
         +++ b/tests/A64/link_records.cpp
-        @@ -0,0 +1,262 @@
+        @@ -0,0 +1,269 @@
         +/* This file is part of the dynarmic project.
         + * SPDX-License-Identifier: 0BSD
         + */
@@ -209,6 +209,11 @@ jobs:
         +    env.Put(second + 4, Branch(second + 4, third));  // joined to the block before
         +    env.Put(third, kAdd);
         +    env.Put(third + 4, kSvc);  // calls the host, so it is not saved: the join to it is taken back
+        +    // The first block of an emitter with rarely run parts puts their page right behind itself, and nothing can then be
+        +    // joined to it: every builder here translates this one before the others.
+        +    constexpr u64 warm = 2 * kPage + 0x800;
+        +    env.Put(warm, Branch(warm, warm + 8));
+        +    env.Put(warm + 8, kSvc);
         +    const auto conf = Config(env);
         +    const auto shared = A64::Jit::MakeSharedCode(conf);
         +    A64::Jit jit{conf, shared};
@@ -219,17 +224,19 @@ jobs:
         +    {
         +        const auto other = A64::Jit::MakeSharedCode(conf);
         +        A64::Jit builder{conf, other};
+        +        REQUIRE(builder.PretranslateCollect(warm, successors));
+        +        const u64 before = A64::Jit::GetSharedStats(*other).link_records;
         +        REQUIRE(builder.PretranslateCollect(first, successors));
-        +        alone = A64::Jit::GetSharedStats(*other).link_records;
+        +        alone = A64::Jit::GetSharedStats(*other).link_records - before;
         +    }
         +    REQUIRE(alone > 0);
-        +    for (const u64 pc : {first, second, third}) {
+        +    for (const u64 pc : {warm, first, second, third}) {
         +        REQUIRE(jit.PretranslateCollect(pc, successors));
         +    }
         +    {
         +        const auto other = A64::Jit::MakeSharedCode(conf);
         +        A64::Jit builder{conf, other};
-        +        for (const u64 pc : {first, second, third}) {
+        +        for (const u64 pc : {warm, first, second, third}) {
         +            REQUIRE(builder.PretranslateCollect(pc, successors));
         +        }
         +        env.Put(second, 0x91001400);  // add x0, x0, #5
