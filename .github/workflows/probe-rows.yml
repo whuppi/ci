@@ -43,31 +43,13 @@ jobs:
       max-parallel: 14
       matrix:
         include:
-          - { name: "pdf compile-macos arm64", repo: pdf_manipulator, make: compile-macos, args: "ARCH=arm64", minutes: 240, hosted: 30, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "compile-native", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
-          - { name: "pdf compile-macos x64", repo: pdf_manipulator, make: compile-macos, args: "ARCH=x64", minutes: 240, hosted: 30, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "compile-native", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
-          - { name: "pdf compile-ios", repo: pdf_manipulator, make: compile-ios, args: "", minutes: 240, hosted: 45, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "ios", "rust-engine-key": "compile-ios", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
-          - { name: "pdf verify-macos", repo: pdf_manipulator, make: verify-macos, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "verify-macos", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
-          - { name: "pdf verify-ios", repo: pdf_manipulator, make: verify-ios, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "ios", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
-          - { name: "pdf verify-web", repo: pdf_manipulator, make: verify-web, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
           - { name: "pdf verify-android", repo: pdf_manipulator, make: verify-android, args: "", minutes: 240, hosted: 50, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "java": true, "gradle-cache": true, "rust": true, "rust-cache-key": "android", "rust-engine-key": "verify-android", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
-          - { name: "pdf test-example-web", repo: pdf_manipulator, make: test-example-web, args: "", minutes: 240, hosted: 40, graphics: "false", why: "flutter drive starts Chrome headless", keys: '{"cache-backend": "ghcr", "chrome": true, "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify"}' }
-          - { name: "pdf test-ops-web Chrome", repo: pdf_manipulator, make: test-ops-web, args: "", minutes: 240, hosted: 45, graphics: "false", why: "dart test starts Chrome headless", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "chrome": true}' }
           - { name: "pdf test-ops-web Safari", repo: pdf_manipulator, make: test-ops-web, args: "BROWSER=safari", minutes: 240, hosted: 45, graphics: "true", why: "Safari has no headless mode", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "safari": true}' }
           - { name: "pdf test-example-macos", repo: pdf_manipulator, make: test-example-macos, args: "", minutes: 240, hosted: 30, graphics: "true", why: "the app opens a window", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
           - { name: "pdf test-example-ios", repo: pdf_manipulator, make: test-example-ios, args: "", minutes: 240, hosted: 60, graphics: "true", why: "the simulator draws with Metal", keys: '{"cache-backend": "ghcr", "ios-simulator": true, "rust": true, "rust-cache-key": "ios", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
-          - { name: "cellar test-unit", repo: cellar, make: test-unit, args: "SLOWDOWN=6", minutes: 120, hosted: 46, graphics: "false", why: "no window: Dart alone", keys: '{"hung": "test-hung"}' }
-          - { name: "cellar test-web Chrome", repo: cellar, make: test-web, args: "SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "false", why: "dart test starts Chrome headless", keys: '{"chrome": true, "hung": "test-hung"}' }
-          - { name: "cellar test-web Firefox", repo: cellar, make: test-web, args: "BROWSER=firefox SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "false", why: "dart test starts Firefox headless", keys: '{"firefox": true, "hung": "test-hung"}' }
           - { name: "cellar test-web Safari", repo: cellar, make: test-web, args: "BROWSER=safari SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "true", why: "Safari has no headless mode", keys: '{"safari": true, "hung": "test-hung"}' }
-          - { name: "ci check-chrome", repo: ci, make: check-chrome, args: "", minutes: 120, hosted: 15, graphics: "false", why: "it asks versions, no window", keys: '{"chrome": true, "machine": "hosted"}' }
-          - { name: "ci check-firefox", repo: ci, make: check-firefox, args: "", minutes: 120, hosted: 30, graphics: "false", why: "it asks versions, no window", keys: '{"firefox": true, "machine": "hosted"}' }
-          - { name: "ci check-safari", repo: ci, make: check-safari, args: "", minutes: 120, hosted: 10, graphics: "true", why: "safaridriver opens a Safari window", keys: '{"safari": true, "machine": "hosted"}' }
-          - { name: "ci check-fat-volume fat", repo: ci, make: check-fat-volume, args: "", minutes: 120, hosted: 15, graphics: "false", why: "no window: a disk image", keys: '{"fat-volume": "fat", "machine": "hosted"}' }
-          - { name: "ci check-fat-volume exfat", repo: ci, make: check-fat-volume, args: "FAT_KIND=exfat", minutes: 120, hosted: 15, graphics: "false", why: "no window: a disk image", keys: '{"fat-volume": "exfat", "machine": "hosted"}' }
-          - { name: "ci check-sdk-floor", repo: ci, make: check-sdk-floor, args: "", minutes: 120, hosted: 20, graphics: "false", why: "no window: Dart alone", keys: '{"fvm-floor": true, "machine": "hosted"}' }
-          - { name: "ci check-row", repo: ci, make: check-row, args: "", minutes: 120, hosted: 30, graphics: "false", why: "no window: Dart and Java", keys: '{"java": true, "machine": "hosted"}' }
-          - { name: "ci check-ci-tool", repo: ci, make: check-ci-tool, args: "", minutes: 120, hosted: 10, graphics: "false", why: "no window: a shell script", keys: '{"java": true, "machine": "hosted"}' }
-          - { name: "ci check-ios-simulator", repo: ci, make: check-ios-simulator, args: "", minutes: 120, hosted: 60, graphics: "true", why: "the simulator draws with Metal", keys: '{"ios-simulator": true, "ios-simulator-runtime": "newest", "machine": "hosted"}' }
+          - { name: "ci check-safari", repo: ci, make: check-safari, args: "", minutes: 120, hosted: 10, graphics: "true", why: "safaridriver opens a Safari window", keys: '{"safari": true}' }
+          - { name: "ci check-ios-simulator", repo: ci, make: check-ios-simulator, args: "", minutes: 120, hosted: 60, graphics: "true", why: "the simulator draws with Metal", keys: '{"ios-simulator": true, "ios-simulator-runtime": "newest"}' }
     env:
       NAME: ${{ matrix.name }}
       REPO: ${{ matrix.repo }}
@@ -227,7 +209,7 @@ jobs:
           sudo tee /usr/local/bin/in-session > /dev/null <<'SESSION'
           #!/bin/bash
           user="$(cat /etc/in-session-user)"
-          exec sudo -n launchctl asuser "$(id -u "$user")" sudo -n -u "$user" -H /bin/zsh -c 'export TMPDIR="$(getconf DARWIN_USER_TMP_DIR)"; eval "$1"' zsh "$SSH_ORIGINAL_COMMAND"
+          exec sudo -n launchctl asuser "$(id -u "$user")" sudo -n -u "$user" -H /bin/zsh -c 'export TMPDIR="$(getconf DARWIN_USER_TEMP_DIR)"; eval "$1"' zsh "$SSH_ORIGINAL_COMMAND"
           SESSION
           sudo chmod 755 /usr/local/bin/in-session
           if [ "$user" = runner ]; then
@@ -270,7 +252,7 @@ jobs:
             done
             [ "$who" = "$user" ] || { say "$user was not logged in at the screen in $((SECONDS-T0)) s; the screen's owner: $who"; return 1; }
             say "PHASE boot with graphics until $user is logged in: $((SECONDS-T0)) s"
-            said="$(bounded_out 120 vm_ssh "SSH_ORIGINAL_COMMAND='echo \$(launchctl managername) \$(id -un); exit 7' /usr/local/bin/in-session")" || code=$?
+            said="$(bounded_out 120 vm_ssh "SSH_ORIGINAL_COMMAND='echo \$(launchctl managername) \$(id -un); test -w \"\$TMPDIR\" && exit 7' /usr/local/bin/in-session")" || code=$?
             say "a command sent into the session runs in: $said, exit $code"
             [ "$code" = 7 ] && [ "$said" = "Aqua $user" ]
           }
@@ -333,8 +315,13 @@ jobs:
             echo "PHASE the probe builds the shared cache of iOS 27.2: $((SECONDS-T1)) s" | tee -a "$OUT/phases.txt"
           fi
           if [ "$MAKE_TARGET" = verify-android ]; then
+            # A hosted Mac has an Android SDK and names it in the environment. The image has one in
+            # admin's home, which runner cannot read, and no key of a row hands it on: so the
+            # probe does, and the login shell of the row scripts reads the name.
             # shellcheck disable=SC2016  # the guest expands it
-            bounded 120 vm_ssh 'echo "an Android SDK in the image: $(sudo ls -d /Users/admin/android-sdk /Users/admin/Library/Android/sdk /opt/homebrew/share/android-commandlinetools 2> /dev/null | tr "\n" " ")"' | tee -a "$OUT/phases.txt" || true
+            bounded 600 vm_ssh 'set -e; sudo mv /Users/admin/android-sdk ~/android-sdk; sudo chown -R runner ~/android-sdk
+              echo "export ANDROID_HOME=\$HOME/android-sdk ANDROID_SDK_ROOT=\$HOME/android-sdk" >> ~/.bash_profile
+              echo "the image has an Android SDK, handed to runner: $(cd ~/android-sdk; ls -d platforms/* build-tools/* ndk/* cmake/* licenses 2> /dev/null | tr "\n" " ")"' | tee -a "$OUT/phases.txt"
           fi
           # What the job's minutes leave, less 8 for the results.
           export ROW_TIMEOUT=$(( (BEGAN + (MINUTES - 8) * 60 - $(date +%s)) / 60 )); echo "the row has $ROW_TIMEOUT minutes"
@@ -350,7 +337,7 @@ jobs:
                 "macos-vm: guest setup: "*) next "setup: ${line#macos-vm: guest setup: }" ;;
                 "::group::flutter doctor"*) next "flutter doctor" ;;
                 "::endgroup::"*) if [ "$phase" = "flutter doctor" ]; then next "make $MAKE_TARGET, its first part"; fi ;;
-                "=== "*" ===") next "make: ${line//=== /}" ;;
+                "=== "*" ===") next "make:${line//===/}" ;;
               esac
             done
             next "the end"
