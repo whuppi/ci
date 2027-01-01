@@ -18,8 +18,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-safari` | test | product |  |  | `check-safari` | capability: Safari (macos-arm64) |
 | `check-linux-packages` | test | product |  |  | `check-linux-packages` | capability: Linux packages (ubuntu-x64) |
 | `check-silent-mirror` | test | product |  |  | `check-silent-mirror` | capability: Silent mirror (ubuntu-x64) |
-| `check-registry-cache` | test | product |  |  | `check-registry-cache` | capability: Registry cache save (ubuntu-x64); capability: Registry cache restore (ubuntu-x64); capability: Registry cache restore-fallback (ubuntu-x64); capability: Registry cache save (macos-arm64) [portability]; capability: Registry cache restore (macos-arm64) [portability]; capability: Registry cache restore-fallback (macos-arm64) [portability]; capability: Registry cache save (windows-x64) [portability]; capability: Registry cache restore (windows-x64) [portability]; capability: Registry cache restore-fallback (windows-x64) [portability] |
-| `check-pods-cache` | test | product |  |  | `check-pods-cache` | capability: CocoaPods cache save (macos-arm64); capability: CocoaPods cache restore (macos-arm64) |
+| `check-registry-cache` | test | product |  |  | `check-registry-cache` | capability: Registry cache (ubuntu-x64); capability: Registry cache (macos-arm64) [portability]; capability: Registry cache (windows-x64) [portability] |
 | `check-hw-accel` | test | product |  |  | `check-hw-accel` | capability: Hardware acceleration (ubuntu-x64) |
 | `check-sdk-floor` | test | product |  |  | `check-sdk-floor` | capability: SDK floor (ubuntu-x64); capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64); capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (windows-x64) [portability]; capability: SDK floor (macos-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
 | `check-unpack-zip` | test | product |  |  | `check-unpack-zip` | capability: Unpack zip (windows-x64) |
@@ -37,9 +36,38 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
+## Rows that never run in a virtual machine
+
+Each row of a runner with a `vm` can run in that virtual machine, but for the rows of a check that states `vm: false`. These rows run on their runner's own machine alone, also where the runner's `vm` says `use: always`.
+
+| Row | Runner | Why not in the virtual machine |
+|---|---|---|
+| capability: Chrome (macos-arm64) [portability] | `macos-15` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
+| capability: Safari (macos-arm64) | `macos-15` | Safari opens its window in a logged-in session, and the machine has no display, so nobody is logged in |
+| capability: Registry cache (macos-arm64) [portability] | `macos-15` | a row in the machine restores and saves no cache yet, and the pinned oras is installed on the runner, not in the machine |
+| capability: Chrome floor (macos-arm64) [sample] | `macos-15` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
+| capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
+| capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | the iOS simulator gives no picture in the machine, which has no graphics device |
+| capability: iOS 15.2 (macos-arm64) | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 16 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 17 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 18 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.4 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.4.1 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.5 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.0 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.1 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.2 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.3 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+
 ## World: capabilities
 
-66 combinations, 20 exist: tested 20.
+72 combinations, 23 exist: tested 23.
 
 ### `make check-support-browser`: each place, normal and with one thing changed
 
@@ -82,6 +110,14 @@ The model states the name, kind and subject of each proof. What `make check` che
 | system / where | normal |
 |---|---|
 | linux / host | 🟩 tested |
+
+### `make check-registry-cache`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 tested |
+| macos / host | 🟩 tested |
+| windows / host | 🟩 tested |
 
 ### `make check-hw-accel`: each place, normal and with one thing changed
 
@@ -132,6 +168,9 @@ The model states the name, kind and subject of each proof. What `make check` che
 | capability: Linux packages (ubuntu-x64) | `make check-linux-packages` with linux-packages: ninja-build libgtk-3-dev, fvm: false |
 | capability: Silent mirror (ubuntu-x64) | `make check-silent-mirror` |
 | capability: Support probe in a browser (ubuntu-x64) | `make check-support-browser` |
+| capability: Registry cache (ubuntu-x64) | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |
+| capability: Registry cache (macos-arm64) [portability] | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |
+| capability: Registry cache (windows-x64) [portability] | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |
 | capability: Hardware acceleration (ubuntu-x64) | `make check-hw-accel` |
 | capability: SDK floor (ubuntu-x64) | `make check-sdk-floor` |
 | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-sdk-floor WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
@@ -139,7 +178,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | capability: SDK floor (windows-x64) [portability] | `make check-sdk-floor` |
 | capability: Unpack zip (windows-x64) | `make check-unpack-zip` |
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
-| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-engine-glob: fixture_engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, rust-cache-save: false, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact, artifact-cache-save: false |
+| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, cache: read, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact |
 | capability: SDK floor (macos-x64) [portability] | `make check-sdk-floor` |
 | capability: Chrome (macos-x64) [portability] | `make check-chrome` |
 | capability: SDK floor (windows-arm64) [portability] | `make check-sdk-floor` |
@@ -153,7 +192,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check=check-rust-vm, where=host` | the host run is check-rust's |
 
 <details>
-<summary>All 20 cells of capabilities</summary>
+<summary>All 23 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -169,6 +208,9 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `capabilities/check-safari/macos/host` | 🟩 tested | capability: Safari (macos-arm64) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 tested | capability: Linux packages (ubuntu-x64) |
 | `capabilities/check-silent-mirror/linux/host` | 🟩 tested | capability: Silent mirror (ubuntu-x64) |
+| `capabilities/check-registry-cache/linux/host` | 🟩 tested | capability: Registry cache (ubuntu-x64) |
+| `capabilities/check-registry-cache/macos/host` | 🟩 tested | capability: Registry cache (macos-arm64) [portability] |
+| `capabilities/check-registry-cache/windows/host` | 🟩 tested | capability: Registry cache (windows-x64) [portability] |
 | `capabilities/check-hw-accel/linux/host` | 🟩 tested | capability: Hardware acceleration (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 tested | capability: SDK floor (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 tested | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
@@ -177,76 +219,6 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `capabilities/check-unpack-zip/windows/host` | 🟩 tested | capability: Unpack zip (windows-x64) |
 | `capabilities/check-rust-vm/linux/ubuntu-20.04` | 🟩 tested | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `capabilities/check-rust/linux/host` | 🟩 tested | capability: Rust on a host (ubuntu-x64) |
-
-</details>
-
-## World: registry
-
-9 combinations, 9 exist: tested 9.
-
-### `make check-registry-cache`: each place, normal and with one thing changed
-
-| system | normal | restore | restore-fallback |
-|---|---|---|---|
-| linux | 🟩 tested | 🟩 tested | 🟩 tested |
-| macos | 🟩 tested | 🟩 tested | 🟩 tested |
-| windows | 🟩 tested | 🟩 tested | 🟩 tested |
-
-### Rows that run
-
-| Row | Run it locally |
-|---|---|
-| capability: Registry cache save (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
-| capability: Registry cache restore (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-| capability: Registry cache restore-fallback (ubuntu-x64) | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-| capability: Registry cache save (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
-| capability: Registry cache restore (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-| capability: Registry cache restore-fallback (macos-arm64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-| capability: Registry cache save (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=save` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache |
-| capability: Registry cache restore (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-| capability: Registry cache restore-fallback (windows-x64) [portability] | `make check-registry-cache REGISTRY_CACHE_STAGE=restore-fallback` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache-save: false |
-
-<details>
-<summary>All 9 cells of registry</summary>
-
-| Cell | Verdict | From |
-|---|---|---|
-| `registry/check-registry-cache/linux/save` | 🟩 tested | capability: Registry cache save (ubuntu-x64) |
-| `registry/check-registry-cache/linux/restore` | 🟩 tested | capability: Registry cache restore (ubuntu-x64) |
-| `registry/check-registry-cache/linux/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (ubuntu-x64) |
-| `registry/check-registry-cache/macos/save` | 🟩 tested | capability: Registry cache save (macos-arm64) [portability] |
-| `registry/check-registry-cache/macos/restore` | 🟩 tested | capability: Registry cache restore (macos-arm64) [portability] |
-| `registry/check-registry-cache/macos/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (macos-arm64) [portability] |
-| `registry/check-registry-cache/windows/save` | 🟩 tested | capability: Registry cache save (windows-x64) [portability] |
-| `registry/check-registry-cache/windows/restore` | 🟩 tested | capability: Registry cache restore (windows-x64) [portability] |
-| `registry/check-registry-cache/windows/restore-fallback` | 🟩 tested | capability: Registry cache restore-fallback (windows-x64) [portability] |
-
-</details>
-
-## World: pods
-
-2 combinations, 2 exist: tested 2.
-
-### `make check-pods-cache`: each place, normal and with one thing changed
-
-| system | normal | restore |
-|---|---|---|
-| macos | 🟩 tested | 🟩 tested |
-
-### Rows that run
-
-| Row | Run it locally |
-|---|---|
-| capability: CocoaPods cache save (macos-arm64) | `make check-pods-cache PODS_CACHE_STAGE=save` with pods-cache-target: macos |
-| capability: CocoaPods cache restore (macos-arm64) | `make check-pods-cache PODS_CACHE_STAGE=restore` with pods-cache-target: macos, cache-save: false |
-
-<details>
-<summary>All 2 cells of pods</summary>
-
-| Cell | Verdict | From |
-|---|---|---|
-| `pods/check-pods-cache/macos/save` | 🟩 tested | capability: CocoaPods cache save (macos-arm64) |
-| `pods/check-pods-cache/macos/restore` | 🟩 tested | capability: CocoaPods cache restore (macos-arm64) |
 
 </details>
 

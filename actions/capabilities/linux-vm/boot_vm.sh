@@ -164,6 +164,15 @@ if ! WAIT_SUBJECT=linux-vm wait_until "$LINUX_VM_SSH_LIMIT" "$LINUX_VM_SSH_PAUSE
   exit 1
 fi
 
+# ssh answers while cloud-init still writes the guest's files, /etc/apt/sources.list among them, and
+# an apt that reads half a list fails. Its own errors (1) and warnings (2) are not this row's.
+settled=0
+BOUNDED_SUBJECT=linux-vm bounded "$LINUX_VM_SSH_LIMIT" ssh -F "$dir/ssh_config" linux-vm 'cloud-init status --wait > /dev/null' || settled=$?
+case "$settled" in
+  0 | 1 | 2) ;;
+  *) echo "::error::linux-vm: cloud-init did not finish in the guest (exit $settled)" >&2; exit 1 ;;
+esac
+
 echo "linux-vm: up"
 ssh -F "$dir/ssh_config" linux-vm 'uname -r; ldd --version | sed -n 1p'
 

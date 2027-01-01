@@ -1,5 +1,5 @@
 name: gate
-description: Fails the calling job when the plan did not succeed, when a job the plan lists did not succeed (skipped only when a job it waits for did not), when a job the plan does not list ran, or when a static job did not succeed; passes otherwise. The calling workspace must hold the plan table, so check out the repository first. In a workflow with no plan, given no jobs, it fails when any needed job did not succeed and reads no table.
+description: Fails the calling job when the plan did not succeed, when a job the plan lists did not succeed (skipped only when a job it waits for did not), when a job the plan does not list ran, or when a static job did not succeed; fails too when the GitHub Actions cache holds an entry of the run's own ref, since no repository of whuppi uses it (the calling job needs the permission actions, at read); passes otherwise. The calling workspace must hold the plan table, so check out the repository first. In a workflow with no plan, given no jobs, it fails when any needed job did not succeed and reads no table.
 inputs:
   needs:
     description: The needs context of the calling job, passed as toJSON(needs). Every job it names is judged.
@@ -12,6 +12,10 @@ inputs:
     description: The plan table the support tool generated, read from the workspace
     required: false
     default: 'tool/support.plan.json'
+  row-step:
+    description: "How the name of the step that runs a row begins, in the jobs of the run. A row that a hosted machine or a virtual machine may run (actions/switch) is judged by it: one of its two jobs ran that step green and none ran it red, else the gate fails; where the hosted job's name ends in [hosted], the virtual machine's job is the one required, except on a pull request from a fork. The calling job needs the permission actions, at read"
+    required: false
+    default: 'Run the row'
 runs:
   using: composite
   steps:
@@ -22,3 +26,26 @@ runs:
         JOBS: ${{ inputs.jobs }}
         TABLE: ${{ inputs.table }}
       run: bash "$GITHUB_ACTION_PATH/judge.sh"
+    - name: Judge the rows of two machines
+      if: always()
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        JOBS: ${{ inputs.jobs }}
+        TABLE: ${{ inputs.table }}
+        ROW_STEP: ${{ inputs.row-step }}
+        REPOSITORY: ${{ github.repository }}
+        EVENT: ${{ github.event_name }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        GH_TOKEN: ${{ github.token }}
+      run: SUMMARY="$GITHUB_STEP_SUMMARY" bash "$GITHUB_ACTION_PATH/judge_pairs.sh"
+    - name: The Actions cache is empty
+      if: always()
+      shell: bash
+      env:
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/no_actions_cache.sh"

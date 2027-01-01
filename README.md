@@ -99,14 +99,14 @@ A matrix job passes its row whole:
 | Known keys | `tool/row_keys.txt` lists every key and its default. A key that it does not list fails the step, unless you name it in `row-extra-keys` |
 | Lists | A list in a row (vendor paths, cache paths, packages) is words with spaces between them. It splits at any whitespace, so an entry cannot hold a space |
 | `row-overrides` | A JSON object whose keys win over the row's, for what only the run knows |
-| What it can override | Caching only: `cache-save`, `rust-cache`, `rust-cache-save`, `artifact-cache`, `artifact-cache-save`, `registry-cache-fresh`, `pods-cache-fresh` |
+| What it can override | Caching only: `cache`, `artifact-cache` |
 | The time limit | `row-run` ends the make target at the row's limit, less what setup used, as a failed step that names it |
 
-An override of what a row proves is refused on purpose: it would make the row's name and the support table untrue. This one saves caches on a push and never on a pull request:
+An override of what a row proves is refused on purpose: it would make the row's name and the support table untrue. This one builds from nothing on a schedule and replaces every cached archive:
 
 ```yaml
           row-overrides: >-
-            {"cache-save":${{ github.event_name != 'pull_request' }}}
+            {"cache":"${{ github.event_name == 'schedule' && 'write' || 'auto' }}"}
 ```
 
 </details>
@@ -144,7 +144,8 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      actions: read  # the gate lists the Actions caches of its ref
     steps:
       - uses: whuppi/ci/actions/gate@vX.Y.Z
         with:
@@ -169,6 +170,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read  # the gate lists the Actions caches of its ref
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -343,11 +345,10 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 | `fat-volume` | a FAT32 or exFAT volume that the run can write to |
 | `fvm` | the pinned FVM tool and the Flutter SDK of `.fvmrc` |
 | `java` | a JDK for Android builds |
-| `rust` | the pinned Rust toolchain and its caches |
+| `rust` | the pinned Rust toolchain, and a cache of the outside crates |
 | `gradle-cache` | a cache of Gradle downloads |
-| `pods-cache` | a cache of CocoaPods |
 | `artifact-cache` | an artifact built from vendored source, cached by its revisions |
-| `registry-cache` | a cache stored in the GitHub Container Registry |
+| `registry-cache` | the one cache store, a package in the GitHub Container Registry |
 
 Each lives in `actions/capabilities/<name>`.
 
@@ -359,12 +360,21 @@ On a phone, the Android emulator or the iPhone simulator:
 - **With its welcome screen skipped, Firefox on the row's throwaway phone may send Mozilla the usage data that it sends for any user.**
 - Chrome on Android 13 or later is granted the notification permission before the page opens.
 
-**Before you use `registry-cache`** (a row with `cache-backend` set to `ghcr`):
+**Caches live in your repository's own package**, `ghcr.io/<owner>/<repo>/cache`, and never in the GitHub Actions cache. The row key `cache` sets every cache of a row:
 
-- It is for public repositories only. It refuses to run in a private one.
-- The package that the registry creates on your first push (`ghcr.io/<owner>/<repo>/cache`) starts private, also for a public repository.
-- Set that package to Public once, in its settings. No API does this.
-- After that, storage and pulls from Actions are free and have no cap. A job that saves needs `packages: write`.
+| `cache` | What the row does |
+|:---|:---|
+| `auto` (default) | `save` on a protected branch, `read` anywhere else |
+| `off` | restores nothing and saves nothing: use it on the rows of a release |
+| `read` | restores |
+| `save` | restores, then saves |
+| `write` | restores nothing, then saves: a build from nothing that replaces the archives |
+
+- Only a run on a protected branch saves, and its job needs `packages: write`. A pull request reads, with no permission at all.
+- The first save makes the package, which starts private. Set it to Public once, in its settings: no API does this. Until then nothing is saved, and a warning links the page.
+- A private repository caches nothing.
+- A cache never fails a row: a restore that goes wrong is a miss with a warning.
+- Call `registry-cache-prune.yml` each day, or old archives stay for ever.
 
 ### Reusable workflows
 
@@ -382,14 +392,12 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 | `retry.yml` | runs a failed run's failed jobs again, one time | `workflow_run` |
 | `absorbed-failures.yml` | one issue that records every failure that the retry absorbed | `schedule`, `workflow_dispatch` |
 | `unattended-failures.yml` | one issue while the newest scheduled or development-branch run of a workflow is red | `schedule`, `workflow_dispatch` |
-| `cache-cleanup.yml` | deletes the caches of a closed pull request | `pull_request` (closed) |
 | `registry-cache-prune.yml` | deletes old versions of the `registry-cache` package | `schedule`, `workflow_dispatch` |
 
 - `pr-checks.yml` takes `runner`, `changelog-check` and `shell-lint`. `pull-request.yml` takes `runner` and the three branch inputs.
 - `absorbed-failures.yml` and `unattended-failures.yml` need the input `workflows:`, the names of the workflows to watch, for example `Checks`.
 - `retry.yml` counts a job that passed its `timeout-minutes` as failed. It also runs again a job that GitHub never gave a machine, up to its script's bound.
 - `absorbed-failures.yml` also reports each job's limit beside its slowest successful run. `unattended-failures.yml` closes its issue when the runs are green.
-- `cache-cleanup.yml` keeps the cache quota for the default branch.
 
 <details>
 <summary><b>🧰 how <code>auto-close.yml</code> decides</b></summary>
@@ -465,7 +473,7 @@ whuppi wrote this for its own packages and publishes it as it is. What is promis
 |:---|:---|
 | every action and every capability | works. Nothing in them checks the owner |
 | `pr-checks.yml`, `pull-request.yml`, `release.yml`, `upgrade-check.yml`, `auto-close.yml`, `absorbed-failures.yml`, `unattended-failures.yml` | work. Some check out `whuppi/ci` at the tag that you pin |
-| `triage.yml`, `labels.yml`, `retry.yml`, `cache-cleanup.yml`, `registry-cache-prune.yml` | work, and no job runs in a fork |
+| `triage.yml`, `labels.yml`, `retry.yml`, `registry-cache-prune.yml` | work, and no job runs in a fork |
 | `tool/ci_tool.sh` and the tools | work |
 | `mac-runner/` | works for an organization that you own: `--org` is required ([`mac-runner/README.md`](mac-runner/README.md)) |
 | `mac-runner-selftest.yml`, and this repository's own release and upgrade | run in `whuppi/ci` only |

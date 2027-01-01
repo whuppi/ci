@@ -1,10 +1,8 @@
 # Reusable retention for the registry-cache capability. GHCR never evicts, so a
-# package that receives a new archive on every key change grows forever
-# unless something deletes old versions. This deletes every version of the
-# repository's cache package that is older than `retention-days` — except
-# versions carrying a fallback tag (`*-latest`), which are the warm source
-# the next run reads — and every untagged version (a re-pointed fallback
-# leaves the previous manifest untagged). The work is
+# package grows forever unless something deletes old versions. This deletes
+# every version with no tag (a save moved the slot's tag away from it) 2 days
+# after its last update, and every version after 30 days: a slot in use is
+# saved again each week. A failed listing or delete is a red run. The work is
 # tool/ci/prune_registry_cache.sh, taken from the checkout of whuppi/ci at
 # .ci-tool.
 #
@@ -17,11 +15,6 @@ name: registry cache prune
 on:
   workflow_call:
     inputs:
-      retention-days:
-        description: "Delete versions not updated for this many days"
-        type: number
-        required: false
-        default: 14
       package:
         description: "Package path under the owner (default: <repo>/cache)"
         type: string
@@ -59,5 +52,4 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           REPO_NAME: ${{ github.event.repository.name }}
           PACKAGE_IN: ${{ inputs.package }}
-          DAYS: ${{ inputs.retention-days }}
         run: bash .ci-tool/tool/ci/prune_registry_cache.sh

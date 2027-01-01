@@ -2,6 +2,25 @@
 
 The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD.md)
 
+## 18.0.0
+
+Caches leave the GitHub Actions cache for one public package per repository, and a row builds our own Rust code from its checkout every time. Moving there is the arrows below: give the jobs that save `packages: write`, set the package to Public once, and delete the old Actions caches by hand.
+
+- **Breaking:** no cache uses the GitHub Actions cache any more; each repository keeps its own in the package `ghcr.io/<owner>/<repo>/cache` → set that package to Public after its first save, and run `gh cache delete --all` just before you merge the move
+- **Breaking:** a private repository caches nothing, since only a public package is free → nothing to change; its rows fetch and build fresh
+- **Breaking:** the row key `cache` (`auto`, `off`, `read`, `save`, `write`) replaces `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `artifact-cache-save`, `registry-cache-fresh` and `registry-cache-missing` → take those keys and their overrides off your rows, and set `cache: off` on the rows of a release
+- **Breaking:** a cache is saved from a protected ref only, whatever the row says → protect the branch whose runs save, and grant its jobs `packages: write`
+- **Breaking:** `rust` keeps the outside crates alone and no target folder, so every row compiles the vendored crates from its checkout → take `rust-engine-key`, `rust-engine-glob` and `rust-vendor-root` off your rows; `rust-cache-key` stays as the family, in lower case
+- **Breaking:** the Flutter SDK, the pub packages and the Android SDK are fetched fresh on every row → take `sdk-cache-backend` and `avd-cache-backend` off a direct call of `fvm` or `android-emulator`
+- **Breaking:** the capability `pods-cache` is gone, and the row key `stage-key` and the model key `stage_key` with it → take the `pods-cache` keys off your rows
+- **Breaking:** `registry-cache` takes `slot` and `fallback: true` or `false` in place of `name` and a fallback tag, and refuses a slot with an upper-case letter or more than 100 characters → rename the inputs of a direct call; each archive is made once more
+- **Breaking:** `artifact-cache-name` holds lower-case letters, digits and `._-` only, since it is part of a slot → rename one that holds an upper-case letter
+- **Breaking:** the workflow lint refuses an outside action that has no line in `tool/outside_actions.txt`, and one that would write the Actions cache → use `enable-cache: false` with `astral-sh/setup-uv` and `cache-binary: false` with `docker/setup-buildx-action`; ask for a line for an action it does not know
+- **Breaking:** `actions/gate` fails when the Actions cache holds an entry of the run's own ref → give the gate's job `actions: read`
+- **Breaking:** the reusable workflow `cache-cleanup.yml` is gone → delete the workflow that calls it
+- **Breaking:** `registry-cache-prune.yml` deletes a version with no tag after 2 days and every version after 30, `-latest` tags too, and a failed listing or delete is red → take the input `retention-days` off your call
+- Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
+
 ## 17.0.0
 
 A run says what it skipped and why, and nothing passes that did not run. An Android emulator row could be green although some of its tests never ran; such a row is red now and names them, so a row that turns red may show a fault that was there before.

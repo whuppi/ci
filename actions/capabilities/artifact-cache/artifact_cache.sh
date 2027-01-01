@@ -25,7 +25,7 @@
 # every list splits at any whitespace.
 #
 # Usage: artifact_cache.sh lists|key|build
-#   lists INPUTS_PATHS INPUTS_KEY_FILES      one per line, for actions/cache and hashFiles
+#   lists INPUTS_PATHS INPUTS_KEY_FILES      one per line, for registry-cache and hashFiles
 #   key   INPUTS_NAME INPUTS_KEY_PATHS INPUTS_MAKE INPUTS_PATHS INPUTS_READY_FILES FILES_HASH RUNNER_OS RUNNER_ARCH
 #   build INPUTS_READY_FILES INPUTS_MAKE INPUTS_CACHE_HIT
 set -eo pipefail
@@ -64,7 +64,7 @@ phase_key() {
   write_result key "$INPUTS_NAME-$RUNNER_OS-$RUNNER_ARCH$revs-$FILES_HASH-${recipe:0:12}"
 }
 
-# The lists that actions/cache and hashFiles read take one entry per line only.
+# The list that hashFiles reads takes one entry per line only.
 # INPUTS_PATHS INPUTS_KEY_FILES
 phase_lists() {
   write_result paths "$(list_words "$INPUTS_PATHS")"

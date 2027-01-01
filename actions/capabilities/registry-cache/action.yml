@@ -1,67 +1,58 @@
 name: registry cache
 description: >
-  actions/cache with the GitHub Container Registry as the store. GitHub's
-  Actions cache is capped at 10 GB per repository on the free plan and
-  evicts least-recently-read entries past that; a warm set for a multi-OS
-  matrix (Gradle homes, Flutter SDKs, AVD snapshots) is bigger than the
-  cap, so something is always being rebuilt. GitHub Packages is free for
-  public packages with no size cap, and Actions downloads with GITHUB_TOKEN
-  are free — so the big, stable archives live there as OCI artifacts
-  (one tarball per key, pushed and pulled with oras) and only the caches
-  that need actions/cache's semantics stay on it.
+  The one cache store: archives in the repository's own package on the GitHub
+  Container Registry, pushed and pulled with oras. A public package is free,
+  has no size cap, and is read with no credential.
 
-  Two phases, like gradle-cache: `restore` before the work, `save` after.
-  Exact key → hit. An optional `fallback` tag is re-pointed at every save,
-  so it plays the role of actions/cache's restore-keys prefix match.
-  Retention is the repository's: the reusable registry-cache-prune.yml deletes
-  versions older than N days (fallback tags are never pruned).
+  Two phases: `restore` before the work, `save` after. A slot is the thing
+  there is one live archive of, and it is the package's tag; the key says what
+  the archive was made from. The same key is an exact hit. An archive with
+  another key is used only with `fallback: true`, for contents that the tool
+  which reads them checks itself (a download cache). A finished output is
+  exact only.
 
-  Public packages only, in two senses: the capability refuses to run in a
-  private repository, and the package GHCR creates on the FIRST push starts
-  private regardless of the repo — an owner flips it to Public once, in
-  the package's settings page (there is no API for it). Until that click
-  the archives still work (the workflow token reads them) but count
-  against the package-storage allowance. An archive holds build outputs of
-  open-source code and vendored dependencies. Never point this at a path that can contain a
-  credential (~/.ssh, ~/.cargo/credentials.toml, ~/.netrc); the save step
-  refuses those paths by name.
+  A cache is an optimisation: a restore that fails for any reason is a miss
+  with a warning, and a save that fails is a warning. Only a wrong slot and a
+  path that can hold a credential fail the step.
 
-  The logic of every step is a script beside this file (install_oras.sh, login_registry.sh,
-  resolve_cache_ref.sh, restore_cache.sh, save_cache.sh), each with an offline test (*_test.sh).
+  Who writes: a run on a protected branch, with `packages: write` on its job. A
+  registry has no scope per branch, so a pull request reads and never writes.
+  The package is made by the first save and must then be set to Public once,
+  by its owner, on its settings page; until then nothing is saved to it. A
+  private repository caches nothing.
+
+  The reusable registry-cache-prune.yml deletes what no slot names any more. Never
+  point this at a path that can contain a credential; the save refuses those
+  it knows by name.
+
+  The logic of every step is a script beside this file.
 
 inputs:
   phase:
     description: "'restore' before the work, 'save' after it"
     required: true
-  name:
+  slot:
     description: >
-      Cache family (gradle, fvm-sdk, avd …). Becomes a tag prefix and the
-      env key that carries the restore result to the save phase.
+      The name of the thing there is one live archive of, and the tag: what it
+      is, the system and the architecture (gradle-linux-x64). Lower-case
+      letters, digits and ._- only, at most 100 characters.
     required: true
   key:
-    description: "Exact key, the same string you would give actions/cache"
+    description: "What the archive is made from, as text of any length; compared whole"
+    required: true
+  path:
+    description: "Paths to archive, separated by spaces or one per line, none holding a space; ~ and globs are expanded. The restore takes the same list and refuses an archive with a member outside it"
     required: true
   fallback:
-    description: >
-      Optional floating tag (e.g. gradle-Linux-X64-latest). Restore tries
-      it after an exact miss; save re-points it at the new archive. Leave
-      empty for exact-only families (AVD snapshots).
+    description: "'true' = the restore may use an archive with another key"
     required: false
-    default: ''
-  path:
-    description: "Paths to archive, separated by spaces or one per line, none holding a space; ~ is expanded"
-    required: true
+    default: 'false'
   save:
-    description: >
-      Whether the save phase may write. Same rule as every cache here:
-      the default branch warms, PR runs read.
+    description: "Whether the save phase may write. It writes from a protected ref only, whatever this says"
     required: false
     default: 'true'
   package:
-    description: >
-      Package path under the registry. Default: <owner>/<repo>/cache, which
-      GHCR links to the repository (inherits its visibility and grants the
-      workflow token admin on it).
+    description: "Package path under the registry. Default: <owner>/<repo>/cache"
     required: false
     default: ''
   registry:
@@ -71,34 +62,43 @@ inputs:
 
 outputs:
   cache-hit:
-    description: "'true' on an exact-key hit (restore phase)"
+    description: "Restore phase: 'true' when the archive has the same key, 'false' when another key's was used, empty on a miss"
     value: ${{ steps.restore.outputs.hit }}
+  cache-age:
+    description: "Restore phase: seconds since the archive was saved, empty on a miss"
+    value: ${{ steps.restore.outputs.age }}
 
 runs:
   using: composite
   steps:
-    # Public repositories only. A package first pushed from a private repo
-    # is private, counts against the plan's package-storage allowance and
-    # is exactly what this capability exists to avoid. Refuse loudly rather
-    # than create one: a private repo keeps `backend: gha`.
-    - name: Public repository check
+    - name: A private repository caches nothing
       if: github.event.repository.private == true
       shell: bash
-      run: |
-        echo "::error::registry-cache: this repository is private; ghcr storage is free and uncapped only for public packages. Use backend 'gha' here."
-        exit 1
+      run: echo "::notice::registry-cache is for public repositories, whose packages are free; nothing is restored or saved here"
 
-    # ── oras, pinned + verified, on every OS (Linux ships one on the
-    # runner image, but an unpinned tool is a tool that changes under CI).
+    # Shared by both phases: the slot's rules, the reference and the state file.
+    - name: Resolve reference
+      id: ref
+      shell: bash
+      env:
+        INPUTS_REGISTRY: ${{ inputs.registry }}
+        INPUTS_PACKAGE: ${{ inputs.package }}
+        REPO: ${{ github.repository }}
+        INPUTS_SLOT: ${{ inputs.slot }}
+      run: |
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_cache_ref.sh"
+
+    # oras, pinned and verified, on every system.
     - name: Install oras
       id: oras
+      if: github.event.repository.private != true && (inputs.phase == 'restore' || (inputs.save == 'true' && github.ref_protected == true))
       shell: bash
       env:
         # Lets fetch_verified.sh reach the release asset through the API when
         # the release-download URL fails (an authenticated rate limit).
         GH_TOKEN: ${{ github.token }}
       run: |
-        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/install_oras.sh"
+        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/ensure_oras.sh"
 
     # The PATH writes are fixed literals per system (zizmor flags non-static
     # writes; see fvm), made only when this run installed oras.
@@ -112,50 +112,30 @@ runs:
       shell: bash
       run: echo "C:\oras" >> "$GITHUB_PATH"
 
-    - name: Login
-      shell: bash
-      env:
-        INPUTS_REGISTRY: ${{ inputs.registry }}
-        ACTOR: ${{ github.actor }}
-        TOKEN: ${{ github.token }}
-      run: bash "$GITHUB_ACTION_PATH/login_registry.sh"
-
-    # Shared by both phases: ref + tag rules + state file. One script, so the
-    # two never drift.
-    - name: Resolve reference
-      id: ref
-      shell: bash
-      env:
-        INPUTS_REGISTRY: ${{ inputs.registry }}
-        INPUTS_PACKAGE: ${{ inputs.package }}
-        REPO: ${{ github.repository }}
-        INPUTS_NAME: ${{ inputs.name }}
-        INPUTS_KEY: ${{ inputs.key }}
-        INPUTS_FALLBACK: ${{ inputs.fallback }}
-      run: |
-        RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/resolve_cache_ref.sh"
-
     - name: Restore
       id: restore
-      if: inputs.phase == 'restore'
+      if: inputs.phase == 'restore' && steps.oras.outputs.available == 'true'
       shell: bash
       env:
         REF: ${{ steps.ref.outputs.ref }}
-        FALLBACK_REF: ${{ steps.ref.outputs.fallback_ref }}
         STATE: ${{ steps.ref.outputs.state }}
+        INPUTS_KEY: ${{ inputs.key }}
+        INPUTS_FALLBACK: ${{ inputs.fallback }}
+        INPUTS_PATH: ${{ inputs.path }}
       run: |
         RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/restore_cache.sh"
 
     - name: Save
-      if: inputs.phase == 'save' && inputs.save == 'true'
+      if: inputs.phase == 'save' && inputs.save == 'true' && steps.oras.outputs.available == 'true'
       shell: bash
       env:
         REF: ${{ steps.ref.outputs.ref }}
-        FALLBACK_REF: ${{ steps.ref.outputs.fallback_ref }}
+        PACKAGE: ${{ steps.ref.outputs.package }}
         STATE: ${{ steps.ref.outputs.state }}
         INPUTS_PATH: ${{ inputs.path }}
         INPUTS_KEY: ${{ inputs.key }}
-        INPUTS_NAME: ${{ inputs.name }}
-        # GitHub lowers a fork's token to read, so a save there cannot push.
-        REGISTRY_CACHE_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        REF_PROTECTED: ${{ github.ref_protected }}
+        ACTOR: ${{ github.actor }}
+        TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ github.token }}
       run: bash "$GITHUB_ACTION_PATH/save_cache.sh"

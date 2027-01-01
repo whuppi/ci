@@ -3,6 +3,7 @@
 library;
 
 import 'calls.dart';
+import 'jobs.dart';
 import 'lock.dart';
 import 'proofs.dart';
 import 'releases.dart';
@@ -69,6 +70,7 @@ String renderDoc(
     _calls(out, model, lock, nativeKind, 'System calls', seams?.native ?? const <String>[]);
   }
   _proofTable(out, model, rows, releases);
+  _ownRunnerRows(out, model, rows);
   for (final WorldReport report in reports) {
     _world(out, model, lock, rows, report);
   }
@@ -434,6 +436,25 @@ void _grid(
     ],
     body,
   );
+}
+
+/// Writes the rows that never run in their runner's virtual machine, each with
+/// its check's reason; nothing for a model with no such row.
+void _ownRunnerRows(StringBuffer out, Model model, List<RunRow> rows) {
+  final List<(RunRow, String)> kept = keptOnOwnRunner(rows, model.runners, model.checks);
+  if (kept.isEmpty) {
+    return;
+  }
+  out.writeln('## Rows that never run in a virtual machine');
+  out.writeln();
+  out.writeln('Each row of a runner with a `vm` can run in that virtual machine, but for the '
+      'rows of a check that states `vm: false`. These rows run on their runner\'s own '
+      'machine alone, also where the runner\'s `vm` says `use: always`.');
+  out.writeln();
+  _table(out, <String>['Row', 'Runner', 'Why not in the virtual machine'], <List<String>>[
+    for (final (RunRow row, String why) in kept)
+      <String>[_cell(row.name), _cell(row.runner, code: true), _cell(why)],
+  ]);
 }
 
 /// Writes the table of the rows of [world] with the command that runs each.

@@ -24,7 +24,7 @@ inputs:
     required: false
     default: ''
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
   launch-watchdog:
@@ -35,20 +35,24 @@ inputs:
     description: "The env-file output of actions/row-setup: the run script sources it, so make sees the cargo settings and every result a capability wrote through write_result (RUST_ENGINE_REV, IOS_SIMULATOR_UDID, ARTIFACT_CACHE_CACHE_HIT, ...)"
     required: false
     default: ''
+  macos-vm-dir:
+    description: "The macos-vm-dir output of actions/row-setup: when set, the make target runs inside that macOS virtual machine, where the row's keys are set up, and the machine is stopped at the end"
+    required: false
+    default: ''
   linux-vm-dir:
     description: "The linux-vm-dir output of actions/row-setup: when set, the make target runs inside that virtual machine (the row's linux-packages are installed there), and the machine is stopped at the end"
     required: false
     default: ''
-  rust-ghcr-target-key:
-    description: "The rust-ghcr-target-key output of actions/row-setup; when set, the Rust target archive is saved after the run"
+  rust-crates-slot:
+    description: "The rust-crates-slot output of actions/row-setup; when set, the outside Rust crates are saved after the run"
     required: false
     default: ''
-  rust-ghcr-target-fallback:
-    description: "The rust-ghcr-target-fallback output of actions/row-setup"
+  rust-crates-key:
+    description: "The rust-crates-key output of actions/row-setup"
     required: false
     default: ''
-  rust-ghcr-target-paths:
-    description: "The rust-ghcr-target-paths output of actions/row-setup"
+  rust-crates-paths:
+    description: "The rust-crates-paths output of actions/row-setup"
     required: false
     default: ''
 
@@ -79,6 +83,14 @@ runs:
         INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
         REQUIRE_MAKE: 'true'
 
+    # What the row's `cache` key makes of this run (tool/ci/cache_mode.sh).
+    - id: cache
+      shell: bash
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/../../tool/ci/cache_mode.sh"
+      env:
+        ROW_CACHE: ${{ steps.row.outputs.cache }}
+        REF_PROTECTED: ${{ github.ref_protected }}
+
     - name: Check the make arguments
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/check_make_args.sh" "$ROW_ARGS" "$RUNNER_TEMP/make-args.txt"
@@ -97,7 +109,7 @@ runs:
     # make alike. Not run when the row has a virtual machine: the machine path
     # below runs the same script.
     - name: ${{ steps.row.outputs.make }}
-      if: steps.row.outputs.android-emulator != 'true' && inputs.linux-vm-dir == ''
+      if: steps.row.outputs.android-emulator != 'true' && inputs.linux-vm-dir == '' && inputs.macos-vm-dir == ''
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/direct.sh"
       env:
@@ -124,7 +136,6 @@ runs:
         ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
         ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
-        ROW_RUST_CACHE: ${{ steps.row.outputs.rust-cache }}
         ROW_CHROME: ${{ steps.row.outputs.chrome }}
         ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
         ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
@@ -136,7 +147,7 @@ runs:
     # by the capability's teardown-watchdog wrapper.
     # The row's time for the command the emulator runs on the host: row_limit.sh reads these.
     - uses: whuppi/ci/actions/capabilities/android-emulator@main
-      if: steps.row.outputs.android-emulator == 'true'
+      if: steps.row.outputs.android-emulator == 'true' && inputs.macos-vm-dir == ''
       env:
         ROW_MAKE: ${{ steps.row.outputs.make }}
         ROW_TIMEOUT: ${{ steps.row.outputs.timeout_minutes }}
@@ -149,9 +160,70 @@ runs:
         firefox-android: ${{ steps.row.outputs.android-emulator-firefox }}
         reconcile: ${{ steps.row.outputs.android-emulator-reconcile }}
         report-json: ${{ steps.row.outputs.report-json }}
-        avd-cache-save: ${{ steps.row.outputs.cache-save }}
-        avd-cache-backend: ${{ steps.row.outputs.cache-backend }}
-        sdk-cache-backend: ${{ steps.row.outputs.cache-backend == 'ghcr' && 'ghcr' || '' }}
+        avd-cache: ${{ steps.cache.outputs.restore }}
+        avd-cache-save: ${{ steps.cache.outputs.save }}
+
+    # macOS virtual machine path: run_row_in_macos_vm.sh sets up in the guest what
+    # the row's keys ask for, each handed on as ROW_<KEY>, and runs the target
+    # there. A key the guest cannot serve, and a lost machine, fail the step.
+    - name: ${{ steps.row.outputs.make }} (in the macOS virtual machine)
+      if: inputs.macos-vm-dir != ''
+      shell: bash
+      run: MACOS_VM_DIR="$INPUTS_MACOS_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/macos-vm/run_row_in_macos_vm.sh" "$ROW_MAKE"
+      env:
+        ROW_MAKE: ${{ steps.row.outputs.make }}
+        ROW_TIMEOUT: ${{ steps.row.outputs.timeout_minutes }}
+        INPUTS_MACOS_VM_DIR: ${{ inputs.macos-vm-dir }}
+        ARGS_FILE: ${{ runner.temp }}/make-args.txt
+        INPUTS_ENV_FILE: ${{ inputs.env-file }}
+        ROW_ARGS: ${{ steps.row.outputs.args }}
+        ROW_HUNG: ${{ steps.row.outputs.hung }}
+        ROW_UNREAD: ${{ steps.row.outputs.unread }}
+        ROW_API_LEVEL: ${{ steps.row.outputs.api-level }}
+        ROW_FREE_DISK_SPACE: ${{ steps.row.outputs.free-disk-space }}
+        ROW_FVM: ${{ steps.row.outputs.fvm }}
+        ROW_FVM_FLOOR: ${{ steps.row.outputs.fvm-floor }}
+        ROW_JAVA: ${{ steps.row.outputs.java }}
+        ROW_CHROME: ${{ steps.row.outputs.chrome }}
+        ROW_FIREFOX: ${{ steps.row.outputs.firefox }}
+        ROW_SAFARI: ${{ steps.row.outputs.safari }}
+        ROW_HEADLESS_DISPLAY: ${{ steps.row.outputs.headless-display }}
+        ROW_LINUX_PACKAGES: ${{ steps.row.outputs.linux-packages }}
+        ROW_HW_ACCEL: ${{ steps.row.outputs.hw-accel }}
+        ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
+        ROW_LINUX_VM: ${{ steps.row.outputs.linux-vm }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+        ROW_CACHE: ${{ steps.row.outputs.cache }}
+        ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
+        ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
+        ROW_REGISTRY_CACHE_PATH: ${{ steps.row.outputs.registry-cache-path }}
+        ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_ANDROID_EMULATOR_IMAGE: ${{ steps.row.outputs.android-emulator-image }}
+        ROW_ANDROID_EMULATOR_FIREFOX: ${{ steps.row.outputs.android-emulator-firefox }}
+        ROW_ANDROID_EMULATOR_RECONCILE: ${{ steps.row.outputs.android-emulator-reconcile }}
+        ROW_REPORT_JSON: ${{ steps.row.outputs.report-json }}
+        ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
+        ROW_IOS_SIMULATOR_MODEL: ${{ steps.row.outputs.ios-simulator-model }}
+        ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
+        ROW_RUST: ${{ steps.row.outputs.rust }}
+        ROW_RUST_VENDOR_PATHS: ${{ steps.row.outputs.rust-vendor-paths }}
+        ROW_RUST_TARGET_DIR_FILE: ${{ steps.row.outputs.rust-target-dir-file }}
+        ROW_RUST_TARGETS: ${{ steps.row.outputs.rust-targets }}
+        ROW_RUST_CACHE_KEY: ${{ steps.row.outputs.rust-cache-key }}
+        ROW_ARTIFACT_CACHE: ${{ steps.row.outputs.artifact-cache }}
+        ROW_ARTIFACT_CACHE_NAME: ${{ steps.row.outputs.artifact-cache-name }}
+        ROW_ARTIFACT_CACHE_PATHS: ${{ steps.row.outputs.artifact-cache-paths }}
+        ROW_ARTIFACT_CACHE_READY_FILES: ${{ steps.row.outputs.artifact-cache-ready-files }}
+        ROW_ARTIFACT_CACHE_KEY_PATHS: ${{ steps.row.outputs.artifact-cache-key-paths }}
+        ROW_ARTIFACT_CACHE_KEY_FILES: ${{ steps.row.outputs.artifact-cache-key-files }}
+        ROW_ARTIFACT_CACHE_MAKE: ${{ steps.row.outputs.artifact-cache-make }}
+
+    - name: Stop the macOS virtual machine
+      if: always() && inputs.macos-vm-dir != ''
+      shell: bash
+      run: MACOS_VM_DIR="$INPUTS_MACOS_VM_DIR" bash "$GITHUB_ACTION_PATH/../capabilities/macos-vm/stop_macos_vm.sh"
+      env:
+        INPUTS_MACOS_VM_DIR: ${{ inputs.macos-vm-dir }}
 
     - name: Stop the virtual machine
       if: always() && inputs.linux-vm-dir != ''
@@ -161,38 +233,30 @@ runs:
         INPUTS_LINUX_VM_DIR: ${{ inputs.linux-vm-dir }}
 
     - uses: whuppi/ci/actions/capabilities/gradle-cache@main
-      if: always() && steps.row.outputs.gradle-cache == 'true'
+      if: always() && steps.row.outputs.gradle-cache == 'true' && steps.cache.outputs.save == 'true' && inputs.macos-vm-dir == ''
       with:
         phase: save
-        save: ${{ steps.row.outputs.cache-save }}
-        backend: ${{ steps.row.outputs.cache-backend }}
 
-    # The save half of the rust capability's ghcr-target mode: the whole
-    # target trees after the build. Gated like every other save (PR runs
-    # read, the default branch writes). Skipped by registry-cache itself on an
-    # exact hit. The key output is empty unless that mode ran, so this step
-    # needs no input of its own.
-    - name: Save Rust target (ghcr)
-      if: always() && inputs.rust-ghcr-target-key != ''
+    # The save half of the rust capability: the outside crates that the build
+    # downloaded, never a target folder. A red row saves them too, since cargo
+    # checks each crate it reads.
+    - name: Save the outside Rust crates
+      if: always() && inputs.rust-crates-slot != '' && steps.cache.outputs.save == 'true'
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
-        save: ${{ steps.row.outputs.rust-cache-save }}
-        name: rust-target-v3  # the restore's namespace in capabilities/rust; rename together
-        key: ${{ inputs.rust-ghcr-target-key }}
-        fallback: ${{ inputs.rust-ghcr-target-fallback }}
-        path: ${{ inputs.rust-ghcr-target-paths }}
+        slot: ${{ inputs.rust-crates-slot }}
+        key: ${{ inputs.rust-crates-key }}
+        path: ${{ inputs.rust-crates-paths }}
 
     # The save half of a registry-cache family of the row (`registry-cache` in
     # tool/row_keys.txt), after the make target has written what it archives.
-    # The key and the fallback are the ones actions/row-setup restored by.
+    # The slot and the key are the ones actions/row-setup restored by.
     - name: Save the registry cache of the row
-      if: steps.row.outputs.registry-cache != '' && steps.row.outputs.cache-save == 'true'
+      if: steps.row.outputs.registry-cache != '' && steps.cache.outputs.save == 'true' && inputs.macos-vm-dir == ''
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
         phase: save
-        save: ${{ steps.row.outputs.cache-save }}
-        name: ${{ steps.row.outputs.registry-cache }}
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}${{ steps.row.outputs.registry-cache-fresh == 'true' && format('-{0}', github.run_id) || '' }}${{ steps.row.outputs.registry-cache-missing == 'true' && '-missing' || '' }}
-        fallback: ${{ runner.os }}-${{ runner.arch }}-${{ steps.row.outputs.registry-cache }}-latest
+        slot: ${{ steps.row.outputs.registry-cache }}-${{ steps.cache.outputs.system }}
+        key: ${{ steps.row.outputs.registry-cache }}
         path: ${{ steps.row.outputs.registry-cache-path }}

@@ -24,14 +24,11 @@ cp "$fixture/tool/versions.env" tool/
 # The wrapper is this repository's own file, copied at run time as a package commits it from its tag.
 cp "$checkout/tool/ci_tool.sh" tool/
 cp -R "$fixture/vendor" .
-# The committed app of the CocoaPods rows, with its lock (`make check-pods-cache` builds it).
-cp -R "$fixture/example" .
 # The rust capability reads the revision of the vendored crate from git, so the
 # package is a repository with one commit of its own files, as a repository's is.
-# The example's Podfile.lock is ignored by the *.lock rule, so it is added with -f:
-# the CocoaPods rows save their cache from a lock the commit must hold.
+# The crate's Cargo.lock is ignored by the *.lock rule, so it is added with -f.
 git init -q .
-git add -f Makefile tool vendor example
+git add -f Makefile tool vendor
 git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture
 # The row reads this checkout, so it loses the files the checkout's own
 # tool/unread.txt names, as a repository's row loses its unread files.

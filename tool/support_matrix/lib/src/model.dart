@@ -145,6 +145,17 @@ Model parseModel(String yamlText,
     runners[entry.key] = _runner(
         entry.value, entry.key, 'runners.${entry.key}', rangeNames, runnerLabels);
   }
+  for (final MapEntry<String, Runner> entry in runners.entries) {
+    final StandIn? vm = entry.value.vm;
+    if (vm == null) {
+      continue;
+    }
+    final Runner? host = runners[vm.runner];
+    if (host == null || host.vm != null || vm.runner == entry.key) {
+      throw FormatException(
+          'runners.${entry.key}.vm.runner: "${vm.runner}" must be another runner of the model, one with no vm of its own');
+    }
+  }
 
   final List<String>? unread =
       top.containsKey('unread') ? _unreadPatterns(top['unread']) : null;
@@ -602,7 +613,7 @@ Runner _runner(
 ) {
   final Map<String, Object?> map = _map(node, path);
   _only(map, path,
-      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown'});
+      const <String>{'title', 'at', 'versions', 'scarce', 'ceiling', 'slowdown', 'vm'});
   int? ceiling;
   if (map.containsKey('ceiling')) {
     ceiling = _int(map['ceiling'], '$path.ceiling');
@@ -657,7 +668,38 @@ Runner _runner(
     scarce,
     ceiling,
     slowdown,
+    map.containsKey('vm') ? _standIn(map['vm'], '$path.vm') : null,
   );
+}
+
+/// Reads a runner's `vm`: the runner the virtual machine boots on, the row
+/// keys of its job, the minutes it adds to a row's limit, and how the
+/// runner's rows use it.
+StandIn _standIn(Object? node, String path) {
+  final Map<String, Object?> map = _map(node, path);
+  _only(map, path, const <String>{'runner', 'keys', 'minutes', 'use'});
+  final int minutes = _int(_need(map, path, 'minutes'), '$path.minutes');
+  if (minutes < 0) {
+    throw FormatException('$path.minutes: must be a whole number of minutes, 0 or above');
+  }
+  return StandIn(
+    _string(_need(map, path, 'runner'), '$path.runner'),
+    _textMap(_need(map, path, 'keys'), '$path.keys'),
+    minutes,
+    map.containsKey('use')
+        ? _standInUse(_string(map['use'], '$path.use'), '$path.use')
+        : StandInUse.fallback,
+  );
+}
+
+StandInUse _standInUse(String text, String path) {
+  for (final StandInUse use in StandInUse.values) {
+    if (use.name == text) {
+      return use;
+    }
+  }
+  throw FormatException(
+      '$path: "$text" is not one of ${StandInUse.values.map((StandInUse u) => u.name).join(', ')}');
 }
 
 /// Reads a `slowdown` key of a runner or a factor value: a whole number above 0,
@@ -723,6 +765,8 @@ Check _check(
     'permissions',
     'permissions_why',
     'on_forks',
+    'vm',
+    'vm_why',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -764,6 +808,23 @@ Check _check(
   final Map<String, String> permissions = statesPermissions
       ? _permissions(map['permissions'], '$path.permissions')
       : const <String, String>{};
+  String? noVmWhy;
+  if (map.containsKey('vm')) {
+    if (_flag(map['vm'], '$path.vm')) {
+      throw FormatException(
+          '$path.vm: only false is stated; a check runs in its runner\'s virtual machine unless it says otherwise');
+    }
+    noVmWhy = map.containsKey('vm_why') ? _string(map['vm_why'], '$path.vm_why') : null;
+    if (noVmWhy == null || noVmWhy.trim().isEmpty) {
+      throw FormatException(
+          '$path.vm_why: a check that states vm: false says why its rows cannot run in the virtual machine');
+    }
+    if (noVmWhy != noVmWhy.trim() || _hasControl(noVmWhy)) {
+      throw FormatException('$path.vm_why: must be one line without a control character');
+    }
+  } else if (map.containsKey('vm_why')) {
+    throw FormatException('$path.vm_why: only a check with vm: false has one');
+  }
   final bool onForks =
       map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
   if (map.containsKey('on_forks') && !permissions.values.contains('write')) {
@@ -791,6 +852,7 @@ Check _check(
     permissions: permissions,
     permissionsWhy: permissionsWhy,
     onForks: onForks,
+    noVmWhy: noVmWhy,
   );
 }
 
@@ -1288,15 +1350,9 @@ Factor _factor(
     for (final MapEntry<String, Object?> entry in items.entries) {
       final String at = '$path.values.${entry.key}';
       final Map<String, Object?> info = _map(entry.value, at);
-      _only(info, at, const <String>{'title', 'keys', 'slowdown', 'stage_key'});
+      _only(info, at, const <String>{'title', 'keys', 'slowdown'});
       _name(entry.key, at);
       final int? slowdown = _slow(info, at);
-      final bool stageKey = info.containsKey('stage_key')
-          ? _flag(info['stage_key'], '$at.stage_key')
-          : false;
-      if (stageKey && !staged) {
-        throw FormatException('$at.stage_key: only a staged factor value reports a stage key');
-      }
       final String title = info.containsKey('title')
           ? _safe(_string(info['title'], '$at.title'), '$at.title',
               templates: range != null)
@@ -1317,7 +1373,6 @@ Factor _factor(
                   of.value, '$keysAt.of.${of.key}', range != null),
           },
           slowdown: slowdown,
-          stageKey: stageKey,
         ));
       } else {
         values.add(FactorValue(
@@ -1327,7 +1382,6 @@ Factor _factor(
               ? _keys(stated, '$at.keys', range != null)
               : const <String, String>{},
           slowdown: slowdown,
-          stageKey: stageKey,
         ));
       }
     }

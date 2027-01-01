@@ -1228,6 +1228,34 @@ lint "$work/hand-good"
 clean "$(hand_section "$out")" "a job with the four minutes of a generated one"
 ok "a job that runs a row written by hand outlives the row by the minutes a generated one has"
 
+# --- nothing writes the Actions cache ----------------------------------------
+
+outside_section() {
+  awk '/^── every outside action has a line/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+# outside <dir> <uses> [<with line>]: a repository with one action.yml that uses it.
+outside() {
+  mkdir -p "$1/actions/demo"
+  git -C "$1" init -q
+  printf 'runs:\n  using: composite\n  steps:\n    - uses: %s@v1\n' "$2" > "$1/actions/demo/action.yml"
+  [ -z "${3:-}" ] || printf '      with:\n        %s\n' "$3" >> "$1/actions/demo/action.yml"
+  git -C "$1" add -A
+  lint "$1"
+}
+outside "$work/outside-cache" actions/cache/restore
+flagged "$(outside_section "$out")" "actions/demo/action.yml:4: actions/cache/restore writes the GitHub Actions cache" "a refused action"
+outside "$work/outside-new" someone/new-action
+flagged "$(outside_section "$out")" "someone/new-action has no line in tool/outside_actions.txt" "an action with no line"
+outside "$work/outside-uv" astral-sh/setup-uv
+flagged "$(outside_section "$out")" "give it the input enable-cache: false" "an action that caches by default"
+outside "$work/outside-uv-off" astral-sh/setup-uv "enable-cache: false"
+clean "$(outside_section "$out")" "an action whose cache is off"
+outside "$work/outside-java" actions/setup-java "cache: gradle"
+flagged "$(outside_section "$out")" "the input cache of actions/setup-java" "an input that switches a cache on"
+outside "$work/outside-java-off" actions/setup-java "java-version: 17"
+clean "$(outside_section "$out")" "the same action without it"
+ok "an outside action that writes the Actions cache, or that has no line in the table, is a finding"
+
 # --- no yq, and a root that is not a folder ---------------------------------
 
 mkdir "$work/nobin"

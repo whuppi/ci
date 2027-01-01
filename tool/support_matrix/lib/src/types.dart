@@ -5,7 +5,15 @@ library;
 class Runner {
   /// Creates a runner.
   const Runner(this.title, this.at,
-      [this.versions = const <String, String>{}, this.scarce, this.ceiling, this.slowdown]);
+      [this.versions = const <String, String>{},
+      this.scarce,
+      this.ceiling,
+      this.slowdown,
+      this.vm]);
+
+  /// The virtual machine that can run this runner's rows on another runner;
+  /// null when the model states none.
+  final StandIn? vm;
 
   /// The short name used in row names.
   final String title;
@@ -28,6 +36,44 @@ class Runner {
   /// How many times slower than a desk this machine may be; null when the
   /// model states none.
   final int? slowdown;
+}
+
+/// How a runner's rows use its virtual machine: a `vm`'s `use`.
+enum StandInUse {
+  /// Two jobs, and one of them runs the row: the runner's own when it gets a
+  /// machine in time, else the virtual machine's.
+  fallback,
+
+  /// One job, in the virtual machine. The runner's own machines are never
+  /// asked for.
+  always,
+
+  /// Two jobs: the virtual machine's always runs the row and must pass, and
+  /// the runner's own runs it too when it gets a machine.
+  both,
+}
+
+/// A virtual machine that stands in for a runner whose machines are not always
+/// to be had: a runner's `vm`. By its [use], each row of that runner is two
+/// jobs of a run, one on the runner and one in the machine, or the machine's
+/// job alone.
+class StandIn {
+  /// Creates a substitute.
+  const StandIn(this.runner, this.keys, this.minutes,
+      [this.use = StandInUse.fallback]);
+
+  /// How the runner's rows use the machine.
+  final StandInUse use;
+
+  /// The runner key the virtual machine boots on.
+  final String runner;
+
+  /// The row keys the machine's job carries beside the row's own; they say
+  /// that the row runs in the machine, where its capabilities are set up.
+  final Map<String, String> keys;
+
+  /// The minutes the machine adds to a row's limit: its boot, and its speed.
+  final int minutes;
 }
 
 /// What decides whether a proof passes, and so what a person does when it is
@@ -108,7 +154,12 @@ class Check {
     this.permissions = const <String, String>{},
     this.permissionsWhy,
     this.onForks = false,
+    this.noVmWhy,
   });
+
+  /// Why the check's rows never run in their runner's virtual machine (the
+  /// check's `vm: false` and its `vm_why`); null for a check that runs there.
+  final String? noVmWhy;
 
   /// Whether the check's rows run on a pull request from a fork although their
   /// grant writes: GitHub lowers a fork's token to read, and the capabilities
@@ -181,16 +232,11 @@ class FactorValue {
     this.tableRunner,
     this.tableWalk,
     this.slowdown,
-    this.stageKey = false,
   });
 
   /// How many times slower than a desk this value makes a row; null when the
   /// value states none.
   final int? slowdown;
-
-  /// Whether this staged value's row reports its exact cache key to the next
-  /// stage through the job output `stage-key`.
-  final bool stageKey;
 
   /// The value's name.
   final String name;
@@ -981,7 +1027,6 @@ class RunRow {
     this.onForks = false,
     this.stage,
     this.stageAfter,
-    this.stageKey = false,
   });
 
   /// The check's `on_forks`.
@@ -1001,10 +1046,6 @@ class RunRow {
   /// The value of the staged factor before [stage]; null for the first stage
   /// and for a row that is not a stage.
   final String? stageAfter;
-
-  /// Whether this staged row's value reports its exact cache key to the next
-  /// stage through the job output `stage-key`.
-  final bool stageKey;
 
   /// The row's name.
   final String name;

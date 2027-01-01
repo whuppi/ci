@@ -18,8 +18,18 @@
 # The page's limit: a hosted Mac still refused every address five and a half
 # minutes after bootstatus had ended. The limit is near twice that, and a
 # device that is ready sooner is waited for no longer than it needs.
+#
+# IOS_SIMULATOR_SCALE multiplies every limit of the script that sources this file, its own
+# ones too: a Mac that is emulated needs several times as long. It is 1 when unset.
 : "${IOS_SIMULATOR_COMMAND_LIMIT:=120}"   # seconds a short simctl or disk command may run
 : "${IOS_SIMULATOR_BOOT_LIMIT:=490}"      # seconds a device may take to boot
 : "${IOS_SIMULATOR_STILL_LIMIT:=210}"     # seconds a boot may say nothing new
 : "${IOS_SIMULATOR_PAGE_LIMIT:=600}"      # seconds the booted device may take to load a page in Safari
 : "${IOS_SIMULATOR_PAGE_PAUSE:=1}"        # seconds between looks for the page
+if [ "${IOS_SIMULATOR_SCALE:-1}" != 1 ]; then
+  for limit_name in ${!IOS_SIMULATOR_@}; do
+    case "$limit_name" in
+      *_LIMIT) printf -v "$limit_name" '%s' "$(awk -v l="${!limit_name}" -v s="$IOS_SIMULATOR_SCALE" 'BEGIN { print l * s }')" ;;
+    esac
+  done
+fi

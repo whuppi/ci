@@ -8,27 +8,12 @@ description: >
   of the work.
 
 inputs:
-  sdk-cache-backend:
-    description: >
-      Where the Flutter SDK cache (~/.fvm_cache, ~0.8 GB per OS) lives:
-      'gha' = actions/cache, 'ghcr' = the registry-cache capability (GitHub
-      Container Registry — free and uncapped for public repos, so four
-      SDKs stop costing a third of the 10 GB gha quota). The pub cache
-      (~30 MB) stays on gha either way.
-    required: false
-    default: 'gha'
-  cache-save:
-    description: >
-      Whether this run may write the ghcr SDK cache (gha saves itself on
-      a miss). The default branch warms; PR runs read.
-    required: false
-    default: 'true'
   floor:
     description: >
       'true' installs, after the pinned SDK, the Flutter version the package
       pins as FLUTTER_FLOOR_VERSION in its own tool/versions.env, so a make
       target can run with it, through the outputs floor-dart and
-      floor-flutter. The version joins the SDK cache key. 'false' installs
+      floor-flutter. 'false' installs
       the pinned SDK alone.
     required: false
     default: 'false'
@@ -44,49 +29,6 @@ outputs:
 runs:
   using: composite
   steps:
-    # Both gha caches here stay on the post step of actions/cache, after the
-    # row's target. Neither holds a build. The target adds to both: packages of the
-    # projects it resolves itself, and the engine files of its platform that Flutter
-    # downloads into the SDK on the first build. Saved after the install they
-    # would lack those, and every later row would download them again.
-    - name: Cache pub packages
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        # Windows: cache the workspace-drive pub cache the install step pins
-        # below (the C: default is a different drive from the D: checkout and
-        # breaks Kotlin plugin builds). Elsewhere the ~ default is fine.
-        path: ${{ runner.os == 'Windows' && format('{0}/pub-cache', runner.temp) || '~/.pub-cache' }}
-        key: pub-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.yaml', 'example/pubspec.yaml') }}
-        restore-keys: pub-${{ runner.os }}-${{ runner.arch }}-
-
-    # The SDK key is the version named in .fvmrc, never a hash of the file:
-    # `fvm install` rewrites .fvmrc, so hashFiles('.fvmrc') differs between
-    # the restore before it and the save after it — the save then lands
-    # under a key no restore ever asks for (measured: every run missed and
-    # pushed a fresh 780 MB copy).
-    - name: SDK version
-      id: sdk
-      shell: bash
-      env:
-        FVM_FLOOR: ${{ inputs.floor }}
-      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" version
-
-    - name: Cache Flutter SDK (FVM)
-      if: inputs.sdk-cache-backend == 'gha'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.fvm_cache
-        key: fvm-sdk-${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
-
-    - name: Restore Flutter SDK (ghcr)
-      if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
-      with:
-        phase: restore
-        name: fvm-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
-        path: ~/.fvm_cache
-
     - name: Install FVM
       shell: bash
       env:
@@ -152,15 +94,3 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/fvm.sh" floor
-
-    # Saved here, after `fvm install`, from the same composite — an SDK is
-    # exact-keyed on .fvmrc, so no fallback tag.
-    - name: Save Flutter SDK (ghcr)
-      if: inputs.sdk-cache-backend == 'ghcr'
-      uses: whuppi/ci/actions/capabilities/registry-cache@main
-      with:
-        phase: save
-        save: ${{ inputs.cache-save }}
-        name: fvm-sdk
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.sdk.outputs.version }}${{ steps.sdk.outputs.floor != '' && format('-floor-{0}', steps.sdk.outputs.floor) || '' }}
-        path: ~/.fvm_cache

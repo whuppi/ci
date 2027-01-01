@@ -15,7 +15,10 @@ import 'types.dart';
 class Generated {
   /// Creates a result.
   const Generated(this.blocks, this.problems,
-      {this.rowJobs = const <RowJob>[], this.planTable = ''});
+      {this.rowJobs = const <RowJob>[], this.planTable = '', this.notices = const <String>[]});
+
+  /// What a reader should know and nothing is wrong with, one line each.
+  final List<String> notices;
 
   /// Block name to its text; every text ends in a newline.
   final Map<String, String> blocks;
@@ -58,7 +61,7 @@ Generated generateBlocks(
       if (!check.isLocal && check.notInCheck == null) check,
   ];
 
-  final List<RowJob> jobs = rowJobsOf(rows);
+  final List<RowJob> jobs = rowJobsOf(withStandIns(rows, model.runners, model.checks));
   final List<String> fast = <String>[];
   for (final Check check in notInCheck) {
     final Map<String, String>? keys =
@@ -102,7 +105,10 @@ Generated generateBlocks(
     }
   }
 
-  final List<String> labels = <String>{for (final RunRow row in rows) row.runner}.toList()
+  final List<String> labels = <String>{
+    for (final RowJob job in jobs)
+      for (final RunRow row in job.rows) row.runner,
+  }.toList()
     ..sort();
   return Generated(<String, String>{
     'rows': rowJobsText(jobs, rowSteps),
@@ -115,7 +121,11 @@ Generated generateBlocks(
         'unread: |',
         for (final String pattern in model.unread!) '  $pattern',
       ]),
-  }, problems, rowJobs: jobs, planTable: planTableJson(jobs));
+  },
+      problems,
+      rowJobs: jobs,
+      planTable: planTableJson(jobs),
+      notices: standInNotices(rows, model.runners, model.checks));
 }
 
 /// The last line of the `readme` block for a model with `doc_link`: a link to

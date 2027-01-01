@@ -15,7 +15,7 @@ updates:
     cooldown:
       default-days: 7
     # One reviewable PR per scan, not one per directory — the same
-    # actions/cache bump otherwise lands as four separate PRs.
+    # actions/checkout bump otherwise lands as four separate PRs.
     groups:
       actions:
         patterns: ["*"]

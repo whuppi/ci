@@ -1,22 +1,14 @@
 #!/usr/bin/env bash
 # Proves rust.sh offline, phase by phase. A throwaway git repository with two
 # vendored crate folders stands in for a package's checkout; stubs stand in for
-# rustup, rustc and cargo. Nothing is installed and nothing reaches a network.
-#
-# The cache keys and path lists are the identity of every cache this capability
-# fills: a character that moves makes every archive unreachable and throws the
-# caches of every package away without an error. So every value the script
-# computes for a key or a path list is written out in full below, against the
-# value the capability produced before its logic became a script.
+# rustup and rustc. Nothing is installed and nothing reaches a network.
 #
 # Covers: revisions (the output lines for two vendor paths, the refusals of a
 # path that is absolute, climbs, holds odd characters, has no git revision or
 # is missing, and of an empty family with the cache on), toolchain (the rustup
 # calls and the target list), target-dir (the file and its refusals),
-# target-key (key, fallback and paths for an engine family and a cache family),
-# drop-path-packages (cargo's own list decides which fingerprints go; a cargo
-# failure stops the job), drop-fingerprints (a library that is gone or empty),
-# restored-artifacts (the log line), pin-mtimes (what is pinned, what is not),
+# crates (the slot, a key that follows the lock files and the Rust pin and nothing
+# else, and paths with no target folder in them),
 # cache-hit (the result of a restore, and none when no cache ran) and cargo-env
 # (the file and its line).
 # Run by `make test-tools`.
@@ -64,26 +56,7 @@ cat > "$dir/bin/rustc" <<'STUB'
 #!/usr/bin/env bash
 echo "rustc 1.90.0 (stub)"
 STUB
-# cargo metadata: the engine's resolved set lists the engine, the tool and a
-# registry crate (serde, which has a source); a workspace lists its members.
-# CARGO_FAIL=resolve|members|empty makes one of the calls fail or list nothing.
-cat > "$dir/bin/cargo" <<'STUB'
-#!/usr/bin/env bash
-echo "cargo $*" >> "$ORDER_LOG"
-case "$*" in
-  *"--no-deps"*"vendor/engine/Cargo.toml"*)
-    [ "${CARGO_FAIL:-}" != members ] || exit 1
-    [ "${CARGO_FAIL:-}" != empty ] || { echo '{"packages":[]}'; exit 0; }
-    echo '{"packages":[{"name":"engine","source":null}]}' ;;
-  *"--no-deps"*"vendor/tool/Cargo.toml"*)
-    echo '{"packages":[{"name":"tool","source":null}]}' ;;
-  *"--locked"*"vendor/engine/Cargo.toml"*)
-    [ "${CARGO_FAIL:-}" != resolve ] || exit 1
-    echo '{"packages":[{"name":"engine","source":null},{"name":"tool","source":null},{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index"}]}' ;;
-  *) echo "stub cargo: unknown call $*" >&2; exit 2 ;;
-esac
-STUB
-chmod +x "$dir/bin/rustup" "$dir/bin/rustc" "$dir/bin/cargo"
+chmod +x "$dir/bin/rustup" "$dir/bin/rustc"
 
 # --- running the script --------------------------------------------------
 
@@ -119,28 +92,16 @@ vendor/tool"
 
 # --- revisions -----------------------------------------------------------
 
-paths_out="vendor/engine/target
-vendor/tool/target
-~/.cargo/registry/index
-~/.cargo/registry/cache
-~/.cargo/git/db"
 run 0 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=true FAMILY=fam
 same "$dir/result" "engine-rev=$engine_rev
-revs=$revs
-workspaces<<__RESULT_workspaces__
-vendor/engine -> target
-vendor/tool -> target
-__RESULT_workspaces__
-paths<<__RESULT_paths__
-$paths_out
-__RESULT_paths__"
-ok "revisions: engine-rev, revs in vendor-paths order, the workspaces and the paths, in the exact lines and heredoc delimiters"
+revs=$revs"
+ok "revisions: engine-rev, and revs in vendor-paths order"
 
 run 0 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=false FAMILY=
 has "$dir/result" "revs=$revs"
 ok "revisions: an empty family is allowed when the cache is off"
 run 1 revisions INPUTS_VENDOR_PATHS="$paths_in" INPUTS_CACHE=true FAMILY=
-has "$dir/out" "::error::rust: cache is on and neither cache-key nor engine-key is set; an empty family would share one archive between unrelated rows"
+has "$dir/out" "::error::rust: cache is on and cache-key is not set; an empty family would share one archive between unrelated rows"
 ok "revisions: the cache on with an empty family is refused"
 
 for bad in /abs/path vendor/../x 'vendor/a$b'; do
@@ -187,83 +148,29 @@ for bad in /abs/file ../up "has space"; do
 done
 ok "target-dir: an absolute path, a climbing path and odd characters are refused"
 
-# --- target-key ----------------------------------------------------------
+# --- crates --------------------------------------------------------------
 
-keypaths="$paths_out"
-run 0 target-key FAMILY=engine-fam REVS="$revs" PATHS="$keypaths" HASHES=abc123 RUNNER_OS=Linux RUNNER_ARCH=X64
-same "$dir/result" "key=engine-fam-Linux-X64-$revs-abc123
-fallback=engine-fam-Linux-X64-latest
+crates() { run 0 crates INPUTS_VENDOR_PATHS="$paths_in" FAMILY=fam RUNNER_OS=macOS RUNNER_ARCH=ARM64; }
+key_now() { crates; sed -n 's/^key=//p' "$dir/result"; }
+key="$(key_now)"
+same "$dir/result" "slot=crates-fam-macos-arm64
+key=$key
 paths<<__RESULT_paths__
-$keypaths
+~/.cargo/registry/index
+~/.cargo/registry/cache
+~/.cargo/git/db
 __RESULT_paths__"
-ok "target-key: the engine family's key, fallback and paths"
-run 0 target-key FAMILY=cache-fam REVS="$revs" PATHS="$keypaths" HASHES=abc123 RUNNER_OS=macOS RUNNER_ARCH=ARM64
-same "$dir/result" "key=cache-fam-macOS-ARM64-$revs-abc123
-fallback=cache-fam-macOS-ARM64-latest
-paths<<__RESULT_paths__
-$keypaths
-__RESULT_paths__"
-ok "target-key: the cache family's key and fallback on another system"
-
-# --- drop-path-packages --------------------------------------------------
-
-fp="$dir/pkg/vendor/engine/target/debug/.fingerprint"
-mkdir -p "$fp/engine-aaa" "$fp/tool-bbb" "$fp/serde-ccc" "$fp/other-ddd" "$dir/pkg/vendor/tool/target/debug/.fingerprint/tool-eee"
-run 0 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor
-[ ! -e "$fp/engine-aaa" ] && [ ! -e "$fp/tool-bbb" ] && [ ! -e "$dir/pkg/vendor/tool/target/debug/.fingerprint/tool-eee" ] || fail "a path package's fingerprint was kept"
-[ -d "$fp/serde-ccc" ] && [ -d "$fp/other-ddd" ] || fail "a registry crate's fingerprint was dropped"
-same "$dir/out" "fallback restore: 3 fingerprints of path packages dropped (2 packages); they rebuild"
-has "$dir/order" "cargo metadata --format-version 1 --locked --manifest-path vendor/engine/Cargo.toml"
-has "$dir/order" "cargo metadata --no-deps --format-version 1 --manifest-path vendor/tool/Cargo.toml"
-ok "drop-path-packages: the set is cargo's own: the engine's path packages and every workspace member go, a registry crate stays"
-mkdir -p "$fp/engine-aaa"
-run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=resolve
-has "$dir/out" "::error::rust: cargo metadata failed for vendor/engine"
-[ -d "$fp/engine-aaa" ] || fail "a fingerprint was dropped after cargo failed"
-run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=members
-has "$dir/out" "::error::rust: cargo metadata --no-deps failed in vendor/engine"
-run 1 drop-path-packages INPUTS_VENDOR_PATHS="$paths_in" INPUTS_VENDOR_ROOT=vendor CARGO_FAIL=empty
-has "$dir/out" "::error::rust: cargo metadata listed no package in vendor/engine"
-ok "drop-path-packages: a cargo failure, or a workspace with no package, stops the job and drops nothing"
-
-# --- drop-fingerprints ---------------------------------------------------
-
-rm -rf "$dir/pkg/vendor/engine/target" "$dir/pkg/vendor/tool/target"
-prof="$dir/pkg/vendor/engine/target/debug"
-mkdir -p "$prof/.fingerprint/good-aa" "$prof/.fingerprint/empty-bb" "$prof/.fingerprint/gone-cc" "$prof/deps"
-for u in good-aa empty-bb gone-cc; do echo "{}" > "$prof/.fingerprint/$u/lib-${u%-*}"; echo "{}" > "$prof/.fingerprint/$u/lib-${u%-*}.json"; done
-echo "x" > "$prof/deps/libgood-aa.rlib"; echo "x" > "$prof/deps/libgood-aa.rmeta"
-: > "$prof/deps/libempty-bb.rlib"
-run 0 drop-fingerprints INPUTS_VENDOR_ROOT=vendor
-[ -d "$prof/.fingerprint/good-aa" ] || fail "a fingerprint with its library was dropped"
-[ ! -e "$prof/.fingerprint/empty-bb" ] || fail "a fingerprint with an empty library was kept"
-[ ! -e "$prof/.fingerprint/gone-cc" ] || fail "a fingerprint with no library was kept"
-same "$dir/out" "library fingerprints dropped for a missing or empty library: 2"
-ok "drop-fingerprints: a fingerprint whose library is gone or empty is dropped, one with its library stays"
-
-# --- restored-artifacts --------------------------------------------------
-
-rm -rf "$dir/pkg/vendor/engine/target"
-t="$dir/pkg/vendor/engine/target/aarch64-linux-android/release"
-mkdir -p "$t/deps" "$t/.fingerprint/eng-111" "$t/.fingerprint/eng-222" "$t/.fingerprint/dep-333"
-: > "$t/deps/libeng.so"; : > "$t/deps/libeng-aaa.rlib"; : > "$t/deps/libeng-bbb.rlib"; : > "$t/deps/libeng.a"; : > "$t/deps/libother.so"
-run 0 restored-artifacts INPUTS_VENDOR_PATHS="$paths_in" INPUTS_ENGINE_GLOB=eng
-same "$dir/out" "  aarch64-linux-android/release/: engine outputs=2 rlibs=2 fingerprints=2"
-ok "restored-artifacts: the engine outputs, rlibs and fingerprints are counted per target triple"
-
-# --- pin-mtimes ----------------------------------------------------------
-
-rm -rf "$dir/pkg/vendor/engine/target"
-mkdir -p "$dir/pkg/vendor/engine/target/debug"
-echo "x" > "$dir/pkg/vendor/engine/target/debug/Cargo.toml"
-run 0 pin-mtimes INPUTS_VENDOR_ROOT=vendor
-same "$dir/out" "vendor mtimes pinned (Cargo.toml newest)"
-v="$dir/pkg/vendor"
-[ ! "$v/engine/src/lib.rs" -nt "$v/tool/src/lib.rs" ] && [ ! "$v/tool/src/lib.rs" -nt "$v/engine/src/lib.rs" ] || fail "two sources have different mtimes"
-[ ! "$v/engine/Cargo.lock" -nt "$v/engine/src/lib.rs" ] || fail "a source is newer than another"
-[ "$v/engine/Cargo.toml" -nt "$v/engine/src/lib.rs" ] && [ "$v/tool/Cargo.toml" -nt "$v/tool/src/lib.rs" ] || fail "a Cargo.toml is not newer than the sources"
-[ "$v/engine/target/debug/Cargo.toml" -nt "$v/engine/Cargo.toml" ] || fail "a file under target/ was pinned"
-ok "pin-mtimes: sources share one old mtime, each Cargo.toml is newer, a file under target/ is left alone"
+ok "crates: the slot names the family and the system in lower case, and the paths hold what cargo downloads and no target folder"
+echo '// edited' >> "$dir/pkg/vendor/engine/src/lib.rs"
+mkdir -p "$dir/pkg/vendor/engine/target"; echo x > "$dir/pkg/vendor/engine/target/Cargo.lock"
+[ "$(key_now)" = "$key" ] || fail "a source or a lock under target/ moved the key"
+echo '# more' >> "$dir/pkg/vendor/engine/Cargo.lock"
+second="$(key_now)"
+[ "$second" != "$key" ] || fail "an edited lock file kept the key"
+printf 'RUST_VERSION="1.91.0"\n' > "$dir/pins"
+cp "$dir/pins" "$dir/pkg/tool/versions.env"
+[ "$(key_now)" != "$second" ] || fail "another Rust kept the key"
+ok "crates: the key follows the lock files and the Rust pin, and nothing else"
 
 # --- cargo-env -----------------------------------------------------------
 

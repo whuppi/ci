@@ -25,14 +25,9 @@ inputs:
     required: false
     default: ''
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache-save, rust-cache, rust-cache-save, artifact-cache, artifact-cache-save, registry-cache-fresh and pods-cache-fresh. No other: an override of what a row proves makes its name and the support table untrue"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
-
-outputs:
-  stage-key:
-    description: "The exact cache key a staged pods-cache save reported; passed to the next stage"
-    value: ${{ steps.setup.outputs.stage-key }}
 
 runs:
   using: composite
@@ -64,9 +59,10 @@ runs:
         launch-watchdog: ${{ steps.setup.outputs.launch-watchdog }}
         env-file: ${{ steps.setup.outputs.env-file }}
         linux-vm-dir: ${{ steps.setup.outputs.linux-vm-dir }}
-        rust-ghcr-target-key: ${{ steps.setup.outputs.rust-ghcr-target-key }}
-        rust-ghcr-target-fallback: ${{ steps.setup.outputs.rust-ghcr-target-fallback }}
-        rust-ghcr-target-paths: ${{ steps.setup.outputs.rust-ghcr-target-paths }}
+        macos-vm-dir: ${{ steps.setup.outputs.macos-vm-dir }}
+        rust-crates-slot: ${{ steps.setup.outputs.rust-crates-slot }}
+        rust-crates-key: ${{ steps.setup.outputs.rust-crates-key }}
+        rust-crates-paths: ${{ steps.setup.outputs.rust-crates-paths }}
 
     # A row whose setup booted an iOS simulator (it has the watchdog) says how its page was lost.
     # A row that reached its limit saved that in row-run, while the phone was still up.

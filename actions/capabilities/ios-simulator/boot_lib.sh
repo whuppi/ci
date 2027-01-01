@@ -55,7 +55,11 @@ bootstatus_wait() {
   boot_said=""
   : > "$log"
   rm -f "$status_file"
-  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+  # The log holds bootstatus's words alone, since its last line is read as the device's
+  # status: bounded's own stderr stays out of it (its clock is a program of its own, which
+  # complains of a closed pipe when stop_tree ends its reader first). The limit bounded
+  # would name there is named below.
+  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" bash -c 'exec "$@" > "$0" 2>&1' "$log" xcrun simctl bootstatus "$udid" -b 2> /dev/null
    echo "$?" > "$status_file") &
   pid=$!
   while [ ! -s "$status_file" ]; do
@@ -85,9 +89,10 @@ bootstatus_wait() {
       fi
     fi
     if [ -z "$finished_deadline" ] && clock_past "$(clock_at)" "$still_deadline"; then
+      # Read before the stop: what a command says as it is ended is no status.
+      boot_said="it stood at '$(awk 'NF { sub(/^[ \t]+/, ""); last = $0 } END { print last }' "$log")' for $IOS_SIMULATOR_STILL_LIMIT seconds"
       stop_tree "$pid"
       wait "$pid" 2>/dev/null || true
-      boot_said="it stood at '$(awk 'NF { sub(/^[ \t]+/, ""); last = $0 } END { print last }' "$log")' for $IOS_SIMULATOR_STILL_LIMIT seconds"
       mac_load
       return 3
     fi
