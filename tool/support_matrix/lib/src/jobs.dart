@@ -108,7 +108,12 @@ bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
 /// that keep the unread files wait only for the base job of their own kind: a
 /// run of those rows alone leaves the other base job out, and a job that waits
 /// for one that never runs is skipped, which the gate would let pass.
-List<RowJob> rowJobsOf(List<RunRow> rows) {
+List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
+  // With the switch on, a row that a machine with an encrypted image runs needs the
+  // key in every run that takes it, as a row that boots such a machine itself does:
+  // a run without the key leaves its job out, and never moves it to a hosted Mac.
+  bool needs(RunRow row) =>
+      row.needsKey || (virtualMacs && (row.virtualMac?.secret ?? false));
   final Map<String, List<RunRow>> groups = <String, List<RunRow>>{};
   final Map<String, RunRow> first = <String, RunRow>{};
   for (final RunRow row in rows) {
@@ -116,7 +121,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
         stage: row.stage,
         onForks: row.onForks,
         keepsUnread: _keepsUnread(row),
-        needsKey: row.needsKey);
+        needsKey: needs(row));
     groups.putIfAbsent(id, () => <RunRow>[]).add(row);
     first.putIfAbsent(id, () => row);
   }
@@ -128,7 +133,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       if (isRarerClass(sample.rowClass))
         for (final bool kind in <bool>[if (!keeps) false, true])
           rowJobId(RowClass.base, sample.grant, false,
-              onForks: sample.onForks, keepsUnread: kind, needsKey: sample.needsKey),
+              onForks: sample.onForks, keepsUnread: kind, needsKey: needs(sample)),
     ].where(groups.containsKey).toList();
     final String? previous = sample.stageAfter == null
         ? null
@@ -136,7 +141,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
             stage: sample.stageAfter,
             onForks: sample.onForks,
             keepsUnread: keeps,
-            needsKey: sample.needsKey);
+            needsKey: needs(sample));
     final String? stageWait = groups.containsKey(previous) ? previous : null;
     final List<String> whys = <String>{
       for (final RunRow row in groups[id]!)
@@ -149,7 +154,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows) {
       grant: sample.grant,
       onForks: sample.onForks,
       keepsUnread: keeps,
-      needsKey: sample.needsKey,
+      needsKey: needs(sample),
       waitsFor: <String>[?stageWait, ...bases],
       oneAtATime: sample.walked,
       rows: groups[id]!,
@@ -192,10 +197,20 @@ Map<String, String> permissionsOf(RowJob job) {
   return <String, String>{for (final String k in all.keys.toList()..sort()) k: all[k]!};
 }
 
+/// The environment whose approval holds the jobs of the strangers' workflow.
+const String outsideEnvironment = 'outside';
+
+/// The jobs of the strangers' workflow among [jobs]: those whose rows need the
+/// image key and no grant that writes, since a fork's token only reads.
+List<RowJob> outsideJobsOf(List<RowJob> jobs) => <RowJob>[
+      for (final RowJob job in jobs)
+        if (job.needsKey && !job.sameRepository) job,
+    ];
+
 /// The text of every rows job, each at two spaces (the job level of a workflow
 /// under `jobs:`), with [steps] written under each job's `steps:` unchanged.
 /// [steps] holds the steps at column 0; each line gets six spaces.
-String rowJobsText(List<RowJob> jobs, String steps) {
+String rowJobsText(List<RowJob> jobs, String steps, {String? environment}) {
   final StringBuffer out = StringBuffer();
   for (final RowJob job in jobs) {
     out.writeln('  ${job.id}:');
@@ -204,6 +219,9 @@ String rowJobsText(List<RowJob> jobs, String steps) {
         ? "    name: \${{ matrix.name }}\${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}"
         : '    name: \${{ matrix.name }}');
     out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
+    if (environment != null) {
+      out.writeln('    environment: $environment');
+    }
     out.writeln("    if: ${ifOf(job)}");
     out.writeln('    permissions:');
     for (final MapEntry<String, String> entry in permissionsOf(job).entries) {

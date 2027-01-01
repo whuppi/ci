@@ -1503,4 +1503,55 @@ lint "$repo"
 clean "$(mac_section "$out")" "the plan's answer and the model's rows"
 ok "a Mac label written by hand is refused, and the model's rows and the plan's answers are not"
 
+# --- the strangers' road ------------------------------------------------------
+road_section() {
+  awk '/^── a workflow on pull_request_target with rows holds nothing/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+road_on='on:
+  pull_request_target:
+    branches: [main]'
+sha=0123456789abcdef0123456789abcdef01234567
+road_job="  rows:
+    environment: outside
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: whuppi/ci/actions/row@main
+        with:
+          row: '{}'
+          image-key: \${{ secrets.MACOS_VM_IMAGE_KEY }}
+          source-repository: \${{ github.event.pull_request.head.repo.full_name }}
+          source-commit: $sha"
+repo="$work/road"
+new_repo "$repo"
+workflow "$repo" x.yml "$road_on" "$road_job"
+lint "$repo"
+clean "$(road_section "$out")" "a road that holds nothing"
+ok "a strangers' road that holds the key alone passes"
+
+# road <message> <wanted> <sed words>: the good job changed one way is refused.
+road() {
+  workflow "$repo" x.yml "$road_on" "$(sed "$3" <<<"$road_job")"
+  lint "$repo"
+  flagged "$(road_section "$out")" "$2" "$1"
+  ok "$1"
+}
+road "a checkout on the runner is refused" "checks a tree out on the runner" \
+  's|    steps:|    steps:\n      - uses: actions/checkout@'"$sha"'|'
+road "a command that brings a tree is refused" "brings a tree onto the runner" \
+  's|    steps:|    steps:\n      - run: git clone https://example.invalid/x|'
+road "another secret is refused" "reads the secret DEPLOY_TOKEN" \
+  's|image-key: .*|image-key: ${{ secrets.DEPLOY_TOKEN }}|'
+road "a write permission is refused" "grants contents: write" 's|contents: read|contents: write|'
+road "an action that is not pinned is refused" "neither whuppi/ci's nor pinned" \
+  's|    steps:|    steps:\n      - uses: someone/thing@v1|'
+road "rows with no environment are refused" "names no environment" '/environment:/d'
+road "a row with no source is refused" "no source-repository and source-commit" '/source-commit:/d'
+workflow "$repo" x.yml "$road_on" "$road_job
+    secrets: inherit"
+lint "$repo"
+flagged "$(road_section "$out")" "hands every secret on" "secrets: inherit"
+ok "secrets: inherit is refused"
+
 echo "lint_workflows_test: all cases pass"

@@ -282,6 +282,20 @@ void main() {
       }
     });
 
+    test('makes the rows of a machine with an encrypted image need the key, and the strangers\' workflow takes them', () {
+      Model keyed(String line) => parseModel(
+          '${smallModel(runners: runners, checks: check(), rows: <String>[smallRow('a1', 'b1', 'c1', runner: 'old')])}\n$line\n',
+          places: places);
+      final Generated on = generated(keyed('virtual_macs: true'));
+      expect(on.rowJobs.single.id, 'rows-base-needs-key');
+      expect(on.outsideJobs.map((RowJob j) => j.id), <String>['rows-base-needs-key']);
+      expect(on.blocks['outside-rows'], contains('    environment: outside\n'));
+      expect(on.outsideRunnerLabels, "runner-labels: 'old>keyed'\n");
+      final Generated off = generated(keyed(''));
+      expect(off.rowJobs.single.id, 'rows-base');
+      expect(off.outsideJobs, isEmpty);
+    });
+
     test('is true or false', () {
       expect(() => model('virtual_macs: on-always'),
           throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', 'virtual_macs: must be true or false')));

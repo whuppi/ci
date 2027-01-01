@@ -184,4 +184,23 @@ else
   fail "no base branch: wanted exit 2 and the usage line, got $status: $(cat "$dir/err")"
 fi
 
+# The strangers' workflow runs on pull_request_target, and its gate is required
+# beside the others.
+target="$dir/target"
+mkdir -p "$target/.github/workflows"
+cat > "$target/.github/workflows/outside.yml" <<'YAML'
+name: Rows with the image key
+on:
+  pull_request_target:
+    branches: [main]
+jobs:
+  gate:
+    name: "gate: Rows with the image key${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    steps:
+      - run: echo gate
+YAML
+echo "gate: Rows with the image key into main" > "$dir/want-target"
+names "$target" main > "$dir/got-target"
+expect "the gate of a pull_request_target workflow is required too" "$dir/want-target" "$dir/got-target"
+
 echo "required_checks_test: all cases pass"

@@ -8,12 +8,21 @@
 # as resolve_runners.sh decides. A run whose every changed file is unread
 # (UNREAD_ONLY) takes of these only the jobs whose rows keep the unread files; a
 # table that does not say which those are, written before the field was, names none.
+#
+# A pull request from a fork, or one Dependabot opened, is from outside: its own run
+# holds no key. There the jobs whose rows need it are left out, with a notice that
+# says where they run. The strangers' workflow (OUTSIDE true) is the base branch's,
+# on pull_request_target: it takes exactly those jobs, of every class, when the
+# pull request is from outside, and none otherwise, since the pull request's own
+# run holds the key and ran them.
 # Inputs come in the environment:
 #   TABLE       the plan table (default tool/support.plan.json)
 #   CLASSES     the run's classes, a JSON array of text (classes.sh prints it)
 #   UNREAD_ONLY true for such a run (classes.sh reports it as unread), else false
 #   EVENT       the event name (github.event_name)
 #   HOLDS_KEY   true when the run holds the key of a machine's image; anything else is not
+#   OUTSIDE     true in the strangers' workflow, else false
+#   PR_AUTHOR   the login that opened the pull request
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
 #   RELEASE     the version whose release the merge of this pull request starts, empty
@@ -36,8 +45,14 @@ case "$unread_only" in
   *) echo "::error::plan: UNREAD_ONLY is true or false, not '$unread_only'" >&2; exit 1 ;;
 esac
 
+outside_mode="${OUTSIDE:-false}"
+case "$outside_mode" in
+  true | false) ;;
+  *) echo "::error::plan: OUTSIDE is true or false, not '$outside_mode'" >&2; exit 1 ;;
+esac
+
 fork=false
-if [ "${EVENT:-}" = pull_request ]; then
+if [ "${EVENT:-}" = pull_request ] || [ "${EVENT:-}" = pull_request_target ]; then
   if ! { [ -n "${REPOSITORY:-}" ] && [ "${HEAD_REPO:-}" = "$REPOSITORY" ]; }; then
     fork=true
   fi
@@ -45,6 +60,24 @@ fi
 
 holds=false
 [ "${HOLDS_KEY:-}" != true ] || holds=true
+
+stranger=false
+if [ "$fork" = true ] || [ "${PR_AUTHOR:-}" = "dependabot[bot]" ]; then stranger=true; fi
+
+if [ "$outside_mode" = true ]; then
+  if [ "$stranger" != true ]; then
+    echo "::notice::plan: this pull request is from this repository, so its own run holds the image key and ran these rows; none here" >&2
+    echo '[]'
+    exit 0  # passes: the rows are the own run's, which the gate of that workflow judges
+  fi
+  # Without the key the rows would fall to a hosted Mac, which a stranger's code never reaches.
+  if [ "$holds" != true ]; then
+    echo "::error::plan: the strangers' workflow holds no image key (MACOS_VM_IMAGE_KEY), so its rows have no machine to run in" >&2
+    exit 1
+  fi
+  jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not)) | .id] | sort' "$table"
+  exit 0  # passes: the rows of a pull request from outside that need the key
+fi
 
 taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" --argjson holds "$holds" '
   [ .jobs[]
@@ -67,5 +100,14 @@ if [ -n "${RELEASE:-}" ]; then
       + (map("\(.class) \(.runners | total) (" + (.runners | to_entries | map("\(.key) \(.value)") | join(", ")) + ")") | join(", "))
   ' "$table")"
   echo "::notice::plan: the merge of this pull request starts the release of $RELEASE, so it takes every class, $cost" >&2
+fi
+if [ "$holds" != true ]; then
+  left="$(jq -r --argjson classes "$classes" '
+    [.jobs[] | select((.needs_key // false) and (.class as $c | $classes | index($c) != null)) | (.runners // {}) | to_entries[].value] | add // 0' "$table")"
+  if [ "$left" -gt 0 ]; then
+    where="they run where the image key is"
+    if [ "$stranger" = true ]; then where="they run in the strangers' workflow, after the approval of its environment"; fi
+    echo "::notice::plan: $left rows need the image key, which this run does not hold, and are left out: $where; never on a hosted Mac" >&2
+  fi
 fi
 echo "$taken"

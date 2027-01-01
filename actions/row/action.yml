@@ -28,6 +28,22 @@ inputs:
     description: "The key of a macOS machine's image (secrets.MACOS_VM_IMAGE_KEY), for the rows that say they need it (needs_key), else empty. It reaches row-setup alone, so the step that runs the package's code has no copy of it; do not give it in this step's env"
     required: false
     default: ''
+  source-repository:
+    description: "The strangers' road: a repository (owner/name) whose tree the row's macOS virtual machine fetches itself, at source-commit; the runner checks nothing out. Empty for every other row. The workflow is the base branch's"
+    required: false
+    default: ''
+  source-commit:
+    description: "The commit of source-repository the machine fetches, forty hex digits; set both or neither"
+    required: false
+    default: ''
+  source-folder:
+    description: "The folder of the package in the machine that the tree is fetched into, '.' or one folder's name"
+    required: false
+    default: '.'
+  source-prepare:
+    description: "Words run in the package folder in the machine after the fetch, such as a script of the tree that lays the package out; empty for none"
+    required: false
+    default: ''
   row-overrides:
     description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
@@ -53,6 +69,9 @@ runs:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
+        source-repository: ${{ inputs.source-repository }}
+        source-commit: ${{ inputs.source-commit }}
+        source-folder: ${{ inputs.source-folder }}
 
     - uses: whuppi/ci/actions/row-run@main
       env:
@@ -68,6 +87,10 @@ runs:
         rust-crates-slot: ${{ steps.setup.outputs.rust-crates-slot }}
         rust-crates-key: ${{ steps.setup.outputs.rust-crates-key }}
         rust-crates-paths: ${{ steps.setup.outputs.rust-crates-paths }}
+        source-repository: ${{ inputs.source-repository }}
+        source-commit: ${{ inputs.source-commit }}
+        source-folder: ${{ inputs.source-folder }}
+        source-prepare: ${{ inputs.source-prepare }}
 
     # A row whose setup booted an iOS simulator (it has the watchdog) says how its page was lost.
     # A row that reached its limit saved that in row-run, while the phone was still up.

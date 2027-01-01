@@ -864,6 +864,7 @@ class Model {
     this.docLink,
     this.probe,
     this.rowSteps,
+    this.outsideSteps,
     this.rowKeys,
     this.ranges = const <String, RangeSource>{},
     this.claims = const <Claim>[],
@@ -937,6 +938,10 @@ class Model {
   /// The path of the YAML file of steps every rows job runs, written into each
   /// job unchanged; null when the model has no rows jobs to write.
   final String? rowSteps;
+
+  /// The file of the steps every job of the strangers' workflow runs
+  /// (`outside_steps`), null when the model has none.
+  final String? outsideSteps;
 
   /// The path of the file that lists the row keys the row actions
   /// know, one per line, when the model names one.

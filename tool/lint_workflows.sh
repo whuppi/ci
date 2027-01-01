@@ -97,6 +97,11 @@
 #        model's virtual_macs is the switch). A repository is whuppi's when
 #        GITHUB_REPOSITORY_OWNER says so, else when its origin is
 #        github.com/whuppi/.
+#  20. the strangers' road holds nothing — a workflow on pull_request_target with
+#        rows checks nothing out and brings no tree onto the runner, reads no
+#        secret but the image key and GITHUB_TOKEN, grants no write, uses only
+#        whuppi/ci's and pinned actions, names an environment on every rows job,
+#        and gives every row the source its machine fetches.
 #  19. a Mac job is a row the model writes — no label of the claimed system of
 #        the tool's data/places.json is a runs-on, a matrix runner or a choice or
 #        default of a runner input outside a support:begin block, in an
@@ -178,8 +183,8 @@ key_line() {
 # rows_lines <file>: the number of every line between the rows markers, one per line.
 rows_lines() {
   awk '
-    /^[[:space:]]*# support:end rows[[:space:]]*$/ { inblock = 0; next }
-    /^[[:space:]]*# support:begin rows[[:space:]]*$/ { inblock = 1; next }
+    /^[[:space:]]*# support:end (outside-)?rows[[:space:]]*$/ { inblock = 0; next }
+    /^[[:space:]]*# support:begin (outside-)?rows[[:space:]]*$/ { inblock = 1; next }
     inblock { print NR }
   ' "$1"
 }
@@ -189,24 +194,17 @@ gate_keys() {
   yq -r '(.jobs // {}) | to_entries[] | select((.value.name // "") | test("^gate: ")) | .key' "$1" 2>/dev/null
 }
 
-# pull_request_types <file>: the types of the file's pull_request trigger, one
-# per line (GitHub's three when it states none). Status 1 when the workflow does
-# not run on pull_request.
+# pull_request_types <file>: the types of the file's pull_request and
+# pull_request_target triggers, one per line (GitHub's three when one states
+# none). Status 1 when the workflow runs on neither.
 pull_request_types() {
-  case "$(yq -r '.on | tag' "$1" 2>/dev/null)" in
-    '!!map')
-      [ "$(yq -r '.on | has("pull_request")' "$1")" = true ] || return 1
-      yq -r '.on.pull_request.types // ["opened", "synchronize", "reopened"] | .[]' "$1"
-      ;;
-    '!!seq')
-      grep -Fx pull_request <<<"$(yq -r '.on[]' "$1")" >/dev/null || return 1
-      printf '%s\n' opened synchronize reopened
-      ;;
-    *)
-      [ "$(yq -r '.on' "$1" 2>/dev/null)" = pull_request ] || return 1
-      printf '%s\n' opened synchronize reopened
-      ;;
-  esac
+  local types
+  types="$(yq -o=json '.on' "$1" 2>/dev/null | jq -r '
+    (if type == "object" then . elif type == "array" then (map({(.): null}) | add // {}) else {(.): null} end) as $on
+    | [$on | to_entries[] | select(.key == "pull_request" or .key == "pull_request_target")
+        | (.value.types? // ["opened", "synchronize", "reopened"])[]] | unique[]')" || return 1
+  [ -n "$types" ] || return 1
+  printf '%s\n' "$types"
 }
 
 # calls_pull_request <file>: status 0 when a job of the file calls the reusable
@@ -538,6 +536,8 @@ begin "a workflow with generated rows, whose plan decides their classes, has exa
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   calls=$(yq -r '(.jobs // {}) | [.[].steps[]?.uses, .[].uses] | .[] | select(. != null)' "$f" 2>/dev/null) || calls=""
   grep -q 'actions/plan' <<<"$calls" || continue
+  # The strangers' workflow runs the rows of a pull request alone, on no schedule.
+  [ "$(yq -o=json '.on' "$f" 2>/dev/null | jq -r 'if type == "object" then keys | join(" ") else tostring end')" != pull_request_target ] || continue
   # A manual workflow that only picks a runner (mac-runner-selftest) runs no row of a class.
   rows_keys=$(yq -r '(.jobs // {}) | keys | .[] | select(test("^rows-"))' "$f" 2>/dev/null) || rows_keys=""
   [ -n "$rows_keys" ] || continue
@@ -958,6 +958,55 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     | strings' | LC_ALL=C sort -u)
 done
 end_section "no Mac label is written by hand"
+
+# ── 20. the strangers' road holds nothing ─────────────────────────────
+# A workflow on pull_request_target that runs rows runs a stranger's code beside
+# the organization's image key, in a virtual Mac that fetches the tree itself. Its
+# safety is that the job holds nothing else: the runner checks nothing out, one
+# secret, no write, pinned actions, an approval on every rows job, and every row
+# names the source the machine fetches.
+begin "a workflow on pull_request_target with rows holds nothing but the image key"
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  json="$(yq -o=json '.' "$f" 2>/dev/null)" || continue
+  jq -e '(.on // {}) | if type == "object" then has("pull_request_target") elif type == "array" then index("pull_request_target") != null else . == "pull_request_target" end' <<<"$json" >/dev/null || continue
+  jq -e '[.jobs // {} | .[] | (.steps // [])[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0' <<<"$json" >/dev/null ||
+    grep -qE '^[[:space:]]*# support:begin outside-rows[[:space:]]*$' "$f" || continue
+  # Captured first: a check that did not run is a finding, never a pass.
+  if ! found="$(jq -r '
+    (.permissions // null) as $top
+    | ($top | if . == "write-all" then ["write-all\tpermissions"]
+        elif type == "object" then [to_entries[] | select(.value == "write") | "the workflow grants \(.key): write, and a stranger\u0027s code runs in it\t\(.key): write"]
+        else [] end)[],
+      ((.jobs // {}) | to_entries[] | .key as $k | .value as $j
+        | (($j.permissions // null) | if . == "write-all" then ["job \($k) grants write-all\tpermissions"]
+             elif type == "object" then [to_entries[] | select(.value == "write") | "job \($k) grants \(.key): write, and a stranger\u0027s code runs in it\t\(.key): write"]
+             else [] end)[],
+          ($j.steps // [] | .[] | (.uses // empty) as $u
+             | if ($u | test("^actions/checkout@")) then "job \($k) checks a tree out on the runner; the machine fetches it itself\t\($u)"
+               elif ($u | test("^whuppi/ci/") or test("@[0-9a-f]{40}$")) then empty
+               else "job \($k) uses \($u), which is neither whuppi/ci\u0027s nor pinned to a commit\t\($u)" end),
+          ($j.steps // [] | .[] | (.run // empty) | select(test("\\bgit +(clone|fetch|checkout|pull)\\b|\\bgh +(pr +checkout|repo +clone)\\b"))
+             | "job \($k) brings a tree onto the runner with a command\t\(split("\n")[0])"),
+          ($j | tojson | [scan("secrets\\.([A-Za-z0-9_-]+)") | .[0]] | unique | .[]
+             | select((test("^[A-Z0-9]+_VM_IMAGE_KEY$") | not) and . != "GITHUB_TOKEN")
+             | "job \($k) reads the secret \(.), and this road holds the image key alone\tsecrets.\(.)"),
+          (select($j.secrets == "inherit") | "job \($k) hands every secret on (secrets: inherit)\tsecrets: inherit"),
+          (select([$j.steps // [] | .[] | (.uses // "") | select(test("actions/row(-setup|-run)?(@|$)"))] | length > 0)
+             | (if $j.environment == null then "job \($k) runs a stranger\u0027s rows and names no environment, whose approval holds them\t\($k):" else empty end),
+               ($j.steps[] | select((.uses // "") | test("actions/row(-setup|-run)?(@|$)"))
+                 | if ((.with["source-commit"] // "") == "" or (.with["source-repository"] // "") == "") then
+                     "job \($k) runs a row with no source-repository and source-commit, so it would run what the runner holds\t\(.uses)"
+                   else empty end)))
+    ' <<<"$json")"; then
+    finding "$f" 1 "the road's check did not run on this file (jq failed above)"
+    continue
+  fi
+  while IFS=$'\t' read -r what text; do
+    [ -n "$what" ] || continue
+    finding "$f" "$(line_of "$f" 1 "$text")" "$what"
+  done <<<"$found"
+done
+end_section "no workflow with a stranger\u0027s rows holds anything else"
 
 echo ""
 if [ "$status" -eq 0 ]; then

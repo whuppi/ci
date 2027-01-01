@@ -1,0 +1,148 @@
+# The strangers' road: the rows of a pull request from a fork (or from Dependabot)
+# that need the image key, which its own run does not hold. It runs on
+# pull_request_target, so this file, its rows and its steps are the base branch's,
+# and it holds nothing but the key: the runner checks nothing out, each row's
+# virtual Mac fetches the pull request's tree by its commit, the token reads, and a
+# person approves the environment `outside` before any row starts
+# (docs/ARCHITECTURE.md, "A stranger's rows that need the key"). The workflow lint
+# holds each of these.
+name: Rows with the image key
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Takes the rows that need the key, and only for a pull request from outside.
+  plan:
+    name: "plan: The run"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      jobs: ${{ steps.decide.outputs.jobs }}
+      runners: ${{ steps.decide.outputs.runners }}
+    steps:
+      - name: The base branch's plan table
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p tool
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/tool/support.plan.json?ref=$SHA" > tool/support.plan.json
+      - id: decide
+        uses: whuppi/ci/actions/plan@main
+        with:
+          event: ${{ github.event_name }}
+          base-ref: ${{ github.base_ref }}
+          outside-only: true
+          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
+          variables: ${{ toJSON(vars) }}
+          # support:begin runner-labels
+          runner-labels: 'macos-15-intel>mac-15-intel ubuntu-24.04'
+          # support:end runner-labels
+
+# support:begin outside-rows
+  rows-base-needs-key:
+    name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
+    needs: [plan]
+    environment: outside
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-base-needs-key') }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "action: row in macos-vm mac-15-intel (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", needs_key: true, make: check-row, args: "WHERE=mac-15-intel", headless-display: true, free-disk-space: true, macos-vm: "x64", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
+          - { name: "action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", needs_key: true, make: check-ci-tool, args: "WHERE=mac-15-intel", headless-display: true, free-disk-space: true, macos-vm: "x64", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
+          - { name: "capability: Android emulator no accelerator, API 30 (macos-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, android-accel: "none", api-level: "30", timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 60 || 60 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 64 || 64 }}", class: base }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      # The steps of every job of the strangers' workflow (outside.yml), written into each
+      # job unchanged by `make support-write` (`outside_steps` in tool/support.yaml names
+      # this file). The runner checks nothing out: the machine fetches the pull request's
+      # tree by its commit into the folder ci of a package, which the tree's own script
+      # then lays out, as the rows of checks.yml do on the runner.
+      - uses: whuppi/ci/actions/row@main
+        with:
+          row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          source-repository: ${{ github.event.pull_request.head.repo.full_name }}
+          source-commit: ${{ github.event.pull_request.head.sha }}
+          source-folder: ci
+          source-prepare: bash ci/tool/ci/self_package.sh ci
+  rows-portability-needs-key:
+    name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
+    needs: [plan]
+    environment: outside
+    if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-portability-needs-key') }}
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    # The contexts reference, "Context availability", has the row
+    # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
+    # reads the plan's runners, at each row's own label as a literal index.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "action: row (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-row, java: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 68 || 30 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 72 || 34 }}", class: portability }
+          - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-sdk-floor, fvm-floor: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 48 || 20 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 52 || 24 }}", class: portability }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      # The steps of every job of the strangers' workflow (outside.yml), written into each
+      # job unchanged by `make support-write` (`outside_steps` in tool/support.yaml names
+      # this file). The runner checks nothing out: the machine fetches the pull request's
+      # tree by its commit into the folder ci of a package, which the tree's own script
+      # then lays out, as the rows of checks.yml do on the runner.
+      - uses: whuppi/ci/actions/row@main
+        with:
+          row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          source-repository: ${{ github.event.pull_request.head.repo.full_name }}
+          source-commit: ${{ github.event.pull_request.head.sha }}
+          source-folder: ci
+          source-prepare: bash ci/tool/ci/self_package.sh ci
+# support:end outside-rows
+
+  gate:
+    name: "gate: Rows with the image key${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    # support:begin gate-needs
+    needs: [plan, rows-base-needs-key, rows-portability-needs-key]
+    # support:end gate-needs
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the gate lists the Actions caches of its ref
+    steps:
+      - name: The base branch's plan table
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p tool
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/tool/support.plan.json?ref=$SHA" > tool/support.plan.json
+      - name: Judge the needed jobs
+        uses: whuppi/ci/actions/gate@main
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: ${{ needs.plan.outputs.jobs }}
