@@ -1,0 +1,87 @@
+name: Probe, that no setup assistant starts with .skipbuddy and none of the assistant's keys
+# The tree under test writes an empty .skipbuddy for runner and no key of the setup
+# assistant (guest_screen.sh). This watches a login machine for 8 minutes and reads what
+# loginwindow and UserAccountUpdater say, and which of the programs that decide hold
+# "skipbuddy". It changes nothing in the guest.
+on:
+  push:
+    branches: [probe/assistant-proof]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  watch:
+    name: No setup assistant
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key, or on a tree without the fix
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: |
+          [ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }
+          grep -F 'Users/runner/.skipbuddy' ci/actions/capabilities/macos-vm/guest_screen.sh || { echo "::error::$REF does not hold the fix"; exit 1; }
+      - name: Pin the emulator
+        run: |
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -F "$EMULATOR" ci/tool/versions.env
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The watcher
+        run: |
+          cat > watch.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          say() { echo "$*" | tee -a "$out/facts.txt"; }
+          # shellcheck disable=SC2009
+          procs() { ps -Ao pid,ppid,user,lstart,args | grep -E 'Setup Assistant.app/Contents/' | grep -v grep; }
+          say "guest booted: $(sysctl -n kern.boottime)"
+          say "runner's login window started: $(ps -Ao user,lstart,comm | grep -m1 'loginwindow')"
+          seen=""
+          end=$((SECONDS + 480))
+          while [ "$SECONDS" -lt "$end" ]; do
+            now="$(procs)"
+            if [ -n "$now" ] && [ "$now" != "$seen" ]; then say "at $(date '+%T'):"; say "$now"; seen="$now"; fi
+            sleep 5
+          done
+          say "watch ends: $(date '+%T'), $([ -n "$seen" ] && echo "a program of the setup assistant was seen" || echo "NO program of the setup assistant was seen")"
+          say "runner's loginwindow preference: $(defaults read com.apple.loginwindow 2>&1 | tr '\n' ' ')"
+          say "--- what loginwindow and UserAccountUpdater say"
+          sudo log show --last 30m --style compact --predicate '(process == "loginwindow" AND (eventMessage CONTAINS[c] "minibuddy" OR eventMessage CONTAINS "startMiniBuddy")) OR (process == "UserAccountUpdater" AND (eventMessage CONTAINS[c] "buddy" OR eventMessage CONTAINS[c] "skip")) OR eventMessage CONTAINS[c] "skipbuddy"' > "$out/log.txt" 2>&1
+          grep -v Predicate "$out/log.txt" | head -60 | cut -c1-300 | tee -a "$out/facts.txt"
+          say "--- the programs that hold the word skipbuddy"
+          grep -rl skipbuddy /System/Library/UserAccountUpdater "/System/Library/CoreServices/Setup Assistant.app" /System/Library/CoreServices/loginwindow.app /System/Library/PrivateFrameworks/SetupAssistant.framework 2> /dev/null | tee -a "$out/facts.txt"
+          exit 0  # the facts are the result
+          EOF
+          printf '\n# Of the probe.\nassistant-watch:\n\t@bash watch.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"setup assistant","make":"assistant-watch","fvm":false,"macos-vm":"arm64","macos-vm-screen":"login","timeout_minutes":45,"job_timeout_minutes":60,"class":"base"}'
+      - name: The facts
+        if: always()
+        run: |
+          if [ -f test-results/facts.txt ]; then tee -a "$GITHUB_STEP_SUMMARY" < test-results/facts.txt
+          else echo "no facts came back"; fi
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant-proof
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
