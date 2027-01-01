@@ -92,11 +92,11 @@
 #        in a mode that writes, gh release create, upload, edit or delete, pub
 #        publish that is no dry run, deploy.sh, a docker push, make deploy,
 #        release or publish) names a stated environment, or needs a job that does.
-#  18. whuppi has one switch and one brake — in a repository of whuppi, a step
-#        that uses whuppi/ci's plan, row or row-setup action passes no
-#        `virtual-macs` (the model's virtual_macs is the switch) and no `brake`
-#        but whuppi/ci. A repository is whuppi's when GITHUB_REPOSITORY_OWNER
-#        says so, else when its origin is github.com/whuppi/.
+#  18. whuppi has one switch — in a repository of whuppi, a step that uses
+#        whuppi/ci's plan, row or row-setup action passes no `virtual-macs` (the
+#        model's virtual_macs is the switch). A repository is whuppi's when
+#        GITHUB_REPOSITORY_OWNER says so, else when its origin is
+#        github.com/whuppi/.
 #  19. a Mac job is a row the model writes — no label of the claimed system of
 #        the tool's data/places.json is a runs-on, a matrix runner or a choice or
 #        default of a runner input outside a support:begin block, in an
@@ -905,25 +905,21 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
 done
 end_section "every release and deploy waits for its environment"
 
-# ── 18. whuppi has one switch and one brake ───────────────────────────
-begin "in a repository of whuppi, the virtual Macs have one switch, the model's, and one brake, whuppi/ci's"
+# ── 18. whuppi has one switch ─────────────────────────────────────────
+begin "in a repository of whuppi, the virtual Macs have one switch, the model's"
 owner="${GITHUB_REPOSITORY_OWNER:-}"
 if [ -z "$owner" ]; then
   owner="$(git remote get-url origin 2>/dev/null | sed -n 's#^.*github\.com[:/]\([^/]*\)/.*$#\1#p')" || owner=""
 fi
 if [ "$owner" = whuppi ]; then
   for f in ${wf_files[@]+"${wf_files[@]}"}; do
-    while IFS=$'\t' read -r key value; do
+    while IFS= read -r key; do
       [ -n "$key" ] || continue
-      case "$key=$value" in
-        brake=whuppi/ci) ;;
-        virtual-macs=*) finding "$f" "$(line_of "$f" 1 "virtual-macs:")" "it passes virtual-macs; the switch of the virtual Macs is virtual_macs in tool/support.yaml, alone" ;;
-        *) finding "$f" "$(line_of "$f" 1 "brake:")" "it names the brake '$value'; whuppi's brake is whuppi/ci's, which an absent brake input reads" ;;
-      esac
-    done < <(yq -r '(.jobs // {}) | .[] | (.steps // [])[] | select((.uses // "") | test("^whuppi/ci/actions/(plan|row|row-setup)@")) | (.with // {}) | to_entries[] | select(.key == "virtual-macs" or .key == "brake") | .key + "\t" + (.value | tostring)' "$f" 2>/dev/null)
+      finding "$f" "$(line_of "$f" 1 "virtual-macs:")" "it passes virtual-macs; the switch of the virtual Macs is virtual_macs in tool/support.yaml, alone"
+    done < <(yq -r '(.jobs // {}) | .[] | (.steps // [])[] | select((.uses // "") | test("^whuppi/ci/actions/(plan|row|row-setup)@")) | (.with // {}) | keys[] | select(. == "virtual-macs")' "$f" 2>/dev/null)
   done
 fi
-end_section "no workflow names another switch or another brake"
+end_section "no workflow names another switch"
 
 # ── 19. a Mac job is a row the model writes ───────────────────────────
 # A label of the claimed system of places.json (the Macs) in a runs-on, a matrix

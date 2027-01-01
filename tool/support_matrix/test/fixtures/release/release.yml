@@ -10,7 +10,7 @@ on:
         options: [dev, prod]
 permissions: {}
 jobs:
-  # The plan reads the model's switch and the brake, as the checks' plan does.
+  # The plan reads the model's switch, as the checks' plan does.
   plan:
     name: "release: Plan"
     runs-on: ubuntu-24.04

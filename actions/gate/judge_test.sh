@@ -125,10 +125,10 @@ unplanned "{\"plan\":$F,\"rows-base\":$K}"
 expect "a failed plan that gave no jobs fails as a job that did not succeed" 1 "needed job plan is failure"
 
 # The plan's decision about the virtual Macs is repeated in the summary.
-P="{\"result\":\"success\",\"outputs\":{\"runners\":$(jq -n '{"_switch": "off by the brake of whuppi/ci at 0123456: Apple wrote"} | tojson')}}"
+P="{\"result\":\"success\",\"outputs\":{\"runners\":$(jq -n '{"_switch": "off by the input virtual-macs"} | tojson')}}"
 GITHUB_STEP_SUMMARY="$dir/summary" judge "{\"plan\":$P,\"lint\":$S}" '[]'
-expect "the switch's sentence is printed" 0 "gate: virtual Macs off by the brake of whuppi/ci at 0123456: Apple wrote"
-[ "$(cat "$dir/summary")" = "Virtual Macs: off by the brake of whuppi/ci at 0123456: Apple wrote" ] || fail "the summary holds: $(cat "$dir/summary" 2>/dev/null)"
+expect "the switch's sentence is printed" 0 "gate: virtual Macs off by the input virtual-macs"
+[ "$(cat "$dir/summary")" = "Virtual Macs: off by the input virtual-macs" ] || fail "the summary holds: $(cat "$dir/summary" 2>/dev/null)"
 echo "ok: and written to the summary"
 judge "{\"plan\":$S,\"lint\":$S}" '[]'
 absent "a plan with no switch says nothing of it" "virtual Macs"

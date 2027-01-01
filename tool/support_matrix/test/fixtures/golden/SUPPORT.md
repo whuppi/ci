@@ -76,7 +76,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 
 ## Where the Mac rows run
 
-A model whose `virtual_macs` is `true` puts a row in the machine named here in place of the hosted runner of its label, unless the brake is pulled or the run holds no key for a machine that needs one; any other run, and a row with no machine, uses the hosted runner of the label.
+A model whose `virtual_macs` is `true` puts a row in the machine named here in place of the hosted runner of its label, unless the run holds no key for a machine that needs one; any other run, and a row with no machine, uses the hosted runner of the label.
 
 | Row | Label | Machine |
 |---|---|---|

@@ -116,7 +116,7 @@ Do these on the branch that moves the `whuppi/ci` pins.
            - MACOS_VM_IMAGE_KEY
    ```
 
-5. Nothing for the brake: the plan and the rows read the one of whuppi/ci on their own ([`BRAKE.md`](BRAKE.md)). Pass no `brake` input and no `virtual-macs` input; the workflow lint refuses both in a repository of whuppi.
+5. Pass no `virtual-macs` input; the workflow lint refuses it in a repository of whuppi.
 
 **A release's Mac jobs.** The workflow lint refuses a Mac label written by hand, in a release and in a manual run's runner choices too.
 
