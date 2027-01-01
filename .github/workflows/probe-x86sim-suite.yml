@@ -90,8 +90,9 @@ env:
       df -h /; free -m
       sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
       mkdir -p "$OUT/logs"
-      find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
-        while IFS= read -r file; do tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done
+      # The phone's own folders are closed to the runner's user, so this reads them as root.
+      sudo find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
+        while IFS= read -r file; do sudo tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done || true
     }
   # Serves one page and logs what is asked for.
   PAGE_SERVER: |
@@ -429,12 +430,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 27.2 boots in the job above, so here it tests these steps; x86Sim's docs call 26.3.1
-          # checked and 26.2 not; 26.5 takes the other of its two builders of a code cache.
-          - { ios: "27.2", model: iPhone 16 }
+          # 27.2, 26.5 and 26.3.1 boot through these steps and open the page. These two crash in
+          # the phone's first process, so their jobs are about what its translator says of it.
           - { ios: "26.2", model: iPhone 16 }
-          - { ios: "26.3.1", model: iPhone 16 }
-          - { ios: "26.5", model: iPhone 16 }
+          - { ios: "15.5", model: iPhone 13 }
     env:
       IOS: ${{ matrix.ios }}
       MODEL: ${{ matrix.model }}
@@ -545,9 +544,14 @@ jobs:
           # Its own issue 592: a first boot after the code cache was built can hang, and a stop and a start pass.
           timeout 120 x86sim stop phone || true
           echo "::group::what the phone's first process said"
-          find "$X86SIM_DATA" -name lsim.out -exec tail -n 80 {} +
+          sudo find "$X86SIM_CACHE" "$X86SIM_DATA" \( -path '*x86sim-a64*launchd_sim*' -o -path '*x86sim-exit*' -o -name lsim.out \) -type f -exec tail -n 120 {} + || true
           echo "::endgroup::"
-          timed "second boot" boot
+          if timed "second boot" boot; then exit 0; fi
+          # x86Sim's own changes to the loader of the phone left out: does it start then?
+          x86sim translator phone set X86SIM_A64_DYLD_ROUTINES=0 X86SIM_A64_DYLD_SCAN=0 X86SIM_A64_DYLD_FIND=0 X86SIM_A64_AOT=0 || true
+          x86sim translator phone show || true
+          timeout 120 x86sim stop phone || true
+          timed "third boot, without x86Sim's changes to the loader" boot
       - name: A page in Safari
         run: |
           source "$RUNNER_TEMP/lib.sh"
