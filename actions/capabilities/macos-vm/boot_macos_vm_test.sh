@@ -17,6 +17,7 @@ dir="$(mktemp -d)"
 clean_up() {
   kill -9 "$(cat "$dir/vm/pid" 2>/dev/null)" 2>/dev/null || true
   chmod -R u+w "$dir"
+  bash "$scripts/watch_memory.sh" --end "$dir/vm" 2>/dev/null || true
   rm -rf "$dir"
 }
 trap clean_up EXIT
@@ -127,6 +128,7 @@ run() {
   local want="$1" got=0
   shift
   kill -9 "$(cat "$dir/vm/pid" 2>/dev/null)" 2>/dev/null || true
+  bash "$scripts/watch_memory.sh" --end "$dir/vm"
   rm -rf "$dir/vm" "$dir/key-is-in" "$dir/result"
   : > "$dir/calls"
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" SSH_WORDS="$dir/ssh-words" KEY_IS_IN="$dir/key-is-in" RUNNER_TEMP="$dir" \
@@ -301,6 +303,18 @@ ok "a host that gives no group is a warning, never red"
 
 sleep 60 &
 echo "$!" > "$dir/vm/pid"
+# --- the watch of the host's memory ---------------------------------------
+
+watchers() { pgrep -f "watch_memory.sh $dir/vm" | wc -l | tr -d ' '; }
+run 0 MACOS_VM_MEMORY_PAUSE=30
+[ "$(watchers)" = 1 ] || fail "$(watchers) watches of memory run beside one machine"
+bash -c 'vm="$1"; source "$2/macos_vm_lib.sh"; MACOS_VM_MEMINFO="$3" MACOS_VM_MEMORY_PAUSE=30 vm_watch_memory' _ "$dir/vm" "$scripts" "$dir/meminfo"
+[ "$(watchers)" = 1 ] || fail "a second start left $(watchers) watches"
+env MACOS_VM_DIR="$dir/vm" bash "$scripts/stop_macos_vm.sh" > "$dir/out"
+[ "$(watchers)" = 0 ] || fail "the watch still runs after stop_macos_vm.sh, and writes into its folder"
+ok "the end of a machine ends its watch of memory and waits for it, however long its pause"
+run 0
+
 got=0
 MACOS_VM_END_LIMIT=1 bash -c 'vm="$1"; source "$2/macos_vm_lib.sh"; vm_wait_end' _ "$dir/vm" "$scripts" || got=$?
 [ "$got" = 1 ] || fail "vm_wait_end gave $got for a machine that still runs"

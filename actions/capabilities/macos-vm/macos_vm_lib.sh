@@ -141,7 +141,7 @@ vm_no_swap() {
 }
 
 vm_watch_memory() {
-  nohup bash "$(dirname "${BASH_SOURCE[0]}")/watch_memory.sh" "$vm" > /dev/null 2>&1 < /dev/null &
+  bash "$(dirname "${BASH_SOURCE[0]}")/watch_memory.sh" --start "$vm"
 }
 
 vm_host_memory() {

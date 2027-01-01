@@ -14,6 +14,9 @@ set -euo pipefail
 
 pidfile="${MACOS_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/macos-vm}/pid"
 
+# First, also for a machine that is gone: nothing writes into the folder once this script ends.
+bash "$(dirname "$0")/watch_memory.sh" --end "${pidfile%/pid}"
+
 [ -f "$pidfile" ] || { echo "macos-vm: no machine to stop"; exit 0; }  # passes: no machine was started, so none is running
 if [ -s "${pidfile%pid}memory" ]; then
   read -r least most < "${pidfile%pid}memory"

@@ -15,6 +15,7 @@ root="$(cd "$here/../../.." && pwd)"
 dir="$(mktemp -d)"
 clean_up() {
   kill -9 "$(cat "$dir/vm/pid" 2>/dev/null)" 2>/dev/null || true
+  bash "$here/watch_memory.sh" --end "$dir/vm" 2>/dev/null || true
   rm -rf "$dir"
 }
 trap clean_up EXIT
@@ -290,6 +291,7 @@ boot() {
   local want="$1" got=0
   shift
   kill -9 "$(cat "$dir/vm/pid" 2>/dev/null)" 2>/dev/null || true
+  bash "$scripts/watch_memory.sh" --end "$dir/vm"
   rm -rf "$dir/vm" "$dir/flags"
   mkdir -p "$dir/flags"
   : > "$dir/calls"
