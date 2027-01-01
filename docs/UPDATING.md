@@ -22,6 +22,8 @@ A repository opts in by calling the reusable workflow with `sweepActions: true`,
 
 ## Cutting a release
 
+A release waits for the approval of the `release` environment, which `.github/reviews.yml` states ([Releases wait for a person](ARCHITECTURE.md#releases-wait-for-a-person)).
+
 **Once:** a `RELEASE_TOKEN` secret on the `release` environment, a fine-grained personal access token scoped to this repository with **Contents and Workflows read and write**. The stamp commit edits `.github/workflows/` files, and neither `GITHUB_TOKEN` nor a GitHub App token can carry the `workflows` scope. Set it in the environment's settings.
 
 1. Merge a pull request to `main` that adds a new top heading to `CHANGELOG.md`, with a short summary. A release's migration steps are the arrow lines (`→`) of its entry. A package holds a heading with `<!-- release: hold -->` while more changes join it, and takes the hold off in the last pull request that carries changes, before its last run: a pull request that starts a release takes every class, so one that only takes the hold off costs a full run for one line. The heading's number follows the rules in the README: MAJOR when a repository must change, MINOR for additions, PATCH for fixes and pin bumps.
@@ -86,7 +88,18 @@ The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_track
 
 ## Moving to 18.0.0
 
-The virtual Macs. Do these on the branch that moves the `whuppi/ci` pins, and only where the repository is to use them; without the model key nothing changes.
+Do these on the branch that moves the `whuppi/ci` pins.
+
+**Our own compiled code is never cached.** The capability `artifact-cache` and its row keys are gone, and a row that still carries one fails by the key's name. Take `artifact-cache`, `artifact-cache-name`, `artifact-cache-paths`, `artifact-cache-ready-files`, `artifact-cache-key-paths`, `artifact-cache-key-files` and `artifact-cache-make` off your rows and out of `row-overrides`, and give each such row's check the `timeout_minutes` of a build from nothing. Run `make support-write`.
+
+**A release waits for a person.** The workflow lint is red until steps 1 and 2 are done, and the `Required checks` job until step 3.
+
+1. State every environment your workflows name under `environments:` in `.github/reviews.yml`, deploy workflows too ([the form](ARCHITECTURE.md#releases-wait-for-a-person)). A public repository names at least one reviewer for its production environment, the one of `prod-branch` (default `prod`). A private repository whose GitHub holds no approval states `reviewers: none` with a `why` for each, the production one too. A repository with no `reviews.yml` writes the three review keys too, `approvals: 0`, `code_owners: false`, `dismiss_stale: false`.
+2. Give the caller of `release.yml` `actions: read` beside `contents: write`, and `prod-branch` when your production branch has another name than `prod`; give the caller of `pull-request.yml` `actions: read`. Every job that publishes or deploys names a stated environment, or needs a job that does.
+3. An admin runs `bash .ci-tool/tool/ci/print_environments.sh . | bash`, and deletes the environments the file does not state, or states them.
+4. A private repository on GitHub's free plan keeps its publishing secret as a repository secret ([`SECRETS.md`](SECRETS.md)), which every workflow of every branch can read.
+
+**The virtual Macs.** Do these only where the repository is to use them; without the model key nothing changes.
 
 1. In `tool/support.yaml`, set `virtual_macs: true`. It is the only switch: every Mac row of the repository runs in a virtual Mac, a pull request from a fork too. No variable turns it on or off.
 2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name: `MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
@@ -138,8 +151,6 @@ Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking
 4. A caller of the shared `release.yml` changes nothing there, and takes out an archive check of its own. A release workflow of your own builds the file once with `make archive ARCHIVE_OUT=<file>` and uploads it with `pub publish --from-archive=<file> --force`.
 
 **The support table** (a package with claims). Run `make support-lock`, then `make support-write`. A version with no name yet stops with `unknown-release`: its row is added in whuppi/ci. A range of a system that has no `tracks: native/<system>`, such as a second Linux line, says which one it speaks of with `releases: linux`.
-
-**The artifact cache.** Name in `artifact-cache-make` every target whose file the rows share, and that file in `artifact-cache-ready-files`. When you take the keys off a row whose target builds its own, look at the `row-overrides` in `.github/row-steps.yml`: where only some rows may save the artifact on a pull request (`artifact-cache-save`), one row that builds it with the capability must still be among them, or every row builds it again.
 
 **An example app's Apple team.** Take the `DEVELOPMENT_TEAM` lines out of its `project.pbxproj`. The simulator needs none; for a phone, pick your team in Xcode and do not commit it.
 

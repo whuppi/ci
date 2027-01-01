@@ -1051,7 +1051,7 @@ pr_repo() {
   {
     printf 'name: Pull request\non:\n  pull_request:\n'
     if [ "$4" != - ]; then printf '    types: [%s]\n' "$4"; fi
-    printf 'jobs:\n  pull-request:\n    name: "static: Pull request"\n    permissions:\n      contents: read\n    uses: %s\n' "$5"
+    printf 'jobs:\n  pull-request:\n    name: "static: Pull request"\n    permissions:\n      contents: read\n      actions: read\n    uses: %s\n' "$5"
     if [ "$6" = yes ]; then
       printf '  gate:\n    name: "gate: Pull requestBASE"\n    needs: [pull-request]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo gate\n'
     fi
@@ -1302,5 +1302,142 @@ code=0
 out=$(bash "$lint" "$work/does-not-exist" 2>&1) || code=$?
 [ "$code" -eq 2 ] || fail "a root that is not a folder: expected exit 2, got $code"
 ok "a root that is not a folder exits 2"
+
+# --- environments, and a release that waits for a person ---------------------
+
+stated_section() {
+  awk '/^── every environment a job names/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+waits_section() {
+  awk '/^── every job that releases or deploys/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+# states <dir> <environments block>: .github/reviews.yml of the repository.
+states() {
+  printf 'approvals: 0\ncode_owners: false\ndismiss_stale: false\nenvironments:\n%s\n' "$2" > "$1/.github/reviews.yml"
+}
+# workflow <dir> <file> <on> <jobs>
+workflow() { printf 'name: W\n%s\njobs:\n%s\n' "$3" "$4" > "$1/.github/workflows/$2"; }
+job() { # job <key> <body lines, indented by four>
+  printf '  %s:\n    name: "plan: %s"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n%s\n' "$1" "$1" "$2"
+}
+steps='    steps:
+      - run: echo a'
+push='on:
+  push:
+    branches: [dev, prod]'
+
+repo="$work/env-literal"
+new_repo "$repo"
+workflow "$repo" ci.yml "$push" "$(job a "    environment: staging
+$steps")"
+lint "$repo"
+flagged "$(stated_section "$out")" "job a names the environment staging, which .github/reviews.yml does not state" "an unstated environment"
+states "$repo" '  staging: { reviewers: [ann] }'
+lint "$repo"
+clean "$(stated_section "$out")" "a stated environment"
+states "$repo" '  staging: { reviewers: none }'
+lint "$repo"
+flagged "$(stated_section "$out")" "needs a one-line why" "a fault in reviews.yml"
+ok "an environment a job names must be stated, and a fault in the file is a finding"
+
+repo="$work/env-expression"
+new_repo "$repo"
+workflow "$repo" x.yml "$push" "$(job a "    environment: \${{ inputs.branch || github.ref_name }}
+$steps")"
+states "$repo" '  prod: { reviewers: [ann] }'
+lint "$repo"
+flagged "$(stated_section "$out")" "job a names the environment dev" "a branch's environment that is unstated"
+states "$repo" '  prod: { reviewers: [ann] }
+  dev: { reviewers: none, why: prerelease }'
+lint "$repo"
+clean "$(stated_section "$out")" "every branch stated"
+workflow "$repo" x.yml "$push" "$(job a "    environment: \${{ matrix.where }}
+$steps")"
+lint "$repo"
+flagged "$(stated_section "$out")" "an expression the lint cannot read" "an unreadable expression"
+workflow "$repo" x.yml 'on:
+  workflow_call:
+    inputs:
+      branch: { type: string }' "$(job a "    environment: \${{ inputs.branch }}
+$steps")"
+lint "$repo"
+clean "$(stated_section "$out")" "a workflow_call workflow is judged at its caller"
+byhand='on:
+  workflow_dispatch:'
+rm "$repo/.github/reviews.yml"
+workflow "$repo" x.yml "$byhand" "$(job a "    environment: \${{ github.ref_name }}
+$steps")"
+lint "$repo"
+flagged "$(stated_section "$out")" "the branch a person picks, and .github/reviews.yml states no environment" "no environment stated"
+states "$repo" '  dev: { reviewers: [ann] }'
+lint "$repo"
+clean "$(stated_section "$out")" "any stated environment, for a run a person starts"
+workflow "$repo" x.yml "$push" "$(job a "    environment: \${{ github.ref_name }}
+$steps")"
+lint "$repo"
+flagged "$(stated_section "$out")" "job a names the environment prod" "a push still names its branches"
+rm "$repo/.github/workflows/x.yml"
+states "$repo" '  prod: { reviewers: [ann] }'
+workflow "$repo" release.yml "$push" '  release:
+    permissions:
+      contents: write
+    uses: whuppi/ci/.github/workflows/release.yml@v18.0.0
+    with:
+      branch: ${{ inputs.branch || github.ref_name }}'
+lint "$repo"
+flagged "$(stated_section "$out")" "job release names the environment dev" "the caller of release.yml"
+ok "an expression takes its names from the branches, and a caller of release.yml is judged"
+
+repo="$work/waits"
+new_repo "$repo"
+states "$repo" '  prod: { reviewers: [ann] }
+  dev: { reviewers: none, why: prerelease }'
+# runs <key> <command>: a job whose one step runs the command.
+runs() { job "$1" "    steps:
+      - run: $2"; }
+# A job that does what a release or a deploy does, in a file of any name.
+for command in 'bash tool/ci/release.sh --discover' 'gh release upload v1 f' 'fvm dart pub publish --force' \
+    'deploy/deploy.sh' 'docker push ghcr.io/a/b' 'make deploy' 'make -j2 X=1 release'; do
+  workflow "$repo" ship.yml "$push" "$(runs tag "$command")"
+  lint "$repo"
+  flagged "$(waits_section "$out")" "job tag releases or deploys ($command)" "a job that runs $command"
+done
+workflow "$repo" ship.yml "$push" "$(job tag "    steps:
+      - uses: whuppi/ci/actions/release-tool@v18.0.0
+        with:
+          mode: --discover")"
+lint "$repo"
+flagged "$(waits_section "$out")" "job tag releases or deploys (the release tool in mode --discover)" "the release tool in a mode that writes"
+for command in 'make check-release' 'fvm dart pub publish --dry-run' 'bash tool/ci/release.sh --gate' 'echo a'; do
+  workflow "$repo" release.yml "$push" "$(runs tag "$command")"
+  rm -f "$repo/.github/workflows/ship.yml"
+  lint "$repo"
+  clean "$(waits_section "$out")" "a job that runs $command"
+done
+rm "$repo/.github/workflows/release.yml"
+workflow "$repo" ship.yml "$push" "$(job approve "    environment: prod
+$steps")
+$(job tag "    needs: [approve]
+    steps:
+      - run: make deploy")
+$(job note "    needs: tag
+    steps:
+      - run: gh release edit v1")"
+lint "$repo"
+clean "$(waits_section "$out")" "jobs that wait for a stated one"
+workflow "$repo" ship.yml "$push" "$(job approve "    environment: prod
+$steps")
+$(job tag "    needs: [approve]
+    if: always()
+    steps:
+      - run: make deploy")"
+lint "$repo"
+flagged "$(waits_section "$out")" "job tag releases or deploys" "a job that runs after a refusal"
+workflow "$repo" ship.yml "$push" "$(job tag "    environment: dev
+    steps:
+      - run: make deploy")"
+lint "$repo"
+clean "$(waits_section "$out")" "a stated environment with no reviewer, as a private app states it"
+ok "a job that releases or deploys runs in a stated environment, whatever its file is called"
 
 echo "lint_workflows_test: all cases pass"

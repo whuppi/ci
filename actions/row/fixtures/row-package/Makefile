@@ -15,11 +15,3 @@ ci-tool:
 
 check-ci-tool:
 	$(MAKE) ci-tool
-
-# The one target a row's artifact-cache step builds: it writes the file that step's
-# ready-files input names, so a job can tell that the build ran.
-.PHONY: artifact
-
-artifact:
-	mkdir -p out
-	echo built > out/artifact.txt

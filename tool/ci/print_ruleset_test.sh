@@ -150,7 +150,7 @@ badkey="$dir/badkey"
 cp -R "$owned" "$badkey"
 printf 'approvals: 2\ncode_owners: true\ndismiss_stale: true\nextra: 1\n' > "$badkey/.github/reviews.yml"
 refuse "an unknown key in reviews.yml is refused" "$badkey" \
-  "must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), and no other key"
+  "must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), may hold environments, and no other key"
 
 brake="$(bash "$here/print_ruleset.sh" --brake)" || fail "--brake: exit $?"
 [ "$(wc -l <<< "$brake" | tr -d ' ')" = 2 ] || fail "--brake: two rulesets expected, got: $brake"

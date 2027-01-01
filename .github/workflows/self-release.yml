@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read  # the environments are read with it
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       version: ${{ steps.check.outputs.version }}
@@ -57,6 +58,14 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
         run: bash tool/ci/release.sh --gate
+      - name: Compare the release's environment with .github/reviews.yml
+        if: steps.check.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          # This repository's releases are its production ones, in this environment.
+          PROD_BRANCH: release
+        run: bash tool/ci/check_environments.sh --only release
 
   release:
     name: "plan: Cut release"

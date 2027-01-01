@@ -1,8 +1,12 @@
 # Reusable release pipeline for a pure-Dart/Flutter package: gate → archive →
-# discover → git-install-note → publish. The archive is built and checked once, from
-# the stamped tree and before the tag, by the package's own `make archive`
-# (tool/check_archive.sh); publish uploads that file. So a refused archive costs no
-# version, and what was looked at is what is uploaded. All release logic lives in tool/ci/release.sh,
+# release. The archive is built and checked once, from the stamped tree and before
+# the tag, by the package's own `make archive` (tool/check_archive.sh); the release
+# job uploads that file. So a refused archive costs no version, and what was looked
+# at is what is uploaded. The gate first compares the environments with
+# .github/reviews.yml, and the release job, which holds every write (the tag, the
+# GitHub release, the install notes and the upload), waits for one approval of the
+# branch-named environment. A refusal costs no version number.
+# All release logic lives in tool/ci/release.sh,
 # invoked through the release-tool action (which runs it from the action cache,
 # never from inside the repository workspace). No compile/upload jobs — a package
 # with no shipped binaries skips them (a binary-shipping repository authors its
@@ -11,7 +15,10 @@
 #
 # The caller resolves the lane (dev/prod) and passes it as `branch`, carries
 # the trigger (changelog push + dispatch), and provides the pub.dev credential.
-# Publish waits on the branch-named GitHub environment approval.
+# A caller's job grants contents: write and actions: read, and passes prod-branch
+# when its production branch has another name than prod. A private repository
+# states `reviewers: none` with a why where GitHub holds no approval, and its
+# release runs as any other, with a notice that no person approves it.
 #
 # Internal refs say @main; the release stamps them to the release tag.
 name: Release
@@ -26,6 +33,10 @@ on:
         type: string
         required: false
         default: 'ubuntu-24.04'
+      prod-branch:
+        type: string
+        required: false
+        default: 'prod'
     secrets:
       pub-credentials:
         required: true
@@ -44,6 +55,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read  # checkout + changelog gate, read-only
+      actions: read  # a private repository's environments are read with it
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       version: ${{ steps.check.outputs.version }}
@@ -76,6 +88,23 @@ jobs:
           AFTER: ${{ github.sha }}
         with:
           mode: --gate
+      # Before anything is written: the environment this release uses is what the
+      # repository states.
+      - if: steps.check.outputs.should_run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: main   # stamped to the exact release tag by self-release.yml
+          path: .ci-tool
+          persist-credentials: false
+      - name: Compare the release's environment with .github/reviews.yml
+        if: steps.check.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PROD_BRANCH: ${{ inputs.prod-branch }}
+          ENVIRONMENT: ${{ inputs.branch }}
+        run: bash .ci-tool/tool/ci/check_environments.sh --only "$ENVIRONMENT"
 
   # ── Build and check what is uploaded ─────────────────────────────
   archive:
@@ -131,22 +160,23 @@ jobs:
           overwrite: true
           retention-days: 30
 
-  # ── Discover version + create release ────────────────────────────
-  discover:
-    name: Discover version
+  # ── Tag, release, install notes, upload: behind one approval ─────
+  # Everything that writes is in this one job, which waits for the approval of
+  # the branch-named environment. A refusal leaves no tag, no release and no
+  # version used. A run again after a failure starts here: each step that finds
+  # its work done leaves it.
+  release:
+    name: Release and publish
     needs: [gate, archive]
     if: needs.gate.outputs.should_run == 'true'
     concurrency:
       group: release-${{ needs.gate.outputs.version || github.run_id }}
-      cancel-in-progress: true
+      cancel-in-progress: false  # an upload is never cut off halfway
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40
+    environment: ${{ inputs.branch }}
     permissions:
-      contents: write  # release.sh --discover creates the GitHub release
-    outputs:
-      tag: ${{ steps.find.outputs.tag }}
-      version: ${{ steps.find.outputs.version }}
-      has_release: ${{ steps.find.outputs.has_release }}
+      contents: write  # tag, GitHub release and its notes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +184,19 @@ jobs:
           ref: ${{ needs.gate.outputs.sha }}
           submodules: recursive
           persist-credentials: false
+      # Everything the upload needs is ready before the first write.
+      - uses: whuppi/ci/actions/capabilities/fvm@main
+      - name: The checked archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pub-archive
+          path: ${{ runner.temp }}/pub-archive
+      - name: Materialize pub.dev credentials
+        env:
+          PUB_CREDS: ${{ secrets.pub-credentials }}
+        run: |
+          mkdir -p "$HOME/.config/dart"
+          printf '%s' "$PUB_CREDS" > "$HOME/.config/dart/pub-credentials.json"
       - name: Find + create release
         id: find
         uses: whuppi/ci/actions/release-tool@main
@@ -162,63 +205,22 @@ jobs:
           BRANCH: ${{ inputs.branch }}
         with:
           mode: --discover
-
-  # ── Append the git-tag install snippet ───────────────────────────
-  git-install-note:
-    name: Git install note
-    needs: discover
-    if: needs.discover.outputs.has_release == 'true'
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 10
-    permissions:
-      contents: write  # edits the release notes
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.discover.outputs.tag }}
-          persist-credentials: false
       - name: Add git install snippet
+        if: steps.find.outputs.has_release == 'true'
         uses: whuppi/ci/actions/release-tool@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           mode: --add-git-install
-          tag: ${{ needs.discover.outputs.tag }}
-
-  # ── Publish to pub.dev ───────────────────────────────────────────
-  publish:
-    name: Publish to pub.dev
-    needs: [discover, git-install-note]
-    if: needs.discover.outputs.has_release == 'true'
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 20
-    environment: ${{ inputs.branch }}
-    permissions:
-      contents: write  # release-notes install snippet
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.discover.outputs.tag }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: whuppi/ci/actions/capabilities/fvm@main
-      - name: Materialize pub.dev credentials
-        env:
-          PUB_CREDS: ${{ secrets.pub-credentials }}
-        run: |
-          mkdir -p "$HOME/.config/dart"
-          printf '%s' "$PUB_CREDS" > "$HOME/.config/dart/pub-credentials.json"
-      - name: The checked archive
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pub-archive
-          path: ${{ runner.temp }}/pub-archive
+          tag: ${{ steps.find.outputs.tag }}
       # pub uploads the file as it is and builds nothing here.
-      - run: fvm dart pub publish --from-archive="$RUNNER_TEMP/pub-archive/archive.tar.gz" --force
+      - if: steps.find.outputs.has_release == 'true'
+        run: fvm dart pub publish --from-archive="$RUNNER_TEMP/pub-archive/archive.tar.gz" --force
       - name: Add pub.dev install snippet
+        if: steps.find.outputs.has_release == 'true'
         uses: whuppi/ci/actions/release-tool@main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           mode: --add-pub-install
-          tag: ${{ needs.discover.outputs.tag }}
+          tag: ${{ steps.find.outputs.tag }}

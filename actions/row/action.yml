@@ -29,7 +29,7 @@ inputs:
     required: false
     default: 'whuppi/ci'
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
 

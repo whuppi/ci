@@ -34,14 +34,28 @@ if [ "$1" = api ]; then
   for arg in "$@"; do
     case "$arg" in
       repos/*) path="$arg" ;;
+      users/*) echo 7; exit 0 ;;
       PUT) method=PUT ;;
     esac
   done
+  case "$path" in
+    "repos/{owner}/{repo}")
+      case "$*" in *"--jq .private"*) echo false ;; *) echo '{"private": false}' ;; esac
+      exit 0
+      ;;
+    */environments\?*)
+      # The live environments: each one is the file the PUT (or a test) wrote.
+      cat /dev/null "$GH_STUB_ENVS"/* 2>/dev/null | jq -s '[{total_count: length, environments: .}]'
+      exit 0
+      ;;
+  esac
   envname="${path##*/environments/}"
   if [ "$method" = PUT ]; then
     [ -z "${GH_STUB_API_FAIL:-}" ] || exit 1
     mkdir -p "$GH_STUB_ENVS"
-    : > "$GH_STUB_ENVS/$envname"
+    # GitHub makes an environment with the administrators' bypass on unless the PUT says off.
+    jq --arg name "$envname" '{name: $name, can_admins_bypass: (.can_admins_bypass != false), deployment_branch_policy, protection_rules: (if .reviewers == null then []
+      else [{type: "required_reviewers", prevent_self_review, reviewers: [.reviewers[] | {type: "User", reviewer: {login: "ann"}}]}] end)}' > "$GH_STUB_ENVS/$envname"
     exit 0
   fi
   if [ -n "${GH_STUB_GET_STATUS:-}" ]; then
@@ -114,6 +128,18 @@ mkrepo() {
   printf '{"server":{"ip":""},"app":{"domain":""}}\n' > "$repo/.deploy/secrets.json.example"
   cfg vault=local-file store=github deploy=.deploy/secrets.json.example \
     runtime=.env.example environments="dev prod"
+  mkdir -p "$repo/.github"
+  printf '%s\n' 'approvals: 0' 'code_owners: false' 'dismiss_stale: false' 'environments:' \
+    '  dev: { reviewers: [ann] }' '  prod: { reviewers: [ann] }' '  release: { reviewers: [ann] }' \
+    '  staging: { reviewers: [ann] }' > "$repo/.github/reviews.yml"
+  live_envs
+}
+
+# live_env <name>: an environment on the stub GitHub that holds what reviews.yml states.
+live_env() {
+  mkdir -p "$GH_STUB_ENVS"
+  jq -n --arg n "$1" '{name: $n, can_admins_bypass: false, deployment_branch_policy: null, protection_rules: [{type: "required_reviewers",
+    prevent_self_review: false, reviewers: [{type: "User", reviewer: {login: "ann"}}]}]}' > "$GH_STUB_ENVS/$1"
 }
 
 # cfg <lines>...: writes secrets.config.
@@ -124,6 +150,13 @@ reset_state() {
   rm -rf "$work/gh" "$work/gh-envs" "$work/data" "$work/config" "$work/bws.log" "$work/bws-env.log" "$work/gh.log"
   mkdir -p "$work/gh" "$work/data"
   : > "$work/gh.log"
+  live_envs
+}
+
+# live_envs: every environment the tests use exists, as reviews.yml states it.
+live_envs() {
+  local name
+  for name in dev prod release staging; do live_env "$name"; done
 }
 
 # run <args>: runs the tool in the repository; $out is stdout, $err is stderr, $rc the exit.

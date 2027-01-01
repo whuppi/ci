@@ -59,13 +59,6 @@ rust-vendor-paths
 rust-target-dir-file	
 rust-targets	
 rust-cache-key	
-artifact-cache	false
-artifact-cache-name	artifact-cache
-artifact-cache-paths	
-artifact-cache-ready-files	
-artifact-cache-key-paths	
-artifact-cache-key-files	
-artifact-cache-make	
 registry-cache	
 registry-cache-path	
 TABLE

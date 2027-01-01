@@ -15,8 +15,6 @@
 #   registry-cache   the pinned oras (registry-cache/ensure_oras.sh: a failed install warns)
 #                    and a python3 that runs. No token comes into the guest, and the row's
 #                    own cache family is neither restored nor saved here
-#   artifact-cache   the build of the capability: its make targets, since nothing is
-#                    restored here and the row's target may read what they write
 #   a Podfile in the project, or ios-simulator
 #                    CocoaPods (guest_cocoapods.sh), when the system has no pod
 #   chrome, firefox  their install scripts; a major version is the package's floor
@@ -88,12 +86,11 @@ while IFS= read -r key; do
     name | runner | class | portability | job_timeout_minutes | needs_key) ;;
     make | args | timeout_minutes | hung | unread | free-disk-space | label | virtual_mac | macos-vm | macos-vm-system | screen) ;;
     # The value keys of a cache or an emulator, which mean nothing without their own key.
-    rust-cache-key | registry-cache-path | artifact-cache-name | artifact-cache-paths) ;;
-    artifact-cache-ready-files | artifact-cache-key-paths | artifact-cache-key-files | artifact-cache-make) ;;
+    rust-cache-key | registry-cache-path) ;;
     # A Linux row's virtual display, which a Mac has no need of.
     headless-display) echo "macos-vm: headless-display is a Linux key, ignored on macOS" ;;
     # Caches that only save time.
-    cache | gradle-cache | registry-cache | artifact-cache) saved="$saved $key" ;;
+    cache | gradle-cache | registry-cache) saved="$saved $key" ;;
     *) bad="$bad $key" ;;
   esac
 done < <(awk -F'\t' '/^[ \t]*(#|$)/ { next } { sub(/^\+/, "", $1); print $1 }' "$root/tool/row_keys.txt")
@@ -303,12 +300,6 @@ if [ -n "$(value_of registry-cache)" ]; then
   python3 --version || die "the row has registry-cache, and this machine's python3 does not run"
   bash "$capabilities/registry-cache/ensure_oras.sh"
   if [ "$(result_of available)" = true ]; then add_line 'export PATH="/opt/oras:$PATH"'; fi
-fi
-
-if [ -n "$(value_of artifact-cache)" ]; then
-  echo "macos-vm: guest setup: artifact-cache"
-  INPUTS_READY_FILES="$(value_of artifact-cache-ready-files)" INPUTS_MAKE="$(value_of artifact-cache-make)" \
-    bash "$capabilities/artifact-cache/artifact_cache.sh" build
 fi
 
 # What the scripts above handed on by write_result.

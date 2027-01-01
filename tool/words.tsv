@@ -39,7 +39,7 @@
 \bactions/run\b	actions/row-run
 \bactions/run-classes\b	actions/plan
 \bactions/judge-needs\b	actions/gate
-\bcapabilities/prebuilt\b	capabilities/artifact-cache
+\bcapabilities/prebuilt\b	nothing: our own compiled code is never cached
 \bpair-wise\b	pairwise
 \.whuppi-ci\b	.ci-tool
 \bSLOW=	SLOWDOWN=
