@@ -3,7 +3,8 @@
 # Proves the hosted job's choice offline: it leaves the row only when the API
 # counts a claim, and runs it for no claim, an empty answer and an error. Then
 # ask_hosted.sh against a gh that answers or fails, and claim_name.sh: both
-# jobs of a pair name one claim, another attempt and another row name another,
+# jobs of a pair name one claim, of either kind of pair, another attempt and
+# another row name another,
 # a row that is no pair has no machine, and a pair with no name is refused.
 # Run by `make test-tools`.
 set -euo pipefail
@@ -56,9 +57,16 @@ names() {
 hosted="$(names '{"name":"app: Test (mac-arm64)","machine":"hosted"}')"
 vm="$(names '{"name":"app: Test (mac-arm64) [VM]","machine":"vm","pair":"app: Test (mac-arm64)"}')"
 [ "${hosted%%|*}" = hosted ] && [ "${vm%%|*}" = vm ] || fail "the machines are not read: $hosted and $vm"
-[ "${hosted#*|}" = "${vm#*|}" ] || fail "the two jobs of a pair name two claims: $hosted and $vm"
+[ "${hosted##*|}" = "${vm##*|}" ] || fail "the two jobs of a pair name two claims: $hosted and $vm"
 case "${hosted##*|}" in row-claim-1-[0-9]*) ;; *) fail "the claim's name is not of the attempt: $hosted" ;; esac
 ok "both jobs of a pair name one claim, of their attempt"
+[ "$(printf '%s' "$vm" | cut -d'|' -f2)" = "app: Test (mac-arm64)" ] || fail "the vm job that waits does not name the hosted row: $vm"
+required="$(names '{"name":"app: Test (mac-arm64)","machine":"vm-required"}')"
+beside="$(names '{"name":"app: Test (mac-arm64) [hosted]","machine":"hosted","pair":"app: Test (mac-arm64)"}')"
+[ "${required%%|*}" = vm-required ] && [ "${beside%%|*}" = hosted ] || fail "the machines of a required pair are not read: $required and $beside"
+[ "${required##*|}" = "${beside##*|}" ] || fail "the two jobs of a required pair name two claims: $required and $beside"
+[ "$(printf '%s' "$required" | cut -d'|' -f2)" = "" ] || fail "the required vm job waits for a hosted row: $required"
+ok "a required vm job and its hosted job name one claim, and the vm job waits for nobody"
 again="$(names '{"name":"app: Test (mac-arm64)","machine":"hosted"}' 2)"
 [ "${again##*|}" != "${hosted##*|}" ] || fail "a second attempt reads the first attempt's claim"
 case "${again##*|}" in row-claim-2-*) ;; *) fail "the second attempt's claim is not named for it: $again" ;; esac

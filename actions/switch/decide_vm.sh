@@ -9,12 +9,15 @@
 #   NOW           the clock in seconds since the epoch
 #   RUN_ATTEMPT   the run's attempt
 #   FORK          true for a pull request from a fork
+#   REQUIRED      true for the job that always runs the row (`machine: vm-required`)
 #   WAIT_SECONDS  how long the hosted job may wait for its machine, counted from
 #                 the job's creation (default 120)
 #
 # Prints one word, a tab and the reason:
 #   skip   a fork's pull request holds no key for the image, so the hosted
 #          machine alone runs the row
+#   always this job runs the row whatever the hosted job does, and claims
+#          nothing, so the hosted job runs it too when it gets a machine
 #   run    this job claims the row and runs it: a later attempt (the hosted job
 #          of the first was lost), a hosted job still without a machine after the
 #          wait, one that ended without success, and every doubt
@@ -27,6 +30,10 @@ say() { printf '%s\t%s\n' "$1" "$2"; }
 
 if [ "${FORK:-false}" = true ]; then
   say skip "a pull request from a fork holds no key for the image; the hosted machine alone runs the row"
+  exit 0  # passes: the decision is printed
+fi
+if [ "${REQUIRED:-false}" = true ]; then
+  say always "the virtual machine's job is required for this row; the hosted job runs it too when it gets a machine"
   exit 0  # passes: the decision is printed
 fi
 attempt="${RUN_ATTEMPT:-1}"

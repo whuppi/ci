@@ -2,7 +2,8 @@
 # Proves the verdict on a row of two machines offline: the hosted job alone,
 # the virtual machine's alone and both are green; neither is none; a row step
 # that failed, was cancelled or has not ended is red, whatever the other job
-# did; a job that is no pair has no line; an answer that is no list is refused.
+# did; in a pair whose virtual machine's job is required, the hosted job alone
+# has a verdict of its own; a job that is no pair has no line; an answer that is no list is refused.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -64,6 +65,29 @@ ok "the jobs of a called workflow are paired under their whole name"
 pair success skipped
 [ "$(JOBS_FILE="$dir/jobs.json" ROW_STEP="Another step" bash "$here/row_pairs.sh" | cut -f1)" = none ] || fail "another row step's name still reads this one"
 ok "the row step is the one ROW_STEP names"
+
+# A pair whose virtual machine's job is required: that job has the row's name.
+# required <vm row step> <hosted row step>: its verdict.
+required() {
+  pair "$1" "$2"
+  jq --arg row "$row" 'map(if .id == 2 then .name = $row + " [hosted]" else . end)' "$dir/jobs.json" > "$dir/required.json"
+  JOBS_FILE="$dir/required.json" bash "$here/row_pairs.sh"
+}
+expect_required() {
+  local got
+  got="$(required "$2" "$3")"
+  [ "$got" = "$1"$'\t'"$row"$'\t'"$4" ] || fail "required pair, virtual machine $2, hosted $3: wanted $1 and the ids $4, got: $got"
+  ok "required pair, virtual machine $2, hosted $3: $1"
+}
+expect_required vm success absent "2"$'\t'"1"
+expect_required vm success skipped "2"$'\t'"1"
+expect_required both success success "2"$'\t'"1"
+expect_required hosted-alone skipped success "2"$'\t'"1"
+expect_required none skipped absent "2"$'\t'"1"
+expect_required red success failure "2"$'\t'"1"
+expect_required red failure success "2"$'\t'"1"
+[ -z "$(required success gone)" ] || fail "a job with no hosted job beside it is a pair"
+ok "a job with no hosted job beside it is a plain job, with no line"
 echo '{"message":"x"}' > "$dir/error.json"
 if JOBS_FILE="$dir/error.json" bash "$here/row_pairs.sh" 2> /dev/null; then fail "an answer that is no list passes"; fi
 if JOBS_FILE="$dir/absent.json" bash "$here/row_pairs.sh" 2> /dev/null; then fail "a missing answer passes"; fi

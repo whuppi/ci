@@ -14,6 +14,13 @@ description: >
   virtual machine's job leaves the row and the hosted machine alone runs it. A
   row that is no pair always runs.
 
+  A pair may also say that the virtual machine's job is required
+  (`machine: vm-required`, the `use: both` of the support model): that job runs
+  the row at once and claims nothing, so the hosted job, whose name then
+  carries ` [hosted]`, runs it too when it gets a machine. On a pull request
+  from a fork it leaves the row as the other kind does, and the hosted job is
+  the one the gate requires.
+
   Call it as a step of the job, before the step that runs the row, and gate
   that step on the `run` output: the gate (actions/gate) reads from the jobs of
   the run which job's row step ran, and fails a row that ran on neither. The
@@ -34,7 +41,7 @@ outputs:
     description: "true when this job runs the row, false when the other job of the pair does"
     value: ${{ steps.hosted.outputs.run || steps.vm.outputs.run || 'true' }}
   machine:
-    description: "hosted or vm for a job of a pair, empty for any other row"
+    description: "hosted, vm or vm-required for a job of a pair, empty for any other row"
     value: ${{ steps.name.outputs.machine }}
 
 runs:
@@ -58,13 +65,14 @@ runs:
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/ask_hosted.sh"
 
     - id: vm
-      if: steps.name.outputs.machine == 'vm'
+      if: steps.name.outputs.machine == 'vm' || steps.name.outputs.machine == 'vm-required'
       shell: bash
       env:
         REPOSITORY: ${{ github.repository }}
         RUN_ID: ${{ github.run_id }}
         RUN_ATTEMPT: ${{ github.run_attempt }}
         PARTNER: ${{ steps.name.outputs.partner }}
+        REQUIRED: ${{ steps.name.outputs.machine == 'vm-required' }}
         EVENT: ${{ github.event_name }}
         HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         CLAIM_FILE: ${{ runner.temp }}/row-claim/claim.txt
@@ -74,7 +82,7 @@ runs:
     # The claim, before the row starts. An upload that fails fails this job, and
     # the hosted job, which then finds no claim, runs the row.
     - name: Claim the row
-      if: steps.vm.outputs.run == 'true'
+      if: steps.vm.outputs.claim == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.name.outputs.claim }}

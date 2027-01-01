@@ -36,6 +36,32 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
+## Rows that never run in a virtual machine
+
+Each row of a runner with a `vm` can run in that virtual machine, but for the rows of a check that states `vm: false`. These rows run on their runner's own machine alone, also where the runner's `vm` says `use: always`.
+
+| Row | Runner | Why not in the virtual machine |
+|---|---|---|
+| capability: Safari (macos-arm64) | `macos-15` | Safari opens its window in a logged-in session, and the machine has no display, so nobody is logged in |
+| capability: Registry cache (macos-arm64) [portability] | `macos-15` | a row in the machine restores and saves no cache yet, and the pinned oras is installed on the runner, not in the machine |
+| capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
+| capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | the iOS simulator gives no picture in the machine, which has no graphics device |
+| capability: iOS 15.2 (macos-arm64) | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 16 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 17 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 18 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS runtimes 26 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.4 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.4.1 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 26.5 (macos-arm64) | `macos-26` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.0 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.1 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.2 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+| capability: iOS 27.3 (macos-arm64) | `xcode-27` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
+
 ## World: capabilities
 
 72 combinations, 23 exist: tested 23.
