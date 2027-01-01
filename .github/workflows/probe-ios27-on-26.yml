@@ -1,0 +1,163 @@
+name: Probe, iOS 27 without macOS 27
+on:
+  push:
+    branches: [probe/ios27-on-26]
+permissions: {}
+# The simulator of iOS 27.2 in the arm64 machine on macOS 26 with Xcode 27.2 (Cirrus Labs'
+# macos-tahoe-xcode:27.2), six times, beside the machine of macOS 27 as a row has it today, twice.
+# Each job: the machine and its screen through ci's own scripts, the phone set up by a row's own
+# setup (iOS 27.2, iPhone 17e), then five pages in Safari, each in a Safari started anew, then
+# ci's check-phone-browser as the row runs it, then one page each on iOS 27.0 and 27.1 where the
+# image brings them or they can be fetched. The only changes to ci: one pin for the image, and a
+# make target in the job's own test package.
+env:
+  CI_REF: 445fdf449f0dd7daa1b172fbe795d3ffe6b6a427
+  TAHOE_PIN: 'CIRRUS_MACOS_TAHOE_XCODE_27_2_DIGEST="sha256:f8315a2f627daf64ab2c4e11d29a4d267953902a16151ee28fcdd7185927c317"'
+defaults:
+  run:
+    shell: bash
+jobs:
+  phone:
+    name: ${{ matrix.name }} ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: "iOS 27.2 on macOS 26", copy: 1, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+          - { name: "iOS 27.2 on macOS 26", copy: 2, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+          - { name: "iOS 27.2 on macOS 27", copy: 1, system: "macos-golden-gate-xcode:27.2", macos: "27", label: "xcode-27" }
+          - { name: "iOS 27.2 on macOS 26", copy: 3, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+          - { name: "iOS 27.2 on macOS 26", copy: 4, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+          - { name: "iOS 27.2 on macOS 27", copy: 2, system: "macos-golden-gate-xcode:27.2", macos: "27", label: "xcode-27" }
+          - { name: "iOS 27.2 on macOS 26", copy: 5, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+          - { name: "iOS 27.2 on macOS 26", copy: 6, system: "macos-tahoe-xcode:27.2", macos: "26", label: "" }
+    env:
+      ROW_IOS_SIMULATOR: "true"
+      ROW_IOS_SIMULATOR_RUNTIME: "27.2"
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: ${{ matrix.system }}
+      MACOS_VM_MACOS: ${{ matrix.macos }}
+      LABEL: ${{ matrix.label }}
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The image's pin, the package and the probe's target
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" pkg
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          echo "$TAHOE_PIN" >> ci/tool/versions.env
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          # Runs in the guest, where the row's setup left one booted phone.
+          cat > pkg/probe/pages.sh <<'EOF'
+          set -uo pipefail
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          mkdir -p test-results
+          say() { echo "probe: $(date +%s) $*" | tee -a test-results/probe.txt; }
+          booted() { xcrun simctl list devices booted -j | jq -r '.devices[][] | .udid' | head -1; }
+          one_page() { # <label> <udid>
+            local t=$(date +%s)
+            if IOS_SIMULATOR_PAGE_LIMIT=100 IOS_SIMULATOR_UDID="$2" bash "$S/prove_safari_page.sh" > "test-results/page-$1.log" 2>&1; then
+              say "page $1: $(($(date +%s) - t)) s"
+            else
+              say "page $1: FAILED after $(($(date +%s) - t)) s: $(grep -E '::error::|rror|timed out|refused' "test-results/page-$1.log" | tail -2 | cut -c1-200 | tr '\n' ' ')"
+            fi
+          }
+          udid="$(booted)"
+          say "macOS $(sw_vers -productVersion), $(xcodebuild -version | head -1); device $udid; runtimes: $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS") | .version] | join(" ")')"
+          for i in 1 2 3 4 5; do
+            xcrun simctl terminate "$udid" com.apple.mobilesafari > /dev/null 2>&1 || true
+            sleep 10
+            one_page "$i" "$udid"
+          done
+          t=$(date +%s); code=0
+          make check-phone-browser > test-results/check-phone-browser.log 2>&1 || code=$?
+          say "check-phone-browser: exit $code after $(($(date +%s) - t)) s: $(grep -E 'passed|::error::' test-results/check-phone-browser.log | tail -2 | cut -c1-200 | tr '\n' ' ')"
+          xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
+          for version in 27.0 27.1; do
+            t=$(date +%s); : > /tmp/result.txt
+            if ! RESULT_FILE=/tmp/result.txt INPUTS_RUNTIME="$version" INPUTS_MODEL="" bash "$S/install_runtime.sh" > "test-results/install-$version.log" 2>&1; then
+              say "iOS $version: not had: $(grep -E '::error::' "test-results/install-$version.log" | tail -1 | cut -c1-200)"; continue
+            fi
+            say "iOS $version: had after $(($(date +%s) - t)) s"
+            export DEVELOPER_DIR="$(sed -n 's/^developer_dir=//p' /tmp/result.txt | tail -1)"
+            other="$(sed -n 's/^udid=//p' /tmp/result.txt | tail -1)"
+            got="$(sed -n 's/^version=//p' /tmp/result.txt | tail -1)"
+            SIMULATOR_UDID="$other" RESULT_FILE=/tmp/result.txt bash "$S/name_device.sh" >> "test-results/install-$version.log" 2>&1 || true
+            other="$(sed -n 's/^udid=//p' /tmp/result.txt | tail -1)"
+            xcrun simctl runtime dyld_shared_cache update "$(xcrun simctl list -j devices | jq -r --arg u "$other" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" >> "test-results/install-$version.log" 2>&1 || true
+            t=$(date +%s)
+            if bash "$S/wait_simulator.sh" "$other" "$got" >> "test-results/install-$version.log" 2>&1; then
+              say "iOS $version: booted after $(($(date +%s) - t)) s"; one_page "ios-$version" "$other"
+            else
+              say "iOS $version: did not boot after $(($(date +%s) - t)) s"
+            fi
+            xcrun simctl shutdown "$other" > /dev/null 2>&1 || true
+          done
+          exit "$code"
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/pages.sh\n' >> pkg/Makefile
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r)" | tee "$OUT/phases.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "PHASE fetch and unpack: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          T=$SECONDS
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh 2>&1 | tee "$OUT/boot.txt"
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The row
+        working-directory: pkg
+        run: |
+          export ROW_LABEL="$LABEL"
+          [ -n "$LABEL" ] || unset ROW_LABEL
+          export IOS_SIMULATOR_SCALE
+          T=$SECONDS; code=0
+          ROW_TIMEOUT=180 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row 2>&1 |
+            while IFS= read -r line; do printf '%s %s\n' "$(date +%s)" "$line"; done | tee "$OUT/row.txt" || code=$?
+          echo "PHASE row: $((SECONDS - T)) s, exit $code" | tee -a "$OUT/phases.txt"
+          exit "$code"
+      - name: The result
+        if: always()
+        run: |
+          cp -R pkg/test-results "$OUT/" 2>/dev/null || true
+          q="$MACOS_VM_DIR/qemu.log"
+          {
+            echo "### ${{ matrix.name }}, copy ${{ matrix.copy }}"; echo '```'; cat "$OUT/phases.txt"
+            grep -E 'guest setup: ios-simulator|guest setup done' "$OUT/row.txt" | awk '{ print $1 }' | paste -sd' ' | awk '{ if (NF == 2) print "phone set up (runtime, boot, first page): " $2 - $1 " s" }'
+            cat "$OUT/test-results/probe.txt" 2>/dev/null | cut -c1-300
+            grep -hE "units went to make room|room for programs' code|large pages:|no free memory" "$q" 2>/dev/null | sed 's/^.*rootstock: //' | cut -c1-220 | tail -3
+            grep -h 'monitor: the minute until' "$q" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) { if ($i == "do" && $(i+1) == "for") b += $(i+2); if ($i == "them" && $(i+1) == "for") s += $(i+2) }; n++ } END { if (n) printf "virtual processors busy %.0f %%, no host processor for them %.0f %%, over %d minutes\n", b/n, s/n, n }'
+            cat "$MACOS_VM_DIR/memory" 2>/dev/null | awk '{ print "host: " $1 " MiB free at the least, " $2 " MiB of swap at the most" }'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$q" "$OUT/" 2>/dev/null || true
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "phone-${{ matrix.macos }}-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
