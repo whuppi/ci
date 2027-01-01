@@ -17,9 +17,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { name: "browsers, the x64 machine" }
+          - { name: "browsers, the x64 machine", login: "false" }
+          - { name: "browsers, the x64 machine with a login", login: "true" }
     env:
       INPUTS_ARCH: x64
       OUT: /tmp/row
@@ -44,6 +46,67 @@ jobs:
       - name: make check-chrome, with Firefox set up too
         working-directory: pkg
         run: ROW_CHROME=true ROW_FIREFOX=true ROW_CACHE=off ROW_TIMEOUT=30 bash "../$S/run_row_in_macos_vm.sh" check-chrome
+      - name: The row's user logs in at the screen, by itself
+        if: matrix.login == 'true'
+        run: |
+          export vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"; mkdir -p "$OUT/shots"
+          say() { echo "LOGIN $*" | tee -a "$OUT/login.txt"; }
+          stop() { echo "::error::$*"; say "STOPPED: $*"; exit 1; }
+          shot() { if vm_shot "$1"; then cp "$vm/shots/$1.png" "$OUT/shots/"; fi; }
+          shot before
+          cat > "$RUNNER_TEMP/state.sh" <<'EOF'
+          echo "screen of $(stat -f %Su /dev/console); $(sudo sysadminctl -autologin status 2>&1 | sed 's/.*\] //'); autoLoginUser $(sudo defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2> /dev/null || echo none); $(ls /etc/kcpassword /var/db/.AppleSetupDone 2>&1 | tr '\n' ' '); macOS $(sw_vers -productVersion)"
+          EOF
+          cat > "$RUNNER_TEMP/assistant.sh" <<'EOF'
+          # Two assistants can stand before the desktop. The one of the system ends for good when
+          # /var/db/.AppleSetupDone exists, and build_image.sh makes that file already. The one of a
+          # user, at the first login, skips what the user's own settings say was seen: these are the
+          # keys it writes itself when a person clicks through. Apple's documented way, the payload
+          # com.apple.SetupAssistant.managed, needs a profile, which no command installs any more.
+          sudo touch /var/db/.AppleSetupDone
+          defaults write com.apple.SetupAssistant LastSeenBuddyBuildVersion "$(sw_vers -buildVersion)"
+          defaults write com.apple.SetupAssistant LastSeenCloudProductVersion "$(sw_vers -productVersion)"
+          defaults write com.apple.SetupAssistant GestureMovieSeen none
+          for what in Accessibility ActivationLock AppearanceSetup Appearance ApplePaySetup AppStore AvatarSetup CloudSetup Intelligence Privacy ScreenTime SiriSetup Siri SyncSetup SyncSetup2 TermsOfAddress TouchIDSetup TrueTone iCloudLoginForStorageServices; do
+            defaults write com.apple.SetupAssistant "DidSee$what" -bool true
+          done
+          defaults -currentHost write com.apple.screensaver idleTime -int 0
+          sync
+          EOF
+          run() { vm_ssh "cat > /tmp/$1 && bash /tmp/$1 < /dev/null" < "$RUNNER_TEMP/$1"; }
+          say "before: $(run state.sh)"
+          code=0; T0=$SECONDS
+          answer="$(bounded_out 120 vm_ssh 'sudo sysadminctl -autologin set -userName runner -password runner 2>&1; echo "exit $?"' | tr '\n' ' ')" || code=$?
+          say "sysadminctl -autologin set, after $((SECONDS-T0)) s (124: ended at 120 s): code $code, it said: $answer"
+          bounded 120 run assistant.sh || stop "the setup assistant's settings could not be written"
+          said="$(run state.sh)"; say "set: $said"
+          case "$said" in
+            *"autoLoginUser runner"*/etc/kcpassword*) ;;
+            *)
+              # By hand: the password xored with Apple's fixed bytes, padded to 12.
+              hex="$(python3 -c 'k = bytes.fromhex("7d895223d2bcddeaa3b91f"); p = b"runner".ljust(12, b"\0"); print(bytes(c ^ k[i % 11] for i, c in enumerate(p)).hex())')"
+              bounded 60 vm_ssh "echo $hex | xxd -r -p | sudo tee /etc/kcpassword > /dev/null; sudo chmod 600 /etc/kcpassword; sudo defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string runner; sync"
+              say "Apple's command did not set it, so it was written by hand: $(run state.sh)" ;;
+          esac
+          booted="$(bounded_out 60 vm_ssh 'sysctl -n kern.boottime')"
+          T1=$SECONDS; bounded 60 vm_ssh 'sudo shutdown -r now' || true
+          up=""; who=""
+          while [ $((SECONDS-T1)) -lt 600 ]; do
+            vm_alive || stop "the machine ended instead of starting again"
+            now="$(bounded_out 20 vm_ssh 'sysctl -n kern.boottime; stat -f %Su /dev/console' 2> /dev/null)" || now=""
+            if [ -n "$now" ] && [ "$(head -1 <<< "$now")" != "$booted" ]; then
+              [ -n "$up" ] || { up=$((SECONDS-T1)); say "the restart until ssh answers: $up s"; }
+              who="$(tail -1 <<< "$now")"
+              if [ "$who" = runner ]; then break; fi
+            fi
+            sleep 2
+          done
+          if [ "$who" != runner ]; then shot no-login; stop "runner was not logged in $((SECONDS-T1)) s after the restart; the screen's owner: ${who:-no answer}"; fi
+          say "the restart until runner is logged in at the screen: $((SECONDS-T1)) s"
+          sleep 20; shot login
+          say "after: $(run state.sh)"
+          # shellcheck disable=SC2016  # the guest expands it
+          say "programs at the screen: $(bounded_out 60 vm_ssh 'ps -Ao comm | grep -E "/(Dock|Finder|Setup Assistant|loginwindow)$" | sed "s|.*/||" | sort | uniq -c | tr "\n" ";"; echo "load $(sysctl -n vm.loadavg)"')"
       - name: Does a headless browser open a page here
         if: ${{ !cancelled() }}
         run: |
@@ -86,11 +149,22 @@ jobs:
           send() { vm_ssh "cat > /tmp/browsers.sh && bash -l /tmp/browsers.sh < /dev/null" < "$RUNNER_TEMP/browsers.sh"; }
           bounded 900 send 2>&1 | tee "$OUT/browsers.txt"
           grep ANSWER "$OUT/browsers.txt" | tee -a "$OUT/phases.txt"
+      - name: The same, inside the session at the screen
+        if: matrix.login == 'true'
+        run: |
+          export vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"
+          # The step before came in by ssh, whose session is not the one at the screen.
+          # shellcheck disable=SC2016  # the guest expands it
+          bounded 900 vm_ssh 'sudo launchctl asuser "$(id -u)" sudo -u runner -H bash -l /tmp/browsers.sh < /dev/null' 2>&1 | tee "$OUT/browsers-session.txt"
+          if vm_shot end; then cp "$vm/shots/end.png" "$OUT/shots/"; fi
       - name: The result
         if: always()
         run: |
-          { echo '```'; grep ANSWER "$OUT/browsers.txt" || echo "the browsers were not reached"; echo "job $((($(date +%s) - BEGAN) / 60)) min"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo '```'; cat "$OUT/login.txt" 2> /dev/null || true
+            echo "--- over ssh"; grep ANSWER "$OUT/browsers.txt" || echo "the browsers were not reached"
+            if [ -f "$OUT/browsers-session.txt" ]; then echo "--- inside the session at the screen"; grep ANSWER "$OUT/browsers-session.txt" || true; fi
+            echo "job $((($(date +%s) - BEGAN) / 60)) min"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           cp "$MACOS_VM_DIR/qemu.log" "$OUT/" 2> /dev/null || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: browsers-x64, path: /tmp/row/, retention-days: 7 }
+        with: { name: "browsers-x64-login-${{ matrix.login }}", path: /tmp/row/, retention-days: 7 }
