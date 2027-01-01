@@ -169,8 +169,8 @@ env:
 jobs:
   suite:
     name: A real suite in Safari of iOS 27.2
-    # A push whose commit message holds "runtimes only" leaves the long suite out.
-    if: ${{ !contains(github.event.head_commit.message, 'runtimes only') }}
+    # A push whose commit message holds "<job> only" runs that job alone.
+    if: ${{ !contains(github.event.head_commit.message, ' only') || contains(github.event.head_commit.message, 'suite only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
@@ -278,10 +278,151 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: suite, path: /tmp/x86sim/, retention-days: 7 }
 
+  speed:
+    name: How fast a page computes in Safari of iOS 27.2
+    if: ${{ contains(github.event.head_commit.message, 'speed only') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
+      X86SIM_CI_MODEL: iPhone 17 Pro
+      # Five small loops and a chain of timers, again and again for six minutes: does a page
+      # compute slowly from its start, or does it become slow?
+      BENCH: |
+        import http.server, sys, time
+        PAGE = b"""<!doctype html><body><pre id=a></pre><script>
+        const time = (work) => { const began = performance.now(); work(); return Math.round(performance.now() - began); };
+        let keep = 0;
+        const loops = {
+          int: () => { let h = 1; for (let i = 0; i < 2e7; i++) h = (Math.imul(h, 31) + i) | 0; keep += h; },
+          uint32: () => { let h = 1; for (let i = 0; i < 2e7; i++) h = ((h ^ i) >>> 0) + 1; keep += h; },
+          double: () => { let h = 1.5; for (let i = 0; i < 2e7; i++) h = h * 1.0000001 + 0.5; keep += h; },
+          bytes: () => { const b = new Uint8Array(65536); for (let r = 0; r < 150; r++) for (let i = 0; i < 65536; i++) b[i] = b[(i * 7) & 65535] ^ r; keep += b[9]; },
+          copies: () => { for (let i = 0; i < 2e5; i++) keep += new Uint8Array(64).fill(i).slice(8).length; },
+        };
+        const timers = () => new Promise((done) => { const began = performance.now(); let n = 0; const next = () => ++n < 50 ? setTimeout(next, 0) : done(Math.round(performance.now() - began)); next(); });
+        (async () => {
+          const began = performance.now();
+          for (let round = 0; performance.now() - began < 360000; round++) {
+            const said = { round, at: Math.round((performance.now() - began) / 1000), visible: document.visibilityState };
+            for (const name in loops) said[name] = time(loops[name]);
+            said.timers = await timers();
+            document.getElementById("a").textContent += JSON.stringify(said) + " ";
+            await fetch("/said?" + encodeURIComponent(JSON.stringify(said)));
+            await new Promise((done) => setTimeout(done, 10000));
+          }
+          await fetch("/done?" + keep);
+        })();
+        </script>"""
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(PAGE)))
+                self.end_headers()
+                self.wfile.write(PAGE)
+            def log_message(self, form, *words):
+                from urllib.parse import unquote
+                with open(sys.argv[1], "a") as log:
+                    log.write(time.strftime("%H:%M:%S ") + unquote(form % words) + "\n")
+        http.server.ThreadingHTTPServer(("127.0.0.1", 8098), Handler).serve_forever()
+      # The busiest page process of the phone: where its time goes, by x86Sim's own profiler.
+      PROFILE: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        sleep "$2"
+        x86sim --phone "$DEVICE" ps --sort cpu 2>&1 | head -n 15
+        pid="$(x86sim --phone "$DEVICE" ps WebContent --sort cpu --json | jq -r '.processes[0].pid')"
+        timeout 180 x86sim profile "$DEVICE" "$pid" --secs 15 --format text --out "$OUT/profile-$1.txt" 2>&1 | head -n 70
+        top -b -n 1 -H | head -n 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: The host, x86Sim, Dart and the stand-in
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/stand-in"
+          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
+          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: Boot a device from it, and take it
+        id: phone
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "boot" x86sim/ci/x86sim-ci.sh boot 1
+          # A booted device of the pool stands frozen until someone takes it; the lease outlasts the job.
+          DEVICE="$(x86sim pool take --pool ci --ttl 20000)"; echo "taken: $DEVICE"
+          [ -n "$DEVICE" ]
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+      - name: The same loops, again and again
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          x86sim aot status | head -n 30 || true
+          printf '%s' "$BENCH" > "$RUNNER_TEMP/bench.py"; printf '%s' "$PROFILE" > "$RUNNER_TEMP/profile.sh"
+          python3 "$RUNNER_TEMP/bench.py" "$OUT/bench.log" > /dev/null 2>&1 & server=$!
+          sleep 1
+          # The same page in the runner's own Chrome first, for a number to hold the others against.
+          google-chrome --headless=new --no-sandbox --disable-gpu --user-data-dir="$RUNNER_TEMP/chrome" http://localhost:8098/chrome > /dev/null 2>&1 & chrome=$!
+          sleep 45; kill "$chrome" || true; sleep 2
+          echo "--- Safari" >> "$OUT/bench.log"
+          timeout 150 x86sim --phone "$DEVICE" openurl http://localhost:8098/safari
+          bash "$RUNNER_TEMP/profile.sh" loops 60 || true
+          for _ in $(seq 1 100); do grep 'GET /done' "$OUT/bench.log" > /dev/null && break; sleep 4; done
+          grep -E 'said|---|done' "$OUT/bench.log" | sed 's/"GET .said?//; s/ HTTP.*//' | tee -a "$GITHUB_STEP_SUMMARY"
+          phone_says "$DEVICE" after-loops
+          x86sim --phone "$DEVICE" terminate com.apple.mobilesafari || true
+          kill "$server"
+      - name: The slow part of cellar's suite, alone
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          export PATH="$RUNNER_TEMP/stand-in:$PATH"
+          export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence-suite" CI_TOOL_ROOT="$PWD/ci"
+          sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
+          (cd cellar && dart pub get --enforce-lockfile > /dev/null)
+          (for at in 90 120 240; do bash "$RUNNER_TEMP/profile.sh" "contract-$at" "$at"; done > "$OUT/profiles.txt" 2>&1) &
+          code=0
+          timed "the cipher contract" timeout --kill-after=60 2400 make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT='--timeout=12x --name "the cipher contract"' > >(tee "$OUT/contract.txt") 2>&1 || code=$?
+          printf '%s' "$READ_REPORT" > "$RUNNER_TEMP/read_report.py"
+          python3 "$RUNNER_TEMP/read_report.py" cellar/test-results/web.json | tee -a "$GITHUB_STEP_SUMMARY" || true
+          cp cellar/test-results/web.json "$OUT/contract.json" || true
+          cat "$OUT/profiles.txt" || true
+          exit "$code"
+      - name: What the phone and the host say at the end
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          cat "$OUT/calls.txt" || true
+          host_says
+          if [ -x "$RUNNER_TEMP/x86sim-ci/bin/x86sim" ]; then
+            timeout 600 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+            timeout 300 x86sim/ci/x86sim-ci.sh down || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: speed, path: /tmp/x86sim/, retention-days: 7 }
+
   runtimes:
     name: iOS ${{ matrix.ios }}, boot and a page
-    # And one whose message holds "suite only" leaves these out.
-    if: ${{ !contains(github.event.head_commit.message, 'suite only') }}
+    if: ${{ !contains(github.event.head_commit.message, ' only') || contains(github.event.head_commit.message, 'runtimes only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
