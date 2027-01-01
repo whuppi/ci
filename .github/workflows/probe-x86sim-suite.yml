@@ -169,6 +169,8 @@ env:
 jobs:
   suite:
     name: A real suite in Safari of iOS 27.2
+    # A push whose commit message holds "runtimes only" leaves the long suite out.
+    if: ${{ !contains(github.event.head_commit.message, 'runtimes only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
@@ -377,14 +379,16 @@ jobs:
           export -f place
           timed "iOS $IOS from Apple's package, put in place" bash -c place
           x86sim runtime list || true
-      - name: Translate
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          timed "translation" timeout 5400 x86sim aot update
-      - name: Boot
+      - name: A device, and its runtime's code translated
         run: |
           source "$RUNNER_TEMP/lib.sh"
           timed "create the device" timeout 1800 x86sim device create --model "$MODEL" --os "$BUILD" phone
+          # Without a device named, x86Sim translates iOS 27.2, which is not here. A boot works
+          # without the translation too, only slower, so a failure here is shown and not the end.
+          timed "translation" timeout 5400 x86sim aot --device phone update || true
+      - name: Boot
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
           x86sim fidelity phone fast
           boot() {
             timeout 300 x86sim start phone --wait 120 &&
