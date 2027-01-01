@@ -3,7 +3,7 @@
 # monitor and screen, the web server a guest is set up from, and ssh into the guest.
 #
 # Source it after setting `vm`, the folder of one machine, as an absolute path. It
-# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, held, monitor (qemu's control
+# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, held, memory, monitor (qemu's control
 # socket), qemu.log, known_hosts, id_ed25519, shots/last.png and the other screens;
 # while an image is built also web/ (what the guest may fetch), posts/ (the last text
 # the guest posted under each name) and guest.log (all of them).
@@ -20,6 +20,12 @@
 #                             starts: firmware, OpenCore, network, screen, no disk
 #   vm_start <qemu args…>     starts qemu (the program VM_QEMU, else qemu-system-x86_64)
 #                             with VM_ARGS and the arguments
+#                             With VM_GROUP, a control group vm_no_swap made, qemu runs in it
+#   vm_no_swap                makes a control group whose memory never goes to the host's
+#                             swap and sets VM_GROUP; status 1 when the host refuses
+#   vm_watch_memory           starts watch_memory.sh beside the machine just started
+#   vm_host_memory            prints the host's free memory and its used swap, in MiB, or
+#                             nothing on a host that is no Linux
 #   vm_alive                  succeeds while qemu runs
 #   vm_say <command>          gives qemu's monitor one command
 #   vm_shot <name>            saves the screen as shots/<name>.png and shots/last.png
@@ -108,7 +114,11 @@ vm_start() {
   local pid code=0 how
   mkdir -p "$vm/shots"
   rm -f "$vm/monitor" "$vm/pid"
-  nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@" > "$vm/qemu.log" 2>&1 < /dev/null &
+  (
+    # The group counts the memory a program takes after it joined, so qemu starts inside.
+    if [ -n "${VM_GROUP:-}" ]; then sh -c 'echo "$PPID"' | sudo tee "$VM_GROUP/cgroup.procs" > /dev/null; fi
+    exec nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@"
+  ) > "$vm/qemu.log" 2>&1 < /dev/null &
   pid=$!
   printf '%s\n' "$pid" > "$vm/pid"
   sleep "$MACOS_VM_START_PAUSE"
@@ -121,6 +131,24 @@ vm_start() {
     vm_report
     vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
   fi
+}
+
+vm_no_swap() {
+  local group="${MACOS_VM_CGROUP:-/sys/fs/cgroup/macos-vm}"
+  sudo mkdir -p "$group" || return 1
+  echo 0 | sudo tee "$group/memory.swap.max" > /dev/null || return 1
+  VM_GROUP="$group"
+}
+
+vm_watch_memory() {
+  nohup bash "$(dirname "${BASH_SOURCE[0]}")/watch_memory.sh" "$vm" > /dev/null 2>&1 < /dev/null &
+}
+
+vm_host_memory() {
+  local from="${MACOS_VM_MEMINFO:-/proc/meminfo}"
+  [ -r "$from" ] || return 0  # passes: the caller sees that nothing was printed
+  awk '/^MemAvailable:/ { a = $2 } /^SwapTotal:/ { t = $2 } /^SwapFree:/ { f = $2 }
+    END { printf "%d %d\n", a / 1024, (t - f) / 1024 }' "$from"
 }
 
 vm_alive() {

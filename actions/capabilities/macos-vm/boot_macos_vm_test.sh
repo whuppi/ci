@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: boot_macos_vm.sh boot_arm64.sh add_user_arm64.sh stop_macos_vm.sh macos_vm_lib.sh macos_vm_limits.sh
+# Tests: boot_macos_vm.sh boot_arm64.sh add_user_arm64.sh stop_macos_vm.sh watch_memory.sh macos_vm_lib.sh macos_vm_limits.sh
 # Proves the start and the end of the virtual machine offline, for both processors. The
 # scripts run in a copy of their tree whose package script is a stub; qemu is a stub that
 # is a real process, and ssh is a stub that remembers whether the run's key was put in.
@@ -7,6 +7,7 @@
 #          keeps its password login, an image of another arch
 #   arm64  a normal boot, one that gives no host key, tools that hang
 #   end    stop_macos_vm.sh, and a guest that does not shut down in time
+#   memory the host's numbers during a row, and the swap a machine may use
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -87,7 +88,20 @@ case "$last" in
 esac
 STUB
 printf '#!/usr/bin/env bash\n[ -n "${NO_HOST_KEY:-}" ] || echo "[127.0.0.1]:2222 ssh-ed25519 AAAAARM"\n' > "$dir/bin/ssh-keyscan"
+cat > "$dir/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+echo "sudo $*" >> "$CALLS"
+[ -z "${NO_GROUP:-}" ] || exit 1
+exec "$@"
+STUB
 chmod +x "$dir"/bin/* "$dir/arm/qemu-system-aarch64"
+# meminfo <MiB in all> <MiB free> <MiB of 3000 swap used>
+meminfo() {
+  printf 'MemTotal: %d kB\nMemAvailable: %d kB\nSwapTotal: %d kB\nSwapFree: %d kB\n' \
+    $(($1 * 1024)) $(($2 * 1024)) $((3000 * 1024)) $(((3000 - $3) * 1024)) > "$dir/meminfo.part"
+  mv "$dir/meminfo.part" "$dir/meminfo"
+}
+meminfo 15982 14000 0
 
 echo x64 > "$dir/image/arch"
 echo "ssh-ed25519 AAAAX64 a comment" > "$dir/image/ssh_host.pub"
@@ -117,6 +131,7 @@ run() {
   : > "$dir/calls"
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" SSH_WORDS="$dir/ssh-words" KEY_IS_IN="$dir/key-is-in" RUNNER_TEMP="$dir" \
     MACOS_VM_DIR="$dir/vm" MACOS_VM_IMAGE_DIR="$dir/image" MACOS_VM_SYSTEM_DIR="$dir/system" RESULT_FILE="$dir/result" \
+    MACOS_VM_MEMINFO="$dir/meminfo" MACOS_VM_CGROUP="$dir/group" MACOS_VM_MEMORY_PAUSE=0.1 \
     MACOS_VM_START_PAUSE=0.3 MACOS_VM_LOGIN_PAUSE=0.2 MACOS_VM_IMAGE_KEY=secret \
     "$@" bash "$scripts/boot_macos_vm.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want, for: $*"; }
@@ -219,6 +234,67 @@ run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" HOME_EXIT=1
 has "$dir/out" "a home that is not its own"
 hasnt "$dir/calls" "quiet as"
 ok "a user whose home is another's is red at once, before the long steps"
+
+# --- the host's memory -----------------------------------------------------
+
+# memory_says <text>: waits up to 10 s until the watcher wrote the two numbers.
+memory_says() {
+  local try
+  for try in $(seq 1 100); do
+    if [ "$(cat "$dir/vm/memory" 2>/dev/null)" = "$1" ]; then return 0; fi  # passes: the numbers are there
+    sleep 0.1
+  done
+  fail "the memory file says '$(cat "$dir/vm/memory" 2>/dev/null)' after $try looks, expected '$1'"
+}
+for arch in x64 arm64; do
+  image="$dir/image"
+  if [ "$arch" = arm64 ]; then image="$dir/arm"; fi
+  meminfo 15982 14000 0
+  run 0 INPUTS_ARCH="$arch" MACOS_VM_IMAGE_DIR="$image"
+  memory_says "14000 0"
+  meminfo 15982 900 2200
+  memory_says "900 2200"
+  meminfo 15982 5000 100
+  sleep 0.5
+  env MACOS_VM_DIR="$dir/vm" bash "$scripts/stop_macos_vm.sh" > "$dir/out"
+  has "$dir/out" "the host had 900 MiB free at the least and used 2200 MiB of its swap at the most"
+  [ ! -e "$dir/vm/memory" ] || fail "the numbers of this machine are left for the next"
+done
+ok "the end of a row tells the least free memory and the most swap of its whole time, for both processors"
+meminfo 15982 14000 0
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
+meminfo 15982 700 0
+memory_says "700 0"
+kill -9 "$(cat "$dir/vm/pid")"
+meminfo 15982 9000 40
+env PATH="$dir/bin:$PATH" CALLS="$dir/calls" MACOS_VM_MEMINFO="$dir/meminfo" MACOS_VM_CGROUP="$dir/group" \
+  MACOS_VM_MEMORY_PAUSE=0.1 MACOS_VM_START_PAUSE=0.3 \
+  bash "$scripts/boot_arm64.sh" "$dir/arm" "$dir/system" "$dir/vm" 4 8192 2222 > "$dir/out" 2>&1 || { cat "$dir/out" >&2; fail "the second start failed"; }
+memory_says "700 40"
+env MACOS_VM_DIR="$dir/vm" bash "$scripts/stop_macos_vm.sh" > "$dir/out"
+has "$dir/out" "700 MiB free at the least and used 40 MiB"
+ok "a machine that is started twice, as one with a screen is, keeps the numbers of its first start"
+run 0 MACOS_VM_MEMINFO="$dir/none"
+env MACOS_VM_DIR="$dir/vm" bash "$scripts/stop_macos_vm.sh" > "$dir/out"
+hasnt "$dir/out" "MiB free"
+ok "a host without these numbers says nothing of them"
+
+meminfo 15982 14000 0
+rm -rf "$dir/group"; mkdir "$dir/group"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
+hasnt "$dir/calls" "sudo tee $dir/group"
+[ -z "$(ls "$dir/group")" ] || fail "a guest of 8 GiB on a host of 16 lost the swap"
+ok "with less than 9 GiB beside the guest the swap stays allowed"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" INPUTS_MEMORY_MB=6144
+has "$dir/out" "9838 MiB stay beside the guest"
+[ "$(cat "$dir/group/memory.swap.max")" = 0 ] || fail "the group may use the swap"
+[ "$(cat "$dir/group/cgroup.procs")" = "$(cat "$dir/vm/pid")" ] || fail "another process than qemu joined the group"
+alive || fail "no machine runs in the group"
+ok "with 9 GiB beside it qemu itself runs in a group without swap"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" INPUTS_MEMORY_MB=6144 NO_GROUP=1
+has "$dir/out" "::warning::macos-vm: the host gave no control group"
+alive || fail "no machine runs where the host gave no group"
+ok "a host that gives no group is a warning, never red"
 
 # --- a guest that does not shut down ---------------------------------------
 

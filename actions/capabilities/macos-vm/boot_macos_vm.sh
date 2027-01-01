@@ -85,7 +85,7 @@ image="$(cd "$image" && pwd)"
 if vm_alive; then vm_fail "a virtual machine already runs in $vm; stop_macos_vm.sh ends it"; fi
 
 rm -rf "$vm/shots"
-rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$vm/aux.img" \
+rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$vm/aux.img" "$vm/memory" \
   "$vm/serial.log" "$vm/id_ed25519" "$vm/id_ed25519.pub" "$vm/known_hosts"
 {
   env | awk -F= '/^MACOS_VM_[A-Z0-9_]+_LIMIT=[0-9]+$/ { print ": \"${" $1 ":=" $2 "}\"" }'
@@ -107,6 +107,7 @@ else
   vm_args "$cpus" "$memory" "$port" "$image/OVMF_CODE.fd" "$vm/OVMF_VARS.fd" "$vm/OpenCore.qcow2"
   vm_start -drive "id=hd,if=none,format=qcow2,cache=unsafe,discard=unmap,file=$vm/disk.qcow2" \
     -device "ide-hd,bus=sata.4,drive=hd,rotation_rate=1"
+  vm_watch_memory
   vm_known_host "$image/ssh_host.pub"
   vm_wait_login || vm_give_up "the virtual machine did not come up"
 fi
