@@ -12,6 +12,9 @@
 #   rust             rustup-init, then rust.sh toolchain (rust-targets), revisions
 #                    (rust-vendor-paths), target-dir (rust-target-dir-file) and cargo-env
 #   java             Microsoft's OpenJDK 17, the build actions/capabilities/java asks for
+#   registry-cache   the pinned oras (registry-cache/ensure_oras.sh: a failed install warns)
+#                    and a python3 that runs. No token comes into the guest, and the row's
+#                    own cache family is neither restored nor saved here
 #   artifact-cache   the build of the capability: its make targets, since nothing is
 #                    restored here and the row's target may read what they write
 #   a Podfile in the project, or ios-simulator
@@ -34,8 +37,8 @@
 #                    A row with no ios-simulator-runtime gets the newest one the image has
 #
 # Every key of tool/row_keys.txt is served, or changes nothing in the guest, or is
-# refused by name. The keys of a cache only save time: they are named in a line and the
-# row builds from nothing. A key this script does not know is refused as well.
+# refused by name. The keys of a cache only save time: they are named in a line, nothing
+# is restored or saved for them, and the row builds from nothing. A key this script does not know is refused as well.
 #
 # Input by environment:
 #   ROW_<KEY>            the row's value of each key (upper case, _ for -); an unset one
@@ -96,7 +99,7 @@ while IFS= read -r key; do
 done < <(awk -F'\t' '/^[ \t]*(#|$)/ { next } { sub(/^\+/, "", $1); print $1 }' "$root/tool/row_keys.txt")
 
 [ -z "$bad" ] || die "these keys of the row do not work inside the macOS machine:$bad"
-[ -z "$saved" ] || echo "macos-vm: no cache is restored in the machine, the row builds from nothing:$saved"
+[ -z "$saved" ] || echo "macos-vm: no cache is restored or saved in the machine, the row builds from nothing:$saved"
 case "${1:-}" in
   --check) exit 0 ;;  # passes: every key of the row is one the guest can serve
   "") ;;
@@ -293,6 +296,13 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
   bash "$simulator/wait_simulator.sh" "$udid" "$version"
   IOS_SIMULATOR_UDID="$udid" bash "$simulator/prove_safari_page.sh"
   bash "$simulator/lost_page.sh" arm
+fi
+
+if [ -n "$(value_of registry-cache)" ]; then
+  echo "macos-vm: guest setup: registry-cache"
+  python3 --version || die "the row has registry-cache, and this machine's python3 does not run"
+  bash "$capabilities/registry-cache/ensure_oras.sh"
+  if [ "$(result_of available)" = true ]; then add_line 'export PATH="/opt/oras:$PATH"'; fi
 fi
 
 if [ -n "$(value_of artifact-cache)" ]; then
