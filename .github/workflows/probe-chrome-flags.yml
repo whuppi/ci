@@ -1,0 +1,110 @@
+name: Probe, what crashes headless Chrome in the arm64 macOS machine
+# One Chrome row (the graphics device, nobody logged in). The forced probe's page crashed Chrome
+# three times of three (SIGSEGV, then SIGBUS); an earlier probe, with other flags and an older
+# QEMU, opened a page two times of two. Four ways to start Chrome, two tries each, tell which
+# difference matters. Every whole log and every crash report comes back in test-results/.
+#   sandbox-dump    the crashed way: sandbox on, --headless --disable-gpu --dump-dom
+#   nosandbox-dump  the same with --no-sandbox
+#   dart-test       the flags package:test 1.34.0 gives `dart test -p chrome`, sandbox on
+#   earlier-probe   the flags that opened a page before (--no-sandbox)
+on:
+  push:
+    branches: [probe/chrome-flags]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+  EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
+jobs:
+  rows:
+    name: Chrome, four ways
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Pin the emulator the forced probe built
+        run: |
+          sed -i "s|^MACOS_VM_ARM64_EMULATOR=.*|MACOS_VM_ARM64_EMULATOR=\"$EMULATOR\"|" ci/tool/versions.env
+          grep -F "$EMULATOR" ci/tool/versions.env
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The page, four ways
+        run: |
+          cat > ways.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          source ci/tool/ci/wait_lib.sh
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          dir="$(mktemp -d)"
+          printf '<!doctype html><p id=a>not yet</p><script>document.getElementById("a").textContent = "the script ran"; fetch("/ran" + location.search)</script>' > "$dir/index.html"
+          (cd "$dir" && exec python3 -m http.server 8099 --bind 127.0.0.1) > "$out/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2> /dev/null || true' EXIT
+          sleep 3
+          failed=0
+          # way <name> <flags...>: passes when the page's own script asked for /ran?<name>.
+          way() {
+            local name="$1" turn pid t0 said code; shift
+            for turn in 1 2; do
+              "$CHROME_EXECUTABLE" --user-data-dir="$dir/$name-$turn" --enable-logging=stderr --no-first-run "$@" \
+                "http://127.0.0.1:8099/?$name-$turn" > "$out/$name-$turn.dom" 2> "$out/$name-$turn.log" &
+              pid=$!; t0=$SECONDS; said=no; code=still-running
+              while [ $((SECONDS - t0)) -lt 90 ]; do
+                if grep -F "GET /ran?$name-$turn " "$out/server.log" > /dev/null; then said=yes; break; fi
+                if ! kill -0 "$pid" 2> /dev/null; then code=0; wait "$pid" || code=$?; sleep 2
+                  if grep -F "GET /ran?$name-$turn " "$out/server.log" > /dev/null; then said=yes; fi
+                  break
+                fi
+                sleep 1
+              done
+              pkill -KILL -P "$pid" 2> /dev/null; kill -KILL "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
+              echo "ANSWER $name $turn: script ran: $said, exit $code, $((SECONDS - t0)) s" | tee -a "$out/answers.txt"
+              [ "$said" = yes ] || { failed=1; grep -m5 -i -E 'received signal|signal [0-9]|sandbox|fatal|error' "$out/$name-$turn.log" | cut -c1-250; head -30 "$out/$name-$turn.log" | cut -c1-250; }
+            done
+          }
+          way sandbox-dump --headless --disable-gpu --dump-dom
+          way nosandbox-dump --headless --no-sandbox --disable-gpu --dump-dom
+          way dart-test --v=0 --disable-extensions --disable-popup-blocking --bwsi --no-default-browser-check \
+            --disable-default-apps --disable-translate --disable-dev-shm-usage --disable-background-timer-throttling \
+            --disable-backgrounding-occluded-windows --disable-renderer-backgrounding \
+            --disable-blink-features=TimerThrottlingForBackgroundTabs --disable-features=IntensiveWakeUpThrottling \
+            --headless --disable-gpu
+          way earlier-probe --headless --no-sandbox --disable-gpu --remote-debugging-port=0
+          sleep 20
+          cp "$HOME"/Library/Logs/DiagnosticReports/*Chrom* "$out/" 2> /dev/null || echo "no crash report of Chrome"
+          exit "$failed"
+          EOF
+          printf '\n# Of the probe: four ways to start headless Chrome.\nchrome-ways: check-chrome\n\t@bash ways.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"Chrome, four ways","make":"chrome-ways","chrome":true,"macos-vm":"arm64","timeout_minutes":50,"job_timeout_minutes":60,"class":"base"}'
+      - name: What each way said
+        if: always()
+        run: |
+          { echo "### Headless Chrome, four ways"; cat test-results/answers.txt 2> /dev/null || echo "no answer came back"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-ways
+          path: |
+            test-results/
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+          if-no-files-found: ignore
+          retention-days: 7
