@@ -88,7 +88,7 @@ jobs:
               [ "$1" != 0 ] || exit 1
             fi
           }
-          resets() { grep -c 'VM reset asked for' "$vm/qemu.log" || true; }
+          resets() { cat "$vm/qemu-past.log" "$vm/qemu.log" 2> /dev/null | grep -c 'VM reset asked for' || true; }
           # admin <seconds> <command>: as the image's own user, by its password.
           admin() { VM_LOGIN=admin bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
           # guest <seconds> <command>: as runner by the run's key, once the login is set up.
@@ -100,10 +100,27 @@ jobs:
           }
           # start <graphics> <bundle> <image folder> <system folder>: starts the disk in the state folder.
           start() {
-            rm -f "$vm/hostkey"
+            rm -f "$vm/hostkey"; STARTED=("$@")
             MACOS_VM_GRAPHICS="$1" MACOS_VM_ARM64_BUNDLE="$2" bash "$S/boot_arm64.sh" "$3" "$4" "$vm" 4 6144 2222
             tr '\0' ' ' < "/proc/$(cat "$vm/pid")/cmdline" >> "$OUT/command.txt"; echo >> "$OUT/command.txt"
           }
+          # again: with a device the emulator ends at a guest's restart (it may not reset the device
+          # while the GPU has work), so it is started anew, with the NVRAM the guest wrote.
+          again() {
+            cat "$vm/qemu.log" >> "$vm/qemu-past.log"; cat "$vm/serial.log" >> "$vm/serial-past.log"
+            mkdir -p "$V/system-again"
+            [ "${STARTED[3]}" = "$V/system-again" ] || cp "${STARTED[3]}"/{config.json,digest} "$V/system-again/"
+            { head -c 16384 "${STARTED[3]}/nvram.bin"; cat "$vm/aux.img"; } > "$V/system-again/nvram.new"
+            mv "$V/system-again/nvram.new" "$V/system-again/nvram.bin"
+            start "${STARTED[0]}" "${STARTED[1]}" "${STARTED[2]}" "$V/system-again"
+          }
+          # listen <name>: two connections that print until the guest goes: launchd's own log, and
+          # every process's words of a restart. What they wrote last was said just before it.
+          listen() {
+            ( VM_LOGIN=admin vm_ssh_password 'sudo tail -n 300 -F /private/var/log/com.apple.xpc.launchd/launchd.log' > "$OUT/$1-launchd.txt" 2>&1 < /dev/null ) > /dev/null 2>&1 &
+            ( VM_LOGIN=admin vm_ssh_password "sudo log stream --style compact --predicate '$words_of_restart'" > "$OUT/$1-stream.txt" 2>&1 < /dev/null ) > /dev/null 2>&1 &
+          }
+          words_of_restart='eventMessage CONTAINS[c] "reboot" OR eventMessage CONTAINS[c] "shutdown" OR eventMessage CONTAINS[c] "restart" OR eventMessage CONTAINS "system-override" OR eventMessage CONTAINS[c] "initiated by" OR process == "watchdogd" OR (process == "kernel" AND eventMessage CONTAINS[c] "panic")'
           # watch <name> <limit> <restarts that end it>: until one boot has answered ssh for 300 s
           # (UP=1), the guest has restarted that often, or the limit is over. Of each of the first
           # boots that answers, it takes what that boot knows of the one before, since a boot may
@@ -112,12 +129,16 @@ jobs:
             local name="$1" T now boot="" since=0 n=0
             T="$(date +%s)"; UP=0
             while [ $(($(date +%s) - T)) -lt "$2" ] && [ "$(resets)" -lt "$3" ]; do
-              vm_alive || { echo "the emulator ended: $(tail -1 "$vm/qemu.log" | cut -c1-300)"; break; }
+              if ! vm_alive; then
+                if grep -q 'VM reset asked for' "$vm/qemu.log"; then again; continue; fi
+                echo "the emulator ended: $(tail -1 "$vm/qemu.log" | cut -c1-300)"; break
+              fi
               [ -s "$vm/hostkey" ] || { hostkey || { sleep 3; continue; }; }
               now="$(admin 30 'sysctl -n kern.bootsessionuuid' 2> /dev/null)" || { sleep 3; continue; }
               if [ "$now" != "$boot" ]; then
                 boot="$now"; since="$(date +%s)"; n=$((n + 1))
                 [ "$n" != 1 ] || say "$ARM, $name: first login by ssh $(($(date +%s) - T)) s after the start"
+                [ "$n" -gt 10 ] || listen "$name-$n"
                 [ "$n" -gt 5 ] || { admin 25 "sw_vers; sysctl -n kern.bootargs; uptime; last reboot shutdown | head -8; nvram -p | grep -a -i panic; ls -laR /Library/Logs/DiagnosticReports" > "$OUT/$name-boot-$n.txt" 2>&1 || true
                   admin 40 "$reports" > "$OUT/$name-reports-$n.tar" 2> /dev/null || true; }
               elif [ $(($(date +%s) - since)) -ge 300 ]; then UP=1; break; fi
@@ -133,7 +154,7 @@ jobs:
             if [ -n "$at" ]; then sed -n "$((at > 40 ? at - 40 : 1)),$((at + 60))p" "$1" | cut -c1-500; say "$ARM: $(sed -n "${at}p" "$1" | cut -c1-600)"
             else echo "no panic line; its last 60 lines:"; tail -60 "$1" | cut -c1-500; fi
           }
-          logs='Library/Logs/DiagnosticReports Users/*/Library/Logs/DiagnosticReports private/var/log/com.apple.xpc.launchd private/var/log/shutdown_monitor.log private/var/log/system.log private/var/log/install.log'
+          logs='Library/Logs/DiagnosticReports Users/*/Library/Logs/DiagnosticReports private/var/log/com.apple.xpc.launchd private/var/log/shutdown_monitor.log private/var/log/system.log private/var/log/install.log Library/LaunchDaemons Library/LaunchAgents Users/admin/Library/LaunchAgents'
           reports="cd / && sudo tar -cf - \$(ls -d $logs 2> /dev/null) 2> /dev/null"
           EOF
 
@@ -186,7 +207,7 @@ jobs:
           start false true "$V/image-words" "$MACOS_VM_SYSTEM_DIR"
           watch nodevice 900 4
           cp "$vm/serial.log" "$OUT/serial-nodevice.log"; cp "$vm/qemu.log" "$OUT/qemu-nodevice.log"
-          vm_quit
+          vm_quit; rm -f "$vm/qemu.log"
           date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/failed-to.txt"
           words "$OUT/serial-nodevice.log"
           echo "--- NVRAM"; { strings -n 6 "$vm/aux.img"; strings -n 6 -e l "$vm/aux.img"; } | grep -i -E 'panic|boot-args|shutdown' | head -40 | cut -c1-300 || true
@@ -213,9 +234,14 @@ jobs:
           (cd "$V/bundle" && { echo config.plist; find . -type f ! -name config.plist | sed 's|^\./||' | LC_ALL=C sort; } | cpio -o --quiet -H newc > "$V/image-device/Config.cpio")
           [ -f "$system/nvram.bin" ] || stop "the start before it did not leave its NVRAM"
           date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/device-from.txt"
+          mv "$V/image-device/qemu-system-aarch64" "$V/image-device/qemu-real"
+          printf '#!/bin/sh\n# Passes to the emulator, which reads REIMS_VGPU_LINUX_FLOOR.\nexec "%s" "$@" -action reboot=shutdown\n' "$V/image-device/qemu-real" > "$V/image-device/qemu-system-aarch64"
+          chmod +x "$V/image-device/qemu-system-aarch64"
           start true true "$V/image-device" "$system"
           watch device 1200 8
-          cp "$vm/serial.log" "$OUT/serial-device.log"; cp "$vm/qemu.log" "$OUT/qemu-device.log"
+          cat "$vm/serial-past.log" "$vm/serial.log" > "$OUT/serial-device.log" 2> /dev/null || true
+          cat "$vm/qemu-past.log" "$vm/qemu.log" > "$OUT/qemu-device.log" 2> /dev/null || true
+          [ "$UP" != 1 ] || : > "$OUT/up"
           [ "$UP" = 1 ] || { words "$OUT/serial-device.log"; stop "no boot with the device stayed up for 5 minutes"; }
           say "$ARM: $(admin 120 'echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), boot-args: $(sysctl -n kern.bootargs); $(xcodebuild -version | tr "\n" " "); at the screen: $(stat -f %Su /dev/console)"')"
           pass
@@ -227,14 +253,15 @@ jobs:
           source "$RUNNER_TEMP/probe.sh"; phase "f. what it says"
           mkdir -p "$OUT/reports"
           unpack() { local t; for t in "$OUT"/*-reports-*.tar; do [ -s "$t" ] && tar -C "$OUT/reports" -xf "$t" 2> /dev/null || true; done; }
-          if vm_alive && admin 60 true > /dev/null 2>&1; then
+          if [ -f "$OUT/up" ] && vm_alive && admin 60 true > /dev/null 2>&1; then
+            admin 900 'sudo log collect --last 30m --output /tmp/guest.logarchive > /dev/null && sudo tar -C /tmp -cf - guest.logarchive | gzip -c' > "$OUT/guest.logarchive.tar.gz" || echo "log collect did not end"
             admin 300 "$reports" > "$OUT/end-reports-1.tar" 2> /dev/null || true
             admin 60 'nvram -p | grep -a -i -E "panic|boot-args"' > "$OUT/nvram.txt" 2>&1 || true
             echo "--- nvram -p"; cut -c1-600 "$OUT/nvram.txt" | head -40
             from="$(cat "$OUT/failed-from.txt" 2> /dev/null || cat "$OUT/device-from.txt")"
             to="$(cat "$OUT/failed-to.txt" 2> /dev/null || date -u '+%Y-%m-%d %H:%M:%S+0000')"
             say "unified log from $from to $to"
-            admin 2400 "log show --start '$from' --end '$to' --style compact --predicate 'process == \"watchdogd\" OR process == \"WindowServer\" OR process == \"launchd\" OR (process == \"kernel\" AND eventMessage CONTAINS[c] \"panic\") OR eventMessage CONTAINS \"Previous shutdown cause\"' | gzip -c" > "$OUT/log-show.txt.gz" 2> "$OUT/log-show.err" || echo "log show did not end: $(tail -1 "$OUT/log-show.err")"
+            admin 2400 "log show --start '$from' --end '$to' --style compact --predicate '$words_of_restart OR process == \"launchd\" OR process == \"WindowServer\" OR eventMessage CONTAINS \"Previous shutdown cause\"' | gzip -c" > "$OUT/log-show.txt.gz" 2> "$OUT/log-show.err" || echo "log show did not end: $(tail -1 "$OUT/log-show.err")"
             echo "--- log show: $(gzip -dc "$OUT/log-show.txt.gz" 2> /dev/null | wc -l) lines"
             gzip -dc "$OUT/log-show.txt.gz" 2> /dev/null | grep -a -i -E 'Previous shutdown cause|panic|watchdog|exited due to|abort|display|crash' | head -120 | cut -c1-500 || true
           else
@@ -274,10 +301,25 @@ jobs:
             [ -n "$found" ] || stop "no volume of the disk holds Library/Logs/DiagnosticReports"
             sudo bash -c "cd '$found' && tar -cf '$OUT/disk-reports-1.tar' \$(ls -d $logs 2> /dev/null)" || echo "some report could not be read"
             sudo find "$found/Library/Logs/DiagnosticReports" -type f | sed "s|^$found||"
+            # The unified log's files; on a Mac, `log show --archive` reads them once unpacked.
+            sudo bash -c "cd '$found' && tar -cf - \$(ls -d private/var/db/diagnostics private/var/db/uuidtext 2> /dev/null)" | gzip -1 > "$OUT/disk-unified-log.tar.gz" || echo "the unified log could not be read"
+            say "$ARM: the unified log from the disk: $(du -h "$OUT/disk-unified-log.tar.gz" | cut -f1)"
             sudo umount "$V/mnt"; sudo chown "$(id -u)" "$OUT/disk-reports-1.tar"
             cp "$OUT/disk-reports-1.tar" "$OUT/end-reports-disk.tar"
           fi
           unpack
+          echo "--- the last words before a restart, from the connections that listened"
+          for f in "$OUT"/*-launchd.txt "$OUT"/*-stream.txt; do
+            [ -s "$f" ] || continue
+            echo "=== $(basename "$f")"; grep -a -i -E 'reboot|shutdown|restart|system-override|initiated|watchdog' "$f" | tail -8 | cut -c1-500 || true
+          done
+          echo "--- launch items the image holds beyond Apple's own"
+          python3 -I -c 'import pathlib, plistlib, sys
+          for p in sorted(pathlib.Path(sys.argv[1]).rglob("*.plist")):
+              if "Launch" not in str(p): continue
+              try: d = plistlib.loads(p.read_bytes())
+              except Exception as e: print(p.name, "unreadable", e); continue
+              print(p.parent.name, p.name, d.get("ProgramArguments") or d.get("Program"), "RunAtLoad" if d.get("RunAtLoad") else "")' "$OUT/reports" | cut -c1-400 || true
           echo "--- who asked for a shutdown"
           find "$OUT/reports/private/var/log" -type f 2> /dev/null | while read -r f; do
             case "$f" in *.gz) gzip -dc "$f" ;; *) cat "$f" ;; esac | grep -a -i -E 'SHUTDOWN_TIME|reboot\(|reboot (request|initiated)|shutdown (request|initiated|began|by)|initiat(ed|or).*(shutdown|reboot)|(shutdown|reboot).*initiat|userspace reboot|shutdown has begun|shutdown cause|restart(ing)? (the )?(system|computer|machine)' | sed "s|^|$(basename "$f"): |" | tail -25 | cut -c1-500 || true
@@ -300,7 +342,7 @@ jobs:
           }
           bounded 300 install_key || stop "the run's key could not be installed"
           unset MACOS_VM_ARM64_BUNDLE
-          bash "$S/screen_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 login
+          bash "$S/screen_arm64.sh" "$V/image-device" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 login
           say "$(guest 120 'echo "runner in $(launchctl managername), macOS $(sw_vers -productVersion), $(df -g /System/Volumes/Data | tail -1 | awk "{ print \$4 }") GB free"')"
           pass
 
@@ -350,7 +392,10 @@ jobs:
           say "$ARM, the whole job: $(least_free)"
           sudo dmesg | grep -iE 'out of memory|oom-kill' | tail -20 > "$OUT/kernel.txt" || true
           cp "$vm/serial.log" "$vm/qemu.log" "$OUT/" 2> /dev/null || true
-          if vm_alive; then vm_quit; fi
+          if vm_alive; then
+            admin 30 'sudo shutdown -h now' > /dev/null 2>&1 || guest 30 'sudo shutdown -h now' > /dev/null 2>&1 || true
+            MACOS_VM_END_LIMIT=90 vm_wait_end || vm_quit
+          fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "macos-15-${{ matrix.arm }}", path: /tmp/probe/, retention-days: 7 }
