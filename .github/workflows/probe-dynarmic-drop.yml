@@ -1,0 +1,208 @@
+name: Probe, what one code invalidation costs in the translator
+on:
+  push:
+    branches: [probe/dynarmic-drop]
+permissions: {}
+# x86Sim's translator (dynarmic, our fork, branch x86sim) on its own, with no phone: how long one invalidation of
+# guest code takes after 100, 1,000, 10,000 and 100,000 of them. The code is unchanged but for the benchmark.
+defaults:
+  run:
+    shell: bash
+jobs:
+  drop-cost:
+    name: Cost per invalidation, unpatched
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      BENCH_CPP: |
+        /* This file is part of the dynarmic project.
+         * SPDX-License-Identifier: 0BSD
+         */
+
+        // What one invalidation of guest code costs in shared translations, by how many there were before.
+        //
+        // A guest loops: `svc`, then a chain of blocks that all lie on one 4 KB page, then back. At each `svc` the
+        // callback invalidates 64 bytes at the start of that page, as a guest's sys_icache_invalidate does while it
+        // runs, so the next round translates the chain again. Two times are taken at each call:
+        //   drop   inside Jit::InvalidateCacheRange alone
+        //   round  from one call to the next: the drop, translating the chain again, and running it
+
+        #include <chrono>
+        #include <cstdio>
+        #include <cstdlib>
+        #include <cstring>
+        #include <memory>
+        #include <string>
+        #include <vector>
+
+        #include "./testenv.h"
+        #include "dynarmic/interface/A64/a64.h"
+
+        using namespace Dynarmic;
+        using Clock = std::chrono::steady_clock;
+
+        namespace {
+
+        constexpr std::size_t kPageWords = 1024;
+
+        std::uint32_t Branch(std::size_t from_word, std::size_t to_word) {
+            const auto off = static_cast<std::int64_t>(to_word) - static_cast<std::int64_t>(from_word);
+            return 0x14000000u | (static_cast<std::uint32_t>(off) & 0x3FFFFFFu);
+        }
+
+        double ResidentMiB() {
+            FILE* f = std::fopen("/proc/self/status", "r");
+            if (!f) {
+                return 0;
+            }
+            char line[256];
+            long kb = 0;
+            while (std::fgets(line, sizeof line, f)) {
+                if (std::strncmp(line, "VmRSS:", 6) == 0) {
+                    kb = std::atol(line + 6);
+                }
+            }
+            std::fclose(f);
+            return kb / 1024.0;
+        }
+
+        struct Bench final : A64TestEnv {
+            static constexpr std::uint64_t kWindow = 50;  // calls averaged, ending at each checkpoint
+
+            A64::Jit* jit = nullptr;
+            const A64::Jit::SharedCode* shared = nullptr;
+            const char* name = "";
+            std::vector<std::uint64_t> checkpoints;
+            std::uint64_t patched = 0;  // guest address that is invalidated
+            std::uint64_t calls = 0, next = 0, blocks_at_window = 0;
+            double drop_ns = 0, round_ns = 0;
+            Clock::time_point began, last;
+
+            void CallSVC(std::uint32_t) override {
+                const auto now = Clock::now();
+                const std::uint64_t target = checkpoints[next];
+                const bool in_window = calls + kWindow >= target && calls < target;
+                if (calls + kWindow == target) {
+                    drop_ns = round_ns = 0;
+                    blocks_at_window = A64::Jit::GetSharedStats(*shared).blocks;
+                }
+                const auto t0 = Clock::now();
+                jit->InvalidateCacheRange(patched, 64);
+                const auto t1 = Clock::now();
+                if (in_window) {
+                    drop_ns += std::chrono::duration<double, std::nano>(t1 - t0).count();
+                    round_ns += std::chrono::duration<double, std::nano>(now - last).count();
+                }
+                last = now;
+                ++calls;
+                const double elapsed = std::chrono::duration<double>(t1 - began).count();
+                if (calls == target) {
+                    const auto stats = A64::Jit::GetSharedStats(*shared);
+                    std::printf("| %s | %llu | %.1f | %.1f | %.1f | %.0f | %.0f | %.0f |\n", name, static_cast<unsigned long long>(target),
+                                drop_ns / kWindow / 1000.0, round_ns / kWindow / 1000.0,
+                                static_cast<double>(stats.blocks - blocks_at_window) / kWindow,
+                                stats.code_bytes / 1048576.0, ResidentMiB(), elapsed);
+                    std::fflush(stdout);
+                    if (++next == checkpoints.size()) {
+                        jit->HaltExecution();
+                    }
+                }
+                if (elapsed > 900) {
+                    std::printf("| %s | stopped after %llu calls, 900 s |\n", name, static_cast<unsigned long long>(calls));
+                    jit->HaltExecution();
+                }
+            }
+        };
+
+        // Blocks of the chain lie on page 1. With `caller_outside` the chain is one block, and the block that enters it
+        // stays on page 0, so no block that holds a jump into the page is ever dropped.
+        void Run(const char* name, std::size_t chain, std::vector<std::uint64_t> checkpoints) {
+            Bench env;
+            env.name = name;
+            env.checkpoints = std::move(checkpoints);
+            env.patched = kPageWords * 4;
+            env.code_mem.assign(kPageWords * 2, 0xd503201f);  // nop
+            env.code_mem[0] = 0xd4000001;                     // svc #0
+            env.code_mem[1] = Branch(1, kPageWords);
+            for (std::size_t i = 0; i < chain; ++i) {
+                const std::size_t at = kPageWords + i * 4;
+                env.code_mem[at] = 0x91000400;  // add x0, x0, #1
+                env.code_mem[at + 1] = Branch(at + 1, i + 1 < chain ? at + 4 : 0);
+            }
+
+            A64::UserConfig conf{&env};
+            conf.shared_translations = true;
+            conf.enable_cycle_counting = false;
+            conf.code_cache_size = 768 * 1024 * 1024;
+            const auto shared = A64::Jit::MakeSharedCode(conf);
+            A64::Jit jit{conf, shared};
+            env.jit = &jit;
+            env.shared = shared.get();
+            env.began = env.last = Clock::now();
+            jit.SetPC(0);
+            jit.Run();
+            if (jit.GetRegister(0) < chain) {
+                std::printf("FAILED: %s: the chain did not run (x0 = %llu)\n", name, static_cast<unsigned long long>(jit.GetRegister(0)));
+                std::exit(1);
+            }
+        }
+
+        }  // namespace
+
+        int main(int argc, char** argv) {
+            const std::string which = argc > 1 ? argv[1] : "all";
+            std::printf("| case | drops before | us per drop | us per round | blocks translated per drop | code MiB | resident MiB | seconds |\n");
+            std::printf("|---|---|---|---|---|---|---|---|\n");
+            const std::vector<std::uint64_t> ages{100, 1000, 10000, 100000};
+            // (a) the blocks that jump into the page are on it, so each round translates them and adds their sites again
+            if (which == "all" || which == "age") {
+                Run("2 blocks on the page", 2, ages);
+                Run("8 blocks on the page", 8, ages);
+            }
+            // control: the only jump into the page comes from outside it. Flat if the cost is from dropped blocks' records
+            if (which == "all" || which == "control") {
+                Run("control, caller outside the page", 1, ages);
+            }
+            // (b) the same 64-byte patch on a page with more blocks, at a young age
+            if (which == "all" || which == "grain") {
+                for (const std::size_t n : {1, 8, 64, 240}) {
+                    Run(("grain, " + std::to_string(n) + " blocks on the page").c_str(), n, {100, 1000});
+                }
+            }
+            return 0;
+        }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/dynarmic, ref: cbb19d538ca1f665ef1200be4dfcd05d316fda49, path: dynarmic, submodules: recursive, persist-credentials: false }
+      - name: Build
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y libboost-dev ninja-build > /dev/null
+          printf '%s' "$BENCH_CPP" > dynarmic/tests/A64/drop_cost.cpp
+          cat >> dynarmic/tests/CMakeLists.txt <<'EOF'
+          add_executable(drop_cost A64/drop_cost.cpp)
+          target_link_libraries(drop_cost PRIVATE dynarmic Boost::boost fmt::fmt merry::mcl)
+          target_include_directories(drop_cost PRIVATE . ../src)
+          target_compile_options(drop_cost PRIVATE ${DYNARMIC_CXX_FLAGS})
+          EOF
+          git -C dynarmic rev-parse HEAD
+          cmake -S dynarmic -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDYNARMIC_FRONTENDS=A64 \
+            -DDYNARMIC_TESTS=ON -DDYNARMIC_TESTS_USE_UNICORN=0 -DDYNARMIC_WARNINGS_AS_ERRORS=OFF
+          cmake --build build --target drop_cost
+      - name: Cost per invalidation
+        run: |
+          mkdir -p out
+          echo "- $(nproc) processors, $(lscpu | sed -n 's/^Model name: *//p'), dynarmic cbb19d538, unpatched" | tee -a "$GITHUB_STEP_SUMMARY"
+          exe="$(find build -name drop_cost -type f -perm -u+x | head -n 1)"
+          for case in control grain age; do
+            "$exe" "$case" 2>&1 | tee "out/$case.md"
+          done
+          cat out/control.md out/grain.md out/age.md >> "$GITHUB_STEP_SUMMARY"
+      - name: The translator's own A64 tests, as they are before any patch
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --build build --target dynarmic_tests
+          "$(find build -name dynarmic_tests -type f -perm -u+x | head -n 1)" 2>&1 | tail -n 40 | tee out/tests.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: drop-cost, path: out/, retention-days: 14 }
