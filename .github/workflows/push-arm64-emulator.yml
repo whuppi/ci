@@ -1,0 +1,57 @@
+name: Push the arm64 emulator
+# Builds the emulator of the arm64 macOS machine, packs it encrypted, pushes it, and
+# proves the pushed copy by fetching it back by its digest. The summary holds the line
+# for tool/versions.env.
+on:
+  push:
+    branches: [probe/arm64-emulator]
+permissions: {}
+jobs:
+  push:
+    name: push
+    # The rows' own Ubuntu: the emulator is bound to the libraries of the one it is built on.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      packages: write
+    env:
+      S: ci/actions/capabilities/macos-vm
+      REPOSITORY: ghcr.io/whuppi/ci/macos-arm64-emulator
+      MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+      MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+      MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: feat/macos-vm
+          path: ci
+          persist-credentials: false
+      - name: Refuse to start without the key
+        run: '[ "${#MACOS_VM_IMAGE_KEY}" -ge 32 ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Build
+        env: { INPUTS_ARCH: arm64 }
+        run: |
+          bash "$S/clear_disk.sh"
+          bash "$S/build_arm64_emulator.sh" "$RUNNER_TEMP/work" "$RUNNER_TEMP/emulator"
+      - name: Pack and push
+        id: push
+        run: |
+          bash "$S/pack_image.sh" pack "$RUNNER_TEMP/emulator" "$RUNNER_TEMP/pieces"
+          RESULT_FILE="$GITHUB_OUTPUT" bash "$S/pack_image.sh" push "$RUNNER_TEMP/pieces" "$REPOSITORY:run-$GITHUB_RUN_ID"
+      - name: Fetch it back and start it
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          INPUTS_ARCH: arm64
+        run: |
+          INPUTS_IMAGE="$REPOSITORY@$DIGEST" MACOS_VM_IMAGE_DIR="$RUNNER_TEMP/back" bash "$S/fetch_image.sh"
+          for file in "$RUNNER_TEMP"/emulator/*; do cmp "$file" "$RUNNER_TEMP/back/${file##*/}"; done
+          "$RUNNER_TEMP/back/qemu-system-aarch64" --version
+          "$RUNNER_TEMP/back/qemu-system-aarch64" -M help > "$RUNNER_TEMP/machines"; grep vmapple "$RUNNER_TEMP/machines"
+          # Rootstock's own test of this machine, as boot_arm64.sh asks it: 2 is no refusal.
+          bash "$S/prepare_host.sh"
+          code=0; "$RUNNER_TEMP/back/qemu-system-aarch64" -machine none -nodefaults -display none \
+            -accel "rootstock,monitor=$RUNNER_TEMP/back/rootstock.bin,check=on" || code=$?
+          [ "$code" = 0 ] || [ "$code" = 2 ]
+          { echo "The line for tool/versions.env:"; echo; echo "    MACOS_VM_ARM64_EMULATOR=\"$REPOSITORY@$DIGEST\""; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
