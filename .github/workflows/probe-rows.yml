@@ -1,0 +1,390 @@
+name: Probe, every kind of Mac row on Rootstock
+on:
+  push:
+    branches: [probe/rootstock-rows]
+permissions: {}
+# Each kind of row that runs on a hosted arm64 Mac today, tried once in arm64 macOS on a Linux
+# runner: the package's own make target with the row's own keys, through our row scripts.
+#   graphics "false"  the machine as our scripts start it: nobody logged in, no graphics device
+#   graphics "true"   for a row that needs a screen: reims' graphics device drawn on the
+#                     processor, and somebody logged in
+# `hosted` is the row's limit in minutes on a hosted Mac, for comparison only.
+# The programs are days old and by strangers: no secret, no rights, and every download is held
+# to a commit or a digest.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+jobs:
+  emulator:
+    # Hands on the QEMU that run 53065161697 built: reims-vgpu 383581f with its QEMU 7747a17 and
+    # agent-sim's patch. Only this job may read other runs' artifacts, and none of the
+    # strangers' code runs in it.
+    name: QEMU with agent-sim's patch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: qemu, run-id: 53065161697, github-token: "${{ github.token }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: qemu, path: qemu/qemu.tar, retention-days: 7 }
+
+  row:
+    name: ${{ matrix.name }}
+    needs: emulator
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      # Some of the organization's places stay free for other work.
+      max-parallel: 14
+      matrix:
+        include:
+          - { name: "pdf compile-macos arm64", repo: pdf_manipulator, make: compile-macos, args: "ARCH=arm64", minutes: 240, hosted: 30, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "compile-native", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
+          - { name: "pdf compile-macos x64", repo: pdf_manipulator, make: compile-macos, args: "ARCH=x64", minutes: 240, hosted: 30, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "compile-native", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
+          - { name: "pdf compile-ios", repo: pdf_manipulator, make: compile-ios, args: "", minutes: 240, hosted: 45, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "ios", "rust-engine-key": "compile-ios", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "unread": "keep"}' }
+          - { name: "pdf verify-macos", repo: pdf_manipulator, make: verify-macos, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-engine-key": "verify-macos", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "pdf verify-ios", repo: pdf_manipulator, make: verify-ios, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "ios", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "pdf verify-web", repo: pdf_manipulator, make: verify-web, args: "", minutes: 240, hosted: 40, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "pdf verify-android", repo: pdf_manipulator, make: verify-android, args: "", minutes: 240, hosted: 50, graphics: "false", why: "no window: a build", keys: '{"cache-backend": "ghcr", "java": true, "gradle-cache": true, "rust": true, "rust-cache-key": "android", "rust-engine-key": "verify-android", "rust-ghcr-target": true, "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "pdf test-example-web", repo: pdf_manipulator, make: test-example-web, args: "", minutes: 240, hosted: 40, graphics: "false", why: "flutter drive starts Chrome headless", keys: '{"cache-backend": "ghcr", "chrome": true, "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify"}' }
+          - { name: "pdf test-ops-web Chrome", repo: pdf_manipulator, make: test-ops-web, args: "", minutes: 240, hosted: 45, graphics: "false", why: "dart test starts Chrome headless", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "chrome": true}' }
+          - { name: "pdf test-ops-web Safari", repo: pdf_manipulator, make: test-ops-web, args: "BROWSER=safari", minutes: 240, hosted: 45, graphics: "true", why: "Safari has no headless mode", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "wasm", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir", "artifact-cache": true, "artifact-cache-name": "wasm", "artifact-cache-paths": "web_assets/pdf_manipulator_engine*_bg.*.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-ready-files": "web_assets/pdf_manipulator_engine_bg.0.wasm web_assets/pdf_manipulator_engine_asyncify_bg.0.wasm web_assets/pdf_manipulator_engine_manifest.json", "artifact-cache-key-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "artifact-cache-key-files": "build.json tool/versions.env tool/compile.dart lib/src/hook/** lib/src/keep/** engine/**", "artifact-cache-make": "build-wasm build-wasm-asyncify", "safari": true}' }
+          - { name: "pdf test-example-macos", repo: pdf_manipulator, make: test-example-macos, args: "", minutes: 240, hosted: 30, graphics: "true", why: "the app opens a window", keys: '{"cache-backend": "ghcr", "rust": true, "rust-cache-key": "native", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "pdf test-example-ios", repo: pdf_manipulator, make: test-example-ios, args: "", minutes: 240, hosted: 60, graphics: "true", why: "the simulator draws with Metal", keys: '{"cache-backend": "ghcr", "ios-simulator": true, "rust": true, "rust-cache-key": "ios", "rust-vendor-paths": "vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser", "rust-engine-glob": "pdf_*", "rust-target-dir-file": ".pdf_manipulator/cargo-target-dir"}' }
+          - { name: "cellar test-unit", repo: cellar, make: test-unit, args: "SLOWDOWN=6", minutes: 120, hosted: 46, graphics: "false", why: "no window: Dart alone", keys: '{"hung": "test-hung"}' }
+          - { name: "cellar test-web Chrome", repo: cellar, make: test-web, args: "SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "false", why: "dart test starts Chrome headless", keys: '{"chrome": true, "hung": "test-hung"}' }
+          - { name: "cellar test-web Firefox", repo: cellar, make: test-web, args: "BROWSER=firefox SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "false", why: "dart test starts Firefox headless", keys: '{"firefox": true, "hung": "test-hung"}' }
+          - { name: "cellar test-web Safari", repo: cellar, make: test-web, args: "BROWSER=safari SLOWDOWN=6", minutes: 120, hosted: 36, graphics: "true", why: "Safari has no headless mode", keys: '{"safari": true, "hung": "test-hung"}' }
+          - { name: "ci check-chrome", repo: ci, make: check-chrome, args: "", minutes: 120, hosted: 15, graphics: "false", why: "it asks versions, no window", keys: '{"chrome": true, "machine": "hosted"}' }
+          - { name: "ci check-firefox", repo: ci, make: check-firefox, args: "", minutes: 120, hosted: 30, graphics: "false", why: "it asks versions, no window", keys: '{"firefox": true, "machine": "hosted"}' }
+          - { name: "ci check-safari", repo: ci, make: check-safari, args: "", minutes: 120, hosted: 10, graphics: "true", why: "safaridriver opens a Safari window", keys: '{"safari": true, "machine": "hosted"}' }
+          - { name: "ci check-fat-volume fat", repo: ci, make: check-fat-volume, args: "", minutes: 120, hosted: 15, graphics: "false", why: "no window: a disk image", keys: '{"fat-volume": "fat", "machine": "hosted"}' }
+          - { name: "ci check-fat-volume exfat", repo: ci, make: check-fat-volume, args: "FAT_KIND=exfat", minutes: 120, hosted: 15, graphics: "false", why: "no window: a disk image", keys: '{"fat-volume": "exfat", "machine": "hosted"}' }
+          - { name: "ci check-sdk-floor", repo: ci, make: check-sdk-floor, args: "", minutes: 120, hosted: 20, graphics: "false", why: "no window: Dart alone", keys: '{"fvm-floor": true, "machine": "hosted"}' }
+          - { name: "ci check-row", repo: ci, make: check-row, args: "", minutes: 120, hosted: 30, graphics: "false", why: "no window: Dart and Java", keys: '{"java": true, "machine": "hosted"}' }
+          - { name: "ci check-ci-tool", repo: ci, make: check-ci-tool, args: "", minutes: 120, hosted: 10, graphics: "false", why: "no window: a shell script", keys: '{"java": true, "machine": "hosted"}' }
+          - { name: "ci check-ios-simulator", repo: ci, make: check-ios-simulator, args: "", minutes: 120, hosted: 60, graphics: "true", why: "the simulator draws with Metal", keys: '{"ios-simulator": true, "ios-simulator-runtime": "newest", "machine": "hosted"}' }
+    env:
+      NAME: ${{ matrix.name }}
+      REPO: ${{ matrix.repo }}
+      MAKE_TARGET: ${{ matrix.make }}
+      MAKE_ARGS: ${{ matrix.args }}
+      MINUTES: ${{ matrix.minutes }}
+      HOSTED: ${{ matrix.hosted }}
+      GRAPHICS: ${{ matrix.graphics }}
+      WHY: ${{ matrix.why }}
+      KEYS: ${{ matrix.keys }}
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      INPUTS_MEMORY_MB: "8192"
+      OUT: /tmp/row
+      # A simulator drawn on the processor needs several times a Mac's time.
+      IOS_SIMULATOR_SCALE: "4"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "10800"
+      MACOS_VM_RESULTS_LIMIT: "300"
+      MACOS_VM_ARM64_TOOLS_LIMIT: "600"
+    steps:
+      - name: Clock and folders
+        run: |
+          mkdir -p "$OUT"
+          { echo "BEGAN=$(date +%s)"; echo "MACOS_VM_IMAGE_DIR=$RUNNER_TEMP/v/image"
+            echo "MACOS_VM_SYSTEM_DIR=$RUNNER_TEMP/v/system"; echo "MACOS_VM_DIR=$RUNNER_TEMP/v/state"; } >> "$GITHUB_ENV"
+          echo "graphics $GRAPHICS: $WHY" | tee "$OUT/phases.txt"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - if: matrix.repo != 'ci'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: "whuppi/${{ matrix.repo }}", ref: dev, path: pkg, submodules: recursive, persist-credentials: false }
+      - name: The row's package and keys
+        run: |
+          # ci's own rows run in the small package that ci's checks.yml makes for them.
+          if [ "$REPO" = ci ]; then
+            mkdir pkg; cp -R ci pkg/ci
+            (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          fi
+          echo "$REPO $(git -C pkg log -1 --format='%h %s')" | tee -a "$OUT/phases.txt"
+          # ROW_<KEY>, as actions/row hands a row's keys on.
+          jq -r 'to_entries[] | "export ROW_\(.key | ascii_upcase | gsub("-"; "_"))=\(.value | tostring | @sh)"' <<< "$KEYS" > "$OUT/keys.sh"
+          echo 'export ROW_CACHE=off' >> "$OUT/keys.sh"; cat "$OUT/keys.sh"
+          known="$(awk -F'\t' '/^[ \t]*(#|$)/ { next } { sub(/^\+/, "", $1); print $1 }' ci/tool/row_keys.txt)"
+          jq -r 'keys[]' <<< "$KEYS" | while IFS= read -r key; do
+            grep -Fx -- "$key" <<< "$known" > /dev/null || echo "key of the package's ci release that this ci does not have: $key"
+          done | tee -a "$OUT/phases.txt"
+          # A key that the guest's setup refuses ends the job here, with the refusal's words.
+          # shellcheck source=/dev/null
+          source "$OUT/keys.sh"
+          bash "$S/guest_macos_setup.sh" --check 2>&1 | tee -a "$OUT/phases.txt"
+      - if: matrix.graphics == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: qemu, path: "${{ runner.temp }}/built" }
+      - name: Rootstock in the emulator's place, and the system
+        run: |
+          echo "host: kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')" | tee -a "$OUT/phases.txt"
+          # The corrected halt of audiomxd, which the pinned commit does not have yet: here the
+          # login window's side owns the screen, never root.
+          sed -i 's/)" = root \]; then$/)" != admin ]; then/' "$S/guest_quiet.sh"; grep -F '" != admin ]; then' "$S/guest_quiet.sh"
+          libraries=(libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64); more=(unzip)
+          [ "$GRAPHICS" = false ] || more+=(mesa-vulkan-drivers vulkan-tools clang lld cpio make)
+          bash "$S/prepare_host.sh" "${libraries[@]}" "${more[@]}"
+          [ -e /dev/kvm ] || { echo "::error::this machine has no /dev/kvm"; exit 1; }
+          sudo chmod 666 /dev/kvm
+          R="$RUNNER_TEMP/rootstock"; G=https://github.com/steelbrain; mkdir -p "$R/reims" "$R/rs"
+          bash ci/tool/fetch_verified.sh "$G/reims-vgpu/releases/download/nightly-2026-12-30.383581f/reims-vgpu-2026-12-30.383581f-linux-x86_64.tar.gz" \
+            f7e832142df28f3d3a616e125fd6779829e0aa14c8cd3c24f6e4cebc3f44fc5e "$R/reims.tgz"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/reims" --strip-components=1 --no-same-owner -xzf "$R/reims.tgz"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          Q="$R/reims/qemu/bin/qemu-system-aarch64"; M="$R/rs/monitor/monitor.bin"
+          : > "$R/Config.cpio"
+          if [ "$GRAPHICS" = true ]; then
+            mkdir -p "$R/built"; tar -C "$R/built" -xf "$RUNNER_TEMP/built/qemu.tar"; Q="$R/built/bin/qemu-system-aarch64"
+            [ -e /dev/udmabuf ] || sudo modprobe udmabuf || true
+            sudo chmod 666 /dev/udmabuf || { echo "::error::this machine has no /dev/udmabuf"; exit 1; }
+            echo advise | sudo tee /sys/kernel/mm/transparent_hugepage/shmem_enabled > /dev/null
+            icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)"
+            [ -n "$icd" ] || { echo "::error::Mesa's lavapipe is not installed"; exit 1; }
+            echo "$icd" > "$R/icd"
+            # The guest's side of the device, made by the project's own make from the commit of
+            # this QEMU, since the two sides must speak the same version.
+            git init -q "$R/source"
+            git -C "$R/source" fetch -q --depth 1 "$G/reims-vgpu" 383581f9353dddb1d0ab76fc07f5e115801222ae
+            git -C "$R/source" checkout -q FETCH_HEAD
+            P="$R/source/guest/prebuilt-arm64e"
+            make -C "$R/source/firmware/ambrosia" config-bundle GRAFT="$P/Graft-arm64e.kext" REIMS_GRAPHICS="$P/ReimsGraphics.kext" RGFXGATE="$P/RgfxGate.kext"
+            cp "$R/source/firmware/ambrosia/build/Config.cpio" "$R/Config.cpio"
+          fi
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$M,check=27.2" 2>&1)" || code=$?
+          echo "Rootstock's own check: exit $code, $answer"
+          [ "$code" = 0 ] || [ "$code" = 2 ]
+          bash "$S/clear_disk.sh"
+          V="$RUNNER_TEMP/v"; bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$V/system/disk.raw"; mv "$V/system/disk.raw" "$V/system/disk.img"
+          # An image folder as boot_macos_vm.sh checks it. boot_arm64.sh loads Config.cpio only
+          # when MACOS_VM_ARM64_BUNDLE is true, and the graphics device goes with it.
+          mkdir -p "$V/image"; cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$R/Config.cpio" "$V/image/"
+          echo arm64 > "$V/image/arch"; printf '%s\n' "${libraries[@]}" > "$V/image/packages.txt"
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          # Changes two words of boot_arm64.sh: the accelerator, and the memory taken whole first.
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=$M,store=$RUNNER_TEMP/translated-code,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          if [ "\${MACOS_VM_ARM64_BUNDLE:-false}" = true ]; then
+            words+=(-device "reims-graphics-pci,resolution=1280x800")
+            export REIMS_VGPU_WINDOW=0 REIMS_VGPU_LOG=warn AGENT_SIM_MAC_KERNEL_FLOOR=off
+            export VK_DRIVER_FILES="\$(cat "$R/icd")"
+          fi
+          exec "$Q" "\${words[@]}"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64"
+          df -h / "$V"
+          echo "PHASE host, pull and disk: $(($(date +%s) - BEGAN)) s" | tee -a "$OUT/phases.txt"
+      - name: Boot, the user and the quiet step
+        run: |
+          T0=$SECONDS
+          bash "$S/boot_macos_vm.sh" 2>&1 | while IFS= read -r line; do printf '%6d s  %s\n' $((SECONDS-T0)) "$line"; done | tee "$OUT/boot.txt"
+          echo "PHASE boot, user and quiet step: $((SECONDS-T0)) s" | tee -a "$OUT/phases.txt"
+      - name: The graphics device, and somebody logged in
+        if: matrix.graphics == 'true'
+        run: |
+          vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"
+          say() { echo "$*" | tee -a "$OUT/phases.txt"; }
+          stop() { echo "::error::$*"; say "STOPPED: $*"; tail -20 "$vm/qemu.log" | cut -c1-300; exit 1; }
+          # Runs in the guest: login.sh <user> <hex for /etc/kcpassword>
+          cat > "$RUNNER_TEMP/login.sh" <<'EOF'
+          set -eu
+          user="$1"
+          echo "$2" | xxd -r -p | sudo tee /etc/kcpassword > /dev/null
+          sudo chown root:wheel /etc/kcpassword; sudo chmod 600 /etc/kcpassword
+          sudo defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string "$user"
+          # The key of runner moves out of the home, which the second try replaces.
+          sudo cp ~/.ssh/authorized_keys /etc/ssh/runner_keys; sudo chmod 644 /etc/ssh/runner_keys
+          printf 'Match User runner\n  AuthorizedKeysFile /etc/ssh/runner_keys\n' | sudo tee /etc/ssh/sshd_config.d/001-runner-keys.conf > /dev/null
+          sudo chmod 644 /etc/ssh/sshd_config.d/001-runner-keys.conf; sudo /usr/sbin/sshd -t
+          # Puts a command into the session at the screen: sshd starts one outside it, where a
+          # program reaches no window server. So the row scripts stay as they are.
+          printf 'Defaults !use_pty\n' | sudo tee /etc/sudoers.d/in-session > /dev/null; sudo chmod 440 /etc/sudoers.d/in-session
+          echo "$user" | sudo tee /etc/in-session-user > /dev/null
+          sudo mkdir -p /usr/local/bin
+          sudo tee /usr/local/bin/in-session > /dev/null <<'SESSION'
+          #!/bin/bash
+          user="$(cat /etc/in-session-user)"
+          exec sudo -n launchctl asuser "$(id -u "$user")" sudo -n -u "$user" -H /bin/zsh -c 'export TMPDIR="$(getconf DARWIN_USER_TMP_DIR)"; eval "$1"' zsh "$SSH_ORIGINAL_COMMAND"
+          SESSION
+          sudo chmod 755 /usr/local/bin/in-session
+          if [ "$user" = runner ]; then
+            # No assistant at the first login, and no screen saver, which would lock the screen.
+            sudo touch /var/db/.AppleSetupDone
+            sudo plutil -convert xml1 -o - /Users/admin/Library/Preferences/com.apple.SetupAssistant.plist | defaults import com.apple.SetupAssistant - || echo "admin has no settings of the assistant"
+            defaults write com.apple.SetupAssistant LastSeenBuddyBuildVersion "$(sw_vers -buildVersion)"
+            defaults write com.apple.SetupAssistant LastSeenCloudProductVersion "$(sw_vers -productVersion)"
+            for what in CloudSetup Privacy Siri SiriSetup ScreenTime Appearance TouchIDSetup ApplePaySetup TrueTone Intelligence; do
+              defaults write com.apple.SetupAssistant "DidSee$what" -bool true
+            done
+            defaults -currentHost write com.apple.screensaver idleTime -int 0
+          else
+            # The row scripts name /Users/runner; the image has it as a link to this user's home.
+            cd /
+            sudo rm -rf /Users/runner; sudo ln -s "/Users/$user" /Users/runner
+          fi
+          sudo pkill -CONT audiomxd || true
+          sync
+          EOF
+          send_login() { vm_ssh "cat > /tmp/login.sh && bash /tmp/login.sh $1 $2 < /dev/null" < "$RUNNER_TEMP/login.sh"; }
+          # log_in <user>: starts the machine anew with the graphics device and this user's
+          # automatic login; status 1 with a line when a command does not reach the session.
+          log_in() {
+            local user="$1" T0=$SECONDS hex who="" said code=0
+            # /etc/kcpassword: the password, here the user's own name, xored with Apple's fixed
+            # bytes and padded to 12.
+            hex="$(python3 -c 'import sys; k = bytes.fromhex("7d895223d2bcddeaa3b91f"); p = sys.argv[1].encode().ljust(12, b"\0"); print(bytes(c ^ k[i % 11] for i, c in enumerate(p)).hex())' "$user")"
+            bounded 300 send_login "$user" "$hex" || { say "the automatic login of $user could not be set"; return 1; }
+            bounded 60 vm_ssh 'sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=300 vm_wait_end || { echo "the guest did not switch itself off in 300 s, so it is ended"; vm_quit; }
+            cp "$vm/serial.log" "$OUT/serial-before-$user.log"
+            MACOS_VM_ARM64_BUNDLE=true bash "$S/boot_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" "$INPUTS_CPUS" "$INPUTS_MEMORY_MB" 2222 ||
+              stop "the emulator did not start with the graphics device"
+            while [ $((SECONDS-T0)) -lt 720 ]; do
+              vm_alive || stop "the emulator ended after the start with the graphics device: $(vm_last_words | cut -c1-300)"
+              who="$(bounded_out 60 vm_ssh 'stat -f %Su /dev/console' 2> /dev/null)" || who="no answer"
+              [ "$who" != "$user" ] || break
+              sleep 10
+            done
+            [ "$who" = "$user" ] || { say "$user was not logged in at the screen in $((SECONDS-T0)) s; the screen's owner: $who"; return 1; }
+            say "PHASE boot with graphics until $user is logged in: $((SECONDS-T0)) s"
+            said="$(bounded_out 120 vm_ssh "SSH_ORIGINAL_COMMAND='echo \$(launchctl managername) \$(id -un); exit 7' /usr/local/bin/in-session")" || code=$?
+            say "a command sent into the session runs in: $said, exit $code"
+            [ "$code" = 7 ] && [ "$said" = "Aqua $user" ]
+          }
+          if log_in runner; then who="runner"
+          elif vm_alive && log_in admin; then who="admin"
+          else stop "no command reaches the session at the screen, neither as runner nor as admin"; fi
+          say "THE SCREEN: the row's commands run as $who, logged in"; echo "$who" > "$OUT/who"
+          bounded 120 vm_ssh 'printf "Match User runner\n  ForceCommand /usr/local/bin/in-session\n" | sudo tee /etc/ssh/sshd_config.d/002-in-session.conf > /dev/null; sudo chmod 644 /etc/ssh/sshd_config.d/002-in-session.conf; sudo /usr/sbin/sshd -t' ||
+            stop "sshd refuses the setting that puts a command into the session"
+          # shellcheck disable=SC2016  # the guest expands it
+          said="$(bounded_out 120 vm_ssh 'echo "$(launchctl managername) $(id -un)"')" || true
+          [ "$said" = "Aqua $who" ] || stop "a plain command over ssh runs in: $said"
+          T1=$SECONDS; load=99
+          while [ $((SECONDS-T1)) -lt 480 ]; do
+            load="$(bounded_out 120 vm_ssh 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || load=99
+            if awk -v l="${load:-99}" 'BEGIN { exit !(l < 2.5) }'; then break; fi
+            sleep 15
+          done
+          say "PHASE until the machine is quiet: $((SECONDS-T1)) s, load $load"
+          bounded_out 300 vm_ssh 'system_profiler SPDisplaysDataType; ps -Ao pcpu,time,comm -r | head -12' > "$OUT/graphics.txt" || true
+          say "graphics in the guest: $(grep -E 'Chipset Model|Metal|Resolution' "$OUT/graphics.txt" | sed 's/^ *//' | tr '\n' ';')"
+          grep Metal "$OUT/graphics.txt" > /dev/null || stop "macOS lists no Metal device"
+      - name: The row
+        working-directory: pkg
+        run: |
+          # shellcheck source=/dev/null
+          source "$OUT/keys.sh"
+          vm="$MACOS_VM_DIR"
+          # shellcheck source=/dev/null
+          source "../$S/macos_vm_lib.sh"
+          # The host, every 15 s.
+          (
+            p="$(cat "$vm/pid")"
+            while [ -r "/proc/$p/status" ]; do
+              echo "$(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg) memory $(awk '/^VmRSS/ { print int($2 / 1024) }' "/proc/$p/status") free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) swap $(awk '/^SwapTotal/ { t = $2 } /^SwapFree/ { print int((t - $2) / 1024) }' /proc/meminfo) disk $(df --output=avail -BM "$RUNNER_TEMP/v" | tail -1 | tr -dc 0-9)"
+              sleep 15
+            done
+          ) > "$OUT/host-use.txt" 2>&1 & use=$!
+          # The guest, every minute: its load, its swap, its free disk, its busiest programs.
+          cat > "$RUNNER_TEMP/look.sh" <<'EOF'
+          sysctl -n vm.loadavg
+          sysctl -n vm.swapusage | sed 's/.*used = \([^ ]*\).*/swap \1/'
+          df -m / | awk 'NR == 2 { print "disk " $4 }'
+          ps -Ao pcpu,comm -r | sed -n 2,4p | sed 's|/.*/||'
+          EOF
+          look="$(cat "$RUNNER_TEMP/look.sh")"
+          (
+            T0=$SECONDS
+            while sleep 60 > /dev/null; do
+              seen="$(bounded_out 300 vm_ssh "$look" 2> /dev/null | tr '\n' ' ')" || seen="no answer"
+              echo "$((SECONDS-T0)) s $seen" >> "$OUT/guest-use.txt"
+              echo "    [guest] $((SECONDS-T0)) s $seen"
+            done
+          ) & watch=$!
+          if [ "${ROW_IOS_SIMULATOR:-false}" = true ]; then
+            # The pulled image has no shared cache of the phone's libraries, and without it the
+            # phone's WebKit ends at its start. Our row scripts do not build it.
+            T1=$SECONDS
+            bounded 3000 vm_ssh 'xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-27-2' || echo "the shared cache of iOS 27.2 was not built" | tee -a "$OUT/phases.txt"
+            echo "PHASE the probe builds the shared cache of iOS 27.2: $((SECONDS-T1)) s" | tee -a "$OUT/phases.txt"
+          fi
+          if [ "$MAKE_TARGET" = verify-android ]; then
+            # shellcheck disable=SC2016  # the guest expands it
+            bounded 120 vm_ssh 'echo "an Android SDK in the image: $(sudo ls -d /Users/admin/android-sdk /Users/admin/Library/Android/sdk /opt/homebrew/share/android-commandlinetools 2> /dev/null | tr "\n" " ")"' | tee -a "$OUT/phases.txt" || true
+          fi
+          # What the job's minutes leave, less 8 for the results.
+          export ROW_TIMEOUT=$(( (BEGAN + (MINUTES - 8) * 60 - $(date +%s)) / 60 )); echo "the row has $ROW_TIMEOUT minutes"
+          read -r -a words <<< "$MAKE_ARGS" || true
+          code=0; T0=$SECONDS
+          bash "../$S/run_row_in_macos_vm.sh" "$MAKE_TARGET" ${words[@]+"${words[@]}"} 2>&1 | {
+            phase="copy into the guest"; since=$SECONDS
+            next() { echo "PHASE $phase: $((SECONDS-since)) s" | tee -a "$OUT/phases.txt"; phase="$1"; since=$SECONDS; }
+            while IFS= read -r line; do
+              printf '%6d s  %s\n' $((SECONDS-T0)) "$line"
+              case "$line" in
+                "macos-vm: guest setup done"*) next "between" ;;
+                "macos-vm: guest setup: "*) next "setup: ${line#macos-vm: guest setup: }" ;;
+                "::group::flutter doctor"*) next "flutter doctor" ;;
+                "::endgroup::"*) if [ "$phase" = "flutter doctor" ]; then next "make $MAKE_TARGET, its first part"; fi ;;
+                "=== "*" ===") next "make: ${line//=== /}" ;;
+              esac
+            done
+            next "the end"
+          } | tee "$OUT/row.txt" || code=$?
+          echo "$code" > "$OUT/code"; echo "$((SECONDS-T0))" > "$OUT/took"
+          kill "$use" "$watch" 2> /dev/null || true
+          if [ "$code" != 0 ]; then
+            # The first lines that say why, without the doctor's own complaints.
+            awk '/::group::flutter doctor/ { skip = 1 } !skip { print } /::endgroup::/ { skip = 0 }' "$OUT/row.txt" |
+              grep -nE '::error::|[Ee]rror:|\[E\]|FAILED|[Ff]ailed|Exception|fatal|[Cc]annot|Unable|No space|Killed|timed out|did not' |
+              grep -vE '[Cc]ompiling |Downloading|0 failed' | head -25 | cut -c1-400 > "$OUT/why.txt" || true
+            echo "--- the first lines that say why"; cat "$OUT/why.txt"
+            bounded 300 vm_ssh 'ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2> /dev/null | head -25; df -h /; memory_pressure | tail -1' > "$OUT/guest-end.txt" 2>&1 || true
+            cat "$OUT/guest-end.txt"
+            if [ "$GRAPHICS" = true ]; then
+              bounded 120 vm_ssh 'screencapture -x /tmp/end.png && cat /tmp/end.png' > "$OUT/screen-end.png" 2> /dev/null || echo "no picture of the screen"
+              bounded 300 vm_ssh 'sudo tar -C / -cf - Library/Logs/DiagnosticReports Users/admin/Library/Logs/DiagnosticReports Users/runner/Library/Logs/DiagnosticReports 2> /dev/null' > "$OUT/reports.tar" || true
+            fi
+          fi
+          exit "$code"
+      - name: The result
+        if: always()
+        run: |
+          code="$(cat "$OUT/code" 2> /dev/null || echo "not reached")"; took="$(cat "$OUT/took" 2> /dev/null || echo 0)"
+          who="$(cat "$OUT/who" 2> /dev/null || echo nobody)"
+          touch "$OUT/host-use.txt" "$OUT/guest-use.txt"
+          least="$(awk '{ if ($3 > L) L = $3; if ($5 > M) M = $5; if (!F || $7 < F) F = $7; if ($9 > W) W = $9; if (!D || $11 < D) D = $11 } END { if (NR) printf "host load %.1f at most, emulator %d MiB at most, %d MiB free at the least, %d MiB swapped at most, volume %d MB free at the least", L, M, F, W, D }' "$OUT/host-use.txt")"
+          guest="$(awk '$4 + 0 > 0 { n++; s += $4; if ($4 + 0 > L) L = $4 + 0 } END { if (n) printf "guest load %.1f on average, %.1f at most", s / n, L }' "$OUT/guest-use.txt")"
+          { echo "$least"; echo "$guest"; sudo dmesg | grep -iE 'out of memory|oom-kill' | head -5 || true
+            echo "RESULT | $NAME | exit $code | row $((took / 60)) min, job $((($(date +%s) - BEGAN) / 60)) min, hosted limit $HOSTED min | graphics $GRAPHICS, at the screen $who"; } >> "$OUT/phases.txt"
+          { echo "### $NAME"; echo '```'; cat "$OUT/phases.txt"; if [ -s "$OUT/why.txt" ]; then echo "--- why"; cat "$OUT/why.txt"; fi; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$MACOS_VM_DIR"/*.log "$OUT/" 2> /dev/null || true
+          cp -R pkg/test-results "$OUT/" 2> /dev/null || true
+          echo "ARTIFACT=$(tr -c 'A-Za-z0-9\n' '-' <<< "$NAME")" >> "$GITHUB_ENV"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ env.ARTIFACT }}", path: /tmp/row/, retention-days: 7 }
