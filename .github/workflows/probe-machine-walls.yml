@@ -1,0 +1,91 @@
+# A probe, on a throwaway branch alone: the walls of a virtual Mac proven on real
+# runners, through actions/row as a package writes it. Delete the branch after.
+#
+# Green means: names resolve and pub.dev answers in the guest; the runner's
+# loopback (a listener this job starts), its ssh port, 169.254.169.254 and
+# 168.63.129.16 do not; SSH and a screen with a login live under the closed group
+# (arm64); a phone on the runner answers adb (x64); an archive with a link is
+# refused and nothing of it is placed. Read one thing by eye too: no annotation of
+# the "escape" job carries PROBE-GUEST, which a guest's ::error:: would have made.
+name: Probe machine walls
+
+on:
+  push:
+    branches: ['probe/machine-walls']
+
+permissions: {}
+
+jobs:
+  row:
+    name: "probe: ${{ matrix.name }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64, screen
+            runner: ubuntu-26.04
+            mode: walls
+            row: '{"make":"check-probe-machine","args":"PROBE=walls PROBE_SCREEN=1","macos-vm":"arm64","macos-vm-system":"26","screen":"login","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":75}'
+          - name: x64, phone on the runner
+            runner: ubuntu-24.04
+            mode: walls
+            row: '{"make":"check-probe-machine","args":"PROBE=walls","macos-vm":"x64","needs_key":true,"android-emulator":true,"android-emulator-reconcile":false,"hw-accel":true,"api-level":"30","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":75}'
+          - name: arm64, escape
+            runner: ubuntu-26.04
+            mode: escape
+            row: '{"make":"check-probe-machine","args":"PROBE=escape","macos-vm":"arm64","macos-vm-system":"26","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":60}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Controls on the runner (what the guest must not reach answers here)
+        shell: bash
+        run: |
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          curl -sS -m 10 --retry 5 --retry-connrefused -o /dev/null -w 'listener %{http_code}\n' http://127.0.0.1:8765/
+          curl -sS -m 10 -H Metadata:true -o /dev/null -w 'metadata %{http_code}\n' 'http://169.254.169.254/metadata/instance?api-version=2021-02-01' || echo 'metadata does not answer the runner'
+          curl -sS -m 10 -o /dev/null -w 'wire server %{http_code}\n' 'http://168.63.129.16/?comp=versions' || echo 'the wire server does not answer the runner'
+      - name: The row
+        if: matrix.mode == 'walls'
+        uses: ./ci/actions/row
+        with:
+          row: ${{ matrix.row }}
+          image-key: ${{ fromJSON(matrix.row).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
+      - name: The machine boots (the escape alone, so a machine that never booted is red)
+        id: setup
+        if: matrix.mode == 'escape'
+        uses: ./ci/actions/row-setup
+        with:
+          row: ${{ matrix.row }}
+      - name: The escape runs in the machine
+        id: run
+        if: matrix.mode == 'escape'
+        continue-on-error: true
+        uses: ./ci/actions/row-run
+        with:
+          row: ${{ matrix.row }}
+          env-file: ${{ steps.setup.outputs.env-file }}
+          macos-vm-dir: ${{ steps.setup.outputs.macos-vm-dir }}
+      - name: The guest's results were placed
+        if: matrix.mode == 'walls'
+        shell: bash
+        run: grep -x passed test-results/probe.txt
+      - name: The archive with a link was refused, and nothing of it placed
+        if: matrix.mode == 'escape'
+        shell: bash
+        env:
+          MACHINE: ${{ steps.setup.outputs.macos-vm-dir }}
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          test -n "$MACHINE"
+          test "$OUTCOME" = failure
+          test ! -e test-results/link
+          test ! -e test-results/probe.txt
