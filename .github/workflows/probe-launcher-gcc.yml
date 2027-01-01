@@ -1,0 +1,31 @@
+name: Probe, the Safari launcher's test with Linux's compiler
+# The release runs `make test-tools` on ubuntu-24.04, where cc is gcc. This runs the one test
+# that compiles C there, which builds safari_launch.c with -Wall -Wextra -Werror.
+on:
+  push:
+    branches: [probe/launcher-gcc]
+permissions: {}
+# A later push of the branch replaces a run that is still going.
+concurrency:
+  group: probe-launcher-gcc
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    name: safari_launch_test on ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout of ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ef2c2eb5a02cf1b5db090e569094d09fe976f609
+          persist-credentials: false
+      - name: The compiler
+        run: cc --version
+      - name: The test
+        run: bash actions/capabilities/safari/safari_launch_test.sh
