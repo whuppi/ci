@@ -1,0 +1,118 @@
+name: Probe, does a file deleted in the arm64 machine free room on the runner
+on:
+  push:
+    branches: [probe/trim]
+permissions: {}
+# 8 GiB of random bytes are written in the guest, deleted, and the guest is given time and a
+# restart to trim; the host's volume and the disk image are measured at each point, and QEMU's
+# own counts of the guest's discards are printed. Twice from the same pristine disk: with the
+# drive words the change gives boot_arm64.sh (cache=unsafe,discard=unmap), and with
+# cache=unsafe alone, as the control. The only change to ci's script is those words.
+env:
+  CI_REF: 9ca7ee5199aa58c730a9734476136b6368c6c204
+defaults:
+  run:
+    shell: bash
+jobs:
+  trim:
+    name: discard in the arm64 machine
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: none
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - name: Folders
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"
+            echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/translated-code"; } >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/probe/monitor.py" <<'EOF'
+          import re, socket, sys
+          def until_prompt(sock, got=b""):
+              while not got.rstrip().endswith(b"(qemu)"):
+                  more = sock.recv(65536)
+                  if not more:
+                      break
+                  got += more
+              return got
+          sock = socket.socket(socket.AF_UNIX)
+          sock.settimeout(60)
+          sock.connect(sys.argv[1])
+          until_prompt(sock)
+          sock.sendall((sys.argv[2] + "\n").encode())
+          answer = until_prompt(sock).decode("utf-8", "replace")
+          answer = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", answer).replace("\r", "")
+          # The first line is the echo of what was typed.
+          print(answer.split("\n", 1)[1] if "\n" in answer else answer)
+          EOF
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The drive's words become a variable
+        run: |
+          file=ci/actions/capabilities/macos-vm/boot_arm64.sh
+          sed -i -E 's#(file=\$vm/(aux|disk)\.img,if=[a-z]+(,id=[a-z]+)?,format=raw)"#\1${PROBE_DRIVE:-}"#' "$file"
+          grep -F 'if=' "$file"
+          [ "$(grep -cF 'format=raw${PROBE_DRIVE:-}"' "$file")" = 4 ] || { echo "::error::boot_arm64.sh no longer names its four drives so"; exit 1; }
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          bash prepare_host.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), kernel $(uname -r)" | tee "$OUT/result.txt"
+      - name: Write, delete, trim
+        run: |
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          mkdir -p "$vm"
+          source "$C/macos_vm_lib.sh"
+          say() { echo "$*" | tee -a "$OUT/result.txt"; }
+          measure() {
+            sync
+            say "$tag | $1: volume used $(( $(df -B1 --output=used "$V" | tail -1) / 1048576 )) MiB, disk.img takes $(( $(du -B1 "$vm/disk.img" | cut -f1) / 1048576 )) MiB"
+          }
+          blocks() { python3 -I "$P/monitor.py" "$vm/monitor" "info blockstats" > "$OUT/blockstats-$tag-$1.txt" 2>&1 || true
+            say "$tag | $1, QEMU: $(grep -A7 -E '^root' "$OUT/blockstats-$tag-$1.txt" | grep -E 'Unmap|Write|Flush' | tr -s ' ' | tr '\n' ';')"; }
+          for variant in "change:,cache=unsafe,discard=unmap" "control:,cache=unsafe"; do
+            tag="${variant%%:*}"; export PROBE_DRIVE="${variant#*:}"
+            say "== $tag (drive words: '$PROBE_DRIVE')"
+            if ! RESULT_FILE="" bash "$C/boot_macos_vm.sh" > "$OUT/boot-$tag.txt" 2>&1; then say "$tag | the machine did not start"; tail -20 "$OUT/boot-$tag.txt"; bash "$C/stop_macos_vm.sh" || true; continue; fi
+            bounded 300 vm_ssh 'diskutil info / | grep -iE "trim|solid|protocol|Virtual"; system_profiler SPStorageDataType | grep -iE "TRIM|Medium Type|Protocol" | head -5' 2>&1 | sed "s/^/$tag | guest says: /" | tee -a "$OUT/result.txt" || true
+            python3 -I "$P/monitor.py" "$vm/monitor" "info block" > "$OUT/block-$tag.txt" 2>&1 || true
+            say "$tag | QEMU's drives: $(grep -E 'unmap|Cache mode|^root' "$OUT/block-$tag.txt" | tr -s ' ' | head -8 | tr '\n' ';')"
+            sleep 60
+            measure "before"; blocks before
+            bounded 1800 vm_ssh 'dd if=/dev/urandom of=$HOME/big bs=1m count=8192 2>&1 | tail -1; sync' | sed "s/^/$tag | /" | tee -a "$OUT/result.txt" || say "$tag | the write failed"
+            sleep 30; measure "8 GiB written"
+            bounded 600 vm_ssh 'rm $HOME/big; sync' || say "$tag | the delete failed"
+            sleep 60; measure "deleted, 60 s later"
+            sleep 240; measure "deleted, 5 minutes later"; blocks deleted
+            # APFS hands back freed blocks at a mount too.
+            bounded 60 vm_ssh 'sudo shutdown -r now' || true
+            sleep 90
+            for _ in $(seq 1 60); do
+              if bounded 60 vm_ssh true 2>/dev/null; then break; fi
+              sleep 10
+            done
+            sleep 180; measure "after a restart of the guest"; blocks restarted
+            bounded 300 vm_ssh 'df -m / | tail -1; tmutil listlocalsnapshots / 2>/dev/null' | sed "s/^/$tag | guest: /" | tee -a "$OUT/result.txt" || true
+            bounded 60 vm_ssh 'sudo shutdown -h now' || true
+            MACOS_VM_END_LIMIT=600 vm_wait_end || say "$tag | the guest did not switch itself off"
+            bash "$C/stop_macos_vm.sh" || true
+          done
+      - if: always()
+        run: |
+          { echo "### discard"; echo '```'; cat "$OUT/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: trim, path: "${{ runner.temp }}/out/", retention-days: 7 }
