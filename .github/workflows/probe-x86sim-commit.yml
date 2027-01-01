@@ -1,0 +1,3729 @@
+name: Probe, the series as it would be committed
+on:
+  push:
+    branches: [probe/x86sim-commit]
+permissions: {}
+# The seven patches of the translator and the one of x86Sim, byte for byte as they would be committed (their
+# checksums are printed and compared). One library, built once, the translator's tests on that source first; then
+# cellar's whole web suite in one page on four x86Sim runners. Nothing is added to the translator or to x86Sim:
+# the measuring is the test report, /proc of the page process every 20 s, and x86Sim's own profile lines
+# (the PROFILE=1 setting, on in every earlier run).
+# The program is young and by strangers: it runs with no secret and no rights, held to commits and digests.
+defaults:
+  run:
+    shell: bash
+env:
+  OUT: /tmp/x86sim
+  X86SIM_CI_FIDELITY: fast
+  LIB: |
+    say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+    # timed <name> <command>: its time, its end and the least free memory meanwhile go to the
+    # job summary, whichever way it ends. A function given to it runs without `set -e`.
+    timed() {
+      local name="$1" began=$SECONDS first code=0 least; shift
+      first=$(($(wc -l < "$OUT/memory.txt") + 1))
+      "$@" || code=$?
+      least="$(tail -n "+$first" "$OUT/memory.txt" | awk 'NR == 1 || $2 < m { m = $2 } END { print (NR ? m " MiB" : "not measured") }')"
+      if [ "$code" = 0 ]; then say "- **$name: passed, $((SECONDS - began)) s** (least free memory $least)"
+      else say "- **$name: FAILED with $code after $((SECONDS - began)) s** (least free memory $least), see the log of this step"; fi
+      return "$code"
+    }
+    # The host made ready, x86Sim's repository at its commit and its release by digest.
+    host_ready() {
+      local commit=5e96f78ea5302bc36e6a6b39a4a6a32f8664a554 # v0.24.0
+      local data="$RUNNER_TEMP/x86sim-data"
+      say "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')"
+      nohup bash -c 'while :; do echo "$(date +%T) $(awk "/^MemAvailable/ { print int(\$2 / 1024) }" /proc/meminfo) $(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$OUT/memory.txt" 2> /dev/null < /dev/null &
+      bash ci/actions/capabilities/macos-vm/clear_disk.sh
+      git init -q x86sim
+      git -C x86sim fetch -q --depth 1 https://github.com/x86sim/x86sim "$commit"
+      git -C x86sim checkout -q FETCH_HEAD
+      [ "$(git -C x86sim rev-parse HEAD)" = "$commit" ]
+      mkdir -p "$data/data" "$data/cache"
+      { echo "X86SIM_DATA=$data/data"; echo "X86SIM_CACHE=$data/cache"; echo "X86SIM_CI_DIR=$RUNNER_TEMP/x86sim-ci"; } >> "$GITHUB_ENV"
+      export X86SIM_DATA="$data/data" X86SIM_CACHE="$data/cache" X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci"
+      bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.24.0/x86sim-0.24.0-x86_64.AppImage \
+        b26abb39f6f03b6f86ea29991b01cdf2d96ba82349e6f49e809df2f8a67a379a "$RUNNER_TEMP/x86sim.AppImage"
+      x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+      rm "$RUNNER_TEMP/x86sim.AppImage"
+      # It refuses a boot while the load is over twice the processors, and its own translation,
+      # just before, leaves it higher than that. 0 switches the refusal off.
+      "$X86SIM_CI_DIR/bin/x86sim" limits set X86SIM_MAX_LOAD=0
+      sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+    }
+    # open_page <device>: serves one page on this machine, opens it in the device's Safari and
+    # waits for the address that only the page's own script asks for.
+    open_page() {
+      local device="$1" server began=$SECONDS ran=0 opened=0
+      printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+      python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+      sleep 1
+      for _ in 1 2 3 4; do
+        if timeout 150 x86sim --phone "$device" openurl http://localhost:8099/; then opened=1; fi
+        for _ in $(seq 1 30); do
+          if grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1; then ran=1; break 2; fi
+          sleep 2
+        done
+      done
+      if [ "$ran" = 1 ]; then
+        say "  - the page's script ran after $((SECONDS - began)) s: $(python3 -c 'import sys, re, urllib.parse as u; print(u.unquote(re.search(r"/ran\?(\S+)", sys.stdin.read()).group(1)))' < "$OUT/page.log")"
+      else
+        say "  - the page's script did not run in $((SECONDS - began)) s (openurl accepted: $opened); asked for: $(tr '\n' ' ' < "$OUT/page.log" 2> /dev/null)"
+      fi
+      sleep 5  # the script reports before the page is drawn
+      phone_says "$device" page
+      kill "$server"
+      [ "$ran" = 1 ]
+    }
+    # phone_says <device> <name>: its screen, what is on it, its web processes and Safari's log.
+    phone_says() {
+      local to="$OUT/$2"
+      timeout 120 x86sim --phone "$1" screenshot "$to.png" || echo "no screenshot"
+      timeout 120 x86sim --phone "$1" snapshot > "$to-screen.txt" 2>&1 || true
+      timeout 120 x86sim --phone "$1" logs com.apple.mobilesafari > "$to-safari.txt" 2>&1 || true
+      ps -Ao pid,etime,rss,args | grep -iE 'safari|webkit' | grep -v grep > "$to-processes.txt" || true
+      echo "::group::the phone's screen as text"; head -n 60 "$to-screen.txt"; echo "::endgroup::"
+    }
+    # The newest logs x86Sim left, the kernel's words and the machine's state.
+    host_says() {
+      df -h /; free -m
+      sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
+      mkdir -p "$OUT/logs"
+      # The phone's own folders are closed to the runner's user, so this reads them as root.
+      sudo find "$X86SIM_DATA" "$X86SIM_CACHE" -type f \( -name '*.log' -o -name '*.out' -o -name '*.txt' \) -not -path '*/RuntimeRoot/*' -not -path '*/extracted/*' -size -20M -mmin -240 2> /dev/null |
+        while IFS= read -r file; do sudo tail -c 300000 "$file" > "$OUT/logs/$(printf '%s' "${file#"$X86SIM_DATA"/}" | tr '/ ' '__' | tail -c 180)" || true; done || true
+    }
+    # Every device and server of x86Sim stopped: a library put under a running one may not be the one it loads.
+    stop_all() {
+      if [ -x "$X86SIM_CI_DIR/bin/x86sim" ]; then timeout 600 "$X86SIM_CI_DIR/bin/x86sim" pool down --pool ci --delete --force || true; fi
+      sudo pkill -9 -f 'darlingserver|launchd_sim' || true
+      sleep 5
+    }
+    # The translator library of one kind, in every place a copy of it lies.
+    use_library() {
+      local file found=0
+      while IFS= read -r file; do
+        sudo cp "$OUT/libs/$1.so" "$file"
+        echo "put in $file"
+        found=1
+      done < <(sudo find "$X86SIM_CI_DIR" "$X86SIM_DATA" "$X86SIM_CACHE" -type f -name libarm64jit.so 2> /dev/null)
+      [ "$found" = 1 ] || { echo "no libarm64jit.so found"; return 1; }
+      say "- library in place: $1, $(sha256sum "$OUT/libs/$1.so" | cut -c1-16)"
+    }
+    # What the running processes really have mapped: each must be the library asked for, or the run says nothing.
+    loaded_library() {
+      local want pid range path got bad=0 seen=0
+      want="$(sha256sum "$OUT/libs/$1.so" | cut -d' ' -f1)"
+      for pid in $(ps -e -o pid=); do
+        read -r range path < <(sudo awk '$6 ~ "libarm64jit.so$" { print $1, $6; exit }' "/proc/$pid/maps" 2> /dev/null) || continue
+        got="$(sudo sha256sum "/proc/$pid/map_files/$range" 2> /dev/null | cut -d' ' -f1)"
+        [ -n "$got" ] || continue
+        seen=$((seen + 1))
+        if [ "$got" != "$want" ]; then bad=$((bad + 1)); echo "process $pid has ${got:0:16} from $path"; fi
+      done
+      say "  - processes with the translator mapped: $seen, of them with another library: $bad"
+      [ "$seen" -gt 0 ] && [ "$bad" = 0 ]
+    }
+jobs:
+  library:
+    name: The translator library, built and tested
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PATCH_1: |+
+        From 5aace76ce440a237c77398ba7c79e1bd0843efc7 Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH 1/7] patch: tests of the link records of dropped blocks
+        
+        ---
+        diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
+        --- a/src/dynarmic/backend/x64/a64_interface.cpp
+        +++ b/src/dynarmic/backend/x64/a64_interface.cpp
+        @@ -271,6 +271,9 @@
+         Jit::SharedStats Jit::GetSharedStats(const SharedCode& shared) {
+             SharedStats s = shared.stats;
+             s.fastmem_faults = shared.emitter.FastmemFaults();
+        +    // ── whuppi patch ──
+        +    s.link_records = shared.emitter.LinkRecords();
+        +    // ── end whuppi patch ──
+             s.checked_retranslations = shared.emitter.CheckedRetranslations();
+             return s;
+         }
+        diff --git a/src/dynarmic/backend/x64/emit_x64.h b/src/dynarmic/backend/x64/emit_x64.h
+        --- a/src/dynarmic/backend/x64/emit_x64.h
+        +++ b/src/dynarmic/backend/x64/emit_x64.h
+        @@ -239,6 +239,9 @@
+             /// x86Sim: registers a static AOT image block on its first lookup (callers hold the emitter lock).
+             std::optional<BlockDescriptor> GetBasicBlock(IR::LocationDescriptor descriptor);
+             /// x86Sim: the AOT image has a block for descriptor (registered or not yet): no lock (the image is immutable)
+        +    // ── whuppi patch ──
+        +    size_t LinkRecords() const { return patch_information.records(); }
+        +    // ── end whuppi patch ──
+             bool InStaticImage(IR::LocationDescriptor descriptor) const {
+                 if (!static_image.active) return false;
+                 const size_t i = static_image.Index(descriptor.Value());
+        @@ -383,6 +386,9 @@
+                     stubs.clear();
+                 }
+                 size_t size() const { return heads.size(); }
+        +        // ── whuppi patch ──
+        +        size_t records() const { return sites.size(); }
+        +        // ── end whuppi patch ──
+                 size_t MemoryBytes() const { return heads.bucket_count() * 24 + sites.capacity() * 8 + next.capacity() * 4; }
+         
+             private:
+        diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
+        --- a/src/dynarmic/interface/A64/a64.h
+        +++ b/src/dynarmic/interface/A64/a64.h
+        @@ -44,6 +44,10 @@
+                 std::uint64_t fastmem_faults = 0, checked_retranslations = 0;
+                 /// x86Sim: interpreted (UserConfig::interpret_threshold): blocks run, guest instructions run, PCs sent to translation
+                 std::uint64_t interp_blocks = 0, interp_insns = 0, interp_unsupported = 0;
+        +        // ── whuppi patch ──
+        +        /// x86Sim: records of jump sites in translated code, kept to link and unlink them (EmitX64::PatchTable)
+        +        std::uint64_t link_records = 0;
+        +        // ── end whuppi patch ──
+                 /// x86Sim: translated in the background (UserConfig::start_background_translation): blocks, and the time they took
+                 std::uint64_t background_blocks = 0, background_ns = 0;
+                 /// x86Sim (X86SIM_A64_PROFILE only): of translate_ns, the translating threads' CPU time, and the time spent
+        diff --git a/tests/A64/link_records.cpp b/tests/A64/link_records.cpp
+        new file mode 100644
+        --- /dev/null
+        +++ b/tests/A64/link_records.cpp
+        @@ -0,0 +1,271 @@
+        +/* This file is part of the dynarmic project.
+        + * SPDX-License-Identifier: 0BSD
+        + */
+        +
+        +// ── whuppi patch ──
+        +#include <atomic>
+        +#include <filesystem>
+        +#include <functional>
+        +#include <string>
+        +#include <thread>
+        +#include <utility>
+        +#include <vector>
+        +
+        +#include <catch2/catch_test_macros.hpp>
+        +
+        +#include "./testenv.h"
+        +#include "dynarmic/interface/A64/a64.h"
+        +
+        +using namespace Dynarmic;
+        +
+        +// x86Sim: in shared translations a jump site of a translated block is recorded, to link it to its target and unlink it
+        +// again. The record belongs to the block whose code holds the site: a dropped block's sites are unlinked, as a thread
+        +// may still be inside it, and their records go.
+        +
+        +namespace {
+        +
+        +constexpr u64 kPage = 0x1000;
+        +constexpr u32 kSvc = 0xd4000001, kNop = 0xd503201f;
+        +
+        +u32 Branch(u64 from, u64 to) {
+        +    return 0x14000000u | (static_cast<u32>(static_cast<s64>(to - from) >> 2) & 0x3FFFFFFu);
+        +}
+        +u32 MovX0(u32 value) {
+        +    return 0xd2800000u | (value << 5);
+        +}
+        +
+        +// The Jit that the callbacks halt: the one of the calling thread
+        +thread_local A64::Jit* current = nullptr;
+        +
+        +struct Env final : A64TestEnv {
+        +    std::function<void()> on_read;
+        +
+        +    void CallSVC(u32) override { current->HaltExecution(); }
+        +    std::uint64_t MemoryRead64(u64 vaddr) override {
+        +        if (auto run = std::exchange(on_read, nullptr)) {
+        +            run();
+        +        }
+        +        return A64TestEnv::MemoryRead64(vaddr);
+        +    }
+        +    void Put(u64 address, u32 instruction) { code_mem[address / 4] = instruction; }
+        +};
+        +
+        +A64::UserConfig Config(Env& env) {
+        +    A64::UserConfig conf{&env};
+        +    conf.shared_translations = true;
+        +    conf.enable_cycle_counting = false;
+        +    return conf;
+        +}
+        +
+        +u64 Run(A64::Jit& jit) {
+        +    current = &jit;
+        +    jit.SetRegister(0, 0);
+        +    jit.SetPC(0);
+        +    jit.Run();
+        +    jit.ClearHalt(HaltReason::UserDefined1);
+        +    return jit.GetRegister(0);
+        +}
+        +
+        +}  // namespace
+        +
+        +TEST_CASE("the link records of a dropped block go with it", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, Branch(0, kPage));  // outside the page that is dropped
+        +    env.Put(kPage, Branch(kPage, kPage + 16));
+        +    env.Put(kPage + 16, Branch(kPage + 16, kPage + 32));
+        +    env.Put(kPage + 32, MovX0(5));
+        +    env.Put(kPage + 36, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    const auto round = [&] {
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +        REQUIRE(Run(jit) == 5);
+        +    };
+        +    REQUIRE(Run(jit) == 5);
+        +    round();
+        +    const u64 early = A64::Jit::GetSharedStats(*shared).link_records;
+        +    REQUIRE(early > 0);
+        +    for (int i = 0; i < 200; i++) {
+        +        round();
+        +    }
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == early);
+        +}
+        +
+        +// The first block is dropped while a thread is inside it, then the block it jumps to. Its jump must not lead into the
+        +// old translation of that one.
+        +TEST_CASE("a dropped block does not jump into a block dropped after it", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, 0xf9400041);  // ldr x1, [x2]: calls back while the block runs
+        +    env.Put(4, Branch(4, kPage));
+        +    env.Put(kPage, MovX0(5));
+        +    env.Put(kPage + 4, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    REQUIRE(Run(jit) == 5);
+        +    REQUIRE(Run(jit) == 5);
+        +    env.on_read = [&] {
+        +        jit.InvalidateCacheRange(0, 4);
+        +        env.Put(kPage, MovX0(7));
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +    };
+        +    CHECK(Run(jit) == 7);
+        +    CHECK(Run(jit) == 7);
+        +
+        +    // and in the other order
+        +    env.on_read = [&] {
+        +        env.Put(kPage, MovX0(9));
+        +        jit.InvalidateCacheRange(kPage, 4);
+        +        jit.InvalidateCacheRange(0, 4);
+        +    };
+        +    CHECK(Run(jit) == 9);
+        +    CHECK(Run(jit) == 9);
+        +}
+        +
+        +// The image builder joins a block to the one emitted before it (the jump's record turns into a marker that patches
+        +// nothing), and takes that back for a block that cannot be saved. Either way every record has a block, and goes with it.
+        +TEST_CASE("the records of joined blocks go with them", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(3 * kPage / 4, kNop);
+        +    constexpr u64 first = kPage - 8, second = kPage, third = kPage + 16;
+        +    constexpr u32 kAdd = 0x91000400;  // add x0, x0, #1
+        +    env.Put(first, kAdd);
+        +    env.Put(first + 4, Branch(first + 4, second));
+        +    env.Put(second, kAdd);
+        +    env.Put(second + 4, Branch(second + 4, third));  // joined to the block before
+        +    env.Put(third, kAdd);
+        +    env.Put(third + 4, kSvc);  // calls the host, so it is not saved: the join to it is taken back
+        +    // The first block of an emitter with rarely run parts puts their page right behind itself, and nothing can then be
+        +    // joined to it: every builder here translates this one before the others.
+        +    constexpr u64 warm = 2 * kPage + 0x800;
+        +    env.Put(warm, Branch(warm, warm + 8));
+        +    env.Put(warm + 8, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +
+        +    std::vector<u64> successors;
+        +    // what the first block holds by itself: as many records as when its jump is joined
+        +    u64 alone = 0;
+        +    {
+        +        const auto other = A64::Jit::MakeSharedCode(conf);
+        +        A64::Jit builder{conf, other};
+        +        REQUIRE(builder.PretranslateCollect(warm, successors));
+        +        const u64 before = A64::Jit::GetSharedStats(*other).link_records;
+        +        REQUIRE(builder.PretranslateCollect(first, successors));
+        +        alone = A64::Jit::GetSharedStats(*other).link_records - before;
+        +    }
+        +    REQUIRE(alone > 0);
+        +    for (const u64 pc : {warm, first, second, third}) {
+        +        REQUIRE(jit.PretranslateCollect(pc, successors));
+        +    }
+        +    {
+        +        const auto other = A64::Jit::MakeSharedCode(conf);
+        +        A64::Jit builder{conf, other};
+        +        for (const u64 pc : {warm, first, second, third}) {
+        +            REQUIRE(builder.PretranslateCollect(pc, successors));
+        +        }
+        +        env.Put(second, 0x91001400);  // add x0, x0, #5
+        +        builder.InvalidateCacheRange(second, 4);
+        +        current = &builder;
+        +        builder.SetRegister(0, 0);
+        +        builder.SetPC(first);
+        +        builder.Run();
+        +        builder.ClearHalt(HaltReason::UserDefined1);
+        +        env.Put(second, kAdd);
+        +        INFO("the blocks were not joined, so this test says nothing about joined ones");
+        +        REQUIRE(builder.GetRegister(0) == 3);
+        +    }
+        +
+        +    const auto run = [&] {
+        +        current = &jit;
+        +        jit.SetRegister(0, 0);
+        +        jit.SetPC(first);  // not through page 0's start: that page holds the first block alone
+        +        jit.Run();
+        +        jit.ClearHalt(HaltReason::UserDefined1);
+        +        return jit.GetRegister(0);
+        +    };
+        +    REQUIRE(run() == 3);
+        +    const u64 all = A64::Jit::GetSharedStats(*shared).link_records;
+        +    REQUIRE(all > 0);
+        +
+        +    jit.InvalidateCacheRange(0, kPage);  // the first block, whose record is the marker of the join
+        +    CHECK(all - A64::Jit::GetSharedStats(*shared).link_records == alone);
+        +    jit.InvalidateCacheRange(0, 3 * kPage);
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
+        +    CHECK(run() == 3);
+        +}
+        +
+        +// Blocks that come from a saved cache are not emitted here: their records are given to them by where the site lies.
+        +// The cache is made as x86Sim's are: without cycle counting. The block with the svc is not saved.
+        +TEST_CASE("the records of blocks from a saved cache go with them", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(3 * kPage / 4, kNop);
+        +    constexpr u32 kAdd = 0x91000400;  // add x0, x0, #1
+        +    env.Put(0, kAdd);
+        +    env.Put(4, Branch(4, kPage));
+        +    env.Put(kPage, kAdd);
+        +    env.Put(kPage + 4, Branch(kPage + 4, 2 * kPage));
+        +    env.Put(2 * kPage, kSvc);
+        +    const auto conf = Config(env);
+        +
+        +    const std::string path = (std::filesystem::temp_directory_path() / "dynarmic_link_records.bin").string();
+        +    constexpr std::uint8_t uuid[16] = {};
+        +    {
+        +        const auto shared = A64::Jit::MakeSharedCode(conf);
+        +        A64::Jit jit{conf, shared};
+        +        REQUIRE(Run(jit) == 2);
+        +        REQUIRE(A64::Jit::SavePersistentCache(*shared, path, uuid, 1, 0, 3 * kPage) > 0);
+        +    }
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +    A64::Jit jit{conf, shared};
+        +    REQUIRE(A64::Jit::LoadPersistentCache(*shared, path, uuid, 1, 0, 3 * kPage) == 2);
+        +    std::filesystem::remove(path);
+        +    REQUIRE(A64::Jit::GetSharedStats(*shared).link_records > 0);
+        +    REQUIRE(Run(jit) == 2);
+        +
+        +    env.Put(kPage, 0x91001400);  // add x0, x0, #5: the loaded block that the first one jumps to is dropped
+        +    jit.InvalidateCacheRange(kPage, 4);
+        +    CHECK(Run(jit) == 6);
+        +    jit.InvalidateCacheRange(0, 3 * kPage);
+        +    CHECK(A64::Jit::GetSharedStats(*shared).link_records == 0);
+        +    CHECK(Run(jit) == 6);
+        +}
+        +
+        +// Two threads run through blocks on two pages while a third drops one page and then the other, again and again.
+        +TEST_CASE("pages are dropped under running threads", "[a64][link-records]") {
+        +    Env env;
+        +    env.code_mem.assign(2 * kPage / 4, kNop);
+        +    env.Put(0, Branch(0, kPage));
+        +    env.Put(kPage, Branch(kPage, 16));
+        +    env.Put(16, Branch(16, kPage + 16));
+        +    env.Put(kPage + 16, MovX0(5));
+        +    env.Put(kPage + 20, kSvc);
+        +    const auto conf = Config(env);
+        +    const auto shared = A64::Jit::MakeSharedCode(conf);
+        +
+        +    std::atomic<bool> stop{false};
+        +    std::atomic<u64> wrong{0}, runs{0};
+        +    const auto runner = [&] {
+        +        A64::Jit jit{conf, shared};
+        +        while (!stop) {
+        +            wrong += Run(jit) != 5;
+        +            runs++;
+        +        }
+        +    };
+        +    std::thread a{runner}, b{runner};
+        +    A64::Jit dropper{conf, shared};
+        +    for (int i = 0; i < 20000 || runs < 1000; i++) {
+        +        dropper.InvalidateCacheRange(i % 2 ? 0 : kPage, 4);
+        +    }
+        +    stop = true;
+        +    a.join();
+        +    b.join();
+        +    CHECK(wrong == 0);
+        +}
+        +// ── end whuppi patch ──
+        diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+        --- a/tests/CMakeLists.txt
+        +++ b/tests/CMakeLists.txt
+        @@ -78,6 +78,9 @@
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/nan_trap.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/reciprocals.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/drop_live.cpp)
+        +        # ── whuppi patch ──
+        +        target_architecture_specific_sources(dynarmic_tests "x86_64" A64/link_records.cpp)
+        +        # ── end whuppi patch ──
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/background.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/x86sim_codegen.cpp)
+             endif()
+      PATCH_2: |+
+        From a5a2f1c23fb246ba358bb5a6464947902b6d4397 Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH 2/7] patch: release the link records of a dropped block
+        
+        ---
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        @@ -1032,9 +1032,11 @@
+                 before.size--;
+                 return false;
+             }
+        -    patch_information.DropLast(final_jump->target);
+        -    patch_information.Add(final_jump->target, PatchInformation::JOINED, before.entrypoint,
+        -                          static_cast<s32>(final_jump->site + final_jump->stub - static_cast<const u8*>(before.entrypoint)));
+        +    // ── whuppi patch ──
+        +    patch_information.DropLast(before.records, final_jump->target);
+        +    patch_information.AddTo(before.records, final_jump->target, PatchInformation::JOINED, before.entrypoint,
+        +                            static_cast<s32>(final_jump->site + final_jump->stub - static_cast<const u8*>(before.entrypoint)));
+        +    // ── end whuppi patch ──
+             before.size = static_cast<u32>(final_jump->start - static_cast<const u8*>(before.entrypoint));
+             code.SetCodePtr(final_jump->start);
+             return true;
+        @@ -1054,7 +1056,9 @@
+             const_cast<u8*>(jump.site)[4] = 0xCC;
+             auto& before = block_descriptors.find(jump.block).value();
+             before.size = static_cast<u32>(jump.site + 5 - static_cast<const u8*>(before.entrypoint));
+        -    patch_information.Add(jump.target, PatchInformation::REL32, jump.site, jump.stub);
+        +    // ── whuppi patch ──
+        +    patch_information.AddTo(before.records, jump.target, PatchInformation::REL32, jump.site, jump.stub);
+        +    // ── end whuppi patch ──
+         }
+         
+         // Every other block ends in an int3 (JoinFinalJump).
+        @@ -2413,14 +2417,33 @@
+                     }
+                 }
+             }
+        +    // ── whuppi patch ──
+        +    std::vector<std::pair<u64, std::pair<u64, u64>>> owners;  // code offset -> its size and descriptor
+        +    if (!lazy) {
+        +        for (const auto& [desc_v, off, sz] : entries) {
+        +            owners.push_back({off, {sz, desc_v}});
+        +        }
+        +        std::sort(owners.begin(), owners.end());
+        +    }
+        +    // ── end whuppi patch ──
+             for (const auto& l : (lazy ? decltype(links){} : links)) {
+                 const auto kind = static_cast<PatchInformation::Kind>(l.kind_stub & 0xFF);
+                 if ((kind != PatchInformation::REL32 && kind != PatchInformation::JOINED) || static_cast<u64>(l.site_off) + 4 > hdr.code_size) {
+                     continue;
+                 }
+                 CodePtr site = begin + l.site_off;
+        -        patch_information.Add(IR::LocationDescriptor{l.target}, kind, site, static_cast<s32>(l.kind_stub) >> 8);
+        +        // ── whuppi patch ──
+        +        const auto stub = static_cast<s32>(l.kind_stub) >> 8;
+        +        const auto after = std::upper_bound(owners.begin(), owners.end(), u64(l.site_off), [](u64 at, const auto& o) { return at < o.first; });
+        +        if (after != owners.begin() && l.site_off < std::prev(after)->first + std::prev(after)->second.first) {
+        +            if (const auto found = block_descriptors.find(IR::LocationDescriptor{std::prev(after)->second.second}); found != block_descriptors.end()) {
+        +                patch_information.AddTo(found.value().records, IR::LocationDescriptor{l.target}, kind, site, stub);
+        +            }
+        +        }
+        +        // A site in no block of the file (none is saved) gets no record: it is never linked, and the dispatcher serves it.
+             }
+        +    patch_information.TakeBuilding();
+        +        // ── end whuppi patch ──
+             if (!lazy && !std::getenv("X86SIM_A64_JITCACHE_NOLINK")) {
+                 code.EnableWriting();
+                 for (const auto& [desc, bd] : block_descriptors) {
+        diff --git a/src/dynarmic/backend/x64/emit_x64.cpp b/src/dynarmic/backend/x64/emit_x64.cpp
+        --- a/src/dynarmic/backend/x64/emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/emit_x64.cpp
+        @@ -756,7 +756,11 @@
+             Patch(descriptor, entrypoint);
+         
+             BlockDescriptor block_desc{entrypoint, static_cast<u32>(size)};
+        -    block_descriptors.insert({IR::LocationDescriptor{descriptor.Value()}, block_desc});
+        +    // ── whuppi patch ──
+        +    const auto [found, added] = block_descriptors.insert({IR::LocationDescriptor{descriptor.Value()}, block_desc});
+        +    patch_information.Splice(found.value().records, patch_information.TakeBuilding());
+        +    block_desc.records = found->second.records;
+        +    // ── end whuppi patch ──
+             lf_map.Set(descriptor.Value(), entrypoint);
+             return block_desc;
+         }
+        @@ -824,6 +828,19 @@
+                     continue;
+                 }
+         
+        +        // ── whuppi patch ──
+        +        // Its own jumps first: a thread may still be inside the block, and what it jumps to may be dropped later,
+        +        // when nothing here would remember the jump.
+        +        if (it != block_descriptors.end()) {
+        +            const CodePtr save_code_ptr = code.getCurr();
+        +            patch_information.ForEachOwned(it->second.records, [&](u64 target, PatchInformation::Kind kind, CodePtr site, s32 stub) {
+        +                PatchSite(kind, site, IR::LocationDescriptor{target}, nullptr, stub);
+        +            });
+        +            code.SetCodePtr(save_code_ptr);
+        +            patch_information.ReleaseOwned(it.value().records);
+        +        }
+        +
+        +        // ── end whuppi patch ──
+                 Unpatch(descriptor);
+         
+                 if (it != block_descriptors.end()) {
+        diff --git a/src/dynarmic/backend/x64/emit_x64.h b/src/dynarmic/backend/x64/emit_x64.h
+        --- a/src/dynarmic/backend/x64/emit_x64.h
+        +++ b/src/dynarmic/backend/x64/emit_x64.h
+        @@ -13,6 +13,9 @@
+         #include <optional>
+         #include <string>
+         #include <type_traits>
+        +// ── whuppi patch ──
+        +#include <utility>
+        +// ── end whuppi patch ──
+         #include <vector>
+         
+         #include <sys/mman.h>
+        @@ -230,6 +233,9 @@
+                 CodePtr entrypoint;  // Entrypoint of emitted code
+                 u32 size;            // Length in bytes of emitted code
+                 u32 persistable = 0; // x86Sim: no host calls, may go to the persistent cache (was a separate vector)
+        +        // ── whuppi patch ──
+        +        u32 records = 0;     // x86Sim: its first link record (PatchTable)
+        +        // ── end whuppi patch ──
+             };
+         
+             explicit EmitX64(BlockOfCode& code);
+        @@ -240,7 +246,7 @@
+             std::optional<BlockDescriptor> GetBasicBlock(IR::LocationDescriptor descriptor);
+             /// x86Sim: the AOT image has a block for descriptor (registered or not yet): no lock (the image is immutable)
+             // ── whuppi patch ──
+        -    size_t LinkRecords() const { return patch_information.records(); }
+        +    size_t LinkRecords() const { return patch_information.RecordCount(); }
+             // ── end whuppi patch ──
+             bool InStaticImage(IR::LocationDescriptor descriptor) const {
+                 if (!static_image.active) return false;
+        @@ -334,68 +340,152 @@
+             // x86Sim (Speed 6): link sites per target as singly linked lists in one pool: a robin_map target -> head (index+1)
+             // and 12 bytes per site (site pointer tagged with the kind in its top bits, next index). Was a robin_map of
+             // std::vector (40 B buckets for every block ever registered, since Patch() used operator[]): SpringBoard 195 MB.
+        +    // ── whuppi patch ──
+        +    // x86Sim: the jump sites of translated code, by the block each leads to, to link and unlink them. A record belongs
+        +    // to the block whose code holds the site and goes when that block is dropped, so a target's list is as long as the
+        +    // live blocks that jump to it. Records of a block being emitted are collected until it is registered.
+             class PatchTable {
+             public:
+        -        // x86Sim (Speed 11): robin hood probing stays short at 0.9; the default 0.5 left half of the 24 B buckets empty
+        +        struct Record {
+        +            u64 site;    // the address, and the PatchInformation::Kind in the top bits
+        +            u64 target;  // the location it leads to
+        +            u32 next, prev;  // the other records of this target (0: none). A free record keeps the next free one in next
+        +            u32 owned;       // the next record of the same block
+        +            s32 stub;
+        +        };
+        +
+                 PatchTable() { heads.max_load_factor(0.9f); }
+        -        // x86sim-retail: empty, its memory given back (clear keeps the bucket arrays and the vectors' capacity)
+                 void Release() {
+                     decltype(heads){}.swap(heads);
+                     heads.max_load_factor(0.9f);
+        -            decltype(sites){}.swap(sites);
+        -            decltype(next){}.swap(next);
+        -            decltype(stubs){}.swap(stubs);
+        +            decltype(records){}.swap(records);
+        +            free = building = 0;
+        +            live = 0;
+                 }
+        -        // stub: REL32: where the unlinked site goes, from the site
+        +        /// A site of the block being emitted
+                 void Add(const IR::LocationDescriptor& target, PatchInformation::Kind kind, CodePtr site, s32 stub = 0) {
+        -            u32& head = heads[target.Value()];
+        -            sites.push_back(reinterpret_cast<u64>(site) | (static_cast<u64>(kind) << 61));
+        -            next.push_back(head);
+        -            stubs.push_back(stub);
+        -            head = static_cast<u32>(sites.size());
+        +            AddTo(building, target, kind, site, stub);
+                 }
+        -        /// Takes back the last Add, which was for target.
+        -        void DropLast(const IR::LocationDescriptor& target) {
+        +        /// A site of the block whose records start at `block`
+        +        void AddTo(u32& block, const IR::LocationDescriptor& target, PatchInformation::Kind kind, CodePtr site, s32 stub = 0) {
+        +            u32 i = free;
+        +            if (i) {
+        +                free = records[i - 1].next;
+        +            } else {
+        +                records.emplace_back();
+        +                i = static_cast<u32>(records.size());
+        +            }
+                     u32& head = heads[target.Value()];
+        -            ASSERT(head == sites.size());
+        -            head = next.back();
+        -            sites.pop_back();
+        -            next.pop_back();
+        -            stubs.pop_back();
+        +            records[i - 1] = {reinterpret_cast<u64>(site) | (static_cast<u64>(kind) << 61), target.Value(), head, 0, block, stub};
+        +            if (head) {
+        +                records[head - 1].prev = i;
+        +            }
+        +            head = i;
+        +            block = i;
+        +            live++;
+        +        }
+        +        /// The records of the block that was being emitted, for it to keep
+        +        u32 TakeBuilding() { return std::exchange(building, 0); }
+        +        /// Appends `more` to the records of `block`
+        +        void Splice(u32& block, u32 more) {
+        +            if (!more) {
+        +                return;
+        +            }
+        +            u32 last = more;
+        +            while (records[last - 1].owned) {
+        +                last = records[last - 1].owned;
+        +            }
+        +            records[last - 1].owned = block;
+        +            block = more;
+        +        }
+        +        /// f(target, kind, site, stub) for each site in the block's code
+        +        template<typename F>
+        +        void ForEachOwned(u32 block, F&& f) const {
+        +            for (u32 i = block; i; i = records[i - 1].owned) {
+        +                Call(records[i - 1], f);
+        +            }
+                 }
+        +        /// Forgets the block's records. Its sites must lead nowhere by then.
+        +        void ReleaseOwned(u32& block) {
+        +            for (u32 i = std::exchange(block, 0); i;) {
+        +                const u32 owned = records[i - 1].owned;
+        +                Remove(i);
+        +                i = owned;
+        +            }
+        +        }
+        +        /// Forgets the newest record that leads to `target`, one of `block`'s
+        +        void DropLast(u32& block, const IR::LocationDescriptor& target) {
+        +            const auto it = heads.find(target.Value());
+        +            ASSERT(it != heads.end());
+        +            const u32 gone = it->second;
+        +            u32* link = &block;
+        +            while (*link != gone) {
+        +                ASSERT(*link);
+        +                link = &records[*link - 1].owned;
+        +            }
+        +            *link = records[gone - 1].owned;
+        +            Remove(gone);
+        +    // ── end whuppi patch ──
+        +        }
+                 bool count(const IR::LocationDescriptor& target) const { return heads.count(target.Value()) != 0; }
+                 template<typename F>
+                 void ForEachSite(const IR::LocationDescriptor& target, F&& f) const {
+                     const auto it = heads.find(target.Value());
+        -            for (u32 i = it == heads.end() ? 0 : it->second; i; i = next[i - 1]) {
+        -                f(static_cast<PatchInformation::Kind>(sites[i - 1] >> 61), reinterpret_cast<CodePtr>(sites[i - 1] & ~(u64(7) << 61)), stubs[i - 1]);
+        +            // ── whuppi patch ──
+        +            for (u32 i = it == heads.end() ? 0 : it->second; i; i = records[i - 1].next) {
+        +                Call(records[i - 1], [&](u64, PatchInformation::Kind kind, CodePtr site, s32 stub) { f(kind, site, stub); });
+        +            // ── end whuppi patch ──
+                     }
+                 }
+                 template<typename F>
+                 void ForEach(F&& f) const {
+                     for (const auto& [target, head] : heads) {
+        -                for (u32 i = head; i; i = next[i - 1]) {
+        -                    f(target, static_cast<PatchInformation::Kind>(sites[i - 1] >> 61), reinterpret_cast<CodePtr>(sites[i - 1] & ~(u64(7) << 61)), stubs[i - 1]);
+        +                // ── whuppi patch ──
+        +                for (u32 i = head; i; i = records[i - 1].next) {
+        +                    Call(records[i - 1], f);
+        +                // ── end whuppi patch ──
+                         }
+                     }
+                 }
+                 void clear() {
+                     heads.clear();
+        -            sites.clear();
+        -            next.clear();
+        -            stubs.clear();
+        +            // ── whuppi patch ──
+        +            records.clear();
+        +            free = building = 0;
+        +            live = 0;
+                 }
+                 size_t size() const { return heads.size(); }
+        -        // ── whuppi patch ──
+        -        size_t records() const { return sites.size(); }
+        -        // ── end whuppi patch ──
+        -        size_t MemoryBytes() const { return heads.bucket_count() * 24 + sites.capacity() * 8 + next.capacity() * 4; }
+        +        size_t RecordCount() const { return live; }
+        +        size_t MemoryBytes() const { return heads.bucket_count() * 24 + records.capacity() * sizeof(Record); }
+         
+             private:
+        +        template<typename F>
+        +        static void Call(const Record& r, F&& f) {
+        +            f(r.target, static_cast<PatchInformation::Kind>(r.site >> 61), reinterpret_cast<CodePtr>(r.site & ~(u64(7) << 61)), r.stub);
+        +        }
+        +        // out of its target's list and free; the caller has taken it out of its block's
+        +        void Remove(u32 i) {
+        +            const Record r = records[i - 1];
+        +            if (r.next) {
+        +                records[r.next - 1].prev = r.prev;
+        +            }
+        +            if (r.prev) {
+        +                records[r.prev - 1].next = r.next;
+        +            } else if (r.next) {
+        +                heads[r.target] = r.next;
+        +            } else {
+        +                heads.erase(r.target);
+        +            }
+        +            records[i - 1].next = free;
+        +            free = i;
+        +            live--;
+        +        }
+        +
+                 tsl::robin_map<u64, u32, PcHash, std::equal_to<u64>, MetaAlloc<std::pair<u64, u32>, kMetaLinks>> heads;
+        -        std::vector<u64, MetaAlloc<u64, kMetaLinks>> sites;
+        -        std::vector<u32, MetaAlloc<u32, kMetaLinks>> next;
+        -        std::vector<s32, MetaAlloc<s32, kMetaLinks>> stubs;
+        +        std::vector<Record, MetaAlloc<Record, kMetaLinks>> records;
+        +        u32 free = 0, building = 0;
+        +        size_t live = 0;
+        +            // ── end whuppi patch ──
+             };
+             void Patch(const IR::LocationDescriptor& target_desc, CodePtr target_code_ptr);
+             virtual void Unpatch(const IR::LocationDescriptor& target_desc);
+      PATCH_3: |+
+        From 61ad159f3b406490a1c91be2065157ac8f2cab77 Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH 3/7] patch: tests of invalidation by bytes
+        
+        ---
+        diff --git a/tests/A64/invalidation_grain.cpp b/tests/A64/invalidation_grain.cpp
+        new file mode 100644
+        --- /dev/null
+        +++ b/tests/A64/invalidation_grain.cpp
+        @@ -0,0 +1,157 @@
+        +/* This file is part of the dynarmic project.
+        + * SPDX-License-Identifier: 0BSD
+        + */
+        +
+        +// ── whuppi patch ──
+        +#include <catch2/catch_test_macros.hpp>
+        +
+        +#include "./testenv.h"
+        +#include "dynarmic/interface/A64/a64.h"
+        +
+        +using namespace Dynarmic;
+        +
+        +// x86Sim: an invalidation drops the blocks whose own bytes it touches, not every block of their 4 KB page. A block that
+        +// is kept although its code changed would go on running old code, so that comes first here.
+        +
+        +namespace {
+        +
+        +constexpr u64 kPage = 0x1000;
+        +constexpr u32 kSvc = 0xd4000001, kNop = 0xd503201f, kAdd = 0x91000400;  // add x0, x0, #1
+        +
+        +u32 Branch(u64 from, u64 to) {
+        +    return 0x14000000u | (static_cast<u32>(static_cast<s64>(to - from) >> 2) & 0x3FFFFFFu);
+        +}
+        +u32 AddX0(u32 value) {
+        +    return 0x91000000u | (value << 10);
+        +}
+        +
+        +struct Env final : A64TestEnv {
+        +    A64::Jit* jit = nullptr;
+        +    void CallSVC(u32) override { jit->HaltExecution(); }
+        +    void Put(u64 address, u32 instruction) { code_mem[address / 4] = instruction; }
+        +};
+        +
+        +struct Guest {
+        +    Env env;
+        +    A64::UserConfig conf{&env};
+        +    std::shared_ptr<A64::Jit::SharedCode> shared;
+        +    std::unique_ptr<A64::Jit> jit;
+        +
+        +    Guest() { env.code_mem.assign(4 * kPage / 4, kNop); }
+        +    void Start() {
+        +        conf.shared_translations = true;
+        +        conf.enable_cycle_counting = false;
+        +        shared = A64::Jit::MakeSharedCode(conf);
+        +        jit = std::make_unique<A64::Jit>(conf, shared);
+        +        env.jit = jit.get();
+        +    }
+        +    u64 Run(u64 pc = 0) {
+        +        jit->SetRegister(0, 0);
+        +        jit->SetPC(pc);
+        +        jit->Run();
+        +        jit->ClearHalt(HaltReason::UserDefined1);
+        +        return jit->GetRegister(0);
+        +    }
+        +    u64 Translated() const { return A64::Jit::GetSharedStats(*shared).blocks; }
+        +};
+        +
+        +// `count` additions from `at` on, then a branch to `next`
+        +void Block(Env& env, u64 at, u64 count, u64 next) {
+        +    for (u64 i = 0; i < count; i++) {
+        +        env.Put(at + 4 * i, kAdd);
+        +    }
+        +    env.Put(at + 4 * count, Branch(at + 4 * count, next));
+        +}
+        +
+        +}  // namespace
+        +
+        +TEST_CASE("a patch anywhere in a block drops it", "[a64][grain]") {
+        +    constexpr u64 length = 24, svc = 0x200;
+        +    for (const u64 patched : {u64{0}, u64{1}, length / 2, length - 1}) {
+        +        for (const u64 bytes : {u64{4}, u64{64}}) {
+        +            CAPTURE(patched, bytes);
+        +            Guest g;
+        +            Block(g.env, 0, length, svc);
+        +            g.env.Put(svc, kSvc);
+        +            g.Start();
+        +            REQUIRE(g.Run() == length);
+        +            g.env.Put(patched * 4, AddX0(5));
+        +            g.jit->InvalidateCacheRange(patched * 4, bytes);
+        +            CHECK(g.Run() == length + 4);
+        +        }
+        +    }
+        +    // the branch that ends it
+        +    Guest g;
+        +    Block(g.env, 0, 4, svc);
+        +    g.env.Put(svc, kSvc);
+        +    g.env.Put(svc + 16, kAdd);
+        +    g.env.Put(svc + 20, kSvc);
+        +    g.Start();
+        +    REQUIRE(g.Run() == 4);
+        +    g.env.Put(16, Branch(16, svc + 16));
+        +    g.jit->InvalidateCacheRange(16, 4);
+        +    CHECK(g.Run() == 5);
+        +}
+        +
+        +TEST_CASE("a patch in the second page of a block drops it", "[a64][grain]") {
+        +    Guest g;
+        +    constexpr u64 start = kPage - 16, svc = 2 * kPage;
+        +    g.env.Put(0, Branch(0, start));
+        +    Block(g.env, start, 8, svc);
+        +    g.env.Put(svc, kSvc);
+        +    g.Start();
+        +    REQUIRE(g.Run() == 8);
+        +    // twice: the entry it keeps on the first page must not hide the one on the second
+        +    for (const u32 value : {u32{3}, u32{4}}) {
+        +        g.env.Put(kPage + 8, AddX0(value));
+        +        g.jit->InvalidateCacheRange(kPage + 8, 4);
+        +        CHECK(g.Run() == 7 + value);
+        +    }
+        +    g.env.Put(start, AddX0(2));
+        +    g.jit->InvalidateCacheRange(start, 4);
+        +    CHECK(g.Run() == 7 + 4 + 1);
+        +}
+        +
+        +TEST_CASE("a patch leaves the other blocks of its page", "[a64][grain]") {
+        +    constexpr u64 blocks = 16, step = 64, svc = blocks * step;
+        +    Guest g;
+        +    for (u64 i = 0; i < blocks; i++) {
+        +        Block(g.env, i * step, 2, (i + 1) * step);
+        +    }
+        +    g.env.Put(svc, kSvc);
+        +    g.Start();
+        +    REQUIRE(g.Run() == 2 * blocks);
+        +
+        +    // bytes between two blocks
+        +    g.jit->InvalidateCacheRange(3 * step + 32, 16);
+        +    const u64 before = g.Translated();
+        +    CHECK(g.Run() == 2 * blocks);
+        +    CHECK(g.Translated() == before);
+        +
+        +    // one block's
+        +    g.env.Put(3 * step, AddX0(5));
+        +    g.jit->InvalidateCacheRange(3 * step, 4);
+        +    CHECK(g.Run() == 2 * blocks + 4);
+        +    CHECK(g.Translated() == before + 1);
+        +
+        +    // its last byte and the next one's first: both, and no third
+        +    g.jit->InvalidateCacheRange(3 * step + 11, step - 11 + 1);
+        +    CHECK(g.Run() == 2 * blocks + 4);
+        +    CHECK(g.Translated() == before + 3);
+        +}
+        +
+        +TEST_CASE("a patch in a loop's body is seen", "[a64][grain]") {
+        +    Guest g;
+        +    // mov x1, #100; 1: add x0, x0, #1; subs x1, x1, #1; b.ne 1b; svc
+        +    g.env.Put(0, 0xd2800c81);
+        +    g.env.Put(4, kAdd);
+        +    g.env.Put(8, 0xf1000421);
+        +    g.env.Put(12, 0x54ffffc1);
+        +    g.env.Put(16, kSvc);
+        +    g.Start();
+        +    REQUIRE(g.Run() == 100);
+        +    g.env.Put(4, AddX0(2));
+        +    g.jit->InvalidateCacheRange(4, 4);
+        +    CHECK(g.Run() == 200);
+        +}
+        +// ── end whuppi patch ──
+        diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+        --- a/tests/CMakeLists.txt
+        +++ b/tests/CMakeLists.txt
+        @@ -80,6 +80,7 @@
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/drop_live.cpp)
+                 # ── whuppi patch ──
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/link_records.cpp)
+        +        target_architecture_specific_sources(dynarmic_tests "x86_64" A64/invalidation_grain.cpp)
+                 # ── end whuppi patch ──
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/background.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/x86sim_codegen.cpp)
+      PATCH_4: |+
+        From a48524b9af3219b80b184560931bd2b277e4cd0f Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH 4/7] patch: drop only the blocks whose bytes an invalidation
+         touches
+        
+        ---
+        diff --git a/src/dynarmic/backend/block_range_information.cpp b/src/dynarmic/backend/block_range_information.cpp
+        --- a/src/dynarmic/backend/block_range_information.cpp
+        +++ b/src/dynarmic/backend/block_range_information.cpp
+        @@ -4,7 +4,11 @@
+          */
+         
+         #include "dynarmic/backend/block_range_information.h"
+        +// ── whuppi patch ──
+         
+        +#include <algorithm>
+        +// ── end whuppi patch ──
+        +
+         #include <boost/icl/interval_set.hpp>
+         #include <mcl/stdint.hpp>
+         #include <tsl/robin_set.h>
+        @@ -18,12 +22,18 @@
+             if (last < first) {
+                 return;
+             }
+        +    // ── whuppi patch ──
+        +    constexpr ProgramCounterType kOffset = (ProgramCounterType{1} << kPageShift) - 1;
+             const ProgramCounterType page_lo = PageOf(first);
+             const ProgramCounterType page_hi = PageOf(last);
+             for (ProgramCounterType page = page_lo;; ++page) {
+        +        const Entry entry{static_cast<std::uint32_t>(location.Value()), static_cast<std::uint32_t>(location.Value() >> 32),
+        +                          static_cast<std::uint16_t>(page == page_lo ? first & kOffset : 0),
+        +                          static_cast<std::uint16_t>(page == page_hi ? last & kOffset : kOffset)};
+                 auto& v = page_blocks[page];
+        -        if (v.empty() || v.back() != location.Value()) {
+        -            v.push_back(location.Value());
+        +        if (std::find(v.begin(), v.end(), entry) == v.end()) {
+        +            v.push_back(entry);
+        +    // ── end whuppi patch ──
+                 }
+                 if (page == page_hi) {
+                     break;
+        @@ -87,10 +97,23 @@
+                 if (it == page_blocks.end()) {
+                     continue;
+                 }
+        -        for (const u64 d : it->second) {
+        -            erase_locations.insert(IR::LocationDescriptor{d});
+        +        // ── whuppi patch ──
+        +        const ProgramCounterType base = page << kPageShift;
+        +        auto& v = it.value();
+        +        for (std::size_t i = 0; i < v.size();) {
+        +            const auto bytes = boost::icl::discrete_interval<ProgramCounterType>::closed(base + v[i].first, base + v[i].last);
+        +            if (boost::icl::intersects(ranges, bytes)) {
+        +                erase_locations.insert(IR::LocationDescriptor{v[i].Location()});
+        +                v[i] = v.back();
+        +                v.pop_back();
+        +            } else {
+        +                i++;
+        +            }
+                 }
+        -        page_blocks.erase(it);
+        +        if (v.empty()) {
+        +            page_blocks.erase(it);
+        +        }
+        +        // ── end whuppi patch ──
+             }
+             return erase_locations;
+         }
+        diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+        --- a/src/dynarmic/backend/block_range_information.h
+        +++ b/src/dynarmic/backend/block_range_information.h
+        @@ -24,8 +24,10 @@
+             tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+             // x86Sim: approximate heap bytes (bucket arrays + per-page vectors), for memlog.
+             std::size_t MemoryBytes() const {
+        -        std::size_t n = page_blocks.bucket_count() * (sizeof(ProgramCounterType) + sizeof(std::vector<u64>) + 8);
+        -        for (const auto& [_, v] : page_blocks) n += v.capacity() * sizeof(u64) + 16;
+        +        // ── whuppi patch ──
+        +        std::size_t n = page_blocks.bucket_count() * (sizeof(ProgramCounterType) + sizeof(std::vector<Entry>) + 8);
+        +        for (const auto& [_, v] : page_blocks) n += v.capacity() * sizeof(Entry) + 16;
+        +        // ── end whuppi patch ──
+                 return n;
+             }
+         
+        @@ -33,12 +35,23 @@
+             static constexpr ProgramCounterType kPageShift = 12;
+             static constexpr ProgramCounterType PageOf(ProgramCounterType addr) { return addr >> kPageShift; }
+         
+        -    // page index -> blocks that touch that page. x86Sim: a plain vector (8 B per block-page) instead of a robin_set
+        -    // per page plus a block -> pages map (~150 MB for SpringBoard's 1M blocks). Invalidating a page drops its whole
+        -    // vector; a multi-page block keeps a stale entry on its other pages, which at worst invalidates a newer block of
+        -    // the same location early (it is retranslated).
+        -    tsl::robin_map<ProgramCounterType, std::vector<u64>, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        -                   MetaAlloc<std::pair<ProgramCounterType, std::vector<u64>>, kMetaRanges>>
+        +    // ── whuppi patch ──
+        +    // One range of a block on one page: its first and last byte there, and the location, in halves so that the entry
+        +    // is 12 bytes.
+        +    struct Entry {
+        +        std::uint32_t low, high;
+        +        std::uint16_t first, last;
+        +        u64 Location() const { return (u64{high} << 32) | low; }
+        +        bool operator==(const Entry& o) const { return low == o.low && high == o.high && first == o.first && last == o.last; }
+        +    };
+        +
+        +    // page index -> the ranges of blocks on that page. x86Sim: a plain vector per page instead of a robin_set per page
+        +    // plus a block -> pages map (~150 MB for SpringBoard's 1M blocks). An invalidation takes out the entries whose bytes
+        +    // it touches. A block of several pages keeps its entries on the others, which at worst invalidates a newer block of
+        +    // the same location early (it is retranslated); the same entry is never there twice.
+        +    tsl::robin_map<ProgramCounterType, std::vector<Entry>, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        +                   MetaAlloc<std::pair<ProgramCounterType, std::vector<Entry>>, kMetaRanges>>
+        +    // ── end whuppi patch ──
+                 page_blocks;
+         };
+         
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        @@ -728,7 +728,15 @@
+             const A64::LocationDescriptor descriptor{block.Location()};
+             const A64::LocationDescriptor end_location{block.EndLocation()};
+         
+        -    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), end_location.PC() - 1);
+        +    // ── whuppi patch ──
+        +    // A run of instructions left to the interpreter is read too (A64MergeInterpretBlocksPass), beyond the block's end.
+        +    u64 end_pc = end_location.PC();
+        +    const IR::Terminal terminal = block.GetTerminal();
+        +    if (const auto* interpret = boost::get<IR::Term::Interpret>(&terminal)) {
+        +        end_pc = std::max(end_pc, A64::LocationDescriptor{interpret->next}.PC() + 4 * interpret->num_instructions);
+        +    }
+        +    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), end_pc - 1);
+        +    // ── end whuppi patch ──
+             block_ranges.AddRange(range, descriptor);
+             std::vector<u64> far_pages;
+             for (const auto& [lo, hi] : flag_lookahead) {
+        @@ -1226,8 +1234,11 @@
+         
+             const size_t size = static_cast<size_t>(code.getCurr() - entrypoint);
+             const A64::LocationDescriptor descriptor{location};
+        -    // Cover a small window so IC IVAU near the entry still finds us.
+        -    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), descriptor.PC() + 7);
+        +    // ── whuppi patch ──
+        +    // It stands in for a whole routine of the guest, whose length is not known here: it is taken to be as long as the
+        +    // saved blocks are, so that a patch inside it finds it.
+        +    const auto range = boost::icl::discrete_interval<u64>::closed(descriptor.PC(), descriptor.PC() + kCachedBlockReach - 1);
+        +    // ── end whuppi patch ──
+             block_ranges.AddRange(range, descriptor);
+             PerfMapRegister(entrypoint, code.getCurr(), "a64_inline_objc_msgSend");
+             auto bd = RegisterBlock(descriptor, entrypoint, size);
+      PATCH_5: |+
+        From ce00a6e863634e0066003589a0d49aad07a231e2 Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH 5/7] patch: flush a full shared code cache and go on
+        
+        ---
+        diff --git a/src/dynarmic/backend/exception_handler_posix.cpp b/src/dynarmic/backend/exception_handler_posix.cpp
+        --- a/src/dynarmic/backend/exception_handler_posix.cpp
+        +++ b/src/dynarmic/backend/exception_handler_posix.cpp
+        @@ -346,7 +346,9 @@
+                 cbi.code_end = code_end;
+                 cbi.cb = cb;
+                 sig_handler->AddCodeBlock(cbi);
+        -        if (extra_end > extra_begin) {  // x86Sim: the code cache's overflow region (BlockOfCode::SwitchToOverflow)
+        +        // ── whuppi patch ──
+        +        if (extra_end > extra_begin) {  // x86Sim: the code cache's overflow region (BlockOfCode::SwitchHalf)
+        +        // ── end whuppi patch ──
+                     cbi.code_begin = extra_begin;
+                     cbi.code_end = extra_end;
+                     sig_handler->AddCodeBlock(cbi);
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
+        @@ -3,6 +3,9 @@
+          * SPDX-License-Identifier: 0BSD
+          */
+         
+        +// ── whuppi patch ──
+        +#include "dynarmic/common/atomic.h"
+        +// ── end whuppi patch ──
+         #include "dynarmic/common/vma_name.h"
+         #include <bit>
+         #include <cerrno>
+        @@ -128,7 +131,9 @@
+             }
+         }
+         
+        -A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface)
+        +// ── whuppi patch ──
+        +A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface, const void* interp_fn)
+        +// ── end whuppi patch ──
+                 : EmitX64(code), conf(conf), jit_interface{jit_interface} {
+             ASSERT_MSG(conf.pinned_regs.size() <= A64::PinnedRegisters::kCalleeSaved || (conf.shared_translations && FastmemUnchecked(conf)), "too many pinned registers for this configuration");
+             conf.pinned_regs.ForEach([](int guest, int) { ASSERT_MSG(guest != 32, "NZCV: a register that C++ keeps"); }, A64::PinnedRegisters::kCalleeSaved);
+        @@ -137,6 +142,13 @@
+             GenFastmemFallbacks();
+             GenFoldedFixups();
+             GenTerminalHandlers();
+        +    // ── whuppi patch ──
+        +    // x86Sim: always in the prelude of shared translations, so that a saved image's prelude has the same size whether
+        +    // this process interprets or not
+        +    if (conf.shared_translations) {
+        +        GenInterpStub(interp_fn);
+        +    }
+        +    // ── end whuppi patch ──
+             code.PreludeComplete();
+             ClearFastDispatchTable();
+         
+        @@ -214,8 +226,17 @@
+                 const u64 e = reinterpret_cast<u64>(bd.entrypoint);
+                 if (rip >= e && rip < e + bd.size) {
+                     return l.Value();
+        +        // ── whuppi patch ──
+                 }
+             }
+        +    for (const auto& blocks : retired) {
+        +        for (const RetiredBlock& b : blocks) {
+        +            if (rip >= b.entry && rip < b.entry + b.size) {
+        +                return b.desc;
+        +            }
+        +        // ── end whuppi patch ──
+        +        }
+        +    }
+             if (static_image.active && rip >= reinterpret_cast<u64>(static_image.code_begin)) {
+                 return StaticImageBlockAt(rip - reinterpret_cast<u64>(static_image.code_begin));
+             }
+        @@ -670,7 +691,13 @@
+             if (code.HostCallStack() && block_sets_fpcr) {
+                 code.ResetCallStack();  // the return sites pushed so far go on with the old FPCR
+             }
+        -    if (pending_call) {
+        +    // ── whuppi patch ──
+        +    if (host_call_swi) {
+        +        code.mov(code.ABI_PARAM2.cvt32(), *std::exchange(host_call_swi, std::nullopt));
+        +        code.jmp(terminal_handler_call_supervisor, code.T_NEAR);
+        +        pending_call.reset();
+        +    } else if (pending_call) {
+        +    // ── end whuppi patch ──
+                 const auto call = [&] { EmitCallTerminal(block.TerminalRef(), ctx.Location().SetSingleStepping(false), ctx.IsSingleStep()); };
+                 if (!LeavesLoop(call)) {
+                     call();
+        @@ -1356,6 +1383,12 @@
+             // Speed 5: snapshot under the shared lock, write the file after it (periodic saves from a live process must
+             // not stall guest threads for the file write nor unlink their code).
+             std::unique_lock lock{shared_mutex};
+        +    // ── whuppi patch ──
+        +    // After a flush the blocks are in the halves, which are not saved: writing would replace a good file by a poor one
+        +    if (!chunk && flush_count) {
+        +        return 0;
+        +    }
+        +    // ── end whuppi patch ──
+             const u8* begin = static_cast<const u8*>(code.GetCodeBegin());
+             const u8* end = code.MainCodeEnd();  // x86Sim: blocks in the overflow region are not saved
+             if (!begin || end < begin) {
+        @@ -2775,7 +2808,9 @@
+             final_jump.reset();
+         }
+         
+        -size_t A64EmitX64::DropLiveTranslations(const std::vector<CodePtr>& pinned) {
+        +// ── whuppi patch ──
+        +size_t A64EmitX64::DropLiveTranslations() {
+        +// ── end whuppi patch ──
+             std::unique_lock lock{shared_mutex};
+             if (block_descriptors.empty()) {
+                 return 0;
+        @@ -2814,7 +2849,9 @@
+             decltype(fastmem_recompile_markers){}.swap(fastmem_recompile_markers);
+             decltype(reloc_entries){}.swap(reloc_entries);
+             ClearFastDispatchTable();
+        -    // Their code: the whole pages within [lo, hi) of the main slab, but those of pinned code (the interpreter stub).
+        +    // ── whuppi patch ──
+        +    // Their code: the whole pages within [lo, hi) of the main slab.
+        +    // ── end whuppi patch ──
+             // Live code is emitted after the static image, so lo is past it; new code goes on after the current end.
+             const u8* slab_lo = static_cast<const u8*>(code.GetCodeBegin());
+             const u8* slab_hi = code.MainCodeEnd();
+        @@ -2827,24 +2864,9 @@
+             constexpr uintptr_t kPg = 4096;
+             uintptr_t a = (reinterpret_cast<uintptr_t>(lo) + kPg - 1) & ~(kPg - 1);
+             const uintptr_t b = reinterpret_cast<uintptr_t>(hi) & ~(kPg - 1);
+        -    std::vector<uintptr_t> keep;
+        -    for (CodePtr p : pinned) {
+        -        const uintptr_t q = reinterpret_cast<uintptr_t>(p) & ~(kPg - 1);
+        -        keep.push_back(q);
+        -        keep.push_back(q + kPg);  // a stub that crosses a page
+        -    }
+        -    std::sort(keep.begin(), keep.end());
+        +    // ── whuppi patch ──
+             size_t released = 0;
+        -    for (const uintptr_t k : keep) {
+        -        if (k < a || k >= b) {
+        -            continue;
+        -        }
+        -        if (k > a) {
+        -            madvise(reinterpret_cast<void*>(a), k - a, MADV_DONTNEED);
+        -            released += k - a;
+        -        }
+        -        a = k + kPg;
+        -    }
+        +    // ── end whuppi patch ──
+             if (a < b) {
+                 madvise(reinterpret_cast<void*>(a), b - a, MADV_DONTNEED);
+                 released += b - a;
+        @@ -2995,9 +3017,117 @@
+         
+         void A64EmitX64::AddThread(A64JitState& state) {
+             std::unique_lock lock{shared_mutex};
+        +    // ── whuppi patch ──
+        +    __atomic_store_n(&state.flushes, flush_count, __ATOMIC_SEQ_CST);
+             threads.push_back(&state);
+         }
+         
+        +void A64EmitX64::ForgetOtherThreads(const A64JitState* keep) {
+        +    for (A64JitState* const t : threads) {
+        +        if (t != keep) {
+        +            __atomic_store_n(&t->held, ~u64(0), __ATOMIC_SEQ_CST);
+        +        }
+        +    }
+        +}
+        +
+        +bool A64EmitX64::Released(int half) const {
+        +    const u64 at = retired_at[static_cast<size_t>(half)];
+        +    return std::all_of(threads.begin(), threads.end(), [at](const A64JitState* t) { return __atomic_load_n(&t->held, __ATOMIC_SEQ_CST) >= at; });
+        +}
+        +
+        +bool A64EmitX64::HoldsOnlyItself(const A64JitState& state, int half) const {
+        +    const u64 at = retired_at[static_cast<size_t>(half)];
+        +    return __atomic_load_n(&state.held, __ATOMIC_SEQ_CST) < at && state.below >= at;
+        +}
+        +
+        +std::string A64EmitX64::Holders(int half) const {
+        +    const u64 at = retired_at[static_cast<size_t>(half)];
+        +    size_t in_block = 0, below = 0;
+        +    for (const A64JitState* const t : threads) {
+        +        if (__atomic_load_n(&t->held, __ATOMIC_SEQ_CST) >= at) {
+        +            continue;
+        +        }
+        +        (t->below < at ? below : in_block)++;  // (read as the thread writes it: a message, not a decision)
+        +    }
+        +    return fmt::format("{} of {} threads hold half {}: {} inside translated code or a host call out of a block, {} by a level below a nested run",
+        +                       in_block + below, threads.size(), half, in_block, below);
+        +}
+        +
+        +void A64EmitX64::ForgetCodeIn(int half) {
+        +    const auto [begin, end] = code.HalfBounds(half);
+        +    const u64 lo = reinterpret_cast<u64>(begin), hi = reinterpret_cast<u64>(end);
+        +    retired[static_cast<size_t>(half) + 1].clear();
+        +    fastmem_patch_info.EraseRange(lo, hi);
+        +    loop_code.erase(loop_code.lower_bound(lo), loop_code.lower_bound(hi));
+        +    fault_sites.erase(fault_sites.lower_bound(lo), fault_sites.lower_bound(hi));
+        +}
+        +
+        +A64EmitX64::FlushReport A64EmitX64::Flush(int target) {
+        +    ForgetCodeIn(target);
+        +    const int from = code.Half();
+        +    FlushReport report{};
+        +    for (const auto& [desc, bd] : block_descriptors) {
+        +        lf_map.Set(desc.Value(), nullptr);
+        +        const u8* const entry = static_cast<const u8*>(bd.entrypoint);
+        +        int region = 0;  // the main region
+        +        for (int h = 0; h < 2; h++) {
+        +            const auto [begin, end] = code.HalfBounds(h);
+        +            if (entry >= begin && entry < end) {
+        +                region = h + 1;
+        +            }
+        +        }
+        +        (region ? report.half_blocks : report.main_blocks)++;
+        +        (region ? report.half_bytes : report.main_bytes) += bd.size;
+        +        retired[static_cast<size_t>(region)].push_back({reinterpret_cast<u64>(entry), static_cast<u32>(bd.size), desc.Value()});
+        +    }
+        +    // Threads go on in the dropped blocks: every link into them leads to the dispatcher first, those of the image too
+        +    UnlinkAll();
+        +    if (static_image.active) {
+        +        const CodePtr save_code_ptr = code.getCurr();
+        +        code.EnableWriting();
+        +        for (const auto& [desc, bd] : block_descriptors) {
+        +            if (static_image.Index(desc.Value()) < static_image.n_blocks) {
+        +                PatchStaticSites(desc, nullptr);
+        +            }
+        +        }
+        +        code.SetCodePtr(save_code_ptr);
+        +        code.DisableWriting();
+        +    }
+        +    // The maps and records go. Those by host address stay until their room is written again (ForgetCodeIn): a thread
+        +    // that is still there can fault, and its fault is found by them
+        +    block_descriptors.clear();
+        +    patch_information.clear();
+        +    block_ranges.ClearCache();
+        +    flag_pages.clear();
+        +    fastmem_recompile_markers.clear();
+        +    reloc_entries.clear();
+        +    final_jump.reset();
+        +    ClearFastDispatchTable();
+        +    if (shared_invalidate_gen) {
+        +        ++*shared_invalidate_gen;
+        +    }
+        +    report.flush = ++flush_count;
+        +    if (from >= 0) {
+        +        retired_at[static_cast<size_t>(from)] = flush_count;
+        +    }
+        +    const bool switched = code.SwitchHalf(target);
+        +    ASSERT(switched);
+        +    // Order of memory: the count is raised first, then what threads hold is read (Released, by a later flush); a thread
+        +    // says what it holds, then reads the count (A64JitState, the system call in GenTerminalHandlers). The full fence
+        +    // between the two steps on both sides makes sure that at least one sees the other.
+        +    for (A64JitState* const t : threads) {
+        +        __atomic_store_n(&t->flushes, flush_count, __ATOMIC_SEQ_CST);
+        +    }
+        +    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        +    // and every thread goes to its run loop, where it holds nothing old
+        +    for (A64JitState* const t : threads) {
+        +        Atomic::Or(&t->halt_reason, static_cast<u32>(HaltReason::CacheInvalidation));
+        +        __atomic_store_n(&t->call_stack_limit, ~u64(0), __ATOMIC_SEQ_CST);
+        +    }
+        +    return report;
+        +    // ── end whuppi patch ──
+        +}
+        +
+         void A64EmitX64::RemoveThread(A64JitState& state) {
+             std::unique_lock lock{shared_mutex};
+             std::erase(threads, &state);
+        @@ -3205,7 +3335,9 @@
+                 code.or_(rbx, rcx);
+             };
+         
+        -    Xbyak::Label fast_dispatch_cache_miss, rsb_cache_miss, call_stack_miss, rsb_cache_miss_entry;
+        +    // ── whuppi patch ──
+        +    Xbyak::Label fast_dispatch_cache_miss, rsb_cache_miss, call_stack_miss, rsb_cache_miss_entry, store_pc_dispatch_entry;
+        +    // ── end whuppi patch ──
+         
+             code.align();
+             terminal_handler_pop_rsb_hint = code.getCurr<const void*>();
+        @@ -3250,7 +3382,49 @@
+                 code.jmp(rcx);
+                 code.L(halted);
+                 code.jmp(code.GetForceReturnFromRunCodeAddress());
+        +        // ── whuppi patch ──
+         
+        +        // x86Sim: a system call of shared translations. The block jumps here with the guest registers stored and the call's
+        +        // number in ABI_PARAM2, and nothing of the block is used again: the guest goes on at its PC.
+        +        if (conf.shared_translations) {
+        +            // what this level and those below it hold: rax = min(rax, below)
+        +            const auto hold = [this] {
+        +                code.cmp(rax, qword[r15 + JSO(below)]);
+        +                code.cmova(rax, qword[r15 + JSO(below)]);
+        +                code.mov(qword[r15 + JSO(held)], rax);
+        +            };
+        +            code.align();
+        +            terminal_handler_call_supervisor = code.getCurr<const void*>();
+        +            // While the thread is in the call, its level holds nothing: it forgets its host stack, with its returns into
+        +            // blocks, if there was a flush meanwhile
+        +            code.mov(rax, qword[r15 + JSO(below)]);
+        +            code.mov(qword[r15 + JSO(held)], rax);
+        +            Devirtualize<&A64::UserCallbacks::CallSVC>(conf.callbacks).EmitCall(code, [](RegList) {});
+        +            code.mov(rax, qword[r15 + JSO(level_epoch)]);
+        +            hold();
+        +            // Order of memory: this thread says that it holds again, then reads the flush count; a flushing thread raises
+        +            // the count, then reads what is held. Each needs the full fence between its two steps (a store, then a load),
+        +            // or both can miss the other, and this thread returns into code that is being written over.
+        +            code.mfence();
+        +            Xbyak::Label same;
+        +            code.mov(rax, qword[r15 + JSO(flushes)]);
+        +            code.cmp(rax, qword[r15 + JSO(level_epoch)]);
+        +            code.je(same);
+        +            // Nothing below is needed from this level's host stack: a nested run's frames are gone with its return
+        +            code.ResetCallStack();
+        +            code.mov(qword[r15 + JSO(level_epoch)], rax);
+        +            hold();
+        +            code.L(same);
+        +            EmitPinnedLoad();
+        +            code.mov(code.byte[r15 + JSO(exclusive_state)], u8(0));  // the kernel's ERET would clear it
+        +            code.cmp(dword[r15 + JSO(halt_reason)], 0);
+        +            code.jne(code.GetForceReturnFromRunCodeAddress());
+        +            code.mov(rax, qword[r15 + JSO(pc)]);
+        +            code.jmp(store_pc_dispatch_entry, code.T_NEAR);  // the thread's dispatch table first
+        +            PerfMapRegister(terminal_handler_call_supervisor, code.getCurr(), "a64_terminal_handler_call_supervisor");
+        +        }
+        +        // ── end whuppi patch ──
+        +
+                 for (int i = 0; i < 16; i++) {
+                     if (i == rsp.getIdx() || i == r15.getIdx()) {
+                         continue;
+        @@ -3394,6 +3568,9 @@
+             // functions that every process translates for itself take nearly all of them.
+             code.align();
+             terminal_handler_store_pc_dispatch = code.getCurr<const void*>();
+        +    // ── whuppi patch ──
+        +    code.L(store_pc_dispatch_entry);
+        +    // ── end whuppi patch ──
+             if (conf.shared_translations && conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+                 Xbyak::Label miss;
+                 code.test(dword[r15 + JSO(fpcr)], static_cast<u32>(A64::LocationDescriptor::fpcr_mask));  // see InlineDispatch
+        @@ -3442,19 +3619,18 @@
+         // interpreter. Entered like a block (from the dispatcher, whose stack layout it keeps), it stores the pinned guest
+         // registers and NZCV (Perf 14) to the JIT state, calls fn (the interpreter, on the JIT state), loads them back and
+         // returns to the dispatcher, which looks up the PC the interpreter stopped at. It is in no block map: nothing links to it.
+        -CodePtr A64EmitX64::EmitInterpStub(const void* fn) {
+        -    code.EnableWriting();
+        -    SCOPE_EXIT {
+        -        code.DisableWriting();
+        -    };
+        +// ── whuppi patch ──
+        +void A64EmitX64::GenInterpStub(const void* fn) {
+             code.align();
+        -    const CodePtr entry = code.getCurr<CodePtr>();
+        +    interp_stub = code.getCurr<CodePtr>();
+        +// ── end whuppi patch ──
+             EmitPinnedStore();
+             code.mov(rax, reinterpret_cast<u64>(fn));
+             code.call(rax);
+             EmitPinnedLoad();
+             code.jmp(code.GetReturnFromRunCodeAddress(), code.T_NEAR);
+        -    return entry;
+        +// ── whuppi patch ──
+        +// ── end whuppi patch ──
+         }
+         
+         // x86Sim: side exits (TranslationOptions::max_side_exits). The taken path is the target's link, as a LinkBlock
+        @@ -4056,8 +4232,21 @@
+             auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+             ASSERT(args[0].IsImmediate());
+             const u32 imm = args[0].GetImmediateU32();
+        +    // ── whuppi patch ──
+        +    const u64 svc_pc = ctx.Location().PC();
+        +    const bool persisted = conf.persist_svc_hi && svc_pc >= conf.persist_svc_lo && svc_pc < conf.persist_svc_hi;
+        +    // x86Sim: shared translations: the call is made by the prelude and does not come back to the block (the svc ends it)
+        +    if (code.HostCallStack() && !ctx.IsSingleStep() && inst == &ctx.block.back()) {
+        +        EmitPinnedStore(kPinnedKept);
+        +        host_call_swi = imm;
+        +        if (persisted) {
+        +            ctx.has_host_call = had_host_call;
+        +        }
+        +        return;
+        +    }
+             // x86Sim Perf 8: a virtual call (see UserConfig::persist_svc_lo) keeps the block persistable
+        -    if (const u64 pc = ctx.Location().PC(); conf.persist_svc_hi && pc >= conf.persist_svc_lo && pc < conf.persist_svc_hi) {
+        +    if (persisted) {
+        +    // ── end whuppi patch ──
+                 struct MemberFunctionPointer {
+                     u64 ptr;  // 1 + vtable offset for a virtual function
+                     u64 adj;
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.h
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+        @@ -14,6 +14,9 @@
+         #include <map>
+         #include <mutex>
+         #include <optional>
+        +// ── whuppi patch ──
+        +#include <string>
+        +// ── end whuppi patch ──
+         #include <tuple>
+         #include <vector>
+         
+        @@ -93,7 +96,10 @@
+         
+         class A64EmitX64 final : public EmitX64 {
+         public:
+        -    A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface);
+        +    // ── whuppi patch ──
+        +    /// interp_fn: x86Sim, what the interpreter's stub calls (InterpStub)
+        +    A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_interface, const void* interp_fn = nullptr);
+        +    // ── end whuppi patch ──
+             ~A64EmitX64() override;
+         
+             /**
+        @@ -125,7 +131,10 @@
+             // x86Sim: fastmem faults taken, blocks retranslated with the address check (X86SIM_A64_PROFILE)
+             u64 FastmemFaults() const { return fastmem_faults; }
+             static std::string BlockCountHistogram();  // x86Sim: X86SIM_A64_BLOCKCOUNT
+        -    CodePtr EmitInterpStub(const void* fn);  // x86Sim: tiered translation (UserConfig::interpret_threshold)
+        +    // ── whuppi patch ──
+        +    /// x86Sim: tiered translation (UserConfig::interpret_threshold), shared translations: in the prelude, as threads are in it
+        +    CodePtr InterpStub() const { return interp_stub; }
+        +    // ── end whuppi patch ──
+             u64 CheckedRetranslations() const { return checked_retranslations; }
+             std::vector<u64> UsedImageDescriptors(u64 lo, u64 hi);  // RAM 2 (Jit::GetUsedImageDescriptors)
+             static std::vector<u64> ReadPersistentDescriptors(const std::string& path, const u8 cache_uuid[16], u64 build_id);
+        @@ -143,10 +152,11 @@
+         
+             void ClearCache() override;
+             /// x86sim-retail: drops every live-translated block (not the static image's) and gives their memory back: the code
+        -    /// pages (but those holding a pointer in `pinned`), the block, link, fastmem, reloc and range records, the fast
+        -    /// dispatch table. The caller holds the shared lock and knows no thread runs translated code. Returns code bytes
+        -    /// released.
+        -    size_t DropLiveTranslations(const std::vector<CodePtr>& pinned);
+        +    // ── whuppi patch ──
+        +    /// pages, the block, link, fastmem, reloc and range records, the fast dispatch table. The caller holds the shared
+        +    /// lock and knows no thread runs translated code. Returns code bytes released.
+        +    size_t DropLiveTranslations();
+        +    // ── end whuppi patch ──
+         
+             /// x86Sim: every link to its unlinked form, before a ClearCache while threads run translated code
+             void UnlinkAll();
+        @@ -167,6 +177,27 @@
+             /// The threads that run this code, for their dispatch tables
+             void AddThread(A64JitState& state);
+             void RemoveThread(A64JitState& state);
+        +    // ── whuppi patch ──
+        +    /// x86Sim: in the child of a fork: every thread but the one with this state (may be null) is not there
+        +    void ForgetOtherThreads(const A64JitState* keep);
+        +
+        +    // x86Sim: a full code cache of shared translations (all under shared_mutex). New code fills the main region once,
+        +    // then the two halves of the overflow region in turn. Going on to a half drops every block of this process (a
+        +    // flush); what was in that half is written again only when no thread can run or return into it.
+        +    struct FlushReport {
+        +        u64 flush;
+        +        size_t main_blocks, main_bytes, half_blocks, half_bytes;
+        +    };
+        +    /// Whether the half may be written: no thread holds what it had when it was retired
+        +    bool Released(int half) const;
+        +    /// Drops this process's blocks and makes the other half, `target`, current. Only when Released(target).
+        +    FlushReport Flush(int target);
+        +    u64 Flushes() const { return flush_count; }
+        +    /// Whether the thread with this state holds the half, and only by the level that it is in
+        +    bool HoldsOnlyItself(const A64JitState& state, int half) const;
+        +    /// Who holds the half, for the message of a cache that stays full
+        +    std::string Holders(int half) const;
+        +    // ── end whuppi patch ──
+         
+             struct PersistEntry {
+                 u64 location_descriptor;
+        @@ -393,6 +424,27 @@
+             static bool KeepsHostFlags(const A64EmitContext& ctx, const IR::Inst& inst);
+             const IR::Inst* set_in_place = nullptr;  // the SetX that EmitInPlace did
+             const void* terminal_handler_call_check = nullptr;
+        +    // ── whuppi patch ──
+        +    // x86Sim: a system call is made from here and comes back here, so a thread that waits in one for hours holds no
+        +    // block (GenTerminalHandlers). The call's number is in ABI_PARAM2
+        +    const void* terminal_handler_call_supervisor = nullptr;
+        +    std::optional<u32> host_call_swi;  // the block being emitted ends in that
+        +    CodePtr interp_stub = nullptr;
+        +    void GenInterpStub(const void* fn);
+        +    u64 flush_count = 0;
+        +    // The flush count at which the half was last dropped from: a thread that holds something older holds it
+        +    std::array<u64, 2> retired_at{};
+        +    // The blocks of the main region (0) and of the halves (1, 2) that a flush dropped: threads may still be in them, so
+        +    // a host address is still theirs (BlockContaining) until the room is written again
+        +    struct RetiredBlock {
+        +        u64 entry;
+        +        u32 size;
+        +        u64 desc;
+        +    };
+        +    std::array<std::vector<RetiredBlock>, 3> retired;
+        +    // Before a half is written again: what is known by host address about the code that was in it
+        +    void ForgetCodeIn(int half);
+        +    // ── end whuppi patch ──
+             std::optional<u64> x30_stored;  // the constant the block being emitted stored to x30 last
+             const void* terminal_handler_fast_dispatch_hint = nullptr;
+             // x86Sim Load 1: unlinked links go here with the guest PC in rax (EmitRel32Link)
+        diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
+        --- a/src/dynarmic/backend/x64/a64_interface.cpp
+        +++ b/src/dynarmic/backend/x64/a64_interface.cpp
+        @@ -5,6 +5,9 @@
+          */
+         
+         #include <atomic>
+        +// ── whuppi patch ──
+        +#include <chrono>
+        +// ── end whuppi patch ──
+         #include <cstdio>
+         #include <algorithm>
+         #include <array>
+        @@ -116,12 +119,17 @@
+             explicit SharedCode(UserConfig conf_)
+                     : conf(conf_)
+                     , block_of_code(GenRunCodeCallbacks(conf.callbacks, &LookupBlockThunk, nullptr, conf), JitStateInfo{A64JitState{}, static_cast<size_t>(A64JitState::kR15Bias)}, conf.code_cache_size, GenRCP(conf))
+        -            , emitter(block_of_code, conf, nullptr)
+        +            // ── whuppi patch ──
+        +            , emitter(block_of_code, conf, nullptr, reinterpret_cast<const void*>(&InterpThunk))
+        +            // ── end whuppi patch ──
+                     , polyfill_options(GenPolyfillOptions(block_of_code)) {
+                 emitter.shared_invalidate_gen = &invalidate_gen;
+             }
+         
+             static CodePtr LookupBlockThunk(void*);
+        +    // ── whuppi patch ──
+        +    static void InterpThunk();  // what the interpreter's stub calls
+        +    // ── end whuppi patch ──
+         
+             const UserConfig conf;
+             BlockOfCode block_of_code;
+        @@ -183,9 +191,8 @@
+                 }
+                 return false;
+             }
+        -    // x86Sim: tiered translation (UserConfig::interpret_threshold): the stub GetBlock hands out for a cold block
+        -    std::atomic<CodePtr> interp_stub{nullptr};
+        -
+        +    // ── whuppi patch ──
+        +    // ── end whuppi patch ──
+             // x86Sim: background translation (UserConfig::start_background_translation): what the guest's threads ask for
+             struct Background {
+                 // Of all below; taken after the shared mutex, if both. Recursive: the thread that forks holds both across the fork, and
+        @@ -273,6 +280,7 @@
+             s.fastmem_faults = shared.emitter.FastmemFaults();
+             // ── whuppi patch ──
+             s.link_records = shared.emitter.LinkRecords();
+        +    s.flushes = shared.emitter.Flushes();
+             // ── end whuppi patch ──
+             s.checked_retranslations = shared.emitter.CheckedRetranslations();
+             return s;
+        @@ -334,10 +342,8 @@
+             shared.mutex().unlock();
+         }
+         
+        -void Jit::ForgetBackgroundTranslation(SharedCode& shared) {
+        -    new (&shared.background) SharedCode::Background;  // (its threads, mutexes and memory are the parent's)
+        -}
+        -
+        +// ── whuppi patch ──
+        +// ── end whuppi patch ──
+         void Jit::StopBackgroundTranslation(SharedCode& shared) {
+             auto& b = shared.background;
+             std::unique_lock lock{b.mutex};
+        @@ -365,11 +371,9 @@
+         
+         std::size_t Jit::DropLiveTranslations(SharedCode& shared) {
+             std::unique_lock lock{shared.mutex()};
+        -    std::vector<CodePtr> pinned;
+        -    if (CodePtr s = shared.interp_stub.load(std::memory_order_acquire)) {
+        -        pinned.push_back(s);
+        -    }
+        -    const std::size_t bytes = shared.emitter.DropLiveTranslations(pinned);
+        +    // ── whuppi patch ──
+        +    const std::size_t bytes = shared.emitter.DropLiveTranslations();
+        +    // ── end whuppi patch ──
+             ++shared.invalidate_gen;  // every thread's return predictions go (they may point into the dropped code)
+             return bytes;
+         }
+        @@ -518,6 +522,54 @@
+                 b.running = false;
+             }
+         
+        +    // ── whuppi patch ──
+        +    // x86Sim, shared translations: every Run on this thread is a level on top of the one below (a guest callback out of
+        +    // a host call, a guest handler of a signal). It holds what is emitted from now on, besides what is held below: a new
+        +    // level never takes over that the one below is in a system call (A64JitState::held).
+        +    struct Level {
+        +        u64 held, below, level_epoch;
+        +    };
+        +    Level EnterLevel() {
+        +        const Level outer{jit_state.held, jit_state.below, jit_state.level_epoch};
+        +        if (!conf.shared_translations) {
+        +            return outer;
+        +        }
+        +        jit_state.below = outer.held;
+        +        // Everything is held while the count is read: the store, the full fence and then the load, as the flushing thread
+        +        // raises the count, has its fence and then reads what is held (A64EmitX64::Flush)
+        +        __atomic_store_n(&jit_state.held, 0, __ATOMIC_SEQ_CST);
+        +        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        +        // (a flush's request to come here is answered by coming here; one made from now on stays)
+        +        ClearHalt(HaltReason::CacheInvalidation);
+        +        jit_state.level_epoch = __atomic_load_n(&jit_state.flushes, __ATOMIC_SEQ_CST);
+        +        __atomic_store_n(&jit_state.held, std::min(jit_state.level_epoch, jit_state.below), __ATOMIC_SEQ_CST);
+        +        return outer;
+        +    }
+        +    void LeaveLevel(const Level& outer) {
+        +        if (!conf.shared_translations) {
+        +            return;
+        +        }
+        +        jit_state.level_epoch = outer.level_epoch;
+        +        jit_state.below = outer.below;
+        +        __atomic_store_n(&jit_state.held, outer.held, __ATOMIC_SEQ_CST);
+        +        // The return from RunCode dropped the halt request and gave the level below its room on the stack back: a level
+        +        // from before a flush is asked again, or a loop in it would go on for ever and hold its half
+        +        if (run_depth > 0 && outer.level_epoch < __atomic_load_n(&jit_state.flushes, __ATOMIC_SEQ_CST)) {
+        +            HaltExecution(HaltReason::CacheInvalidation);
+        +        }
+        +    }
+        +
+        +    void Abandon() {
+        +        emitter.RemoveThread(jit_state);
+        +    }
+        +
+        +    // In the child of a fork: the other threads are not there and hold no code. t_running: the forking thread's Jit, if
+        +    // it forks from guest code
+        +    static void ForgetOtherThreads(A64EmitX64& emitter) {
+        +        emitter.ForgetOtherThreads(t_running ? &t_running->jit_state : nullptr);
+        +    }
+        +
+        +    // ── end whuppi patch ──
+             HaltReason Run() {
+                 // x86sim: Run may be re-entered from a callback (a native function calling back into guest code on the same
+                 // thread). The caller saves and restores the guest state around the nested run. Code may only be freed at the
+        @@ -529,6 +581,9 @@
+         
+                 is_executing = true;
+                 ++run_depth;
+        +        // ── whuppi patch ──
+        +        const Level level = EnterLevel();
+        +        // ── end whuppi patch ──
+                 Impl* const outer_running = t_running;
+                 t_running = this;
+                 sigjmp_buf* const outer_interp = interp_leave;  // a nested run (a guest signal handler) is not the interpreter
+        @@ -539,6 +594,9 @@
+                     if (--this->run_depth == 0) {
+                         this->is_executing = false;
+                     }
+        +            // ── whuppi patch ──
+        +            LeaveLevel(level);
+        +            // ── end whuppi patch ──
+                 };
+         
+                 // TODO: Check code alignment
+        @@ -582,11 +640,17 @@
+                 PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&jit_state.halt_reason)));
+         
+                 is_executing = true;
+        +        // ── whuppi patch ──
+        +        const Level level = EnterLevel();
+        +        // ── end whuppi patch ──
+                 Impl* const outer_running = t_running;
+                 t_running = this;
+                 SCOPE_EXIT {
+                     t_running = outer_running;
+                     this->is_executing = false;
+        +            // ── whuppi patch ──
+        +            LeaveLevel(level);
+        +            // ── end whuppi patch ──
+                 };
+         
+                 const HaltReason hr = block_of_code.StepCode(&jit_state, GetCurrentSingleStep());
+        @@ -644,6 +708,9 @@
+                 fresh.excl_addresses_base = jit_state.excl_addresses_base;
+                 fresh.excl_versions = fresh.own_excl_version_ptr = jit_state.excl_versions;
+                 fresh.nan_traps = jit_state.nan_traps;
+        +        // ── whuppi patch ──
+        +        fresh.flushes = jit_state.flushes;
+        +        // ── end whuppi patch ──
+                 fresh.SetFpcr(0);
+                 jit_state = fresh;  // own_excl_* live in jit_state itself, so excl_*_ptr stay valid
+             }
+        @@ -831,26 +898,15 @@
+                 return true;
+             }
+             static constexpr u32 kTranslateNow = SharedCode::kInterpRuns;
+        -    CodePtr InterpStub() {
+        -        CodePtr stub = shared->interp_stub.load(std::memory_order_acquire);
+        -        if (!stub) {
+        -            std::unique_lock lock{shared->mutex()};
+        -            stub = shared->interp_stub.load(std::memory_order_relaxed);
+        -            if (!stub) {
+        -                stub = emitter.EmitInterpStub(reinterpret_cast<const void*>(&InterpThunk));
+        -                shared->interp_stub.store(stub, std::memory_order_release);
+        -            }
+        -        }
+        -        return stub;
+        -    }
+        +// ── whuppi patch ──
+        +// ── end whuppi patch ──
+         
+             // x86Sim: the stub's call (pinned registers and NZCV in the JIT state): interprets from the current PC, block after
+             // block while the next one is cold too, then returns to the dispatcher (which jumps to the next block, translated
+             // or the stub again). An instruction the interpreter does not run is translated from where it is (its count is
+             // set to the threshold: the next GetBlock translates).
+        -    static void InterpThunk() {
+        -        t_running->InterpretHere();
+        -    }
+        +    // ── whuppi patch ──
+        +    // ── end whuppi patch ──
+             // A guest access that faults in the interpreter (in a memory callback) is a guest fault at jit_state.pc (the
+             // interpreter commits instruction by instruction): libarm64jit's SIGSEGV handler runs the guest's handler there
+             // (InInterpreter) and, when it changed the context (now in jit_state), leaves the interpreter (LeaveInterpreter):
+        @@ -909,6 +965,68 @@
+         
+             // from_dispatcher: translated code asks, which has just missed in the dispatch tables. The answer goes (back) into them then:
+             // l0 kept it out of them for good when another block had taken its place there, or when the mutex was held at its first use.
+        +    // ── whuppi patch ──
+        +    // x86Sim, shared translations: before a block is emitted, under the lock: room for it. The main region first, then
+        +    // a half of the overflow region; when a half is full, the other one, after a flush (A64EmitX64::Flush). Waits,
+        +    // without the lock, while that one is still held. False: the caller itself holds it, so it has to go to its run loop first.
+        +    static constexpr size_t kMainMargin = 1 * 1024 * 1024;
+        +    static constexpr auto kHeldBound = std::chrono::seconds(30);
+        +    static void Notice(const char* line) {
+        +        if (g_notice_hook) {
+        +            g_notice_hook(line);
+        +        } else {
+        +            std::fprintf(stderr, "%s\n", line);
+        +        }
+        +    }
+        +    bool MakeRoom(std::unique_lock<std::recursive_mutex>& lock, bool from_dispatcher) {
+        +        if (!conf.shared_translations || emitting_block) {
+        +            return true;  // (a block that the emitter asks for while it emits one: the room was made for the first)
+        +        }
+        +        std::chrono::steady_clock::time_point held_since{};
+        +        for (;;) {
+        +            const int half = block_of_code.Half();
+        +            if (half < 0) {
+        +                if (block_of_code.SpaceRemaining() >= kMainMargin || !block_of_code.SwitchHalf(0)) {
+        +                    return true;
+        +                }
+        +                // a large AOT image leaves little of the cache for this process's own code
+        +                char line[192];
+        +                std::snprintf(line, sizeof line, "dynarmic: shared code cache's main region full (%zu MB, %llu blocks): new code goes to the overflow region, two halves of %zu MB",
+        +                              conf.code_cache_size >> 20, static_cast<unsigned long long>(shared->stats.blocks), block_of_code.HalfSize() >> 20);
+        +                Notice(line);
+        +                continue;
+        +            } else if (block_of_code.SpaceRemaining() >= block_of_code.HalfMargin()) {
+        +                return true;
+        +            }
+        +            const int target = 1 - half;
+        +            if (emitter.Released(target)) {
+        +                const auto report = emitter.Flush(target);
+        +                char line[256];
+        +                std::snprintf(line, sizeof line,
+        +                              "dynarmic: shared code cache flush %llu: dropped %zu blocks (%zu KB) of the main region and %zu (%zu KB) of the last half; new code goes to half %d (%zu MB)",
+        +                              static_cast<unsigned long long>(report.flush), report.main_blocks, report.main_bytes >> 10,
+        +                              report.half_blocks, report.half_bytes >> 10, target, block_of_code.HalfSize() >> 20);
+        +                Notice(line);
+        +                continue;
+        +            }
+        +            // The level this thread is in holds it: it cannot wait for itself. The dispatcher, which asked, leaves Run for it
+        +            if (from_dispatcher && A64EmitX64::GetBlockFillsFastDispatch() && emitter.HoldsOnlyItself(jit_state, target)) {
+        +                HaltExecution(HaltReason::CacheInvalidation);
+        +                return false;
+        +            }
+        +            const auto now = std::chrono::steady_clock::now();
+        +            if (held_since == std::chrono::steady_clock::time_point{}) {
+        +                held_since = now;
+        +            }
+        +            ASSERT_MSG(now - held_since < kHeldBound, "dynarmic: shared code cache full ({} bytes and its overflow region): {}; the other half is in use",
+        +                       conf.code_cache_size, emitter.Holders(target));
+        +            lock.unlock();
+        +            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        +            lock.lock();
+        +        }
+        +    }
+        +
+        +    // ── end whuppi patch ──
+             CodePtr GetBlock(IR::LocationDescriptor current_location, bool from_dispatcher = false) {
+                 // Shared mode: hold the mutex only for map lookup and Emit. IR Translate/opts run unlocked so
+                 // other threads can still LookupBlock/Emit. A concurrent Invalidate bumps invalidate_gen; if it
+        @@ -997,7 +1115,9 @@
+                     // x86Sim: tiered translation: not translated (the lock-free map just missed): a cold block runs in the
+                     // interpreter (InterpThunk, through the stub). No lock: the counts are this thread's.
+                     if (conf.interpret_threshold && WantInterpret(current_location, true)) {
+        -                return InterpStub();
+        +                // ── whuppi patch ──
+        +                return emitter.InterpStub();
+        +                // ── end whuppi patch ──
+                     }
+                 }
+                 for (;;) {
+        @@ -1045,6 +1165,11 @@
+                         if (want.PC() == conf.inline_objc_msgsend && !want.SingleStepping()) {
+                             if (conf.shared_translations) {
+                                 lock.lock();
+        +                        // ── whuppi patch ──
+        +                        if (!MakeRoom(lock, from_dispatcher)) {
+        +                            return block_of_code.GetForceReturnFromRunCodeAddress();
+        +                        }
+        +                        // ── end whuppi patch ──
+                                 if (auto block = emitter.GetBasicBlock(current_location))
+                                     return block->entrypoint;
+                                 if (shared->invalidate_gen != gen_at_miss) {
+        @@ -1115,6 +1240,11 @@
+                         } else {
+                             lock.lock();
+                         }
+        +                // ── whuppi patch ──
+        +                if (!MakeRoom(lock, from_dispatcher)) {
+        +                    return block_of_code.GetForceReturnFromRunCodeAddress();
+        +                }
+        +                // ── end whuppi patch ──
+                         if (shared->invalidate_gen != gen_at_miss ||
+                             shared->InvalidatedSince(invalidations_at_miss, first_pc, last_pc)) {
+                             // Memory may have changed; another thread may already have a valid block.
+        @@ -1128,32 +1258,25 @@
+                         }
+                     }
+         
+        -            constexpr size_t MINIMUM_REMAINING_CODESIZE = 1 * 1024 * 1024;
+        -            const bool first_overflow = !block_of_code.InOverflow();
+        -            if (block_of_code.SpaceRemaining() < MINIMUM_REMAINING_CODESIZE && conf.shared_translations && block_of_code.SwitchToOverflow() && first_overflow) {
+        -                // x86Sim: a large AOT image leaves little of the cache for this process's own code; new code goes on in
+        -                // the overflow region below the cache (blocks there link to the rest only within rel32 reach).
+        -                char line[192];
+        -                std::snprintf(line, sizeof line, "dynarmic: shared code cache full (%zu MB, %llu blocks): new code goes to the %zu MB overflow region",
+        -                              conf.code_cache_size >> 20, static_cast<unsigned long long>(shared->stats.blocks), block_of_code.OverflowSize() >> 20);
+        -                if (g_notice_hook) {
+        -                    g_notice_hook(line);
+        -                } else {
+        -                    std::fprintf(stderr, "%s\n", line);
+        -                }
+        -            }
+        -            if (block_of_code.SpaceRemaining() < MINIMUM_REMAINING_CODESIZE) {
+        -                // Shared code is never freed: other threads may be inside it (or return into it from native calls).
+        -                ASSERT_MSG(!conf.shared_translations, "dynarmic: shared code cache full ({} bytes{})", conf.code_cache_size,
+        -                           block_of_code.InOverflow() ? " and its overflow region" : "");
+        +            // ── whuppi patch ──
+        +            if (block_of_code.SpaceRemaining() < kMainMargin && block_of_code.Half() < 0) {
+        +                // Shared code without an overflow region is never freed: other threads may be inside it
+        +                ASSERT_MSG(!conf.shared_translations, "dynarmic: shared code cache full ({} bytes)", conf.code_cache_size);
+        +            // ── end whuppi patch ──
+                         // Immediately evacuate cache
+                         invalidate_entire_cache = true;
+                         PerformRequestedCacheInvalidation(HaltReason::CacheInvalidation);
+                     }
+        -            block_of_code.EnsureMemoryCommitted(MINIMUM_REMAINING_CODESIZE);
+        +            // ── whuppi patch ──
+        +            block_of_code.EnsureMemoryCommitted(kMainMargin);
+         
+                     const auto start_code = block_of_code.getCurr<const u8*>();
+                     // Emit may re-enter GetBlock via LookupBlock (block linking); recursive_mutex allows that.
+        +            const bool was_emitting = std::exchange(emitting_block, true);
+        +            SCOPE_EXIT {
+        +                emitting_block = was_emitting;
+        +            };
+        +            // ── end whuppi patch ──
+                     if (loop) {
+                         for (IR::Block& b : loop->blocks) {
+                             if (!emitter.GetBasicBlock(b.Location())) {
+        @@ -1232,6 +1355,9 @@
+         
+             bool is_executing = false;
+             size_t run_depth = 0;
+        +    // ── whuppi patch ──
+        +    bool emitting_block = false;
+        +    // ── end whuppi patch ──
+         
+             // x86Sim Perf 1: a small direct-mapped cache in front of FastDispatchProbe, one per Jit (= per guest thread, so
+             // no locking). GetBlock runs on every re-entry from the run loop (each native call returns through it) and on the
+        @@ -1298,7 +1424,18 @@
+         };
+         
+         thread_local Jit::Impl* Jit::Impl::t_running __attribute__((tls_model("initial-exec"))) = nullptr;
+        +// ── whuppi patch ──
+         
+        +void Jit::SharedCode::InterpThunk() {
+        +    Jit::Impl::t_running->InterpretHere();
+        +}
+        +
+        +void Jit::ForgetBackgroundTranslation(SharedCode& shared) {
+        +    new (&shared.background) SharedCode::Background;  // (its threads, mutexes and memory are the parent's)
+        +    Impl::ForgetOtherThreads(shared.emitter);
+        +}
+        +// ── end whuppi patch ──
+        +
+         // Perf 1 (X86SIM_A64_PROFILE): which guest PCs reach the dispatcher's C++ lookup, approximately (racy counts in a
+         // fixed open-addressed table; a full table stops recording new PCs)
+         namespace {
+        @@ -1542,8 +1679,14 @@
+         
+         void Jit::SetPstate(u32 value) {
+             impl->SetPstate(value);
+        +}
+        +
+        +// ── whuppi patch ──
+        +void Jit::Abandon() {
+        +    impl->Abandon();
+         }
+         
+        +// ── end whuppi patch ──
+         void Jit::ClearExclusiveState() {
+             impl->ClearExclusiveState();
+         }
+        diff --git a/src/dynarmic/backend/x64/a64_jitstate.h b/src/dynarmic/backend/x64/a64_jitstate.h
+        --- a/src/dynarmic/backend/x64/a64_jitstate.h
+        +++ b/src/dynarmic/backend/x64/a64_jitstate.h
+        @@ -143,6 +143,21 @@
+                 bool check_bit;
+             } spill{};
+         
+        +    // ── whuppi patch ──
+        +    // x86Sim shared translations: a full code cache is flushed and half of it written again, once no thread can still
+        +    // run or return into that half (A64EmitX64::Released). Every Run on a thread is a level: a host call can start a
+        +    // guest callback, and a signal can interrupt a block and run a guest handler, each on top of the level below.
+        +    /// Flushes the emitter has made: written by the flushing thread, read by this one
+        +    u64 flushes = 0;
+        +    /// The oldest flush count at which the host stack of a level of this thread can still have code from: what is
+        +    /// retired after it is held. A level that is in a system call holds nothing: it forgets its host stack on the way
+        +    /// back if there was a flush. ~0: nothing is held. Written by this thread, read by the flushing one
+        +    u64 held = ~u64(0);
+        +    /// What the levels below the current one hold, and the flush count when the current one's stack had nothing old
+        +    u64 below = ~u64(0);
+        +    u64 level_epoch = 0;
+        +
+        +    // ── end whuppi patch ──
+             // x86Sim: the code that stores what translated code has of the guest's registers, and that loads it again. What handles an
+             // access that faulted calls them: a loop with a register map of its own has other ones (FakeCall::pinned_routines)
+             const void* store_pinned = nullptr;
+        diff --git a/src/dynarmic/backend/x64/block_of_code.cpp b/src/dynarmic/backend/x64/block_of_code.cpp
+        --- a/src/dynarmic/backend/x64/block_of_code.cpp
+        +++ b/src/dynarmic/backend/x64/block_of_code.cpp
+        @@ -21,6 +21,9 @@
+         
+         #include <algorithm>
+         #include <array>
+        +// ── whuppi patch ──
+        +#include <tuple>
+        +// ── end whuppi patch ──
+         #include <atomic>
+         #include <cstring>
+         #include <mutex>
+        @@ -306,7 +309,9 @@
+             // range below the code cache by the time this region fills. Halved until it fits; none below 64 MB.
+             const u64 ov_end = g_next_overflow_end.exchange(0) & ~u64(0xFFF);
+             size_t ov_bytes = g_next_overflow_bytes.exchange(0) & ~size_t(0xFFF);
+        -    for (; ov_end && ov_bytes >= (64u << 20); ov_bytes /= 2) {
+        +    // ── whuppi patch ──
+        +    for (; ov_end && ov_bytes >= kMinOverflow; ov_bytes /= 2) {
+        +    // ── end whuppi patch ──
+                 void* p = mmap(reinterpret_cast<void*>(ov_end - ov_bytes), ov_bytes, PROT_NONE,
+                                MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+                 if (p == MAP_FAILED) {
+        @@ -361,17 +366,23 @@
+             in_overflow = overflow;
+         }
+         
+        -// The overflow region is used in slabs from its top (next to the main region) down: the first slabs are within rel32
+        -// reach of most of the main region (the AOT image), so their blocks link to image blocks directly.
+        -bool BlockOfCode::SwitchToOverflow() {
+        +// ── whuppi patch ──
+        +// x86Sim: the overflow region is two halves, written in turn. The upper one (next to the main region) comes first: it is
+        +// within rel32 reach of most of the main region (the AOT image), so its blocks link to image blocks directly. Whether a
+        +// half may be written again is the emitter's question (A64EmitX64::Released).
+        +std::pair<const u8*, const u8*> BlockOfCode::HalfBounds(int h) const {
+        +    const u8* const lo = overflow_top + (h == 0 ? HalfSize() : 0);
+        +    return {lo, lo + HalfSize()};
+        +}
+        +
+        +bool BlockOfCode::SwitchHalf(int h) {
+        +// ── end whuppi patch ──
+         #ifdef _WIN32
+             return false;
+         #else
+             if (!overflow_top) {
+        -        return false;
+        -    }
+        -    const u8* hi = in_overflow ? slab_lo : overflow_top + overflow_size;
+        -    if (hi <= overflow_top) {
+        +        // ── whuppi patch ──
+        +        // ── end whuppi patch ──
+                 return false;
+             }
+             if (!overflow_ready) {
+        @@ -383,20 +394,21 @@
+             if (!in_overflow) {
+                 main_end = getCurr<const u8*>();
+             }
+        -    constexpr size_t kSlab = 64u << 20;
+        -    slab_lo = hi - std::min<size_t>(kSlab, static_cast<size_t>(hi - overflow_top));
+        -    slab_hi = hi;
+        +    // ── whuppi patch ──
+        +    half = h;
+        +    std::tie(half_lo, half_hi) = HalfBounds(h);
+             SelectRegion(true);
+        -    setSize(static_cast<size_t>(slab_lo - overflow_top));
+        +    setSize(static_cast<size_t>(half_lo - overflow_top));
+        +    ResetCold();
+        +    // ── end whuppi patch ──
+             return true;
+         #endif
+         }
+         
+         size_t BlockOfCode::OverflowUsed() const {
+        -    if (!in_overflow) {
+        -        return 0;
+        -    }
+        -    return static_cast<size_t>(overflow_top + overflow_size - slab_hi) + static_cast<size_t>(getCurr<const u8*>() - slab_lo);
+        +    // ── whuppi patch ──
+        +    return in_overflow ? static_cast<size_t>(getCurr<const u8*>() - half_lo) : 0;
+        +    // ── end whuppi patch ──
+         }
+         
+         void BlockOfCode::PreludeComplete() {
+        @@ -455,8 +467,10 @@
+         size_t BlockOfCode::SpaceRemaining() const {
+             ASSERT(prelude_complete);
+             const u8* current_ptr = getCurr<const u8*>();
+        -    if (in_overflow) {  // x86Sim: the current slab
+        -        return current_ptr < slab_hi ? static_cast<size_t>(slab_hi - current_ptr) : 0;
+        +    // ── whuppi patch ──
+        +    if (in_overflow) {  // x86Sim: the current half
+        +        return current_ptr < half_hi ? static_cast<size_t>(half_hi - current_ptr) : 0;
+        +    // ── end whuppi patch ──
+             }
+             if (current_ptr >= &top_[maxSize_])
+                 return 0;
+        diff --git a/src/dynarmic/backend/x64/block_of_code.h b/src/dynarmic/backend/x64/block_of_code.h
+        --- a/src/dynarmic/backend/x64/block_of_code.h
+        +++ b/src/dynarmic/backend/x64/block_of_code.h
+        @@ -6,6 +6,10 @@
+         #pragma once
+         
+         #include <array>
+        +// ── whuppi patch ──
+        +#include <utility>
+        +#include <algorithm>
+        +// ── end whuppi patch ──
+         #include <functional>
+         #include <memory>
+         #include <type_traits>
+        @@ -50,7 +54,9 @@
+         u64 HostCallStub(u64 target, u64 from);
+         void SetFastDispatchEntries(size_t n);  // x86Sim: entries (power of two) of FastDispatch tables made after this
+         /// x86Sim: the next BlockOfCode reserves an overflow code region of up to `bytes` ending at `end` (see
+        -/// BlockOfCode::SwitchToOverflow). 0 bytes: none.
+        +// ── whuppi patch ──
+        +/// BlockOfCode::SwitchHalf). 0 bytes: none.
+        +// ── end whuppi patch ──
+         void SetNextOverflowRegion(u64 end, size_t bytes);
+         
+         /// The host CPU features the emitter uses (Xbyak's CPUID view; DYNARMIC_ENABLE_CPU_FEATURE_DETECTION=0: none).
+        @@ -211,11 +217,21 @@
+             const u8* getCode() const { return main_top; }
+             template<class F>
+             F getCode() const { return reinterpret_cast<F>(main_top); }
+        -    /// x86Sim: shared translations never free code, so a full main region used to abort the process. When an
+        -    /// overflow region was reserved (SetNextOverflowRegion), new code goes on there: it sits below the main region,
+        -    /// within rel32 reach of the prelude and the constant pool. Each call moves to its next (lower) 64 MB slab;
+        -    /// false when there is none left. SpaceRemaining() is the current slab's.
+        -    bool SwitchToOverflow();
+        +    // ── whuppi patch ──
+        +    /// x86Sim: when the main region of shared translations is full, new code goes on in the overflow region reserved
+        +    /// below it (SetNextOverflowRegion), within rel32 reach of the prelude and the constant pool. The region is two
+        +    /// halves, written in turn: SwitchHalf moves the code pointer to the start of one. False without a region.
+        +    /// SpaceRemaining() is the current half's.
+        +    static constexpr size_t kMinOverflow = 16u << 20;
+        +    bool HasOverflow() const { return overflow_top != nullptr; }
+        +    size_t HalfSize() const { return (overflow_size / 2) & ~size_t(0xFFF); }
+        +    /// The room below which the current half counts as full: a block, its stubs, a loop
+        +    size_t HalfMargin() const { return std::min<size_t>(64u << 20, HalfSize() / 4); }
+        +    /// The half being written, -1: still the main region
+        +    int Half() const { return half; }
+        +    std::pair<const u8*, const u8*> HalfBounds(int h) const;
+        +    bool SwitchHalf(int h);
+        +    // ── end whuppi patch ──
+             bool InOverflow() const { return in_overflow; }
+             size_t OverflowSize() const { return overflow_size; }
+             size_t OverflowUsed() const;
+        @@ -294,14 +310,19 @@
+             size_t main_max = 0;
+             u8* overflow_top = nullptr;
+             size_t overflow_size = 0;
+        -    bool overflow_ready = false;  // made executable (SwitchToOverflow)
+        +    // ── whuppi patch ──
+        +    bool overflow_ready = false;  // made executable (SwitchHalf)
+        +    // ── end whuppi patch ──
+             bool in_overflow = false;
+             const u8* main_end = nullptr;
+             const u8* cold_cur = nullptr;  // BeginCold
+             const u8* cold_end = nullptr;
+             const u8* hot_cur = nullptr;
+        -    const u8* slab_lo = nullptr;  // the overflow slab in use
+        -    const u8* slab_hi = nullptr;
+        +    // ── whuppi patch ──
+        +    int half = -1;                // the overflow half in use, and its bounds
+        +    const u8* half_lo = nullptr;
+        +    const u8* half_hi = nullptr;
+        +    // ── end whuppi patch ──
+         
+         #ifdef _WIN32
+             size_t committed_size = 0;
+        diff --git a/src/dynarmic/backend/x64/fastmem_table.h b/src/dynarmic/backend/x64/fastmem_table.h
+        --- a/src/dynarmic/backend/x64/fastmem_table.h
+        +++ b/src/dynarmic/backend/x64/fastmem_table.h
+        @@ -117,6 +117,26 @@
+                 static_entries = nullptr;
+             }
+         
+        +    // ── whuppi patch ──
+        +    /// x86Sim: the entries of the faults in [lo, hi) go: that code is about to be written again.
+        +    void EraseRange(u64 lo, u64 hi) {
+        +        std::size_t kept = 0, kept_sorted = 0;
+        +        for (std::size_t i = 0; i < entries.size(); i++) {
+        +            const u64 fault = base + entries[i].off;
+        +            if (fault >= lo && fault < hi) {
+        +                continue;
+        +            }
+        +            kept_sorted += i < sorted;
+        +            entries[kept++] = entries[i];
+        +        }
+        +        entries.resize(kept);
+        +        sorted = kept_sorted;
+        +        for (auto it = overflow.begin(); it != overflow.end();) {
+        +            it = it->first >= lo && it->first < hi ? overflow.erase(it) : std::next(it);
+        +        }
+        +    }
+        +
+        +    // ── end whuppi patch ──
+             // x86sim-retail: the live-translated blocks' entries go, their memory with them; the static image's stay.
+             void ClearDynamic() {
+                 std::vector<Entry, MetaAlloc<Entry, kMetaFastmem>>{}.swap(entries);
+        diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
+        --- a/src/dynarmic/interface/A64/a64.h
+        +++ b/src/dynarmic/interface/A64/a64.h
+        @@ -47,6 +47,8 @@
+                 // ── whuppi patch ──
+                 /// x86Sim: records of jump sites in translated code, kept to link and unlink them (EmitX64::PatchTable)
+                 std::uint64_t link_records = 0;
+        +        /// x86Sim: full caches of shared translations that were flushed
+        +        std::uint64_t flushes = 0;
+                 // ── end whuppi patch ──
+                 /// x86Sim: translated in the background (UserConfig::start_background_translation): blocks, and the time they took
+                 std::uint64_t background_blocks = 0, background_ns = 0;
+        @@ -66,7 +68,10 @@
+             /// x86Sim: the translation lock held across a fork() (libarm64jit's malloc fork hooks): a child forked while
+             /// another thread translated would wait for it forever.
+             static void LockShared(SharedCode& shared);
+        -    /// x86Sim: in the child, after UnlockShared: the thread that translates in the background is not there.
+        +    // ── whuppi patch ──
+        +    /// x86Sim: in the child, after UnlockShared: the thread that translates in the background is not there, nor are the
+        +    /// other threads, whose Jits hold no translated code any more.
+        +    // ── end whuppi patch ──
+             static void ForgetBackgroundTranslation(SharedCode& shared);
+             /// x86Sim: before the process ends (static objects go): no background translation runs any more, nor starts.
+             static void StopBackgroundTranslation(SharedCode& shared);
+        @@ -259,6 +264,12 @@
+             /// Clears exclusive state for this core.
+             void ClearExclusiveState();
+         
+        +    // ── whuppi patch ──
+        +    /// x86Sim, shared translations: this Jit runs no more guest code and is not destroyed (its thread left Run through
+        +    /// a longjmp, or ends inside it): it holds no translated code any more.
+        +    void Abandon();
+        +
+        +    // ── end whuppi patch ──
+             /**
+              * Returns true if Jit::Run was called but hasn't returned yet.
+              * i.e.: We're in a callback.
+        diff --git a/tests/A64/full_cache.cpp b/tests/A64/full_cache.cpp
+        new file mode 100644
+        --- /dev/null
+        +++ b/tests/A64/full_cache.cpp
+        @@ -0,0 +1,658 @@
+        +// ── whuppi patch (entire file) ──
+        +/* This file is part of the dynarmic project.
+        + * SPDX-License-Identifier: 0BSD
+        + */
+        +
+        +// ── whuppi patch ──
+        +#include <atomic>
+        +#include <chrono>
+        +#include <csetjmp>
+        +#include <csignal>
+        +#include <cstdio>
+        +#include <functional>
+        +#include <memory>
+        +#include <mutex>
+        +#include <string>
+        +#include <thread>
+        +#include <vector>
+        +
+        +#include <pthread.h>
+        +#include <sys/mman.h>
+        +#include <sys/wait.h>
+        +#include <ucontext.h>
+        +#include <unistd.h>
+        +
+        +#include <catch2/catch_test_macros.hpp>
+        +
+        +#include "./testenv.h"
+        +#include "dynarmic/interface/A64/a64.h"
+        +
+        +using namespace Dynarmic;
+        +
+        +// x86Sim: a full cache of shared translations is flushed and filled again. The cache is 16 MB in the main slab and two
+        +// halves of 8 MB; a half is written again only when no thread can still run or return into what is in it.
+        +
+        +namespace {
+        +
+        +using namespace std::chrono_literals;
+        +
+        +constexpr std::size_t kCache = 16 << 20;
+        +constexpr u64 kProg = 0x10000;
+        +constexpr u64 kUnits = 0x100000000;  // generated code: a unit is 16 blocks on one page, each adds 1 to x0
+        +constexpr u64 kUnitSize = 0x1000;
+        +constexpr u64 kAddsPerUnit = 16;
+        +constexpr u64 kBlockingAddress = 0x500000000, kThrowingAddress = 0x500001000;
+        +
+        +// places in the program at kProg, in instructions
+        +constexpr u32 kStop = 0, kRoot = 16, kA = 32, kB = 48, kThunk = 64, kSpin = 80, kFaultSpin = 96, kLoad = 210, kImage = 240, kCallee = 2048;
+        +constexpr u64 At(u32 index) {
+        +    return kProg + u64{index} * 4;
+        +}
+        +
+        +constexpr u32 kRet = 0xD65F03C0;
+        +constexpr u32 Svc(u32 imm) {
+        +    return 0xD4000001 | imm << 5;
+        +}
+        +constexpr u32 AddImm(u32 rd, u32 rn, u32 imm) {
+        +    return 0x91000000 | imm << 10 | rn << 5 | rd;
+        +}
+        +constexpr u32 Mov(u32 rd, u32 rm) {
+        +    return 0xAA0003E0 | rm << 16 | rd;
+        +}
+        +u32 Jump(u32 opcode, u32 from, u32 to) {
+        +    return opcode | (static_cast<u32>(static_cast<s32>(to) - static_cast<s32>(from)) & 0x03FFFFFF);
+        +}
+        +u32 B(u32 from, u32 to) {
+        +    return Jump(0x14000000, from, to);
+        +}
+        +u32 Bl(u32 from, u32 to) {
+        +    return Jump(0x94000000, from, to);
+        +}
+        +
+        +std::vector<u32> Program() {
+        +    std::vector<u32> code(kCallee + 16, 0xD503201F);
+        +    const auto put = [&](u32 at, std::initializer_list<u32> words) {
+        +        for (const u32 w : words) {
+        +            code[at++] = w;
+        +        }
+        +    };
+        +    put(kStop, {Svc(0)});
+        +    // three guest calls deep to a thunk that makes the host call: x0 ends up 111
+        +    put(kRoot, {Mov(19, 30), Bl(kRoot + 1, kA), AddImm(0, 0, 1), Mov(30, 19), kRet});
+        +    put(kA, {Mov(20, 30), Bl(kA + 1, kB), AddImm(0, 0, 10), Mov(30, 20), kRet});
+        +    put(kB, {Mov(21, 30), Bl(kB + 1, kThunk), AddImm(0, 0, 100), Mov(30, 21), kRet});
+        +    put(kThunk, {Svc(1), kRet});
+        +    put(kSpin, {AddImm(1, 1, 1), B(kSpin + 1, kSpin)});
+        +    // a long run of loads, so that a signal all but surely lands before one of them
+        +    for (u32 i = 0; i < 100; i++) {
+        +        code[kFaultSpin + i] = 0xF9400043;  // ldr x3, [x2]
+        +    }
+        +    put(kFaultSpin + 100, {AddImm(1, 1, 1), B(kFaultSpin + 101, kFaultSpin)});
+        +    put(kLoad, {0xF9400043, AddImm(0, 0, 3), kRet});  // ldr x3, [x2]
+        +    put(kImage, {AddImm(0, 0, 5), B(kImage + 1, kCallee)});
+        +    put(kCallee, {AddImm(0, 0, 1), kRet});
+        +    return code;
+        +}
+        +
+        +thread_local A64::Jit* current = nullptr;
+        +
+        +class Env final : public A64TestEnv {
+        +public:
+        +    const std::vector<u32> program = Program();
+        +    std::function<void()> on_svc;       // svc #1
+        +    std::function<void()> on_blocking;  // a read of kBlockingAddress
+        +    sigjmp_buf* throw_to = nullptr;     // a read of kThrowingAddress
+        +
+        +    std::optional<std::uint32_t> MemoryReadCode(u64 vaddr) override {
+        +        if (vaddr >= kProg && vaddr < kProg + program.size() * 4) {
+        +            return program[(vaddr - kProg) / 4];
+        +        }
+        +        if (vaddr >= kUnits) {
+        +            const u32 word = static_cast<u32>((vaddr % kUnitSize) / 4);
+        +            const u32 block = word / 64, at = word % 64;
+        +            if (at < 62) {
+        +                return 0x6E22DC20;  // fmul v0.4s, v1.4s, v2.4s: a lot of host code
+        +            }
+        +            if (at == 62) {
+        +                return AddImm(0, 0, 1);
+        +            }
+        +            return block == 15 ? kRet : 0x14000001;  // b .+4
+        +        }
+        +        return 0x14000000;  // b .
+        +    }
+        +
+        +    std::uint64_t MemoryRead64(u64 vaddr) override {
+        +        if (vaddr == kBlockingAddress && on_blocking) {
+        +            on_blocking();
+        +            return 0;
+        +        }
+        +        if (vaddr == kThrowingAddress && throw_to) {
+        +            siglongjmp(*throw_to, 1);
+        +        }
+        +        return 0;
+        +    }
+        +
+        +    void CallSVC(std::uint32_t imm) override {
+        +        if (imm == 0) {
+        +            current->HaltExecution();
+        +        } else if (on_svc) {
+        +            on_svc();
+        +        }
+        +    }
+        +};
+        +
+        +A64::UserConfig Config(Env& env) {
+        +    A64::UserConfig conf{&env};
+        +    conf.shared_translations = true;
+        +    conf.enable_cycle_counting = false;
+        +    conf.code_cache_size = kCache;
+        +    return conf;
+        +}
+        +
+        +std::shared_ptr<A64::Jit::SharedCode> MakeShared(const A64::UserConfig& conf) {
+        +    // each cache of a process at its own address, with the room for the two halves below it
+        +    static std::atomic<u64> next{0x200000000000};
+        +    const u64 base = next.fetch_add(0x40000000);
+        +    A64::Jit::SetCodeCacheAddress(base);
+        +    A64::Jit::SetCodeCacheOverflow(base - (8ull << 20), kCache);
+        +    return A64::Jit::MakeSharedCode(conf);
+        +}
+        +
+        +// Runs from pc until the guest reaches kStop: a halt of another kind (a flush asks for one) is answered by running again
+        +void Run(A64::Jit& jit, u64 pc) {
+        +    A64::Jit* const outer = current;
+        +    current = &jit;
+        +    jit.SetPC(pc);
+        +    jit.SetRegister(30, At(kStop));
+        +    for (;;) {
+        +        if (Has(jit.Run(), HaltReason::UserDefined1)) {
+        +            break;
+        +        }
+        +    }
+        +    jit.ClearHalt(HaltReason::UserDefined1);
+        +    current = outer;
+        +}
+        +
+        +std::atomic<u64> next_unit{0}, wrong{0};
+        +
+        +u64 RunFromZero(A64::Jit& jit, u64 pc) {
+        +    jit.SetRegister(0, 0);
+        +    Run(jit, pc);
+        +    return jit.GetRegister(0);
+        +}
+        +
+        +// Translates new units until done says so
+        +void Translate(A64::Jit& jit, const std::function<bool()>& done) {
+        +    while (!done()) {
+        +        const u64 unit = next_unit++;
+        +        wrong += RunFromZero(jit, kUnits + unit * kUnitSize) != kAddsPerUnit;
+        +    }
+        +}
+        +
+        +u64 Flushes(const A64::Jit::SharedCode& shared) {
+        +    return A64::Jit::GetSharedStats(shared).flushes;
+        +}
+        +
+        +// Fills the main region, which is never written again, and a half: what is translated after this is in a half that is
+        +void FillMain(const A64::UserConfig& conf, const std::shared_ptr<A64::Jit::SharedCode>& shared) {
+        +    A64::Jit jit{conf, shared};
+        +    Translate(jit, [&] { return Flushes(*shared) >= 1; });
+        +}
+        +
+        +// Waits until a flush has been made and nothing more gets translated for a second, and returns the flushes at that
+        +// point; or until there are `most` of them
+        +u64 WaitForStall(const A64::Jit::SharedCode& shared, u64 most = 3) {
+        +    const auto end = std::chrono::steady_clock::now() + 120s;
+        +    u64 bytes = 0;
+        +    auto since = std::chrono::steady_clock::now();
+        +    for (;;) {
+        +        std::this_thread::sleep_for(20ms);
+        +        const auto stats = A64::Jit::GetSharedStats(shared);
+        +        const auto now = std::chrono::steady_clock::now();
+        +        if (stats.code_bytes != bytes) {
+        +            bytes = stats.code_bytes;
+        +            since = now;
+        +        }
+        +        if (stats.flushes >= most || (stats.flushes >= 1 && now - since > 1s) || now > end) {
+        +            return stats.flushes;
+        +        }
+        +    }
+        +}
+        +
+        +void Await(const std::atomic<bool>& flag) {
+        +    const auto end = std::chrono::steady_clock::now() + 120s;
+        +    while (!flag && std::chrono::steady_clock::now() < end) {
+        +        std::this_thread::sleep_for(1ms);
+        +    }
+        +}
+        +
+        +// The state of the guest that a nested run changes, saved and put back as an embedder does around a callback
+        +struct Saved {
+        +    explicit Saved(A64::Jit& j)
+        +            : jit(j), regs(j.GetRegisters()), vectors(j.GetVectors()), sp(j.GetSP()), pc(j.GetPC()) {}
+        +    ~Saved() {
+        +        jit.SetRegisters(regs);
+        +        jit.SetVectors(vectors);
+        +        jit.SetSP(sp);
+        +        jit.SetPC(pc);
+        +    }
+        +    A64::Jit& jit;
+        +    std::array<u64, 31> regs;
+        +    std::array<A64::Vector, 32> vectors;
+        +    u64 sp, pc;
+        +};
+        +
+        +std::mutex notices_mutex;
+        +std::vector<std::string> notices;
+        +void Notice(const char* line) {
+        +    std::lock_guard lock{notices_mutex};
+        +    notices.emplace_back(line);
+        +}
+        +
+        +}  // namespace
+        +
+        +TEST_CASE("a full cache is flushed and filled again", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    A64::Jit::SetNoticeHook(&Notice);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    const auto translate = [&] {
+        +        A64::Jit jit{conf, shared};
+        +        Translate(jit, [&] { return A64::Jit::GetSharedStats(*shared).code_bytes >= 10 * kCache; });
+        +    };
+        +    std::thread a{translate}, b{translate};
+        +    a.join();
+        +    b.join();
+        +    A64::Jit::SetNoticeHook(nullptr);
+        +    CHECK(wrong == 0);
+        +    CHECK(Flushes(*shared) >= 10);
+        +    std::size_t lines = 0;
+        +    for (const auto& line : notices) {
+        +        lines += line.find("flush") != std::string::npos;
+        +    }
+        +    CHECK(lines >= 10);
+        +}
+        +
+        +TEST_CASE("a thread blocked in a host call across several flushes", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    std::atomic<bool> inside{false}, release{false};
+        +    env.on_svc = [&] {
+        +        inside = true;
+        +        Await(release);
+        +        // The flushes' request to halt is gone, as after a nested run: the call stack still has to be forgotten
+        +        current->ClearHalt(HaltReason::CacheInvalidation);
+        +    };
+        +    FillMain(conf, shared);
+        +    u64 got = 0;
+        +    std::thread blocked{[&] {
+        +        A64::Jit jit{conf, shared};
+        +        got = RunFromZero(jit, At(kRoot));
+        +    }};
+        +    Await(inside);
+        +    A64::Jit jit{conf, shared};
+        +    // four more flushes: both halves have been written again
+        +    Translate(jit, [&] { return Flushes(*shared) >= 5; });
+        +    release = true;
+        +    blocked.join();
+        +    CHECK(got == 111);
+        +    CHECK(wrong == 0);
+        +}
+        +
+        +TEST_CASE("a callback out of a host call translates across two flushes", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    FillMain(conf, shared);
+        +    A64::Jit jit{conf, shared};
+        +    env.on_svc = [&] {
+        +        const Saved saved{jit};
+        +        Translate(jit, [&] { return Flushes(*shared) >= 4; });
+        +    };
+        +    CHECK(RunFromZero(jit, At(kRoot)) == 111);
+        +    CHECK(wrong == 0);
+        +}
+        +
+        +// The nested run does not inherit "in a host call" from the level below it: it is inside a block, and what it is in stays
+        +TEST_CASE("a nested run inside a block keeps its half", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    std::atomic<bool> inside{false}, release{false}, stop{false};
+        +    std::atomic<u64> nested{0};
+        +    env.on_blocking = [&] {
+        +        inside = true;
+        +        Await(release);
+        +    };
+        +    u64 got = 0;
+        +    std::thread runner{[&] {
+        +        A64::Jit jit{conf, shared};
+        +        env.on_svc = [&] {
+        +            const Saved saved{jit};
+        +            jit.SetRegister(2, kBlockingAddress);
+        +            nested = RunFromZero(jit, At(kLoad));
+        +        };
+        +        got = RunFromZero(jit, At(kRoot));
+        +    }};
+        +    Await(inside);
+        +    std::thread translator{[&] {
+        +        A64::Jit jit{conf, shared};
+        +        Translate(jit, [&] { return stop.load(); });
+        +    }};
+        +    CHECK(WaitForStall(*shared) == 1);
+        +    release = true;
+        +    runner.join();
+        +    stop = true;
+        +    translator.join();
+        +    CHECK(nested == 3);
+        +    CHECK(got == 111);
+        +    CHECK(wrong == 0);
+        +}
+        +
+        +namespace {
+        +
+        +struct Interrupt {
+        +    A64::Jit* jit = nullptr;
+        +    const A64::Jit::SharedCode* shared = nullptr;
+        +    void* page = nullptr;
+        +    std::atomic<bool> entered{false}, missed{false}, release{false};
+        +    std::optional<u64> before, after;
+        +    u64 nested = 0;
+        +} interrupt;
+        +
+        +void OnInterrupt(int, siginfo_t*, void* context) {
+        +    auto& in = interrupt;
+        +    const u64 rip = static_cast<u64>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
+        +    in.before = in.jit->GuestBlockAtHostAddress(rip);
+        +    if (!in.before) {
+        +        in.missed = true;  // not in translated code: the signal is sent again
+        +        return;
+        +    }
+        +    in.entered = true;
+        +    const auto end = std::chrono::steady_clock::now() + 120s;
+        +    const auto nap = [] {
+        +        const timespec t{0, 1000000};
+        +        nanosleep(&t, nullptr);
+        +    };
+        +    while (Flushes(*in.shared) < 2 && std::chrono::steady_clock::now() < end) {
+        +        nap();
+        +    }
+        +    in.after = in.jit->GuestBlockAtHostAddress(rip);  // the block is flushed, and its thread is still in it
+        +    {
+        +        const Saved saved{*in.jit};
+        +        in.nested = RunFromZero(*in.jit, At(kRoot));
+        +    }
+        +    while (!in.release && std::chrono::steady_clock::now() < end) {
+        +        nap();
+        +    }
+        +    mprotect(in.page, 0x1000, PROT_NONE);  // the block goes on, and its next load faults in it
+        +}
+        +
+        +}  // namespace
+        +
+        +TEST_CASE("a signal interrupts a block whose handler outlives a flush", "[a64][full-cache]") {
+        +    Env env;
+        +    void* const page = mmap(nullptr, 0x1000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        +    REQUIRE(page != MAP_FAILED);
+        +    auto conf = Config(env);
+        +    conf.fastmem_pointer = 0;
+        +    conf.fastmem_address_space_bits = 47;
+        +    conf.silently_mirror_fastmem = false;
+        +    conf.recompile_on_fastmem_failure = false;
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    FillMain(conf, shared);
+        +    A64::Jit jit{conf, shared};
+        +    interrupt.jit = &jit;
+        +    interrupt.shared = shared.get();
+        +    interrupt.page = page;
+        +
+        +    struct sigaction action{}, old{};
+        +    action.sa_sigaction = &OnInterrupt;
+        +    action.sa_flags = SA_SIGINFO;
+        +    sigaction(SIGUSR1, &action, &old);
+        +
+        +    std::atomic<bool> stop{false};
+        +    std::atomic<u64> loops{0};
+        +    std::thread spinner{[&] {
+        +        current = &jit;
+        +        jit.SetRegister(1, 0);
+        +        jit.SetRegister(2, reinterpret_cast<u64>(page));
+        +        jit.SetPC(At(kFaultSpin));
+        +        while (!stop) {
+        +            jit.Run();
+        +            loops++;
+        +        }
+        +    }};
+        +    std::this_thread::sleep_for(200ms);
+        +    for (int i = 0; i < 50 && !interrupt.entered; i++) {
+        +        interrupt.missed = false;
+        +        pthread_kill(spinner.native_handle(), SIGUSR1);
+        +        while (!interrupt.entered && !interrupt.missed) {
+        +            std::this_thread::sleep_for(1ms);
+        +        }
+        +    }
+        +    REQUIRE(interrupt.entered);
+        +
+        +    std::atomic<bool> done{false};
+        +    std::thread translator{[&] {
+        +        A64::Jit other{conf, shared};
+        +        Translate(other, [&] { return done.load(); });
+        +    }};
+        +    // the flush after the next would write over the block that was interrupted, so it waits
+        +    CHECK(WaitForStall(*shared, 4) == 2);
+        +    const u64 before_release = loops;
+        +    interrupt.release = true;
+        +    // and the thread leaves its block when it can, so the flush goes on
+        +    for (int i = 0; i < 3000 && Flushes(*shared) < 4; i++) {
+        +        std::this_thread::sleep_for(10ms);
+        +    }
+        +    CHECK(Flushes(*shared) >= 4);
+        +    CHECK(loops > before_release);
+        +    done = true;
+        +    stop = true;
+        +    jit.HaltExecution(HaltReason::UserDefined2);
+        +    spinner.join();
+        +    translator.join();
+        +    sigaction(SIGUSR1, &old, nullptr);
+        +    CHECK(interrupt.before == At(kFaultSpin));
+        +    CHECK(interrupt.after == At(kFaultSpin));
+        +    CHECK(interrupt.nested == 111);
+        +    CHECK(wrong == 0);
+        +    munmap(page, 0x1000);
+        +}
+        +
+        +namespace {
+        +
+        +struct NestedInterrupt {
+        +    A64::Jit* jit = nullptr;
+        +    const A64::Jit::SharedCode* shared = nullptr;
+        +    std::atomic<bool> entered{false}, missed{false}, left{false};
+        +} nested_interrupt;
+        +
+        +void OnNestedInterrupt(int, siginfo_t*, void* context) {
+        +    auto& in = nested_interrupt;
+        +    const u64 rip = static_cast<u64>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
+        +    if (!in.jit->GuestBlockAtHostAddress(rip)) {
+        +        in.missed = true;
+        +        return;
+        +    }
+        +    in.entered = true;
+        +    const auto end = std::chrono::steady_clock::now() + 120s;
+        +    while (Flushes(*in.shared) < 1 && std::chrono::steady_clock::now() < end) {
+        +        const timespec t{0, 1000000};
+        +        nanosleep(&t, nullptr);
+        +    }
+        +    {
+        +        const Saved saved{*in.jit};
+        +        RunFromZero(*in.jit, At(kRoot));  // its return takes the request to halt with it
+        +    }
+        +    in.left = true;
+        +}
+        +
+        +}  // namespace
+        +
+        +// The level below a nested run is asked again to go to its run loop: a loop with no host call would else stay in the
+        +// flushed code for ever
+        +TEST_CASE("a halt asked of a level below a nested run is asked again", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    A64::Jit jit{conf, shared};
+        +    nested_interrupt.jit = &jit;
+        +    nested_interrupt.shared = shared.get();
+        +
+        +    struct sigaction action{}, old{};
+        +    action.sa_sigaction = &OnNestedInterrupt;
+        +    action.sa_flags = SA_SIGINFO;
+        +    sigaction(SIGUSR1, &action, &old);
+        +
+        +    std::atomic<bool> stop{false};
+        +    std::atomic<u64> loops{0};
+        +    std::thread spinner{[&] {
+        +        current = &jit;
+        +        jit.SetRegister(1, 0);
+        +        jit.SetPC(At(kSpin));
+        +        while (!stop) {
+        +            jit.Run();
+        +            loops++;
+        +        }
+        +    }};
+        +    std::this_thread::sleep_for(200ms);
+        +    for (int i = 0; i < 50 && !nested_interrupt.entered; i++) {
+        +        nested_interrupt.missed = false;
+        +        pthread_kill(spinner.native_handle(), SIGUSR1);
+        +        while (!nested_interrupt.entered && !nested_interrupt.missed) {
+        +            std::this_thread::sleep_for(1ms);
+        +        }
+        +    }
+        +    REQUIRE(nested_interrupt.entered);
+        +    {
+        +        A64::Jit other{conf, shared};
+        +        Translate(other, [&] { return Flushes(*shared) >= 1; });
+        +    }
+        +    Await(nested_interrupt.left);
+        +    // The spin loop has no way out but that request: the flush's own went with the nested run. It may be out already
+        +    for (int i = 0; i < 500 && loops == 0; i++) {
+        +        std::this_thread::sleep_for(10ms);
+        +    }
+        +    CHECK(loops > 0);
+        +    stop = true;
+        +    jit.HaltExecution(HaltReason::UserDefined2);
+        +    spinner.join();
+        +    sigaction(SIGUSR1, &old, nullptr);
+        +}
+        +
+        +// x86Sim leaves a Jit behind without destroying it when a thread exits in the middle of guest code, and says so
+        +TEST_CASE("a thread that ends in the middle holds nothing", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +    std::thread ends{[&] {
+        +        auto* const jit = new A64::Jit{conf, shared};  // left behind, as the embedder does
+        +        sigjmp_buf out;
+        +        env.throw_to = &out;
+        +        if (sigsetjmp(out, 1) == 0) {
+        +            jit->SetRegister(2, kThrowingAddress);
+        +            RunFromZero(*jit, At(kLoad));
+        +        }
+        +        jit->Abandon();
+        +    }};
+        +    ends.join();
+        +    A64::Jit jit{conf, shared};
+        +    Translate(jit, [&] { return Flushes(*shared) >= 4; });
+        +    CHECK(wrong == 0);
+        +}
+        +
+        +// The child of a fork has one thread: the others' Jits, and the blocks they were in, hold nothing there
+        +TEST_CASE("the child of a fork flushes on its own", "[a64][full-cache]") {
+        +    Env env;
+        +    const auto conf = Config(env);
+        +    const auto shared = MakeShared(conf);
+        +    wrong = 0;
+        +
+        +    A64::Jit spin_jit{conf, shared};
+        +    std::atomic<bool> stop{false};
+        +    std::thread spinner{[&] {
+        +        spin_jit.SetRegister(1, 0);
+        +        spin_jit.SetPC(At(kSpin));
+        +        while (!stop) {
+        +            spin_jit.Run();
+        +        }
+        +    }};
+        +    std::this_thread::sleep_for(200ms);
+        +
+        +    A64::Jit jit{conf, shared};
+        +    pid_t child = -1;
+        +    env.on_svc = [&] {
+        +        A64::Jit::LockShared(*shared);
+        +        child = fork();
+        +        if (child == 0) {
+        +            A64::Jit::ResetSharedLockInChild(*shared);  // the lock as new, and ForgetBackgroundTranslation
+        +        } else {
+        +            A64::Jit::UnlockShared(*shared);
+        +        }
+        +    };
+        +    const u64 got = RunFromZero(jit, At(kRoot));
+        +    if (child == 0) {
+        +        Translate(jit, [&] { return Flushes(*shared) >= 4; });
+        +        _exit(got == 111 && wrong == 0 ? 0 : 1);
+        +    }
+        +    stop = true;
+        +    spin_jit.HaltExecution(HaltReason::UserDefined2);
+        +    spinner.join();
+        +    REQUIRE(child > 0);
+        +    int status = 0;
+        +    REQUIRE(waitpid(child, &status, 0) == child);
+        +    CHECK(WIFEXITED(status));
+        +    CHECK(WEXITSTATUS(status) == 0);
+        +    CHECK(got == 111);
+        +}
+        +
+        +// A block of the pre-translated image and one of a saved cache, called before and after flushes. A block of the image
+        +// that jumps to one that this process translated itself (the image's was invalidated) is unlinked by a flush.
+        +TEST_CASE("image blocks and saved blocks across flushes", "[a64][full-cache]") {
+        +    const std::string file = "full_cache_saved." + std::to_string(getpid());
+        +    const std::array<u8, 16> uuid{};
+        +    // (a block of the image or of a saved cache counts as 4 KB long: the callee is further away than that, so that
+        +    // invalidating it leaves its caller)
+        +    const u64 lo = kProg, hi = kProg + 0x3000;
+        +    {
+        +        Env env;
+        +        const auto conf = Config(env);
+        +        const auto shared = MakeShared(conf);
+        +        A64::Jit jit{conf, shared};
+        +        jit.Pretranslate(At(kCallee));
+        +        jit.Pretranslate(At(kImage));
+        +        REQUIRE(A64::Jit::SavePersistentCache(*shared, file, uuid.data(), 1, lo, hi) != 0);
+        +    }
+        +    for (const bool image : {true, false}) {
+        +        CAPTURE(image);
+        +        Env env;
+        +        const auto conf = Config(env);
+        +        const auto shared = MakeShared(conf);
+        +        wrong = 0;
+        +        REQUIRE(A64::Jit::LoadPersistentCache(*shared, file, uuid.data(), 1, lo, hi, image) == 2);
+        +        A64::Jit jit{conf, shared};
+        +        CHECK(RunFromZero(jit, At(kImage)) == 6);
+        +        FillMain(conf, shared);
+        +        CHECK(RunFromZero(jit, At(kImage)) == 6);
+        +        // the callee again, in a half now, and linked from the caller
+        +        jit.InvalidateCacheRange(At(kCallee), 4);
+        +        CHECK(RunFromZero(jit, At(kImage)) == 6);
+        +        CHECK(RunFromZero(jit, At(kImage)) == 6);
+        +        for (const u64 flushes : {2, 4, 5}) {
+        +            Translate(jit, [&] { return Flushes(*shared) >= flushes; });
+        +            CHECK(RunFromZero(jit, At(kImage)) == 6);
+        +        }
+        +        CHECK(wrong == 0);
+        +    }
+        +    std::remove(file.c_str());
+        +}
+        +// ── end whuppi patch ──
+        diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+        --- a/tests/CMakeLists.txt
+        +++ b/tests/CMakeLists.txt
+        @@ -81,6 +81,7 @@
+                 # ── whuppi patch ──
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/link_records.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/invalidation_grain.cpp)
+        +        target_architecture_specific_sources(dynarmic_tests "x86_64" A64/full_cache.cpp)
+                 # ── end whuppi patch ──
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/background.cpp)
+                 target_architecture_specific_sources(dynarmic_tests "x86_64" A64/x86sim_codegen.cpp)
+      PATCH_6: |+
+        Subject: [PATCH 6/7] patch: tests of the ranges of dropped blocks
+        
+        A count of the ranges held, and two cases in tests/A64/invalidation_grain.cpp.
+        ---
+        diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+        --- a/src/dynarmic/backend/block_range_information.h
+        +++ b/src/dynarmic/backend/block_range_information.h
+        @@ -22,12 +22,18 @@
+             void AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location);
+             void ClearCache();
+             tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+        +    // ── whuppi patch ──
+        +    /// The ranges held, for a test
+        +    std::size_t Size() const {
+        +        std::size_t n = 0;
+        +        for (const auto& [_, v] : page_blocks) n += v.size();
+        +        return n;
+        +    }
+             // x86Sim: approximate heap bytes (bucket arrays + per-page vectors), for memlog.
+             std::size_t MemoryBytes() const {
+        -        // ── whuppi patch ──
+                 std::size_t n = page_blocks.bucket_count() * (sizeof(ProgramCounterType) + sizeof(std::vector<Entry>) + 8);
+                 for (const auto& [_, v] : page_blocks) n += v.capacity() * sizeof(Entry) + 16;
+        -        // ── end whuppi patch ──
+        +    // ── end whuppi patch ──
+                 return n;
+             }
+         
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.h
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+        @@ -206,6 +206,9 @@
+             };
+             /// x86Sim: approximate host bytes held by the emitter's maps, one "name MB" list for memlog.
+             std::string MemoryReport() const;
+        +    // ── whuppi patch ──
+        +    std::size_t RangeCount() const { return block_ranges.Size(); }
+        +    // ── end whuppi patch ──
+         
+             /// x86Sim: emitter-recorded relocation for absolute host Imm64 embeds (AOT stage 4 precursor).
+             /// On load: *(u64*)(code_begin + offset) += new_base[kind] - old_base[kind].
+        diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
+        --- a/src/dynarmic/backend/x64/a64_interface.cpp
+        +++ b/src/dynarmic/backend/x64/a64_interface.cpp
+        @@ -280,6 +280,7 @@
+             s.fastmem_faults = shared.emitter.FastmemFaults();
+             // ── whuppi patch ──
+             s.link_records = shared.emitter.LinkRecords();
+        +    s.ranges = shared.emitter.RangeCount();
+             s.flushes = shared.emitter.Flushes();
+             // ── end whuppi patch ──
+             s.checked_retranslations = shared.emitter.CheckedRetranslations();
+        diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
+        --- a/src/dynarmic/interface/A64/a64.h
+        +++ b/src/dynarmic/interface/A64/a64.h
+        @@ -47,6 +47,7 @@
+                 // ── whuppi patch ──
+                 /// x86Sim: records of jump sites in translated code, kept to link and unlink them (EmitX64::PatchTable)
+                 std::uint64_t link_records = 0;
+        +        std::uint64_t ranges = 0;  // of guest bytes, held for the blocks
+                 /// x86Sim: full caches of shared translations that were flushed
+                 std::uint64_t flushes = 0;
+                 // ── end whuppi patch ──
+        diff --git a/tests/A64/invalidation_grain.cpp b/tests/A64/invalidation_grain.cpp
+        --- a/tests/A64/invalidation_grain.cpp
+        +++ b/tests/A64/invalidation_grain.cpp
+        @@ -3,6 +3,8 @@
+          */
+         
+         // ── whuppi patch ──
+        +#include <vector>
+        +
+         #include <catch2/catch_test_macros.hpp>
+         
+         #include "./testenv.h"
+        @@ -154,4 +156,47 @@
+             g.jit->InvalidateCacheRange(4, 4);
+             CHECK(g.Run() == 200);
+         }
+        +
+        +// A block that compares and then jumps away covers bytes where it jumps to as well: the translator reads there whether
+        +// the flags are used. Dropping the block takes those ranges with it, or a much used target holds one for every block
+        +// that ever jumped there.
+        +
+        +TEST_CASE("a dropped block leaves no range behind", "[a64][grain]") {
+        +    constexpr u64 callers = 64, thunk = 0, first = kPage, step = 32;
+        +    Guest g;
+        +    g.env.Put(thunk, 0xf1000442);      // subs x2, x2, #1
+        +    g.env.Put(thunk + 4, kSvc);
+        +    for (u64 i = 0; i < callers; i++) {
+        +        g.env.Put(first + i * step, 0xf100001f);  // cmp x0, #0
+        +        g.env.Put(first + i * step + 4, Branch(first + i * step + 4, thunk));
+        +    }
+        +    g.Start();
+        +    std::vector<u64> successors;
+        +    for (u64 round = 0; round < 3; round++) {
+        +        for (u64 i = 0; i < callers; i++) {
+        +            REQUIRE(g.jit->PretranslateCollect(first + i * step, successors));
+        +        }
+        +        REQUIRE(A64::Jit::GetSharedStats(*g.shared).ranges > callers);
+        +        for (u64 i = 0; i < callers; i++) {
+        +            g.jit->InvalidateCacheRange(first + i * step, 8);
+        +        }
+        +        CHECK(A64::Jit::GetSharedStats(*g.shared).ranges == 0);
+        +    }
+        +}
+        +
+        +TEST_CASE("a patch where a block jumps to drops the block that looked there", "[a64][grain]") {
+        +    constexpr u64 caller = kPage, thunk = 0;
+        +    Guest g;
+        +    g.env.Put(thunk, 0xf1000442);  // subs x2, x2, #1: the caller's flags are not used
+        +    g.env.Put(thunk + 4, kSvc);
+        +    g.env.Put(caller, 0xf100001f);  // cmp x0, #0
+        +    g.env.Put(caller + 4, Branch(caller + 4, thunk));
+        +    g.Start();
+        +    g.Run(caller);
+        +    g.env.Put(thunk, 0x9a9f17e3);  // cset x3, eq: now they are
+        +    g.jit->InvalidateCacheRange(thunk, 4);
+        +    g.jit->SetRegister(3, 7);
+        +    g.Run(caller);
+        +    CHECK(g.jit->GetRegister(3) == 1);
+        +}
+         // ── end whuppi patch ──
+      PATCH_7: |+
+        Subject: [PATCH 7/7] patch: a dropped block takes its ranges with it
+        
+        A range of guest bytes was removed only when those bytes were invalidated. A block that
+        compares and jumps away also covers the bytes the translator read at the jump's target, so a
+        much used target collected one range for every block that ever jumped there, and every new
+        range searched that list (backend/block_range_information.cpp). Ranges are now held by line
+        of guest bytes and by block: a dropped block removes its own, and no add or invalidation walks
+        ranges that are not its own.
+        ---
+        diff --git a/src/dynarmic/backend/block_range_information.cpp b/src/dynarmic/backend/block_range_information.cpp
+        --- a/src/dynarmic/backend/block_range_information.cpp
+        +++ b/src/dynarmic/backend/block_range_information.cpp
+        @@ -4,11 +4,7 @@
+          */
+         
+         #include "dynarmic/backend/block_range_information.h"
+        -// ── whuppi patch ──
+         
+        -#include <algorithm>
+        -// ── end whuppi patch ──
+        -
+         #include <boost/icl/interval_set.hpp>
+         #include <mcl/stdint.hpp>
+         #include <tsl/robin_set.h>
+        @@ -23,19 +19,34 @@
+                 return;
+             }
+             // ── whuppi patch ──
+        -    constexpr ProgramCounterType kOffset = (ProgramCounterType{1} << kPageShift) - 1;
+        -    const ProgramCounterType page_lo = PageOf(first);
+        -    const ProgramCounterType page_hi = PageOf(last);
+        -    for (ProgramCounterType page = page_lo;; ++page) {
+        -        const Entry entry{static_cast<std::uint32_t>(location.Value()), static_cast<std::uint32_t>(location.Value() >> 32),
+        -                          static_cast<std::uint16_t>(page == page_lo ? first & kOffset : 0),
+        -                          static_cast<std::uint16_t>(page == page_hi ? last & kOffset : kOffset)};
+        -        auto& v = page_blocks[page];
+        -        if (std::find(v.begin(), v.end(), entry) == v.end()) {
+        -            v.push_back(entry);
+        -    // ── end whuppi patch ──
+        +    u32& own = owners[location.Value()];
+        +    for (ProgramCounterType line = first >> kLineShift;; ++line) {
+        +        const auto lo = static_cast<std::uint8_t>(line == first >> kLineShift ? first & (kLine - 1) : 0);
+        +        const auto hi = static_cast<std::uint8_t>(line == last >> kLineShift ? last & (kLine - 1) : kLine - 1);
+        +        // the same range is not held twice: only this block's own are looked at
+        +        bool held = false;
+        +        for (u32 i = own; i && !held; i = nodes[i - 1].owned) {
+        +            held = nodes[i - 1].line == line && nodes[i - 1].first == lo && nodes[i - 1].last == hi;
+                 }
+        -        if (page == page_hi) {
+        +        if (!held) {
+        +            u32 index = free;
+        +            if (index) {
+        +                free = nodes[index - 1].next;
+        +            } else {
+        +                nodes.emplace_back();
+        +                index = static_cast<u32>(nodes.size());
+        +            }
+        +            u32& head = lines[line];
+        +            nodes[index - 1] = {location.Value(), line, head, 0, own, lo, hi};
+        +            if (head) {
+        +                nodes[head - 1].prev = index;
+        +            }
+        +            head = index;
+        +            own = index;
+        +            live++;
+        +        }
+        +        if (line == last >> kLineShift) {
+        +    // ── end whuppi patch ──
+                     break;
+                 }
+             }
+        @@ -43,79 +54,96 @@
+         
+         template<typename ProgramCounterType>
+         void BlockRangeInformation<ProgramCounterType>::ClearCache() {
+        -    page_blocks.clear();
+        +    // ── whuppi patch ──
+        +    nodes.clear();
+        +    lines.clear();
+        +    owners.clear();
+        +    free = 0;
+        +    live = 0;
+         }
+         
+        +// Out of its line's list and free
+         template<typename ProgramCounterType>
+        +void BlockRangeInformation<ProgramCounterType>::Unlink(u32 index) {
+        +    const Node node = nodes[index - 1];
+        +    if (node.next) {
+        +        nodes[node.next - 1].prev = node.prev;
+        +    }
+        +    if (node.prev) {
+        +        nodes[node.prev - 1].next = node.next;
+        +    } else if (node.next) {
+        +        lines[node.line] = node.next;
+        +    } else {
+        +        lines.erase(node.line);
+        +    }
+        +    nodes[index - 1].next = free;
+        +    free = index;
+        +    live--;
+        +}
+        +
+        +template<typename ProgramCounterType>
+        +void BlockRangeInformation<ProgramCounterType>::Remove(IR::LocationDescriptor location) {
+        +    const auto found = owners.find(location.Value());
+        +    if (found == owners.end()) {
+        +        return;
+        +    }
+        +    for (u32 i = found->second; i;) {
+        +        const u32 owned = nodes[i - 1].owned;
+        +        Unlink(i);
+        +        i = owned;
+        +    }
+        +    owners.erase(found);
+        +    // ── end whuppi patch ──
+        +}
+        +
+        +template<typename ProgramCounterType>
+         tsl::robin_set<IR::LocationDescriptor> BlockRangeInformation<ProgramCounterType>::InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges) {
+        -    tsl::robin_set<IR::LocationDescriptor> erase_locations;
+        -    std::vector<ProgramCounterType> erase_pages;
+        -    // Never walk page indices across a huge span (IALLU / wide IVAU used to pass [0,~0] and
+        -    // would spin forever with a page loop). For large coverage, scan the live page map instead.
+        +    // ── whuppi patch ──
+        +    tsl::robin_set<IR::LocationDescriptor> dropped;
+        +    const auto look = [&](u32 head, ProgramCounterType line) {
+        +        for (u32 i = head; i; i = nodes[i - 1].next) {
+        +            const ProgramCounterType base = line << kLineShift;
+        +            const auto bytes = boost::icl::discrete_interval<ProgramCounterType>::closed(base + nodes[i - 1].first, base + nodes[i - 1].last);
+        +            if (boost::icl::intersects(ranges, bytes)) {
+        +                dropped.insert(IR::LocationDescriptor{nodes[i - 1].location});
+        +            }
+        +        }
+        +    };
+        +    // A huge span (IALLU or a wide IVAU can pass all of memory) is not walked line by line: the held lines are.
+        +    constexpr std::uint64_t kMaxLineWalk = 1 << 18;  // 16 MB
+             std::uint64_t cover = 0;
+        -    for (auto invalidate_interval : ranges) {
+        -        const ProgramCounterType first = boost::icl::first(invalidate_interval);
+        -        const ProgramCounterType last = boost::icl::last(invalidate_interval);
+        -        if (last < first) {
+        -            continue;
+        +    for (const auto& interval : ranges) {
+        +        if (boost::icl::last(interval) >= boost::icl::first(interval)) {
+        +            cover += static_cast<std::uint64_t>((boost::icl::last(interval) >> kLineShift) - (boost::icl::first(interval) >> kLineShift)) + 1;
+                 }
+        -        cover += static_cast<std::uint64_t>(PageOf(last) - PageOf(first) + 1);
+             }
+        -    constexpr std::uint64_t kMaxPageWalk = 4096;  // 16 MB of 4K pages
+        -    if (cover > kMaxPageWalk) {
+        -        for (auto it = page_blocks.begin(); it != page_blocks.end(); ++it) {
+        -            const ProgramCounterType page = it->first;
+        -            const ProgramCounterType lo = page << kPageShift;
+        -            // last byte of page; avoid overflow on the final page index
+        -            const ProgramCounterType hi = lo + (static_cast<ProgramCounterType>(1) << kPageShift) - 1;
+        -            const auto page_iv = boost::icl::discrete_interval<ProgramCounterType>::closed(lo, hi);
+        -            if (boost::icl::intersects(ranges, page_iv)) {
+        -                erase_pages.push_back(page);
+        -            }
+        +    if (cover > kMaxLineWalk) {
+        +        for (const auto& [line, head] : lines) {
+        +            look(head, line);
+                 }
+             } else {
+        -        for (auto invalidate_interval : ranges) {
+        -            const ProgramCounterType first = boost::icl::first(invalidate_interval);
+        -            const ProgramCounterType last = boost::icl::last(invalidate_interval);
+        -            if (last < first) {
+        +        for (const auto& interval : ranges) {
+        +            if (boost::icl::last(interval) < boost::icl::first(interval)) {
+                         continue;
+                     }
+        -            const ProgramCounterType page_lo = PageOf(first);
+        -            const ProgramCounterType page_hi = PageOf(last);
+        -            for (ProgramCounterType page = page_lo;; ++page) {
+        -                if (page_blocks.count(page)) {
+        -                    erase_pages.push_back(page);
+        +            const ProgramCounterType last = boost::icl::last(interval) >> kLineShift;
+        +            for (ProgramCounterType line = boost::icl::first(interval) >> kLineShift;; ++line) {
+        +                if (const auto found = lines.find(line); found != lines.end()) {
+        +                    look(found->second, line);
+                         }
+        -                if (page == page_hi) {
+        +                if (line == last) {
+        +    // ── end whuppi patch ──
+                             break;
+                         }
+                     }
+                 }
+             }
+        -    for (const ProgramCounterType page : erase_pages) {
+        -        auto it = page_blocks.find(page);
+        -        if (it == page_blocks.end()) {
+        -            continue;
+        -        }
+        -        // ── whuppi patch ──
+        -        const ProgramCounterType base = page << kPageShift;
+        -        auto& v = it.value();
+        -        for (std::size_t i = 0; i < v.size();) {
+        -            const auto bytes = boost::icl::discrete_interval<ProgramCounterType>::closed(base + v[i].first, base + v[i].last);
+        -            if (boost::icl::intersects(ranges, bytes)) {
+        -                erase_locations.insert(IR::LocationDescriptor{v[i].Location()});
+        -                v[i] = v.back();
+        -                v.pop_back();
+        -            } else {
+        -                i++;
+        -            }
+        -        }
+        -        if (v.empty()) {
+        -            page_blocks.erase(it);
+        -        }
+        -        // ── end whuppi patch ──
+        +    // ── whuppi patch ──
+        +    for (const auto& location : dropped) {
+        +        Remove(location);
+             }
+        -    return erase_locations;
+        +    return dropped;
+        +    // ── end whuppi patch ──
+         }
+         
+         template class BlockRangeInformation<u32>;
+        diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+        --- a/src/dynarmic/backend/block_range_information.h
+        +++ b/src/dynarmic/backend/block_range_information.h
+        @@ -6,7 +6,11 @@
+         #pragma once
+         
+         #include <vector>
+        +// ── whuppi patch ──
+         
+        +#include <mcl/stdint.hpp>
+        +// ── end whuppi patch ──
+        +
+         #include <boost/icl/interval_set.hpp>
+         #include <tsl/robin_map.h>
+         #include <tsl/robin_set.h>
+        @@ -21,44 +25,54 @@
+         public:
+             void AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location);
+             void ClearCache();
+        -    tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+             // ── whuppi patch ──
+        -    /// The ranges held, for a test
+        -    std::size_t Size() const {
+        -        std::size_t n = 0;
+        -        for (const auto& [_, v] : page_blocks) n += v.size();
+        -        return n;
+        +    /// The blocks that cover a byte of the ranges. Their ranges are gone: the caller drops them.
+        +    tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+        +    /// Forgets the ranges of a block that is dropped for another reason. Nothing to do for one that has none.
+        +    void Remove(IR::LocationDescriptor location);
+        +    /// The ranges held
+        +    std::size_t Size() const { return live; }
+        +    /// The most ranges held for one line of guest bytes
+        +    std::size_t LongestList() const {
+        +        std::size_t longest = 0;
+        +        for (const auto& [_, head] : lines) {
+        +            std::size_t n = 0;
+        +            for (u32 i = head; i; i = nodes[i - 1].next) {
+        +                n++;
+        +            }
+        +            longest = n > longest ? n : longest;
+        +        }
+        +        return longest;
+             }
+        -    // x86Sim: approximate heap bytes (bucket arrays + per-page vectors), for memlog.
+        +    // x86Sim: approximate heap bytes, for memlog.
+             std::size_t MemoryBytes() const {
+        -        std::size_t n = page_blocks.bucket_count() * (sizeof(ProgramCounterType) + sizeof(std::vector<Entry>) + 8);
+        -        for (const auto& [_, v] : page_blocks) n += v.capacity() * sizeof(Entry) + 16;
+        -    // ── end whuppi patch ──
+        -        return n;
+        +        return nodes.capacity() * sizeof(Node) + lines.bucket_count() * (sizeof(ProgramCounterType) + 8) + owners.bucket_count() * 16;
+             }
+         
+         private:
+        -    static constexpr ProgramCounterType kPageShift = 12;
+        -    static constexpr ProgramCounterType PageOf(ProgramCounterType addr) { return addr >> kPageShift; }
+        +    // A range is held by the line of guest bytes it lies in (a longer one in pieces), so that an invalidation looks at
+        +    // the ranges of the lines it touches and no others, and by its block, so that a dropped block takes its own away.
+        +    static constexpr unsigned kLineShift = 6;
+        +    static constexpr ProgramCounterType kLine = ProgramCounterType{1} << kLineShift;
+         
+        -    // ── whuppi patch ──
+        -    // One range of a block on one page: its first and last byte there, and the location, in halves so that the entry
+        -    // is 12 bytes.
+        -    struct Entry {
+        -        std::uint32_t low, high;
+        -        std::uint16_t first, last;
+        -        u64 Location() const { return (u64{high} << 32) | low; }
+        -        bool operator==(const Entry& o) const { return low == o.low && high == o.high && first == o.first && last == o.last; }
+        +    struct Node {
+        +        u64 location;
+        +        ProgramCounterType line;
+        +        u32 next, prev;  // the others of this line (0: none). A free node keeps the next free one in next
+        +        u32 owned;       // the next of the same block
+        +        std::uint8_t first, last;  // the bytes of the line
+             };
+         
+        -    // page index -> the ranges of blocks on that page. x86Sim: a plain vector per page instead of a robin_set per page
+        -    // plus a block -> pages map (~150 MB for SpringBoard's 1M blocks). An invalidation takes out the entries whose bytes
+        -    // it touches. A block of several pages keeps its entries on the others, which at worst invalidates a newer block of
+        -    // the same location early (it is retranslated); the same entry is never there twice.
+        -    tsl::robin_map<ProgramCounterType, std::vector<Entry>, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        -                   MetaAlloc<std::pair<ProgramCounterType, std::vector<Entry>>, kMetaRanges>>
+        +    void Unlink(u32 index);
+        +
+        +    std::vector<Node, MetaAlloc<Node, kMetaRanges>> nodes;  // an index here is held as index + 1
+        +    u32 free = 0;
+        +    std::size_t live = 0;
+        +    tsl::robin_map<ProgramCounterType, u32, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        +                   MetaAlloc<std::pair<ProgramCounterType, u32>, kMetaRanges>>
+        +        lines;
+        +    tsl::robin_map<u64, u32, std::hash<u64>, std::equal_to<u64>, MetaAlloc<std::pair<u64, u32>, kMetaRanges>> owners;
+             // ── end whuppi patch ──
+        -        page_blocks;
+         };
+         
+         }  // namespace Dynarmic::Backend
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.h
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+        @@ -208,6 +208,14 @@
+             std::string MemoryReport() const;
+             // ── whuppi patch ──
+             std::size_t RangeCount() const { return block_ranges.Size(); }
+        +    std::size_t LongestRangeList() const { return block_ranges.LongestList(); }
+        +    /// EmitX64's, after the blocks' ranges of guest bytes are gone
+        +    void InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& locations) {
+        +        for (const auto& location : locations) {
+        +            block_ranges.Remove(location);
+        +        }
+        +        EmitX64::InvalidateBasicBlocks(locations);
+        +    }
+             // ── end whuppi patch ──
+         
+             /// x86Sim: emitter-recorded relocation for absolute host Imm64 embeds (AOT stage 4 precursor).
+      PATCH_X86SIM: |+
+        From 03a99e5ed1cfc6e3135218d8c76ff5a0e25088c2 Mon Sep 17 00:00:00 2001
+        From: Deepanshu <deepanshuc2141@outlook.com>
+        Date: Fri, 1 Jan 2027 18:29:16 +0530
+        Subject: [PATCH] patch: tell the translator of a Jit that is left behind
+        
+        ---
+         linux/arm64jit/jit.cpp | 7 +++++++
+         1 file changed, 7 insertions(+)
+        
+        diff --git a/linux/arm64jit/jit.cpp b/linux/arm64jit/jit.cpp
+        index 283813c..38d4bf9 100644
+        --- a/linux/arm64jit/jit.cpp
+        +++ b/linux/arm64jit/jit.cpp
+        @@ -84,6 +84,10 @@ static void destroy_guest_thread(void *p) {
+             if (t->depth == 0 && t_self == t) {
+                 t->run_guest_tsd_destructors();
+                 t_self = nullptr; t_owner.t = nullptr; delete t;
+        +    // ── whuppi patch ──
+        +    } else if (t->depth != 0) {
+        +        t->jit->Abandon();  // never destroyed: shared translations must not wait for it (a full code cache)
+        +    // ── end whuppi patch ──
+             }
+         }
+         // X86SIM_A64_GSAMPLE=<exe name> (debug): a host thread samples the process's main guest thread (from dyld_sim start) every 5 ms (last
+        @@ -1142,6 +1146,9 @@ void GuestThread::ensure_stack(u64 requested) {
+         // destructors at thread exit).
+         void GuestThread::reset_after_unwind() {
+             depth = 0; done = nullptr; in_thunk = -1; native = false; sig_frame = nullptr;
+        +    // ── whuppi patch ──
+        +    jit->Abandon();  // shared translations: a full code cache must not wait for it
+        +    // ── end whuppi patch ──
+             (void)jit.release();
+             jit = make_jit(cfg);
+             st = jit->GetStatePointers();
+        -- 
+        2.54.0 (Apple Git-157)
+        
+      SUMS: |
+        aa710cddeb4a7678b37962e09cf774148a4252121b4e4c4cb95aa62ba27e8fa6  dynarmic/0001-patch-tests-of-the-link-records-of-dropped-blocks.patch
+        3a71e99d469a7f7f4d827bd5f5f2ad90c69e313be59a56dba5f5026af0f5f28b  dynarmic/0002-patch-release-the-link-records-of-a-dropped-block.patch
+        846032854ce6dcfe4a5ec84b45a19f1ed81f1a2122dd7217eb3de93baee93f24  dynarmic/0003-patch-tests-of-invalidation-by-bytes.patch
+        e76de795f15d03462bc0cff8c5c5dc0f5f6c16e2c36b7a0b454c47ab2d071b7a  dynarmic/0004-patch-drop-only-the-blocks-whose-bytes-an-invalidati.patch
+        6388865051ef056e610e559b3aee9487ee8b70761439aae2b5a2be1515d7b460  dynarmic/0005-patch-flush-a-full-shared-code-cache-and-go-on.patch
+        4417792be28b48572f50a723dd16a95bcdf17b5546d700400fc68b36ba8a71cd  dynarmic/0006-patch-tests-of-the-ranges-of-dropped-blocks.patch
+        767607667a4efa266487bf5dd82446aca1e6f3c50be14d9bea374be5d2f1485e  dynarmic/0007-patch-a-dropped-block-takes-its-ranges-with-it.patch
+        f1e9180481fe7e453269f4717b5ce47d4a816346254a0751df07b688cd5f2f28  x86sim/0001-patch-tell-the-translator-of-a-Jit-that-is-left-behi.patch
+      FILES: "PATCH_1:dynarmic/0001-patch-tests-of-the-link-records-of-dropped-blocks.patch PATCH_2:dynarmic/0002-patch-release-the-link-records-of-a-dropped-block.patch PATCH_3:dynarmic/0003-patch-tests-of-invalidation-by-bytes.patch PATCH_4:dynarmic/0004-patch-drop-only-the-blocks-whose-bytes-an-invalidati.patch PATCH_5:dynarmic/0005-patch-flush-a-full-shared-code-cache-and-go-on.patch PATCH_6:dynarmic/0006-patch-tests-of-the-ranges-of-dropped-blocks.patch PATCH_7:dynarmic/0007-patch-a-dropped-block-takes-its-ranges-with-it.patch PATCH_X86SIM:x86sim/0001-patch-tell-the-translator-of-a-Jit-that-is-left-behi.patch"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: The host, x86Sim, Dart and the stand-in
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/stand-in"
+          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
+          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
+      - name: The files, by checksum, and applied
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          check() {
+            local pair name file
+            for pair in $FILES; do
+              name="${pair%%:*}" file="$RUNNER_TEMP/series/${pair#*:}"
+              mkdir -p "$(dirname "$file")"
+              printf '%s' "${!name}" > "$file"
+            done
+            (cd "$RUNNER_TEMP/series" && printf '%s' "$SUMS" | sha256sum -c -)
+          }
+          check | tee -a "$GITHUB_STEP_SUMMARY"
+          say "- the eight files built are those of series-commit: checksums as above"
+          dyn=x86sim/external/dynarmic
+          git clone -q https://github.com/whuppi/dynarmic "$dyn"
+          git -C "$dyn" checkout -q cbb19d538ca1f665ef1200be4dfcd05d316fda49 # x86Sim v0.24.0's
+          git -C "$dyn" submodule update -q --init --recursive
+          for patch in "$RUNNER_TEMP"/series/dynarmic/*.patch; do git -C "$dyn" apply "$patch"; done
+          git -C x86sim apply "$RUNNER_TEMP"/series/x86sim/*.patch
+          git -C "$dyn" diff --stat | tail -n 3
+          git -C x86sim diff --stat | tail -n 3
+      - name: All the translator's tests, on the patched source
+        timeout-minutes: 30
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y libboost-dev ninja-build > /dev/null
+          cmake -S x86sim/external/dynarmic -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDYNARMIC_FRONTENDS=A64 \
+            -DDYNARMIC_TESTS=ON -DDYNARMIC_TESTS_USE_UNICORN=0 -DDYNARMIC_WARNINGS_AS_ERRORS=OFF
+          cmake --build build --target dynarmic_tests
+          exe="$(find build -name dynarmic_tests -type f -perm -u+x | head -n 1)"
+          code=0; timeout 900 "$exe" 2>&1 | tee "$OUT/tests.txt" || code=$?
+          say "- the translator's tests: exit $code; $(tail -n 2 "$OUT/tests.txt" | tr '\n' ' ')"
+          exit "$code"
+      - name: The library, as x86Sim builds it
+        timeout-minutes: 30
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          sudo x86sim/build/release/deps-ubuntu.sh 2>&1 | tee "$OUT/deps.log" | tail -n 5
+          cmake -S x86sim/linux/arm64jit -B "$RUNNER_TEMP/jit" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          ninja -C "$RUNNER_TEMP/jit" arm64jit a64hugecopy
+          mkdir -p "$OUT/libs"
+          cp "$RUNNER_TEMP/jit/libarm64jit.so" "$OUT/libs/all.so"
+          cp "$RUNNER_TEMP/jit/a64hugecopy" "$OUT/libs/a64hugecopy"
+          strip --strip-debug "$OUT/libs/all.so"
+          say "- library: $(sha256sum "$OUT/libs/all.so" | cut -c1-16)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: library, path: /tmp/x86sim/libs, retention-days: 7, if-no-files-found: error }
+  suite:
+    name: The whole suite, runner ${{ matrix.copy }}
+    needs: library
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        copy: [1, 2, 3, 4]
+    env:
+      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
+      X86SIM_CI_MODEL: iPhone 17 Pro
+      XCRUN: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        began=$(date +%s.%N)
+        call="$*" code=0
+        refuse() { echo "xcrun stand-in: no such call here: $call" >&2; code=64; }
+        if [ "${1:-}" != simctl ] || [ $# -lt 2 ]; then
+          refuse
+        else
+          verb="$2"; shift 2
+          case "$verb" in
+            openurl) x86sim --phone "$1" openurl "$2" || code=$? ;;
+            terminate) x86sim --phone "$1" terminate "$2" || code=$? ;;
+            io) if [ "${2:-}" = screenshot ]; then x86sim --phone "$1" screenshot "$3" || code=$?; else refuse; fi ;;
+            spawn) device="$1"; shift; x86sim --phone "$device" spawn "$@" || code=$? ;;
+            bootstatus) x86sim --phone "$1" wait home 600 || code=$? ;;
+            list)
+              case "${1:-}" in
+                devices) x86sim device list || code=$? ;;
+                runtimes) x86sim runtime list || code=$? ;;
+                *) refuse ;;
+              esac ;;
+            *) refuse ;;
+          esac
+        fi
+        awk -v b="$began" -v n="$(date +%s.%N)" -v c="$code" -v w="$call" 'BEGIN { printf "%6.1f s  exit %3d  %s\n", n - b, c, substr(w, 1, 200) }' >> "$OUT/calls.txt"
+        exit "$code"
+      RESULT: |
+        import json, sys
+        
+        web, mem, seconds = sys.argv[1], sys.argv[2], int(sys.argv[3])
+        count = {'passed': 0, 'failed': 0, 'skipped': 0}
+        names, failed, late, last = {}, [], [], 0
+        try:
+            lines = open(web, errors='replace').read().splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict):
+                continue
+            last = max(last, e.get('time', 0))
+            if e.get('type') == 'testStart':
+                names[e['test']['id']] = e['test']['name']
+            elif e.get('type') == 'error' and ('TimeoutException' in e.get('error', '') or 'timed out' in e.get('error', '')):
+                late.append(names.get(e['testID'], '?'))
+            elif e.get('type') == 'testDone' and not e.get('hidden'):
+                kind = 'skipped' if e.get('skipped') else 'passed' if e['result'] == 'success' else 'failed'
+                count[kind] += 1
+                if kind == 'failed':
+                    failed.append(names.get(e['testID'], '?'))
+        print(f"- tests: {count['passed']} passed, {count['failed']} failed, {count['skipped']} skipped, {sum(count.values())} done")
+        print(f"- tests over their time limit: {len(late)}")
+        print(f"- time: {seconds} s for the command, last report at {last / 1000:.0f} s")
+        for name in failed[:10]:
+            print(f'  - failed: {name[:200]}')
+        for name in late[:10]:
+            print(f'  - over its limit: {name[:200]}')
+        try:
+            rows = [[int(v) for v in l.split()] for l in open(mem) if len(l.split()) == 4]
+        except (OSError, ValueError):
+            rows = []
+        if rows:
+            print(f"- page process at its peak: {max(r[1] for r in rows) // 1024} MB held, {max(r[3] for r in rows)} mappings")
+        else:
+            print('- page process memory: not read')
+      SUITE: |
+        #!/usr/bin/env bash
+        # cellar's whole web suite in one page, and what it says
+        set -uo pipefail
+        source "$RUNNER_TEMP/lib.sh"
+        say "- processor: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) threads"
+        timeout 900 x86sim/ci/x86sim-ci.sh boot 1 || exit 1
+        DEVICE="$(x86sim pool take --pool ci --ttl 30000)"
+        [ -n "$DEVICE" ] || { echo "no device to take"; exit 1; }
+        loaded_library all || exit 1
+        x86sim translator "$DEVICE" set PROFILE=1
+        touch "$OUT/began"
+        export PATH="$RUNNER_TEMP/stand-in:$PATH"
+        export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence" CI_TOOL_ROOT="$PWD/ci"
+        sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
+        (cd cellar && dart pub get --enforce-lockfile > /dev/null)
+        # every 20 s, the largest page process: held now, at most, page tables, mappings
+        while sleep 20; do
+          host="$(x86sim --phone "$DEVICE" ps WebContent --sort rss --json 2> /dev/null | jq -r '.processes[0] | .host_pid // .hostPid')"
+          [ -n "$host" ] && [ -r "/proc/$host/status" ] || continue
+          echo "$(awk '/^VmRSS/ { r = $2 } /^VmHWM/ { h = $2 } /^VmPTE/ { p = $2 } END { print r, h, p }' "/proc/$host/status") $(sudo wc -l "/proc/$host/maps" | cut -d' ' -f1)"
+        done > "$OUT/pagemem.txt" 2> /dev/null &
+        watcher=$!
+        code=0
+        began=$SECONDS
+        timeout --kill-after=60 12000 make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x" \
+          > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
+        took=$((SECONDS - began))
+        kill "$watcher" || true
+        cp cellar/test-results/web.json "$OUT/web.json" || true
+        log="$(sudo find "$X86SIM_CACHE" -path '*x86sim-a64/com.apple.WebKit.WebContent*' -type f -newer "$OUT/began" 2> /dev/null \
+          | while IFS= read -r file; do echo "$(sudo grep -c 'profile: wall' "$file") $file"; done | sort -n | tail -n 1 | cut -d' ' -f2-)"
+        [ -z "$log" ] || sudo cat "$log" > "$OUT/page.log"
+        say "- suite: exit $code"
+        python3 "$RUNNER_TEMP/result.py" "$OUT/web.json" "$OUT/pagemem.txt" "$took" | tee -a "$GITHUB_STEP_SUMMARY"
+        exit "$code"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: The host, x86Sim, Dart and the stand-in
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          host_ready
+          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
+            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/stand-in"
+          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
+          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: library, path: /tmp/x86sim/libs }
+      - name: The library put in place
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          use_library all
+          while IFS= read -r file; do sudo cp "$OUT/libs/a64hugecopy" "$file"; done \
+            < <(sudo find "$X86SIM_CI_DIR" -type f -name a64hugecopy)
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: cellar's web suite, in one page
+        timeout-minutes: 210
+        run: |
+          printf '%s' "$SUITE" > "$RUNNER_TEMP/suite.sh"
+          printf '%s' "$RESULT" > "$RUNNER_TEMP/result.py"
+          bash "$RUNNER_TEMP/suite.sh"
+      - name: What the host says at the end
+        if: always()
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          host_says || true
+          stop_all || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "suite-${{ matrix.copy }}", path: "/tmp/x86sim/web.json\n/tmp/x86sim/page.log\n/tmp/x86sim/cellar.txt\n/tmp/x86sim/pagemem.txt\n/tmp/x86sim/memory.txt", retention-days: 7 }
