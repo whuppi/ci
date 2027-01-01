@@ -54,10 +54,9 @@ jobs:
 
       - name: Run the row with this checkout's own actions
         if: matrix.variant != 'plain'
-        env:
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
         uses: ./ci/actions/row
         with:
+          image-key: ${{ secrets.MACOS_VM_IMAGE_KEY }}
           row: >-
             {"name": "capability: Android emulator no accelerator, API 30 (macos-x64)",
             "runner": "ubuntu-24.04", "virtual_mac": "mac-15-intel", "needs_key": true,

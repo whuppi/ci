@@ -1,8 +1,9 @@
 """Changes the probe's own checkout of ci for one variant, and fails on a line it cannot find.
 
 Usage: python3 patch.py <tree> asis|cores2|held|plain
-Every variant gets the machine's serial and CPU-reset logs. The row variants also get the
-guest's sampler and a line before each stage; `cores2` and `held` change one more thing.
+Every variant gets the machine's serial and CPU-reset logs and the sampler's port opened.
+The row variants also get the guest's sampler and a line before each stage; `cores2` and
+`held` change one more thing.
 """
 
 import sys
@@ -25,6 +26,10 @@ def change(path, old, new):
 vm = "actions/capabilities/macos-vm"
 monitor = '-monitor "unix:$vm/monitor,server,nowait"'
 change(f"{vm}/macos_vm_lib.sh", monitor, monitor + ' -serial "file:$vm/serial.log" -d cpu_reset -D "$vm/reset.log"')
+
+# The way from the machine to the runner is closed but for named ports; the sampler's is one here.
+closing = 'VM_NET_GROUP="$(bash "$here/../../../tool/ci/close_host.sh"'
+change(f"{vm}/boot_macos_vm.sh", closing, "phone_ports+=(8765)\n" + closing)
 
 if variant != "plain":
     darwin = '[ "$(uname -s)" = Darwin ] || die "guest_macos_setup.sh sets up the macOS guest, and this is $(uname -s)"\n'
