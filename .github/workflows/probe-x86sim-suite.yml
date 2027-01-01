@@ -518,6 +518,8 @@ jobs:
         run: |
           source "$RUNNER_TEMP/lib.sh"
           x86sim fidelity phone fast
+          # Handed to the phone's first process alone: it then writes in its own log how far it got.
+          export A64_ENV="X86SIM_A64_STATS=1 X86SIM_A64_FAULTLOG=1"
           boot() {
             timeout 300 x86sim start phone --wait 120 &&
               timeout 1260 x86sim --phone phone wait home 1200
