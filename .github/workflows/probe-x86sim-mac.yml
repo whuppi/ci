@@ -14,10 +14,16 @@ env:
   OUT: /tmp/probe
 jobs:
   suite:
-    name: The suite with timed parts, on a Mac
+    name: "The suite on a Mac: ${{ matrix.mode }}"
     runs-on: xcode-27
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # which of the three lose the page says what loses it: the samples, the timed parts, or Safari alone
+        mode: [parts-and-samples, parts-only, suite-only]
     env:
+      MODE: ${{ matrix.mode }}
       DART_SHA256: 84ce7e50f18a724d6a29b33af5c4a16b160e9fb64622e12d575b3c9e3420509b
       DART_WORK: |
         
@@ -172,17 +178,38 @@ jobs:
           tests="${field#tests=}"
           dir="$OUT/age/$(printf %05d "$tests")"
           mkdir -p "$dir"
-          pid="$(ps -Ao pid=,pcpu=,comm= | grep 'com.apple.WebKit.WebContent' | sort -k2 -rn | awk 'NR == 1 { print $1 }')"
+          # the suite's page is the large one: another page process of the simulator can be busy for a moment
+          pid="$(ps -Ao pid=,rss=,comm= | grep 'com.apple.WebKit.WebContent' | sort -k2 -rn | awk 'NR == 1 { print $1 }')"
           [ -n "$pid" ] || { echo "no page process at $tests"; continue; }
+          # the times say whether a sample was running when something else happened
+          echo "$(date +%T) sampling at $tests tests"
           {
-            echo "tests $tests, pid $pid"
+            echo "tests $tests, pid $pid, $(date +%T)"
             ps -o pid=,rss=,vsz=,pcpu=,time= -p "$pid"
             echo "threads $(($(ps -M -p "$pid" | wc -l) - 1))"
             echo "mappings $(sudo vmmap "$pid" 2> /dev/null | grep -c '[0-9a-f]-[0-9a-f]')"
           } > "$dir/process.txt" 2>&1
           sudo sample "$pid" 10 -mayDie -file "$dir/sample.txt" > /dev/null 2>&1 || true
-          echo "sampled at $tests tests"
+          echo "$(date +%T) sampled at $tests tests"
         done
+      WATCH: |
+        #!/usr/bin/env bash
+        while sleep 5; do
+          echo "$(date +%T) pressure $(sysctl -n kern.memorystatus_vm_pressure_level): $(ps -Ao pid=,rss=,pcpu=,comm= | grep 'com.apple.WebKit.WebContent' | awk '{ print $1 " " int($2 / 1024) "MB " $3 "%" }' | tr '\n' ';')"
+        done
+      AFTER: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        mkdir -p "$OUT/crashes"
+        find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -type f -newer "$OUT/began" -exec cp {} "$OUT/crashes/" \; 2> /dev/null
+        echo "--- crash reports:"; ls "$OUT/crashes"
+        words='jetsam|memorystatus|WebContent.*(crash|exit|terminat|kill)|exceeded.*memory|unresponsive'
+        sudo log show --last 45m --style compact --predicate 'eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS "WebContent"' 2> /dev/null \
+          | grep -E -i "$words" > "$OUT/host-log.txt"
+        xcrun simctl spawn booted log show --last 45m --style compact --predicate 'eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS "WebContent" OR eventMessage CONTAINS[c] "memorystatus"' 2> /dev/null \
+          | grep -E -i "$words" > "$OUT/sim-log.txt"
+        for file in host-log.txt sim-log.txt; do echo "--- $file: $(wc -l < "$OUT/$file") lines"; tail -n 60 "$OUT/$file" | cut -c1-300; done
+        echo "--- page processes, the last minutes of the watch"; tail -n 60 "$OUT/watch.txt"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
@@ -204,24 +231,33 @@ jobs:
         run: |
           echo "- $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) processors, macOS $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
           export PHONE_EVIDENCE_DIR="$OUT/evidence" CI_TOOL_ROOT="$PWD/ci"
-          printf '%s' "$DART_WORK" > "$RUNNER_TEMP/work.dart"
-          printf '%s' "$DART_PATCH" > "$RUNNER_TEMP/patch.py"
-          python3 "$RUNNER_TEMP/patch.py" cellar/test/batteries/sealed_objects_battery.dart cellar/test/runners/web_runner_test.dart "$RUNNER_TEMP/work.dart"
+          if [ "$MODE" != suite-only ]; then
+            printf '%s' "$DART_WORK" > "$RUNNER_TEMP/work.dart"
+            printf '%s' "$DART_PATCH" > "$RUNNER_TEMP/patch.py"
+            python3 "$RUNNER_TEMP/patch.py" cellar/test/batteries/sealed_objects_battery.dart cellar/test/runners/web_runner_test.dart "$RUNNER_TEMP/work.dart"
+          fi
+          touch "$OUT/began"
+          printf '%s' "$WATCH" > "$RUNNER_TEMP/watch.sh"
+          bash "$RUNNER_TEMP/watch.sh" > "$OUT/watch.txt" 2>&1 &
+          watcher=$!
           (cd cellar && dart pub get --enforce-lockfile > /dev/null)
           sed -i '' 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
-          : > "$OUT/cellar.txt"
           printf '%s' "$SAMPLE" > "$RUNNER_TEMP/sample.sh"
-          bash "$RUNNER_TEMP/sample.sh" "$OUT/cellar.txt" > "$OUT/sampled.txt" 2>&1 &
-          sampler=$!
+          # the file report is written as the tests run; the console holds a test's lines until the test ends
+          sampler=""
+          if [ "$MODE" = parts-and-samples ]; then
+            bash "$RUNNER_TEMP/sample.sh" cellar/test-results/web.json > "$OUT/sampled.txt" 2>&1 &
+            sampler=$!
+          fi
           code=0
           began=$SECONDS
           make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x" > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
           echo "- suite: exit $code, $((SECONDS - began)) s" | tee -a "$GITHUB_STEP_SUMMARY"
           cp cellar/test-results/web.json "$OUT/web.json" || true
           sleep 20
-          pkill -P "$sampler" || true
-          kill "$sampler" || true
-          { echo '```'; grep -o 'AGEPROBE done.*' "$OUT/cellar.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$sampler" ]; then pkill -P "$sampler" || true; kill "$sampler" || true; cat "$OUT/sampled.txt"; fi
+          kill "$watcher" || true
+          { echo '```'; grep -o 'AGEPROBE done.*' "$OUT/cellar.txt" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: The samples
         if: always()
@@ -231,6 +267,10 @@ jobs:
             cat "$dir/process.txt" 2> /dev/null
             sed -n '/Sort by top of stack/,+25p' "$dir/sample.txt" 2> /dev/null
           done
+          # what phone_browser.sh saw of the page, should the suite lose it
+          cat "$OUT"/evidence/*.txt "$OUT"/evidence/*.log 2> /dev/null || true
+          printf '%s' "$AFTER" > "$RUNNER_TEMP/after.sh"
+          bash "$RUNNER_TEMP/after.sh" || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: mac, path: "/tmp/probe/age\n/tmp/probe/web.json\n/tmp/probe/cellar.txt", retention-days: 7 }
+        with: { name: "mac-${{ matrix.mode }}", path: "/tmp/probe", retention-days: 7 }
