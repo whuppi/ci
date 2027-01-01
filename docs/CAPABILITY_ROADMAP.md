@@ -88,6 +88,7 @@ outside whuppi" has the short version.
 | What | Status | Notes |
 |---|---|---|
 | The page of each iOS version opened in the simulator of a virtual Mac | PLANNED | `check-phone-browser` opens no page in Safari of iOS 26.5 or 26.3.1 on macOS; the iOS runtime rows only boot them |
+| The Android phone booted by a Mac itself | PLANNED | No row boots a phone on a Mac. It closes with nested virtualization in `mac-15-intel`, so that the phone runs inside the machine, or with any other Mac that can boot one |
 | Chrome inside `linux-vm` | DONE | `guest_setup.sh` installs the pinned browser and the row names Ubuntu 20.04's browser libraries in `linux-packages` |
 | Rust inside `linux-vm` | DONE | `guest_setup.sh` installs hash-verified rustup-init and the caller's toolchain; the Rust row builds and runs a hello crate in the guest without cargo caches |
 | exFAT inside `linux-vm` | DONE | `fat-volume` uses the kernel driver when available and falls back to Ubuntu 20.04's `exfat-fuse` and `exfat-utils` on kernel 5.4 |

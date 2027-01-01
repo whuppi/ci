@@ -494,14 +494,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: android
 
-34 combinations, 34 exist: tested 17, argued 17.
+34 combinations, 34 exist: tested 17, todo 17.
 
 ### `make check-android-emulator`: each place, normal and with one thing changed
 
 | system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | linux | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
-| macos | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued |
+| macos | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 
 ### Rows that run
 
@@ -529,10 +529,8 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 | Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos` | argued | one script boots every level on both systems; a Mac's own boot of a phone is not run, since in a virtual Mac the phone runs on the Linux host | 17 |
+| 1 | `system=macos` | todo | a Mac boots the phone with another emulator program and another accelerator, and needs its own wait for input; in a virtual Mac the phone runs on the Linux host, so no row boots one on a Mac | 17 |
 
-
-Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-android-emulator with system=macos; system=macos with level=21; system=macos with level=22; system=macos with level=23; system=macos with level=24; system=macos with level=25; system=macos with level=26; system=macos with level=27; system=macos with level=28; system=macos with level=29; system=macos with level=30; system=macos with level=31; system=macos with level=32; system=macos with level=33; system=macos with level=34; system=macos with level=35; system=macos with level=36; system=macos with level=37.0.
 <details>
 <summary>All 34 cells of android</summary>
 
@@ -555,23 +553,23 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `android/check-android-emulator/linux/35` | 🟩 tested | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
 | `android/check-android-emulator/linux/36` | 🟩 tested | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
 | `android/check-android-emulator/linux/37.0` | 🟩 tested | capability: Android emulator API 37.0 (ubuntu-x64) |
-| `android/check-android-emulator/macos/21` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/22` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/23` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/24` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/25` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/26` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/27` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/28` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/29` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/30` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/31` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/32` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/33` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/34` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/35` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/36` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/37.0` | 🟨 argued | rule 1 |
+| `android/check-android-emulator/macos/21` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/22` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/23` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/24` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/25` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/26` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/27` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/28` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/29` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/30` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/31` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/32` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/33` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/34` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/35` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/36` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/37.0` | 🟧 todo | rule 1 |
 
 </details>
 

@@ -172,7 +172,7 @@ worlds:
           class: class
           keys: { api-level: "{level}" }
     verdicts:
-      - { at: { system: macos }, verdict: argued, rests_on: { system: linux }, why: "one script boots every level on both systems; a Mac's own boot of a phone is not run, since in a virtual Mac the phone runs on the Linux host" }
+      - { at: { system: macos }, verdict: todo, why: "a Mac boots the phone with another emulator program and another accelerator, and needs its own wait for input; in a virtual Mac the phone runs on the Linux host, so no row boots one on a Mac", roadmap: "The Android phone booted by a Mac itself" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
   # older runtime of the table, 15.5 among them, is walked by a walk row of
   # the `runtimes` world below.
