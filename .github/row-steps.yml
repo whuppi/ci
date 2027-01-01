@@ -10,9 +10,9 @@
 - name: Run the row with this checkout's own actions
   id: row
   env:
-    # The key of the x64 machine's image, for the rows of that machine alone
-    # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-    MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+    # The key of a machine's image, for the rows that say they need it (`needs_key`,
+    # written by the support tool); empty on a pull request from a fork.
+    MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   uses: ./ci/actions/row
   with:
     row: ${{ toJSON(matrix) }}

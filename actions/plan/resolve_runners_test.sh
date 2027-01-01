@@ -2,6 +2,10 @@
 # Tests of resolve_runners.sh: run it with fixed inputs and compare the `runners` line.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+echo '{"jobs": []}' > "$work/plan.json"
+export TABLE="$work/plan.json"
 check() { # name, expected runners JSON, variables JSON
   local got
   got=$(INPUTS_OWN=true NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="ubuntu-24.04 macos-15 macos-15-intel windows-2025-vs2026" INPUTS_VARIABLES="$3" \
@@ -31,8 +35,6 @@ check "two machines for one label: the newest heartbeat wins" \
   '{"ubuntu-24.04":"ubuntu-24.04","macos-15":["b"],"macos-15-intel":"macos-15-intel","windows-2025-vs2026":"windows-2025-vs2026"}' \
   "$(jq -n '{OWN_RUNNER_A: ({seen:900,labels:["a"],for:["macos-15"]}|tojson), OWN_RUNNER_B: ({seen:950,labels:["b"],for:["macos-15"]}|tojson)}')"
 # --- pairs of a label and a machine --------------------------------
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 cat > "$work/places.json" <<'JSON'
 {"machines": {"mac-15": {"host": "ubuntu-26.04", "secret": false}, "mac-15-intel": {"host": "ubuntu-24.04", "secret": true}}}
 JSON
@@ -80,6 +82,25 @@ refused "a variable that is neither on nor off is an error that names it" "the v
 refused "an input that is neither on nor off is an error that names it" "the input virtual-macs is 'true'" INPUTS_VIRTUAL_MACS=true
 refused "a pair with a machine the table does not list is an error" "names a machine that" INPUTS_LABELS="macos-15>mac-99"
 refused "a table that is missing is an error" "the table of places" PLACES_FILE="$work/none.json"
+
+# --- the plan table's virtual_macs, the switch a run has when nobody names one -------
+echo '{"virtual_macs": true, "jobs": []}' > "$work/on.json"
+echo '{"virtual_macs": false, "jobs": []}' > "$work/off.json"
+echo '{"virtual_macs": "on", "jobs": []}' > "$work/bad.json"
+pairs "a fork's run, with empty variables and no key, takes the table's true" "$free" TABLE="$work/on.json" \
+  EVENT=pull_request REPO=whuppi/ci HEAD_REPO=someone/ci PR_LABELS='[]'
+grep -F "on by the plan table $work/on.json" "$work/err" > /dev/null || { echo "FAIL: the notice does not name the plan table" >&2; exit 1; }
+echo "ok: the notice names the plan table as what decided"
+pairs "the table's false is off" "$off" TABLE="$work/off.json"
+pairs "the variable goes before the table" "$off" TABLE="$work/on.json" INPUTS_VARIABLES='{"VIRTUAL_MACS":"off"}'
+grep -F "off, the variable VIRTUAL_MACS says off" "$work/err" > /dev/null || { echo "FAIL: the notice does not name the variable" >&2; exit 1; }
+echo "ok: the notice names the variable as what decided"
+pairs "the input goes before the variable and the table" "$free" TABLE="$work/off.json" \
+  INPUTS_VIRTUAL_MACS=on INPUTS_VARIABLES='{"VIRTUAL_MACS":"off"}'
+grep -F "on by the input virtual-macs" "$work/err" > /dev/null || { echo "FAIL: the notice does not name the input" >&2; exit 1; }
+echo "ok: the notice names the input as what decided"
+refused "a table whose virtual_macs is not true or false is an error" "has a virtual_macs that is not true or false" TABLE="$work/bad.json"
+refused "a plan table that is missing is an error" "the plan table $work/none.json is missing" TABLE="$work/none.json"
 
 got=$(INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')" \
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')

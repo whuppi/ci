@@ -42,6 +42,7 @@ Model parseModel(String yamlText,
     'exceptions',
     'runners',
     'unread',
+    'virtual_macs',
     'checks',
     'worlds',
     'rows',
@@ -225,6 +226,9 @@ Model parseModel(String yamlText,
         : const <CallException>[],
     unread: unread,
     places: places,
+    virtualMacs: top.containsKey('virtual_macs')
+        ? _flag(top['virtual_macs'], 'virtual_macs')
+        : false,
   );
 }
 

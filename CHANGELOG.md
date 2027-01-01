@@ -6,6 +6,8 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 Caches leave the GitHub Actions cache for one public package per repository, and a row builds our own Rust code from its checkout every time. Moving there is the arrows below: give the jobs that save `packages: write`, set the package to Public once, and delete the old Actions caches by hand.
 
+- Added the row field `needs_key`, true on a row that runs in a machine whose image needs the key, so a step that gives the key names no machine → in `.github/row-steps.yml` set `MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`, then run `make support-write`
+- Added the model key `virtual_macs`: a run that names no switch, a pull request from a fork among them, puts its Mac rows in the virtual Macs when it is `true` → add it to `tool/support.yaml` to turn them on for such a run, then run `make support-write`; the variable `VIRTUAL_MACS` and the input `virtual-macs` go before it
 - **Breaking:** no cache uses the GitHub Actions cache any more; each repository keeps its own in the package `ghcr.io/<owner>/<repo>/cache` → set that package to Public after its first save, and run `gh cache delete --all` just before you merge the move
 - **Breaking:** a private repository caches nothing, since only a public package is free → nothing to change; its rows fetch and build fresh
 - **Breaking:** the row key `cache` (`auto`, `off`, `read`, `save`, `write`) replaces `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `artifact-cache-save`, `registry-cache-fresh` and `registry-cache-missing` → take those keys and their overrides off your rows, and set `cache: off` on the rows of a release

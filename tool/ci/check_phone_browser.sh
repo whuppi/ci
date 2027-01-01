@@ -21,7 +21,8 @@
 #
 # Env:
 #   PHONE        the platform of the fixture's dart_test.yaml (default
-#                iphone-safari; android-chrome, android-firefox)
+#                iphone-safari; android-chrome, android-firefox); x86sim-safari is
+#                iphone-safari on the phone x86Sim boots
 #   PHONE_DART   the Dart command, one or more words (default fvm dart)
 #   PHONE_LIMIT  the seconds the whole run may take (block below, default 600)
 #   PHONE_ADB    the adb command for an Android phone (default adb), and
@@ -41,6 +42,8 @@ die() {
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/wait_lib.sh"
 phone="${PHONE:-iphone-safari}"
+# The row of ci's model for Safari on x86Sim: the same browser, on another phone.
+[ "$phone" != x86sim-safari ] || phone=iphone-safari
 read -ra dart <<< "${PHONE_DART:-fvm dart}"
 
 # marker: what the user agent of the phone must hold; word: the browser's own

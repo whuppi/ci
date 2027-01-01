@@ -71,7 +71,7 @@ outside whuppi" has the short version.
 | The Dart samples of a package's documents, held equal to code the package proves | DONE | `tool/doc_samples/`: `check`, `write`, `list` and `web`; `tool/doc_samples/README.md`. The samples of a migration guide against published releases are not covered |
 | A floor is computed, never typed | DONE | The support tool takes a range's floor from the package's own calls and from what the compiled program needs (`needs`), and refuses a maker's `Latest N`. `tool/sdk_floor.sh` finds a package's SDK floor by running its gate with each older Dart release |
 | Floor builds as rows | DONE | Chrome older than Chrome for Testing from the Chromium snapshots (`CHROME_FLOOR_POSITION` and per-platform positions), Firefox from Mozilla's archive, and the package's floor SDK beside the pinned one (`fvm-floor`). Rows of this repository: `check-chrome-floor`, `check-firefox-floor`, `check-sdk-floor` |
-| A suite in a phone's browser | DONE | `tool/phone_browser.sh` opens the page of `dart test` in Safari of the booted iOS simulator, and in Chrome and Firefox of the booted Android emulator. Rows of this repository: `check-phone-browser` on the newest iOS runtime and on iOS 15.4, and both Android browsers at API 37.0 |
+| A suite in a phone's browser | DONE | `tool/phone_browser.sh` opens the page of `dart test` in Safari of the booted iOS simulator, and in Chrome and Firefox of the booted Android emulator. Rows of this repository: `check-phone-browser` on the newest iOS runtime, on iOS 15.4 and 27.2, on x86Sim (iOS 27.2, 26.5 and 26.3.1), and both Android browsers at API 37.0 |
 | Linux on arm64 | DONE | fvm is pinned for `ubuntu-24.04-arm`, and `check-row` runs there |
 | A pin is a default | DONE | `tool/pins.sh`: the environment wins over `tool/versions.env`, so one run can try another version |
 | One word per thing | DONE | `tool/words_guard.sh` + `tool/words.tsv`; runs on this repository in `make check` |
@@ -87,6 +87,7 @@ outside whuppi" has the short version.
 
 | What | Status | Notes |
 |---|---|---|
+| The page of each iOS version opened in the simulator of a virtual Mac | PLANNED | `check-phone-browser` opens no page in Safari of iOS 26.5 or 26.3.1 on macOS; the iOS runtime rows only boot them |
 | Chrome inside `linux-vm` | DONE | `guest_setup.sh` installs the pinned browser and the row names Ubuntu 20.04's browser libraries in `linux-packages` |
 | Rust inside `linux-vm` | DONE | `guest_setup.sh` installs hash-verified rustup-init and the caller's toolchain; the Rust row builds and runs a hello crate in the guest without cargo caches |
 | exFAT inside `linux-vm` | DONE | `fat-volume` uses the kernel driver when available and falls back to Ubuntu 20.04's `exfat-fuse` and `exfat-utils` on kernel 5.4 |

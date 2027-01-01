@@ -85,7 +85,7 @@ while IFS= read -r key; do
     # The phone's keys, which the host serves.
     android-emulator | android-emulator-* | api-level | hw-accel | report-json) ;;
     # The row itself, and what the host does before or after the target.
-    name | runner | class | portability | job_timeout_minutes) ;;
+    name | runner | class | portability | job_timeout_minutes | needs_key) ;;
     make | args | timeout_minutes | hung | unread | free-disk-space | label | virtual_mac | macos-vm | macos-vm-system | screen) ;;
     # The value keys of a cache or an emulator, which mean nothing without their own key.
     rust-cache-key | registry-cache-path | artifact-cache-name | artifact-cache-paths) ;;

@@ -14,7 +14,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 |---|---|---|---|---|---|---|
 | `check-support-browser` | test | product |  |  | `check-support-browser` | capability: Support probe in a browser (ubuntu-x64) |
 | `check-firefox` | test | product |  |  | `check-firefox` | capability: Firefox (ubuntu-x64); capability: Firefox (macos-arm64) [portability]; capability: Firefox (windows-x64) [portability]; capability: Firefox in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `check-chrome` | test | product |  |  | `check-chrome` | capability: Chrome (ubuntu-x64); capability: Chrome (macos-arm64) [portability]; capability: Chrome (windows-x64) [portability]; capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64); capability: Chrome (macos-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
+| `check-chrome` | test | product |  |  | `check-chrome` | capability: Chrome (ubuntu-x64); capability: Chrome (macos-arm64) [portability]; capability: Chrome (windows-x64) [portability]; capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64); capability: Chrome (windows-arm64) [portability] |
 | `check-safari` | test | product |  |  | `check-safari` | capability: Safari (macos-arm64) |
 | `check-linux-packages` | test | product |  |  | `check-linux-packages` | capability: Linux packages (ubuntu-x64) |
 | `check-silent-mirror` | test | product |  |  | `check-silent-mirror` | capability: Silent mirror (ubuntu-x64) |
@@ -29,16 +29,16 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
 | `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
-| `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
+| `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64); capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise] |
 | `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row in macos-vm mac-15 (ubuntu-x64); action: row in macos-vm mac-26 (ubuntu-x64); action: row in macos-vm mac-27 (ubuntu-x64); action: row in macos-vm mac-15-intel (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
 | `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
-| `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64); capability: Android emulator API 30 (macos-x64) |
+| `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
 ## Where the Mac rows run
 
-A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
+A run with the switch on (the run's input `virtual-macs`, else the variable `VIRTUAL_MACS`, else the model's `virtual_macs`) puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
 
 | Row | Label | Machine |
 |---|---|---|
@@ -57,8 +57,6 @@ A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine nam
 | action: row (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
 | action: ci_tool wrapper (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
 | capability: SDK floor (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
-| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | none: mac-15-intel lacks chrome: a headless Chrome opens no page there |
-| capability: Android emulator API 30 (macos-x64) | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
 | capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
 | capability: iOS 15.2 (macos-arm64) | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
 | capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
@@ -76,9 +74,9 @@ A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine nam
 
 What a run in a machine does not show:
 
-- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
-- `mac-15-intel`: graphics are drawn on the processor; it has the Command Line Tools and no Xcode; a cache of the row itself is neither restored nor saved.
-- `mac-26`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
+- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
+- `mac-15-intel`: graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
+- `mac-26`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
 
 ## World: capabilities
 
@@ -195,7 +193,6 @@ What a run in a machine does not show:
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, cache: read, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact |
 | capability: SDK floor (macos-x64) [portability] | `make check-sdk-floor` |
-| capability: Chrome (macos-x64) [portability] | `make check-chrome` |
 | capability: SDK floor (windows-arm64) [portability] | `make check-sdk-floor` |
 | capability: Chrome (windows-arm64) [portability] | `make check-chrome` |
 
@@ -218,7 +215,7 @@ What a run in a machine does not show:
 | `capabilities/check-firefox/windows/host` | 🟩 tested | capability: Firefox (windows-x64) [portability] |
 | `capabilities/check-chrome/linux/host` | 🟩 tested | capability: Chrome (ubuntu-x64) |
 | `capabilities/check-chrome/linux/ubuntu-20.04` | 🟩 tested | capability: Chrome in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `capabilities/check-chrome/macos/host` | 🟩 tested | capability: Chrome (macos-arm64) [portability]; capability: Chrome (macos-x64) [portability] |
+| `capabilities/check-chrome/macos/host` | 🟩 tested | capability: Chrome (macos-arm64) [portability] |
 | `capabilities/check-chrome/windows/host` | 🟩 tested | capability: Chrome (windows-x64) [portability]; capability: Chrome (windows-arm64) [portability] |
 | `capabilities/check-safari/macos/host` | 🟩 tested | capability: Safari (macos-arm64) |
 | `capabilities/check-linux-packages/linux/host` | 🟩 tested | capability: Linux packages (ubuntu-x64) |
@@ -290,14 +287,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: phones
 
-27 combinations, 5 exist: tested 5.
+60 combinations, 11 exist: tested 8, argued 1, todo 2.
 
 ### `make check-phone-browser`: each place, normal and with one thing changed
 
-| system | normal | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 | iOS 27.2 |
-|---|---|---|---|---|---|
-| linux |  | 🟩 tested | 🟩 tested |  |  |
-| macos | 🟩 tested |  |  | 🟩 tested | 🟩 tested |
+| system | normal | Safari on x86Sim | Chrome on an Android emulator | Firefox on an Android emulator | iOS 15.4 | iOS 27.2 | iOS 26.5 | iOS 26.3.1 |
+|---|---|---|---|---|---|---|---|---|
+| linux |  | 🟨 argued | 🟩 tested | 🟩 tested |  |  |  |  |
+| macos | 🟩 tested |  |  |  | 🟩 tested | 🟩 tested | 🟧 todo | 🟧 todo |
 
 ### Rows that run
 
@@ -308,26 +305,46 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `make check-phone-browser` with ios-simulator-runtime: 27.2, ios-simulator-model: iPhone 17e |
 | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) | `make check-phone-browser PHONE=android-chrome` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
 | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) | `make check-phone-browser PHONE=android-firefox` with api-level: 37.0, android-emulator-image: google_apis, android-emulator-reconcile: false |
+| capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise] | `make check-phone-browser PHONE=x86sim-safari` with ios-simulator-runtime: 27.2, ios-simulator-model: iPhone 17e |
+| capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise] | `make check-phone-browser PHONE=x86sim-safari` with ios-simulator-runtime: 26.5 |
+| capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise] | `make check-phone-browser PHONE=x86sim-safari` with ios-simulator-runtime: 26.3.1 |
 
+### Rules for what does not run
+
+| Rule | Where | Verdict | Why | Cells |
+|---|---|---|---|---|
+| 1 | `phone=x86sim-safari, runtime=newest` | argued | the newest iOS that x86Sim boots is 27.2, so this is the iOS 27.2 row | 1 |
+| 2 | `phone=iphone-safari, runtime=ios-26-5\|ios-26-3` | todo | no row opens a page in Safari of these two on a Mac; the iOS runtime rows only boot them | 2 |
+
+
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: phone=x86sim-safari with runtime=newest.
 ### Cannot exist
 
 | Where | Why |
 |---|---|
+| `phone=x86sim-safari, system=macos\|windows` | x86Sim runs on a Linux x64 runner |
+| `phone=x86sim-safari, runtime=oldest` | x86Sim refuses iOS 15.4: its first program dies before the phone boots |
 | `phone=iphone-safari, system=linux\|windows` | an iOS simulator runs on macOS only |
 | `phone=android-chrome\|android-firefox, system=macos` | the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization) |
 | `phone=android-chrome\|android-firefox, system=windows` | the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner |
-| `phone=android-chrome\|android-firefox, runtime=oldest\|ios-27` | the oldest and iOS 27.2 columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
+| `phone=android-chrome\|android-firefox, runtime=oldest\|ios-27\|ios-26-5\|ios-26-3` | the oldest and numbered columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0) |
 
 <details>
-<summary>All 5 cells of phones</summary>
+<summary>All 11 cells of phones</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
+| `phones/check-phone-browser/linux/x86sim-safari/newest` | 🟨 argued | rule 1 |
+| `phones/check-phone-browser/linux/x86sim-safari/ios-27` | 🟩 tested | capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise] |
+| `phones/check-phone-browser/linux/x86sim-safari/ios-26-5` | 🟩 tested | capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise] |
+| `phones/check-phone-browser/linux/x86sim-safari/ios-26-3` | 🟩 tested | capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise] |
 | `phones/check-phone-browser/linux/android-chrome/newest` | 🟩 tested | capability: Phone browser Chrome on an Android emulator (ubuntu-x64) |
 | `phones/check-phone-browser/linux/android-firefox/newest` | 🟩 tested | capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
 | `phones/check-phone-browser/macos/iphone-safari/newest` | 🟩 tested | capability: Phone browser Safari on an iPhone (macos-arm64) |
 | `phones/check-phone-browser/macos/iphone-safari/oldest` | 🟩 tested | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) |
 | `phones/check-phone-browser/macos/iphone-safari/ios-27` | 🟩 tested | capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) |
+| `phones/check-phone-browser/macos/iphone-safari/ios-26-5` | 🟧 todo | rule 2 |
+| `phones/check-phone-browser/macos/iphone-safari/ios-26-3` | 🟧 todo | rule 2 |
 
 </details>
 
@@ -477,14 +494,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: android
 
-34 combinations, 34 exist: tested 18, argued 16.
+34 combinations, 34 exist: tested 17, argued 17.
 
 ### `make check-android-emulator`: each place, normal and with one thing changed
 
 | system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | linux | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
-| macos | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟩 tested | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued |
+| macos | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued | 🟨 argued |
 
 ### Rows that run
 
@@ -507,16 +524,15 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: Android emulator API 35 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
 | capability: Android emulator API 36 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
 | capability: Android emulator API 37.0 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 37.0 |
-| capability: Android emulator API 30 (macos-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 30 |
 
 ### Rules for what does not run
 
 | Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos` | argued | one script boots every level on both systems; the Intel Mac row at API 30 runs the Mac's side of it | 16 |
+| 1 | `system=macos` | argued | one script boots every level on both systems; a Mac's own boot of a phone is not run, since in a virtual Mac the phone runs on the Linux host | 17 |
 
 
-Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: system=macos with level=21; system=macos with level=22; system=macos with level=23; system=macos with level=24; system=macos with level=25; system=macos with level=26; system=macos with level=27; system=macos with level=28; system=macos with level=29; system=macos with level=31; system=macos with level=32; system=macos with level=33; system=macos with level=34; system=macos with level=35; system=macos with level=36; system=macos with level=37.0.
+Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-android-emulator with system=macos; system=macos with level=21; system=macos with level=22; system=macos with level=23; system=macos with level=24; system=macos with level=25; system=macos with level=26; system=macos with level=27; system=macos with level=28; system=macos with level=29; system=macos with level=30; system=macos with level=31; system=macos with level=32; system=macos with level=33; system=macos with level=34; system=macos with level=35; system=macos with level=36; system=macos with level=37.0.
 <details>
 <summary>All 34 cells of android</summary>
 
@@ -548,7 +564,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `android/check-android-emulator/macos/27` | 🟨 argued | rule 1 |
 | `android/check-android-emulator/macos/28` | 🟨 argued | rule 1 |
 | `android/check-android-emulator/macos/29` | 🟨 argued | rule 1 |
-| `android/check-android-emulator/macos/30` | 🟩 tested | argued, sampled by capability: Android emulator API 30 (macos-x64) |
+| `android/check-android-emulator/macos/30` | 🟨 argued | rule 1 |
 | `android/check-android-emulator/macos/31` | 🟨 argued | rule 1 |
 | `android/check-android-emulator/macos/32` | 🟨 argued | rule 1 |
 | `android/check-android-emulator/macos/33` | 🟨 argued | rule 1 |

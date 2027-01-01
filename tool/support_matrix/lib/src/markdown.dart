@@ -451,7 +451,8 @@ void _claimedRows(StringBuffer out, Model model, List<RunRow> rows) {
   }
   out.writeln('## Where the Mac rows run');
   out.writeln();
-  out.writeln('A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named '
+  out.writeln('A run with the switch on (the run\'s input `virtual-macs`, else the variable `VIRTUAL_MACS`, '
+      'else the model\'s `virtual_macs`) puts a row in the machine named '
       'here in place of the hosted runner of its label; any other run, and a row with no machine, uses the '
       'hosted runner of the label.');
   out.writeln();

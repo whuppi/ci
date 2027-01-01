@@ -120,7 +120,7 @@ Generated generateBlocks(
   },
       problems,
       rowJobs: jobs,
-      planTable: planTableJson(jobs),
+      planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
       notices: hostedNotices(rows));
 }
 

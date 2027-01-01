@@ -106,7 +106,7 @@ inputs:
     required: false
     default: '180'
   virtual-macs:
-    description: "Whether the virtual Macs of tool/support_matrix/data/places.json run the rows of the hosted labels that name them: on or off; empty takes the variable VIRTUAL_MACS from `variables`, and an absent one is off. Any other value is an error"
+    description: "Whether the virtual Macs of tool/support_matrix/data/places.json run the rows of the hosted labels that name them: on or off; empty takes the variable VIRTUAL_MACS from `variables`, and that absent the key `virtual_macs` of the plan table, which a fork's run reads too; absent there is off. Any other value is an error"
     required: false
     default: ''
   holds-key:
@@ -190,6 +190,7 @@ runs:
     - id: runners
       shell: bash
       env:
+        TABLE: ${{ inputs.table }}
         INPUTS_VARIABLES: ${{ inputs.variables }}
         INPUTS_LABELS: ${{ inputs.runner-labels }}
         INPUTS_MAX_AGE: ${{ inputs.max-age }}

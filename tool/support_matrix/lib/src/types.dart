@@ -39,7 +39,11 @@ class Runner {
 /// there: its limit and its `make` arguments.
 class VirtualMac {
   /// Creates one.
-  const VirtualMac(this.machine, this.host, this.timeoutMinutes, this.args);
+  const VirtualMac(this.machine, this.host, this.timeoutMinutes, this.args,
+      {this.secret = false});
+
+  /// Whether the machine needs the image key.
+  final bool secret;
 
   /// The machine's name in the tool's places file.
   final String machine;
@@ -856,7 +860,11 @@ class Model {
     this.extraCalls = const <ExtraCall>[],
     this.unread,
     this.places = const Places(),
+    this.virtualMacs = false,
   });
+
+  /// Whether a run that names no switch puts its rows in the virtual Macs.
+  final bool virtualMacs;
 
   /// The labels and machines the tool knows.
   final Places places;

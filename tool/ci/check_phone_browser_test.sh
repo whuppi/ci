@@ -56,6 +56,10 @@ check 0 PHONE=iphone-safari STUB_AGENT="$safari_ua"
 says "phone-browser: iphone-safari ran the suite"
 ok "iphone-safari passes with an iPhone agent and looks at no package"
 
+check 0 PHONE=x86sim-safari STUB_AGENT="$safari_ua"
+says "phone-browser: iphone-safari ran the suite"
+ok "x86sim-safari runs the iphone-safari platform"
+
 printf '#!/usr/bin/env bash\necho "a page is lost"\nexit "${STUB_LOST_EXIT:-0}"\n' > "$dir/lost"
 check 0 PHONE=iphone-safari STUB_AGENT="$safari_ua" IOS_SIMULATOR_UDID=UDID-1 PHONE_LOST_PAGE="$dir/lost"
 says "a page is lost"

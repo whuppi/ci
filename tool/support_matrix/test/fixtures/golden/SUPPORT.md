@@ -76,7 +76,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 
 ## Where the Mac rows run
 
-A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
+A run with the switch on (the run's input `virtual-macs`, else the variable `VIRTUAL_MACS`, else the model's `virtual_macs`) puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
 
 | Row | Label | Machine |
 |---|---|---|
@@ -86,7 +86,7 @@ A run with the variable `VIRTUAL_MACS` set to `on` puts a row in the machine nam
 
 What a run in a machine does not show:
 
-- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved.
+- `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
 
 ## World: web
 

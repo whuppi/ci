@@ -47,6 +47,7 @@ final Places places = parsePlaces(jsonEncode(<String, Object?>{
 
 const String runners = '  mac: { title: here, at: { where: here }, slowdown: 3 }\n'
     '  bare: { title: bare, at: { where: here } }\n'
+    '  old: { title: old, at: { where: here } }\n'
     '  box: { title: there, at: { where: there } }';
 
 /// The check `t` of five minutes with [keys] more.
@@ -242,6 +243,48 @@ void main() {
       ]);
       expect(jobs.map((RowJob j) => '${j.id} ${j.waitsFor.join()}'),
           <String>['rows-base ', 'rows-base-needs-key ', 'rows-pairwise-needs-key rows-base-needs-key']);
+    });
+  });
+
+  group('the image key field of a row', () {
+    String rows(String runner, {String keys = ''}) => generated(parsed(
+            checks: check(keys), rows: <String>[smallRow('a1', 'b1', 'c1', runner: runner)]))
+        .blocks['rows']!;
+
+    test('is there on a row that boots a machine needing it', () {
+      expect(rows('box', keys: 'keys: { guest: keyed }'), contains('needs_key: true, '));
+    });
+
+    test('follows the run on a row that may run in such a machine', () {
+      const String on = "fromJSON(needs.plan.outputs.runners)['old>keyed'] == 'box'";
+      expect(rows('old'), contains('needs_key: "\${{ $on && true || false }}", '));
+    });
+
+    test('is not written where no key is needed', () {
+      expect(rows('mac'), isNot(contains('needs_key')));
+      expect(rows('box', keys: 'keys: { guest: vm }'), isNot(contains('needs_key')));
+    });
+  });
+
+  group('virtual_macs', () {
+    Model model(String line) => parseModel(
+        '${smallModel(runners: runners, checks: check(), rows: <String>[smallRow('a1', 'b1', 'c1', runner: 'mac')])}\n$line\n',
+        places: places);
+
+    test('true is written at the top of the plan table', () {
+      final Generated out = generated(model('virtual_macs: true'));
+      expect((jsonDecode(out.planTable) as Map<String, Object?>)['virtual_macs'], isTrue);
+    });
+
+    test('false or absent leaves the table without it', () {
+      for (final String line in <String>['virtual_macs: false', '']) {
+        expect(generated(model(line)).planTable, isNot(contains('virtual_macs')), reason: line);
+      }
+    });
+
+    test('is true or false', () {
+      expect(() => model('virtual_macs: on-always'),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', 'virtual_macs: must be true or false')));
     });
   });
 

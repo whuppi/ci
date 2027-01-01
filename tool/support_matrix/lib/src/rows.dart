@@ -369,7 +369,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
               check.innerLimitSeconds != null && arg == 'SLOWDOWN=$slowdown'
                   ? 'SLOWDOWN=${slowdown * machine.slowdown}'
                   : arg,
-          ]);
+          ], secret: machine.secret);
         }
       }
       final bool needsKey = model.places.machines.values.any((Machine m) =>

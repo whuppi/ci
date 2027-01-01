@@ -3,7 +3,8 @@
 # to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
 # INPUTS_LABELS (space-separated hosted labels, each a label or a pair
 # `<label>><machine>` of tool/support_matrix/data/places.json), INPUTS_VIRTUAL_MACS (on, off
-# or empty, which takes the variable VIRTUAL_MACS; absent is off), INPUTS_HOLDS_KEY (true when
+# or empty, which takes the variable VIRTUAL_MACS, and that empty the key `virtual_macs` of the
+# plan table TABLE, absent is off; default tool/support.plan.json), INPUTS_HOLDS_KEY (true when
 # this run holds the key of a machine's image), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
 # or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
@@ -75,16 +76,28 @@ if [ -z "$own_allowed" ]; then
 fi
 if [ "$own_allowed" != true ]; then beats='[]'; fi
 
-# The switch for our machines: the input, else the variable; anything but on, off or nothing is a mistake,
-# so that a mistyped switch never reads as off.
+# The switch for our machines: the input, else the variable, else the plan table (the model's
+# `virtual_macs`, which reaches a fork's run, where the variables are empty); anything but on,
+# off or nothing is a mistake, so that a mistyped switch never reads as off.
+table="${TABLE:-tool/support.plan.json}"
+[ -f "$table" ] || { echo "::error::plan: the plan table $table is missing" >&2; exit 1; }
+table_switch="$(jq -r 'if has("virtual_macs") | not then "off"
+  elif .virtual_macs == true then "on"
+  elif .virtual_macs == false then "off"
+  else "bad" end' "$table" 2>/dev/null)" || table_switch=bad
+[ "$table_switch" != bad ] || { echo "::error::plan: the plan table $table has a virtual_macs that is not true or false" >&2; exit 1; }
 switch="${INPUTS_VIRTUAL_MACS:-}"
 source_name="the input virtual-macs"
 if [ -z "$switch" ]; then
   switch="$(jq -r '.VIRTUAL_MACS // "" | tostring' <<<"$variables")"
   source_name="the variable VIRTUAL_MACS"
 fi
+if [ -z "$switch" ]; then
+  switch="$table_switch"
+  source_name="the plan table $table"
+fi
 case "$switch" in
-  on | off | "") ;;
+  on | off) ;;
   *) echo "::error::plan: $source_name is '$switch'; it is on or off" >&2; exit 1 ;;
 esac
 # The hosted label on a pull request keeps every row on its label; labels that could not
@@ -116,13 +129,13 @@ for entry in ${INPUTS_LABELS:-}; do
     [ -n "$host" ] || { echo "::error::plan: $entry names a machine that $places does not list" >&2; exit 1; }
     secret="$(jq -r --arg m "$machine" '.machines[$m].secret // false' "$places")"
     why=""
-    if [ "$switch" != on ]; then why="$source_name is off or not set"
+    if [ "$switch" != on ]; then why="$source_name says off"
     elif [ "$hosted_only" = true ]; then why="the pull request carries the label $hosted_label"
     elif [ "$secret" = true ] && [ "${INPUTS_HOLDS_KEY:-}" != true ]; then why="this run holds no image key"
     fi
     if [ -z "$why" ]; then
       value="$(jq -n --arg h "$host" '$h')"
-      echo "::notice::plan: machine $machine: on, the rows of $label run on it, on $host" >&2
+      echo "::notice::plan: machine $machine: on by $source_name, the rows of $label run on it, on $host" >&2
     else
       echo "::notice::plan: machine $machine: off, $why" >&2
     fi

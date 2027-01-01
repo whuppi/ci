@@ -6,6 +6,8 @@ row_steps: .github/row-steps.yml
 doc: docs/SUPPORT.md
 roadmap: docs/CAPABILITY_ROADMAP.md
 generated: [.github/workflows/checks.yml]
+# The virtual Macs run the Mac rows of a run that names no switch, a fork's run among them.
+virtual_macs: true
 
 runners:
   ubuntu-24.04:        { title: ubuntu-x64,   at: { system: linux } }
@@ -83,6 +85,8 @@ worlds:
         title_base: true
         values:
           iphone-safari: { title: Safari on an iPhone, keys: { ios-simulator: true } }
+          # Apple's simulator on a Linux runner (x86Sim): its own cells, never the Mac's.
+          x86sim-safari: { title: Safari on x86Sim, keys: { ios-simulator: true, x86sim: true } }
           android-chrome: { title: Chrome on an Android emulator, keys: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-reconcile: false } }
           android-firefox: { title: Firefox on an Android emulator, keys: { android-emulator: true, hw-accel: true, api-level: "37.0", android-emulator-image: google_apis, android-emulator-firefox: true, android-emulator-reconcile: false } }
       runtime:
@@ -90,11 +94,18 @@ worlds:
           newest: {}
           oldest: { title: iOS 15.4, keys: { ios-simulator-runtime: "15.4", ios-simulator-model: iPhone 13 } }
           ios-27: { title: iOS 27.2, keys: { ios-simulator-runtime: "27.2", ios-simulator-model: iPhone 17e } }
+          ios-26-5: { title: iOS 26.5, keys: { ios-simulator-runtime: "26.5" } }
+          ios-26-3: { title: iOS 26.3.1, keys: { ios-simulator-runtime: "26.3.1" } }
     never:
+      - { at: { phone: x86sim-safari, system: [macos, windows] }, why: "x86Sim runs on a Linux x64 runner" }
+      - { at: { phone: x86sim-safari, runtime: oldest }, why: "x86Sim refuses iOS 15.4: its first program dies before the phone boots" }
       - { at: { phone: iphone-safari, system: [linux, windows] }, why: "an iOS simulator runs on macOS only" }
       - { at: { phone: [android-chrome, android-firefox], system: macos }, why: "the hosted macOS runner is Apple silicon, which cannot run the x86_64 emulator (no nested virtualization)" }
       - { at: { phone: [android-chrome, android-firefox], system: windows }, why: "the capability's Windows path does not install Firefox for Android, and no Android phone has run on a Windows runner" }
-      - { at: { phone: [android-chrome, android-firefox], runtime: [oldest, ios-27] }, why: "the oldest and iOS 27.2 columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
+      - { at: { phone: [android-chrome, android-firefox], runtime: [oldest, ios-27, ios-26-5, ios-26-3] }, why: "the oldest and numbered columns are iOS runtimes; an Android phone has one level, the newest Google's google_apis image has (API 37.0)" }
+    verdicts:
+      - { at: { phone: x86sim-safari, runtime: newest }, verdict: argued, rests_on: { runtime: ios-27 }, why: "the newest iOS that x86Sim boots is 27.2, so this is the iOS 27.2 row" }
+      - { at: { phone: iphone-safari, runtime: [ios-26-5, ios-26-3] }, verdict: todo, why: "no row opens a page in Safari of these two on a Mac; the iOS runtime rows only boot them", roadmap: "The page of each iOS version opened in the simulator of a virtual Mac" }
   volumes:
     view: [system, where]
     factors:
@@ -161,7 +172,7 @@ worlds:
           class: class
           keys: { api-level: "{level}" }
     verdicts:
-      - { at: { system: macos }, verdict: argued, rests_on: { system: linux }, why: "one script boots every level on both systems; the Intel Mac row at API 30 runs the Mac's side of it" }
+      - { at: { system: macos }, verdict: argued, rests_on: { system: linux }, why: "one script boots every level on both systems; a Mac's own boot of a phone is not run, since in a virtual Mac the phone runs on the Linux host" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
   # older runtime of the table, 15.5 among them, is walked by a walk row of
   # the `runtimes` world below.
@@ -235,6 +246,11 @@ rows:
   - { cell: phones/check-phone-browser/macos/iphone-safari/ios-27, runner: xcode-27, timeout_minutes: 60 }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/linux/android-firefox/newest, runner: ubuntu-24.04 }
+  # Safari on x86Sim: the iOS versions the pinned release boots that the table's
+  # limits allow (a runtime downloads, unpacks and is translated on the runner).
+  - { cell: phones/check-phone-browser/linux/x86sim-safari/ios-27, runner: ubuntu-24.04, timeout_minutes: 60 }
+  - { cell: phones/check-phone-browser/linux/x86sim-safari/ios-26-5, runner: ubuntu-24.04, timeout_minutes: 60 }
+  - { cell: phones/check-phone-browser/linux/x86sim-safari/ios-26-3, runner: ubuntu-24.04, timeout_minutes: 60 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04 }
   - { cell: row/check-row/linux/host,                       runner: ubuntu-24.04-arm }
   - { cell: row/check-row/macos/host,                       runner: macos-26 }
@@ -250,7 +266,6 @@ rows:
   - { cell: row/check-ci-tool/macos/host,                   runner: macos-26 }
   - { cell: row/check-ci-tool/windows/host,                 runner: windows-2025-vs2026 }
   - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-15-intel }
-  - { cell: capabilities/check-chrome/macos/host,           runner: macos-15-intel }
   - { cell: row/check-row/windows/host,                     runner: windows-11-arm }
   - { cell: capabilities/check-sdk-floor/windows/host,      runner: windows-11-arm }
   - { cell: capabilities/check-chrome/windows/host,         runner: windows-11-arm }
@@ -259,9 +274,6 @@ rows:
   # its pairwise levels only on a run that includes that class. The `*` cell is
   # one row per level of the table, each in the class of its line.
   - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
-  # One level on the Intel Mac, where the guest is so slow that input has to
-  # wait for the phone to say it takes it.
-  - { cell: android/check-android-emulator/macos/30,          runner: macos-15-intel }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
   # run by the walk row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }

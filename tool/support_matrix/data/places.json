@@ -27,7 +27,7 @@
       "slowdown": 2,
       "secret": false,
       "lacks": {},
-      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
     "mac-26": {
       "for": ["macos-26"],
@@ -42,7 +42,7 @@
       "slowdown": 2,
       "secret": false,
       "lacks": {},
-      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
     "mac-27": {
       "for": ["xcode-27"],
@@ -59,7 +59,7 @@
       "lacks": {
         "ios-simulator": "the simulator of iOS 27 opens no page in an hour on some of GitHub's processors"
       },
-      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; a cache of the row itself is neither restored nor saved"
+      "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     },
     "mac-15-intel": {
       "for": ["macos-15-intel"],
@@ -79,7 +79,7 @@
         "ios-simulator": "nobody can be logged in at its screen",
         "screen": "nobody can be logged in at its screen"
       },
-      "not_shown": "graphics are drawn on the processor; it has the Command Line Tools and no Xcode; a cache of the row itself is neither restored nor saved"
+      "not_shown": "graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     }
   }
 }

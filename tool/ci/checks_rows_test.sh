@@ -28,7 +28,7 @@ while IFS= read -r row; do
   [ -n "$row" ] || continue
   for mode in on off; do
   resolved="$(jq -c --argjson outputs "$outputs" --arg mode "$mode" '
-    def literal: if startswith("\u0027") then .[1:-1] else tonumber end;
+    def literal: if startswith("\u0027") then .[1:-1] elif . == "true" then true elif . == "false" then false else tonumber end;
     def resolve:
       if type == "string" then
         if test("^\\$\\{\\{ needs\\.[A-Za-z0-9_-]+\\.outputs\\.[A-Za-z0-9_-]+ \\}\\}$") then

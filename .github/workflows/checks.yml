@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       virtual-macs:
-        description: "on or off: whether virtual Macs run the rows of the labels they can run; empty takes the variable VIRTUAL_MACS, and with neither it is off"
+        description: "on or off: whether virtual Macs run the rows of the labels they can run; empty takes the variable VIRTUAL_MACS, and with neither the plan table's virtual_macs"
         type: string
         required: false
         default: ''
@@ -67,7 +67,7 @@ jobs:
           # a fork and one from Dependabot hold no secret.
           holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
           # support:begin runner-labels
-          runner-labels: 'macos-15 macos-15-intel macos-15-intel>mac-15-intel macos-15>mac-15 macos-26 macos-26>mac-26 ubuntu-24.04 ubuntu-24.04-arm ubuntu-26.04 windows-11-arm windows-2025-vs2026 xcode-27'
+          runner-labels: 'macos-15 macos-15-intel>mac-15-intel macos-15>mac-15 macos-26 macos-26>mac-26 ubuntu-24.04 ubuntu-24.04-arm ubuntu-26.04 windows-11-arm windows-2025-vs2026 xcode-27'
           # support:end runner-labels
           # support:begin unread
           unread: |
@@ -269,7 +269,6 @@ jobs:
           - { name: "capability: Android emulator API 29 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "29", timeout_minutes: 25, job_timeout_minutes: 29, class: base }
           - { name: "capability: Android emulator API 30 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout_minutes: 25, job_timeout_minutes: 29, class: base }
           - { name: "capability: Android emulator API 37.0 (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "37.0", timeout_minutes: 25, job_timeout_minutes: 29, class: base }
-          - { name: "capability: Android emulator API 30 (macos-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", label: "macos-15-intel", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 58 || 25 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 62 || 29 }}", class: base }
           - { name: "capability: iOS simulator, newest runtime (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15>mac-15'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15>mac-15'] == 'ubuntu-26.04' && 'mac-15' || '' }}", label: "macos-15", make: check-ios-simulator, ios-simulator: true, ios-simulator-runtime: "newest", timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15>mac-15'] == 'ubuntu-26.04' && 140 || 60 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15>mac-15'] == 'ubuntu-26.04' && 144 || 64 }}", class: base }
           - { name: "capability: iOS 15.2 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=15.2", timeout_minutes: 50, job_timeout_minutes: 54, class: base }
           - { name: "capability: iOS 26.4 (macos-arm64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26'] }}", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.4", timeout_minutes: 50, job_timeout_minutes: 54, class: base }
@@ -294,9 +293,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -313,7 +312,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "action: row in macos-vm mac-15-intel (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-row, args: "WHERE=mac-15-intel", headless-display: true, free-disk-space: true, macos-vm: "x64", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
+          - { name: "action: row in macos-vm mac-15-intel (ubuntu-x64)", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", needs_key: true, make: check-row, args: "WHERE=mac-15-intel", headless-display: true, free-disk-space: true, macos-vm: "x64", timeout_minutes: 40, job_timeout_minutes: 44, class: base }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
@@ -329,9 +328,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -349,6 +348,9 @@ jobs:
       matrix:
         include:
           - { name: "capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-fat-volume, args: "WHERE=ubuntu-20.04 FAT_KIND=exfat", linux-vm: "ubuntu-20.04", linux-packages: "exfat-fuse exfat-utils", fat-volume: "exfat", timeout_minutes: 15, job_timeout_minutes: 19, class: pairwise }
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "27.2", ios-simulator-model: "iPhone 17e", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.5", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
+          - { name: "capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-phone-browser, args: "PHONE=x86sim-safari", ios-simulator: true, x86sim: true, ios-simulator-runtime: "26.3.1", timeout_minutes: 60, job_timeout_minutes: 64, class: pairwise }
           - { name: "capability: Android emulator API 22 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "22", timeout_minutes: 25, job_timeout_minutes: 29, class: pairwise }
           - { name: "capability: Android emulator API 23 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "23", timeout_minutes: 25, job_timeout_minutes: 29, class: pairwise }
           - { name: "capability: Android emulator API 24 (ubuntu-x64) [pairwise]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-android-emulator, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "24", timeout_minutes: 25, job_timeout_minutes: 29, class: pairwise }
@@ -377,9 +379,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -417,9 +419,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -451,11 +453,10 @@ jobs:
           - { name: "action: row (ubuntu-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04-arm'] }}", make: check-row, headless-display: true, free-disk-space: true, java: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "action: row (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 'mac-26' || '' }}", label: "macos-26", make: check-row, java: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 72 || 30 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 76 || 34 }}", class: portability }
           - { name: "action: row (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-row, java: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
-          - { name: "action: row (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", label: "macos-15-intel", make: check-row, java: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 68 || 30 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 72 || 34 }}", class: portability }
+          - { name: "action: row (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-row, java: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 68 || 30 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 72 || 34 }}", class: portability }
           - { name: "action: ci_tool wrapper (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 'mac-26' || '' }}", label: "macos-26", make: check-ci-tool, java: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 32 || 10 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-26>mac-26'] == 'ubuntu-26.04' && 36 || 14 }}", class: portability }
           - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-ci-tool, java: true, timeout_minutes: 10, job_timeout_minutes: 14, class: portability }
-          - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", label: "macos-15-intel", make: check-sdk-floor, fvm-floor: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 48 || 20 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 52 || 24 }}", class: portability }
-          - { name: "capability: Chrome (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", label: "macos-15-intel", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
+          - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] }}", virtual_mac: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 'mac-15-intel' || '' }}", needs_key: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && true || false }}", label: "macos-15-intel", make: check-sdk-floor, fvm-floor: true, timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 48 || 20 }}", job_timeout_minutes: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel>mac-15-intel'] == 'ubuntu-24.04' && 52 || 24 }}", class: portability }
           - { name: "action: row (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-row, java: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "capability: SDK floor (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, job_timeout_minutes: 24, class: portability }
           - { name: "capability: Chrome (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
@@ -474,9 +475,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -510,9 +511,9 @@ jobs:
       - name: Run the row with this checkout's own actions
         id: row
         env:
-          # The key of the x64 machine's image, for the rows of that machine alone
-          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}

@@ -284,6 +284,12 @@ List<String> _matrixFields(RunRow row) {
     'name: "${row.name}"',
     'runner: "\${{ fromJSON(needs.plan.outputs.runners)[\'${_runnerKey(row)}\'] }}"',
     if (virtualMac != null) 'virtual_mac: ${_either(row, "'${virtualMac.machine}'", "''")}',
+    // The steps file gives the image key to the rows that say they need it, so a
+    // package's file names no machine. A row of a machine says so only in it.
+    if (row.needsKey)
+      'needs_key: true'
+    else if (virtualMac != null && virtualMac.secret)
+      'needs_key: ${_either(row, 'true', 'false')}',
     if (row.label != null) 'label: "${row.label}"',
     'make: ${row.check}',
     if (row.args.isNotEmpty)
@@ -312,9 +318,11 @@ String scalarOf(String value) =>
 /// The plan table of [jobs], as the JSON contract `tool/support.plan.json`
 /// states: one object with `jobs`, each job's id, class, whether its rows keep or
 /// drop the unread files, how many of its rows each runner label takes, grant,
-/// waits, and whether it is run only for a same-repository run.
-String planTableJson(List<RowJob> jobs) {
-  final StringBuffer out = StringBuffer('{\n  "jobs": [\n');
+/// waits, and whether it is run only for a same-repository run. A model whose
+/// [virtualMacs] is on says so at the top, as the run's default switch.
+String planTableJson(List<RowJob> jobs, {bool virtualMacs = false}) {
+  final StringBuffer out = StringBuffer(
+      '{\n${virtualMacs ? '  "virtual_macs": true,\n' : ''}  "jobs": [\n');
   for (int i = 0; i < jobs.length; i++) {
     final RowJob job = jobs[i];
     final List<String> grant = <String>[
