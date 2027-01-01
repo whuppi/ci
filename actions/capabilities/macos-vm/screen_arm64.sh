@@ -14,7 +14,8 @@
 #            answer from the session `Aqua` as runner. macOS names runner the screen's
 #            owner some time before that session takes commands, and a command sent in
 #            between runs outside it. Then sshd is told to put every command of runner
-#            into the session, so the row's scripts stay as they are
+#            into the session, so the row's scripts stay as they are. A setup assistant
+#            that is open over the desktop is ended, and one that comes back is a warning
 #
 # At the end macOS must list a display with Metal; a machine that lists none has no screen
 # for the row and is red here, not in the row.
@@ -22,6 +23,7 @@
 # Usage: screen_arm64.sh <image folder> <system folder> <state folder> <cpus> <memory in MB> <ssh port> <device|login>
 : "${MACOS_VM_SCREEN_LIMIT:=900}"   # seconds the session at the screen may take to answer, after ssh does
 : "${MACOS_VM_SCREEN_PAUSE:=10}"    # seconds between two asks of that session
+: "${MACOS_VM_ASSISTANT_PAUSE:=10}" # seconds before the setup assistant is looked for, and again after it was ended
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -107,6 +109,25 @@ else
   said="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh "$where")" || said="no answer"
   [ "$said" = "Aqua runner" ] || vm_fail "a command of the row would run in '$said', and not in runner's session at the screen"
   echo "macos-vm: runner is logged in, and every command runs in the session at the screen"
+
+  # The setup assistant can open a window over the desktop although the keys say it was
+  # seen, and macOS slows a page in a window behind it. So the screen is looked at, after a
+  # pause: the window opens some seconds after the session answers.
+  assistant() {
+    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'pgrep -x "Setup Assistant" > /dev/null'
+  }
+  sleep "$MACOS_VM_ASSISTANT_PAUSE"
+  look=0
+  assistant || look=$?
+  if [ "$look" = 0 ]; then
+    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo pkill -x "Setup Assistant"' || true  # passes: the second look judges
+    echo "macos-vm: screen: the setup assistant was open over the desktop, and was ended"
+    sleep "$MACOS_VM_ASSISTANT_PAUSE"
+    look=0
+    assistant || look=$?
+    [ "$look" != 0 ] || echo "::warning::macos-vm: the setup assistant is open again over the desktop, so a window of the row may be hidden behind it" >&2
+  fi
+  [ "$look" -le 1 ] || echo "::warning::macos-vm: could not look for the setup assistant over the desktop (exit $look)" >&2
 fi
 
 displays="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh 'system_profiler SPDisplaysDataType' 2> /dev/null)" || displays=""

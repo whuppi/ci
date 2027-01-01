@@ -17,11 +17,16 @@
 #   a Podfile in the project, or ios-simulator
 #                    CocoaPods (guest_cocoapods.sh), when the system has no pod
 #   chrome, firefox  their install scripts; a major version is the package's floor
-#   safari           remote automation switched on, as the safari capability does
+#   safari           remote automation switched on, as the safari capability does, and
+#                    safaridriver started once and ended again (check_safari.sh --warm),
+#                    since its first start in a busy guest takes longer than a test waits
 #   fat-volume       make_volume.sh
 #   android-emulator the Android command line tools, the phone's address and a JDK. The phone
 #                    itself runs on the Linux host under KVM (run_row_in_macos_vm.sh), with
 #                    its keys api-level, android-emulator-* and hw-accel
+#   no android-emulator   the image's Android SDK, when it has one, moved into the row
+#                    user's home with ANDROID_HOME set, as a hosted Mac has one for
+#                    every row
 #   ios-simulator    install_runtime.sh, name_device.sh, the shared cache of the runtime's
 #                    libraries, wait_simulator.sh,
 #                    prove_safari_page.sh and lost_page.sh; it needs an Xcode in the image.
@@ -35,6 +40,9 @@
 #   ROW_<KEY>            the row's value of each key (upper case, _ for -); an unset one
 #                        has the default of tool/row_keys.txt, so fvm is on
 #   MACOS_VM_GUEST_DIR   the state folder in the guest (default ~/setup), which gets env.sh
+# Overrides for the offline test: MACOS_VM_IMAGE_SDK, where the image keeps its Android
+# SDK (default /Users/admin/android-sdk), and MACOS_VM_PLISTBUDDY (default
+# /usr/libexec/PlistBuddy).
 #
 # Usage: guest_macos_setup.sh [--check]
 : "${MACOS_VM_PHONE_CACHE_LIMIT:=900}"   # seconds simctl may take to list the devices, and then to build the shared cache of the phone's libraries
@@ -195,6 +203,23 @@ if [ -n "$(value_of android-emulator)" ]; then
   yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
   sdkmanager platform-tools > /dev/null
   [ -x "$ANDROID_HOME/platform-tools/adb" ] || die "sdkmanager installed no adb"
+else
+  # The image's SDK lies in the home of admin, which the row's user cannot read. Both homes
+  # are on one volume, so the move costs nothing, whatever the SDK weighs.
+  image_sdk="${MACOS_VM_IMAGE_SDK:-/Users/admin/android-sdk}"
+  sdk="$HOME/android-sdk"
+  if [ ! -e "$sdk" ] && sudo test -d "$image_sdk"; then
+    sudo mv "$image_sdk" "$sdk" || die "the image's Android SDK could not be moved from $image_sdk to $sdk"
+    sudo chown -R "$(id -un)" "$sdk" || die "the Android SDK in $sdk could not be handed to the row's user"
+  fi
+  if [ -d "$sdk" ]; then
+    echo "macos-vm: guest setup: the image's Android SDK, in $sdk"
+    add_line 'export ANDROID_HOME="$HOME/android-sdk"'
+    add_line 'export ANDROID_SDK_ROOT="$ANDROID_HOME"'
+    add_line 'export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"'
+  else
+    echo "macos-vm: guest setup: this image has no Android SDK, so ANDROID_HOME is not set"
+  fi
 fi
 
 if [ -n "$(value_of chrome)" ]; then
@@ -212,7 +237,8 @@ if [ -n "$(value_of safari)" ]; then
   echo "macos-vm: guest setup: safari"
   sudo safaridriver --enable
   safaridriver --version
-  /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" /Applications/Safari.app/Contents/Info.plist
+  bash "$capabilities/safari/check_safari.sh" --warm
+  "${MACOS_VM_PLISTBUDDY:-/usr/libexec/PlistBuddy}" -c "Print :CFBundleShortVersionString" /Applications/Safari.app/Contents/Info.plist
 fi
 
 if [ -n "$(value_of fat-volume)" ]; then

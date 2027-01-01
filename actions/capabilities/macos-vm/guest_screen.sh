@@ -91,7 +91,7 @@ SESSION
       defaults import com.apple.SetupAssistant - || echo "macos-vm: screen: admin has no settings of the assistant"
     defaults write com.apple.SetupAssistant LastSeenBuddyBuildVersion "$(sw_vers -buildVersion)"
     defaults write com.apple.SetupAssistant LastSeenCloudProductVersion "$(sw_vers -productVersion)"
-    for seen in CloudSetup Privacy Siri SiriSetup ScreenTime Appearance TouchIDSetup ApplePaySetup TrueTone Intelligence; do
+    for seen in Accessibility CloudSetup Privacy Siri SiriSetup ScreenTime Appearance TouchIDSetup ApplePaySetup TrueTone Intelligence; do
       defaults write com.apple.SetupAssistant "DidSee$seen" -bool true
     done
     # A screen saver would lock the screen under a long row.

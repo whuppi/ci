@@ -177,6 +177,7 @@ has "$system/usr/local/bin/in-session" 'DARWIN_USER_TEMP_DIR'
 has "$system/etc/sudoers.d/in-session" '!use_pty'
 [ -e "$system/var/db/.AppleSetupDone" ] || fail "the assistant would open at the first login"
 has "$dir/calls" "defaults write com.apple.SetupAssistant DidSeeIntelligence -bool true"
+has "$dir/calls" "defaults write com.apple.SetupAssistant DidSeeAccessibility -bool true"
 has "$dir/calls" "defaults -currentHost write com.apple.screensaver idleTime -int 0"
 ok "for a login runner is logged in by the system, with no assistant and no lock, and a command can be put into its session"
 has "$dir/calls" "defaults write com.apple.universalaccess reduceTransparency -bool true"
@@ -260,7 +261,17 @@ case "$last" in
   system_profiler*) printf '%s\n' "${DISPLAYS-      Chipset Model: llvmpipe
       Metal Support: Metal 3
           Resolution: 1024 x 768}" ;;
-  *ForceCommand*) cat > /dev/null; exit "${FORCE_EXIT:-0}" ;;
+  *ForceCommand*) cat > /dev/null; : > "$FLAGS/session"; exit "${FORCE_EXIT:-0}" ;;
+  # ASSISTANT: `once` is a setup assistant that stays ended, `back` one that does not,
+  # `late` one whose window opens 2 seconds after sshd was told to use the session.
+  pgrep*"Setup Assistant"*)
+    [ -z "${LOOK_EXIT:-}" ] || exit "$LOOK_EXIT"
+    if [ "${ASSISTANT:-}" = late ]; then
+      [ ! -f "$FLAGS/ended" ] && python3 -c 'import os, sys, time; sys.exit(time.time() - os.path.getmtime(sys.argv[1]) < 2)' "$FLAGS/session" || exit 1
+      exit 0
+    fi
+    [ "${ASSISTANT:-}" = back ] || { [ "${ASSISTANT:-}" = once ] && [ ! -f "$FLAGS/ended" ]; } || exit 1 ;;
+  "sudo pkill -x"*"Setup Assistant"*) : > "$FLAGS/ended" ;;
 esac
 STUB
 chmod +x "$dir"/bin/* "$dir"/arm/qemu-system-aarch64 "$dir"/old/qemu-system-aarch64
@@ -276,7 +287,7 @@ boot() {
   env PATH="$dir/bin:$PATH" CALLS="$dir/calls" FLAGS="$dir/flags" VM="$dir/vm" RUNNER_TEMP="$dir" INPUTS_ARCH=arm64 \
     MACOS_VM_DIR="$dir/vm" MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_SYSTEM_DIR="$dir/system" MACOS_VM_ICD_DIR="$dir/icd" \
     MACOS_VM_MEMINFO="$dir/meminfo" MACOS_VM_CGROUP="$dir/cgroup" \
-    MACOS_VM_START_PAUSE=0.3 MACOS_VM_LOGIN_PAUSE=0.2 MACOS_VM_SCREEN_PAUSE=0.2 MACOS_VM_TRY_LIMIT=5 MACOS_VM_END_LIMIT=20 \
+    MACOS_VM_START_PAUSE=0.3 MACOS_VM_LOGIN_PAUSE=0.2 MACOS_VM_SCREEN_PAUSE=0.2 MACOS_VM_ASSISTANT_PAUSE=0.1 MACOS_VM_TRY_LIMIT=5 MACOS_VM_END_LIMIT=20 \
     "$@" bash "$scripts/boot_macos_vm.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want, for: $*"; }
 }
@@ -308,6 +319,27 @@ has "$dir/out" "macos-vm: screen: Metal Support: Metal 3"
 has "$dir/out" "the screen is ready (login)"
 [ "$(count "ssh with a screen: bash -s")" = 0 ] || fail "what runs with nobody logged in was halted under a login"
 ok "a login: runner's password goes in as the login window reads it, the session is waited for, and sshd puts every command into it"
+
+[ "$(count 'pgrep -x "Setup Assistant"')" = 1 ] || fail "the screen was not looked at for the setup assistant"
+hasnt "$dir/calls" "pkill"
+hasnt "$dir/out" "setup assistant"
+ok "with no setup assistant over the desktop nothing is ended and nothing said"
+boot 0 MACOS_VM_SCREEN=login ASSISTANT=once MACOS_VM_ASSISTANT_PAUSE=0.1
+has "$dir/calls" 'sudo pkill -x "Setup Assistant"'
+has "$dir/out" "the setup assistant was open over the desktop, and was ended"
+hasnt "$dir/out" "::warning::"
+[ "$(count 'pgrep -x "Setup Assistant"')" = 2 ] || fail "the screen was not looked at again"
+ok "a setup assistant over the desktop is ended, which a line says"
+boot 0 MACOS_VM_SCREEN=login ASSISTANT=back MACOS_VM_ASSISTANT_PAUSE=0.1
+has "$dir/out" "::warning::macos-vm: the setup assistant is open again"
+has "$dir/out" "the screen is ready (login)"
+ok "one that comes back is a warning by name, and not red"
+boot 0 MACOS_VM_SCREEN=login ASSISTANT=late MACOS_VM_ASSISTANT_PAUSE=3
+has "$dir/out" "the setup assistant was open over the desktop, and was ended"
+ok "a window that opens only some seconds after the session answers is still seen"
+boot 0 MACOS_VM_SCREEN=login LOOK_EXIT=255
+has "$dir/out" "::warning::macos-vm: could not look for the setup assistant over the desktop (exit 255)"
+ok "a look that fails is a warning, never a silent pass"
 
 boot 0 MACOS_VM_SCREEN=device MACOS_VM_SCREEN_SIZE=800x600 INPUTS_MEMORY_MB=7000
 has "$dir/calls" "reims-graphics-pci,resolution=800x600"

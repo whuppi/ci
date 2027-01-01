@@ -92,6 +92,17 @@ case "$*" in
   "simctl runtime dyld_shared_cache update"*) sleep "${CACHE_SLEEP:-0}"; exit "${CACHE_EXIT:-0}" ;;
 esac
 STUB
+# sudo runs what it is asked, less chown, which only writes its words down.
+cat > "$dir/bin/sudo" <<'STUB'
+#!/bin/sh
+echo "sudo $*" >> "$CALLS"
+[ "$1" != chown ] || exit "${CHOWN_EXIT:-0}"
+exec "$@"
+STUB
+printf '#!/bin/sh\necho "safaridriver $*" >> "$CALLS"\n' > "$dir/bin/safaridriver"
+printf '#!/bin/sh\necho plistbuddy >> "$CALLS"\n' > "$dir/bin/plistbuddy"
+mkdir -p "$dir/actions/capabilities/safari" "$dir/home"
+printf 'echo "check_safari $*" >> "$CALLS"\nexit "${WARM_EXIT:-0}"\n' > "$dir/actions/capabilities/safari/check_safari.sh"
 chmod +x "$dir"/bin/*
 # setup <expected exit> <text of the output> [VAR=value...]
 setup() {
@@ -99,17 +110,41 @@ setup() {
   shift 2
   : > "$dir/calls"
   out="$(cd "$dir/work" && env PATH="$dir/bin:$PATH" CALLS="$dir/calls" HOME="$dir/home" MACOS_VM_GUEST_DIR="$dir/state" \
-    ROW_FVM=false ROW_IOS_SIMULATOR=true "$@" bash "$here/guest_macos_setup.sh" 2>&1)" || got=$?
+    ROW_FVM=false MACOS_VM_IMAGE_SDK="$dir/image-sdk" MACOS_VM_PLISTBUDDY="$dir/bin/plistbuddy" "$@" bash "$here/guest_macos_setup.sh" 2>&1)" || got=$?
   [ "$got" = "$want" ] || fail "the setup ended with $got, expected $want, for $*: $out"
   case "$out" in *"$text"*) ;; *) fail "the setup's output for $* lacks '$text': $out" ;; esac
 }
-setup 0 "guest setup done"
+setup 0 "guest setup done" ROW_IOS_SIMULATOR=true
 [ "$(grep -n -E 'dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-27-2|^wait_simulator U-1 27.2' "$dir/calls" | cut -d: -f2 | cut -d' ' -f1 | tr '\n' ' ')" = "xcrun wait_simulator " ] ||
   fail "the cache of the device's own runtime was not built before the phone's boot: $(cat "$dir/calls")"
 ok "the shared cache of the runtime the device is in is built before the phone boots"
-setup 1 "the shared cache of com.apple.CoreSimulator.SimRuntime.iOS-27-2 was not built" CACHE_EXIT=1
-setup 1 "was not built" CACHE_SLEEP=30 MACOS_VM_PHONE_CACHE_LIMIT=1
+setup 1 "the shared cache of com.apple.CoreSimulator.SimRuntime.iOS-27-2 was not built" ROW_IOS_SIMULATOR=true CACHE_EXIT=1
+setup 1 "was not built" ROW_IOS_SIMULATOR=true CACHE_SLEEP=30 MACOS_VM_PHONE_CACHE_LIMIT=1
 if grep wait_simulator "$dir/calls" > /dev/null; then fail "the phone was booted without its cache"; fi
-setup 1 "the device U-9 is in no runtime" NAMED=U-9
+setup 1 "the device U-9 is in no runtime" ROW_IOS_SIMULATOR=true NAMED=U-9
 ok "a cache that fails or hangs, and a device in no runtime, are red before the phone boots"
+
+# --- the image's Android SDK and Safari's driver -----------------------------
+setup 0 "this image has no Android SDK"
+if grep ANDROID_HOME "$dir/state/env.sh" > /dev/null; then fail "ANDROID_HOME is set with no SDK"; fi
+ok "an image with no Android SDK is no error, and a line says so"
+mkdir -p "$dir/image-sdk/platforms"
+setup 0 "the image's Android SDK, in $dir/home/android-sdk"
+[ -d "$dir/home/android-sdk/platforms" ] && [ ! -e "$dir/image-sdk" ] || fail "the SDK was not moved"
+grep -F "sudo chown -R $(id -un) $dir/home/android-sdk" "$dir/calls" > /dev/null || fail "the SDK was not handed to the user: $(cat "$dir/calls")"
+for line in 'export ANDROID_HOME="$HOME/android-sdk"' 'export ANDROID_SDK_ROOT="$ANDROID_HOME"' '$ANDROID_HOME/platform-tools:'; do
+  grep -F "$line" "$dir/state/env.sh" > /dev/null || fail "env.sh lacks $line: $(cat "$dir/state/env.sh")"
+done
+ok "the image's Android SDK is moved to the row's user, and the row's env names it"
+rm -rf "${dir:?}/home/android-sdk"
+mkdir -p "$dir/image-sdk"
+setup 1 "could not be handed to the row's user" CHOWN_EXIT=1
+ok "an SDK that cannot be handed over is red"
+rm -rf "${dir:?}/home/android-sdk" "${dir:?}/image-sdk"
+setup 0 "guest setup done" ROW_SAFARI=true
+[ "$(grep -E '^(check_safari|safaridriver --enable|plistbuddy)' "$dir/calls" | tr '\n' ' ')" = "safaridriver --enable check_safari --warm plistbuddy " ] ||
+  fail "the driver was not warmed after it was allowed: $(cat "$dir/calls")"
+setup 1 "" ROW_SAFARI=true WARM_EXIT=1
+if grep plistbuddy "$dir/calls" > /dev/null; then fail "the setup went on after a driver that never answered"; fi
+ok "a row with Safari warms its driver, and one that never answers ends the setup"
 echo "guest_macos_setup_test: all cases pass"
