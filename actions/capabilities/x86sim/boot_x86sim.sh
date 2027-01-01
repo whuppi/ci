@@ -5,10 +5,14 @@
 #   1. the runtime: the version of the row (x86sim_runtimes.sh), looked up in x86Sim's
 #      catalogue and fetched from Apple; for iOS 26 x86Sim also builds the shared cache.
 #      A runtime comes through Apple's own channel and is not pinned by this repository.
-#   2. the row's phone, a device of the row's model: its code translated ahead and booted to
-#      its home screen (once more if it does not get there: a first boot after the
-#      translation can hang). The row gets this device as it stands: nothing of x86Sim's
-#      freezes a device that is in no pool;
+#   2. the row's phone, a device of the row's model: its code translated ahead, booted to its
+#      home screen, stopped and booted again; the row gets the second start. The first boot
+#      of a device renders its wallpaper snapshots (x86Sim's docs/reference/USAGE.md: that
+#      boot renders and saves one, later boots do not), work that keeps the runner busy for
+#      minutes after the home screen is up. A boot that does not get there is tried once
+#      more: a first boot after the translation can hang. Nothing of x86Sim's freezes a
+#      device that is in no pool. The time the second boot began is written to
+#      second-boot in the state folder, for a reader of the phone's logs;
 #   3. a program named xcrun on the row's PATH (xcrun_stub.sh), and the values the
 #      ios-simulator capability gives a row, under its names: IOS_SIMULATOR_UDID,
 #      _RUNTIME, _VERSION, _BUILD, _DEVELOPER_DIR (empty, there is no Xcode) and _EVIDENCE;
@@ -30,6 +34,7 @@
 # uses:
 #   X86SIM_TMP       the folder of the state folder (default RUNNER_TEMP)
 #   X86SIM_PROVE     the script that proves the page (default ios-simulator's)
+#   X86SIM_LOADAVG   the file the host's load is read from (default /proc/loadavg)
 #
 # Result: when RESULT_FILE names a file, it gets udid, ios and build.
 #
@@ -86,16 +91,25 @@ phase "translating the runtime's code ahead"
 bounded "$X86SIM_TRANSLATE_LIMIT" "$x86sim" aot --device "$phone" update || die "the translation of iOS $runtime failed"
 short "setting the fidelity" fidelity "$phone" fast
 
-# One boot to the home screen, and once more when it does not get there.
-first_boot() {
+start_phone() {
   "$x86sim" start "$phone" --wait 120 && "$x86sim" --phone "$phone" wait home "$X86SIM_BOOT_LIMIT"
 }
-phase "booting it"
-if ! bounded "$X86SIM_BOOT_LIMIT" first_boot; then
-  echo "::warning::x86sim: the first boot did not reach the home screen; stopping the device and booting it once more"
-  bounded "$X86SIM_COMMAND_LIMIT" "$x86sim" stop "$phone" || true
-  bounded "$X86SIM_BOOT_LIMIT" first_boot || die "iOS $runtime did not reach its home screen in $X86SIM_BOOT_LIMIT seconds, twice"
-fi
+# boot <which>: one boot to the home screen, and once more when it does not get there.
+boot() {
+  local which="$1" began=$SECONDS
+  phase "the $which boot"
+  if ! bounded "$X86SIM_BOOT_LIMIT" start_phone; then
+    echo "::warning::x86sim: the $which boot did not reach the home screen; stopping the device and booting it once more"
+    bounded "$X86SIM_COMMAND_LIMIT" "$x86sim" stop "$phone" || true
+    bounded "$X86SIM_BOOT_LIMIT" start_phone ||
+      die "iOS $runtime did not reach its home screen on the $which boot in $X86SIM_BOOT_LIMIT seconds, twice"
+  fi
+  echo "x86sim: the $which boot took $((SECONDS - began))s"
+}
+boot first
+short "stopping the device after its first boot" stop "$phone"
+date '+%Y-%m-%d %H:%M:%S' > "$state/second-boot"
+boot second
 
 devices="$(bounded_out "$X86SIM_COMMAND_LIMIT" "$x86sim" tool xcrun simctl list devices -j)" || die "x86Sim did not list its devices"
 udid="$(jq -r --arg n "$phone" '[.devices[][] | select(.name == $n) | .udid][0] // ""' <<< "$devices")"
@@ -144,6 +158,7 @@ write_result udid "$udid"
 write_result ios "$runtime"
 write_result build "$build"
 
+echo "x86sim: the host's load before the Safari proof: $(cut -d' ' -f1-3 "${X86SIM_LOADAVG:-/proc/loadavg}") on $(getconf _NPROCESSORS_ONLN) processors"
 phase "proving that Safari loads a page"
 PATH="$stub:$PATH" IOS_SIMULATOR_UDID="$udid" bash "${X86SIM_PROVE:-$here/../ios-simulator/prove_safari_page.sh}" ||
   die "Safari on iOS $runtime did not load a page"

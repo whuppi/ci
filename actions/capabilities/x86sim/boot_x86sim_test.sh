@@ -30,6 +30,7 @@ case "$*" in
     tries=$(cat "$CALLS.tries" 2>/dev/null || echo 0)
     echo $((tries + 1)) > "$CALLS.tries"
     [ "$tries" -ge "${FIRST_BOOTS_FAIL:-0}" ] || exit 1
+    [ "$tries" -lt "${BOOTS_FAIL_FROM:-99}" ] || exit 1
     ;;
   "tool xcrun simctl list devices -j")
     echo "{\"devices\":{\"r\":[{\"udid\":\"U-1\",\"name\":\"${LISTED:-row-phone}\",\"state\":\"Booted\"}]}}" ;;
@@ -52,7 +53,8 @@ run() {
   mkdir -p "$dir/tmp/x86sim/bin" "$dir/tmp/runner"
   cp "$dir/x86sim" "$dir/tmp/x86sim/bin/x86sim"
   : > "$dir/result"
-  env CALLS="$dir/calls" X86SIM_TMP="$dir/tmp" RUNNER_TEMP="$dir/tmp/runner" X86SIM_PROVE="$dir/prove" \
+  echo "3.50 2.25 1.00 2/300 4000" > "$dir/loadavg"
+  env CALLS="$dir/calls" X86SIM_TMP="$dir/tmp" RUNNER_TEMP="$dir/tmp/runner" X86SIM_PROVE="$dir/prove" X86SIM_LOADAVG="$dir/loadavg" \
     RESULT_FILE="$dir/result" GITHUB_WORKSPACE="$dir/workspace" INPUTS_MODEL="iPhone 17e" INPUTS_RUNTIME=27.2 \
     ${@+"$@"} bash "$here/boot_x86sim.sh" > "$dir/out" 2>&1 || status=$?
   [ "$status" = "$want" ] || { cat "$dir/out" >&2; fail "exit $status, expected $want for $*"; }
@@ -67,9 +69,17 @@ aot --device row-phone update
 fidelity row-phone fast
 start row-phone --wait 120
 --phone row-phone wait home 900
+stop row-phone
+start row-phone --wait 120
+--phone row-phone wait home 900
 tool xcrun simctl list devices -j"
 got="$(grep -v '^prove ' "$dir/calls")"
 [ "$got" = "$expected" ] || { printf '%s\n' "$got" >&2; fail "the calls are not the expected ones, in order"; }
+[ "$(tail -n 1 "$dir/calls")" = "prove U-1 $dir/tmp/x86sim/stub/xcrun" ] || fail "Safari was not proved after the second start"
+has "$dir/out" "x86sim: the first boot took "
+has "$dir/out" "x86sim: the second boot took "
+has "$dir/out" "x86sim: the host's load before the Safari proof: 3.50 2.25 1.00 on "
+grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$' "$dir/tmp/x86sim/second-boot" || fail "the time of the second boot is not kept"
 has "$dir/calls" "prove U-1 $dir/tmp/x86sim/stub/xcrun"
 has "$dir/out" "x86sim: iOS 27.2 by x86Sim"
 has "$dir/out" "on Linux, not Apple's simulator on a Mac"
@@ -107,9 +117,15 @@ ok "no runtime is the newest proven one, and a version is looked up in the catal
 
 run 0 FIRST_BOOTS_FAIL=1
 has "$dir/out" "::warning::x86sim: the first boot did not reach the home screen"
-[ "$(grep -c '^start row-phone' "$dir/calls")" = 2 ] || fail "the device was not booted twice"
+[ "$(grep -c '^start row-phone' "$dir/calls")" = 3 ] || fail "a hung first boot was not tried again before the second"
 run 1 FIRST_BOOTS_FAIL=9
-has "$dir/out" "::error::x86sim: iOS 27.2 did not reach its home screen in 900 seconds, twice"
+has "$dir/out" "::error::x86sim: iOS 27.2 did not reach its home screen on the first boot in 900 seconds, twice"
+run 1 BOOTS_FAIL_FROM=1
+has "$dir/out" "did not reach its home screen on the second boot in 900 seconds, twice"
+hasnt "$dir/calls" "list devices"
+run 1 FAILS="stop row-phone"
+has "$dir/out" "stopping the device after its first boot failed"
+[ "$(grep -c '^start row-phone' "$dir/calls")" = 1 ] || fail "a device that did not stop was started again"
 run 1 BOOT_HANGS=1 X86SIM_BOOT_LIMIT=1
 has "$dir/out" "did not end in 1 seconds"
 hasnt "$dir/calls" "list devices"
