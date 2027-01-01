@@ -97,18 +97,21 @@ jobs:
           source "$RUNNER_TEMP/timed.sh"
           timed "boot" x86sim/ci/x86sim-ci.sh boot 1
       - name: A page in Safari
-        env: { DEVICE: "${{ steps.boot.outputs.device }}" }
         run: |
+          # A booted device of the pool stands frozen until someone takes it.
+          DEVICE="$(x86sim pool take --ttl 3600)"; echo "taken: $DEVICE"
           printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
           python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
           began=$SECONDS; opened=0; ran=0
           timeout 180 x86sim --phone "$DEVICE" openurl http://127.0.0.1:8099/ && opened=1
+          accepted=$((SECONDS - began))
           for _ in $(seq 1 60); do grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1 && { ran=1; break; }; sleep 5; done
           took=$((SECONDS - began))
+          sleep 5  # the script reports before the page is drawn
           timeout 120 x86sim --phone "$DEVICE" screenshot "$OUT/simulator.png" || echo "no screenshot"
           timeout 120 x86sim --phone "$DEVICE" snapshot > "$OUT/snapshot.txt" 2>&1 || true
           cat "$OUT/snapshot.txt"; kill "$server"
-          if [ "$ran" = 1 ]; then echo "- **Safari opened the page and ran its script: $took s**" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ "$ran" = 1 ]; then echo "- **Safari opened the page and ran its script: $took s** (openurl itself: $accepted s)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           echo "- **FAILED: the page's script did not run in $took s** (openurl accepted: $opened)" | tee -a "$GITHUB_STEP_SUMMARY"
           exit 1
       - name: What the device and the host say at the end
