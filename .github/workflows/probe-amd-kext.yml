@@ -101,7 +101,7 @@ jobs:
       max-parallel: 3
       matrix:
         kext: [patched]
-        copy: [1, 2, 3, 4, 5]
+        copy: [1, 2, 3, 4]
     steps:
       - name: The runner, and whether it is AMD's
         id: host
@@ -288,7 +288,10 @@ jobs:
           note "phone: ${boot:-no boot_completed}; input $input; run ended $status after $((SECONDS - started))s"
           echo "--- the kext after the phone"
           sudo /Users/runner/tools/amdhv-info stats
-          sudo dmesg | grep -i amdhv | tail -30
+          note "guest processors $(sysctl -n hw.ncpu), online $(sysctl -n hw.activecpu)"
+          sudo /Users/runner/tools/amdhv-info log | tail -80
+          sudo /Users/runner/tools/amdhv-info
+          ls -t /Library/Logs/DiagnosticReports 2>/dev/null | head -5
           df -h /
           vm_stat | sed -n 1,6p
           exit "$status"
