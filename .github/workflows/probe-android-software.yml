@@ -1,0 +1,197 @@
+name: Probe - the Android phone in the Intel machine with software alone
+
+# A probe branch only, and the run that decides. In mac-15-intel, on whatever
+# runner comes, the phone boots with no accelerator (-accel off), and then the
+# deleted row's whole check runs as that row ran it: the capability's own boot,
+# its wait for input, its page in the phone's browser and the row's make target.
+# Beside it, each thing that could shorten the boot, one change at a time, all on
+# one machine so that the runner is the same.
+on:
+  push:
+    branches: ['probe/android-software']
+
+permissions: {}
+
+jobs:
+  android:
+    name: ${{ matrix.what }} (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { what: row, copy: 1, minutes: 150 }
+          - { what: row, copy: 2, minutes: 150 }
+          - { what: row, copy: 3, minutes: 150 }
+          - { what: row, copy: 4, minutes: 150 }
+          - { what: speed, copy: 1, minutes: 330 }
+          - { what: speed, copy: 2, minutes: 330 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c779cfb0a4d5a7242fd574d6628a896b256a94cf
+          persist-credentials: false
+          path: ci
+
+      - name: The runner, and its command line tools set aside
+        shell: bash
+        run: |
+          set -euo pipefail
+          model="$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')"
+          echo "::notice::probe: host processor '$model', $(nproc) processors"
+          free -m
+          cp -R "${ANDROID_HOME:?}/cmdline-tools/latest" "$RUNNER_TEMP/cmdline-tools"
+
+      - name: Boot the x64 machine
+        id: vm
+        uses: ./ci/actions/capabilities/macos-vm
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        with:
+          arch: x64
+
+      - name: The phone in the guest
+        shell: bash
+        env:
+          DIR: ${{ steps.vm.outputs.dir }}
+          WHAT: ${{ matrix.what }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/probe/guest.sh" <<'GUEST'
+          set -uo pipefail
+          what="$1"
+          ci=/Users/runner/ci
+          cd "$ci" || exit 1
+          source tool/ci/capability_lib.sh
+          source tool/versions.env
+          note() { echo "::notice::probe: $*"; }
+          note "guest '$(sysctl -n machdep.cpu.brand_string)', kern.hv_support $(sysctl -n kern.hv_support), $(sysctl -n hw.ncpu) processors, $(($(sysctl -n hw.memsize) / 1048576)) MB"
+
+          bash tool/fetch_verified.sh \
+            "https://aka.ms/download-jdk/microsoft-jdk-$JDK_VERSION-macos-x64.tar.gz" "$JDK_SHA256_MACOS_X64" /tmp/jdk.tar.gz || exit 1
+          mkdir -p /Users/runner/jdk && tar -xzf /tmp/jdk.tar.gz -C /Users/runner/jdk && rm -f /tmp/jdk.tar.gz || exit 1
+          java_bin="$(find /Users/runner/jdk -path '*/Contents/Home/bin/java' | sed -n 1p)"
+          [ -n "$java_bin" ] || exit 1
+          export JAVA_HOME="${java_bin%/bin/java}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_HOME=/Users/runner/android-sdk ANDROID_SDK_ROOT=/Users/runner/android-sdk
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME=/Users/runner/.android/avd
+          export RUNNER_OS=macOS CI=true ANDROID_I_WANT_MY_TCG=yes
+
+          # The launch line of the capability takes the probe's words; -accel off is in
+          # every run.
+          sed -i '' 's/-port 5554 -avd test "\$@"/-port 5554 -avd test -accel off ${PROBE_WORDS:-} "$@"/' \
+            actions/capabilities/android-emulator/emulator.sh
+          # The renderer too, since a second -gpu before the capability's own would be overridden.
+          sed -i '' 's/-gpu swiftshader_indirect/-gpu ${PROBE_GPU:-swiftshader_indirect}/' actions/capabilities/android-emulator/emulator.sh
+          grep -q -- '-accel off' actions/capabilities/android-emulator/emulator.sh || { echo "the launch line was not changed"; exit 1; }
+          grep -q 'PROBE_GPU' actions/capabilities/android-emulator/emulator.sh || { echo "the renderer was not changed"; exit 1; }
+
+          # The times a boot under software needs, wider than the capability's own.
+          export ANDROID_EMULATOR_BOOT_LIMIT=1800 ANDROID_EMULATOR_ADB_LIMIT=300 ANDROID_EMULATOR_SETTLE_LIMIT=1800
+          export ANDROID_EMULATOR_IDLE_LIMIT=1800 ANDROID_EMULATOR_FOCUS_LIMIT=900 ANDROID_EMULATOR_PAGE_LIMIT=1800
+
+          bash actions/capabilities/android-emulator/adb_start.sh || exit 1
+          avdmgr=""
+
+          # stamp: each line with the seconds since the run began.
+          stamp() { perl -MTime::HiRes=time -ne 'BEGIN { $| = 1; $s = time } printf "[w %8.1f] %s", time - $s, $_'; }
+          # sample <file>: every 30 s the emulator's memory and processor time.
+          sample() {
+            while sleep 30; do
+              ps -A -o rss=,time=,command= | grep '[q]emu-system' | head -1 | awk '{ print $1, $2 }' >> "$1"
+            done
+          }
+
+          # phone <name> <image> <api level> <emulator words> [<lcd> [<renderer>]]
+          # One boot as the row's capability makes it, then the row's target.
+          phone() {
+            local name="$1" image="$2" level="$3" words="$4" lcd="${5:-}" log="/tmp/phone-$1.log" mem="/tmp/mem-$1" status started tag
+            export INPUTS_IMAGE="$image" INPUTS_API_LEVEL="$level" PROBE_WORDS="$words" ANDROID_EMULATOR_LEVEL="$level" PROBE_GPU="${6:-swiftshader_indirect}"
+            rm -rf "${ANDROID_AVD_HOME:?}" /tmp/work
+            mkdir -p "$ANDROID_AVD_HOME" /tmp/work
+            RESULT_FILE="" bash actions/capabilities/android-emulator/emulator_version.sh || { note "$name: the image was not installed"; return 0; }
+            [ -n "$avdmgr" ] || avdmgr="$(bash actions/capabilities/android-emulator/avdmanager_path.sh)" || return 0
+            tag="$(bash actions/capabilities/android-emulator/image_tag.sh "$level" "$image")" || return 0
+            echo no | "$avdmgr" create avd --force -n test --abi x86_64 --package "system-images;android-$level;$tag;x86_64" > /dev/null || return 0
+            printf 'hw.ramSize=2048M\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+            if [ -n "$image" ]; then printf 'disk.dataPartition.size=4096M\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"; fi
+            if [ -n "$lcd" ]; then
+              sed -i '' '/^hw\.lcd\./d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+              printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=120\n' "${lcd%x*}" "${lcd#*x}" >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+            fi
+            cd /tmp/work || return 0
+            printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" > env.sh
+            : > "$mem"
+            sample "$mem" &
+            local sampler=$!
+            started=$SECONDS
+            INPUTS_ENV_FILE=/tmp/work/env.sh ROW_TIMEOUT=90 ROW_MAKE=check-android-emulator SNAP_FLAG=-no-snapshot \
+              INPUTS_FIREFOX_ANDROID=false INPUTS_RECONCILE=false GITHUB_WORKSPACE=/tmp/work \
+              BOUNDED_GROUP=1 bounded 4800 bash "$ci/actions/capabilities/android-emulator/emulator.sh" run \
+              "make -C $ci check-android-emulator" 2>&1 | stamp > "$log"
+            status=${PIPESTATUS[0]}
+            kill "$sampler" 2>/dev/null
+            cd "$ci" || return 0
+            echo "::group::$name: the run"
+            grep -E 'emulator\.sh:|boot_completed after|settled after|broadcasts idle|has the focus|android-emulator:|sdk level|rejected|Error|error|FAIL|hanging|Segmentation' "$log" | head -40
+            tail -25 "$log"
+            echo "::endgroup::"
+            local boot settled idle focus input=unknown peak
+            boot="$(sed -n 's/.*boot_completed after \([0-9]*\)s.*/\1/p' "$log" | sed -n 1p)"
+            settled="$(sed -n 's/.*settled after \([0-9]*\)s more.*/\1/p' "$log" | sed -n 1p)"
+            idle="$(sed -n 's/.*broadcasts idle after \([0-9]*\)s.*/\1/p' "$log" | sed -n 1p)"
+            focus="$(sed -n 's/.*has the focus after \([0-9]*\)s.*/\1/p' "$log" | sed -n 1p)"
+            grep -q 'rejected input' "$log" && input=rejected
+            grep -q 'sdk level' "$log" && input=taken
+            peak="$(awk 'BEGIN { m = 0 } $1 > m { m = $1 } END { print int(m / 1024) }' "$mem")"
+            note "$name: boot ${boot:-never}s, settle ${settled:-never}s, idle ${idle:-never}s, focus ${focus:-never}s, input $input, whole run $((SECONDS - started))s ended $status, emulator peak ${peak} MB, $(tail -1 "$mem" | awk '{ print "processor time " $2 }')"
+            pkill -9 -f qemu-system 2>/dev/null
+            sleep 5
+          }
+
+          if [ "$what" = row ]; then
+            phone row "" 30 "-cores 2"
+          else
+            # One change at a time from the row's own, which runs first and last.
+            phone base "" 30 "-cores 2"
+            phone one-processor "" 30 "-cores 1"
+            phone four-processors "" 30 "-cores 4"
+            phone image-default default 30 "-cores 2"
+            phone renderer-in-guest "" 30 "-cores 2" "" guest
+            phone smaller-screen "" 30 "-cores 2" 240x320
+            # The capability boots with -no-boot-anim, so this one shows what it saves.
+            cp actions/capabilities/android-emulator/emulator.sh /tmp/emulator.sh.keep
+            sed -i '' 's/ -no-boot-anim / /' actions/capabilities/android-emulator/emulator.sh
+            phone with-boot-animation "" 30 "-cores 2"
+            cp /tmp/emulator.sh.keep actions/capabilities/android-emulator/emulator.sh
+            phone base-again "" 30 "-cores 2"
+          fi
+          vm_stat | sed -n 1,6p
+          sysctl vm.swapusage
+          df -h /
+          GUEST
+          vm="$(cd "$DIR" && pwd)"
+          if [ -f "$vm/limits.sh" ]; then source "$vm/limits.sh"; fi
+          source ci/actions/capabilities/macos-vm/macos_vm_lib.sh
+          COPYFILE_DISABLE=1 tar -C ci -cf - . | vm_ssh 'rm -rf ci && mkdir ci && tar -C ci -xf -'
+          tar -C "$RUNNER_TEMP" -cf - cmdline-tools |
+            vm_ssh 'mkdir -p android-sdk/cmdline-tools && tar -C android-sdk/cmdline-tools -xf - && mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest'
+          vm_ssh 'cat > guest.sh' < "$RUNNER_TEMP/probe/guest.sh"
+          vm_ssh "bash -l guest.sh $WHAT"
+
+      - name: Stop the machine
+        if: always() && steps.vm.outputs.dir != ''
+        shell: bash
+        env:
+          MACOS_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh
+
+      - name: The runner after
+        if: always()
+        shell: bash
+        run: free -m; df -h /
