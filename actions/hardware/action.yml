@@ -1,0 +1,37 @@
+name: Hardware
+description: >
+  Says in one line what the runner is, and holds a Mac against the label its row
+  claims. actions/row-setup calls it once it has read the row, so a row and a
+  package that calls row-setup and row-run itself both have it.
+
+inputs:
+  label:
+    description: "The runner label the row claims (the row key label); empty on a row that claims none"
+    required: false
+    default: ''
+  virtual-mac:
+    description: "The machine of the table that runs the row in place of the label (the row key virtual_mac), or empty"
+    required: false
+    default: ''
+  macos-vm:
+    description: "The row key macos-vm: when it is set, the system is compared inside that machine and not here"
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # What the row runs on, for a reader who asks why it was slow.
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/machine.sh"
+
+    # A Mac that is not the system the row claims is red before anything is
+    # installed. A row that runs in the macOS machine is compared inside it
+    # (macos-vm/guest_macos_setup.sh), since its host is a Linux runner.
+    - name: Check the system against the row's label
+      if: runner.os == 'macOS' && inputs.macos-vm == ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/check_label.sh"
+      env:
+        ROW_LABEL: ${{ inputs.label }}
+        ROW_VIRTUAL_MAC: ${{ inputs.virtual-mac }}

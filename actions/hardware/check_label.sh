@@ -17,7 +17,7 @@
 # sw_vers and xcodebuild on PATH.
 #
 # Usage: check_label.sh
-: "${ROW_SETUP_XCODE_LIMIT:=600}"   # seconds xcodebuild may take to say its version; its first call on a fresh machine is slow
+: "${HARDWARE_XCODE_LIMIT:=600}"   # seconds xcodebuild may take to say its version; its first call on a fresh machine is slow
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -54,7 +54,7 @@ case "$(uname -m)" in
 esac
 found_xcode=""
 if [ "$has_xcode" = true ]; then
-  said="$(bounded_out "$ROW_SETUP_XCODE_LIMIT" xcodebuild -version 2>&1)" || die "the row claims $label with Xcode $want_xcode, and this machine gives no Xcode: $said"
+  said="$(bounded_out "$HARDWARE_XCODE_LIMIT" xcodebuild -version 2>&1)" || die "the row claims $label with Xcode $want_xcode, and this machine gives no Xcode: $said"
   found_xcode="$(sed -n 's/^Xcode \([0-9][0-9]*\).*/\1/p' <<< "$said")"
 fi
 

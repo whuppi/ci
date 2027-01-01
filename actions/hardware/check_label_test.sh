@@ -64,6 +64,6 @@ run 0 "" ROW_LABEL=ubuntu-24.04 MACOS=26.0
 run 0 "" ROW_LABEL=macos-15 SYSTEM=Linux MACOS=26.0
 [ ! -s "$dir/out" ] || fail "a system that is no Mac got a line"
 ok "no label, a label the table does not know, one of another system and a system that is no Mac are not compared"
-run 1 "gives no Xcode" ROW_LABEL=macos-15 XCODE_SLEEP=30 ROW_SETUP_XCODE_LIMIT=1
+run 1 "gives no Xcode" ROW_LABEL=macos-15 XCODE_SLEEP=30 HARDWARE_XCODE_LIMIT=1
 ok "an Xcode that hangs is red at its limit"
 echo "check_label_test: all cases pass"

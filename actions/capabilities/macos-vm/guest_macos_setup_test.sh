@@ -16,11 +16,11 @@ ok() { echo "ok: $1"; }
 # The script runs in a copy of its tree with the real key list. A list from before the
 # one key `cache` still has the keys that it replaced, and is read without them.
 here="$dir/actions/capabilities/macos-vm"
-mkdir -p "$here" "$dir/tool/ci" "$dir/actions/row-setup"
+mkdir -p "$here" "$dir/tool/ci" "$dir/actions/hardware"
 cp "$real/guest_macos_setup.sh" "$here/"
 # The check of the system is a stub that writes down what it was asked; check_label_test.sh
 # proves the check itself.
-printf 'echo "check_label ${ROW_LABEL:-} ${ROW_VIRTUAL_MAC:-}" >> "$CALLS"\nexit "${LABEL_EXIT:-0}"\n' > "$dir/actions/row-setup/check_label.sh"
+printf 'echo "check_label ${ROW_LABEL:-} ${ROW_VIRTUAL_MAC:-}" >> "$CALLS"\nexit "${LABEL_EXIT:-0}"\n' > "$dir/actions/hardware/check_label.sh"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/tool/ci/"
 keys="$dir/tool/row_keys.txt"
 if grep -E '^[+]?cache([[:space:]]|$)' "$root/tool/row_keys.txt" > /dev/null; then

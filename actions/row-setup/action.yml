@@ -61,10 +61,6 @@ runs:
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/start_clock.sh"
 
-    # What the row runs on, for a reader who asks why it was slow.
-    - shell: bash
-      run: bash "$GITHUB_ACTION_PATH/machine.sh"
-
     # The step reads the row's keys and their defaults from tool/row_keys.txt.
     # Every later step reads its switches from this step's outputs.
     - id: row
@@ -75,16 +71,13 @@ runs:
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
         INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
 
-    # A Mac that is not the system the row claims is red before anything is
-    # installed. A row that runs in the macOS machine is compared inside it
-    # (macos-vm/guest_macos_setup.sh), since its host is a Linux runner.
-    - name: Check the system against the row's label
-      if: runner.os == 'macOS' && steps.row.outputs.macos-vm == ''
-      shell: bash
-      run: bash "$GITHUB_ACTION_PATH/check_label.sh"
-      env:
-        ROW_LABEL: ${{ steps.row.outputs.label }}
-        ROW_VIRTUAL_MAC: ${{ steps.row.outputs.virtual_mac }}
+    # What the runner is, and whether it is the system the row's label claims,
+    # before anything is installed.
+    - uses: whuppi/ci/actions/hardware@main
+      with:
+        label: ${{ steps.row.outputs.label }}
+        virtual-mac: ${{ steps.row.outputs.virtual_mac }}
+        macos-vm: ${{ steps.row.outputs.macos-vm }}
 
     # What the row's `cache` key makes of this run (tool/ci/cache_mode.sh).
     - id: cache

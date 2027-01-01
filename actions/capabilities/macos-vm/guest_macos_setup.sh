@@ -105,7 +105,7 @@ esac
 
 [ "$(uname -s)" = Darwin ] || die "guest_macos_setup.sh sets up the macOS guest, and this is $(uname -s)"
 # The guest is the system the row claims, before anything is set up in it.
-bash "$root/actions/row-setup/check_label.sh"
+bash "$root/actions/hardware/check_label.sh"
 source "$root/tool/versions.env"
 state="${MACOS_VM_GUEST_DIR:-$HOME/setup}"
 rm -rf "${state:?}"

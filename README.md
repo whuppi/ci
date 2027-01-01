@@ -283,6 +283,7 @@ Call each as `whuppi/ci/actions/<name>@vX.Y.Z`.
 |:---|:---|:---|
 | `actions/row` | takes a row, runs `row-setup`, then `row-run` | you |
 | `actions/row-setup` | sets up every capability that the row names | you, when you need steps of your own before `row-run` |
+| `actions/hardware` | says what the runner is, and holds a Mac against the label its row claims | `row-setup` |
 | `actions/row-run` | runs the row's make target, on the direct, emulator or `linux-vm` path, then saves the caches | the same |
 | `actions/plan` | decides what a run takes: which jobs, and which machine each runner label means | you; this repository's `checks.yml` |
 | `actions/gate` | judges a gate job's needed jobs, and names each one that fails | your gate job |
