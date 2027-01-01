@@ -10,10 +10,7 @@
 # snapshot saved then holds a half-started system that every later run
 # resumes: input never appears, or the guest drops off adb minutes later.
 # So both commands wait for the services and the package manager first.
-: "${ANDROID_EMULATOR_SETTLE_LIMIT:=300}"       # the services, settings and package manager answer
 : "${ANDROID_EMULATOR_SETTLE_PAUSE:=1}"         # seconds between looks at the services and settings
-: "${ANDROID_EMULATOR_IDLE_LIMIT:=300}"         # the broadcasts the boot set off are delivered
-: "${ANDROID_EMULATOR_FOCUS_LIMIT:=120}"        # a window has the input focus
 
 service_up() { adb_ shell service check "$1" 2>/dev/null | grep "Service $1: found" >/dev/null; }
 # The settings command answers. prepare switches animations off through it;

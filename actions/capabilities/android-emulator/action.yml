@@ -70,6 +70,10 @@ inputs:
       repository's cache package; a ref that is not protected never writes.
     required: false
     default: 'true'
+  accel:
+    description: "Empty takes the accelerator the system gives (KVM, Hypervisor.framework, WHPX); 'none' boots the phone with no accelerator, by an Intel Mac or the x64 machine alone, with no snapshot and no cache of it. It is not what a developer's Mac does"
+    required: false
+    default: ''
   cold-boot:
     description: "Force cold boot even when snapshot cache exists"
     required: false
@@ -94,6 +98,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Check the accelerator
+      if: inputs.accel != ''
+      shell: bash
+      env:
+        ROW_ANDROID_ACCEL: ${{ inputs.accel }}
+        ROW_ANDROID_EMULATOR: 'true'
+      run: bash "$GITHUB_ACTION_PATH/check_android_accel.sh"
+
     # ── System image tag ──
     # aosp_atd wherever Google publishes it (API 30 and up), the default image
     # below that; image_tag.sh reads levels.txt and fails a level with no image.
@@ -139,7 +151,7 @@ runs:
     # key is exact: a snapshot resumed on another emulator or system image comes
     # up dead.
     - name: Restore AVD cache
-      if: runner.os != 'Linux' && inputs.avd-cache == 'true'
+      if: runner.os != 'Linux' && inputs.avd-cache == 'true' && inputs.accel == ''
       id: avd
       uses: whuppi/ci/actions/capabilities/registry-cache@main
       with:
@@ -162,6 +174,7 @@ runs:
       if: >-
         runner.os != 'Linux' &&
         runner.os != 'Windows' &&
+        inputs.accel == '' &&
         (inputs.avd-cache == 'true' || inputs.avd-cache-save == 'true') &&
         steps.avd.outputs.cache-hit != 'true'
       shell: bash
@@ -186,7 +199,8 @@ runs:
         INPUTS_IMAGE: ${{ inputs.image }}
         # Linux boots cold every run: 22 s measured, and a snapshot resumed on
         # another runner hung with its package manager silent.
-        SNAP_FLAG: ${{ (inputs.cold-boot == 'true' || runner.os == 'Linux') && '-no-snapshot' || '-no-snapshot-save' }}
+        SNAP_FLAG: ${{ (inputs.cold-boot == 'true' || runner.os == 'Linux' || inputs.accel != '') && '-no-snapshot' || '-no-snapshot-save' }}
+        INPUTS_ACCEL: ${{ inputs.accel }}
         INPUTS_FIREFOX_ANDROID: ${{ inputs.firefox-android }}
         INPUTS_SCRIPT: ${{ inputs.script }}
         INPUTS_REPORT_JSON: ${{ inputs.report-json }}
@@ -240,6 +254,7 @@ runs:
     - name: Save AVD cache
       if: >-
         runner.os != 'Linux' &&
+        inputs.accel == '' &&
         always() &&
         inputs.avd-cache-save == 'true' &&
         steps.avd.outputs.cache-hit != 'true' &&

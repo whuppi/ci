@@ -193,4 +193,27 @@ ok "an oras that could not be installed leaves the row going, with no path to it
 setup 1 "this machine's python3 does not run" ROW_REGISTRY_CACHE=selfcheck PATH="$dir/broken:$dir/bin:$PATH"
 if grep ensure_oras "$dir/calls" > /dev/null; then fail "the setup went on with no python3"; fi
 ok "a python3 that does not run is red"
+# --- a phone, on the host or in the guest -------------------------------------
+# The JDK is a stub archive, sdkmanager a stub that makes adb, and the script that
+# installs the emulator and its image writes what it was asked.
+mkdir -p "$dir/actions/capabilities/android-emulator" "$dir/jdk-image/jdk/Contents/Home/bin"
+printf '#!/bin/sh\nexit 0\n' > "$dir/jdk-image/jdk/Contents/Home/bin/java"
+chmod +x "$dir/jdk-image/jdk/Contents/Home/bin/java"
+tar -C "$dir/jdk-image" -czf "$dir/jdk.tar.gz" jdk
+printf 'cp %q "$3"\n' "$dir/jdk.tar.gz" > "$dir/tool/fetch_verified.sh"
+cat > "$dir/bin/sdkmanager" <<'STUB'
+#!/bin/sh
+case "$*" in platform-tools) mkdir -p "$ANDROID_HOME/platform-tools" && printf '#!/bin/sh\n' > "$ANDROID_HOME/platform-tools/adb" && chmod +x "$ANDROID_HOME/platform-tools/adb" ;; esac
+STUB
+chmod +x "$dir/bin/sdkmanager"
+printf 'echo "emulator_version $INPUTS_API_LEVEL $INPUTS_IMAGE" >> "$CALLS"\n' > "$dir/actions/capabilities/android-emulator/emulator_version.sh"
+setup 0 "guest setup done" ROW_ANDROID_EMULATOR=true ROW_API_LEVEL=30
+grep -F 'export ANDROID_SERIAL=10.0.2.2:5555' "$dir/state/env.sh" > /dev/null || fail "a phone on the host is not named"
+if grep -F emulator_version "$dir/calls" > /dev/null; then fail "the host's phone installed an emulator in the guest"; fi
+rm -rf "$dir/home/android-sdk"
+setup 0 "guest setup done" ROW_ANDROID_EMULATOR=true ROW_API_LEVEL=30 ROW_ANDROID_ACCEL=none
+if grep -F ANDROID_SERIAL "$dir/state/env.sh" > /dev/null; then fail "a phone of the guest is named as one on the host"; fi
+grep -F 'emulator_version 30' "$dir/calls" > /dev/null || fail "the emulator and image were not installed: $(cat "$dir/calls")"
+ok "a phone on the host is named by its address; a phone of the guest gets its emulator and image"
+
 echo "guest_macos_setup_test: all cases pass"

@@ -41,7 +41,6 @@
 # runner uses:
 #   ANDROID_EMULATOR_ADB      the adb program (default $ANDROID_HOME/platform-tools/adb)
 #   ANDROID_EMULATOR_SERIAL   the emulator's serial (default emulator-5554)
-: "${ANDROID_EMULATOR_PAGE_LIMIT:=300}"   # seconds the browser may take to load a page; a test program gives its own page 180
 : "${ANDROID_EMULATOR_PAGE_PAUSE:=1}"     # seconds between looks for the page
 : "${ANDROID_EMULATOR_SCREEN_PAUSE:=20}"  # seconds between two screens saved while the row's command runs
 set -euo pipefail

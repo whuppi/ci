@@ -63,7 +63,7 @@ done
 #                     package in linux-packages instead
 #   safari, ios-simulator   macOS only
 #   hw-accel, android-emulator and its value keys android-emulator-image,
-#                     android-emulator-firefox and android-emulator-reconcile, api-level, report-json   the guest is a virtual
+#                     android-emulator-firefox, android-emulator-reconcile and android-accel, api-level, report-json   the guest is a virtual
 #                     machine on the runner's own /dev/kvm, and no page offers a
 #                     second level of KVM inside it, so an emulator there would
 #                     run without acceleration
@@ -75,7 +75,7 @@ done
 #   label, virtual_mac, macos-vm, macos-vm-system, screen   a row runs in one machine, this one or that
 #   x86sim            the phone runs on the runner itself, not in the machine
 bad=""
-for key in label virtual_mac macos-vm macos-vm-system screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime gradle-cache registry-cache registry-cache-path; do
+for key in label virtual_mac macos-vm macos-vm-system screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile android-accel api-level report-json ios-simulator ios-simulator-runtime gradle-cache registry-cache registry-cache-path; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

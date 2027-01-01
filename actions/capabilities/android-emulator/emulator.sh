@@ -35,6 +35,17 @@
 : "${ANDROID_EMULATOR_STOP_PAUSE:=0.1}"         # seconds between looks at the stopping emulator
 : "${ANDROID_EMULATOR_WATCH_STOP_LIMIT:=5}"     # the browser's watch ends after TERM, or it is killed
 : "${ANDROID_EMULATOR_QUIET_PAUSE:=5}"          # the quiet period before a snapshot is saved
+# The limits of a phone that boots with no accelerator (INPUTS_ACCEL=none) take the
+# place of the usual ones; the wait for the input focus needs no wider one, at most 6
+# seconds. Measured in the x64 macOS machine: boot_completed after 368 to 878 seconds
+# (a Xeon 6975P-C the fastest, an EPYC 7763 the slowest), then at most 68 seconds to
+# settle and 293 for the broadcasts. No run has timed one adb call or a browser's page,
+# so those two limits are wide guesses.
+: "${ANDROID_EMULATOR_SOFTWARE_BOOT_LIMIT:=1800}"    # seconds to boot_completed
+: "${ANDROID_EMULATOR_SOFTWARE_ADB_LIMIT:=300}"      # one adb call; not measured
+: "${ANDROID_EMULATOR_SOFTWARE_SETTLE_LIMIT:=600}"   # the services, settings and package manager answer
+: "${ANDROID_EMULATOR_SOFTWARE_IDLE_LIMIT:=900}"     # the broadcasts of the boot are delivered
+: "${ANDROID_EMULATOR_SOFTWARE_PAGE_LIMIT:=1800}"    # the browser loads a page; not measured
 set -uo pipefail
 
 SDK="${ANDROID_HOME:?ANDROID_HOME is not set}"
@@ -51,6 +62,22 @@ API="${INPUTS_API_LEVEL:?INPUTS_API_LEVEL is not set}"
 RAM=2048M
 TMP="${ANDROID_EMULATOR_TMP:-/tmp}"
 here="$(cd "$(dirname "$0")" && pwd)"
+# A phone with no accelerator boots many times slower. Its limits are set before the
+# files below give theirs, and exported for the scripts this one starts; a limit the
+# caller set stands.
+accel_words=()
+case "${INPUTS_ACCEL:-}" in
+  "") ;;
+  none)
+    accel_words=(-accel off)
+    export ANDROID_I_WANT_MY_TCG=yes  # the emulator refuses software emulation without it
+    export ANDROID_EMULATOR_BOOT_LIMIT="${ANDROID_EMULATOR_BOOT_LIMIT:-$ANDROID_EMULATOR_SOFTWARE_BOOT_LIMIT}"
+    export ANDROID_EMULATOR_ADB_LIMIT="${ANDROID_EMULATOR_ADB_LIMIT:-$ANDROID_EMULATOR_SOFTWARE_ADB_LIMIT}"
+    export ANDROID_EMULATOR_SETTLE_LIMIT="${ANDROID_EMULATOR_SETTLE_LIMIT:-$ANDROID_EMULATOR_SOFTWARE_SETTLE_LIMIT}"
+    export ANDROID_EMULATOR_IDLE_LIMIT="${ANDROID_EMULATOR_IDLE_LIMIT:-$ANDROID_EMULATOR_SOFTWARE_IDLE_LIMIT}"
+    export ANDROID_EMULATOR_PAGE_LIMIT="${ANDROID_EMULATOR_PAGE_LIMIT:-$ANDROID_EMULATOR_SOFTWARE_PAGE_LIMIT}" ;;
+  *) echo "::error::android-emulator: accel is empty or 'none', not '$INPUTS_ACCEL'" >&2; exit 1 ;;
+esac
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/settle.sh"
@@ -114,7 +141,7 @@ launch() {
   # the host's Vulkan driver, and the Ubuntu runner's lavapipe (llvmpipe
   # JIT) kills the emulator with an illegal instruction when the app's
   # surfaces are torn down. SwiftShader is the software path made for this.
-  "$SDK/emulator/emulator" -port 5554 -avd test "$@" -gpu swiftshader_indirect \
+  "$SDK/emulator/emulator" -port 5554 -avd test ${accel_words[@]+"${accel_words[@]}"} "$@" -gpu swiftshader_indirect \
     -no-window -noaudio -no-boot-anim \
     >"$TMP/emulator-stdout.log" 2>&1 &
   echo $! >"$TMP/emulator.pid"

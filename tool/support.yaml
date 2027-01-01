@@ -157,6 +157,12 @@ worlds:
     factors:
       check:  { from: check }
       system: { from: runner, values: [linux, macos] }
+      # A developer's Mac starts the phone with its hypervisor; without one it is
+      # software alone, which `android-accel: none` asks for.
+      accel:
+        values:
+          hypervisor: {}
+          none: { title: no accelerator, keys: { android-accel: none } }
       level:
         values_from:
           file: actions/capabilities/android-emulator/levels.txt
@@ -164,8 +170,11 @@ worlds:
           title: "API {level}"
           class: class
           keys: { api-level: "{level}" }
+    never:
+      - { at: { system: linux, accel: none }, why: "android-accel: none is for a Mac; a Linux runner has KVM and the capability refuses it there" }
     verdicts:
-      - { at: { system: macos }, verdict: todo, why: "a Mac boots the phone with another emulator program and another accelerator, and needs its own wait for input; in a virtual Mac the phone runs on the Linux host, so no row boots one on a Mac", roadmap: "The Android phone booted by a Mac itself" }
+      - { at: { system: macos, accel: hypervisor }, verdict: todo, why: "a developer's Mac starts the phone with its hypervisor; in a virtual Mac on GitHub's runners that never boots it, and no row runs on a Mac of its own", roadmap: "The Android phone booted by a Mac itself with its hypervisor" }
+      - { at: { system: macos, accel: none }, verdict: todo, why: "one level, API 30, boots on a Mac with no accelerator; the other levels have not been booted there", roadmap: "Every Android level booted by a Mac with no accelerator" }
   # The iOS simulator of a row: the newest runtime the machine lists. Every
   # older runtime of the table, 15.5 among them, is walked by a walk row of
   # the `runtimes` world below.
@@ -273,7 +282,10 @@ rows:
   # table on one machine: the base levels of levels.txt run on every pull request,
   # its pairwise levels only on a run that includes that class. The `*` cell is
   # one row per level of the table, each in the class of its line.
-  - { cell: android/check-android-emulator/linux/*,           runner: ubuntu-24.04 }
+  - { cell: android/check-android-emulator/linux/hypervisor/*, runner: ubuntu-24.04 }
+  # The one level a Mac boots by itself, with no accelerator. In the x64 machine the
+  # phone alone takes 8 to 22 minutes from its start to the end of the check.
+  - { cell: android/check-android-emulator/macos/none/30,     runner: macos-15-intel, timeout_minutes: 60, virtual_mac_minutes: 60 }
   # The newest runtime the Mac lists. The older runtimes, 15.5 among them, are
   # run by the walk row below.
   - { cell: simulators/check-ios-simulator/macos,           runner: macos-15 }

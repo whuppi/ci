@@ -48,6 +48,7 @@ android-emulator	false
 android-emulator-image	
 android-emulator-firefox	false
 android-emulator-reconcile	true
+android-accel	
 report-json	test-results/int-android.json
 cache	auto
 ios-simulator	false

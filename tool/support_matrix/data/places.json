@@ -79,7 +79,7 @@
         "ios-simulator": "nobody can be logged in at its screen",
         "screen": "nobody can be logged in at its screen"
       },
-      "not_shown": "graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
+      "not_shown": "graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host unless the row boots it in the machine with no accelerator (`android-accel: none`), and a Mac's hypervisor starts no phone here; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
     }
   }
 }

@@ -26,7 +26,8 @@
 #                         system_choice.sh gives it; empty holds it to none
 #   INPUTS_MEMORY_MB      memory in MB (default 12288 for x64, 8192 for arm64 and beside
 #                         a phone)
-#   MACOS_VM_ANDROID      true when an Android phone will run on the host beside the machine
+#   MACOS_VM_ANDROID      true when an Android phone will run on the host beside the machine;
+#                         guest and false leave the machine all of its own memory
 #   MACOS_VM_SCREEN       arm64 only: none, device or login, as screen_level.sh decides it
 #                         (default none). With a screen the machine is started twice
 #                         (screen_arm64.sh) and gets 6144 MB, since the host draws the

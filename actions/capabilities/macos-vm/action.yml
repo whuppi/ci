@@ -32,7 +32,7 @@ inputs:
     required: false
     default: ""
   android:
-    description: "'true' when the row has an Android phone: it runs on the host under KVM, so the host keeps its Android SDK and the machine gets 8192 MB unless memory-mb says otherwise."
+    description: "'true' when the row has an Android phone that runs on the host under KVM: the host keeps its Android SDK and the machine gets 8192 MB unless memory-mb says otherwise. 'guest' when the phone boots inside the machine with no accelerator: the host keeps the SDK for its command line tools, and the machine gets its own default."
     required: false
     default: "false"
   screen:

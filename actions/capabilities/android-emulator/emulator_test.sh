@@ -93,6 +93,7 @@ STUB
 cat > "$dir/watchdog.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "watchdog $1 [report=${INPUTS_REPORT_JSON:-}]" >> "$LOG"
+env | grep '^ANDROID_EMULATOR_' > "$STATE/env"
 if [ -n "${WD_AWAITS_WATCH:-}" ]; then
   until [ -s "$STATE/watch-child.pid" ]; do sleep 0.05; done
   kill -0 "$(cat "$STATE/watch.pid")" && echo "the watch runs" >> "$LOG"
@@ -236,6 +237,26 @@ run 0 run 'true' -- SNAP_FLAG=
 hasnt "$dir/log" "avdmanager"
 has "$dir/log" "emulator -port 5554 -avd test -gpu swiftshader_indirect -no-window -noaudio -no-boot-anim"
 ok "run: an AVD that exists is not created again, and an empty SNAP_FLAG adds no flag"
+
+# android-accel: none boots with no accelerator and waits by the software limits.
+: > "$dir/log"
+run 0 run 'true' -- SNAP_FLAG=-no-snapshot INPUTS_ACCEL=none
+has "$dir/log" "emulator -port 5554 -avd test -accel off -no-snapshot -gpu swiftshader_indirect"
+: > "$dir/log"
+run 1 run 'true' -- SNAP_FLAG= INPUTS_ACCEL=kvm
+has "$dir/out" "accel is empty or 'none', not 'kvm'"
+hasnt "$dir/log" "emulator -port"
+# Every software limit is in force in the command, and a caller's own limit stands.
+run 0 run 'true' -- SNAP_FLAG=-no-snapshot INPUTS_ACCEL=none \
+  ANDROID_EMULATOR_SOFTWARE_BOOT_LIMIT=1801 ANDROID_EMULATOR_SOFTWARE_ADB_LIMIT=301 \
+  ANDROID_EMULATOR_SOFTWARE_SETTLE_LIMIT=1802 ANDROID_EMULATOR_SOFTWARE_IDLE_LIMIT=1803 \
+  ANDROID_EMULATOR_SOFTWARE_PAGE_LIMIT=1804 ANDROID_EMULATOR_PAGE_LIMIT=7
+for limit in BOOT_LIMIT=1801 ADB_LIMIT=301 SETTLE_LIMIT=1802 IDLE_LIMIT=1803 PAGE_LIMIT=7; do
+  has "$dir/state/env" "ANDROID_EMULATOR_$limit"
+done
+run 0 run 'true' -- SNAP_FLAG=-no-snapshot
+hasnt "$dir/state/env" "ANDROID_EMULATOR_BOOT_LIMIT=1800"
+ok "run: accel none launches with -accel off and the software limits; another value is refused before any launch"
 
 # API 24 has no ATD image: the AVD is made from the default image. API 20 has none at all.
 fresh

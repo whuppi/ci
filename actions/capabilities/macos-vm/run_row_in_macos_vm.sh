@@ -18,6 +18,10 @@
 # Firefox, watch its screen and judge the reports; their command is the target in the
 # guest, which reaches the phone by adb over the network (guest_phone.sh).
 #
+# A row with `android-accel: none` boots its phone in the guest instead, with no
+# accelerator, by emulator.sh as on a hosted Mac: the Mac's own boot of a phone. Nothing
+# runs on the host but this script; the host's command line tools go into the guest.
+#
 # Input by environment:
 #   MACOS_VM_DIR      the state folder of the machine (default $RUNNER_TEMP/macos-vm)
 #   ROW_<KEY>         the row's value of every read key of tool/row_keys.txt; an unset
@@ -62,6 +66,8 @@ bash "$here/guest_macos_setup.sh" --check
 
 phone="${ROW_ANDROID_EMULATOR:-false}"
 android="$here/../android-emulator"
+guest_phone=false
+if [ "$phone" = true ] && [ "${ROW_ANDROID_ACCEL:-}" = none ]; then phone=false guest_phone=true; fi
 if [ "$phone" = true ]; then
   : "${ANDROID_HOME:?run_row_in_macos_vm.sh: the row has an Android phone, and the host has no ANDROID_HOME}"
   export INPUTS_API_LEVEL="${ROW_API_LEVEL:-30}" INPUTS_IMAGE="${ROW_ANDROID_EMULATOR_IMAGE:-}"
@@ -92,6 +98,12 @@ ci="$(ci_root)"
   printf 'export CI_TOOL_ROOT=/Users/runner/ci CI=true GITHUB_ACTIONS=true\n'
   printf 'export IOS_SIMULATOR_SCALE=%q\n' "${IOS_SIMULATOR_SCALE:-1}"
   printf '. /Users/runner/setup/env.sh || exit 1\n'
+  if [ "$guest_phone" = true ]; then
+    printf 'export GUEST_PHONE=true INPUTS_ACCEL=none SNAP_FLAG=-no-snapshot'
+    printf ' INPUTS_API_LEVEL=%q INPUTS_IMAGE=%q' "${ROW_API_LEVEL:-30}" "${ROW_ANDROID_EMULATOR_IMAGE:-}"
+    printf ' INPUTS_FIREFOX_ANDROID=%q INPUTS_RECONCILE=%q' "${ROW_ANDROID_EMULATOR_FIREFOX:-false}" "${ROW_ANDROID_EMULATOR_RECONCILE:-true}"
+    printf ' INPUTS_REPORT_JSON=%q ROW_MAKE=%q ROW_TIMEOUT=%q\n' "${ROW_REPORT_JSON:-test-results/int-android.json}" "$target" "${ROW_TIMEOUT:-}"
+  fi
   printf 'words=('
   # printf with no word would print an empty one, which make refuses.
   if [ "${#words[@]}" -gt 0 ]; then printf ' %q' "${words[@]}"; fi
@@ -109,7 +121,17 @@ if [ -n "${DART:-}" ]; then
 fi
 code=0
 if [ -n "${ANDROID_SERIAL:-}" ]; then bash "$CI_TOOL_ROOT/actions/capabilities/macos-vm/guest_phone.sh" || code=1; fi
-if [ "$code" -eq 0 ]; then ${under[@]+"${under[@]}"} make "$1" ${words[@]+"${words[@]}"} || code=$?; fi
+if [ "${GUEST_PHONE:-false}" = true ]; then
+  # emulator.sh boots the phone in this machine and runs the target as its command. The
+  # row's limit on the host stands above the one it holds, which counts from here.
+  command="make $1"
+  for word in ${words[@]+"${words[@]}"}; do command="$command $(printf '%q' "$word")"; done
+  printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" > /Users/runner/phone-env.sh
+  bash "$CI_TOOL_ROOT/actions/capabilities/android-emulator/adb_start.sh" || code=1
+  if [ "$code" -eq 0 ]; then
+    INPUTS_ENV_FILE=/Users/runner/phone-env.sh bash "$CI_TOOL_ROOT/actions/capabilities/android-emulator/emulator.sh" run "$command" || code=$?
+  fi
+elif [ "$code" -eq 0 ]; then ${under[@]+"${under[@]}"} make "$1" ${words[@]+"${words[@]}"} || code=$?; fi
 if [ "$code" -ne 0 ] && ! ls -d /Applications/Xcode*.app > /dev/null 2>&1; then
   echo "::error::macos-vm: this image has no Xcode, only the Command Line Tools; a target that calls xcodebuild fails for that reason" >&2
 fi
@@ -129,11 +151,13 @@ bounded "$MACOS_VM_COPY_LIMIT" copy_in "$work" "$guest_work_q" || vm_fail "the w
 bounded "$MACOS_VM_COPY_LIMIT" copy_in "$ci" /Users/runner/ci || vm_fail "the ci tree could not be copied into the virtual machine"
 bounded "$MACOS_VM_TRY_LIMIT" send_scripts || vm_fail "the row's scripts could not be copied into the virtual machine"
 
-if [ "$phone" = true ]; then
+if [ "$phone" = true ] || [ "$guest_phone" = true ]; then
   manager="$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
   [ -n "$manager" ] || vm_fail "the host's Android SDK in $ANDROID_HOME has no command line tools to give the guest"
   bounded "$MACOS_VM_COPY_LIMIT" copy_in "${manager%/bin/sdkmanager}" /Users/runner/android-sdk/cmdline-tools/latest ||
     vm_fail "the Android command line tools could not be copied into the virtual machine"
+fi
+if [ "$phone" = true ]; then
   send_key() {
     tar -C "$HOME/.android" -cf - adbkey adbkey.pub | vm_ssh "mkdir -p ~/.android && tar -C ~/.android -xf - && chmod 600 ~/.android/adbkey"
   }

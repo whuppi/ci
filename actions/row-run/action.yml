@@ -159,6 +159,7 @@ runs:
         image: ${{ steps.row.outputs.android-emulator-image }}
         firefox-android: ${{ steps.row.outputs.android-emulator-firefox }}
         reconcile: ${{ steps.row.outputs.android-emulator-reconcile }}
+        accel: ${{ steps.row.outputs.android-accel }}
         report-json: ${{ steps.row.outputs.report-json }}
         avd-cache: ${{ steps.cache.outputs.restore }}
         avd-cache-save: ${{ steps.cache.outputs.save }}
@@ -205,6 +206,7 @@ runs:
         ROW_ANDROID_EMULATOR_IMAGE: ${{ steps.row.outputs.android-emulator-image }}
         ROW_ANDROID_EMULATOR_FIREFOX: ${{ steps.row.outputs.android-emulator-firefox }}
         ROW_ANDROID_EMULATOR_RECONCILE: ${{ steps.row.outputs.android-emulator-reconcile }}
+        ROW_ANDROID_ACCEL: ${{ steps.row.outputs.android-accel }}
         ROW_REPORT_JSON: ${{ steps.row.outputs.report-json }}
         ROW_IOS_SIMULATOR: ${{ steps.row.outputs.ios-simulator }}
         ROW_IOS_SIMULATOR_MODEL: ${{ steps.row.outputs.ios-simulator-model }}

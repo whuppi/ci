@@ -68,6 +68,7 @@ android-emulator	false
 android-emulator-image
 android-emulator-firefox	false
 android-emulator-reconcile	true
+android-accel
 report-json	test-results/int-android.json
 ios-simulator	false
 ios-simulator-model	iPhone 16

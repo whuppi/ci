@@ -122,6 +122,19 @@ run 124 AT_LIMIT=1 "${with_phone[@]}"
 has "$dir/calls" "test -d"
 ok "a target ended at its limit beside a phone still has its results looked for"
 
+# android-accel: none boots the phone in the guest: nothing of it runs on the host.
+rm -f "$dir/vm"/row-*.sh
+run 0 GUEST_SAID=0 "${with_phone[@]}" ROW_ANDROID_ACCEL=none
+has "$dir/calls" "/Users/runner/android-sdk/cmdline-tools/latest"
+if grep -E '^(adb_start|emulator_version|emulator run)|mkdir -p ~/.android' "$dir/calls" > /dev/null; then
+  cat "$dir/calls" >&2; fail "a phone of the guest also ran on the host"
+fi
+script="$(ls "$dir/vm"/row-*[0-9].sh)"
+has "$script" "export GUEST_PHONE=true INPUTS_ACCEL=none SNAP_FLAG=-no-snapshot INPUTS_API_LEVEL=34"
+has "$script" 'ROW_MAKE=probe ROW_TIMEOUT=5'
+has "$script" 'actions/capabilities/android-emulator/emulator.sh" run "$command"'
+ok "a row with android-accel: none boots its phone in the guest, and the host starts none"
+
 mkdir -p "$dir/sdk/platform-tools"
 cat > "$dir/sdk/platform-tools/adb" <<'STUB'
 #!/usr/bin/env bash

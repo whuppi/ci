@@ -80,8 +80,8 @@ while IFS= read -r key; do
     fvm | fvm-floor | java | chrome | firefox | safari | fat-volume) ;;
     rust | rust-vendor-paths | rust-targets | rust-target-dir-file) ;;
     ios-simulator | ios-simulator-model | ios-simulator-runtime) ;;
-    # The phone's keys, which the host serves.
-    android-emulator | android-emulator-* | api-level | hw-accel | report-json) ;;
+    # The phone's keys, which the host serves, and this machine itself with android-accel: none.
+    android-emulator | android-emulator-* | android-accel | api-level | hw-accel | report-json) ;;
     # The row itself, and what the host does before or after the target.
     name | runner | class | portability | job_timeout_minutes | needs_key) ;;
     make | args | timeout_minutes | hung | unread | free-disk-space | label | virtual_mac | macos-vm | macos-vm-system | screen) ;;
@@ -203,12 +203,17 @@ if [ -n "$(value_of android-emulator)" ]; then
   add_line 'export ANDROID_HOME="$HOME/android-sdk"'
   add_line 'export ANDROID_SDK_ROOT="$ANDROID_HOME"'
   add_line 'export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"'
-  add_line 'export ANDROID_SERIAL=10.0.2.2:5555'
+  # With android-accel: none the phone is this machine's own, not one on the host.
+  if [ "$(value_of android-accel)" != none ]; then add_line 'export ANDROID_SERIAL=10.0.2.2:5555'; fi
   level="$(value_of api-level)"
   add_line "export ANDROID_EMULATOR_LEVEL=$(printf '%q' "${level:-30}")"
   yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
   sdkmanager platform-tools > /dev/null
   [ -x "$ANDROID_HOME/platform-tools/adb" ] || die "sdkmanager installed no adb"
+  if [ "$(value_of android-accel)" = none ]; then
+    INPUTS_API_LEVEL="${level:-30}" INPUTS_IMAGE="$(value_of android-emulator-image)" RESULT_FILE="" \
+      bash "$capabilities/android-emulator/emulator_version.sh"
+  fi
 else
   # The image's SDK lies in the home of admin, which the row's user cannot read. Both homes
   # are on one volume, so the move costs nothing, whatever the SDK weighs.

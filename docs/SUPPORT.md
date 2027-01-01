@@ -31,7 +31,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64); capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise] |
 | `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row in macos-vm mac-15 (ubuntu-x64); action: row in macos-vm mac-26 (ubuntu-x64); action: row in macos-vm mac-27 (ubuntu-x64); action: row in macos-vm mac-15-intel (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
 | `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-15 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-26 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-27 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
-| `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64) |
+| `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64); capability: Android emulator no accelerator, API 30 (macos-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
@@ -57,6 +57,7 @@ A model whose `virtual_macs` is `true` puts a row in the machine named here in p
 | action: row (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
 | action: ci_tool wrapper (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
 | capability: SDK floor (macos-x64) [portability] | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
+| capability: Android emulator no accelerator, API 30 (macos-x64) | `macos-15-intel` | mac-15-intel, macos 15.8.5, no xcode |
 | capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
 | capability: iOS 15.2 (macos-arm64) | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
 | capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | none: no_virtual_mac: it boots iOS simulators of many versions, which no run has shown in a machine yet |
@@ -75,7 +76,7 @@ A model whose `virtual_macs` is `true` puts a row in the machine named here in p
 What a run in a machine does not show:
 
 - `mac-15`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
-- `mac-15-intel`: graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
+- `mac-15-intel`: graphics are drawn on the processor; it has the Command Line Tools and no Xcode; the Android phone of a row runs on the Linux host unless the row boots it in the machine with no accelerator (`android-accel: none`), and a Mac's hypervisor starts no phone here; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
 - `mac-26`: arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved.
 
 ## World: capabilities
@@ -485,14 +486,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: android
 
-34 combinations, 34 exist: tested 17, todo 17.
+68 combinations, 51 exist: tested 18, todo 33.
 
 ### `make check-android-emulator`: each place, normal and with one thing changed
 
-| system | normal | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| linux | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
-| macos | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
+| system | normal | no accelerator | API 22 | API 23 | API 24 | API 25 | API 26 | API 27 | API 28 | API 29 | API 30 | API 31 | API 32 | API 33 | API 34 | API 35 | API 36 | API 37.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linux | 🟩 tested |  | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested | 🟩 tested |
+| macos | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo | 🟧 todo |
 
 ### Rows that run
 
@@ -515,52 +516,77 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: Android emulator API 35 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 35 |
 | capability: Android emulator API 36 (ubuntu-x64) [pairwise] | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 36 |
 | capability: Android emulator API 37.0 (ubuntu-x64) | `make check-android-emulator` with android-emulator-reconcile: false, api-level: 37.0 |
+| capability: Android emulator no accelerator, API 30 (macos-x64) | `make check-android-emulator` with android-emulator-reconcile: false, android-accel: none, api-level: 30 |
 
 ### Rules for what does not run
 
 | Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos` | todo | a Mac boots the phone with another emulator program and another accelerator, and needs its own wait for input; in a virtual Mac the phone runs on the Linux host, so no row boots one on a Mac | 17 |
+| 1 | `system=macos, accel=hypervisor` | todo | a developer's Mac starts the phone with its hypervisor; in a virtual Mac on GitHub's runners that never boots it, and no row runs on a Mac of its own | 17 |
+| 2 | `system=macos, accel=none` | todo | one level, API 30, boots on a Mac with no accelerator; the other levels have not been booted there | 16 |
+
+### Cannot exist
+
+| Where | Why |
+|---|---|
+| `system=linux, accel=none` | android-accel: none is for a Mac; a Linux runner has KVM and the capability refuses it there |
 
 <details>
-<summary>All 34 cells of android</summary>
+<summary>All 51 cells of android</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
-| `android/check-android-emulator/linux/21` | 🟩 tested | capability: Android emulator API 21 (ubuntu-x64) |
-| `android/check-android-emulator/linux/22` | 🟩 tested | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/23` | 🟩 tested | capability: Android emulator API 23 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/24` | 🟩 tested | capability: Android emulator API 24 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/25` | 🟩 tested | capability: Android emulator API 25 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/26` | 🟩 tested | capability: Android emulator API 26 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/27` | 🟩 tested | capability: Android emulator API 27 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/28` | 🟩 tested | capability: Android emulator API 28 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/29` | 🟩 tested | capability: Android emulator API 29 (ubuntu-x64) |
-| `android/check-android-emulator/linux/30` | 🟩 tested | capability: Android emulator API 30 (ubuntu-x64) |
-| `android/check-android-emulator/linux/31` | 🟩 tested | capability: Android emulator API 31 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/32` | 🟩 tested | capability: Android emulator API 32 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/33` | 🟩 tested | capability: Android emulator API 33 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/34` | 🟩 tested | capability: Android emulator API 34 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/35` | 🟩 tested | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/36` | 🟩 tested | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
-| `android/check-android-emulator/linux/37.0` | 🟩 tested | capability: Android emulator API 37.0 (ubuntu-x64) |
-| `android/check-android-emulator/macos/21` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/22` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/23` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/24` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/25` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/26` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/27` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/28` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/29` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/30` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/31` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/32` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/33` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/34` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/35` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/36` | 🟧 todo | rule 1 |
-| `android/check-android-emulator/macos/37.0` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/linux/hypervisor/21` | 🟩 tested | capability: Android emulator API 21 (ubuntu-x64) |
+| `android/check-android-emulator/linux/hypervisor/22` | 🟩 tested | capability: Android emulator API 22 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/23` | 🟩 tested | capability: Android emulator API 23 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/24` | 🟩 tested | capability: Android emulator API 24 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/25` | 🟩 tested | capability: Android emulator API 25 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/26` | 🟩 tested | capability: Android emulator API 26 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/27` | 🟩 tested | capability: Android emulator API 27 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/28` | 🟩 tested | capability: Android emulator API 28 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/29` | 🟩 tested | capability: Android emulator API 29 (ubuntu-x64) |
+| `android/check-android-emulator/linux/hypervisor/30` | 🟩 tested | capability: Android emulator API 30 (ubuntu-x64) |
+| `android/check-android-emulator/linux/hypervisor/31` | 🟩 tested | capability: Android emulator API 31 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/32` | 🟩 tested | capability: Android emulator API 32 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/33` | 🟩 tested | capability: Android emulator API 33 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/34` | 🟩 tested | capability: Android emulator API 34 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/35` | 🟩 tested | capability: Android emulator API 35 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/36` | 🟩 tested | capability: Android emulator API 36 (ubuntu-x64) [pairwise] |
+| `android/check-android-emulator/linux/hypervisor/37.0` | 🟩 tested | capability: Android emulator API 37.0 (ubuntu-x64) |
+| `android/check-android-emulator/macos/hypervisor/21` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/22` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/23` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/24` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/25` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/26` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/27` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/28` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/29` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/30` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/31` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/32` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/33` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/34` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/35` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/36` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/hypervisor/37.0` | 🟧 todo | rule 1 |
+| `android/check-android-emulator/macos/none/21` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/22` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/23` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/24` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/25` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/26` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/27` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/28` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/29` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/30` | 🟩 tested | capability: Android emulator no accelerator, API 30 (macos-x64) |
+| `android/check-android-emulator/macos/none/31` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/32` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/33` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/34` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/35` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/36` | 🟧 todo | rule 2 |
+| `android/check-android-emulator/macos/none/37.0` | 🟧 todo | rule 2 |
 
 </details>
 

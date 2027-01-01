@@ -146,6 +146,19 @@ runs:
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
         ROW_MACOS_VM_SYSTEM: ${{ steps.row.outputs.macos-vm-system }}
 
+    # A row that boots its phone with no accelerator is checked before any
+    # capability runs: only an x64 Mac, or the x64 machine, can.
+    - name: Check the row's android-accel key
+      if: steps.row.outputs.android-accel != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/android-emulator/check_android_accel.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
+        ROW_ANDROID_ACCEL: ${{ steps.row.outputs.android-accel }}
+        ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+
     # A row that names its screen is checked before any capability runs: a
     # runner that is no Mac and boots no macOS machine cannot give it one.
     - name: Check the row's screen key
@@ -201,7 +214,7 @@ runs:
       if: steps.row.outputs.macos-vm != ''
       with:
         arch: ${{ steps.row.outputs.macos-vm }}
-        android: ${{ steps.row.outputs.android-emulator }}
+        android: ${{ steps.row.outputs.android-emulator == 'true' && (steps.row.outputs.android-accel == 'none' && 'guest' || 'true') || 'false' }}
         macos: ${{ steps.row.outputs.macos-vm-system }}
         screen: ${{ steps.row.outputs.screen }}
         chrome: ${{ steps.row.outputs.chrome }}
