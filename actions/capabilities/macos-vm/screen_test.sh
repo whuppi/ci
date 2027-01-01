@@ -124,7 +124,7 @@ ok "a host where the package brought no lavapipe is refused"
 system="$dir/mac"
 # The programs that change a system only write their words down; sudo runs the few that
 # write into the folder standing for the system.
-for stub in defaults sw_vers sync; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/guest-bin/$stub"; done
+for stub in defaults sync; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/guest-bin/$stub"; done
 cat > "$dir/guest-bin/launchctl" <<'STUB'
 #!/bin/sh
 echo "launchctl $*" >> "$CALLS"
@@ -133,7 +133,6 @@ STUB
 cat > "$dir/guest-bin/defaults" <<'STUB'
 #!/bin/sh
 echo "defaults $*" >> "$CALLS"
-if [ "$1" = import ]; then cat > /dev/null; fi
 case "$*" in *"${DEFAULTS_REFUSES:-no such word}"*) exit 1 ;; esac
 STUB
 cat > "$dir/guest-bin/plutil" <<'STUB'
@@ -158,7 +157,7 @@ guest() {
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   rm -rf "$system"
-  mkdir -p "$system/etc/sudoers.d" "$system/var/db" "$system/Library/Preferences" "$system/System/Library/LaunchAgents"
+  mkdir -p "$system/etc/sudoers.d" "$system/var/db" "$system/Library/Preferences" "$system/System/Library/LaunchAgents" "$system/Users/runner"
   for agent in com.apple.wallpaper.agent com.apple.chronod com.apple.notificationcenterui com.apple.Finder; do
     : > "$system/System/Library/LaunchAgents/$agent.plist"
   done
@@ -181,10 +180,10 @@ has "$system/usr/local/bin/in-session" 'launchctl asuser "$(id -u)"'
 has "$system/usr/local/bin/in-session" 'DARWIN_USER_TEMP_DIR'
 has "$system/etc/sudoers.d/in-session" '!use_pty'
 [ -e "$system/var/db/.AppleSetupDone" ] || fail "the assistant would open at the first login"
-has "$dir/calls" "defaults write com.apple.SetupAssistant DidSeeIntelligence -bool true"
-has "$dir/calls" "defaults write com.apple.SetupAssistant DidSeeAccessibility -bool true"
+[ -f "$system/Users/runner/.skipbuddy" ] || fail "no .skipbuddy in runner's home, so the assistant would open at the first login"
+hasnt "$dir/calls" "com.apple.SetupAssistant"
 has "$dir/calls" "defaults -currentHost write com.apple.screensaver idleTime -int 0"
-ok "for a login runner is logged in by the system, with no assistant and no lock, and a command can be put into its session"
+ok "for a login runner is logged in by the system, with no setup assistant to start and no lock, and a command can be put into its session"
 has "$dir/calls" "defaults write com.apple.universalaccess reduceTransparency -bool true"
 has "$dir/calls" "launchctl disable gui/$(id -u)/com.apple.wallpaper.agent"
 has "$dir/calls" "launchctl disable user/$(id -u)/com.apple.chronod"

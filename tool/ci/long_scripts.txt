@@ -10,3 +10,4 @@ actions/capabilities/ios-simulator/install_runtime.sh	one function per install p
 tool/lint_shell.sh	one section for each rule, each independent of the others and scanning the same file list; a new rule is a new section, and it is one file because a package runs it by its path
 tool/ci/check_commit_people.sh	one judgement for the commit-msg hook and the pull request: both modes read the same rules and share every matching function, so a split would be two halves of one rule
 tool/phone_browser.sh	one opening and one close for each kind of phone, and what an iPhone's browser leaves; a package names this one file as the program of its browser, and its header is the manual of that
+actions/capabilities/macos-vm/guest_macos_setup.sh	one section for each row key that sets something up in the guest, in the order the target needs them, all writing the one env file; a new key is a new section

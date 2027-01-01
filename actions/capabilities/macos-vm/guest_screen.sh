@@ -12,8 +12,8 @@
 #            login window reads it, which the caller gives in hex. Setting it with
 #            sysadminctl does not return in this guest. /usr/local/bin/in-session puts a
 #            command into runner's session at the screen: sshd starts a command outside
-#            it, where a program reaches no window server. The first login shows no
-#            assistant, the screen never locks, and the desktop is calm
+#            it, where a program reaches no window server. The first login starts no
+#            setup assistant, the screen never locks, and the desktop is calm
 #
 # A calm desktop is one that lavapipe has little to draw for: no transparency, no motion,
 # no window animations, no crash dialogs, and the agents of the wallpaper, the widgets and
@@ -95,15 +95,13 @@ exec sudo -n launchctl asuser "$(id -u)" sudo -n -u "$(id -un)" -H /bin/zsh -c \
 SESSION
     sudo chmod 755 "$root/usr/local/bin/in-session"
 
-    # No assistant at runner's first login: what admin has seen, and this system's own numbers.
+    # No setup assistant at runner's first login, over the row's windows. At that login
+    # UserAccountUpdater's MiniBuddyLauncher decides on it and sets com.apple.loginwindow
+    # MiniBuddyLaunch, which loginwindow obeys ("MiniBuddyLaunch pref is set"). An empty
+    # .skipbuddy in the user's home keeps that key from being set. Writing the key false
+    # beforehand, the assistant's own DidSee keys and its managed preference did not.
     sudo touch "$root/var/db/.AppleSetupDone"
-    sudo plutil -convert xml1 -o - "$root/Users/admin/Library/Preferences/com.apple.SetupAssistant.plist" |
-      defaults import com.apple.SetupAssistant - || echo "macos-vm: screen: admin has no settings of the assistant"
-    defaults write com.apple.SetupAssistant LastSeenBuddyBuildVersion "$(sw_vers -buildVersion)"
-    defaults write com.apple.SetupAssistant LastSeenCloudProductVersion "$(sw_vers -productVersion)"
-    for seen in Accessibility CloudSetup Privacy Siri SiriSetup ScreenTime Appearance TouchIDSetup ApplePaySetup TrueTone Intelligence; do
-      defaults write com.apple.SetupAssistant "DidSee$seen" -bool true
-    done
+    touch "$root/Users/runner/.skipbuddy"
     # A screen saver would lock the screen under a long row.
     defaults -currentHost write com.apple.screensaver idleTime -int 0
 

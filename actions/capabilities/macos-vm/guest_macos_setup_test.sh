@@ -100,6 +100,9 @@ echo "sudo $*" >> "$CALLS"
 exec "$@"
 STUB
 printf '#!/bin/sh\necho "safaridriver $*" >> "$CALLS"\n' > "$dir/bin/safaridriver"
+# ASSISTANT: a setup assistant is over the desktop. The test never asks this machine.
+printf '#!/bin/sh\necho "pgrep $*" >> "$CALLS"\n[ -n "${ASSISTANT:-}" ]\n' > "$dir/bin/pgrep"
+printf '#!/bin/sh\necho "pkill $*" >> "$CALLS"\n' > "$dir/bin/pkill"
 printf '#!/bin/sh\necho plistbuddy >> "$CALLS"\n' > "$dir/bin/plistbuddy"
 mkdir -p "$dir/actions/capabilities/safari" "$dir/home"
 printf 'echo "check_safari $*" >> "$CALLS"\nexit "${WARM_EXIT:-0}"\n' > "$dir/actions/capabilities/safari/check_safari.sh"
@@ -147,4 +150,9 @@ setup 0 "guest setup done" ROW_SAFARI=true
 setup 1 "" ROW_SAFARI=true WARM_EXIT=1
 if grep plistbuddy "$dir/calls" > /dev/null; then fail "the setup went on after a driver that never answered"; fi
 ok "a row with Safari warms its driver, and one that never answers ends the setup"
+setup 0 "guest setup done"
+if grep pkill "$dir/calls" > /dev/null; then fail "something was ended with no setup assistant over the desktop"; fi
+setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT=1
+grep -F 'sudo pkill -x Setup Assistant' "$dir/calls" > /dev/null || fail "it was not ended: $(cat "$dir/calls")"
+ok "a setup assistant over the desktop at the end of the setup is ended, with a warning"
 echo "guest_macos_setup_test: all cases pass"

@@ -297,4 +297,10 @@ fi
 if [ -f "$RUNNER_TEMP/run-env.sh" ]; then
   printf '. %q\n' "$RUNNER_TEMP/run-env.sh" >> "$env_file"
 fi
+# The row's windows open from here on, so the screen is looked at once more for a setup
+# assistant over them. A machine with no screen has none.
+if pgrep -x "Setup Assistant" > /dev/null 2>&1; then
+  sudo pkill -x "Setup Assistant" || true  # passes: it may have ended by itself
+  echo "::warning::macos-vm: the setup assistant was over the desktop at the end of the row's setup, and was ended; screen_arm64.sh should have kept it from starting" >&2
+fi
 echo "macos-vm: guest setup done"
