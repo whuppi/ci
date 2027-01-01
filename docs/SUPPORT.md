@@ -26,7 +26,6 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-chrome-floor` | test | product |  |  | `check-chrome-floor` | capability: Chrome floor (ubuntu-x64); capability: Chrome floor (macos-arm64) [sample]; capability: Chrome floor (windows-x64) [sample] |
 | `check-rust-vm` | test | product |  |  | `check-rust-vm` | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `rust` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
-| `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
 | `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
 | `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64) |
@@ -193,7 +192,7 @@ What a run in a machine does not show:
 | capability: SDK floor (windows-x64) [portability] | `make check-sdk-floor` |
 | capability: Unpack zip (windows-x64) | `make check-unpack-zip` |
 | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-rust-vm WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
-| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, cache: read, artifact-cache-name: selfcheck-artifact-cache, artifact-cache-paths: out/artifact.txt, artifact-cache-ready-files: out/artifact.txt, artifact-cache-key-paths: vendor/engine, artifact-cache-key-files: tool/versions.env, artifact-cache-make: artifact |
+| capability: Rust on a host (ubuntu-x64) | `make check-rust` with rust-vendor-paths: vendor/engine, rust-target-dir-file: .selfcheck/target-dir, rust-cache-key: selfcheck, cache: read |
 | capability: SDK floor (macos-x64) [portability] | `make check-sdk-floor` |
 | capability: Chrome (macos-x64) [portability] | `make check-chrome` |
 | capability: SDK floor (windows-arm64) [portability] | `make check-sdk-floor` |

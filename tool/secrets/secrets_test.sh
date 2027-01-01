@@ -196,31 +196,64 @@ expect_fail "ci name in the org scope"
 expect_text "ci name in the org scope" "environment 'org' is not declared"
 ok "an organisation name needs the org scope, and a ci name is refused in it"
 
+put_mark='--method PUT repos/{owner}/{repo}/environments/release '
+puts() { grep -cF -- "$put_mark" "$work/gh.log" || true; }
 reset_state
+rm -rf "$GH_STUB_ENVS"
 printf 'v' > "$work/in"
 runin "$work/in" set release/RELEASE_TOKEN
-expect_ok "set ci name for the environment creation"
-put=$(grep -n 'environments/release -X PUT' "$work/gh.log" | cut -d: -f1 || true)
-set_line=$(grep -n 'secret set RELEASE_TOKEN --env release' "$work/gh.log" | cut -d: -f1 || true)
-[ -n "$put" ] && [ -n "$set_line" ] && [ "$put" -lt "$set_line" ] || fail "environment not created before its secret: $(cat "$work/gh.log")"
-ok "the environment is created with a PUT before its first secret is set"
-[ "$(grep -c 'environments/release -X PUT' "$work/gh.log")" = "1" ] || fail "a missing environment did not get exactly one PUT: $(cat "$work/gh.log")"
-ok "a missing environment gets exactly one PUT"
+expect_ok "set into a missing environment"
+[ "$(puts)" = 1 ] || fail "a missing environment did not get exactly one PUT: $(cat "$work/gh.log")"
+jq -e '.protection_rules[0].reviewers | length == 1' "$GH_STUB_ENVS/release" > /dev/null || fail "the created environment is bare"
+jq -e '.can_admins_bypass == false' "$GH_STUB_ENVS/release" > /dev/null || fail "the created environment lets an admin bypass it"
+[ "$(cat "$GH_STUB_DIR/release__RELEASE_TOKEN")" = "v" ] || fail "the secret did not land"
+ok "a missing environment is created with its stated reviewer and no bypass, then takes the secret"
 
 runin "$work/in" set release/RELEASE_TOKEN
 expect_ok "second set of an environment secret"
-[ "$(grep -c 'environments/release -X PUT' "$work/gh.log")" = "1" ] || fail "a second set put the environment again: $(cat "$work/gh.log")"
+[ "$(puts)" = 1 ] || fail "a second set put the environment again: $(cat "$work/gh.log")"
 ok "a second set finds the environment and does not PUT it again"
 
+jq '.can_admins_bypass = true' "$GH_STUB_ENVS/release" > "$work/bypass"
+cp "$work/bypass" "$GH_STUB_ENVS/release"
+rm "$GH_STUB_DIR/release__RELEASE_TOKEN"
+runin "$work/in" set release/RELEASE_TOKEN
+expect_fail "an environment an admin may bypass"
+expect_text "an environment an admin may bypass" "lets an administrator bypass"
+[ ! -e "$GH_STUB_DIR/release__RELEASE_TOKEN" ] || fail "the secret was set while the bypass was on"
+ok "an environment that an admin may bypass takes no secret"
+
 reset_state
-mkdir -p "$GH_STUB_ENVS"
-: > "$GH_STUB_ENVS/release"
+live_env release
 printf 'v' > "$work/in"
 runin "$work/in" set release/RELEASE_TOKEN
 expect_ok "set into an existing environment"
-[ "$(grep -c 'environments/release -X PUT' "$work/gh.log")" = "0" ] || fail "an existing environment was PUT: $(cat "$work/gh.log")"
+[ "$(puts)" = 0 ] || fail "an existing environment was PUT: $(cat "$work/gh.log")"
 [ "$(cat "$GH_STUB_DIR/release__RELEASE_TOKEN")" = "v" ] || fail "the secret did not land in the existing environment"
-ok "an existing environment is read with a 200 and never PUT"
+ok "an environment that holds its stated rules is never PUT"
+
+reset_state
+mkdir -p "$GH_STUB_ENVS"
+printf '{"name":"release","protection_rules":[],"deployment_branch_policy":null}\n' > "$GH_STUB_ENVS/release"
+printf 'v' > "$work/in"
+runin "$work/in" set release/RELEASE_TOKEN
+expect_fail "set into a bare environment"
+expect_text "set into a bare environment" "differs in its reviewers"
+[ ! -e "$GH_STUB_DIR/release__RELEASE_TOKEN" ] || fail "a secret landed in a bare environment"
+[ "$(puts)" = 0 ] || fail "a bare environment was PUT: $(cat "$work/gh.log")"
+ok "an environment that differs from the file takes no secret and is not rewritten"
+
+reset_state
+printf '%s\n' 'approvals: 0' 'code_owners: false' 'dismiss_stale: false' > "$repo/.github/reviews.yml"
+rm -rf "$GH_STUB_ENVS"
+printf 'v' > "$work/in"
+runin "$work/in" set release/RELEASE_TOKEN
+expect_fail "set into an unstated environment"
+expect_text "set into an unstated environment" "states no environment"
+[ ! -e "$GH_STUB_DIR/release__RELEASE_TOKEN" ] || fail "a secret landed in an unstated environment"
+ok "an environment the file does not state is not created and takes no secret"
+printf '%s\n' 'approvals: 0' 'code_owners: false' 'dismiss_stale: false' 'environments:' \
+  '  release: { reviewers: [ann] }' > "$repo/.github/reviews.yml"
 
 reset_state
 printf 'v' > "$work/in"
@@ -229,11 +262,12 @@ runin "$work/in" set release/RELEASE_TOKEN
 unset GH_STUB_GET_STATUS
 expect_fail "environment read answers 500"
 expect_text "environment read answers 500" "answered 500"
-[ "$(grep -c 'environments/release -X PUT' "$work/gh.log")" = "0" ] || fail "a 500 led to a PUT: $(cat "$work/gh.log")"
+[ "$(puts)" = 0 ] || fail "a 500 led to a PUT: $(cat "$work/gh.log")"
 [ ! -e "$GH_STUB_DIR/release__RELEASE_TOKEN" ] || fail "the secret was set after a 500"
 ok "an environment read that answers 500 fails, with no PUT and no secret"
 
 reset_state
+rm -rf "$GH_STUB_ENVS"
 printf 'v' > "$work/in"
 export GH_STUB_API_FAIL=1
 runin "$work/in" set release/RELEASE_TOKEN

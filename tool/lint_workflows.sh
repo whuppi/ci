@@ -79,6 +79,19 @@
 #        an input that switches its cache on, or only with the input that
 #        switches it off. An action with no line is a finding, so a new one is
 #        read before it is used.
+#  16. an environment a job names is stated — every environment: of a job, and
+#        every branch a call of release.yml passes, is an entry under
+#        environments: of .github/reviews.yml (tool/ci/environments_lib.sh says
+#        what an entry holds, and a fault in the file is a finding). An expression
+#        of inputs.branch or github.ref_name takes the names of on.push.branches
+#        and of the branch input's options; github.ref_name in a workflow that
+#        only a person starts is any stated environment, and needs one; a workflow_call workflow is judged at
+#        its caller.
+#  17. a release or a deploy runs in a stated environment — whatever its file is
+#        called, a job that publishes or deploys (release.sh or the release tool
+#        in a mode that writes, gh release create, upload, edit or delete, pub
+#        publish that is no dry run, deploy.sh, a docker push, make deploy,
+#        release or publish) names a stated environment, or needs a job that does.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -92,6 +105,7 @@ set -uo pipefail
 # The tree this script is in, found before the working directory changes.
 tool_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$tool_root/tool/ci/gate_name_lib.sh"
+source "$tool_root/tool/ci/environments_lib.sh"
 
 if [ "$#" -gt 1 ]; then
   echo "usage: lint_workflows.sh [root]" >&2
@@ -742,6 +756,145 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   done < <(yq -r '(.jobs[] | select(has("uses")) | .uses + "\t|"), ((.jobs[].steps[], .runs.steps[]) | select(has("uses")) | .uses + "\t|" + ((.with // {}) | to_entries | map(.key + "=" + (.value | tostring | sub("\n"; " ")) + "|") | join("")))' "$f" 2>/dev/null)
 done
 end_section "nothing here writes the Actions cache"
+
+# ── 16. an environment a job names is stated ──────────────────────────
+# environment_names <file>: one line a job that names an environment, or that
+# calls the shared release.yml with a branch: "<job> TAB <line> TAB <expression>".
+environment_names() {
+  yq -o=json '.' "$1" 2>/dev/null | jq -r '
+    (.jobs // {}) | to_entries[] | .key as $k | .value as $j
+    | ( ($j.environment // empty | if type == "object" then .name else . end),
+        (select(($j.uses // "") | test("^(\\./|whuppi/ci/)\\.github/workflows/release\\.yml(@|$)")) | $j.with.branch // empty) )
+    | $k + "\t" + tostring'
+}
+
+# release_branches <file>: the names an expression environment of this workflow
+# can take: the branches its push runs on and the choices of its branch input.
+# Status 1 when the file does not say them literally.
+release_branches() {
+  local names
+  names="$(yq -r '(.on.push.branches // [])[], (.on.workflow_dispatch.inputs.branch.options // [])[]' "$1" 2>/dev/null)"
+  [ -n "$names" ] || return 1
+  case "$names" in *[*?\[]*) return 1 ;; esac
+  sort -u <<<"$names"
+}
+
+# called_only <file>: status 0 when workflow_call is the workflow's one trigger,
+# so the names of its environments are the caller's.
+called_only() {
+  [ "$(yq -o=json '.on' "$1" 2>/dev/null | jq -r 'if type == "object" then keys | join(" ") elif type == "array" then join(" ") else . end')" = workflow_call ]
+}
+
+# started_by_hand <file>: status 0 when workflow_dispatch is the one trigger.
+started_by_hand() {
+  [ "$(yq -o=json '.on' "$1" 2>/dev/null | jq -r 'if type == "object" then keys | join(" ") elif type == "array" then join(" ") else . end')" = workflow_dispatch ]
+}
+
+ref_expression='^\$\{\{[[:space:]]*github\.ref_name[[:space:]]*\}\}$'
+branch_expression='^\$\{\{[[:space:]]*(inputs\.branch([[:space:]]*\|\|[[:space:]]*github\.ref_name)?|github\.ref_name)[[:space:]]*\}\}$'
+
+begin "every environment a job names is stated in .github/reviews.yml"
+stated='{}'
+stated_errors="$(environments_stated . 2>&1 >/dev/null)" || true
+if [ -n "$stated_errors" ]; then
+  while IFS= read -r line; do
+    finding .github/reviews.yml 1 "$line"
+  done <<<"$stated_errors"
+else
+  stated="$(environments_stated .)"
+fi
+is_stated() { jq -e --arg n "$1" 'keys | any(ascii_downcase == ($n | ascii_downcase))' <<<"$stated" >/dev/null; }
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  [ -z "$stated_errors" ] || break
+  while IFS=$'\t' read -r job name; do
+    [ -n "$job" ] && [ -n "$name" ] || continue
+    line="$(line_of "$f" "$(key_line "$f" "$job")" "$name")"
+    if [[ "$name" == *'${{'* ]]; then
+      called_only "$f" && continue
+      # A person picks the branch of a run they start, so the name is any
+      # environment the file states; the live comparison finds another.
+      if [[ "$name" =~ $ref_expression ]] && started_by_hand "$f"; then
+        [ "$stated" != '{}' ] || finding "$f" "$line" "job $job names the environment of the branch a person picks, and .github/reviews.yml states no environment"
+        continue
+      fi
+      if ! [[ "$name" =~ $branch_expression ]] || ! names="$(release_branches "$f")"; then
+        finding "$f" "$line" "job $job names an environment by an expression the lint cannot read; use inputs.branch or github.ref_name, and list the branches under on.push.branches or the branch input's options"
+        continue
+      fi
+    else
+      names="$name"
+    fi
+    while IFS= read -r n; do
+      is_stated "$n" || finding "$f" "$line" "job $job names the environment $n, which .github/reviews.yml does not state; state it under environments: with its reviewers"
+    done <<<"$names"
+  done < <(environment_names "$f")
+done
+end_section "every environment named is stated"
+
+# ── 17. a release or a deploy runs in a stated environment ────────────
+# What a job does says whether it releases or deploys, never its file's name: a
+# step that runs the release tool or release.sh in a mode that writes, gh release
+# create/upload/edit/delete, a pub publish that is no dry run, deploy.sh, a docker
+# push, or make deploy, release or publish. Such a job names a stated environment,
+# whose reviewers check_environments.sh holds against GitHub, or needs one that
+# does. A job of uses: is judged in the called file.
+begin "every job that releases or deploys names a stated environment, or waits for a job that does"
+releasing_jobs() {
+  yq -o=json '.' "$1" | jq -r '
+    def writes:
+      test("release\\.sh.*--(discover|update-tag-hashes|add-git-install|add-pub-install)")
+      or test("\\bgh release (create|upload|edit|delete)\\b")
+      or (test("\\bpub publish\\b") and (test("(^|\\s)(--dry-run|-n)(\\s|$)") | not))
+      or test("\\bdeploy\\.sh\\b")
+      or test("\\bdocker (compose )?push\\b|\\bdocker (buildx )?build\\b.*--push\\b")
+      or test("\\bmake( +(-[^ ]+|[A-Za-z_][A-Za-z0-9_]*=[^ ]*))* +(deploy|release|publish)( |;|&|$)");
+    (.jobs // {}) | to_entries[] | select(.value.steps) | .key as $k
+    | [ .value.steps[]
+        | (select((.uses // "") | test("actions/release-tool(@|$)")) | (.with // {}).mode // ""
+           | select(test("^--(discover|update-tag-hashes|add-git-install|add-pub-install)$"))
+           | "the release tool in mode " + .),
+          ((.run // "") | gsub("\\\\\n"; " ") | split("\n")[] | select(writes)
+           | gsub("^\\s+|\\s+$"; "")) ]
+    | select(length > 0) | $k + "\t" + .[0]'
+}
+# approved <file> <job>: the job names a stated environment.
+approved() {
+  local name
+  name="$(yq -o=json '.' "$1" | jq -r --arg k "$2" '.jobs[$k].environment // empty | if type == "object" then .name else . end')"
+  [ -n "$name" ] || return 1
+  if [[ "$name" == *'${{'* ]]; then return 0; fi  # passes: rule 16 holds its names
+  is_stated "$name"
+}
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  [ -z "$stated_errors" ] || break
+  approved_jobs=" "
+  all_jobs="$(yq -r '(.jobs // {}) | keys | .[]' "$f" 2>/dev/null)"
+  while IFS= read -r job; do
+    [ -n "$job" ] || continue
+    approved "$f" "$job" && approved_jobs="$approved_jobs$job "
+  done <<<"$all_jobs"
+  # A job that needs an approved job waits too, unless its if: runs it after a
+  # refusal.
+  grew=true
+  while [ "$grew" = true ]; do
+    grew=false
+    while IFS= read -r job; do
+      [ -n "$job" ] || continue
+      case "$approved_jobs" in *" $job "*) continue ;; esac
+      cond="$(K="$job" yq -r '.jobs[strenv(K)].if // ""' "$f" 2>/dev/null)"
+      case "$cond" in *'always()'* | *'cancelled()'* | *'failure()'*) continue ;; esac
+      for need in $(K="$job" yq -r '.jobs[strenv(K)].needs // [] | [.] | flatten | .[]' "$f" 2>/dev/null); do
+        case "$approved_jobs" in *" $need "*) approved_jobs="$approved_jobs$job "; grew=true; break ;; esac
+      done
+    done <<<"$all_jobs"
+  done
+  while IFS=$'\t' read -r job command; do
+    [ -n "$job" ] || continue
+    case "$approved_jobs" in *" $job "*) continue ;; esac
+    finding "$f" "$(key_line "$f" "$job")" "job $job releases or deploys ($command) and names no stated environment: give it one of .github/reviews.yml, or make it need a job that has one"
+  done < <(releasing_jobs "$f")
+done
+end_section "every release and deploy waits for its environment"
 
 echo ""
 if [ "$status" -eq 0 ]; then

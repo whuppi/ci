@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ''
   row-overrides:
-    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
+    description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
     default: ''
 
@@ -126,7 +126,6 @@ runs:
         ROW_IOS_SIMULATOR_RUNTIME: ${{ steps.row.outputs.ios-simulator-runtime }}
         ROW_FAT_VOLUME: ${{ steps.row.outputs.fat-volume }}
         ROW_RUST: ${{ steps.row.outputs.rust }}
-        ROW_ARTIFACT_CACHE: ${{ steps.row.outputs.artifact-cache }}
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
@@ -277,18 +276,6 @@ runs:
         slot: ${{ steps.row.outputs.registry-cache }}-${{ steps.cache.outputs.system }}
         key: ${{ steps.row.outputs.registry-cache }}
         path: ${{ steps.row.outputs.registry-cache-path }}
-
-    - uses: whuppi/ci/actions/capabilities/artifact-cache@main
-      if: steps.row.outputs.artifact-cache == 'true' && steps.row.outputs.macos-vm == ''
-      with:
-        name: ${{ steps.row.outputs.artifact-cache-name }}
-        paths: ${{ steps.row.outputs.artifact-cache-paths }}
-        ready-files: ${{ steps.row.outputs.artifact-cache-ready-files }}
-        key-paths: ${{ steps.row.outputs.artifact-cache-key-paths }}
-        key-files: ${{ steps.row.outputs.artifact-cache-key-files }}
-        make: ${{ steps.row.outputs.artifact-cache-make }}
-        restore: ${{ steps.cache.outputs.restore }}
-        save: ${{ steps.cache.outputs.save }}
 
     - id: ios-simulator
       uses: whuppi/ci/actions/capabilities/ios-simulator@main

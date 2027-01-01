@@ -49,12 +49,12 @@ check-rust-vm:
 # Rewrites the machine's package mirror list (sudo): `not_in_check` in tool/support.yaml.
 check-silent-mirror:
 	@bash actions/capabilities/linux-packages/leave_silent_mirror.sh
-# The rust and artifact-cache checks of a row's package, run in the package root that
-# PACKAGE_ROOT names. The capabilities' results reach here as environment
-# variables (RUST_ENGINE_REV, RUST_ENV_FILE, RUST_TARGET_DIR_FILE,
-# ARTIFACT_CACHE_CACHE_HIT); the engine's artifact name is the fixture crate's.
+# The rust check of a row's package, run in the package root that PACKAGE_ROOT
+# names. The capability's results reach here as environment variables
+# (RUST_ENGINE_REV, RUST_ENV_FILE, RUST_TARGET_DIR_FILE); the engine's artifact
+# name is the fixture crate's.
 check-rust:
-	@cd "$(PACKAGE_ROOT)" && RUST_ENGINE_GLOB=fixture_engine bash "$(CURDIR)/actions/capabilities/rust/check_rust.sh" && ARTIFACT_CACHE_FILE=out/artifact.txt ARTIFACT_CACHE_CONTENT=built bash "$(CURDIR)/actions/capabilities/artifact-cache/check_artifact_cache.sh"
+	@cd "$(PACKAGE_ROOT)" && RUST_ENGINE_GLOB=fixture_engine bash "$(CURDIR)/actions/capabilities/rust/check_rust.sh"
 check-row:
 	@bash actions/row/check_row.sh
 check-sdk-floor:

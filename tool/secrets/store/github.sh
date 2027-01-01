@@ -8,8 +8,9 @@
 # An empty <env> is the repository's own secrets, not an environment's. The scope
 # org is the organisation's secrets of the owner of the origin remote, set for every
 # repository of that owner (visibility all). Before a secret of an environment is set,
-# the environment is read: one that is missing is created with a PUT, and one that
-# exists is left alone, since a PUT may rewrite its protection rules.
+# the environment must hold the rules .github/reviews.yml states
+# (tool/ci/check_environments.sh): a missing one is created with them, and one that
+# differs, or that the file does not state, takes no secret.
 set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR
@@ -17,6 +18,7 @@ set -euo pipefail
 . "$(dirname "$0")/../../ci/wait_lib.sh"
 
 bound="${CI_SECRETS_BOUND_SECONDS:?run this adapter through the secrets tool}"
+ci_dir="$(cd "$(dirname "$0")/../../ci" && pwd)"
 export BOUNDED_SUBJECT="gh"
 command="${1:-}"
 env_name="${2:-}"
@@ -45,21 +47,36 @@ case "$env_name" in
   *) scope=(--env "$env_name") ;;
 esac
 
-# ensure_environment <env>: reads the environment. 200 leaves it as it is; 404 creates
-# it with a PUT; any other answer fails the adapter, naming the status.
+# ensure_environment <env>: the environment holds the rules .github/reviews.yml
+# states, or nothing is put in it. A missing one is created with the calls
+# print_environments.sh prints, so it is never bare; any other answer than 200
+# and 404 fails the adapter, naming the status.
 ensure_environment() {
-  local out status=0 code
+  local out status=0 code root calls line
+  root="$(git rev-parse --show-toplevel)"
   out="$(bounded "$bound" gh api -i "repos/{owner}/{repo}/environments/$1" 2>/dev/null)" || status=$?
   code=""
   read -r _ code _ <<<"${out%%$'\n'*}" || true
   case "$code" in
     200) ;;
-    404) bounded "$bound" gh api "repos/{owner}/{repo}/environments/$1" -X PUT >/dev/null ;;
+    404)
+      calls="$(bash "$ci_dir/print_environments.sh" --only "$1" "$root")"
+      while IFS= read -r line; do
+        bounded "$bound" bash -c "$line" > /dev/null || {
+          echo "github store: environment $1 could not be created with its stated rules; nothing is set in it (GitHub's free plan makes no environment in a private repository: keep such a secret as a repository secret, environments= empty, docs/SECRETS.md)" >&2
+          exit 1
+        }
+      done <<<"$calls"
+      ;;
     *)
       echo "github store: reading environment $1 answered ${code:-no HTTP status} (exit $status); it is not created" >&2
       exit 1
       ;;
   esac
+  REPOSITORY='{owner}/{repo}' bash "$ci_dir/check_environments.sh" --only "$1" --exists "$root" >&2 || {
+    echo "github store: environment $1 is not as .github/reviews.yml states it; no secret is set in it" >&2
+    exit 1
+  }
 }
 
 # set_secret <NAME>: the value comes from descriptor 3. bounded starts its command

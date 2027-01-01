@@ -26,7 +26,7 @@ keys="$dir/tool/row_keys.txt"
 if grep -E '^[+]?cache([[:space:]]|$)' "$root/tool/row_keys.txt" > /dev/null; then
   cp "$root/tool/row_keys.txt" "$keys"
 else
-  grep -vE '^[+]?(cache-save|cache-backend|rust-cache|rust-cache-save|rust-ghcr-target|rust-engine-key|rust-engine-glob|rust-vendor-root|artifact-cache-save|registry-cache-fresh|registry-cache-missing|pods-cache.*|stage-key)([[:space:]]|$)' \
+  grep -vE '^[+]?(cache-save|cache-backend|rust-cache|rust-cache-save|rust-ghcr-target|rust-engine-key|rust-engine-glob|rust-vendor-root|registry-cache-fresh|registry-cache-missing|pods-cache.*|stage-key)([[:space:]]|$)' \
     "$root/tool/row_keys.txt" > "$keys"
   printf '+cache\tauto\n' >> "$keys"
 fi
@@ -66,7 +66,7 @@ ok "the keys the guest serves pass"
 check 0 "" ROW_ANDROID_EMULATOR=true ROW_HW_ACCEL=true ROW_API_LEVEL=30 ROW_ANDROID_EMULATOR_IMAGE=google_apis ROW_ANDROID_EMULATOR_FIREFOX=true
 ok "the keys of a phone, which the host serves, pass"
 check 0 "gradle-cache" ROW_GRADLE_CACHE=true
-check 0 "artifact-cache" ROW_ARTIFACT_CACHE=true ROW_REGISTRY_CACHE=pana
+check 0 "registry-cache" ROW_REGISTRY_CACHE=pana
 ok "a cache is named in a line and passes"
 check 0 "headless-display is a Linux key, ignored on macOS" ROW_HEADLESS_DISPLAY=true
 check 1 "linux-vm" ROW_LINUX_VM=ubuntu-20.04

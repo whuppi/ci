@@ -62,12 +62,12 @@ if [ -f "$reviews" ]; then
   review_json="$(yq -o=json '.' "$reviews")"
   if ! jq -e '
     type == "object"
-    and ((keys - ["approvals", "code_owners", "dismiss_stale"]) | length) == 0
+    and ((keys - ["approvals", "code_owners", "dismiss_stale", "environments"]) | length) == 0
     and (.approvals | type == "number" and . == floor and . >= 0)
     and (.code_owners | type == "boolean")
     and (.dismiss_stale | type == "boolean")
   ' <<< "$review_json" > /dev/null; then
-    echo "print_ruleset: $reviews must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), and no other key" >&2
+    echo "print_ruleset: $reviews must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), may hold environments, and no other key" >&2
     exit 1
   fi
   if [ "$(jq -r '.code_owners' <<< "$review_json")" = true ] && [ -z "$owners" ]; then

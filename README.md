@@ -99,7 +99,7 @@ A matrix job passes its row whole:
 | Known keys | `tool/row_keys.txt` lists every key and its default. A key that it does not list fails the step, unless you name it in `row-extra-keys` |
 | Lists | A list in a row (vendor paths, cache paths, packages) is words with spaces between them. It splits at any whitespace, so an entry cannot hold a space |
 | `row-overrides` | A JSON object whose keys win over the row's, for what only the run knows |
-| What it can override | Caching only: `cache`, `artifact-cache` |
+| What it can override | Caching only: `cache` |
 | The time limit | `row-run` ends the make target at the row's limit, less what setup used, as a failed step that names it |
 
 An override of what a row proves is refused on purpose: it would make the row's name and the support table untrue. This one builds from nothing on a schedule and replaces every cached archive:
@@ -137,6 +137,7 @@ jobs:
     name: "static: Pull request"
     permissions:
       contents: read  # grant the union of the callee jobs' permissions
+      actions: read  # the required-checks job reads the environments
     uses: whuppi/ci/.github/workflows/pull-request.yml@vX.Y.Z
   gate:
     name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
@@ -262,6 +263,7 @@ The `Required checks` job of `pull-request.yml` reads the active rules of the ta
 |:---|:---|
 | a required name with no job | the pull request waits forever |
 | a computed name with no rule | nobody must pass it |
+| a live environment that differs from `environments:` of `.github/reviews.yml`, or that the file does not state | a release waits for the people the file names ([Releases wait for a person](docs/ARCHITECTURE.md#releases-wait-for-a-person)) |
 | a live review rule that differs from the one the tree prints | the review rule comes from your `.github/reviews.yml` (no file, no required review), the merge method from the branch |
 | active rules without the force push rule (`non_fast_forward`) or the delete rule (`deletion`) | the branch is not protected |
 
@@ -347,7 +349,6 @@ A key in the row switches a capability on. `tool/row_keys.txt` lists every key a
 | `java` | a JDK for Android builds |
 | `rust` | the pinned Rust toolchain, and a cache of the outside crates |
 | `gradle-cache` | a cache of Gradle downloads |
-| `artifact-cache` | an artifact built from vendored source, cached by its revisions |
 | `registry-cache` | the one cache store, a package in the GitHub Container Registry |
 
 Each lives in `actions/capabilities/<name>`.
@@ -384,7 +385,7 @@ Your `.github/workflows/*.yml` are thin callers: they own the triggers and the `
 |:---|:---|:---|
 | `pr-checks.yml` | the jobs that read the tree: tracked files, changelog versions, workflow and shell lint | every event of your checks workflow |
 | `pull-request.yml` | the jobs that read the pull request: its title and its commits' authors, the promotion chain, the required checks against the base branch's ruleset | `pull_request` |
-| `release.yml` | release trigger, your `make archive` on the stamped tree, the tag, and the upload of that archive to pub.dev | `push` (changelog), `workflow_dispatch` |
+| `release.yml` | release trigger, your `make archive` on the stamped tree, and, after one approval of the branch's environment, the tag and the upload of that archive to pub.dev | `push` (changelog), `workflow_dispatch` |
 | `upgrade-check.yml` | one pull request per kind: the Flutter SDK pin, the lockfiles and, when you opt in, the pins of `tool/versions.env` and every action ref | `schedule` |
 | `triage.yml` | labels and assigns, and takes the `test-` labels off | `issues`, `pull_request_target` |
 | `labels.yml` | syncs labels to `tool/labels.json` plus your own `labels.extra.json`, in your `.github` folder | `push` (`labels.extra.json`), `workflow_dispatch` |

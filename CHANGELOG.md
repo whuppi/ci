@@ -4,22 +4,29 @@ The standard for this file: [docs/CHANGELOG_STANDARD.md](docs/CHANGELOG_STANDARD
 
 ## 18.0.0
 
-Caches leave the GitHub Actions cache for one public package per repository, and a row builds our own Rust code from its checkout every time. Moving there is the arrows below: give the jobs that save `packages: write`, set the package to Public once, and delete the old Actions caches by hand.
+Caches leave the GitHub Actions cache for one public package per repository, and a row builds our own Rust code from its checkout every time. Moving there is the arrows below: give the jobs that save `packages: write`, set the package to Public once, and delete the old Actions caches by hand. A release also waits for a person now, stated in `.github/reviews.yml`.
 
 - **Breaking:** no cache uses the GitHub Actions cache any more; each repository keeps its own in the package `ghcr.io/<owner>/<repo>/cache` → set that package to Public after its first save, and run `gh cache delete --all` just before you merge the move
 - **Breaking:** a private repository caches nothing, since only a public package is free → nothing to change; its rows fetch and build fresh
-- **Breaking:** the row key `cache` (`auto`, `off`, `read`, `save`, `write`) replaces `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `artifact-cache-save`, `registry-cache-fresh` and `registry-cache-missing` → take those keys and their overrides off your rows, and set `cache: off` on the rows of a release
+- **Breaking:** the row key `cache` (`auto`, `off`, `read`, `save`, `write`) replaces `cache-save`, `cache-backend`, `rust-cache`, `rust-cache-save`, `rust-ghcr-target`, `registry-cache-fresh` and `registry-cache-missing` → take those keys and their overrides off your rows, and set `cache: off` on the rows of a release
 - **Breaking:** a cache is saved from a protected ref only, whatever the row says → protect the branch whose runs save, and grant its jobs `packages: write`
 - **Breaking:** `rust` keeps the outside crates alone and no target folder, so every row compiles the vendored crates from its checkout → take `rust-engine-key`, `rust-engine-glob` and `rust-vendor-root` off your rows; `rust-cache-key` stays as the family, in lower case
 - **Breaking:** the Flutter SDK, the pub packages and the Android SDK are fetched fresh on every row → take `sdk-cache-backend` and `avd-cache-backend` off a direct call of `fvm` or `android-emulator`
 - **Breaking:** the capability `pods-cache` is gone, and the row key `stage-key` and the model key `stage_key` with it → take the `pods-cache` keys off your rows
 - **Breaking:** `registry-cache` takes `slot` and `fallback: true` or `false` in place of `name` and a fallback tag, and refuses a slot with an upper-case letter or more than 100 characters → rename the inputs of a direct call; each archive is made once more
-- **Breaking:** `artifact-cache-name` holds lower-case letters, digits and `._-` only, since it is part of a slot → rename one that holds an upper-case letter
+- **Breaking:** the capability `artifact-cache` is gone, with its row keys `artifact-cache`, `artifact-cache-name`, `artifact-cache-paths`, `artifact-cache-ready-files`, `artifact-cache-key-paths`, `artifact-cache-key-files` and `artifact-cache-make`, since our own compiled code is never cached → take the keys off your rows and give each such row the minutes of a build from nothing
+- **Breaking:** the workflow lint refuses an environment that `.github/reviews.yml` does not state under `environments:` → state your environments with their reviewers, as `docs/UPDATING.md`, "Moving to 18.0.0", says
+- **Breaking:** `pull-request.yml`'s `Required checks` job compares GitHub's environments with that file in both directions, and the first job of a release compares the one it uses, with the administrators' bypass off → apply `tool/ci/print_environments.sh` with an admin token
+- **Breaking:** the shared `release.yml` does the tag, the release, the notes and the upload in one job behind the approval of the branch's environment; its jobs `Discover version`, `Git install note` and `Publish to pub.dev` are `Release and publish`, and its callers and those of `pull-request.yml` need `actions: read` → grant it
+- **Breaking:** a private repository whose file names reviewers that GitHub does not hold there is refused before anything is written → make it public, state `reviewers: none` with a `why`, or take a plan that holds reviewers
+- **Breaking:** a workflow job that publishes or deploys names a stated environment or needs a job that does, whatever its file is called → state the environments of your deploy workflows too
+- **Breaking:** the secrets store sets no secret in an environment that differs from the file, and creates no bare one → state the environment first
 - **Breaking:** the workflow lint refuses an outside action that has no line in `tool/outside_actions.txt`, and one that would write the Actions cache → use `enable-cache: false` with `astral-sh/setup-uv` and `cache-binary: false` with `docker/setup-buildx-action`; ask for a line for an action it does not know
 - **Breaking:** `actions/gate` fails when the Actions cache holds an entry of the run's own ref → give the gate's job `actions: read`
 - **Breaking:** the reusable workflow `cache-cleanup.yml` is gone → delete the workflow that calls it
 - **Breaking:** `registry-cache-prune.yml` deletes a version with no tag after 2 days and every version after 30, `-latest` tags too, and a failed listing or delete is red → take the input `retention-days` off your call
 - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
+- Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
 
 ## 17.0.0
 

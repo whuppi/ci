@@ -26,8 +26,8 @@ void main() {
     });
 
     test('the + mark before an overridable key is not part of the key', () {
-      expect(parseRowKeys('+cache\tauto\n  +artifact-cache\nmake\n'),
-          <String>{'cache', 'artifact-cache', 'make'});
+      expect(parseRowKeys('+cache\tauto\n  +gradle-cache\nmake\n'),
+          <String>{'cache', 'gradle-cache', 'make'});
     });
 
     test('one key per line, comments and blank lines skipped', () {

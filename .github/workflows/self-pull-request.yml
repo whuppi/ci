@@ -22,6 +22,7 @@ jobs:
     name: "static: Pull request"
     permissions:
       contents: read  # the reusable jobs only check out and read
+      actions: read  # the required-checks job reads the environments
     uses: ./.github/workflows/pull-request.yml
 
   # The second required check of this repository. The workflow has no plan, so

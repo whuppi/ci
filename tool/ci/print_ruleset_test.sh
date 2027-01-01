@@ -150,6 +150,6 @@ badkey="$dir/badkey"
 cp -R "$owned" "$badkey"
 printf 'approvals: 2\ncode_owners: true\ndismiss_stale: true\nextra: 1\n' > "$badkey/.github/reviews.yml"
 refuse "an unknown key in reviews.yml is refused" "$badkey" \
-  "must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), and no other key"
+  "must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), may hold environments, and no other key"
 
 echo "print_ruleset_test: all cases pass"

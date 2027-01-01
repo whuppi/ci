@@ -6,7 +6,7 @@
 # variable per switch key, named ROW_ and the key in upper case with _ for -
 # (ROW_CHROME, ROW_RUST, ROW_ANDROID_EMULATOR and so on). A key counts as set
 # when its value is anything but empty or false. A value key (rust-targets,
-# artifact-cache-make and the like) is read through its switch, so setup passes no
+# rust-cache-key and the like) is read through its switch, so setup passes no
 # variable for it. Exit 1, naming every refused key that is set in one message,
 # or when the runner is not Linux X64. A key that works in the machine and is
 # set is named in a notice.
@@ -67,9 +67,6 @@ done
 #                     machine on the runner's own /dev/kvm, and no page offers a
 #                     second level of KVM inside it, so an emulator there would
 #                     run without acceleration
-#   artifact-cache and its value keys   the artifact is built and cached on the host,
-#                     against the host's C library; build it in the guest with
-#                     rust instead
 #   gradle-cache, registry-cache and its value key   the restore and the save run on the host;
 #                     the guest's files never reach the save step
 #   A value key whose default is not empty or false (android-emulator-reconcile)
@@ -78,7 +75,7 @@ done
 #   label, virtual_mac, macos-vm, macos-vm-system, screen   a row runs in one machine, this one or that
 #   x86sim            the phone runs on the runner itself, not in the machine
 bad=""
-for key in label virtual_mac macos-vm macos-vm-system screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime artifact-cache artifact-cache-name artifact-cache-paths artifact-cache-ready-files artifact-cache-key-paths artifact-cache-key-files artifact-cache-make gradle-cache registry-cache registry-cache-path; do
+for key in label virtual_mac macos-vm macos-vm-system screen x86sim java safari hw-accel android-emulator android-emulator-image android-emulator-firefox android-emulator-reconcile api-level report-json ios-simulator ios-simulator-runtime gradle-cache registry-cache registry-cache-path; do
   var="ROW_$(printf '%s' "$key" | tr 'a-z-' 'A-Z_')"
   case "${!var:-}" in
     "" | false) ;;

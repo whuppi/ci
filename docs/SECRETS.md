@@ -113,7 +113,11 @@ A store is write-only: it never returns a value.
 | `<adapter> rm <env> <NAME>` | removes the secret; one that is not there is not an error |
 | `<adapter> list <env>` | one line per name: `<NAME>`, a tab, and the time it last changed |
 
-The GitHub store creates a repository environment before it sets a secret in it, with a PUT that GitHub accepts whether or not the environment exists. The owner of an organisation secret is the owner in the `origin` remote, never typed.
+The GitHub store sets a secret in an environment only when the environment holds the rules `.github/reviews.yml` states ([Releases wait for a person](ARCHITECTURE.md#releases-wait-for-a-person)). A missing environment is created with those rules, never bare, and an environment that differs from them, or that the file does not state, takes no secret.
+
+A private repository on GitHub's free plan has no environment to hold a secret. Its secrets are repository secrets: `environments=` is empty in `secrets.config`, and `set PUB_CREDENTIALS` puts the publishing secret in the repository. Every workflow of every branch can read it, so anyone who can push a branch can use it; nothing holds it behind a person. A repository that must not accept that becomes public, or takes a plan whose private repositories have environments. The owner of an organisation secret is the owner in the `origin` remote, never typed.
+
+whuppi/ci declares two organisation secrets in `org.secrets`, with what each one grants. `MACOS_VM_IMAGE_KEY` decrypts our copy of a macOS, the disk image of the Intel virtual machine (the arm64 machines take public images and need no key): it opens that image and nothing else, and a leak costs a new image and a new key.
 
 ### Rules every adapter keeps
 

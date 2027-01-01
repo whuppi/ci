@@ -109,9 +109,9 @@ row="$(jq -n --arg v "$nl" '{make: "t", "linux-packages": $v}')"
 run "$row" ''
 expect "a multi-line value" linux-packages "$nl"
 trail=$'a\nb\n'
-row="$(jq -n --arg v "$trail" '{make: "t", "artifact-cache-paths": $v}')"
+row="$(jq -n --arg v "$trail" '{make: "t", "registry-cache-path": $v}')"
 run "$row" ''
-expect "a value that ends in a newline" artifact-cache-paths "$trail"
+expect "a value that ends in a newline" registry-cache-path "$trail"
 expect "the next key after a multi-line value" make t
 # A value that holds the delimiter's look still round-trips.
 tricky=$'x\nROW_1\nEOF\ny'
@@ -170,20 +170,21 @@ expect "make comes from the row's make" make integration
 expect "args comes from the row's args" args X=1
 
 # Overrides: a JSON object whose keys win over the row's.
-run '{"make":"t","cache":"save","java":true}' '' INPUTS_ROW_OVERRIDES='{"cache":"off","artifact-cache":true}'
+run '{"make":"t","cache":"save","java":true}' '' INPUTS_ROW_OVERRIDES='{"cache":"off"}'
 expect "an override wins over the row's key" cache off
-expect "an override wins over the default" artifact-cache true
 expect "a row key with no override stays" java true
+run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES='{"cache":"off"}'
+expect "an override wins over the default" cache off
 run '{"make":"t"}' '' INPUTS_ROW_OVERRIDES=''
 expect "empty overrides change nothing" make t
 
 # Only the keys tool/row_keys.txt marks with + may be overridden: a row's other
 # keys say what the row proves, which its name and the support table repeat.
-overridable="cache artifact-cache"
+overridable="cache"
 marked="$(sed -n 's/^+\([^[:space:]]*\).*/\1/p' "$keys" | sort | tr '\n' ' ')"
 want="$(printf '%s\n' $overridable | sort | tr '\n' ' ')"
-if [ "$marked" = "$want" ]; then ok "the keys marked in the keys file are the two overridable ones"
-else bad "the keys marked in the keys file are the two overridable ones" "marked: $marked"; fi
+if [ "$marked" = "$want" ]; then ok "the keys marked in the keys file are the overridable one"
+else bad "the keys marked in the keys file are the overridable one" "marked: $marked"; fi
 for key in $overridable; do
   run "{\"make\":\"t\",\"$key\":\"from-row\"}" '' INPUTS_ROW_OVERRIDES="{\"$key\":\"from-run\"}"
   if [ "$code" = 0 ]; then expect "$key is overridden and wins over the row" "$key" from-run

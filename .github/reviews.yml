@@ -1,5 +1,9 @@
-# The review rule of this repository's main branch, printed into its ruleset by
-# tool/ci/print_ruleset.sh. See docs/ARCHITECTURE.md, "Merge rules".
+# The approvals of this repository: the review rule of its main branch, printed
+# into its ruleset by tool/ci/print_ruleset.sh, and who approves each environment
+# a workflow names, printed into GitHub by tool/ci/print_environments.sh. See
+# docs/ARCHITECTURE.md, "Merge rules".
 approvals: 2
 code_owners: true
 dismiss_stale: true
+environments:
+  release: { reviewers: [chaudharydeepanshu] }

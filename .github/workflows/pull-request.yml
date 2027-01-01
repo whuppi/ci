@@ -118,6 +118,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read  # checkout only; the rules are read with the token's metadata
+      actions: read  # a private repository's environments are read with it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -141,3 +142,10 @@ jobs:
           BASE: ${{ github.base_ref }}
           PROD_BRANCH: ${{ inputs.prod-branch }}
         run: bash .ci-tool/tool/ci/check_required_checks.sh
+      - name: Compare the environments with .github/reviews.yml
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PROD_BRANCH: ${{ inputs.prod-branch }}
+        run: bash .ci-tool/tool/ci/check_environments.sh
