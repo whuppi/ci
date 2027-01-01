@@ -181,6 +181,18 @@ runs:
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
         ROW_LINUX_VM: ${{ steps.row.outputs.linux-vm }}
 
+    # A row that reclaims the disk keeps no Android SDK on a Linux runner.
+    - name: Check the row's free-disk-space key
+      if: steps.row.outputs.free-disk-space == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../capabilities/free-disk-space/check_free_disk_key.sh"
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        ROW_FREE_DISK_SPACE: ${{ steps.row.outputs.free-disk-space }}
+        ROW_ANDROID_EMULATOR: ${{ steps.row.outputs.android-emulator }}
+        ROW_ANDROID_ACCEL: ${{ steps.row.outputs.android-accel }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+
     # ── Always, unless the row says it needs no Flutter SDK ──
     - id: fvm
       uses: whuppi/ci/actions/capabilities/fvm@main
