@@ -1971,10 +1971,10 @@ jobs:
               * i.e.: We're in a callback.
         diff --git a/tests/A64/full_cache.cpp b/tests/A64/full_cache.cpp
         new file mode 100644
-        index 00000000..b50233f1
+        index 00000000..1e99efdd
         --- /dev/null
         +++ b/tests/A64/full_cache.cpp
-        @@ -0,0 +1,653 @@
+        @@ -0,0 +1,655 @@
         +/* This file is part of the dynarmic project.
         + * SPDX-License-Identifier: 0BSD
         + */
@@ -2019,7 +2019,7 @@ jobs:
         +constexpr u64 kBlockingAddress = 0x500000000, kThrowingAddress = 0x500001000;
         +
         +// places in the program at kProg, in instructions
-        +constexpr u32 kStop = 0, kRoot = 16, kA = 32, kB = 48, kThunk = 64, kSpin = 80, kFaultSpin = 96, kLoad = 210, kImage = 240, kCallee = 256;
+        +constexpr u32 kStop = 0, kRoot = 16, kA = 32, kB = 48, kThunk = 64, kSpin = 80, kFaultSpin = 96, kLoad = 210, kImage = 240, kCallee = 2048;
         +constexpr u64 At(u32 index) {
         +    return kProg + u64{index} * 4;
         +}
@@ -2045,7 +2045,7 @@ jobs:
         +}
         +
         +std::vector<u32> Program() {
-        +    std::vector<u32> code(512, 0xD503201F);
+        +    std::vector<u32> code(kCallee + 16, 0xD503201F);
         +    const auto put = [&](u32 at, std::initializer_list<u32> words) {
         +        for (const u32 w : words) {
         +            code[at++] = w;
@@ -2512,11 +2512,11 @@ jobs:
         +        Translate(other, [&] { return Flushes(*shared) >= 1; });
         +    }
         +    Await(nested_interrupt.left);
-        +    const u64 before = loops;
-        +    for (int i = 0; i < 500 && loops == before; i++) {
+        +    // The spin loop has no way out but that request: the flush's own went with the nested run. It may be out already
+        +    for (int i = 0; i < 500 && loops == 0; i++) {
         +        std::this_thread::sleep_for(10ms);
         +    }
-        +    CHECK(loops > before);
+        +    CHECK(loops > 0);
         +    stop = true;
         +    jit.HaltExecution(HaltReason::UserDefined2);
         +    spinner.join();
@@ -2595,7 +2595,9 @@ jobs:
         +TEST_CASE("image blocks and saved blocks across flushes", "[a64][full-cache]") {
         +    const std::string file = "full_cache_saved." + std::to_string(getpid());
         +    const std::array<u8, 16> uuid{};
-        +    const u64 lo = kProg, hi = kProg + 0x1000;
+        +    // (a block of the image or of a saved cache counts as 4 KB long: the callee is further away than that, so that
+        +    // invalidating it leaves its caller)
+        +    const u64 lo = kProg, hi = kProg + 0x3000;
         +    {
         +        Env env;
         +        const auto conf = Config(env);
