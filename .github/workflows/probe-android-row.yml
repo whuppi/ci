@@ -1,0 +1,54 @@
+name: Probe - the row android-accel none, as the model writes it
+
+# A probe branch only. The branch holds the built change, and this runs its
+# generated row of checks.yml with the checkout's own actions, on two runners, as
+# the virtual Mac runs it: the row line is copied with the plan's answers put in
+# (the machine's host, virtual_mac mac-15-intel, the key). It proves the guest
+# path of the build: the guest's setup, the phone booted there, the check.
+on:
+  push:
+    branches: ['probe/android-row']
+
+permissions: {}
+
+jobs:
+  row:
+    name: row android-accel none (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 64
+    permissions:
+      contents: read  # reads the checkout the row runs in
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+
+      - name: The runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          model="$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')"
+          echo "::notice::probe: host processor '$model', $(nproc) processors"
+          free -m
+
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: >-
+            {"name": "capability: Android emulator no accelerator, API 30 (macos-x64)",
+            "runner": "ubuntu-24.04", "virtual_mac": "mac-15-intel", "needs_key": true,
+            "label": "macos-15-intel", "make": "check-android-emulator", "android-emulator": true,
+            "android-emulator-reconcile": false, "hw-accel": true, "android-accel": "none",
+            "api-level": "30", "timeout_minutes": 60, "job_timeout_minutes": 64, "class": "base"}
