@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Switches off, in the freshly started arm64 system, work that macOS does for a person at a
 # desk and that costs a translated processor minutes: Spotlight's index, the search for
-# software updates, and Time Machine. Each goes off by the command Apple gives for it.
+# software updates, and Time Machine; and the daemon of Tart, which Cirrus' images carry.
+# Each goes off by the command Apple gives for it.
 #
 # It also halts audiomxd while nobody is logged in at the screen. macOS 27 has a fault
 # there: audiomxd asks configd who sits at the screen, takes "nobody" for a service that
@@ -33,6 +34,9 @@ off() { # off <what> <command…>
 off "Spotlight's index" mdutil -a -i off
 off "the search for software updates" softwareupdate --schedule off
 off "Time Machine" tmutil disable
+# Nothing of ours talks to Tart's daemon. It is off from the next boot; the port that
+# boot_arm64.sh gives the machine serves the boot before.
+off "Tart's guest daemon" launchctl disable system/org.cirruslabs.tart-guest-daemon
 case "$(stat -f %Su /dev/console 2> /dev/null)" in
   # The screen's owner when no person is logged in: the system, or the login window's side.
   root | _windowserver | loginwindow | '')

@@ -69,6 +69,9 @@ with open(sys.argv[1], encoding="utf8") as config:
 PYTHON
 )"
 export VM_QEMU="$image/qemu-system-aarch64"
+# Cirrus' images start tart-guest-agent as root at every boot. On macOS it looks for a
+# console port named tart-version-<2 or more>, the port Tart gives its guests, and with none
+# it sends launchd a SIGTERM, which shuts the system down. So the machine has that port.
 VM_ARGS=(
   -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/translated-code},store-size=15G"
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
@@ -82,6 +85,8 @@ VM_ARGS=(
   -device "vmapple-virtio-blk-pci,variant=root,drive=root"
   -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"
   -device "virtio-net-pci,netdev=net0,romfile="
+  -device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
+  -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0"
   -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/monitor,server,nowait"
 )
 if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then

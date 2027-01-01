@@ -132,8 +132,9 @@ ok "the arm64 system gets the same user, with a home of its own where the image 
 run 0 bash "$here/guest_quiet.sh" --
 has "$dir/calls" "sudo -n mdutil -a -i off"
 has "$dir/calls" "sudo -n softwareupdate --schedule off"
+has "$dir/calls" "sudo -n launchctl disable system/org.cirruslabs.tart-guest-daemon"
 has "$dir/calls" "sudo -n tmutil disable"
-[ "$(grep -c '^sudo' "$dir/calls")" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
+[ "$(grep -c '^sudo' "$dir/calls")" = 4 ] || { cat "$dir/calls" >&2; fail "more than the four was switched off"; }
 hasnt "$dir/calls" "STOP"
 for owner in admin runner; do
   run 0 bash "$here/guest_quiet.sh" "CONSOLE=$owner" SOUND=343 --
@@ -149,7 +150,7 @@ ok "audiomxd is halted only while nobody is logged in at the screen"
 run 1 bash "$here/guest_quiet.sh" SUDO_FAILS=mdutil --
 has "$dir/out" "could not switch off: Spotlight's index"
 has "$dir/out" "switched off: Time Machine"
-ok "only the three named services go off, and one that stays on is named while the others go on"
+ok "only the four named services go off, and one that stays on is named while the others go on"
 
 # --- the tools and Xcode ---------------------------------------------------
 
