@@ -46,7 +46,7 @@ calm() { # calm <what> <command…>
 
 # agents_off: the agents that draw behind and beside the windows, for runner's logins.
 agents_off() {
-  local file label uid domain said status=0
+  local file label uid said status=0
   uid="$(id -u)"
   for file in "$root"/System/Library/LaunchAgents/*.plist; do
     case "$(basename "$file" | tr 'A-Z' 'a-z')" in
@@ -58,12 +58,12 @@ agents_off() {
       status=1
       continue
     }
-    for domain in user gui; do
-      said="$(sudo launchctl disable "$domain/$uid/$label" 2>&1)" || {
-        echo "the agent $label was refused in $domain/$uid, exit $?: $said"
-        status=1
-      }
-    done
+    # The user's domain, which is there before the login; the domain of the session at the
+    # screen is not, and refuses with "Domain does not support specified action".
+    said="$(sudo launchctl disable "user/$uid/$label" 2>&1)" || {
+      echo "the agent $label was refused in user/$uid, exit $?: $said"
+      status=1
+    }
   done
   return "$status"
 }

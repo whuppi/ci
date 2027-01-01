@@ -185,20 +185,19 @@ hasnt "$dir/calls" "com.apple.SetupAssistant"
 has "$dir/calls" "defaults -currentHost write com.apple.screensaver idleTime -int 0"
 ok "for a login runner is logged in by the system, with no setup assistant to start and no lock, and a command can be put into its session"
 has "$dir/calls" "defaults write com.apple.universalaccess reduceTransparency -bool true"
-has "$dir/calls" "launchctl disable gui/$(id -u)/com.apple.wallpaper.agent"
-has "$dir/calls" "launchctl disable user/$(id -u)/com.apple.chronod"
-has "$dir/calls" "launchctl disable gui/$(id -u)/com.apple.notificationcenterui"
+for agent in com.apple.wallpaper.agent com.apple.chronod com.apple.notificationcenterui; do has "$dir/calls" "launchctl disable user/$(id -u)/$agent"; done
+hasnt "$dir/calls" "launchctl disable gui/"
 hasnt "$dir/calls" "com.apple.Finder"
 ok "the desktop is calm: no effects, and the agents of the wallpaper, the widgets and the notification centre are off"
 guest 3 DEFAULTS_REFUSES=reduceMotion -- login 0ffc3c4db7ceddeaa3b91f7d
 has "$dir/out" "could not set: no motion"
 has "$dir/calls" "launchctl disable"
 ok "a setting of the calm desktop that is refused is named, and the rest is still set"
-guest 3 LAUNCHCTL_REFUSES=gui/"$(id -u)"/com.apple.chronod -- login 0ffc3c4db7ceddeaa3b91f7d
+guest 3 LAUNCHCTL_REFUSES=user/"$(id -u)"/com.apple.chronod -- login 0ffc3c4db7ceddeaa3b91f7d
 has "$dir/out" "could not set: no wallpaper, widgets or notification centre"
-has "$dir/out" "the agent com.apple.chronod was refused in gui/$(id -u), exit 113: Could not find domain for: gui/$(id -u)/com.apple.chronod"
+has "$dir/out" "the agent com.apple.chronod was refused in user/$(id -u), exit 113: Could not find domain for: user/$(id -u)/com.apple.chronod"
 hasnt "$dir/out" "com.apple.wallpaper.agent was refused"
-has "$dir/calls" "launchctl disable gui/$(id -u)/com.apple.notificationcenterui"
+has "$dir/calls" "launchctl disable user/$(id -u)/com.apple.notificationcenterui"
 ok "a refused agent is named with the command's own words, and the other agents are still switched off"
 guest 1 DEFAULTS_REFUSES=autoLoginUser -- login 0ffc3c4db7ceddeaa3b91f7d
 guest 1 -- login
