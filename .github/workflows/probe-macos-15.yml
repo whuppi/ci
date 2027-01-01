@@ -3,13 +3,14 @@ on:
   push:
     branches: [probe/macos-15]
 permissions: {}
-# macOS 15.x restarted itself every 30 s in runs with no graphics device. The question is what
-# macOS says killed it, not only what makes it go away.
-#   cause    the start as in those runs (no device), with a bundle that holds only the boot
-#            argument serial=3 -v, so the kernel's last words go to the serial log; after four
-#            restarts the same disk and NVRAM start with the device and the kernel additions,
-#            and what the failed starts left is read in the guest, or from the disk by apfs-fuse
-#   device   never a start without the device; then ci's user, key, login and Metal, and iOS
+# macOS 15 restarted itself after every start. Cirrus' image starts tart-guest-agent from launchd,
+# and on macOS the agent looks for a device /dev/cu.tart-version-<2 or more>, which Tart gives
+# its guests. With none it sends its parent, launchd, a SIGTERM, which shuts the system down.
+# The counter-proof gives the machine that port, as a virtio serial port of the name:
+#   port             no graphics device: expected to stay up for 5 minutes
+#   port-device      the graphics device from the first start, then ci's login, Metal and iOS
+#   port-device-26.3 the same on the image with Xcode 26.3, as far as a page on iOS 26.2
+# If `port` still restarts, the reading is wrong, and its serial log and disk say more.
 # The emulator's programs and apfs-fuse are by strangers, on a machine that is thrown away. The
 # one secret is the key of our own archive, in the env of the step that unpacks it.
 defaults:
@@ -38,15 +39,21 @@ jobs:
   arm:
     name: ${{ matrix.arm }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 300
+    timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arm: cause }
-          - { arm: device }
+          - { arm: port, graphics: "false", image: "macos-sequoia-xcode:16.4", runtimes: "" }
+          - { arm: port-device, graphics: "true", image: "macos-sequoia-xcode:16.4", runtimes: "15.5:iPhone 13|18.6:iPhone 16|26.2:iPhone 16" }
+          - { arm: port-device-26.3, graphics: "true", image: "macos-sequoia-xcode:26.3", runtimes: "26.2:iPhone 16" }
     env:
       ARM: ${{ matrix.arm }}
+      GRAPHICS: ${{ matrix.graphics }}
+      IMAGE: ${{ matrix.image }}
+      RUNTIMES: ${{ matrix.runtimes }}
+      # ci pins the 16.4 image itself; the 26.3 one by the digest GitHub's package page shows.
+      CIRRUS_MACOS_SEQUOIA_XCODE_26_3_DIGEST: sha256:76122670c984f52fbbcb44cf3356001920c4dd881249b52afbd01a837553d22b
       MACOS_VM_SCREEN: login
       INPUTS_ARCH: arm64
       OUT: /tmp/probe
@@ -182,155 +189,76 @@ jobs:
           bash "$S/fetch_image.sh"
           pass
 
-      - name: c. The system, by its digest
+      - name: c. The system, by its digest, and the port
         timeout-minutes: 60
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "c. system"
-          bash "$S/pull_tart_image.sh" macos-sequoia-xcode:16.4 "$MACOS_VM_SYSTEM_DIR"
+          echo 'CIRRUS_MACOS_SEQUOIA_XCODE_26_3_DIGEST="'"$CIRRUS_MACOS_SEQUOIA_XCODE_26_3_DIGEST"'"' >> ci/tool/versions.env
+          bash "$S/pull_tart_image.sh" "$IMAGE" "$MACOS_VM_SYSTEM_DIR"
           python3 "$S/asif_to_raw.py" --check "$MACOS_VM_SYSTEM_DIR/disk.img"
           mkdir -p "$vm"; ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
           cp --reflink=auto --sparse=always "$MACOS_VM_SYSTEM_DIR/disk.img" "$vm/disk.img"
-          pass
-
-      - name: d. Four starts without a device, with the kernel's words
-        if: matrix.arm == 'cause'
-        timeout-minutes: 40
-        run: |
-          source "$RUNNER_TEMP/probe.sh"; phase "d. without a device"
-          # The image folder with a bundle of one key in place of the kernel additions.
-          cp -R "$MACOS_VM_IMAGE_DIR" "$V/image-words"; chmod -R u+w "$V/image-words"
-          mkdir "$V/words"
-          python3 -I -c 'import plistlib, sys
-          plistlib.dump({"BootArgs": "serial=3 -v"}, open(sys.argv[1], "wb"))' "$V/words/config.plist"
-          (cd "$V/words" && echo config.plist | cpio -o -H newc > "$V/image-words/Config.cpio")
-          date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/failed-from.txt"
-          start false true "$V/image-words" "$MACOS_VM_SYSTEM_DIR"
-          watch nodevice 900 4
-          cp "$vm/serial.log" "$OUT/serial-nodevice.log"; cp "$vm/qemu.log" "$OUT/qemu-nodevice.log"
-          vm_quit; rm -f "$vm/qemu.log"
-          date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/failed-to.txt"
-          words "$OUT/serial-nodevice.log"
-          echo "--- NVRAM"; { strings -n 6 "$vm/aux.img"; strings -n 6 -e l "$vm/aux.img"; } | grep -i -E 'panic|boot-args|shutdown' | head -40 | cut -c1-300 || true
-          [ "$UP" = 0 ] || stop "the fault did not come: a boot stayed up for 5 minutes with no device and serial=3 -v"
-          # The next start rewrites aux.img from nvram.bin, so what these boots wrote goes into one.
-          mkdir -p "$V/system-kept"; cp "$MACOS_VM_SYSTEM_DIR"/{config.json,digest} "$V/system-kept/"
-          { head -c 16384 "$MACOS_VM_SYSTEM_DIR/nvram.bin"; cat "$vm/aux.img"; } > "$V/system-kept/nvram.bin"
-          pass
-
-      - name: e. The start with the device, up for 5 minutes
-        if: ${{ !cancelled() }}
-        timeout-minutes: 45
-        run: |
-          source "$RUNNER_TEMP/probe.sh"; phase "e. with the device"
-          system="$MACOS_VM_SYSTEM_DIR"; [ "$ARM" = device ] || system="$V/system-kept"
-          # The archive's kernel additions as they are, with the kernel's messages on the serial line.
-          cp -R "$MACOS_VM_IMAGE_DIR" "$V/image-device"; chmod -R u+w "$V/image-device"
+          # The emulator's folder with two things changed: the kernel's messages on the serial
+          # line, and the port. A virtio console and a virtio serial port are both given, each with
+          # a version of its own, so that `ls /dev/cu.*` says which form macOS makes a device of.
+          cp -R "$MACOS_VM_IMAGE_DIR" "$V/image-port"; chmod -R u+w "$V/image-port"
           mkdir "$V/bundle"
-          (cd "$V/bundle" && cpio -idm --quiet --no-absolute-filenames < "$V/image-device/Config.cpio")
-          python3 -I -c 'import plistlib, sys
-          p = sys.argv[1]; c = plistlib.load(open(p, "rb"))
+          if [ "$GRAPHICS" = true ]; then (cd "$V/bundle" && cpio -idm --quiet --no-absolute-filenames < "$V/image-port/Config.cpio"); fi
+          python3 -I -c 'import os, plistlib, sys
+          p = sys.argv[1]; c = plistlib.load(open(p, "rb")) if os.path.exists(p) else {}
           c["BootArgs"] = "serial=3 -v"
           plistlib.dump(c, open(p, "wb"))' "$V/bundle/config.plist"
-          (cd "$V/bundle" && { echo config.plist; find . -type f ! -name config.plist | sed 's|^\./||' | LC_ALL=C sort; } | cpio -o --quiet -H newc > "$V/image-device/Config.cpio")
-          [ -f "$system/nvram.bin" ] || stop "the start before it did not leave its NVRAM"
-          date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/device-from.txt"
-          mv "$V/image-device/qemu-system-aarch64" "$V/image-device/qemu-real"
-          printf '#!/bin/sh\n# Passes to the emulator, which reads REIMS_VGPU_LINUX_FLOOR.\nexec "%s" "$@" -action reboot=shutdown\n' "$V/image-device/qemu-real" > "$V/image-device/qemu-system-aarch64"
-          chmod +x "$V/image-device/qemu-system-aarch64"
-          start true true "$V/image-device" "$system"
-          watch device 1200 8
-          cat "$vm/serial-past.log" "$vm/serial.log" > "$OUT/serial-device.log" 2> /dev/null || true
-          cat "$vm/qemu-past.log" "$vm/qemu.log" > "$OUT/qemu-device.log" 2> /dev/null || true
-          [ "$UP" != 1 ] || : > "$OUT/up"
-          [ "$UP" = 1 ] || { words "$OUT/serial-device.log"; stop "no boot with the device stayed up for 5 minutes"; }
-          say "$ARM: $(admin 120 'echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), boot-args: $(sysctl -n kern.bootargs); $(xcodebuild -version | tr "\n" " "); at the screen: $(stat -f %Su /dev/console)"')"
+          (cd "$V/bundle" && { echo config.plist; find . -type f ! -name config.plist | sed 's|^\./||' | LC_ALL=C sort; } | cpio -o --quiet -H newc > "$V/image-port/Config.cpio")
+          mv "$V/image-port/qemu-system-aarch64" "$V/image-port/qemu-real"
+          # A device makes the emulator end at a guest's restart, as it may not reset with GPU work open.
+          extra=""; [ "$GRAPHICS" != true ] || extra="-action reboot=shutdown"
+          cat > "$V/image-port/qemu-system-aarch64" <<EOF
+          #!/bin/sh
+          # Passes to the emulator, which reads REIMS_VGPU_LINUX_FLOOR. A check with no machine takes no device.
+          case " \$* " in *" -machine none "*) exec "$V/image-port/qemu-real" "\$@" ;; esac
+          exec "$V/image-port/qemu-real" "\$@" $extra -device virtio-serial-pci,id=tartbus \\
+            -chardev null,id=tartconsole -device virtconsole,bus=tartbus.0,chardev=tartconsole,name=tart-version-2.28.0 \\
+            -chardev null,id=tartport -device virtserialport,bus=tartbus.0,chardev=tartport,name=tart-version-2.29.0
+          EOF
+          chmod +x "$V/image-port/qemu-system-aarch64"; cat "$V/image-port/qemu-system-aarch64"
           pass
 
-      - name: f. What the guest says of the failed starts
+      - name: d. The start with the port, up for 5 minutes
+        timeout-minutes: 45
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "d. with the port"
+          date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/from.txt"
+          start "$GRAPHICS" true "$V/image-port" "$MACOS_VM_SYSTEM_DIR"
+          watch port 1200 6
+          cat "$vm/serial-past.log" "$vm/serial.log" > "$OUT/serial.log" 2> /dev/null || true
+          cat "$vm/qemu-past.log" "$vm/qemu.log" > "$OUT/qemu.log" 2> /dev/null || true
+          [ "$UP" != 1 ] || : > "$OUT/up"
+          [ "$UP" = 1 ] || { words "$OUT/serial.log"; stop "no boot with the port stayed up for 5 minutes"; }
+          say "$ARM: $(admin 120 'echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)); $(xcodebuild -version | tr "\n" " "); at the screen: $(stat -f %Su /dev/console)"')"
+          pass
+
+      - name: e. What the agent and launchd say
         if: ${{ !cancelled() }}
         timeout-minutes: 60
         run: |
-          source "$RUNNER_TEMP/probe.sh"; phase "f. what it says"
+          source "$RUNNER_TEMP/probe.sh"; phase "e. the agent"
           mkdir -p "$OUT/reports"
-          unpack() { local t; for t in "$OUT"/*-reports-*.tar; do [ -s "$t" ] && tar -C "$OUT/reports" -xf "$t" 2> /dev/null || true; done; }
           if [ -f "$OUT/up" ] && vm_alive && admin 60 true > /dev/null 2>&1; then
-            admin 900 'sudo log collect --last 30m --output /tmp/guest.logarchive > /dev/null && sudo tar -C /tmp -cf - guest.logarchive | gzip -c' > "$OUT/guest.logarchive.tar.gz" || echo "log collect did not end"
+            admin 120 'ls -l /dev/cu.* /dev/tty.tart* 2> /dev/null; echo "--- log of the agent"; tail -40 /tmp/tart-guest-daemon.log; echo "--- its item"; cat /Library/LaunchDaemons/org.cirruslabs.tart-guest-daemon.plist; tart-guest-agent --version || /opt/homebrew/bin/tart-guest-agent --version; echo "--- launchd"; sudo launchctl print system/org.cirruslabs.tart-guest-daemon | head -30; echo "--- disks"; diskutil list; df -g / /System/Volumes/Data' > "$OUT/agent.txt" 2>&1 || true
+            cat "$OUT/agent.txt"
+            say "$ARM, devices: $(grep -o '/dev/cu\.[^ ]*' "$OUT/agent.txt" | tr '\n' ' ')"
+            admin 1800 "log show --last 15m --style compact --predicate 'process CONTAINS \"tart\" OR eventMessage CONTAINS \"tart-guest\" OR eventMessage CONTAINS \"got a SIGTERM\"' | gzip -c" > "$OUT/log-agent.txt.gz" 2> "$OUT/log-agent.err" || echo "log show did not end"
+            echo "--- log show"; gzip -dc "$OUT/log-agent.txt.gz" 2> /dev/null | grep -a -i -E 'SIGTERM|tart-guest-daemon.*(spawned|running|exited)|disk|resize' | head -30 | cut -c1-400 || true
             admin 300 "$reports" > "$OUT/end-reports-1.tar" 2> /dev/null || true
-            admin 60 'nvram -p | grep -a -i -E "panic|boot-args"' > "$OUT/nvram.txt" 2>&1 || true
-            echo "--- nvram -p"; cut -c1-600 "$OUT/nvram.txt" | head -40
-            from="$(cat "$OUT/failed-from.txt" 2> /dev/null || cat "$OUT/device-from.txt")"
-            to="$(cat "$OUT/failed-to.txt" 2> /dev/null || date -u '+%Y-%m-%d %H:%M:%S+0000')"
-            say "unified log from $from to $to"
-            admin 2400 "log show --start '$from' --end '$to' --style compact --predicate '$words_of_restart OR process == \"launchd\" OR process == \"WindowServer\" OR eventMessage CONTAINS \"Previous shutdown cause\"' | gzip -c" > "$OUT/log-show.txt.gz" 2> "$OUT/log-show.err" || echo "log show did not end: $(tail -1 "$OUT/log-show.err")"
-            echo "--- log show: $(gzip -dc "$OUT/log-show.txt.gz" 2> /dev/null | wc -l) lines"
-            gzip -dc "$OUT/log-show.txt.gz" 2> /dev/null | grep -a -i -E 'Previous shutdown cause|panic|watchdog|exited due to|abort|display|crash' | head -120 | cut -c1-500 || true
           else
-            say "$ARM: the guest does not answer, so its disk is read on the host by apfs-fuse"
-            if vm_alive; then vm_quit; fi
-            bash ci/tool/ci/apt_install.sh git cmake g++ make libfuse3-dev fuse3 libbz2-dev zlib1g-dev libattr1-dev
-            git init -q "$V/apfs-fuse"
-            git -C "$V/apfs-fuse" fetch -q --depth 1 https://github.com/sgan81/apfs-fuse 66b86bd525e8cb90f9012543be89b1f092b75cf3
-            git -C "$V/apfs-fuse" checkout -q FETCH_HEAD
-            git -C "$V/apfs-fuse" submodule update -q --init
-            cmake -S "$V/apfs-fuse" -B "$V/apfs-fuse/build" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 > /dev/null; make -C "$V/apfs-fuse/build" -j 4 > "$OUT/apfs-build.txt" 2>&1 || { tail -20 "$OUT/apfs-build.txt"; stop "apfs-fuse did not build"; }
-            # The largest partition of the disk is the container of the system and its data.
-            offset="$(python3 -I -c 'import struct, sys
-          f = open(sys.argv[1], "rb")
-          for size in (512, 4096):
-              f.seek(size)
-              h = f.read(92)
-              if h[:8] == b"EFI PART": break
-          else: sys.exit("no partition table")
-          at, n, each = struct.unpack_from("<QII", h, 72)
-          f.seek(at * size)
-          parts = []
-          for _ in range(n):
-              e = f.read(each)
-              if e[:16] != bytes(16):
-                  first, last = struct.unpack_from("<QQ", e, 32)
-                  parts.append((last - first, first * size))
-          print(max(parts)[1])' "$vm/disk.img")"
-            mkdir -p "$V/mnt"; found=""
-            for volume in 0 1 2 3 4 5 6; do
-              sudo "$V/apfs-fuse/build/apfs-fuse" -s "$offset" -v "$volume" "$vm/disk.img" "$V/mnt" 2> /dev/null || continue
-              if sudo test -d "$V/mnt/root/Library/Logs/DiagnosticReports"; then found="$V/mnt/root"
-              elif sudo test -d "$V/mnt/Library/Logs/DiagnosticReports"; then found="$V/mnt"; fi
-              [ -z "$found" ] || break
-              sudo umount "$V/mnt"
-            done
-            [ -n "$found" ] || stop "no volume of the disk holds Library/Logs/DiagnosticReports"
-            sudo bash -c "cd '$found' && tar -cf '$OUT/disk-reports-1.tar' \$(ls -d $logs 2> /dev/null)" || echo "some report could not be read"
-            sudo find "$found/Library/Logs/DiagnosticReports" -type f | sed "s|^$found||"
-            # The unified log's files; on a Mac, `log show --archive` reads them once unpacked.
-            sudo bash -c "cd '$found' && tar -cf - \$(ls -d private/var/db/diagnostics private/var/db/uuidtext 2> /dev/null)" | gzip -1 > "$OUT/disk-unified-log.tar.gz" || echo "the unified log could not be read"
-            say "$ARM: the unified log from the disk: $(du -h "$OUT/disk-unified-log.tar.gz" | cut -f1)"
-            sudo umount "$V/mnt"; sudo chown "$(id -u)" "$OUT/disk-reports-1.tar"
-            cp "$OUT/disk-reports-1.tar" "$OUT/end-reports-disk.tar"
+            say "$ARM: the guest does not stay up; the logs its short boots gave are in the artifact"
           fi
-          unpack
-          echo "--- the last words before a restart, from the connections that listened"
-          for f in "$OUT"/*-launchd.txt "$OUT"/*-stream.txt; do
-            [ -s "$f" ] || continue
-            echo "=== $(basename "$f")"; grep -a -i -E 'reboot|shutdown|restart|system-override|initiated|watchdog' "$f" | tail -8 | cut -c1-500 || true
-          done
-          echo "--- launch items the image holds beyond Apple's own"
-          python3 -I -c 'import pathlib, plistlib, sys
-          for p in sorted(pathlib.Path(sys.argv[1]).rglob("*.plist")):
-              if "Launch" not in str(p): continue
-              try: d = plistlib.loads(p.read_bytes())
-              except Exception as e: print(p.name, "unreadable", e); continue
-              print(p.parent.name, p.name, d.get("ProgramArguments") or d.get("Program"), "RunAtLoad" if d.get("RunAtLoad") else "")' "$OUT/reports" | cut -c1-400 || true
-          echo "--- who asked for a shutdown"
-          find "$OUT/reports/private/var/log" -type f 2> /dev/null | while read -r f; do
-            case "$f" in *.gz) gzip -dc "$f" ;; *) cat "$f" ;; esac | grep -a -i -E 'SHUTDOWN_TIME|reboot\(|reboot (request|initiated)|shutdown (request|initiated|began|by)|initiat(ed|or).*(shutdown|reboot)|(shutdown|reboot).*initiat|userspace reboot|shutdown has begun|shutdown cause|restart(ing)? (the )?(system|computer|machine)' | sed "s|^|$(basename "$f"): |" | tail -25 | cut -c1-500 || true
-          done
-          echo "--- crash reports"; find "$OUT/reports" -type f | sort
-          n="$(find "$OUT/reports" -type f | wc -l)"; say "$ARM: $n report files taken"
-          for f in $(find "$OUT/reports" -type f \( -name '*.panic' -o -name 'panic*' -o -name 'ResetCounter*' -o -name 'WindowServer*' -o -name 'watchdogd*' \) | sort | head -12); do echo "=== $f"; head -60 "$f" | cut -c1-600; done
+          for t in "$OUT"/*-reports-*.tar; do [ -s "$t" ] && tar -C "$OUT/reports" -xf "$t" 2> /dev/null || true; done
+          grep -a -h -E 'System shutdown initiated|tart-guest' "$OUT"/*-stream.txt "$OUT"/*-launchd.txt 2> /dev/null | tail -15 | cut -c1-400 || true
           pass
 
       - name: g. The user, the key, the login at the screen and Metal
-        if: matrix.arm == 'device'
+        if: matrix.graphics == 'true'
         timeout-minutes: 60
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "g. user and login"
@@ -342,13 +270,13 @@ jobs:
           }
           bounded 300 install_key || stop "the run's key could not be installed"
           unset MACOS_VM_ARM64_BUNDLE
-          bash "$S/screen_arm64.sh" "$V/image-device" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 login
+          bash "$S/screen_arm64.sh" "$V/image-port" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 login
           say "$(guest 120 'echo "runner in $(launchctl managername), macOS $(sw_vers -productVersion), $(df -g /System/Volumes/Data | tail -1 | awk "{ print \$4 }") GB free"')"
           pass
 
-      - name: h. iOS 15.5 and 26.2, and one page in Safari
-        if: matrix.arm == 'device'
-        timeout-minutes: 120
+      - name: h. The iOS runtimes, and one page in Safari on each
+        if: matrix.graphics == 'true'
+        timeout-minutes: 240
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "h. iOS runtimes"
           vm_hold
@@ -358,7 +286,8 @@ jobs:
           python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 &
           server=$!
           good=0
-          for pair in "15.5:iPhone 13" "26.2:iPhone 16"; do
+          IFS='|' read -ra pairs <<< "$RUNTIMES"
+          for pair in "${pairs[@]}"; do
             runtime="${pair%%:*}"; model="${pair#*:}"; T="$(date +%s)"; code=0
             guest 1800 "xcodebuild -downloadPlatform iOS -buildVersion $runtime" > "$OUT/download-$runtime.txt" 2>&1 || code=$?
             say "iOS $runtime, xcodebuild -downloadPlatform: exit $code after $(($(date +%s) - T)) s: $(tr '\r' '\n' < "$OUT/download-$runtime.txt" | grep -v '^ *$' | tail -2 | cut -c1-200 | tr '\n' ' ')"
