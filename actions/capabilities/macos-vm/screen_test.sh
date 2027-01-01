@@ -28,7 +28,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/guest-bin" "$dir/arm" "$dir/old" "$dir/system" "$dir/icd"
 cp "$here"/*.sh "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 echo '{}' > "$dir/icd/lvp_icd.x86_64.json"
 
@@ -85,10 +85,17 @@ ok "a row of another runner that carries the key, and an unknown value, are refu
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
+[ "$1" != -E ] || shift
 if [ "$1" = tee ]; then cat > /dev/null; fi
 if [ "$1" = modprobe ] && [ -n "${MODULE_MAKES:-}" ]; then : > "$MODULE_MAKES"; fi
+# The machine's way to the host is closed (tool/ci/close_host.sh), and qemu starts under setpriv.
+case "$1" in setpriv | groupadd | iptables) exec "$@" ;; esac
 STUB
-chmod +x "$dir/bin/sudo"
+printf '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
+printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+printf '#!/usr/bin/env bash\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
+chmod +x "$dir/bin/sudo" "$dir/bin/setpriv" "$dir/bin/getent" "$dir/bin/iptables" "$dir/bin/groupadd"
 # host <expected exit> [VAR=value...]
 host() {
   local want="$1" got=0
@@ -303,7 +310,8 @@ boot() {
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want, for: $*"; }
 }
 alive() { [ -f "$dir/vm/pid" ] && kill -0 "$(cat "$dir/vm/pid")" 2>/dev/null; }
-count() { grep -c -F -- "$1" "$dir/calls" || true; }
+# The line of the sudo that starts qemu names its words again, so it is not counted.
+count() { grep -v '^sudo -E setpriv' "$dir/calls" | grep -c -F -- "$1" || true; }
 
 boot 0
 has "$dir/calls" "-m 8192M"

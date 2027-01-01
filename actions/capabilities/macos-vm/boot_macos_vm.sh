@@ -96,6 +96,13 @@ rm -f "$vm/disk.qcow2" "$vm/OpenCore.qcow2" "$vm/OVMF_VARS.fd" "$vm/disk.img" "$
 } > "$vm/limits.sh"
 ssh-keygen -q -t ed25519 -N "" -C macos-vm -f "$vm/id_ed25519"
 
+# The guest runs the package's code, so its way to the host is closed, but for the adb
+# port of a phone that runs there (5555). qemu and every restart of it run under this group.
+phone_ports=()
+[ "${MACOS_VM_ANDROID:-false}" != true ] || phone_ports=(5555)
+VM_NET_GROUP="$(bash "$here/../../../tool/ci/close_host.sh" ${phone_ports[@]+"${phone_ports[@]}"})"
+export VM_NET_GROUP
+
 echo "macos-vm: starting $arch ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
 if [ "$arch" = arm64 ]; then
   cp --reflink=auto --sparse=always "$system/disk.img" "$vm/disk.img"

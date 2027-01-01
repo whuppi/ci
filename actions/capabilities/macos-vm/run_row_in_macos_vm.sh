@@ -166,7 +166,9 @@ fi
 
 # The setup boots the simulator in one connection, and the target uses it in the next.
 if [ "${ROW_IOS_SIMULATOR:-false}" = true ]; then vm_hold; fi
-if ! bounded "$MACOS_VM_SETUP_LIMIT" vm_ssh "bash -l /Users/runner/$run-setup.sh"; then
+vm_ssh_command
+# The setup runs what the package names (its SDK, its hooks), so its output is the guest's.
+if ! BOUNDED_GROUP=1 bounded "$MACOS_VM_SETUP_LIMIT" bash "$here/../../../tool/ci/guest_output.sh" "${VM_SSH[@]}" "bash -l /Users/runner/$run-setup.sh"; then
   vm_shot setup || true
   vm_report
   vm_fail "what the row's keys ask for could not be set up in the virtual machine; the lines above say which"

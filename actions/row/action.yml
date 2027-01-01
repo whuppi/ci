@@ -24,6 +24,10 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
     required: false
     default: ''
+  image-key:
+    description: "The key of a macOS machine's image (secrets.MACOS_VM_IMAGE_KEY), for the rows that say they need it (needs_key), else empty. It reaches row-setup alone, so the step that runs the package's code has no copy of it; do not give it in this step's env"
+    required: false
+    default: ''
   brake:
     description: "The repository whose brake is read before a virtual machine boots (the plan action's `brake`, docs/BRAKE.md): owner/name, or `none` for no brake"
     required: false
@@ -48,6 +52,7 @@ runs:
       uses: whuppi/ci/actions/row-setup@main
       env:
         ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
+        MACOS_VM_IMAGE_KEY: ${{ inputs.image-key }}
       with:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}

@@ -54,10 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
       - uses: whuppi/ci/actions/row@v18.0.0
-        env:
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         with:
           row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
       - uses: actions/upload-artifact@0000000000000000000000000000000000000000
         with:
           name: bin-${{ matrix.make }}
@@ -83,7 +82,6 @@ jobs:
     steps:
       - uses: actions/checkout@0000000000000000000000000000000000000000
       - uses: whuppi/ci/actions/row@v18.0.0
-        env:
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         with:
           row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}

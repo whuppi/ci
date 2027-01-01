@@ -297,13 +297,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-base-needs-key:
     name: ${{ matrix.name }}
     needs: [plan]
@@ -333,13 +333,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-pairwise:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
@@ -384,13 +384,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-pairwise-one-at-a-time:
     name: ${{ matrix.name }}
     needs: [plan, rows-base]
@@ -424,13 +424,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-portability:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan]
@@ -482,13 +482,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
   rows-sample:
     name: ${{ matrix.name }}${{ matrix.virtual_mac && format(' [{0}]', matrix.virtual_mac) || '' }}
     needs: [plan, rows-base]
@@ -518,13 +518,13 @@ jobs:
         run: bash ci/tool/ci/self_package.sh ci
       - name: Run the row with this checkout's own actions
         id: row
-        env:
-          # The key of a machine's image, for the rows that say they need it (`needs_key`,
-          # written by the support tool); empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
+          # The key of a machine's image, for the rows that say they need it (`needs_key`,
+          # written by the support tool); empty on a pull request from a fork. An input,
+          # which reaches the row's setup alone, and never the step that runs its code.
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
 # support:end rows
 
   # The required check of this repository's tree. It judges every job above

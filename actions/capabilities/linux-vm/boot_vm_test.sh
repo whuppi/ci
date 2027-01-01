@@ -81,6 +81,13 @@ cat > "$dir/apt.sh" <<'STUB'
 #!/usr/bin/env bash
 echo "apt $*" >> "$CALLS"
 STUB
+# The machine's way to the host is closed (tool/ci/close_host.sh): sudo runs its
+# words, and setpriv what stands after --.
+printf '#!/usr/bin/env bash\nexec "$@"\n' > "$dir/bin/sudo"
+printf '#!/usr/bin/env bash\necho "setpriv $*" >> "$CALLS"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
+printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+printf '#!/usr/bin/env bash\necho "iptables $*" >> "$CALLS"\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
 chmod +x "$dir"/bin/* "$dir/fetch.sh" "$dir/apt.sh"
 : > "$dir/kvm"
 
@@ -122,7 +129,7 @@ ok "the overlay is made over the image and grown to 20 GB"
 qemu_call="$(grep '^qemu ' "$dir/calls")"
 for want in "-enable-kvm" "-cpu host" "-smp 2" "-m 4096" "-display none" "-daemonize" "-pidfile $dir/state/qemu.pid" \
             "-serial file:$dir/state/console.log" "file=$dir/state/overlay.qcow2,if=virtio,format=qcow2" \
-            "file=$dir/state/seed.img,if=virtio,format=raw" "hostfwd=tcp:127.0.0.1:2222-:22"; do
+            "file=$dir/state/seed.img,if=virtio,format=raw" "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:2222-:22"; do
   case "$qemu_call" in *"$want"*) ;; *) fail "the qemu call lacks: $want ($qemu_call)" ;; esac
 done
 ok "the qemu call has kvm, the overlay, the seed, a daemon with pid file and console log, and the defaults"
@@ -130,6 +137,9 @@ for forward in $(printf '%s\n' "$qemu_call" | grep -o 'hostfwd=[^ ,]*'); do
   case "$forward" in hostfwd=tcp:127.0.0.1:*) ;; *) fail "a forward binds more than 127.0.0.1: $forward" ;; esac
 done
 ok "every forward is bound to 127.0.0.1"
+has "$dir/calls" "iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT"
+has "$dir/calls" "setpriv --reuid=$(id -u) --regid=997 --init-groups -- qemu-system-x86_64"
+ok "qemu runs under the group whose way to the host is closed"
 a="$(line_of "$dir/calls" "apt ")"; b="$(line_of "$dir/calls" "fetch ")"
 c="$(line_of "$dir/calls" "qemu-img ")"; d="$(line_of "$dir/calls" "cloud-localds ")"; e="$(line_of "$dir/calls" "qemu ")"
 [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ] && [ "$d" -lt "$e" ] || fail "wrong order: $a $b $c $d $e"

@@ -102,7 +102,7 @@ Do these on the branch that moves the `whuppi/ci` pins.
 **The virtual Macs.** Do these only where the repository is to use them; without the model key nothing changes.
 
 1. In `tool/support.yaml`, set `virtual_macs: true`. It is the only switch: every Mac row of the repository runs in a virtual Mac, a pull request from a fork too. No variable turns it on or off.
-2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name: `MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
+2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name, as the input `image-key` of `actions/row`, which hands it to the row's setup alone: `image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Do not give it in the step's `env`. A caller of `row-setup` and `row-run` on its own gives it in the `env` of `row-setup` alone. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
 3. In the plan step, pass `holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}`. Without it the plan leaves out the jobs whose rows need the key and gives a machine that needs it no row.
 4. In `.github/zizmor.yml`, allow the one secret that stands outside an environment, beside the `unpinned-uses` policy:
 

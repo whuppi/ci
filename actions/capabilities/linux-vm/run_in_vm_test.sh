@@ -36,6 +36,12 @@ echo "ssh $line" >> "$CALLS"
 case "$line" in
   "sudo mkdir -p"*) exit 0 ;;
   "test -d"*) [ -n "${GUEST_RESULTS:-}" ] && exit 0 || exit 1 ;;
+  "tar -C"*)
+    # The guest's test-results, as it hands them back.
+    [ -z "${TAR_FAIL:-}" ] || exit 23
+    guest="$(dirname "$CALLS")/guest-results"
+    mkdir -p "$guest" && echo passed > "$guest/report.json"
+    tar -C "$guest" -cf - . ;;
   *) bash -c "$line" ;;
 esac
 STUB
@@ -90,7 +96,7 @@ a="$(line_of "$dir/calls" "ssh sudo mkdir -p -- $dir/src/pkg")"
 b="$(line_of "$dir/calls" "rsync -a -s")"
 c="$(line_of "$dir/calls" "ssh cd ")"
 d="$(line_of "$dir/calls" "ssh test -d")"
-e="$(grep -n -F "rsync -a -s -e ssh -F $dir/state/ssh_config linux-vm:" "$dir/calls" | sed -n 1p | cut -d: -f1)"
+e="$(line_of "$dir/calls" "ssh tar -C")"
 [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$d" ] && [ -n "$e" ] || { cat "$dir/calls" >&2; fail "a step is missing"; }
 [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ] && [ "$d" -lt "$e" ] || { cat "$dir/calls" >&2; fail "wrong order: $a $b $c $d $e"; }
 ok "folder made, synced in, command run, results checked, results copied out: in that order"
@@ -101,8 +107,8 @@ has "$dir/calls" "ssh sudo mkdir -p -- $dir/src && sudo chown runner:runner -- $
 has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config $dir/src/one.txt linux-vm:$dir/src/one.txt"
 ok "a file goes to the same path, its folder made and owned by runner"
 w="$(cd "$dir/work" && pwd)"
-has "$dir/calls" "rsync -a -s -e ssh -F $dir/state/ssh_config linux-vm:$w/test-results/ $w/test-results/"
-[ -d "$dir/work/test-results" ] || fail "test-results/ was not made on the host"
+has "$dir/calls" "ssh tar -C $w/test-results -cf - ."
+[ "$(cat "$dir/work/test-results/report.json")" = passed ] || fail "the guest's report was not placed on the host"
 ok "the guest's test-results/ is copied back into the current folder"
 rm -rf "$dir/work/test-results"
 
@@ -119,17 +125,17 @@ run 2 -- --sync-all
 ok "--sync-all without a path, or with a missing one, is refused"
 
 run 3 GUEST_RESULTS=1 -- -- sh -c 'exit 3'
-has "$dir/calls" "linux-vm:$w/test-results/"
+has "$dir/calls" "ssh tar -C $w/test-results -cf - ."
 ok "test-results/ is copied out also when the command failed, and its exit code is kept"
 rm -rf "$dir/work/test-results"
 
 run 0 -- --sync "$dir/src/pkg" -- true
-hasnt "$dir/calls" "linux-vm:$w/test-results/"
+hasnt "$dir/calls" "ssh tar -C"
 ok "nothing is copied out when the guest has no test-results/"
 
-run 1 RSYNC_FAIL_OUT=1 GUEST_RESULTS=1 -- -- true
+run 1 TAR_FAIL=1 GUEST_RESULTS=1 -- -- true
 has "$dir/out" "could not copy test-results/ back"
-run 5 RSYNC_FAIL_OUT=1 GUEST_RESULTS=1 -- -- sh -c 'exit 5'
+run 5 TAR_FAIL=1 GUEST_RESULTS=1 -- -- sh -c 'exit 5'
 ok "a failed copy out fails a passing command and never hides a failing one"
 rm -rf "$dir/work/test-results"
 

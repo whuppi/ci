@@ -71,7 +71,7 @@ for number, line in enumerate(lines, 1):
         elif kind == 'allSuites':
             asked = event['count']
         elif kind == 'suite':
-            suites[event['suite']['id']] = event['suite'].get('path') or '?'
+            suites[event['suite']['id']] = str(event['suite'].get('path') or '?').replace('\r', ' ').replace('\n', ' ')
         elif kind == 'group':
             group = event['group']
             if group['parentID'] is None:
@@ -98,7 +98,9 @@ for number, line in enumerate(lines, 1):
 if runs > 1:
     red(3, f'the report holds {runs} runs; give each run a report of its own')
 
-name = lambda test: tests[test][0]
+# A name is the package's own word: a new line in it would start a line of the log.
+oneline = lambda text: str(text).replace('\r', ' ').replace('\n', ' ')
+name = lambda test: oneline(tests[test][0])
 failed = [t for t in tests if t in results and results[t] != 'success' and t in errors]
 cut = [t for t in tests if t in results and results[t] != 'success' and t not in errors]
 open_ = [t for t in tests if t not in results]

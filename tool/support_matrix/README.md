@@ -477,7 +477,7 @@ Every row on a label of macOS has the field `label`: the system it claims, which
 
 A release's Mac jobs are rows the tool writes, so the switch and the brake decide in a release as in the checks. A check states `at_release: also` (its rows run in the checks and in the release) or `at_release: only` (in the release alone, with no job in the checks). For each such check, `write` fills one block, `release-<check>`, with the matrix lines of the check's rows: the fields of a row in the checks (the label pair, `label`, `virtual_mac`, both limits, `needs_key`), with `cache: off`, since a release builds from nothing. The lines go under `matrix: include:` of a job of the release workflow; the job, its steps, its uploads and its `needs` are the package's. The workflow is named in `generated:` and its file name says `release`, or `bad-release-block` refuses it.
 
-The release has a `plan` job of its own, which runs the `plan` action on the model's plan table and so reads the switch and the brake: its `with:` holds the block `runner-labels` with the labels of the release's rows, and a job that holds a release block `needs` it and takes `runs-on: ${{ matrix.runner }}`. A step of a release job passes `row: ${{ toJSON(matrix) }}` to `actions/row`, with the image key given by `needs_key` as in the checks. Since the release runs each such target, a proof of an `artifact` of the check needs nothing more for `not-released`.
+The release has a `plan` job of its own, which runs the `plan` action on the model's plan table and so reads the switch: its `with:` holds the block `runner-labels` with the labels of the release's rows, and a job that holds a release block `needs` it and takes `runs-on: ${{ matrix.runner }}`. A step of a release job passes `row: ${{ toJSON(matrix) }}` to `actions/row`, with the image key given as `image-key` by `needs_key` as in the checks. Since the release runs each such target, a proof of an `artifact` of the check needs nothing more for `not-released`.
 
 A value the factor's base choice takes passes no argument, so a make target of a release row defaults it (`ROW ?= linux`).
 
@@ -509,10 +509,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: whuppi/ci/actions/row@vX.Y.Z
-        env:
-          MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
         with:
           row: ${{ toJSON(matrix) }}
+          image-key: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}
 ```
 
 ### virtual_macs

@@ -142,13 +142,17 @@ SSHCONFIG
 printf '%s\n' "$port" > "$dir/port"
 printf '[127.0.0.1]:%s %s\n' "$port" "$host_pub" > "$dir/known_hosts"
 
+# The guest runs the package's code, so its way to the host is closed: qemu runs as this
+# user under a group whose new connections to the host and to link-local are refused.
+net_group="$(bash "$here/../../../tool/ci/close_host.sh")"
+
 echo "linux-vm: starting $image_name ($cpus CPUs, $memory MB, ssh on 127.0.0.1:$port)"
-qemu-system-x86_64 \
+sudo setpriv --reuid="$(id -u)" --regid="$net_group" --init-groups -- qemu-system-x86_64 \
   -enable-kvm -cpu host -smp "$cpus" -m "$memory" \
   -display none -daemonize -pidfile "$dir/qemu.pid" -serial "file:$dir/console.log" \
   -drive "file=$dir/overlay.qcow2,if=virtio,format=qcow2" \
   -drive "file=$dir/seed.img,if=virtio,format=raw" \
-  -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22" \
+  -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22" \
   -device virtio-net-pci,netdev=net0
 
 # Every connection, this probe included, verifies the host key the seed installed.

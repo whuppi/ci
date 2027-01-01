@@ -32,7 +32,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/image" "$dir/arm" "$dir/system"
 cp "$here"/*.sh "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 
 cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
@@ -93,9 +93,16 @@ printf '#!/usr/bin/env bash\n[ -n "${NO_HOST_KEY:-}" ] || echo "[127.0.0.1]:2222
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
-[ -z "${NO_GROUP:-}" ] || exit 1
+[ "$1" != -E ] || shift
+case "$1" in mkdir | tee) [ -z "${NO_GROUP:-}" ] || exit 1 ;; esac
 exec "$@"
 STUB
+# The machine's way to the host is closed under a group (tool/ci/close_host.sh):
+# setpriv runs what stands after --, and the firewall calls are written down.
+printf '#!/usr/bin/env bash\necho "setpriv $*" >> "$CALLS"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
+printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+printf '#!/usr/bin/env bash\necho "iptables $*" >> "$CALLS"\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
 chmod +x "$dir"/bin/* "$dir/arm/qemu-system-aarch64"
 # meminfo <MiB in all> <MiB free> <MiB of 3000 swap used>
 meminfo() {
@@ -347,4 +354,11 @@ kill "$(cat "$dir/vm/pid")"
 wait 2>/dev/null || true
 MACOS_VM_END_LIMIT=5 bash -c 'vm="$1"; source "$2/macos_vm_lib.sh"; vm_wait_end' _ "$dir/vm" "$scripts" || fail "vm_wait_end does not see that the machine ended"
 ok "a guest that does not shut down in time is told from one that did"
+run 0
+grep -F "iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT" "$dir/calls" > /dev/null || fail "the machine's way to link-local is open"
+grep -F "sudo -E setpriv --reuid=$(id -u) --regid=997 --init-groups -- " "$dir/calls" > /dev/null || fail "qemu does not run under the closed group"
+if grep -F -- "--dport 5555" "$dir/calls" > /dev/null; then fail "the adb port is open with no phone"; fi
+run 0 MACOS_VM_ANDROID=true
+grep -F "iptables -A CI_GUEST -p tcp -d 127.0.0.1 --dport 5555 -j RETURN" "$dir/calls" > /dev/null || fail "the phone's port is closed"
+ok "qemu runs under a group whose way to the host is closed, but for the phone's port beside a phone"
 echo "boot_macos_vm_test: all cases pass"

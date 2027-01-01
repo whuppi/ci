@@ -103,7 +103,7 @@ vm_args() {
     -smbios "type=2"
     -device "ich9-ahci,id=sata"
     -drive "id=oc,if=none,format=qcow2,file=$opencore" -device "ide-hd,bus=sata.2,drive=oc"
-    -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22"
+    -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"
     -device "virtio-net-pci,netdev=net0,mac=52:54:00:c9:18:27"
     -device vmware-svga -display none -monitor "unix:$vm/monitor,server,nowait"
   )
@@ -117,16 +117,18 @@ vm_start() {
   (
     # The group counts the memory a program takes after it joined, so qemu starts inside.
     if [ -n "${VM_GROUP:-}" ]; then sh -c 'echo "$PPID"' | sudo tee "$VM_GROUP/cgroup.procs" > /dev/null; fi
+    # With VM_NET_GROUP (tool/ci/close_host.sh) qemu runs under that group, and writes its own pid.
+    if [ -n "${VM_NET_GROUP:-}" ]; then
+      exec sudo -E setpriv --reuid="$(id -u)" --regid="$VM_NET_GROUP" --init-groups -- \
+        sh -c 'echo "$$" > "$0"; exec nohup "$@"' "$vm/pid" "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@"
+    fi
     exec nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@"
   ) > "$vm/qemu.log" 2>&1 < /dev/null &
-  pid=$!
-  printf '%s\n' "$pid" > "$vm/pid"
+  pid=$!; [ -n "${VM_NET_GROUP:-}" ] || printf '%s\n' "$pid" > "$vm/pid"
   sleep "$MACOS_VM_START_PAUSE"
   if ! vm_alive; then
-    # A program that a signal ends writes nothing, so its exit code is the reason then.
-    wait "$pid" || code=$?
-    how="exit code $code"
-    # 255 is above 128 too, and no signal has that number.
+    wait "$pid" || code=$?   # A signal writes nothing, so the exit code is the reason.
+    how="exit code $code"   # 255 is above 128 too, and no signal has that number.
     if [ "$code" -gt 128 ] && kill -l "$((code - 128))" > /dev/null 2>&1; then how="signal $(kill -l "$((code - 128))")"; fi
     vm_report
     vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
@@ -197,11 +199,12 @@ vm_report() {
   else
     echo "macos-vm: no screen was saved" >&2
   fi
+  # Both logs hold the guest's lines, so each is marked and none is a command.
   echo "macos-vm: the end of $vm/qemu.log:" >&2
-  tail -n 50 "$vm/qemu.log" >&2 || true
+  tail -n 50 "$vm/qemu.log" | sed 's/^/| /' >&2 || true
   if [ -f "$vm/serial.log" ]; then
     echo "macos-vm: the end of $vm/serial.log:" >&2
-    tail -n 50 "$vm/serial.log" | cut -c1-300 >&2 || true
+    tail -n 50 "$vm/serial.log" | cut -c1-300 | tr '\r' ' ' | sed 's/^/| /' >&2 || true
   fi
 }
 

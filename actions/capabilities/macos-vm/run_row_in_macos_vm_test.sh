@@ -21,7 +21,8 @@ here="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
 cp "$real"/*.sh "$here/"
 cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guest_output.sh" \
+  "$root/tool/ci/take_results.sh" "$root/tool/ci/take_results.py" "$dir/ci/tool/ci/"
 printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\nios-simulator\tfalse\n' > "$dir/ci/tool/row_keys.txt"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
@@ -36,8 +37,12 @@ case "$last" in
   *-setup.sh) sleep "${SETUP_SLEEP:-0}"; exit "${SETUP_EXIT:-0}" ;;
   "cat /Users/runner/"*.exit) [ -z "${GUEST_SAID:-}" ] || echo "$GUEST_SAID" ;;
   "test -d"*) exit "${RESULTS:-1}" ;;
-  *"-cf - ."*) exit 255 ;;
-  "bash -l /Users/runner/row-"*) exit "${SSH_EXIT:-0}" ;;
+  *"-cf - ."*)
+    [ -n "${RESULTS_TAR:-}" ] || exit 255
+    cat "$RESULTS_TAR" ;;
+  "bash -l /Users/runner/row-"*)
+    echo "::error::a line of the guest"
+    exit "${SSH_EXIT:-0}" ;;
 esac
 STUB
 chmod +x "$dir/bin/ssh"
@@ -59,6 +64,11 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 run 0 GUEST_SAID=0
 has "$dir/calls" ".sh probe"
 ok "a target that passes is a pass"
+awk '/^::stop-commands::/ { w = substr($0, 18); held = 1; next }
+  held && $0 == "::" w "::" { held = 0; next }
+  /a line of the guest/ { if (held) inside = 1; else outside = 1 }
+  END { exit !(inside && !outside) }' "$dir/out" || { cat "$dir/out" >&2; fail "the guest's line is read as a command"; }
+ok "the guest's output stands between the stop and its end"
 run 7 SSH_EXIT=7 GUEST_SAID=7
 ok "the target's exit code is passed on"
 
@@ -86,6 +96,18 @@ ok "a setup that hangs is red at its limit"
 run 1 RESULTS=0 GUEST_SAID=0
 has "$dir/out" "could not copy test-results/"
 ok "results that cannot be copied back turn a pass red"
+mkdir -p "$dir/guest-results"
+echo passed > "$dir/guest-results/report.json"
+tar -C "$dir/guest-results" -cf "$dir/good.tar" .
+run 0 RESULTS=0 GUEST_SAID=0 RESULTS_TAR="$dir/good.tar"
+[ "$(cat "$dir/work/test-results/report.json")" = passed ] || fail "the results were not placed"
+rm -rf "$dir/work/test-results"
+ln -s /etc/hosts "$dir/guest-results/link"
+tar -C "$dir/guest-results" -cf "$dir/link.tar" .
+run 1 RESULTS=0 GUEST_SAID=0 RESULTS_TAR="$dir/link.tar"
+has "$dir/out" "no regular file and no folder"
+[ ! -e "$dir/work/test-results" ] || fail "results of an archive with a link were placed"
+ok "the results are placed after they are read through, and an archive with a link is refused"
 
 run 1 ROW_LINUX_PACKAGES=jq GUEST_SAID=0
 has "$dir/out" "linux-packages"

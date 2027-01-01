@@ -154,6 +154,15 @@ Capabilities are independent actions under `actions/capabilities/`, each setting
 - Every wait a script makes has a limit, declared once in a block at the script's top (see Time limits).
 - Such a script runs on a developer's machine and inside `capabilities/linux-vm`'s guest, where no action runs.
 
+### A machine holds nothing of its runner
+
+A row in a virtual machine runs the package's code, so nothing of the machine's is trusted on the runner.
+
+- **The results are read through first.** `tool/ci/take_results.sh` takes the guest's `test-results/` into a new folder of the runner's temporary space, refuses the whole archive for a link, a path that leaves, a special file or more than 512 MiB, and places only then, never through a link of the workspace.
+- **The output is no command.** `tool/ci/guest_output.sh` prints it between `::stop-commands::<a random word>` and its end.
+- **The way to the host is closed.** `tool/ci/close_host.sh` runs qemu under a group whose new connections to any address of the runner, to `169.254.0.0/16` and to Azure's platform address `168.63.129.16` are refused, but for name resolution and the adb port of a phone on the runner.
+- **The image key reaches setup alone.** `actions/row` takes it as `image-key` and hands it to `row-setup`; `row-run`, which runs the package's code, has no copy.
+
 ### The paths a run takes
 
 A row with `linux-vm` runs on a third path beside the direct one and the emulator one. `row-setup` refuses the keys that cannot work in the machine (`linux-vm/check_row_for_vm.sh`) and boots it after `fvm`. `row-run` hands the same run script to `linux-vm/run_row_in_vm.sh`, which copies the SDK and the package into the guest at the paths they have on the runner and runs the script there. The machine is stopped when the run ends, also after a failure.

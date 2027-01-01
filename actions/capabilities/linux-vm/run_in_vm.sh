@@ -9,9 +9,10 @@
 # runs in the guest with the working folder equal to the host's current folder
 # (made in the guest when it is not there). Each word of the command reaches
 # the guest quoted as one word, never as a string a shell splits again, so a
-# word with a space or a semicolon stays one word. When the guest has a
-# test-results folder in that working folder, it is copied back, also when the
-# command failed. The exit code is the command's. A copy back that fails turns
+# word with a space or a semicolon stays one word. The command's output is printed
+# between stop-commands (tool/ci/guest_output.sh). When the guest has a
+# test-results folder in that working folder, it is copied back, read through
+# before it is placed (tool/ci/take_results.sh), also when the command failed. The exit code is the command's. A copy back that fails turns
 # a passing command into exit 1 and never hides a failing one.
 #
 # The guest's host key must be the one boot_vm.sh recorded in the state folder's
@@ -25,6 +26,7 @@ set -euo pipefail
 
 usage() { echo "usage: $0 [--sync <path>]... [--sync-all <path>]... -- <command> [<word>...]" >&2; exit 2; }
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dir="${LINUX_VM_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linux-vm}"
 cfg="$dir/ssh_config"
 [ -f "$cfg" ] || { echo "::error::linux-vm: no virtual machine in $dir; run boot_vm.sh first" >&2; exit 1; }
@@ -81,12 +83,16 @@ for word in "$@"; do
 done
 
 status=0
-guest "$line" || status=$?
+# The command runs the package's code, so no line of it is a workflow command.
+bash "$here/../../../tool/ci/guest_output.sh" ssh -F "$cfg" linux-vm "$line" || status=$?
 
+# The results are the guest's: read through before anything is written.
+copy_back() {
+  guest "tar -C $(printf '%q' "$work/test-results") -cf - ." | bash "$here/../../../tool/ci/take_results.sh" "$work"
+}
 copy_status=0
 if guest "test -d $(printf '%q' "$work/test-results")"; then
-  mkdir -p "$work/test-results"
-  copy "linux-vm:$work/test-results/" "$work/test-results/" || copy_status=$?
+  copy_back || copy_status=$?
 fi
 if [ "$copy_status" -ne 0 ]; then
   echo "::error::linux-vm: could not copy test-results/ back from the virtual machine" >&2
