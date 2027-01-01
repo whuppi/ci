@@ -1,0 +1,153 @@
+name: Probe - iOS runtime walks in our machines
+
+# A probe branch only. The rows are the walk rows of checks.yml, run in the
+# virtual Macs in place of the hosted labels. Each runtime also gets one page in
+# its Safari, and one line: install, boot and page seconds, or where it stopped.
+on:
+  push:
+    branches: ['probe/ios-walks']
+
+permissions: {}
+
+jobs:
+  walks:
+    name: ${{ matrix.name }} [${{ matrix.virtual_mac }}]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        # The machine's limit is boot 12 + 2 x the row's limit + login 8, capped at
+        # 356 since a job ends at 360: 17, 18 and 26 are cut to the cap.
+        include:
+          - { name: "iOS 15.2", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=15.2", screen: login, timeout_minutes: 120, job_timeout_minutes: 124, class: base }
+          - { name: "iOS runtimes 15", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=15.4,15.5", screen: login, timeout_minutes: 180, job_timeout_minutes: 184, class: pairwise }
+          - { name: "iOS runtimes 16", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=16.0,16.1,16.2,16.4", screen: login, timeout_minutes: 300, job_timeout_minutes: 304, class: pairwise }
+          - { name: "iOS runtimes 17", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=17.0,17.0.1,17.2,17.4,17.5", screen: login, timeout_minutes: 356, job_timeout_minutes: 360, class: pairwise }
+          - { name: "iOS runtimes 18", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1,18.2,18.3.1,18.4,18.5,18.6", screen: login, timeout_minutes: 356, job_timeout_minutes: 360, class: pairwise }
+          - { name: "iOS runtimes 26", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-26", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.0,26.0.1,26.1,26.2,26.3.1", screen: login, timeout_minutes: 356, job_timeout_minutes: 360, class: pairwise }
+          - { name: "iOS 26.4", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-26", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.4", screen: login, timeout_minutes: 120, job_timeout_minutes: 124, class: base }
+          - { name: "iOS 26.4.1", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-26", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.4.1", screen: login, timeout_minutes: 120, job_timeout_minutes: 124, class: base }
+          - { name: "iOS 26.5", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-26", label: "macos-26", make: check-ios-runtimes, args: "RUNTIMES=26.5", screen: login, timeout_minutes: 120, job_timeout_minutes: 124, class: base }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: c779cfb0a4d5a7242fd574d6628a896b256a94cf
+          persist-credentials: false
+          path: ci
+
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Add the page, the image runtimes' cache and the line per runtime to the walk
+        shell: bash
+        run: |
+          python3 - ci/actions/capabilities/ios-simulator/boot_runtimes.sh <<'PATCH'
+          import sys
+
+          path = sys.argv[1]
+          text = open(path, encoding="utf8").read()
+
+
+          def replace(old, new):
+              global text
+              if text.count(old) != 1:
+                  sys.exit(f"probe: the walk changed, {text.count(old)} matches of: {old!r}")
+              text = text.replace(old, new)
+
+
+          # One line per runtime, written when the walk takes it away, which it
+          # does also after a failure or a time limit.
+          replace(
+              '  local v="$1" got udid ids listing id deleted name root depth pattern protected bad=0\n',
+              '  local v="$1" got udid ids listing id deleted name root depth pattern protected bad=0\n'
+              '  probe_line "$v" "${2:-?}"\n',
+          )
+          replace(
+              '# remove_one <version> <install status>',
+              'probe_note() { echo "$2" >> "$work/probe-$1"; }\n'
+              'probe_line() {\n'
+              '  local v="$1" status="$2" stage said result\n'
+              '  said="$(grep -v "^at " "$work/probe-$v" 2>/dev/null | tr "\\n" "," || true)"\n'
+              '  stage="$(sed -n "s/^at //p" "$work/probe-$v" 2>/dev/null | tail -n 1)"\n'
+              '  case "$status" in\n'
+              '    0) result=ok ;;\n'
+              '    124) result="stopped at ${stage:-start}: time limit" ;;\n'
+              '    *) result="stopped at ${stage:-start}" ;;\n'
+              '  esac\n'
+              '  echo "::notice::probe: iOS $v: ${said} $result, free $(walk_free_gb) GB"\n'
+              '  mkdir -p "${GITHUB_WORKSPACE:-$PWD}/test-results"\n'
+              '  echo "iOS $v: ${said} $result, free $(walk_free_gb) GB" >> "${GITHUB_WORKSPACE:-$PWD}/test-results/probe.txt"\n'
+              '}\n\n'
+              '# remove_one <version> <install status>',
+          )
+          replace(
+              '  res="$work/result-$v"\n',
+              '  res="$work/result-$v"\n'
+              '  local began=$SECONDS\n'
+              '  probe_note "$v" "at install"\n',
+          )
+          # A runtime of the image has no shared cache in a pulled system, and
+          # without one the phone's WebKit ends at its start (guest_macos_setup.sh).
+          replace(
+              '  local up=0 booted_udid=""\n',
+              '  probe_note "$v" "install $((SECONDS - began))s"\n'
+              '  if [ "$(cat "$work/got-$v")" = listed ]; then\n'
+              '    probe_note "$v" "at shared cache"\n'
+              '    local rt\n'
+              '    began=$SECONDS\n'
+              '    rt="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j |\n'
+              '      jq -r --arg u "$udid" \'.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key\')" || return 1\n'
+              '    bounded "$IOS_SIMULATOR_VERSION_LIMIT" xcrun simctl runtime dyld_shared_cache update "$rt" || return 1\n'
+              '    probe_note "$v" "cache $((SECONDS - began))s"\n'
+              '  fi\n'
+              '  probe_note "$v" "at boot"\n'
+              '  began=$SECONDS\n'
+              '  local up=0 booted_udid=""\n',
+          )
+          replace(
+              '  bash "$wait_script" "$udid" "$v" || return 1\n',
+              '  bash "$wait_script" "$udid" "$v" || return 1\n'
+              '  probe_note "$v" "boot $((SECONDS - began))s"\n'
+              '  probe_note "$v" "at version checks"\n',
+          )
+          replace(
+              '      echo "::error::ios-simulator: Safari \'$sv\' does not begin with $mm" >&2\n'
+              '      return 1\n'
+              '      ;;\n'
+              '  esac\n',
+              '      echo "::error::ios-simulator: Safari \'$sv\' does not begin with $mm" >&2\n'
+              '      return 1\n'
+              '      ;;\n'
+              '  esac\n'
+              '  probe_note "$v" "at page"\n'
+              '  began=$SECONDS\n'
+              '  (cd "${GITHUB_WORKSPACE:-$PWD}" && IOS_SIMULATOR_UDID="$udid" bash "${PROBE_PAGE:-$here/prove_safari_page.sh}") || return 1\n'
+              '  probe_note "$v" "page $((SECONDS - began))s"\n',
+          )
+          open(path, "w", encoding="utf8").write(text)
+          PATCH
+
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+
+      - name: The line of each runtime
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### iOS walk in the machine"
+            if [ -f test-results/probe.txt ]; then
+              sed 's/^/- /' test-results/probe.txt
+            else
+              echo "No line came back from the machine; the notices of this job hold what was written."
+            fi
+            echo
+            echo '```'
+            df -h / "$RUNNER_TEMP/macos-vm-volume" 2>/dev/null || df -h /
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
