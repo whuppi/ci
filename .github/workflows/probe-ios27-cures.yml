@@ -1,0 +1,408 @@
+name: Probe, three cures for iOS 27 losing its runtime
+on:
+  push:
+    branches: [probe/ios27-cures]
+permissions: {}
+# Apple's known issue in Xcode 27.3 (FB25398296): a simulator may shut down when its runtime
+# was mounted as a disk image and is later remounted as a cryptex. Three arms, two jobs each:
+#   d  macos-golden-gate-xcode:27.3   the image brings visionOS alone (cirruslabs#400): iOS 27.3
+#                                     is downloaded with -exportPath and brought in with
+#                                     -importPlatform; the phone boots once runtime list settles
+#   e  macos-golden-gate-xcode:27.1   the older image as it is
+#   f  macos-golden-gate-xcode:27.2   as ci pins it; the phone boots only once runtime list settles
+# Which failure is which: a runtime fault shows in the record as a registration that changes or
+# goes, or a phone "Shutting Down"; a slow guest shows as openurl timing out while the record
+# stays still.
+# Each job: the machine and its screen, the phone set up by a row's own setup (the newest iOS
+# runtime the machine has, iPhone 17e), five pages in Safari, each in a Safari started anew
+# (cold); a clean shutdown and a second start of the same disk; the same phone booted again and
+# five more pages (warm). A page is ci's own prove_safari_page, whose log holds each refusal of
+# openurl and whether the browser ever asked for the page.
+# From the first moment to the last, the guest writes every 30 s, stamped on the host's clock:
+# each simulator runtime with its state, kind and mount; the mount table's runtime lines; the
+# booted phones; its memory, compressor and swap; and its busiest processes twice, 10 s apart.
+# The host adds the translator's lines and lavapipe's, and its processor.
+env:
+  CI_REF: 445fdf449f0dd7daa1b172fbe795d3ffe6b6a427
+  PINS: |
+    CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_3_DIGEST="sha256:94b7a957fc748b3e0a8c70a13f51bd81500cd7114b08669525b50446275fc896"
+defaults:
+  run:
+    shell: bash
+jobs:
+  phone:
+    name: arm ${{ matrix.arm }} ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { arm: d, copy: 1, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
+          - { arm: e, copy: 1, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
+          - { arm: f, copy: 1, system: "macos-golden-gate-xcode:27.2", install: "false", settle: "true" }
+          - { arm: d, copy: 2, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
+          - { arm: e, copy: 2, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
+          - { arm: f, copy: 2, system: "macos-golden-gate-xcode:27.2", install: "false", settle: "true" }
+    env:
+      INSTALL: ${{ matrix.install }}
+      SETTLE: ${{ matrix.settle }}
+      ARM: ${{ matrix.arm }}
+      ROW_IOS_SIMULATOR: "true"
+      ROW_IOS_SIMULATOR_RUNTIME: newest
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: ${{ matrix.system }}
+      MACOS_VM_MACOS: "27"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "600"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The pins, the package and the scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe" pkg
+          V="$RUNNER_TEMP/macos-vm-volume"
+          # GITHUB_ENV reaches only the steps after this one.
+          P="$RUNNER_TEMP/probe"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          printf '%s' "$PINS" >> ci/tool/versions.env
+          # The older image has no pin: its tag's digest is read from the registry and written down.
+          if [ "$ARM" = e ]; then
+            repo=cirruslabs/macos-golden-gate-xcode
+            token="$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)"
+            digest="$(curl -fsSI -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.manifest.v1+json" "https://ghcr.io/v2/$repo/manifests/27.1" |
+              tr -d '\r' | awk 'tolower($1) == "docker-content-digest:" { print $2 }')"
+            [ -n "$digest" ] || { echo "::error::the registry named no digest for 27.1"; exit 1; }
+            printf '\nCIRRUS_MACOS_GOLDEN_GATE_XCODE_27_1_DIGEST="%s"\n' "$digest" >> ci/tool/versions.env
+            echo "image: $repo:27.1 is $digest" | tee "$RUNNER_TEMP/out/image.txt"
+          fi
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          # The pages, for a phone that is booted: <label> <udid>.
+          cat > pkg/probe/pages.sh <<'EOF'
+          set -uo pipefail
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          phase="$1" udid="$2" out="$3"
+          mkdir -p "$out"
+          say() { echo "probe: $(date +%s) $*" | tee -a "$out/probe.txt"; }
+          for i in 1 2 3 4 5; do
+            xcrun simctl terminate "$udid" com.apple.mobilesafari > /dev/null 2>&1 || true
+            sleep 10
+            t=$(date +%s)
+            if IOS_SIMULATOR_PAGE_LIMIT=100 IOS_SIMULATOR_UDID="$udid" bash "$S/prove_safari_page.sh" > "$out/page-$phase-$i.log" 2>&1; then
+              say "$phase page $i: $(($(date +%s) - t)) s"
+            else
+              say "$phase page $i: FAILED after $(($(date +%s) - t)) s: $(grep -E '::error::' "$out/page-$phase-$i.log" | tail -1 | cut -c1-260)"
+            fi
+          done
+          EOF
+          # The row's target in the guest: the setup has booted one phone.
+          cat > pkg/probe/cold.sh <<'EOF'
+          set -uo pipefail
+          udid="$(xcrun simctl list devices booted -j | jq -r '.devices[][] | .udid' | head -1)"
+          runtime="$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          version="$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | .version')"
+          printf '%s\n%s\n' "$udid" "$version" > /Users/runner/probe-phone
+          mkdir -p test-results
+          echo "probe: $(date +%s) macOS $(sw_vers -productVersion), $(xcodebuild -version | head -1), device $udid, iOS $version; runtimes $(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.platform == "iOS") | .version] | join(" ")')" | tee -a test-results/probe.txt
+          bash probe/pages.sh cold "$udid" test-results
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/cold.sh\n' >> pkg/Makefile
+          # After the second start: the same phone again.
+          cat > "$P/warm.sh" <<'EOF'
+          set -uo pipefail
+          . /Users/runner/setup/env.sh
+          export CI_TOOL_ROOT=/Users/runner/ci IOS_SIMULATOR_SCALE=6
+          source "$CI_TOOL_ROOT/tool/ci/capability_lib.sh"
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          [ -s /Users/runner/probe-phone ] || { echo "probe: NOT MEASURED warm: the cold half set no phone up"; exit 0; }
+          { read -r udid; read -r version; } < /Users/runner/probe-phone
+          out=/Users/runner/warm; mkdir -p "$out"; cd /Users/runner/work/pkg || exit 1
+          t=$(date +%s)
+          [ "${SETTLE:-false}" != true ] || bash /Users/runner/settle.sh 2>&1 | tee -a "$out/probe.txt"
+          # The second start leaves the phone shut down: ci's own boot, then ci's own wait.
+          if (set -e
+              source "$S/ios_simulator_limits.sh"; source "$S/mac_load.sh"
+              export BOUNDED_SUBJECT=ios-simulator
+              source "$S/boot_lib.sh"
+              boot_device warm "$udid" "$out"
+              bash "$S/wait_simulator.sh" "$udid" "$version") > "$out/boot.log" 2>&1; then
+            echo "probe: $(date +%s) warm: phone booted in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
+          else
+            echo "probe: $(date +%s) warm: phone did not boot in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
+          fi
+          bash probe/pages.sh warm "$udid" "$out"
+          EOF
+          # Returns once `simctl runtime list` is past the first round of re-registration, by what it
+          # shows and not by a fixed wait: every image Ready and mounted, each platform and build once,
+          # and no iOS image still the plain MobileAsset disk; three such answers in a row.
+          cat > "$P/settle.sh" <<'EOF'
+          export PATH="$PATH:/usr/bin:/usr/sbin"
+          cat > /tmp/why.py <<'PY'
+          import json, sys
+          try:
+              found = json.load(open(sys.argv[1]))
+          except Exception as error:
+              print("runtime list unread: %s" % str(error)[:80]); raise SystemExit
+          mounts = open(sys.argv[2]).read()
+          why, seen = [], {}
+          for key, one in found.items():
+              name = "%s %s %s" % (one.get("platformIdentifier", "").split(".")[-1], one.get("build"), key[:8])
+              mount, path = one.get("mountPath") or "", one.get("path") or ""
+              if one.get("state") != "Ready":
+                  why.append("%s is %s" % (name, one.get("state")))
+              elif mount and (" on %s " % mount) not in mounts:
+                  why.append("%s is not mounted" % name)
+              elif "iphonesimulator" in name and "/Developer/CoreSimulator/Volumes/" in mount and "com_apple_MobileAsset" in path:
+                  why.append("%s is still the plain MobileAsset disk" % name)
+              seen.setdefault((one.get("platformIdentifier"), one.get("build")), []).append(key[:8])
+          why += ["%s %s is registered twice" % (k[0].split(".")[-1], k[1]) for k, v in seen.items() if len(v) > 1]
+          print("; ".join(why))
+          PY
+          began=$(date +%s); stable=0; limit=1200
+          while :; do
+            xcrun simctl runtime list -j > /tmp/rt.json 2>/dev/null
+            mount > /tmp/mounts.txt
+            why="$(python3 /tmp/why.py /tmp/rt.json /tmp/mounts.txt)"
+            spent=$(($(date +%s) - began))
+            echo "probe: $(date +%s) settle at $spent s: ${why:-settled}" | cut -c1-300
+            if [ -z "$why" ]; then stable=$((stable + 1)); else stable=0; fi
+            [ "$stable" -lt 3 ] || break
+            [ "$spent" -lt "$limit" ] || { echo "probe: $(date +%s) settle: NOT settled after $limit s, going on"; break; }
+            sleep 10
+          done
+          EOF
+          # Arm d: the runtime comes as an exported bundle and is imported, as cirruslabs#391 reports
+          # to register once. xcodebuild exits 70 after an export that succeeded.
+          cat > "$P/install.sh" <<'EOF'
+          export PATH="$PATH:/usr/bin:/usr/sbin"
+          say() { echo "probe: $(date +%s) $*"; }
+          room() { df -g /System/Volumes/Data | awk 'NR == 2 { print $4 " GB free of " $2 }'; }
+          dir=/Users/runner/runtime-export; mkdir -p "$dir"
+          xcrun simctl list runtimes > /dev/null 2>&1
+          say "disk before: $(room)"
+          t=$(date +%s)
+          xcodebuild -downloadPlatform iOS -buildVersion 27.3 -architectureVariant arm64 -exportPath "$dir" > /tmp/download.log 2>&1
+          code=$?
+          tr '\r' '\n' < /tmp/download.log | tail -5
+          say "download and export: $(($(date +%s) - t)) s, exit $code, $(du -sh "$dir" | cut -f1) on disk"
+          bundle="$(ls -d "$dir"/*.exportedBundle "$dir"/*.dmg 2>/dev/null | head -1)"
+          [ -n "$bundle" ] || { say "no bundle came"; exit 1; }
+          say "disk after the export: $(room)"
+          t=$(date +%s)
+          sudo -n xcodebuild -importPlatform "$bundle" > /tmp/import.log 2>&1
+          code=$?
+          tr '\r' '\n' < /tmp/import.log | tail -5
+          say "import: $(($(date +%s) - t)) s, exit $code"
+          say "disk after the import: $(room)"
+          rm -rf "$dir"
+          say "disk after the export is deleted: $(room)"
+          xcrun simctl runtime list
+          EOF
+          # What mounted, moved or shut a runtime down, as the Mac's own log has it.
+          cat > "$P/log.sh" <<'EOF'
+          log show --last 3h --style compact --predicate 'process == "simdiskimaged" || process == "cryptexd" || process == "com.apple.CoreSimulator.CoreSimulatorService"' > /tmp/sim.log 2>&1 &
+          reader=$!
+          for _ in $(seq 1 120); do kill -0 "$reader" 2>/dev/null || break; sleep 5; done
+          kill "$reader" 2>/dev/null
+          grep -ciE "." /tmp/sim.log
+          grep -iE "mount|unmount|eject|remov|cryptex|Invalid runtime|Shutting Down|Bad or unknown|No such file|unavailable" /tmp/sim.log | cut -c1-300 | tail -600
+          EOF
+          # One record on one clock. Runs in the guest until its machine ends.
+          cat > "$P/record.sh" <<'EOF'
+          export PATH="$PATH:/usr/bin:/usr/sbin"
+          while :; do
+            echo "AT guest $(date +%s)"
+            t=$(date +%s)
+            xcrun simctl runtime list -j 2>&1 | python3 -c '
+          import json, sys
+          try:
+              found = json.load(sys.stdin)
+          except Exception as error:
+              print("RUNTIMES unread:", str(error)[:120]); raise SystemExit
+          for key, one in found.items():
+              print("|".join(str(v) for v in ("RUNTIME", key[:8], one.get("platformIdentifier", "").split(".")[-1], one.get("version"), one.get("build"),
+                    one.get("state"), one.get("kind"), one.get("mountPath"), one.get("path"))))
+          '
+            xcrun simctl list devices booted -j 2>/dev/null | python3 -c '
+          import json, sys
+          try:
+              found = json.load(sys.stdin)["devices"]
+          except Exception as error:
+              print("BOOTED unread:", str(error)[:120]); raise SystemExit
+          print("BOOTED", [(k.split(".")[-1], d["name"], d["state"]) for k, v in found.items() for d in v])
+          '
+            echo "SIMCTL took $(($(date +%s) - t)) s"
+            mount | grep -iE "simruntime|SimulatorRuntime|CoreSimulator/Volumes" | awk '{ print "MOUNT", $1, $3 }'
+            vm_stat | awk '/Pages free|Pages active|Pages wired|occupied by compressor|stored in compressor|Swapins|Swapouts/ { print "VM", $0 }'
+            echo "SWAP $(sysctl -n vm.swapusage)"
+            echo "PRESSURE $(memory_pressure -Q 2>/dev/null | tail -1)"
+            for i in 1 2; do ps -axo pid,state,%cpu,time,comm -r | sed -n 2,11p | awk '{ print "PS", $0 }' | cut -c1-200; [ "$i" = 1 ] && sleep 10; done
+            sleep 15
+          done
+          EOF
+          cat > "$P/stamp.py" <<'EOF'
+          import sys, time
+          for line in sys.stdin.buffer:
+              sys.stdout.write("%.1f %s" % (time.time(), line.decode("utf-8", "replace")))
+              sys.stdout.flush()
+          EOF
+          # Keeps the record alive over restarts of the guest.
+          cat > "$P/watch.sh" <<'EOF'
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          while :; do
+            if [ -s "$vm/id_ed25519" ] && [ -s "$vm/known_hosts" ]; then
+              vm_ssh 'bash -s' < "$P/record.sh" 2>> "$OUT/record-errors.txt" | python3 -I -u "$P/stamp.py" >> "$OUT/record.txt"
+            fi
+            sleep 15
+          done
+          EOF
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), arm ${{ matrix.arm }}" | tee "$OUT/phases.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "PHASE fetch and unpack: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine and its screen
+        run: |
+          T=$SECONDS
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          nohup bash "$P/watch.sh" > /dev/null 2>&1 < /dev/null &
+          echo "$!" > "$P/watch.pid"
+      - name: The runtime in, and the first round passed
+        run: |
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          vm_ssh 'cat > /Users/runner/settle.sh' < "$P/settle.sh"
+          run_guest() { vm_ssh "bash -l $1" 2>&1 | python3 -I -u "$P/stamp.py" | tee -a "$OUT/before.txt" || true; }
+          : > "$OUT/before.txt"
+          if [ "$INSTALL" = true ]; then
+            vm_ssh 'cat > /tmp/install.sh' < "$P/install.sh"
+            T=$SECONDS
+            bounded 5400 run_guest /tmp/install.sh || true
+            echo "PHASE download, export and import: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          fi
+          if [ "$SETTLE" = true ]; then
+            T=$SECONDS
+            bounded 1500 run_guest /Users/runner/settle.sh || true
+            echo "PHASE wait for the first round: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          fi
+      - name: Cold, the phone as a row sets it up, and five pages
+        working-directory: pkg
+        run: |
+          T=$SECONDS; code=0
+          ROW_TIMEOUT=120 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row 2>&1 |
+            python3 -I -u "$P/stamp.py" | tee "$OUT/row.txt" || code=$?
+          echo "PHASE cold: $((SECONDS - T)) s, exit $code" | tee -a "$OUT/phases.txt"
+          cp -R test-results "$OUT/cold" 2>/dev/null || true
+      - name: The Mac's log, then a clean shutdown, a second start and five warm pages
+        if: always()
+        run: |
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          source "$C/macos_vm_lib.sh"
+          # bounded runs its command in the background, where bash gives it no stdin: copy, then run.
+          vm_ssh 'cat > /tmp/log.sh' < "$P/log.sh" || true
+          bounded 900 vm_ssh 'bash /tmp/log.sh' > "$OUT/maclog-cold.txt" 2>&1 || true
+          cp "$vm/qemu.log" "$OUT/qemu-cold.log" || true
+          T=$SECONDS
+          # ci's own way to give a machine its screen: a clean shutdown, then the same disk again.
+          bash "$C/screen_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 6144 2222 login > "$OUT/restart.txt" 2>&1 ||
+            { echo "NOT MEASURED: the second start failed: $(tail -3 "$OUT/restart.txt")" | tee -a "$OUT/phases.txt"; exit 0; }
+          echo "PHASE shutdown and second start: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          vm_ssh 'cat > /Users/runner/warm.sh' < "$P/warm.sh"
+          tar -C "$GITHUB_WORKSPACE/pkg" -cf - probe | vm_ssh 'mkdir -p /Users/runner/work/pkg && tar -C /Users/runner/work/pkg -xf -'
+          T=$SECONDS
+          bounded 5400 vm_ssh "SETTLE=$SETTLE bash -l /Users/runner/warm.sh" 2>&1 | python3 -I -u "$P/stamp.py" | tee "$OUT/warm.txt" || true
+          echo "PHASE warm: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          vm_ssh 'tar -C /Users/runner/warm -cf - .' > "$P/warm.tar" 2>/dev/null && mkdir -p "$OUT/warm" && tar -C "$OUT/warm" -xf "$P/warm.tar" || true
+          vm_ssh 'cat > /tmp/log.sh' < "$P/log.sh" || true
+          bounded 900 vm_ssh 'bash /tmp/log.sh' > "$OUT/maclog-warm.txt" 2>&1 || true
+      - name: The result
+        if: always()
+        run: |
+          kill "$(cat "$P/watch.pid" 2>/dev/null)" 2>/dev/null || true
+          q="$MACOS_VM_DIR/qemu.log"
+          cp "$q" "$OUT/qemu-warm.log" 2>/dev/null || true
+          {
+            echo "### arm ${{ matrix.arm }}, copy ${{ matrix.copy }}"; echo '```'; cat "$OUT/phases.txt"
+            cat "$OUT/cold/probe.txt" "$OUT/warm/probe.txt" 2>/dev/null | cut -c1-330 || true
+            cat "$OUT/image.txt" 2>/dev/null || true
+            # The wait repeats itself; a line is shown when what it waits for changes.
+            grep -h "probe:" "$OUT/before.txt" 2>/dev/null | awk -F' s: ' '/settle at/ { if ($2 == last) next; last = $2 } { print }' | cut -c1-330 || true
+            # The row's setup, which holds the phone's first boot, and then every change of a
+            # runtime's registration: a new one, a new state or mount, and one that went.
+            python3 -I - "$OUT/row.txt" "$OUT/record.txt" <<'EOF'
+          import sys
+
+          def lines(path):
+              try:
+                  return open(path, errors="replace").read().splitlines()
+              except OSError:
+                  return []
+
+          start = end = None
+          for line in lines(sys.argv[1]):
+              at, _, text = line.partition(" ")
+              if "guest setup: ios-simulator" in text:
+                  start = float(at)
+              elif start and text.startswith("probe:"):
+                  end = float(at)
+                  break
+          if start and end:
+              print("setup of the phone, its first boot included: %d s" % (end - start))
+
+          seen, sample, when = {}, {}, ""
+
+          def flush():
+              if not sample:
+                  return
+              for key, now in sample.items():
+                  if seen.get(key) != now:
+                      print("runtime %s at %s: %s" % (key, when, " ".join(now)))
+              for key in seen:
+                  if key not in sample:
+                      print("runtime %s at %s: GONE (was %s)" % (key, when, " ".join(seen[key])))
+              seen.clear()
+              seen.update(sample)
+
+          for line in lines(sys.argv[2]):
+              at, _, text = line.partition(" ")
+              if text.startswith("AT "):
+                  flush()
+                  sample, when = {}, at[:10]
+              elif text.startswith("RUNTIME|"):
+                  p = text.split("|")
+                  sample[p[1]] = (p[2], p[3], p[5], p[6], p[7])
+          flush()
+          EOF
+            for f in "$OUT"/qemu-*.log; do
+              [ -f "$f" ] || continue
+              echo "-- ${f##*/}"; grep -hE "units went to make room|no free memory" "$f" | sed 's/^.*rootstock: //' | cut -c1-200 | tail -2 || true
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "arm-${{ matrix.arm }}-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
