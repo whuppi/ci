@@ -25,6 +25,18 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
     required: false
     default: ''
+  source-repository:
+    description: "The strangers' road: the repository whose tree the machine fetches itself (actions/row's source-repository). A row that sets it runs in a macOS virtual machine, and nothing of the tree is read on the runner"
+    required: false
+    default: ''
+  source-commit:
+    description: "The commit the machine fetches, forty hex digits"
+    required: false
+    default: ''
+  source-folder:
+    description: "The folder in the machine the tree is fetched into"
+    required: false
+    default: '.'
   row-overrides:
     description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching key may be named: cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
@@ -94,9 +106,22 @@ runs:
         ROW_CACHE: ${{ steps.row.outputs.cache }}
         REF_PROTECTED: ${{ github.ref_protected }}
 
+    # The strangers' road: the source is checked before any capability runs, and
+    # nothing of it reaches the runner.
+    - name: Check the row's source
+      if: inputs.source-commit != '' || inputs.source-repository != ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../tool/ci/check_source.sh"
+      env:
+        ROW_SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+        ROW_SOURCE_COMMIT: ${{ inputs.source-commit }}
+        ROW_SOURCE_FOLDER: ${{ inputs.source-folder }}
+        ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
+
     # Deletes the files no row reads (tool/unread.txt) before any later step
     # reads the tree; a row that reads the whole tree says unread: keep.
-    - shell: bash
+    - if: inputs.source-commit == ''
+      shell: bash
       env:
         ROW_UNREAD: ${{ steps.row.outputs.unread }}
       run: bash "$GITHUB_ACTION_PATH/drop_unread.sh"

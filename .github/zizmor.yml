@@ -20,8 +20,16 @@ rules:
   # actions: write alone, and bounded re-runs: one for a real failure, up to
   # the script's bound for jobs that never got a machine. The exception lives
   # here, once; no workflow silences the audit inline.
+  # outside.yml runs the rows of a pull request from a fork that need the image
+  # key (pull_request_target). What makes it sound: it checks nothing out, the
+  # row's virtual Mac fetches the tree by its commit and reaches nothing of its
+  # runner, the job holds that one key and a token that reads, every action is
+  # ours or pinned, and a person approves the environment `outside` before a row
+  # starts. The workflow lint refuses each of these missing
+  # (tool/lint_workflows.sh, the strangers' road).
   dangerous-triggers:
     ignore:
+      - outside.yml
       - self-retry.yml
       - self-triage.yml
   # secrets-outside-env: the key of the encrypted macOS image. Every macOS row

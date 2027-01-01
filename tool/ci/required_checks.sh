@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The required status checks a pull request into a branch must pass, computed
 # from a repository's tree, one name a line, sorted, each printed once: every
-# job named `gate: …` in a workflow that runs on pull_request, under the name
+# job named `gate: …` in a workflow that runs on pull_request or pull_request_target, under the name
 # it carries on a pull request into that branch. A gate's name ends with the
 # base branch, written as the expression of gate_name_lib.sh, so a gate judged for
 # one branch never answers for another. The jobs a gate judges, a reusable
@@ -31,7 +31,9 @@ expected=""
 for wf in "$root"/.github/workflows/*.yml; do
   [ -f "$wf" ] || continue  # passes: a pattern that matched no workflow
   json="$(yq -o=json '.' "$wf")"
-  if ! jq -e '(.on // {}) | if type == "object" then has("pull_request") elif type == "array" then index("pull_request") != null else . == "pull_request" end' <<< "$json" > /dev/null; then
+  # pull_request_target is the strangers' workflow: its gate answers for the same
+  # pull request, beside the others.
+  if ! jq -e '(.on // {}) as $on | ["pull_request", "pull_request_target"] | any(. as $e | $on | if type == "object" then has($e) elif type == "array" then index($e) != null else . == $e end)' <<< "$json" > /dev/null; then
     continue
   fi
   while IFS= read -r name; do

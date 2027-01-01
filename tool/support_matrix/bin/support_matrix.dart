@@ -697,8 +697,9 @@ class _Analysis {
 /// The text of the model's `row_steps` file, the steps every rows job runs; a
 /// model with no `row_steps` key has none. A file that is missing is a
 /// `row-steps` problem.
-String _rowStepsText(Model model, List<Problem> problems) {
-  final String? path = model.rowSteps;
+String _rowStepsText(Model model, List<Problem> problems,
+    {String? from}) {
+  final String? path = from ?? model.rowSteps;
   if (path == null) {
     return '';
   }
@@ -720,8 +721,16 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
   }
   final Derived derived = deriveRows(model, lock);
   final List<Problem> stepProblems = <Problem>[];
-  final Generated generated = generateBlocks(model, derived.rows, lock,
-      _pubspecText(model), _rowStepsText(model, stepProblems), _systemReleases());
+  final Generated generated = generateBlocks(
+      model,
+      derived.rows,
+      lock,
+      _pubspecText(model),
+      _rowStepsText(model, stepProblems),
+      _systemReleases(),
+      model.outsideSteps == null
+          ? ''
+          : _rowStepsText(model, stepProblems, from: model.outsideSteps));
   final List<Problem> artifactProblems = <Problem>[];
   final List<WorldReport> reports = <WorldReport>[
     for (final World world in model.worlds)
@@ -853,6 +862,7 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   problems.addAll(_releaseProblems(model));
+  problems.addAll(_outsideProblems(model, generated));
   if (model.generated.isNotEmpty) {
     if (generated.rowJobs.isNotEmpty && !carried.contains('rows')) {
       problems.add(Problem('bad-rows-block',
@@ -912,6 +922,49 @@ String _summary(WorldReport report) => 'support: ${reportSummary(report)}';
 /// contract is in `actions/plan`).
 const String planTablePath = 'tool/support.plan.json';
 
+/// The problems of the strangers' road: with the switch on and rows that need the
+/// image key, one generated workflow carries the blocks `outside-rows`,
+/// `runner-labels` and `gate-needs`, and the model names its steps. Without it a
+/// fork's pull request would never run those rows.
+List<Problem> _outsideProblems(Model model, Generated generated) {
+  final List<String> carriers = <String>[];
+  for (final String path in model.generated) {
+    final File file = File(path);
+    if (!file.existsSync()) {
+      continue;
+    }
+    final Set<String> names = blocksIn(file.readAsStringSync()).keys.toSet();
+    if (!names.contains('outside-rows')) {
+      continue;
+    }
+    carriers.add(path);
+    for (final String needed in const <String>['runner-labels', 'gate-needs']) {
+      if (!names.contains(needed)) {
+        return <Problem>[
+          Problem('bad-outside-block',
+              '$path: holds the block outside-rows and no $needed block; add its marker lines'),
+        ];
+      }
+    }
+  }
+  if (generated.outsideJobs.isEmpty) {
+    return const <Problem>[];
+  }
+  if (carriers.isEmpty) {
+    return <Problem>[
+      Problem('bad-outside-block',
+          'rows need the image key and no generated workflow carries the block outside-rows, so a pull request from a fork would never run them'),
+    ];
+  }
+  if (model.outsideSteps == null) {
+    return <Problem>[
+      Problem('bad-outside-block',
+          'a generated workflow carries the block outside-rows and the model states no outside_steps, the steps its jobs run'),
+    ];
+  }
+  return const <Problem>[];
+}
+
 /// The problems of the checks that state `at_release`: each needs its block,
 /// `release-<check>`, in a release workflow of `generated`, which takes the
 /// labels of its rows in a `runner-labels` block for its plan job.
@@ -953,8 +1006,14 @@ Map<String, String> _blocksFor(String text, Generated generated) =>
       ...generated.blocks,
       if (blocksIn(text).keys.any((String name) => name.startsWith('release-')))
         'runner-labels': generated.releaseRunnerLabels,
-      'gate-needs': gateNeedsLine(
-          text, <String>[for (final RowJob job in generated.rowJobs) job.id]),
+      if (blocksIn(text).containsKey('outside-rows'))
+        'runner-labels': generated.outsideRunnerLabels,
+      'gate-needs': gateNeedsLine(text, <String>[
+        for (final RowJob job in blocksIn(text).containsKey('outside-rows')
+            ? generated.outsideJobs
+            : generated.rowJobs)
+          job.id,
+      ]),
     };
 
 /// The text of the model's probe file, or a `stale-probe` problem when it
@@ -1097,6 +1156,7 @@ int _write(Model model, Map<String, String> runnerLabels) {
     ...analysis.derived.problems,
     ...analysis.generated.problems,
     ..._releaseProblems(model),
+    ..._outsideProblems(model, analysis.generated),
   ];
   final Map<String, String> changed = <String, String>{};
   for (final String path in model.generated) {
