@@ -22,9 +22,9 @@
       "version": "15.7.7",
       "xcode": "16.4",
       "cpu": "arm64",
-      "boot_minutes": 12,
+      "boot_minutes": 20,
       "login_minutes": 8,
-      "slowdown": 2,
+      "slowdown": 4,
       "secret": false,
       "lacks": {},
       "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
@@ -37,9 +37,9 @@
       "version": "26.6.2",
       "xcode": "26.5",
       "cpu": "arm64",
-      "boot_minutes": 12,
+      "boot_minutes": 20,
       "login_minutes": 8,
-      "slowdown": 2,
+      "slowdown": 4,
       "secret": false,
       "lacks": {},
       "not_shown": "arm64 code is translated on an x64 processor and graphics are drawn on it, so no speed, no GPU path and no race that arm64's weaker memory order shows; the Android phone of a row runs on the Linux host, so a Mac's own boot of a phone is not shown; the Linux host makes the checkout and deletes its unread files, so a Mac's own checkout is not shown; a cache of the row itself is neither restored nor saved"
@@ -52,9 +52,9 @@
       "version": "27.2",
       "xcode": "27.2",
       "cpu": "arm64",
-      "boot_minutes": 12,
+      "boot_minutes": 20,
       "login_minutes": 8,
-      "slowdown": 2,
+      "slowdown": 4,
       "secret": false,
       "lacks": {
         "ios-simulator": "the simulator of iOS 27 opens no page in an hour on some of GitHub's processors"

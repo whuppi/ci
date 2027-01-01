@@ -32,6 +32,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
 - Added the model key `at_release` (`also` or `only`) on a check: the support tool writes its rows into the release workflow, between `release-<check>` markers, so a release compiles and accepts where the switch and the brake say
 - Added the brake: one file on the branch `brake` of whuppi/ci sends every Mac row back to a hosted Mac without a release, and a machine refuses to boot when it was pulled after the plan (`docs/BRAKE.md`)
 - Changed the arm64 virtual Mac's disks to answer a guest's sync without a write to the runner's disk, as the x64 machine's do, so rows that sync often run faster
+- Changed a row's limit in an arm64 virtual Mac to 20 minutes of boot plus four times its hosted limit, so a row on a slow hosted processor finishes instead of failing at it
 - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
 - Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
 
