@@ -49,7 +49,16 @@ cat > "$dir/report" <<'STUB'
 . "$INPUTS_ENV_FILE"
 [ "$1" = report ] && [ "$IOS_SIMULATOR_UDID" = UDID-1 ] && [ -s "$IOS_SIMULATOR_EVIDENCE/ios-simulator-close-1.txt" ] || exit 1
 echo x >> "$DIR/asked"
-if [ "$(grep -c x "$DIR/asked")" = 1 ]; then echo "$FIRST"; else echo "$SECOND"; fi
+# As lost_page.sh does, the first answer is kept in the evidence folder and said again.
+told="$IOS_SIMULATOR_EVIDENCE/ios-simulator-lost.txt"
+if [ -s "$told" ]; then cat "$told"; exit 0; fi
+# The first LATE asks find no crash report yet; the next names the page's end, then the network's.
+n="$(grep -c x "$DIR/asked")"
+{
+  if [ "$n" -le "${LATE:-0}" ]; then echo "$UNREAD"
+  elif [ "$n" -eq "$((${LATE:-0} + 1))" ]; then echo "$FIRST"
+  else echo "$SECOND"; fi
+} | tee "$told"
 STUB
 chmod +x "$dir/xcrun" "$dir/ps" "$dir/report"
 
@@ -91,8 +100,14 @@ ok "a cause that does not fit fails, naming both"
 unread="ios-simulator: browser 1 (opened 1, closed 2): not decided: Safari's log cannot be read on this Mac (its texts are missing)"
 run 0 SECOND="$unread"
 says "com.apple.WebKit.Networking was ended with KILL, and nothing on this Mac can say it: browser 1 (opened 1, closed 2): not decided: Safari's log cannot be read"
-run 1 FIRST="$unread"
-says "the cause is not 'page process gone'"
+run 1 LATE=100000 UNREAD="$unread" LOST_PAGE_REPORT_LIMIT=1 LOST_PAGE_REPORT_PAUSE=0.1
+says "::error::lost-page: com.apple.WebKit.WebContent was ended with SEGV, and the cause is not 'page process gone' (exit 0): $unread"
+[ "$(grep -c x "$dir/asked")" -gt 1 ] || fail "the cause was asked only once"
+ok "a crash report that never comes is red with the same words, after the limit"
+run 0 LATE=2 UNREAD="$unread" LOST_PAGE_REPORT_PAUSE=0.1
+says "com.apple.WebKit.WebContent was ended with SEGV, and the row says: browser 1 (opened 1, closed 2): page process gone, reason Crash"
+[ "$(grep -c x "$dir/asked")" = 4 ] || fail "asked $(grep -c x "$dir/asked") times, expected 4: three for the page and one for the network"
+ok "a crash report that comes late is waited for, asked for anew each time"
 run 1 SECOND="ios-simulator: browser 1 (opened 1, closed 2): not decided: Safari's log is empty"
 says "the cause is not 'network process gone'"
 ok "a network process that ended passes undecided where the log's texts are missing, and nowhere else"

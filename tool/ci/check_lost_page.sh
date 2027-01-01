@@ -28,6 +28,8 @@
 : "${LOST_PAGE_SEEN_PAUSE:=5}"      # seconds Safari gets to notice that a process has gone
 : "${LOST_PAGE_CLOSE_LIMIT:=130}"   # seconds phone_browser.sh may take to end: its evidence and its close
 : "${LOST_PAGE_CLOSE_PAUSE:=0.2}"   # seconds between looks for its end
+: "${LOST_PAGE_REPORT_LIMIT:=60}"   # seconds a page process's crash report may take to be there, where nothing else can name its end
+: "${LOST_PAGE_REPORT_PAUSE:=5}"    # seconds between two asks for it
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -58,9 +60,21 @@ loaded() {
 }
 closed() { ! kill -0 "$opener" 2>/dev/null; }
 
+# The answer of lost_page.sh where the Mac's log tool lacks the texts and no crash report is there.
+no_texts="): not decided: Safari's log cannot be read on this Mac (its texts are missing)"
+
+# ask_cause: what lost_page.sh says happened, in `said`, its exit in `status`. It keeps its
+# first answer in a file of the evidence folder, which is removed, so that it looks anew.
+ask_cause() {
+  rm -f "$work/results/ios-simulator-lost.txt"
+  status=0
+  INPUTS_ENV_FILE="$work/env.sh" bash "${LOST_PAGE_REPORT:-$here/../../actions/capabilities/ios-simulator/lost_page.sh}" report > "$work/said" 2>&1 || status=$?
+  said="$(sed -n 1p "$work/said")"
+}
+
 # lose <program> <signal> <cause>: opens a page, ends the program, and asks for the cause.
 lose() {
-  local program="$1" signal="$2" cause="$3" pids pid ended said status=0
+  local program="$1" signal="$2" cause="$3" pids pid ended said status=0 deadline
   : > "$work/requests"
   rm -rf "${work:?}/port" "${work:?}/results"
   python3 "$here/page_server.py" "$work/requests" "$work/port" > "$work/server.log" 2>&1 &
@@ -94,10 +108,19 @@ lose() {
   opener="" server=""
 
   printf 'export IOS_SIMULATOR_UDID=%q\nexport IOS_SIMULATOR_EVIDENCE=%q\n' "$udid" "$work/results" > "$work/env.sh"
-  INPUTS_ENV_FILE="$work/env.sh" bash "${LOST_PAGE_REPORT:-$here/../../actions/capabilities/ios-simulator/lost_page.sh}" report > "$work/said" 2>&1 || status=$?
-  said="$(sed -n 1p "$work/said")"
+  ask_cause
+  # Where the log has no texts only a crash report names a page's end, and a slow Mac writes
+  # that report some time after the process has ended. So the cause is asked again until the
+  # report is there; a Mac that names it at once waits for nothing.
+  if [ "$program" = com.apple.WebKit.WebContent ] && [[ "$said" == *"$no_texts"* ]]; then
+    deadline="$(clock_at "$LOST_PAGE_REPORT_LIMIT")"
+    while [[ "$said" == *"$no_texts"* ]] && ! clock_past "$(clock_at)" "$deadline"; do
+      sleep "$(clock_nap "$LOST_PAGE_REPORT_PAUSE" "$deadline")"
+      ask_cause
+    done
+  fi
   if [ "$status" = 0 ] && [ "$program" = com.apple.WebKit.Networking ] &&
-     [[ "$said" == *"): not decided: Safari's log cannot be read on this Mac (its texts are missing)"* ]]; then
+     [[ "$said" == *"$no_texts"* ]]; then
     echo "lost-page: $program was ended with $signal, and nothing on this Mac can say it: ${said#ios-simulator: }"
     return 0  # passes: the log has no texts here and there is no crash report of a kill
   fi

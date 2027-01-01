@@ -42,14 +42,13 @@ Each row of a runner with a `vm` can run in that virtual machine, but for the ro
 
 | Row | Runner | Why not in the virtual machine |
 |---|---|---|
-| capability: Chrome (macos-arm64) [portability] | `macos-15` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
-| capability: Safari (macos-arm64) | `macos-15` | Safari opens its window in a logged-in session, and the machine has no display, so nobody is logged in |
+| capability: Chrome (macos-arm64) [portability] | `macos-15` | a headless Chrome opens no page in the x64 machine, and a check can leave only every machine at once; in the arm64 machine it opens one |
 | capability: Registry cache (macos-arm64) [portability] | `macos-15` | a row in the machine restores and saves no cache yet, and the pinned oras is installed on the runner, not in the machine |
-| capability: Chrome floor (macos-arm64) [sample] | `macos-15` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
+| capability: Chrome floor (macos-arm64) [sample] | `macos-15` | no floor build of Chrome has opened a page in a macOS machine yet |
 | capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
 | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
 | capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | Safari on the iPhone simulator has not opened a page in the machine, which has no graphics device |
-| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | a headless Chrome opens a page only in a machine with a graphics device, which the capability does not start yet |
+| capability: Chrome (macos-x64) [portability] | `macos-15-intel` | a headless Chrome opens no page in the x64 machine, and a check can leave only every machine at once; in the arm64 machine it opens one |
 | capability: iOS simulator, newest runtime (macos-arm64) | `macos-15` | the iOS simulator gives no picture in the machine, which has no graphics device |
 | capability: iOS 15.2 (macos-arm64) | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
 | capability: iOS runtimes 15 (macos-arm64) [pairwise] | `macos-15` | it boots iOS simulators, which give no picture in the machine, which has no graphics device |
