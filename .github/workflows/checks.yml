@@ -415,11 +415,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Firefox (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-firefox, firefox: true, machine: "hosted", timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
-          - { name: "capability: Firefox (macos-arm64) [portability] [VM]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: check-firefox, firefox: true, macos-vm: "arm64", machine: "vm", pair: "capability: Firefox (macos-arm64) [portability]", timeout_minutes: 75, job_timeout_minutes: 79, class: portability }
+          - { name: "capability: Firefox (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "capability: Firefox (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-firefox, firefox: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
-          - { name: "capability: Chrome (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome, chrome: true, machine: "hosted", timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
-          - { name: "capability: Chrome (macos-arm64) [portability] [VM]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: check-chrome, chrome: true, macos-vm: "arm64", machine: "vm", pair: "capability: Chrome (macos-arm64) [portability]", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
+          - { name: "capability: Chrome (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
           - { name: "capability: Chrome (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
           - { name: "capability: Registry cache (macos-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-registry-cache, registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", cache: "read", fvm: false, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
           - { name: "capability: Registry cache (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-registry-cache, registry-cache: "selfcheck", registry-cache-path: "~/.selfcheck-cache", cache: "read", fvm: false, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
@@ -443,8 +441,7 @@ jobs:
           - { name: "action: ci_tool wrapper (windows-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-ci-tool, java: true, timeout_minutes: 10, job_timeout_minutes: 14, class: portability }
           - { name: "capability: SDK floor (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-sdk-floor, fvm-floor: true, macos-vm: "x64", machine: "vm-required", timeout_minutes: 40, job_timeout_minutes: 44, class: portability }
           - { name: "capability: SDK floor (macos-x64) [portability] [hosted]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-sdk-floor, fvm-floor: true, machine: "hosted", pair: "capability: SDK floor (macos-x64) [portability]", timeout_minutes: 20, job_timeout_minutes: 24, class: portability }
-          - { name: "capability: Chrome (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-24.04'] }}", make: check-chrome, chrome: true, macos-vm: "x64", machine: "vm-required", timeout_minutes: 35, job_timeout_minutes: 39, class: portability }
-          - { name: "capability: Chrome (macos-x64) [portability] [hosted]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-chrome, chrome: true, machine: "hosted", pair: "capability: Chrome (macos-x64) [portability]", timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
+          - { name: "capability: Chrome (macos-x64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15-intel'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
           - { name: "action: row (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-row, java: true, timeout_minutes: 30, job_timeout_minutes: 34, class: portability }
           - { name: "capability: SDK floor (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-sdk-floor, fvm-floor: true, timeout_minutes: 20, job_timeout_minutes: 24, class: portability }
           - { name: "capability: Chrome (windows-arm64) [portability]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-11-arm'] }}", make: check-chrome, chrome: true, timeout_minutes: 15, job_timeout_minutes: 19, class: portability }
@@ -484,7 +481,6 @@ jobs:
     needs: [plan, rows-base]
     if: ${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), 'rows-sample') && (github.event_name == 'pull_request' && needs.rows-base.result == 'success' || github.event_name != 'pull_request' && needs.rows-base.result != 'cancelled') }}
     permissions:
-      actions: read  # a row of two machines asks which of its two jobs runs it
       contents: read  # reads the checkout the row runs in
     # The contexts reference, "Context availability", has the row
     # `jobs.<job_id>.strategy | github, needs, vars, inputs`, so the matrix
@@ -493,13 +489,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome-floor, chrome: "92", machine: "hosted", timeout_minutes: 15, job_timeout_minutes: 19, class: sample }
-          - { name: "capability: Chrome floor (macos-arm64) [sample] [VM]", runner: "${{ fromJSON(needs.plan.outputs.runners)['ubuntu-26.04'] }}", make: check-chrome-floor, chrome: "92", macos-vm: "arm64", machine: "vm", pair: "capability: Chrome floor (macos-arm64) [sample]", timeout_minutes: 60, job_timeout_minutes: 64, class: sample }
+          - { name: "capability: Chrome floor (macos-arm64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['macos-15'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, job_timeout_minutes: 19, class: sample }
           - { name: "capability: Chrome floor (windows-x64) [sample]", runner: "${{ fromJSON(needs.plan.outputs.runners)['windows-2025-vs2026'] }}", make: check-chrome-floor, chrome: "92", timeout_minutes: 15, job_timeout_minutes: 19, class: sample }
     runs-on: ${{ matrix.runner }}
-    # A pair's job on the row's own runner may never get its machine: the gate judges the
-    # row by the job that ran it, never by this job's result.
-    continue-on-error: ${{ matrix.machine == 'hosted' }}
     timeout-minutes: ${{ matrix.job_timeout_minutes }}
     steps:
       # The steps of every generated rows job of checks.yml, written into each job
