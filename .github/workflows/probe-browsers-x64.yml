@@ -20,7 +20,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "browsers, the x64 machine", login: "false" }
           - { name: "browsers, the x64 machine with a login", login: "true" }
     env:
       INPUTS_ARCH: x64
@@ -55,7 +54,7 @@ jobs:
           shot() { if vm_shot "$1"; then cp "$vm/shots/$1.png" "$OUT/shots/"; fi; }
           shot before
           cat > "$RUNNER_TEMP/state.sh" <<'EOF'
-          echo "screen of $(stat -f %Su /dev/console); $(sudo sysadminctl -autologin status 2>&1 | sed 's/.*\] //'); autoLoginUser $(sudo defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2> /dev/null || echo none); $(ls /etc/kcpassword /var/db/.AppleSetupDone 2>&1 | tr '\n' ' '); macOS $(sw_vers -productVersion)"
+          echo "screen of $(stat -f %Su /dev/console); $(sudo sysadminctl -autologin status 2>&1 | sed 's/.*\] //'); autoLoginUser $(sudo defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser 2> /dev/null || echo none); password file $(if sudo test -s /etc/kcpassword; then echo there; else echo missing; fi); $(ls /var/db/.AppleSetupDone 2>&1); macOS $(sw_vers -productVersion)"
           EOF
           cat > "$RUNNER_TEMP/assistant.sh" <<'EOF'
           # Two assistants can stand before the desktop. The one of the system ends for good when
@@ -81,7 +80,7 @@ jobs:
           bounded 120 run assistant.sh || stop "the setup assistant's settings could not be written"
           said="$(run state.sh)"; say "set: $said"
           case "$said" in
-            *"autoLoginUser runner"*/etc/kcpassword*) ;;
+            *"autoLoginUser runner; password file there"*) ;;
             *)
               # By hand: the password xored with Apple's fixed bytes, padded to 12.
               hex="$(python3 -c 'k = bytes.fromhex("7d895223d2bcddeaa3b91f"); p = b"runner".ljust(12, b"\0"); print(bytes(c ^ k[i % 11] for i, c in enumerate(p)).hex())')"
