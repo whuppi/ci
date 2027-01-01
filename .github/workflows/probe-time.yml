@@ -1,0 +1,318 @@
+name: Probe, where a long row's time goes in the arm64 machine
+on:
+  push:
+    branches: [probe/time]
+permissions: {}
+# cellar's unit suite and its web suite in Safari, in the arm64 macOS machine, through
+# whuppi/ci's own scripts, measured:
+#   release   the pinned Rootstock monitor. The row runs, the machine is shut down, and the
+#             same row runs again in a machine from the same pristine disk, with only the file
+#             of translated code kept from the first run (SECOND=false switches it off)
+#   counts    the same Rootstock source built with its feature `counts`, which logs every
+#             10 s where each virtual processor's time went. Counting itself costs time, so
+#             this job gives shares, never speed
+# Beside the row the host writes down every 5 s where its four processors' time went, and the
+# guest every 10 s what ran in it. Nothing is cached or kept from one job to another, and the
+# file of translated code never leaves the runner: it holds code made from Apple's.
+env:
+  CI_REF: 47f193cfb956271edfc489dd33fd6f42e2ffaf0b
+  CELLAR_REF: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf
+  ROOTSTOCK_REF: 5078370405c78cb8b994d14d507a5378e6e9f34a
+defaults:
+  run:
+    shell: bash
+jobs:
+  monitor:
+    name: Rootstock's monitor with its counts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: steelbrain/rootstock, ref: "${{ env.ROOTSTOCK_REF }}", persist-credentials: false }
+      - run: |
+          cargo build --profile dist -p monitor --target x86_64-unknown-none --features counts
+          cargo run -p run-vm --example flat target/x86_64-unknown-none/dist/monitor rootstock.bin
+          ls -l rootstock.bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: monitor-counts, path: rootstock.bin, retention-days: 7 }
+
+  row:
+    name: ${{ matrix.name }}
+    needs: monitor
+    runs-on: ubuntu-26.04
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "cellar test-unit, release", short: unit, make: test-unit, args: "SLOWDOWN=6", safari: "", hung: "", screen: none, monitor: release, second: "true", first_minutes: 150 }
+          - { name: "cellar test-web Safari, release", short: safari, make: test-web, args: "BROWSER=safari SLOWDOWN=6", safari: "true", hung: test-hung, screen: login, monitor: release, second: "true", first_minutes: 190 }
+          - { name: "cellar test-unit, counts", short: unit-counts, make: test-unit, args: "SLOWDOWN=6", safari: "", hung: "", screen: none, monitor: counts, second: "false", first_minutes: 250 }
+          - { name: "cellar test-web Safari, counts", short: safari-counts, make: test-web, args: "BROWSER=safari SLOWDOWN=6", safari: "true", hung: test-hung, screen: login, monitor: counts, second: "false", first_minutes: 320 }
+    env:
+      NAME: ${{ matrix.name }}
+      MAKE_TARGET: ${{ matrix.make }}
+      MAKE_ARGS: ${{ matrix.args }}
+      SECOND: ${{ matrix.second }}
+      FIRST_MINUTES: ${{ matrix.first_minutes }}
+      MONITOR: ${{ matrix.monitor }}
+      ROW_SAFARI: ${{ matrix.safari }}
+      ROW_HUNG: ${{ matrix.hung }}
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: ${{ matrix.screen }}
+      # cellar's rows claim the label macos-15, and ci's table puts such a row in mac-15: the
+      # machine with macOS 15, which row-setup's own check proves in the guest.
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      ROW_LABEL: macos-15
+      ROW_VIRTUAL_MAC: mac-15
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - name: Clock and folders
+        run: |
+          echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"
+            echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/macos-vm-translated-code"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: "${{ env.CELLAR_REF }}", path: pkg, submodules: recursive, fetch-depth: "0", persist-credentials: false }
+      - if: matrix.monitor == 'counts'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: monitor-counts, path: "${{ runner.temp }}/counts" }
+      - name: The measuring scripts
+        run: |
+          cat > "$P/stamp.py" <<'EOF'
+          import sys, time
+          with open(sys.argv[1], "a") as out:
+              for line in sys.stdin.buffer:
+                  text = line.decode("utf-8", "replace")
+                  out.write("%.1f %s" % (time.time(), text))
+                  out.flush()
+                  sys.stdout.write(text)
+                  sys.stdout.flush()
+          EOF
+          cat > "$P/host.py" <<'EOF'
+          # One line of JSON every 5 s: totals since boot, so any two lines give a span.
+          import glob, json, os, sys, time
+          state, out = sys.argv[1], sys.argv[2]
+
+          def read(path):
+              try:
+                  with open(path) as handle:
+                      return handle.read()
+              except OSError:
+                  return ""
+
+          def task(path):
+              text = read(path + "/stat")
+              if not text:
+                  return None
+              name = text[text.index("(") + 1:text.rindex(")")]
+              rest = text[text.rindex(")") + 2:].split()
+              # user, system and guest ticks; guest time is inside user time.
+              return name, int(rest[11]), int(rest[12]), int(rest[40])
+
+          while True:
+              row = {"t": time.time()}
+              row["stat"] = [int(x) for x in read("/proc/stat").split("\n")[0].split()[1:]]
+              qemu = read(state + "/pid").strip()
+              threads, others = {}, {}
+              for process in glob.glob("/proc/[0-9]*"):
+                  pid = process[6:]
+                  if pid == qemu:
+                      for one in glob.glob(process + "/task/*"):
+                          got = task(one)
+                          if got:
+                              threads[one.rsplit("/", 1)[1]] = got
+                  else:
+                      got = task(process)
+                      if got:
+                          sums = others.setdefault(got[0].split("/")[0], [0, 0])
+                          sums[0] += got[1]
+                          sums[1] += got[2]
+              row["qemu"] = threads
+              row["others"] = {k: v for k, v in others.items() if v[0] + v[1] > 100}
+              for what in ("cpu", "io", "memory"):
+                  row["psi_" + what] = read("/proc/pressure/" + what).strip()
+              row["disks"] = [l.split()[2:] for l in read("/proc/diskstats").split("\n")
+                              if len(l.split()) > 12 and l.split()[2].startswith(("sd", "nvme", "loop", "zram"))
+                              and int(l.split()[5]) + int(l.split()[9]) > 0]
+              row["mem"] = {l.split(":")[0]: int(l.split()[1]) for l in read("/proc/meminfo").split("\n")
+                            if l.startswith(("MemAvailable", "SwapTotal", "SwapFree", "AnonHugePages", "ShmemHugePages"))}
+              kvm = {}
+              for name in ("exits", "halt_exits", "io_exits", "mmio_exits", "irq_exits", "halt_wait_ns"):
+                  kvm[name] = sum(int(read(f) or 0) for f in glob.glob("/sys/kernel/debug/kvm/%s-*/%s" % (qemu, name)))
+              row["kvm"] = kvm
+              try:
+                  row["qemu_log"] = os.path.getsize(state + "/qemu.log")
+              except OSError:
+                  row["qemu_log"] = 0
+              with open(out, "a") as handle:
+                  handle.write(json.dumps(row) + "\n")
+              time.sleep(5)
+          EOF
+          # Runs in the guest, on one connection, until the machine ends.
+          cat > "$P/guest.sh" <<'EOF'
+          while :; do
+            echo "AT $(date +%s)"
+            sysctl -n vm.loadavg vm.swapusage
+            vm_stat | awk '/Pages free|Pages occupied by compressor|Swapins|Swapouts/'
+            ps -Ao pcpu,rss,time,comm -r | sed -n 2,9p
+            ps -Ao pcpu,args -r | grep -E 'dartaotruntime|dart2js|dart compile|frontend_server|dart:test|dart test|Safari|WebContent|safaridriver' | grep -v grep | cut -c1-200 | sed -n 1,8p
+            for f in /Users/runner/work/*/test-results/*.json; do
+              [ -f "$f" ] && echo "JSON ${f##*/} $(grep -c '"type":"testDone"' "$f") loaded $(grep -c '"type":"group"' "$f")"
+            done
+            sleep 10
+          done
+          EOF
+          cat > "$P/watch.sh" <<'EOF'
+          export vm="$MACOS_VM_DIR"
+          source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+          while :; do
+            if [ -s "$vm/id_ed25519" ] && [ -s "$vm/known_hosts" ]; then
+              vm_ssh 'bash -s' < "$P/guest.sh" >> "$OUT/guest-$1.txt" 2>> "$OUT/watch.log"
+            fi
+            sleep 15
+          done
+          EOF
+          # 30 s of the host's profile every 10 minutes: where its time goes by thread and library,
+          # and KVM's exits by reason with their time.
+          cat > "$P/perf.sh" <<'EOF'
+          n=0
+          while sleep 570; do
+            n=$((n+1)); at="$(date +%s)"; pid="$(cat "$MACOS_VM_DIR/pid" 2>/dev/null)" || continue
+            sudo perf record -q -a -F 99 -o /tmp/perf.data -- sleep 20 2>/dev/null
+            { echo "== $at sample $n"; sudo perf report -i /tmp/perf.data --sort comm,dso --percent-limit 1 2>/dev/null | grep -v '^#' | sed -n 1,40p; } >> "$OUT/perf-$1.txt"
+            sudo perf kvm stat record -o /tmp/kvm.data -p "$pid" -- sleep 10 > /dev/null 2>&1
+            { echo "== $at kvm $n"; sudo perf kvm stat report -i /tmp/kvm.data 2>&1 | sed -n 1,30p; } >> "$OUT/perf-$1.txt"
+          done
+          EOF
+          cat > "$P/fsync.py" <<'EOF'
+          # 200 writes of 4 KB, each made durable: the plain fsync, and on macOS the full one too.
+          import fcntl, os, sys, time
+          path = os.path.join(sys.argv[1], "fsync.probe")
+          for name in ("fsync", "F_FULLFSYNC"):
+              if name == "F_FULLFSYNC" and sys.platform != "darwin":
+                  continue
+              fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+              start = time.time()
+              for _ in range(200):
+                  os.write(fd, b"x" * 4096)
+                  if name == "fsync":
+                      os.fsync(fd)
+                  else:
+                      fcntl.fcntl(fd, 51)
+              print("%s: %.2f ms each" % (name, (time.time() - start) * 5))
+              os.close(fd)
+              os.unlink(path)
+          EOF
+      - name: Host, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          { echo "host: kernel $(uname -r), $(nproc) processors, $(free -m | awk '/^Mem/ { print $2 }') MiB, $(lscpu | sed -n 's/^Model name: *//p')"
+            lscpu | grep -E 'Thread|Core|Socket|Hypervisor'; } | tee "$OUT/phases.txt"
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          if [ "$MONITOR" = counts ]; then
+            rm -f "$V/image/rootstock.bin"; cp "$RUNNER_TEMP/counts/rootstock.bin" "$V/image/rootstock.bin"
+          fi
+          sha256sum "$V/image/rootstock.bin" | tee -a "$OUT/phases.txt"
+          echo "PHASE host, fetch and unpack: $((SECONDS-T)) s" | tee -a "$OUT/phases.txt"
+          bash ../../../tool/ci/apt_install.sh "linux-tools-$(uname -r)" linux-tools-common ||
+            echo "NOT MEASURED: perf could not be installed" | tee -a "$OUT/phases.txt"
+          python3 -I "$P/fsync.py" "$V" | sed 's/^/host volume (btrfs, zstd) /' | tee -a "$OUT/phases.txt"
+          python3 -I "$P/fsync.py" "$RUNNER_TEMP" | sed 's/^/host disk /' | tee -a "$OUT/phases.txt"
+          # The pass: boot, fsync, row, shut down.
+          cat > "$P/pass.sh" <<'EOF'
+          set -uo pipefail
+          n="$1"; minutes="$2"
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          say() { echo "$*" | tee -a "$OUT/phases.txt"; }
+          export vm="$MACOS_VM_DIR"
+          # A key the row does not have is unset, never empty.
+          [ -n "${ROW_SAFARI:-}" ] || unset ROW_SAFARI
+          [ -n "${ROW_HUNG:-}" ] || unset ROW_HUNG
+          mkdir -p "$vm"
+          say "== pass $n"
+          sudo nohup python3 -I "$P/host.py" "$vm" "$OUT/host-$n.jsonl" > /dev/null 2>&1 < /dev/null &
+          nohup bash "$P/perf.sh" "$n" > /dev/null 2>&1 < /dev/null & perfs=$!
+          T=$SECONDS
+          RESULT_FILE="" bash "$C/boot_macos_vm.sh" 2>&1 | python3 -I -u "$P/stamp.py" "$OUT/boot-$n.txt" || { say "BOOT FAILED"; exit 1; }
+          say "PHASE $n boot: $((SECONDS-T)) s"
+          source "$C/macos_vm_lib.sh"
+          vm_ssh 'sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; cat > /tmp/fsync.py; python3 -I /tmp/fsync.py /tmp' < "$P/fsync.py" 2>&1 |
+            sed "s/^/guest $n: /" | tee -a "$OUT/phases.txt"
+          nohup bash "$P/watch.sh" "$n" > /dev/null 2>&1 < /dev/null & watch=$!
+          T=$SECONDS
+          code=0
+          ( cd "$GITHUB_WORKSPACE/pkg"
+            if [ "${ROW_SAFARI:-}" = true ]; then
+              # cellar allows 4 minutes to load the suite, and the machine needs more (318 s in
+              # an earlier run): the only word the probe adds to the row's make.
+              printf 'include Makefile\nTIMEOUT += --suite-load-timeout=15m\n' > GNUmakefile
+            fi
+            ROW_TIMEOUT="$minutes" bash "$C/run_row_in_macos_vm.sh" "$MAKE_TARGET" $MAKE_ARGS ) 2>&1 |
+            python3 -I -u "$P/stamp.py" "$OUT/row-$n.txt" || code=$?
+          say "PHASE $n row: $((SECONDS-T)) s, exit $code"
+          cp -R "$GITHUB_WORKSPACE/pkg/test-results" "$OUT/test-results-$n" 2>/dev/null || true
+          rm -rf "$GITHUB_WORKSPACE/pkg/test-results"
+          kill "$watch" "$perfs" 2>/dev/null || true
+          # A clean shutdown, so Rootstock writes all of its translation file and says what it holds.
+          bounded 60 vm_ssh 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=600 vm_wait_end || say "the guest did not switch itself off"
+          sudo pkill -f "$P/host.py" || true
+          pkill -f "$P/watch.sh" || true
+          cp "$vm/qemu.log" "$OUT/qemu-$n.log" 2>/dev/null || true
+          MACOS_VM_DIR="$vm" bash "$C/stop_macos_vm.sh" | tee -a "$OUT/phases.txt"
+          f="$MACOS_VM_TRANSLATED"
+          say "translation file after pass $n: $(du -B1 "$f" | cut -f1) bytes on disk, $(du -B1 --apparent-size "$f" | cut -f1) bytes long"
+          T=$SECONDS
+          say "translation file after pass $n: $(zstd -q -T0 -1 -c "$f" | wc -c) bytes packed, packed in $((SECONDS-T)) s"
+          exit 0
+          EOF
+      - name: First run, with an empty translation file
+        run: bash "$P/pass.sh" 1 "$FIRST_MINUTES"
+      - name: Keep the first run's numbers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "time-${{ matrix.short }}-first", path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }
+      - name: The same run again, the translation file kept
+        if: env.SECOND == 'true'
+        run: |
+          left=$(( (BEGAN + 348 * 60 - $(date +%s)) / 60 - 20 ))
+          echo "the second row has $left minutes"
+          [ "$left" -ge 30 ] || { echo "NOT MEASURED: no time is left for a second run" | tee -a "$OUT/phases.txt"; exit 0; }
+          bash "$P/pass.sh" 2 "$left"
+      - name: The result
+        if: always()
+        run: |
+          {
+            echo "### $NAME"; echo '```'; cat "$OUT/phases.txt"
+            for f in "$OUT"/qemu-*.log; do
+              [ -f "$f" ] || continue
+              echo "-- ${f##*/}"
+              grep -h 'of the translation file' "$f" | cut -c1-600 | tail -3
+              grep -h 'monitor: the minute until' "$f" | awk '{ for (i = 1; i <= NF; i++) { if ($i == "do" && $(i+1) == "for") b += $(i+2); if ($i == "them" && $(i+1) == "for") s += $(i+2) }; n++ } END { if (n) printf "virtual processors busy %.0f %% on average, no host processor for them %.0f %%, over %d minutes\n", b/n, s/n, n }'
+            done
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "time-${{ matrix.short }}", path: "${{ runner.temp }}/out/", retention-days: 7, if-no-files-found: ignore }
