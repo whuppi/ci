@@ -280,53 +280,22 @@ jobs:
         with: { name: suite, path: /tmp/x86sim/, retention-days: 7 }
 
   speed:
-    name: How fast a page computes in Safari of iOS 27.2
+    name: Why the suite becomes slow, ${{ matrix.name }}
     if: ${{ contains(github.event.head_commit.message, 'speed only') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Settings of x86Sim's translator that change no translated code. STATS prints its numbers.
+        include:
+          - { name: as it is, settings: STATS=1 }
+          - { name: no interpreter, settings: STATS=1 INTERP=0 BACKGROUND=0 }
+          - { name: the largest code cache, settings: STATS=1 CODECACHE_MB=2000 }
     env:
       X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
       X86SIM_CI_MODEL: iPhone 17 Pro
-      # Five small loops and a chain of timers, again and again for six minutes: does a page
-      # compute slowly from its start, or does it become slow?
-      BENCH: |
-        import http.server, sys, time
-        PAGE = b"""<!doctype html><body><pre id=a></pre><script>
-        const time = (work) => { const began = performance.now(); work(); return Math.round(performance.now() - began); };
-        let keep = 0;
-        const loops = {
-          int: () => { let h = 1; for (let i = 0; i < 2e7; i++) h = (Math.imul(h, 31) + i) | 0; keep += h; },
-          uint32: () => { let h = 1; for (let i = 0; i < 2e7; i++) h = ((h ^ i) >>> 0) + 1; keep += h; },
-          double: () => { let h = 1.5; for (let i = 0; i < 2e7; i++) h = h * 1.0000001 + 0.5; keep += h; },
-          bytes: () => { const b = new Uint8Array(65536); for (let r = 0; r < 150; r++) for (let i = 0; i < 65536; i++) b[i] = b[(i * 7) & 65535] ^ r; keep += b[9]; },
-          copies: () => { for (let i = 0; i < 2e5; i++) keep += new Uint8Array(64).fill(i).slice(8).length; },
-        };
-        const timers = () => new Promise((done) => { const began = performance.now(); let n = 0; const next = () => ++n < 50 ? setTimeout(next, 0) : done(Math.round(performance.now() - began)); next(); });
-        (async () => {
-          const began = performance.now();
-          for (let round = 0; performance.now() - began < 360000; round++) {
-            const said = { round, at: Math.round((performance.now() - began) / 1000), visible: document.visibilityState };
-            for (const name in loops) said[name] = time(loops[name]);
-            said.timers = await timers();
-            document.getElementById("a").textContent += JSON.stringify(said) + " ";
-            await fetch("/said?" + encodeURIComponent(JSON.stringify(said)));
-            await new Promise((done) => setTimeout(done, 10000));
-          }
-          await fetch("/done?" + keep);
-        })();
-        </script>"""
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(PAGE)))
-                self.end_headers()
-                self.wfile.write(PAGE)
-            def log_message(self, form, *words):
-                from urllib.parse import unquote
-                with open(sys.argv[1], "a") as log:
-                    log.write(time.strftime("%H:%M:%S ") + unquote(form % words) + "\n")
-        http.server.ThreadingHTTPServer(("127.0.0.1", 8098), Handler).serve_forever()
+      SETTINGS: ${{ matrix.settings }}
       # The busiest page process of the phone: where its time goes, by x86Sim's own profiler.
       PROFILE: |
         #!/usr/bin/env bash
@@ -334,7 +303,7 @@ jobs:
         sleep "$2"
         x86sim --phone "$DEVICE" ps --sort cpu 2>&1 | head -n 15
         pid="$(x86sim --phone "$DEVICE" ps WebContent --sort cpu --json | jq -r '.processes[0].pid')"
-        timeout 180 x86sim profile "$DEVICE" "$pid" --secs 15 --format text --out "$OUT/profile-$1.txt" 2>&1 | head -n 70
+        timeout 180 x86sim profile "$DEVICE" "$pid" --secs 15 --format text --out "$OUT/profile-$1.txt" 2>&1 | head -n 40
         top -b -n 1 -H | head -n 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -372,39 +341,26 @@ jobs:
           DEVICE="$(x86sim pool take --pool ci --ttl 20000)"; echo "taken: $DEVICE"
           [ -n "$DEVICE" ]
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-      - name: The same loops, again and again
-        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          x86sim aot status | head -n 30 || true
-          printf '%s' "$BENCH" > "$RUNNER_TEMP/bench.py"; printf '%s' "$PROFILE" > "$RUNNER_TEMP/profile.sh"
-          python3 "$RUNNER_TEMP/bench.py" "$OUT/bench.log" > /dev/null 2>&1 & server=$!
-          sleep 1
-          # The same page in the runner's own Chrome first, for a number to hold the others against.
-          google-chrome --headless=new --no-sandbox --disable-gpu --user-data-dir="$RUNNER_TEMP/chrome" http://localhost:8098/chrome > /dev/null 2>&1 & chrome=$!
-          sleep 45; kill "$chrome" || true; sleep 2
-          echo "--- Safari" >> "$OUT/bench.log"
-          timeout 150 x86sim --phone "$DEVICE" openurl http://localhost:8098/safari
-          bash "$RUNNER_TEMP/profile.sh" loops 60 || true
-          for _ in $(seq 1 100); do grep 'GET /done' "$OUT/bench.log" > /dev/null && break; sleep 4; done
-          grep -E 'said|---|done' "$OUT/bench.log" | sed 's/"GET .said?//; s/ HTTP.*//' | tee -a "$GITHUB_STEP_SUMMARY"
-          phone_says "$DEVICE" after-loops
-          x86sim --phone "$DEVICE" terminate com.apple.mobilesafari || true
-          kill "$server"
-      - name: The slow part of cellar's suite, alone
+      - name: cellar's web suite until it is slow
         if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: |
           source "$RUNNER_TEMP/lib.sh"
           export PATH="$RUNNER_TEMP/stand-in:$PATH"
           export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence-suite" CI_TOOL_ROOT="$PWD/ci"
+          # A program of the phone reads its settings when it starts, and the page's starts with the suite.
+          read -ra pairs <<< "$SETTINGS"
+          x86sim translator "$DEVICE" set "${pairs[@]}"
+          x86sim translator "$DEVICE"
+          sudo sysctl -q -w kernel.perf_event_paranoid=1
+          printf '%s' "$PROFILE" > "$RUNNER_TEMP/profile.sh"
           sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
           (cd cellar && dart pub get --enforce-lockfile > /dev/null)
-          (for at in 90 120 240; do bash "$RUNNER_TEMP/profile.sh" "contract-$at" "$at"; done > "$OUT/profiles.txt" 2>&1) &
+          (for at in 1 2 3 4; do bash "$RUNNER_TEMP/profile.sh" "$at" 420; done > "$OUT/profiles.txt" 2>&1) &
           code=0
-          timed "the cipher contract" timeout --kill-after=60 2400 make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT='--timeout=12x --name "the cipher contract"' > >(tee "$OUT/contract.txt") 2>&1 || code=$?
+          timed "cellar's suite with $SETTINGS, ended at 45 minutes" timeout --kill-after=60 2700 make -C cellar test-web DART=dart BROWSER=iphone-safari SLOWDOWN=12 > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
           printf '%s' "$READ_REPORT" > "$RUNNER_TEMP/read_report.py"
           python3 "$RUNNER_TEMP/read_report.py" cellar/test-results/web.json | tee -a "$GITHUB_STEP_SUMMARY" || true
-          cp cellar/test-results/web.json "$OUT/contract.json" || true
+          cp cellar/test-results/web.json "$OUT/web.json" || true
           cat "$OUT/profiles.txt" || true
           exit "$code"
       - name: What the phone and the host say at the end
@@ -419,7 +375,7 @@ jobs:
           fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: speed, path: /tmp/x86sim/, retention-days: 7 }
+        with: { name: "speed, ${{ matrix.name }}", path: /tmp/x86sim/, retention-days: 7 }
 
   runtimes:
     name: iOS ${{ matrix.ios }}, boot and a page
