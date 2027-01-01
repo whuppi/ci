@@ -1,0 +1,96 @@
+name: Probe, headless browsers in the x64 macOS machine
+on:
+  push:
+    branches: [probe/x64-browsers]
+# Does headless Chrome or Firefox open a page in the x64 machine as our scripts start it?
+# check-chrome and check-firefox ask for a version alone. The image is public and encrypted;
+# its key reaches the one step that unpacks it.
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+jobs:
+  row:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - { name: "browsers, the x64 machine" }
+    env:
+      INPUTS_ARCH: x64
+      OUT: /tmp/row
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: 421a27b8e22cfecc681e596afc83a6cff5e411f2, path: ci, persist-credentials: false }
+      - name: The package, the host and its disk
+        run: |
+          mkdir -p "$OUT" pkg; echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          echo "MACOS_VM_DIR=$RUNNER_TEMP/macos-vm" >> "$GITHUB_ENV"
+          # ci's own rows run in the small package that ci's checks.yml makes for them.
+          cp -R ci pkg/ci; (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          bash "$S/prepare_host.sh"; bash "$S/clear_disk.sh"
+      - name: The image
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: |
+          [ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }
+          bash "$S/fetch_image.sh"
+      - name: Boot
+        run: bash "$S/boot_macos_vm.sh"
+      - name: make check-chrome, with Firefox set up too
+        working-directory: pkg
+        run: ROW_CHROME=true ROW_FIREFOX=true ROW_CACHE=off ROW_TIMEOUT=30 bash "../$S/run_row_in_macos_vm.sh" check-chrome
+      - name: Does a headless browser open a page here
+        if: ${{ !cancelled() }}
+        run: |
+          export vm="$MACOS_VM_DIR"; source "$S/macos_vm_lib.sh"
+          cat > "$RUNNER_TEMP/browsers.sh" <<'EOF'
+          . /Users/runner/setup/env.sh
+          echo "ANSWER state: screen of $(stat -f %Su /dev/console), session $(launchctl managername), displays: $(system_profiler SPDisplaysDataType 2> /dev/null | grep -cE 'Resolution|Metal')"
+          ws="$(pgrep -x WindowServer | head -1)"
+          if [ -n "$ws" ]; then ws="runs for $(ps -o etime= -p "$ws" | tr -d ' ')"; else ws="does not run"; fi
+          echo "ANSWER WindowServer: $ws, the system is up $(ps -o etime= -p 1 | tr -d ' '), crash reports: $(ls /Library/Logs/DiagnosticReports | grep -c '^WindowServer')"
+          cd "$(mktemp -d)"
+          printf '<!doctype html><h1>open</h1><script>fetch("/ran?" + location.search.slice(1))</script>' > index.html
+          python3 -m http.server 8099 --bind 127.0.0.1 > server.log 2>&1 & server=$!
+          sleep 3
+          # try <name> <program> <arguments>: the page's own script asks for /ran, so that line
+          # proves that the browser loaded the page and ran it. 90 s, then a look at the program.
+          try() {
+            local name="$1" t0=$SECONDS pid ok=no; shift
+            "$@" "http://127.0.0.1:8099/?$name" > "$name.log" 2>&1 & pid=$!
+            while [ $((SECONDS-t0)) -lt 90 ]; do
+              if grep "GET /ran?$name" server.log > /dev/null; then ok=yes; break; fi
+              if ! kill -0 "$pid" 2> /dev/null; then ok="no, it ended by itself"; break; fi
+              sleep 1
+            done
+            echo "ANSWER $name: page opened and its script ran: $ok, $((SECONDS-t0)) s"
+            echo "--- what $name said"; grep -v '^$' "$name.log" | head -30 | cut -c1-300
+            if [ "$ok" = no ]; then
+              echo "--- where $name stands"; sudo sample "$pid" 2 -mayDie 2> /dev/null | sed -n '/Call graph/,/Total number/p' | head -60 | cut -c1-200
+            fi
+            pkill -KILL -P "$pid"; kill -KILL "$pid" 2> /dev/null; wait "$pid" 2> /dev/null
+          }
+          for turn in 1 2; do
+            try "chrome-$turn" "$CHROME_EXECUTABLE" --headless --no-sandbox --disable-gpu --no-first-run --enable-logging=stderr --remote-debugging-port=0 --user-data-dir="$PWD/chrome-$turn"
+            mkdir "firefox-$turn"
+            try "firefox-$turn" "$FIREFOX_EXECUTABLE" --headless --no-remote --profile "$PWD/firefox-$turn"
+          done
+          kill "$server"
+          echo "--- crash reports"; ls /Library/Logs/DiagnosticReports | sed 's/[-_]20.*//' | sort | uniq -c | sort -rn | head -8
+          EOF
+          send() { vm_ssh "cat > /tmp/browsers.sh && bash -l /tmp/browsers.sh < /dev/null" < "$RUNNER_TEMP/browsers.sh"; }
+          bounded 900 send 2>&1 | tee "$OUT/browsers.txt"
+          grep ANSWER "$OUT/browsers.txt" | tee -a "$OUT/phases.txt"
+      - name: The result
+        if: always()
+        run: |
+          { echo '```'; grep ANSWER "$OUT/browsers.txt" || echo "the browsers were not reached"; echo "job $((($(date +%s) - BEGAN) / 60)) min"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$MACOS_VM_DIR/qemu.log" "$OUT/" 2> /dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: browsers-x64, path: /tmp/row/, retention-days: 7 }
