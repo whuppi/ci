@@ -135,10 +135,14 @@ has "$dir/calls" "sudo -n softwareupdate --schedule off"
 has "$dir/calls" "sudo -n tmutil disable"
 [ "$(grep -c '^sudo' "$dir/calls")" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
 hasnt "$dir/calls" "STOP"
-run 0 bash "$here/guest_quiet.sh" CONSOLE=admin SOUND=343 --
-hasnt "$dir/calls" "STOP"
-run 0 bash "$here/guest_quiet.sh" CONSOLE=root SOUND=343 --
-has "$dir/calls" "sudo -n kill -STOP 343"
+for owner in admin runner; do
+  run 0 bash "$here/guest_quiet.sh" "CONSOLE=$owner" SOUND=343 --
+  hasnt "$dir/calls" "STOP"
+done
+for owner in root _windowserver loginwindow ''; do
+  run 0 bash "$here/guest_quiet.sh" "CONSOLE=$owner" SOUND=343 --
+  has "$dir/calls" "sudo -n kill -STOP 343"
+done
 run 0 bash "$here/guest_quiet.sh" CONSOLE=root --
 hasnt "$dir/calls" "STOP"
 ok "audiomxd is halted only while nobody is logged in at the screen"

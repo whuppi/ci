@@ -140,6 +140,8 @@ if [ "$phone" = true ]; then
   bounded "$MACOS_VM_TRY_LIMIT" send_key || vm_fail "the phone's adb key could not be copied into the virtual machine"
 fi
 
+# The setup boots the simulator in one connection, and the target uses it in the next.
+if [ "${ROW_IOS_SIMULATOR:-false}" = true ]; then vm_hold; fi
 if ! bounded "$MACOS_VM_SETUP_LIMIT" vm_ssh "bash -l /Users/runner/$run-setup.sh"; then
   vm_shot setup || true
   vm_report

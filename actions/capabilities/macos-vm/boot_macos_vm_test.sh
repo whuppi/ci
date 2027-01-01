@@ -42,7 +42,11 @@ echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
 echo "a line of qemu"
 exec sleep "${QEMU_LIVES:-60}"
 STUB
-cp "$dir/bin/qemu-system-x86_64" "$dir/arm/qemu-system-aarch64"
+{
+  head -n 1 "$dir/bin/qemu-system-x86_64"
+  echo 'case "$*" in *check=on*) echo "${CHECK_SAYS:-Rootstock can run here}"; exit "${CHECK_EXIT:-0}" ;; esac'
+  tail -n +2 "$dir/bin/qemu-system-x86_64"
+} > "$dir/arm/qemu-system-aarch64"
 cat > "$dir/bin/qemu-img" <<'STUB'
 #!/usr/bin/env bash
 echo "qemu-img $*" >> "$CALLS"
@@ -90,7 +94,7 @@ echo "ssh-ed25519 AAAAX64 a comment" > "$dir/image/ssh_host.pub"
 for name in OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 disk.qcow2; do echo "$name" > "$dir/image/$name"; done
 echo arm64 > "$dir/arm/arch"
 echo libslirp0 > "$dir/arm/packages.txt"
-for name in ambrosia.bin Config.cpio; do echo "$name" > "$dir/arm/$name"; done
+for name in rootstock.bin ambrosia.bin Config.cpio; do echo "$name" > "$dir/arm/$name"; done
 echo "the arm64 disk" > "$dir/system/disk.img"
 echo "sha256:x" > "$dir/system/digest"
 python3 - "$dir/system" <<'PYTHON'
@@ -179,9 +183,18 @@ run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
 has "$dir/calls" "apt libslirp0"
 has "$dir/calls" "-M vmapple,uuid=4711,"
 has "$dir/calls" "-m 8192M"
+has "$dir/calls" "-accel rootstock,monitor=$dir/arm/rootstock.bin,store=$dir/vm/translated-code,store-size=15G"
+has "$dir/calls" "share=on,prealloc=on"
 hasnt "$dir/calls" "Config.cpio"
 [ "$(cat "$dir/vm/aux.img")" = "the rest" ] || fail "aux.img is not nvram.bin without its first 16 KiB"
 ok "the arm64 machine gets the number and the variables of the pulled system"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=1 CHECK_SAYS="this host's KVM lacks immediate exits"
+has "$dir/out" "cannot run an arm64 machine here (exit 1): this host's KVM lacks immediate exits"
+hasnt "$dir/calls" "-M vmapple"
+ok "a host Rootstock refuses is red with its own sentence, before the machine starts"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2 MACOS_VM_TRANSLATED="$dir/elsewhere"
+has "$dir/calls" "store=$dir/elsewhere,"
+ok "a processor Rootstock could not test is no refusal, and the translated code goes where it is told"
 has "$dir/calls" "ssh password admin: cat > /tmp/user.sh"
 has "$dir/calls" "ssh password runner: sudo -n true && test -O ~ && test -w ~"
 has "$dir/calls" "ssh runner: sw_vers"

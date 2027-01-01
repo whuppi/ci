@@ -3,7 +3,7 @@
 # monitor and screen, the web server a guest is set up from, and ssh into the guest.
 #
 # Source it after setting `vm`, the folder of one machine, as an absolute path. It
-# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, monitor (qemu's control
+# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, held, monitor (qemu's control
 # socket), qemu.log, known_hosts, id_ed25519, shots/last.png and the other screens;
 # while an image is built also web/ (what the guest may fetch), posts/ (the last text
 # the guest posted under each name) and guest.log (all of them).
@@ -33,6 +33,9 @@
 #                             run's own key
 #   vm_ssh <command>          runs a command in the guest with that key
 #   vm_ssh_password <command> the same with the image's password
+#   vm_hold                   opens one connection that stays until the machine ends. With
+#                             nobody logged in at the screen, macOS may end a user's services,
+#                             a booted iOS simulator among them, after the last one closes
 #   vm_wait_login             waits until the password login works; status 1, with a
 #                             line that says why, when the machine ends or time is up
 #   vm_recovery <name>        picks the recovery system in the boot menu, opens its
@@ -62,7 +65,7 @@ vm_need_numbers() {
 image_files() {
   case "$1" in
     x64) printf '%s\n' arch OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 ssh_host.pub disk.qcow2 ;;
-    arm64) printf '%s\n' arch qemu-system-aarch64 ambrosia.bin Config.cpio packages.txt ;;
+    arm64) printf '%s\n' arch qemu-system-aarch64 rootstock.bin ambrosia.bin Config.cpio packages.txt ;;
     *) vm_fail "the arch is x64 or arm64, got '$1'" ;;
   esac
 }
@@ -215,6 +218,12 @@ vm_ssh_password() {
   vm_ssh_options
   SSHPASS="$user" sshpass -e ssh "${SSH_OPTIONS[@]}" -o PubkeyAuthentication=no \
     -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 "$user@127.0.0.1" "$@"
+}
+
+vm_hold() {
+  vm_ssh_command
+  nohup "${VM_SSH[@]}" 'while :; do sleep 60; done' > /dev/null 2>&1 < /dev/null &
+  printf '%s\n' "$!" > "$vm/held"
 }
 
 vm_wait_login() {

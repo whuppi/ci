@@ -2,8 +2,8 @@
 # Gets the two halves of the arm64 machine side by side: the macOS system, straight from
 # Cirrus Labs' registry, and the emulator that runs it.
 #
-# We store no copy of macOS for arm64. Our own archive holds only the emulator and its
-# firmware. With INPUTS_IMAGE empty the archive is the one tool/versions.env pins as
+# We store no copy of macOS for arm64. Our own archive holds only the emulator, Rootstock
+# and the firmware. With INPUTS_IMAGE empty the archive is the one tool/versions.env pins as
 # MACOS_VM_ARM64_EMULATOR; when it pins none, the emulator is built here, which takes about
 # 20 minutes on a hosted runner. An archive that is named and cannot be
 # fetched is an error, never a reason to build.

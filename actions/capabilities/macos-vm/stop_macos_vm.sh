@@ -22,4 +22,8 @@ if kill "$pid" 2>/dev/null; then
 else
   echo "macos-vm: the machine was already gone"
 fi
-rm -f "$pidfile"
+held="${pidfile%pid}held"
+if [ -f "$held" ]; then
+  kill "$(cat "$held")" 2>/dev/null || true  # passes: the connection may have ended with the machine
+fi
+rm -f "$pidfile" "$held"

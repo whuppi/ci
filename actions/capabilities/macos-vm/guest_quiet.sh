@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Switches off, in the freshly started arm64 system, work that macOS does for a person at a
-# desk and that costs an emulated processor minutes: Spotlight's index, the search for
+# desk and that costs a translated processor minutes: Spotlight's index, the search for
 # software updates, and Time Machine. Each goes off by the command Apple gives for it.
 #
 # It also halts audiomxd while nobody is logged in at the screen. macOS 27 has a fault
@@ -33,8 +33,10 @@ off() { # off <what> <command…>
 off "Spotlight's index" mdutil -a -i off
 off "the search for software updates" softwareupdate --schedule off
 off "Time Machine" tmutil disable
-if [ "$(stat -f %Su /dev/console 2> /dev/null)" = root ]; then
-  sound="$(pgrep -x audiomxd)"
-  if [ -n "$sound" ]; then off "audiomxd, which spins while nobody is logged in" kill -STOP "$sound"; fi
-fi
+case "$(stat -f %Su /dev/console 2> /dev/null)" in
+  # The screen's owner when no person is logged in: the system, or the login window's side.
+  root | _windowserver | loginwindow | '')
+    sound="$(pgrep -x audiomxd)"
+    if [ -n "$sound" ]; then off "audiomxd, which spins while nobody is logged in" kill -STOP "$sound"; fi ;;
+esac
 exit "$failed"  # passes: 1 when something could not be switched off

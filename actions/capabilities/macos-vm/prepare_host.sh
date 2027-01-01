@@ -6,21 +6,19 @@
 # downloaded. Hosted Linux runners have the device, closed to the job's user; the udev
 # rule is the one capabilities/hw-accel writes.
 #
-# The arm64 machine is emulated and needs no KVM: for it only the tools are installed;
-# the emulator's own packages are named in its image.
+# The arm64 machine needs KVM too, and a processor with AVX2, since Rootstock translates to
+# it: a machine without either is refused here, before its system of 77 GB is pulled. For
+# it only the tools are installed; the emulator's own packages are named in its image.
 #
 # Input by environment: INPUTS_ARCH, x64 or arm64 (default x64).
 #
-# Override for the offline test: MACOS_VM_KVM, the kvm device (default /dev/kvm).
+# Overrides for the offline test: MACOS_VM_KVM, the kvm device (default /dev/kvm), and
+# MACOS_VM_CPUINFO, the list of the processor's abilities (default /proc/cpuinfo).
 #
 # Usage: prepare_host.sh [<more packages>...]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-if [ "${INPUTS_ARCH:-x64}" = arm64 ]; then
-  bash "$here/../../../tool/ci/apt_install.sh" socat imagemagick sshpass zstd "$@"
-  exit 0  # passes: the emulated machine needs nothing more of the host
-fi
 kvm="${MACOS_VM_KVM:-/dev/kvm}"
 
 if [ -e "$kvm" ] && [ ! -w "$kvm" ]; then
@@ -32,6 +30,14 @@ fi
 if [ ! -w "$kvm" ]; then
   echo "::error::macos-vm: $kvm is missing or not writable (a closed device was tried with the udev rule first): this machine gives no KVM, and macOS is far too slow without it" >&2
   exit 1
+fi
+if [ "${INPUTS_ARCH:-x64}" = arm64 ]; then
+  if ! grep -qw avx2 "${MACOS_VM_CPUINFO:-/proc/cpuinfo}"; then
+    echo "::error::macos-vm: this machine's processor has no AVX2, which the arm64 machine needs" >&2
+    exit 1
+  fi
+  bash "$here/../../../tool/ci/apt_install.sh" socat imagemagick sshpass zstd "$@"
+  exit 0  # passes: the arm64 machine brings its own qemu and needs no switch of KVM
 fi
 echo 1 | sudo tee /sys/module/kvm/parameters/ignore_msrs > /dev/null
 
