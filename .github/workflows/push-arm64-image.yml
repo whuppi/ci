@@ -1,0 +1,151 @@
+name: Probe, our own copy of the arm64 macOS system
+on:
+  push:
+    branches: [probe/arm64-image]
+permissions: {}
+# Job 1 pulls Cirrus Labs' image by its digest, converts the disk to raw and pushes it to
+# our registry, encrypted as the x64 image is. Job 2 times the live pull against our
+# fetch on one machine, compares every file by hash, and boots what it fetched.
+# The image's key is given to one step of each job: the one that encrypts and the one
+# that decrypts. The emulator job 2 builds is young and by strangers, and shares that
+# job's machine.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  SYSTEM: macos-golden-gate-xcode:27.2
+  FILES: arch disk.img config.json nvram.bin
+jobs:
+  pack:
+    name: pack and push
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+      hashes: ${{ steps.pull.outputs.hashes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: ci, persist-credentials: false }
+      - name: Room
+        env:
+          INPUTS_ARCH: arm64
+        run: |
+          bash "$S/clear_disk.sh"
+          bash "$S/mount_volume.sh" "$RUNNER_TEMP/v" 15
+      - name: Pull the system and make its disk raw
+        id: pull
+        run: |
+          system="$RUNNER_TEMP/v/system"
+          T0=$SECONDS
+          bash "$S/pull_tart_image.sh" "$SYSTEM" "$system"
+          echo "- pull from Cirrus Labs: $((SECONDS-T0)) s" >> "$GITHUB_STEP_SUMMARY"
+          python3 "$S/asif_to_raw.py" "$system/disk.img" "$system/disk.raw"
+          mv "$system/disk.raw" "$system/disk.img"
+          echo arm64-system > "$system/arch"
+          # Where the holes are must not change between the two reads of the packing.
+          sync
+          du -h "$system"/* ; df -h / "$RUNNER_TEMP/v"
+          read -r -a files <<< "$FILES"
+          (cd "$system" && sha256sum "${files[@]}") | tee "$RUNNER_TEMP/hashes"
+          { echo "hashes<<END_OF_HASHES"; cat "$RUNNER_TEMP/hashes"; echo END_OF_HASHES; } >> "$GITHUB_OUTPUT"
+      - name: Pack and push, piece by piece
+        id: push
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+          MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          repository=ghcr.io/whuppi/ci/macos-arm64
+          T0=$SECONDS
+          RESULT_FILE="$RUNNER_TEMP/result" bash "$S/pack_image.sh" stream "$RUNNER_TEMP/v/system" "$RUNNER_TEMP/v/work" \
+            "$repository:golden-gate-xcode-27.2"
+          took=$((SECONDS-T0))
+          image="$repository@$(sed -n 's/^digest=//p' "$RUNNER_TEMP/result")"
+          source="$(sed -n 's/^CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST="\(.*\)"$/\1/p' ci/tool/versions.env)"
+          size="$(python3 -c 'import json, sys; layers = json.load(open(sys.argv[1]))["layers"]; print(len(layers) - 1, "pieces,", sum(l["size"] for l in layers) // 1000000, "MB")' "$RUNNER_TEMP/v/work/manifest.json")"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          { echo "- pack and push: $took s, $size"
+            echo '```'
+            echo "MACOS_VM_ARM64_IMAGE=\"$image\""
+            echo "MACOS_VM_ARM64_IMAGE_SOURCE=\"$source\""
+            echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+  fetch:
+    name: fetch, compare and boot
+    needs: pack
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: read
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      INPUTS_MEMORY_MB: "8192"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+    steps:
+      - name: Folders
+        run: |
+          { echo "MACOS_VM_IMAGE_DIR=$RUNNER_TEMP/v/image"
+            echo "MACOS_VM_SYSTEM_DIR=$RUNNER_TEMP/v/system"; echo "MACOS_VM_DIR=$RUNNER_TEMP/v/state"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: ci, persist-credentials: false }
+      - name: Room
+        run: |
+          bash "$S/clear_disk.sh"
+          bash "$S/mount_volume.sh" "$RUNNER_TEMP/v" 25
+      - name: The live pull, timed
+        run: |
+          live="$RUNNER_TEMP/v/live"
+          T0=$SECONDS
+          bash "$S/pull_tart_image.sh" "$SYSTEM" "$live"
+          python3 "$S/asif_to_raw.py" "$live/disk.img" "$live/disk.raw"
+          echo "- live pull from Cirrus Labs, with the conversion: $((SECONDS-T0)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -rf "${live:?}"
+          sudo btrfs filesystem sync "$RUNNER_TEMP/v"
+          df -h / "$RUNNER_TEMP/v"
+      - name: Our fetch, timed
+        env:
+          IMAGE: ${{ needs.pack.outputs.image }}
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+          MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          T0=$SECONDS
+          INPUTS_ARCH=arm64-system INPUTS_IMAGE="$IMAGE" MACOS_VM_IMAGE_DIR="$MACOS_VM_SYSTEM_DIR" bash "$S/fetch_image.sh"
+          echo "- our fetch, decrypted and unpacked: $((SECONDS-T0)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          du -h "$MACOS_VM_SYSTEM_DIR"/* ; df -h / "$RUNNER_TEMP/v"
+      - name: Every file, by hash
+        env:
+          WANTED: ${{ needs.pack.outputs.hashes }}
+        run: |
+          read -r -a files <<< "$FILES"
+          diff <(printf '%s\n' "$WANTED") <(cd "$MACOS_VM_SYSTEM_DIR" && sha256sum "${files[@]}")
+          echo "- every file has the hash it was packed with" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build the emulator (about 20 minutes)
+        run: |
+          bash "$S/prepare_host.sh"
+          bash "$S/build_arm64_emulator.sh" "$RUNNER_TEMP/emulator.build" "$MACOS_VM_IMAGE_DIR"
+          rm -rf "${RUNNER_TEMP:?}/emulator.build"
+      - name: Boot what was fetched
+        env:
+          MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated-code
+        run: |
+          T0=$SECONDS
+          bash "$S/boot_macos_vm.sh" 2>&1 | while IFS= read -r line; do printf '%6d s  %s\n' $((SECONDS-T0)) "$line"; done | tee "$RUNNER_TEMP/boot.txt"
+          { echo "- boot until ssh: $(awk '/ssh answered after/ { print $1 }' "$RUNNER_TEMP/boot.txt") s"
+            echo "- boot with the user and the quiet step: $((SECONDS-T0)) s"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          bash "$S/stop_macos_vm.sh"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: boot
+          path: |
+            ${{ runner.temp }}/boot.txt
+            ${{ runner.temp }}/v/state/*.log
+          retention-days: 7
