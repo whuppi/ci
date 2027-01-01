@@ -1,0 +1,236 @@
+name: Probe, the timed parts on a hosted Mac
+on:
+  push:
+    branches: [probe/x86sim-mac]
+permissions: {}
+# The control for the x86Sim run of the same suite: cellar's whole web suite in one page of Safari on an iPhone
+# simulator of a hosted Mac, with the same fixed work between two tests, every two minutes and every 500 tests,
+# and beside each the page process's memory, threads, mappings and a 10 s sample. A part that takes longer here
+# too as the page ages is the suite's or Safari's own. A measurement, no row.
+defaults:
+  run:
+    shell: bash
+env:
+  OUT: /tmp/probe
+jobs:
+  suite:
+    name: The suite with timed parts, on a Mac
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DART_SHA256: 84ce7e50f18a724d6a29b33af5c4a16b160e9fb64622e12d575b3c9e3420509b
+      DART_WORK: |
+        
+        /// Probe only, not of the battery: fixed work, timed, to find what grows with the page's age. Each part is one
+        /// thing, repeated for three seconds, and says its time a repetition. A part the browser refuses says so.
+        Future<String> ageProbe() async {
+          final parts = <String>[];
+          Future<void> part(String name, Future<void> Function() once) async {
+            try {
+              final clock = Stopwatch()..start();
+              var times = 0;
+              do {
+                await once();
+                times++;
+              } while (clock.elapsed < const Duration(seconds: 3));
+              parts.add('$name ${(clock.elapsedMicroseconds / times / 1000).toStringAsFixed(3)} ms x$times');
+            } on Object catch (e) {
+              parts.add('$name refused: ${'$e'.split('\n').first}');
+            }
+          }
+        
+          final a = _plaintext(1 << 20);
+          final b = Uint8List.fromList(a);
+          await part('loop', () async => _firstDifference(a, b));
+          await part('alloc', () async {
+            final kept = <List<Object>>[];
+            for (var i = 0; i < 100000; i++) {
+              kept.add([i, '$i']);
+            }
+          });
+          await part('typed 1MB', () async {
+            final t = Uint8List(1 << 20);
+            for (var i = 0; i < t.length; i += 4096) {
+              t[i] = 1;
+            }
+          });
+        
+          final subtle = web.window.crypto.subtle;
+          final key = await subtle
+              .importKey('raw', Uint8List(32).toJS, 'AES-GCM'.toJS, false, ['encrypt'.toJS].toJS)
+              .toDart;
+          final gcm = {'name': 'AES-GCM', 'iv': Uint8List(12)}.jsify()!;
+          await part('crypto 1x1MB', () async {
+            await subtle.encrypt(gcm, key, a.toJS).toDart;
+          });
+          final chunk = Uint8List(4096);
+          await part('crypto 256x4KB', () async {
+            for (var i = 0; i < 256; i++) {
+              await subtle.encrypt(gcm, key, chunk.toJS).toDart;
+            }
+          });
+        
+          await part('promise x1000', () async {
+            for (var i = 0; i < 1000; i++) {
+              await Future<void>.value();
+              await _resolved().toDart;
+            }
+          });
+          await part('timer x20', () async {
+            for (var i = 0; i < 20; i++) {
+              await Future<void>.delayed(Duration.zero);
+            }
+          });
+        
+          final url = web.URL.createObjectURL(
+            web.Blob(['onmessage = e => postMessage(e.data)'.toJS].toJS, web.BlobPropertyBag(type: 'text/javascript')),
+          );
+          final worker = web.Worker(url.toJS);
+          var answered = Completer<void>();
+          worker.onmessage = ((web.MessageEvent e) => answered.complete()).toJS;
+          await part('worker x100', () async {
+            for (var i = 0; i < 100; i++) {
+              answered = Completer<void>();
+              worker.postMessage(i.toJS);
+              await answered.future;
+            }
+          });
+          worker.terminate();
+          web.URL.revokeObjectURL(url);
+        
+          await part('opfs 4KB', () async {
+            final root = await web.window.navigator.storage.getDirectory().toDart;
+            final file = await root.getFileHandle('ageprobe', web.FileSystemGetFileOptions(create: true)).toDart;
+            final out = await file.createWritable().toDart;
+            await out.write(chunk.toJS).toDart;
+            await out.close().toDart;
+            await (await file.getFile().toDart).arrayBuffer().toDart;
+            await root.removeEntry('ageprobe').toDart;
+          });
+        
+          await part('sealed 1MB', () async {
+            final sealed = SealedObjects(
+              inner: InMemoryBackend(),
+              bucket: 'probe',
+              cipher: testAes256Gcm,
+              wrappingKeys: _Keys(),
+              chunkExponent: 12,
+            );
+            await sealed.write('a', Stream.value(a), const WriteOptions());
+            await sealed.readRange('a', start: 0, length: a.length);
+            sealed.dispose();
+          });
+          return parts.join(', ');
+        }
+        
+        @JS('Promise.resolve')
+        external JSPromise<JSAny?> _resolved();
+      DART_PATCH: |
+        import sys
+        
+        battery, runner, work = sys.argv[1:4]
+        
+        
+        def sub(path, old, new):
+            text = open(path).read()
+            assert text.count(old) == 1, (path, old, text.count(old))
+            open(path, 'w').write(text.replace(old, new))
+        
+        
+        sub(battery, "import '../harness/bytes_by.dart';\n",
+            "import '../harness/bytes_by.dart';\nimport '../harness/in_memory_backend.dart';\n"
+            "import 'dart:js_interop';\nimport 'package:web/web.dart' as web;\n")
+        open(battery, 'a').write(open(work).read())
+        sub(runner, "import 'web_batteries.dart';\n", "import '../batteries/sealed_objects_battery.dart' show ageProbe;\nimport 'web_batteries.dart';\n")
+        # after a short test, two minutes after the last one: the test's own time limit has room for it
+        sub(runner, 'void main() {\n', """void main() {
+          final page = Stopwatch()..start();
+          final one = Stopwatch();
+          var tests = 0;
+          var probed = -120;
+          var step = -1;
+          setUp(() {
+            one
+              ..reset()
+              ..start();
+          });
+          tearDown(() async {
+            tests++;
+            if (one.elapsed.inSeconds < 5 && (page.elapsed.inSeconds - probed >= 120 || tests ~/ 500 > step)) {
+              step = tests ~/ 500;
+              probed = page.elapsed.inSeconds;
+              print('AGEPROBE start tests=$tests at=$probed');
+              print('AGEPROBE done tests=$tests at=$probed ${await ageProbe()}');
+            }
+          });
+        """)
+      SAMPLE: |
+        #!/usr/bin/env bash
+        # For every probe the suite starts: the busiest page process of the simulator. sample.sh <the suite's output>
+        set -uo pipefail
+        tail -n +1 -F "$1" 2> /dev/null | grep --line-buffered -o 'AGEPROBE start tests=[0-9]*' | while read -r _ _ field; do
+          tests="${field#tests=}"
+          dir="$OUT/age/$(printf %05d "$tests")"
+          mkdir -p "$dir"
+          pid="$(ps -Ao pid=,pcpu=,comm= | grep 'com.apple.WebKit.WebContent' | sort -k2 -rn | awk 'NR == 1 { print $1 }')"
+          [ -n "$pid" ] || { echo "no page process at $tests"; continue; }
+          {
+            echo "tests $tests, pid $pid"
+            ps -o pid=,rss=,vsz=,pcpu=,time= -p "$pid"
+            echo "threads $(($(ps -M -p "$pid" | wc -l) - 1))"
+            echo "mappings $(sudo vmmap "$pid" 2> /dev/null | grep -c '[0-9a-f]-[0-9a-f]')"
+          } > "$dir/process.txt" 2>&1
+          sudo sample "$pid" 10 -mayDie -file "$dir/sample.txt" > /dev/null 2>&1 || true
+          echo "sampled at $tests tests"
+        done
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
+      - name: An iPhone simulator, iOS 27.2
+        uses: ./ci/actions/capabilities/ios-simulator
+        with: { runtime: "27.2", model: "iPhone 17e" }
+      - name: Dart, the version the x86Sim runs used
+        run: |
+          mkdir -p "$OUT"
+          source ci/tool/versions.env
+          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-macos-arm64-release.zip" \
+            "$DART_SHA256" "$RUNNER_TEMP/dart.zip"
+          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
+      - name: cellar's web suite, in one page, with the timed parts
+        timeout-minutes: 90
+        run: |
+          echo "- $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) processors, macOS $(sw_vers -productVersion)" | tee -a "$GITHUB_STEP_SUMMARY"
+          export PHONE_EVIDENCE_DIR="$OUT/evidence" CI_TOOL_ROOT="$PWD/ci"
+          printf '%s' "$DART_WORK" > "$RUNNER_TEMP/work.dart"
+          printf '%s' "$DART_PATCH" > "$RUNNER_TEMP/patch.py"
+          python3 "$RUNNER_TEMP/patch.py" cellar/test/batteries/sealed_objects_battery.dart cellar/test/runners/web_runner_test.dart "$RUNNER_TEMP/work.dart"
+          (cd cellar && dart pub get --enforce-lockfile > /dev/null)
+          sed -i '' 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
+          : > "$OUT/cellar.txt"
+          printf '%s' "$SAMPLE" > "$RUNNER_TEMP/sample.sh"
+          bash "$RUNNER_TEMP/sample.sh" "$OUT/cellar.txt" > "$OUT/sampled.txt" 2>&1 &
+          sampler=$!
+          code=0
+          began=$SECONDS
+          make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x" > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
+          echo "- suite: exit $code, $((SECONDS - began)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          cp cellar/test-results/web.json "$OUT/web.json" || true
+          sleep 20
+          pkill -P "$sampler" || true
+          kill "$sampler" || true
+          { echo '```'; grep -o 'AGEPROBE done.*' "$OUT/cellar.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: The samples
+        if: always()
+        run: |
+          for dir in "$OUT"/age/*/; do
+            echo "=================== ${dir%/}"
+            cat "$dir/process.txt" 2> /dev/null
+            sed -n '/Sort by top of stack/,+25p' "$dir/sample.txt" 2> /dev/null
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: mac, path: "/tmp/probe/age\n/tmp/probe/web.json\n/tmp/probe/cellar.txt", retention-days: 7 }
