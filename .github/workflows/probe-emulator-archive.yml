@@ -1,0 +1,50 @@
+name: The arm64 emulator's archive, published plain
+# Builds the emulator from this commit's pins, packs it with its licences and pushes it
+# without encryption: it holds nothing of Apple's. It then fetches it back by its digest,
+# as a row does, compares every file, and prints the line for tool/versions.env. The
+# branch holds the code under test, so the job reads its own commit. It needs no secret.
+on:
+  push:
+    branches: [probe/emulator-archive]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REPOSITORY: ghcr.io/whuppi/ci/macos-arm64-emulator
+jobs:
+  emulator:
+    name: Build, push and fetch back
+    # The rows' own Ubuntu: the emulator is bound to the libraries of the one it is built on.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      packages: write
+    env:
+      S: ci/actions/capabilities/macos-vm
+      MACOS_VM_REGISTRY_USER: ${{ github.actor }}
+      MACOS_VM_REGISTRY_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Build
+        env: { INPUTS_ARCH: arm64 }
+        run: |
+          bash "$S/clear_disk.sh"
+          bash "$S/build_arm64_emulator.sh" "$RUNNER_TEMP/work" "$RUNNER_TEMP/emulator"
+          echo "::group::SOURCES.txt"; cat "$RUNNER_TEMP/emulator/SOURCES.txt"; echo "::endgroup::"
+          echo "::group::the licences"; (cd "$RUNNER_TEMP/emulator" && find licenses -type f | sort); echo "::endgroup::"
+      - name: Pack and push
+        id: push
+        run: |
+          bash "$S/pack_image.sh" pack "$RUNNER_TEMP/emulator" "$RUNNER_TEMP/pieces"
+          RESULT_FILE="$GITHUB_OUTPUT" bash "$S/pack_image.sh" push "$RUNNER_TEMP/pieces" "$REPOSITORY:run-$GITHUB_RUN_ID"
+      - name: Fetch it back and compare, then print the pin
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          INPUTS_ARCH=arm64 INPUTS_IMAGE="$REPOSITORY@$DIGEST" MACOS_VM_IMAGE_DIR="$RUNNER_TEMP/back" bash "$S/fetch_image.sh"
+          diff -r "$RUNNER_TEMP/emulator" "$RUNNER_TEMP/back" -x digest
+          { echo "The line for tool/versions.env:"; echo; echo "    MACOS_VM_ARM64_EMULATOR=\"$REPOSITORY@$DIGEST\""; } | tee -a "$GITHUB_STEP_SUMMARY"
