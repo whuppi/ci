@@ -85,7 +85,7 @@ ok "a row of another runner that carries the key, and an unknown value, are refu
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
-[ "$1" != -E ] || shift
+case "$1" in -E | --preserve-env=*) shift ;; esac
 if [ "$1" = tee ]; then cat > /dev/null; fi
 if [ "$1" = modprobe ] && [ -n "${MODULE_MAKES:-}" ]; then : > "$MODULE_MAKES"; fi
 # The machine's way to the host is closed (tool/ci/close_host.sh), and qemu starts under setpriv.
@@ -311,7 +311,7 @@ boot() {
 }
 alive() { [ -f "$dir/vm/pid" ] && kill -0 "$(cat "$dir/vm/pid")" 2>/dev/null; }
 # The line of the sudo that starts qemu names its words again, so it is not counted.
-count() { grep -v '^sudo -E setpriv' "$dir/calls" | grep -c -F -- "$1" || true; }
+count() { grep -v '^sudo --preserve-env=' "$dir/calls" | grep -c -F -- "$1" || true; }
 
 boot 0
 has "$dir/calls" "-m 8192M"

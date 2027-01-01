@@ -53,6 +53,8 @@
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$lib_dir/../../../tool/ci/capability_lib.sh"
 source "$lib_dir/macos_vm_limits.sh"
+# shellcheck source=actions/capabilities/macos-vm/vm_start.sh
+source "$lib_dir/vm_start.sh"
 
 vm_fail() {
   echo "::error::macos-vm: $*" >&2
@@ -108,31 +110,6 @@ vm_args() {
     -device vmware-svga -display none -monitor "unix:$vm/monitor,server,nowait"
   )
   printf '%s\n' "$port" > "$vm/port"
-}
-
-vm_start() {
-  local pid code=0 how
-  mkdir -p "$vm/shots"
-  rm -f "$vm/monitor" "$vm/pid"
-  (
-    # The group counts the memory a program takes after it joined, so qemu starts inside.
-    if [ -n "${VM_GROUP:-}" ]; then sh -c 'echo "$PPID"' | sudo tee "$VM_GROUP/cgroup.procs" > /dev/null; fi
-    # With VM_NET_GROUP (tool/ci/close_host.sh) qemu runs under that group, and writes its own pid.
-    if [ -n "${VM_NET_GROUP:-}" ]; then
-      exec sudo -E setpriv --reuid="$(id -u)" --regid="$VM_NET_GROUP" --init-groups -- \
-        sh -c 'echo "$$" > "$0"; exec nohup "$@"' "$vm/pid" "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@"
-    fi
-    exec nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@"
-  ) > "$vm/qemu.log" 2>&1 < /dev/null &
-  pid=$!; [ -n "${VM_NET_GROUP:-}" ] || printf '%s\n' "$pid" > "$vm/pid"
-  sleep "$MACOS_VM_START_PAUSE"
-  if ! vm_alive; then
-    wait "$pid" || code=$?   # A signal writes nothing, so the exit code is the reason.
-    how="exit code $code"   # 255 is above 128 too, and no signal has that number.
-    if [ "$code" -gt 128 ] && kill -l "$((code - 128))" > /dev/null 2>&1; then how="signal $(kill -l "$((code - 128))")"; fi
-    vm_report
-    vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
-  fi
 }
 
 vm_no_swap() {
