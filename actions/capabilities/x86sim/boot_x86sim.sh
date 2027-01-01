@@ -5,20 +5,21 @@
 #   1. the runtime: the version of the row (x86sim_runtimes.sh), looked up in x86Sim's
 #      catalogue and fetched from Apple; for iOS 26 x86Sim also builds the shared cache.
 #      A runtime comes through Apple's own channel and is not pinned by this repository.
-#   2. a base device of the row's model: its code translated ahead, booted once to its home
-#      screen (once more if it does not get there: a first boot after the translation can
-#      hang), stopped and saved;
-#   3. one device of the pool `ci` made from the saved state, booted and taken; a pool
-#      device stands frozen until someone takes it;
-#   4. a program named xcrun on the row's PATH (xcrun_stub.sh), and the values the
+#   2. the row's phone, a device of the row's model: its code translated ahead and booted to
+#      its home screen (once more if it does not get there: a first boot after the
+#      translation can hang). The row gets this device as it stands: nothing of x86Sim's
+#      freezes a device that is in no pool;
+#   3. a program named xcrun on the row's PATH (xcrun_stub.sh), and the values the
 #      ios-simulator capability gives a row, under its names: IOS_SIMULATOR_UDID,
 #      _RUNTIME, _VERSION, _BUILD, _DEVELOPER_DIR (empty, there is no Xcode) and _EVIDENCE;
 #      and what the checks need in place of a Mac's programs: IOS_SIMULATOR_PLISTBUDDY
 #      (plistbuddy_stub.sh), PHONE_PS and LOST_PAGE_PS (phone_ps_stub.sh), and
-#      LOST_PAGE_SIGNAL=KILL;
-#   5. prove_safari_page.sh of ios-simulator: Safari has loaded a page before the row runs.
+#      LOST_PAGE_SIGNAL=KILL and LOST_PAGE_REPORT (x86sim_lost_page.sh);
+#   4. prove_safari_page.sh of ios-simulator: Safari has loaded a page before the row runs.
 #
-# Nothing here reads the Mac: there is no lost-page report and no quiet-simulator step.
+# Nothing here reads a Mac. There is no quiet-simulator step, and a failed row is not
+# followed by a report of how its page was lost: only the phone browser check names a
+# lost page, through x86sim_lost_page.sh.
 #
 # In the environment:
 #   INPUTS_RUNTIME   the row's ios-simulator-runtime, empty for the newest
@@ -78,34 +79,23 @@ build="$(jq -r --arg v "$runtime" '[.runtimes[] | select(.platform == "ios" and 
 phase "fetching iOS $runtime ($build) from Apple"
 bounded "$X86SIM_FETCH_LIMIT" "$x86sim" runtime fetch "$build" || die "iOS $runtime ($build) could not be fetched"
 
-base=ci-base
-phase "creating the base device, $model"
-short "creating a $model on iOS $runtime" device create --model "$model" --os "$build" "$base"
+phone=row-phone
+phase "creating the row's phone, $model"
+short "creating the $model on iOS $runtime" device create --model "$model" --os "$build" "$phone"
 phase "translating the runtime's code ahead"
-bounded "$X86SIM_TRANSLATE_LIMIT" "$x86sim" aot --device "$base" update || die "the translation of iOS $runtime failed"
-short "setting the fidelity" fidelity "$base" fast
+bounded "$X86SIM_TRANSLATE_LIMIT" "$x86sim" aot --device "$phone" update || die "the translation of iOS $runtime failed"
+short "setting the fidelity" fidelity "$phone" fast
 
 # One boot to the home screen, and once more when it does not get there.
 first_boot() {
-  "$x86sim" start "$base" --wait 120 && "$x86sim" --phone "$base" wait home "$X86SIM_BOOT_LIMIT"
+  "$x86sim" start "$phone" --wait 120 && "$x86sim" --phone "$phone" wait home "$X86SIM_BOOT_LIMIT"
 }
-phase "first boot"
+phase "booting it"
 if ! bounded "$X86SIM_BOOT_LIMIT" first_boot; then
   echo "::warning::x86sim: the first boot did not reach the home screen; stopping the device and booting it once more"
-  bounded "$X86SIM_COMMAND_LIMIT" "$x86sim" stop "$base" || true
+  bounded "$X86SIM_COMMAND_LIMIT" "$x86sim" stop "$phone" || true
   bounded "$X86SIM_BOOT_LIMIT" first_boot || die "iOS $runtime did not reach its home screen in $X86SIM_BOOT_LIMIT seconds, twice"
 fi
-
-phase "saving the booted device"
-bounded "$X86SIM_SAVE_LIMIT" "$x86sim" stop "$base" || die "the base device did not stop"
-bounded "$X86SIM_SAVE_LIMIT" "$x86sim" saved save "$base" "$base" --replace || die "the base device could not be saved"
-short "deleting the base device" device delete "$base"
-
-phase "booting a device of the pool from it"
-bounded "$X86SIM_POOL_LIMIT" "$x86sim" pool up 1 --pool ci --from "$base" --force || die "no device of the pool came up"
-# The lease outlasts any job.
-phone="$(bounded_out "$X86SIM_COMMAND_LIMIT" "$x86sim" pool take --pool ci --ttl 86400)" || die "the pool's device could not be taken"
-[ -n "$phone" ] || die "pool take named no device"
 
 devices="$(bounded_out "$X86SIM_COMMAND_LIMIT" "$x86sim" tool xcrun simctl list devices -j)" || die "x86Sim did not list its devices"
 udid="$(jq -r --arg n "$phone" '[.devices[][] | select(.name == $n) | .udid][0] // ""' <<< "$devices")"
@@ -129,6 +119,7 @@ mkdir -p "$stub" "$tools"
 wrapper "$stub/xcrun" xcrun_stub.sh
 wrapper "$tools/phone-ps" phone_ps_stub.sh
 wrapper "$tools/plistbuddy" plistbuddy_stub.sh
+wrapper "$tools/lost-page" x86sim_lost_page.sh
 
 env_file="$(run_env_file)" || die "RUNNER_TEMP names no folder, so the row has no env file"
 {
@@ -145,6 +136,8 @@ env_file="$(run_env_file)" || die "RUNNER_TEMP names no folder, so the row has n
   # report a Mac may write. x86Sim writes none, and its translator handles SEGV for its
   # own ends, so the check ends the process with KILL, as it does on a developer's Mac.
   echo 'export LOST_PAGE_SIGNAL=KILL'
+  # iOS 26 logs no texts here; x86sim_lost_page.sh says what stands in.
+  printf 'export LOST_PAGE_REPORT=%q\n' "$tools/lost-page"
 } >> "$env_file"
 
 write_result udid "$udid"

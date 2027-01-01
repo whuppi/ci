@@ -25,15 +25,14 @@ echo "$*" >> "$CALLS"
 case "$*" in
   "runtime list all --json")
     echo '{"runtimes":[{"platform":"ios","version":"27.2","build":"24B8117","beta":false,"alt_of":""},{"platform":"ios","version":"27.2","build":"24BETA","beta":true,"alt_of":""},{"platform":"ios","version":"26.5","build":"23F77","beta":false,"alt_of":""}]}' ;;
-  "--phone ci-base wait home "*)
+  "--phone row-phone wait home "*)
     [ -z "${BOOT_HANGS:-}" ] || sleep 20
     tries=$(cat "$CALLS.tries" 2>/dev/null || echo 0)
     echo $((tries + 1)) > "$CALLS.tries"
     [ "$tries" -ge "${FIRST_BOOTS_FAIL:-0}" ] || exit 1
     ;;
-  "pool take --pool ci --ttl 86400") [ -n "${NO_PHONE:-}" ] || echo ci-1 ;;
   "tool xcrun simctl list devices -j")
-    echo "{\"devices\":{\"r\":[{\"udid\":\"U-1\",\"name\":\"${LISTED:-ci-1}\",\"state\":\"Booted\"}]}}" ;;
+    echo "{\"devices\":{\"r\":[{\"udid\":\"U-1\",\"name\":\"${LISTED:-row-phone}\",\"state\":\"Booted\"}]}}" ;;
 esac
 STUB
 cat > "$dir/prove" <<'STUB'
@@ -63,16 +62,11 @@ env_file() { printf '%s\n' "$dir/tmp/runner/run-env.sh"; }
 run 0
 expected="runtime list all --json
 runtime fetch 24B8117
-device create --model iPhone 17e --os 24B8117 ci-base
-aot --device ci-base update
-fidelity ci-base fast
-start ci-base --wait 120
---phone ci-base wait home 900
-stop ci-base
-saved save ci-base ci-base --replace
-device delete ci-base
-pool up 1 --pool ci --from ci-base --force
-pool take --pool ci --ttl 86400
+device create --model iPhone 17e --os 24B8117 row-phone
+aot --device row-phone update
+fidelity row-phone fast
+start row-phone --wait 120
+--phone row-phone wait home 900
 tool xcrun simctl list devices -j"
 got="$(grep -v '^prove ' "$dir/calls")"
 [ "$got" = "$expected" ] || { printf '%s\n' "$got" >&2; fail "the calls are not the expected ones, in order"; }
@@ -86,20 +80,21 @@ ok "a runtime goes the whole way, in order, and the results name it"
 
 values="$(bash -c '. "$1"; printf "%s|" "$IOS_SIMULATOR_UDID" "$IOS_SIMULATOR_RUNTIME" "$IOS_SIMULATOR_VERSION" "$IOS_SIMULATOR_BUILD" "$IOS_SIMULATOR_DEVELOPER_DIR" "$IOS_SIMULATOR_EVIDENCE"; command -v xcrun' _ "$(env_file)")"
 [ "$values" = "U-1|27.2|27.2|24B8117||$dir/workspace/test-results|$dir/tmp/x86sim/stub/xcrun" ] || fail "the row's values: $values"
-has "$dir/tmp/x86sim/stub/xcrun" "XCRUN_X86SIM_PHONE=ci-1 XCRUN_X86SIM_UDID=U-1"
+has "$dir/tmp/x86sim/stub/xcrun" "XCRUN_X86SIM_PHONE=row-phone XCRUN_X86SIM_UDID=U-1"
 : > "$dir/calls"
 env CALLS="$dir/calls" "$dir/tmp/x86sim/stub/xcrun" simctl terminate U-1 com.apple.mobilesafari
-has "$dir/calls" "--phone ci-1 terminate com.apple.mobilesafari"
+has "$dir/calls" "--phone row-phone terminate com.apple.mobilesafari"
 ok "the row gets the values of the ios-simulator capability and an xcrun that reaches the phone"
 
 tools="$dir/tmp/x86sim/tools"
-values="$(bash -c '. "$1"; printf "%s|" "$IOS_SIMULATOR_PLISTBUDDY" "$PHONE_PS" "$LOST_PAGE_PS" "$LOST_PAGE_SIGNAL"' _ "$(env_file)")"
-[ "$values" = "$tools/plistbuddy|$tools/phone-ps|$tools/phone-ps|KILL|" ] || fail "the values for the checks: $values"
+values="$(bash -c '. "$1"; printf "%s|" "$IOS_SIMULATOR_PLISTBUDDY" "$PHONE_PS" "$LOST_PAGE_PS" "$LOST_PAGE_SIGNAL" "$LOST_PAGE_REPORT"' _ "$(env_file)")"
+[ "$values" = "$tools/plistbuddy|$tools/phone-ps|$tools/phone-ps|KILL|$tools/lost-page|" ] || fail "the values for the checks: $values"
+has "$tools/lost-page" "x86sim_lost_page.sh"
 printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>K</key><string>v1</string></dict></plist>' > "$dir/list.plist"
 [ "$("$tools/plistbuddy" -c "Print :K" "$dir/list.plist")" = v1 ] || fail "the plist reader of the row does not read"
 : > "$dir/calls"
 env CALLS="$dir/calls" "$tools/phone-ps" -Ao pid,args > /dev/null 2>&1 || true
-has "$dir/calls" "--phone ci-1 ps --json"
+has "$dir/calls" "--phone row-phone ps --json"
 [ ! -e "$dir/tmp/x86sim/stub/ps" ] || fail "a ps on the row's PATH would take the runner's place"
 ok "the checks get a plist reader, the phone's process list and the signal"
 
@@ -112,12 +107,12 @@ ok "no runtime is the newest proven one, and a version is looked up in the catal
 
 run 0 FIRST_BOOTS_FAIL=1
 has "$dir/out" "::warning::x86sim: the first boot did not reach the home screen"
-[ "$(grep -c '^start ci-base' "$dir/calls")" = 2 ] || fail "the device was not booted twice"
+[ "$(grep -c '^start row-phone' "$dir/calls")" = 2 ] || fail "the device was not booted twice"
 run 1 FIRST_BOOTS_FAIL=9
 has "$dir/out" "::error::x86sim: iOS 27.2 did not reach its home screen in 900 seconds, twice"
 run 1 BOOT_HANGS=1 X86SIM_BOOT_LIMIT=1
 has "$dir/out" "did not end in 1 seconds"
-hasnt "$dir/calls" "pool up"
+hasnt "$dir/calls" "list devices"
 ok "a first boot is tried once more, and a boot that fails or hangs twice fails the row"
 
 run 1 INPUTS_RUNTIME=26.2
@@ -133,16 +128,16 @@ ok "a refused runtime, a missing model and a version the catalogue lacks fail be
 run 1 FAILS="runtime fetch 24B8117"
 has "$dir/out" "::error::x86sim: iOS 27.2 (24B8117) could not be fetched"
 hasnt "$dir/calls" "device create"
-run 1 FAILS="aot --device ci-base update"
+run 1 FAILS="aot --device row-phone update"
 has "$dir/out" "the translation of iOS 27.2 failed"
-run 1 FAILS="saved save ci-base ci-base --replace"
-has "$dir/out" "the base device could not be saved"
-run 1 FAILS="pool up 1 --pool ci --from ci-base --force"
-has "$dir/out" "no device of the pool came up"
-run 1 NO_PHONE=1
-has "$dir/out" "pool take named no device"
+run 1 FAILS="device create --model iPhone 17e --os 24B8117 row-phone"
+has "$dir/out" "creating the iPhone 17e on iOS 27.2 failed"
+run 1 FAILS="fidelity row-phone fast"
+has "$dir/out" "setting the fidelity failed"
+run 1 FAILS="tool xcrun simctl list devices -j"
+has "$dir/out" "x86Sim did not list its devices"
 run 1 LISTED=another
-has "$dir/out" "the list of devices has no ci-1"
+has "$dir/out" "the list of devices has no row-phone"
 [ ! -e "$(env_file)" ] || fail "a row with no phone got values"
 ok "each step that fails says which, and the row gets no values"
 
@@ -154,9 +149,7 @@ hung() {
 }
 hung X86SIM_COMMAND_LIMIT=1 "runtime list all --json" "catalogue of runtimes could not be read"
 hung X86SIM_FETCH_LIMIT=1 "runtime fetch 24B8117" "could not be fetched"
-hung X86SIM_TRANSLATE_LIMIT=1 "aot --device ci-base update" "the translation of iOS 27.2 failed"
-hung X86SIM_SAVE_LIMIT=1 "saved save ci-base ci-base --replace" "the base device could not be saved"
-hung X86SIM_POOL_LIMIT=1 "pool up 1 --pool ci --from ci-base --force" "no device of the pool came up"
+hung X86SIM_TRANSLATE_LIMIT=1 "aot --device row-phone update" "the translation of iOS 27.2 failed"
 ok "each step that hangs is ended at its own limit"
 
 run 1 PROVE_FAILS=1
