@@ -1,0 +1,101 @@
+name: Probe, the five arm64 rows in the macOS machine, without a switch
+# The rows as checks.yml generates them for the virtual machine, less the switch step and
+# its two keys `machine` and `pair`: no hosted Mac can take a row away here. It proves the
+# capability as it is committed: the emulator fetched by its pin, macOS booted from that
+# archive, and each row through this repository's own row actions.
+on:
+  push:
+    branches: [probe/arm64-forced]
+permissions: {}
+jobs:
+  rows:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "capability: SDK floor (macos-arm64) [portability] [VM]", make: check-sdk-floor, fvm-floor: true, macos-vm: "arm64", timeout_minutes: 65, job_timeout_minutes: 69, class: portability }
+          - { name: "capability: FAT volume (macos-arm64) [portability] [VM]", make: check-fat-volume, fat-volume: "fat", macos-vm: "arm64", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
+          - { name: "capability: FAT volume exFAT (macos-arm64) [portability] [VM]", make: check-fat-volume, args: "FAT_KIND=exfat", fat-volume: "exfat", macos-vm: "arm64", timeout_minutes: 60, job_timeout_minutes: 64, class: portability }
+          - { name: "action: row (macos-arm64) [portability] [VM]", make: check-row, java: true, macos-vm: "arm64", timeout_minutes: 75, job_timeout_minutes: 79, class: portability }
+          - { name: "action: ci_tool wrapper (macos-arm64) [portability] [VM]", make: check-ci-tool, java: true, macos-vm: "arm64", timeout_minutes: 55, job_timeout_minutes: 59, class: portability }
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: 77d88dfad48c81ae533f9bc9b60030cb96bc4971
+          persist-credentials: false
+          path: ci
+      # A row without the image's key would fail late, at the fetch.
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      # The parts of the row run inside one step here, so a clock beside it writes down when
+      # each part's file appears.
+      - name: Start the clock
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/clock.sh" <<'EOF'
+          V="$RUNNER_TEMP/macos-vm-volume"; began="$(date +%s)"
+          mark() { echo "$(($(date +%s) - began)) $1" >> "$RUNNER_TEMP/clock.txt"; }
+          until mountpoint -q "$V"; do sleep 1; done; mark mounted
+          emulator=0 system=0 started=0 ssh=0 row=0
+          while sleep 1; do
+            if [ $emulator = 0 ] && [ -s "$V/image/digest" ]; then emulator=1; mark emulator; fi
+            if [ $system = 0 ] && [ -s "$V/system/digest" ]; then system=1; mark system; fi
+            if [ $started = 0 ] && [ -s "$V/state/pid" ]; then started=1; mark started; fi
+            if [ $ssh = 0 ] && [ -s "$V/state/hostkey" ]; then ssh=1; mark ssh; fi
+            if [ $row = 0 ] && compgen -G "$V/state/row-*.sh" > /dev/null; then row=1; mark row; fi
+            if [ $started = 1 ] && [ ! -e "$V/state/pid" ]; then mark stopped; exit 0; fi
+          done
+          EOF
+          nohup bash "$RUNNER_TEMP/clock.sh" > /dev/null 2>&1 < /dev/null &
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: How long each part took
+        if: always()
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+          OUTCOME: ${{ steps.row.outcome }}
+        run: |
+          sleep 2; touch "$RUNNER_TEMP/clock.txt"
+          at() { awk -v k="$1" '$2 == k { print $1 }' "$RUNNER_TEMP/clock.txt"; }
+          span() { # span <what> <from> <to>
+            local a b; a="$(at "$2")"; b="$(at "$3")"
+            if [ -n "$a" ] && [ -n "$b" ]; then echo "- $1: $((b - a)) s"; else echo "- $1: not reached"; fi
+          }
+          {
+            echo "### $NAME: $OUTCOME"
+            echo "- host: $(lscpu | sed -n 's/^Model name: *//p'), $(free -m | awk '/^Mem/ { print $2 }') MiB"
+            span "emulator's archive, fetched and unpacked" mounted emulator
+            span "the system, pulled" mounted system
+            span "emulator started until ssh" started ssh
+            span "ssh until the row's copy begins (user, quiet step, key)" ssh row
+            span "the row: copy, setup, target, results" row stopped
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          df -h / "$RUNNER_TEMP/macos-vm-volume" || true
+          du -sh "$RUNNER_TEMP/macos-vm-translated-code" || true
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forced-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/clock.txt
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+            ${{ runner.temp }}/macos-vm-volume/state/serial.log
+            ${{ runner.temp }}/macos-vm-volume/state/shots/
+          if-no-files-found: ignore
+          retention-days: 7
