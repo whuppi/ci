@@ -1,0 +1,81 @@
+# A probe, on a throwaway branch alone: the strangers' road shown without a fork,
+# through row-setup and row-run as outside.yml drives them. The guest fetches this
+# very commit by its id. Delete the branch after.
+#
+# Green means: the machine booted (row-setup passed, in each job), fetched the tree
+# itself ("fetched: ... in N seconds" in the log), its walls hold (the fetch job)
+# and an archive with a link is refused (the escape job: the run failed after a
+# boot that passed). Read by eye too: no annotation of the "escape" job carries
+# PROBE-GUEST, which a guest's ::error:: would have made.
+name: Probe the road
+
+on:
+  push:
+    branches: ['probe/road']
+
+permissions: {}
+
+jobs:
+  row:
+    name: "probe: ${{ matrix.name }}"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: fetch and walls
+            mode: walls
+            row: '{"make":"check-probe-machine","args":"PROBE=walls","macos-vm":"arm64","macos-vm-system":"26","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":60}'
+          - name: escape
+            mode: escape
+            row: '{"make":"check-probe-machine","args":"PROBE=escape","macos-vm":"arm64","macos-vm-system":"26","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":60}'
+    steps:
+      # The actions come from a checkout here; the tree the row runs is the guest's fetch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: A listener the guest must not reach
+        shell: bash
+        run: |
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1 &
+          curl -sS -m 10 --retry 5 --retry-connrefused -o /dev/null -w 'listener %{http_code}\n' http://127.0.0.1:8765/
+      - name: Set the row up
+        id: setup
+        uses: ./ci/actions/row-setup
+        with:
+          row: ${{ matrix.row }}
+          source-repository: ${{ github.repository }}
+          source-commit: ${{ github.sha }}
+          source-folder: ci
+      - name: Run the row
+        id: run
+        continue-on-error: ${{ matrix.mode == 'escape' }}
+        uses: ./ci/actions/row-run
+        with:
+          row: ${{ matrix.row }}
+          env-file: ${{ steps.setup.outputs.env-file }}
+          macos-vm-dir: ${{ steps.setup.outputs.macos-vm-dir }}
+          source-repository: ${{ github.repository }}
+          source-commit: ${{ github.sha }}
+          source-folder: ci
+          source-prepare: bash ci/tool/ci/self_package.sh ci
+      - name: The guest's results were placed
+        if: matrix.mode == 'walls'
+        shell: bash
+        run: grep -x passed test-results/probe.txt
+      - name: The archive with a link was refused, and nothing of it placed
+        if: matrix.mode == 'escape'
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          test "$OUTCOME" = failure
+          test ! -e test-results/link
+          test ! -e test-results/probe.txt
