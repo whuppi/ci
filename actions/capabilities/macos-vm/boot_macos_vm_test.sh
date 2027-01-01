@@ -93,7 +93,7 @@ printf '#!/usr/bin/env bash\n[ -n "${NO_HOST_KEY:-}" ] || echo "[127.0.0.1]:2222
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
-[ "$1" != -E ] || shift
+case "$1" in -E | --preserve-env=*) shift ;; esac
 case "$1" in mkdir | tee) [ -z "${NO_GROUP:-}" ] || exit 1 ;; esac
 exec "$@"
 STUB
@@ -356,7 +356,7 @@ MACOS_VM_END_LIMIT=5 bash -c 'vm="$1"; source "$2/macos_vm_lib.sh"; vm_wait_end'
 ok "a guest that does not shut down in time is told from one that did"
 run 0
 grep -F "iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT" "$dir/calls" > /dev/null || fail "the machine's way to link-local is open"
-grep -F "sudo -E setpriv --reuid=$(id -u) --regid=997 --init-groups -- " "$dir/calls" > /dev/null || fail "qemu does not run under the closed group"
+grep -F "sudo --preserve-env=HOME,REIMS_VGPU_WINDOW,REIMS_VGPU_LOG,REIMS_VGPU_LINUX_FLOOR,VK_DRIVER_FILES setpriv --reuid=$(id -u) --regid=997 --init-groups -- " "$dir/calls" > /dev/null || fail "qemu does not run under the closed group"
 if grep -F -- "--dport 5555" "$dir/calls" > /dev/null; then fail "the adb port is open with no phone"; fi
 run 0 MACOS_VM_ANDROID=true
 grep -F "iptables -A CI_GUEST -p tcp -d 127.0.0.1 --dport 5555 -j RETURN" "$dir/calls" > /dev/null || fail "the phone's port is closed"

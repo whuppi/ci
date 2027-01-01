@@ -85,7 +85,7 @@ ok "a row of another runner that carries the key, and an unknown value, are refu
 cat > "$dir/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 echo "sudo $*" >> "$CALLS"
-[ "$1" != -E ] || shift
+case "$1" in -E | --preserve-env=*) shift ;; esac
 if [ "$1" = tee ]; then cat > /dev/null; fi
 if [ "$1" = modprobe ] && [ -n "${MODULE_MAKES:-}" ]; then : > "$MODULE_MAKES"; fi
 # The machine's way to the host is closed (tool/ci/close_host.sh), and qemu starts under setpriv.
@@ -280,15 +280,20 @@ case "$last" in
           Resolution: 1024 x 768}" ;;
   *ForceCommand*) cat > /dev/null; : > "$FLAGS/session"; exit "${FORCE_EXIT:-0}" ;;
   # ASSISTANT: `once` is a setup assistant that stays ended, `back` one that does not,
-  # `late` one whose window opens 2 seconds after sshd was told to use the session.
+  # `late` one whose window opens 2 seconds after sshd was told to use the session,
+  # `other` one of another user, which a look that names no user finds too.
   pgrep*"Setup Assistant"*)
     [ -z "${LOOK_EXIT:-}" ] || exit "$LOOK_EXIT"
+    if [ "${ASSISTANT:-}" = other ]; then
+      case "$last" in *'-u "$(id -u)"'*) exit 1 ;; esac
+      exit 0
+    fi
     if [ "${ASSISTANT:-}" = late ]; then
       [ ! -f "$FLAGS/ended" ] && python3 -c 'import os, sys, time; sys.exit(time.time() - os.path.getmtime(sys.argv[1]) < 2)' "$FLAGS/session" || exit 1
       exit 0
     fi
     [ "${ASSISTANT:-}" = back ] || { [ "${ASSISTANT:-}" = once ] && [ ! -f "$FLAGS/ended" ]; } || exit 1 ;;
-  "sudo pkill -x"*"Setup Assistant"*) : > "$FLAGS/ended" ;;
+  "sudo pkill "*"Setup Assistant"*) : > "$FLAGS/ended" ;;
 esac
 STUB
 chmod +x "$dir"/bin/* "$dir"/arm/qemu-system-aarch64 "$dir"/old/qemu-system-aarch64
@@ -311,7 +316,7 @@ boot() {
 }
 alive() { [ -f "$dir/vm/pid" ] && kill -0 "$(cat "$dir/vm/pid")" 2>/dev/null; }
 # The line of the sudo that starts qemu names its words again, so it is not counted.
-count() { grep -v '^sudo -E setpriv' "$dir/calls" | grep -c -F -- "$1" || true; }
+count() { grep -v '^sudo --preserve-env=' "$dir/calls" | grep -c -F -- "$1" || true; }
 
 boot 0
 has "$dir/calls" "-m 8192M"
@@ -339,15 +344,19 @@ has "$dir/out" "the screen is ready (login)"
 [ "$(count "ssh with a screen: bash -s")" = 0 ] || fail "what runs with nobody logged in was halted under a login"
 ok "a login: runner's password goes in as the login window reads it, the session is waited for, and sshd puts every command into it"
 
-[ "$(count 'pgrep -x "Setup Assistant"')" = 1 ] || fail "the screen was not looked at for the setup assistant"
+[ "$(count 'pgrep -u "$(id -u)" -x "Setup Assistant"')" = 1 ] || fail "the screen was not looked at for the setup assistant"
 hasnt "$dir/calls" "pkill"
 hasnt "$dir/out" "setup assistant"
 ok "with no setup assistant over the desktop nothing is ended and nothing said"
+boot 0 MACOS_VM_SCREEN=login ASSISTANT=other
+hasnt "$dir/calls" "pkill"
+hasnt "$dir/out" "setup assistant"
+ok "a setup assistant of another user, as macOS's set-up user runs at the console, is left alone"
 boot 0 MACOS_VM_SCREEN=login ASSISTANT=once MACOS_VM_ASSISTANT_PAUSE=0.1
-has "$dir/calls" 'sudo pkill -x "Setup Assistant"'
+has "$dir/calls" 'sudo pkill -u "$(id -u)" -x "Setup Assistant"'
 has "$dir/out" "the setup assistant was open over the desktop, and was ended"
 hasnt "$dir/out" "::warning::"
-[ "$(count 'pgrep -x "Setup Assistant"')" = 2 ] || fail "the screen was not looked at again"
+[ "$(count 'pgrep -u "$(id -u)" -x "Setup Assistant"')" = 2 ] || fail "the screen was not looked at again"
 ok "a setup assistant over the desktop is ended, which a line says"
 boot 0 MACOS_VM_SCREEN=login ASSISTANT=back MACOS_VM_ASSISTANT_PAUSE=0.1
 has "$dir/out" "::warning::macos-vm: the setup assistant is open again"

@@ -113,14 +113,16 @@ else
   # The setup assistant can open a window over the desktop although the keys say it was
   # seen, and macOS slows a page in a window behind it. So the screen is looked at, after a
   # pause: the window opens some seconds after the session answers.
+  # Only runner's own, as guest_macos_setup.sh does: to end the one macOS runs as its
+  # set-up user makes loginwindow drop the ssh connections 60 seconds later.
   assistant() {
-    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'pgrep -x "Setup Assistant" > /dev/null'
+    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'pgrep -u "$(id -u)" -x "Setup Assistant" > /dev/null'
   }
   sleep "$MACOS_VM_ASSISTANT_PAUSE"
   look=0
   assistant || look=$?
   if [ "$look" = 0 ]; then
-    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo pkill -x "Setup Assistant"' || true  # passes: the second look judges
+    bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo pkill -u "$(id -u)" -x "Setup Assistant"' || true  # passes: the second look judges
     echo "macos-vm: screen: the setup assistant was open over the desktop, and was ended"
     sleep "$MACOS_VM_ASSISTANT_PAUSE"
     look=0
