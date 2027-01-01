@@ -39,7 +39,7 @@ check() {
   case "$out" in *"$text"*) ;; *) fail "the output for $* lacks '$text': $out" ;; esac
 }
 
-check 0 "builds from nothing: cache" ROW_MAKE=probe
+check 0 "no cache is restored or saved in the machine, the row builds from nothing: cache" ROW_MAKE=probe
 ok "every key of the real list at its default passes, and the one cache key is named in a line"
 defaults=(ROW_MAKE=probe)
 while IFS=$'\t' read -r key default; do
@@ -162,4 +162,27 @@ if grep pkill "$dir/calls" > /dev/null; then fail "something was ended with no s
 setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT=1
 grep -F 'sudo pkill -x Setup Assistant' "$dir/calls" > /dev/null || fail "it was not ended: $(cat "$dir/calls")"
 ok "a setup assistant over the desktop at the end of the setup is ended, with a warning"
+
+# --- the pinned oras ---------------------------------------------------------
+# The install is a stub: it says what ensure_oras.sh says, installed or not.
+mkdir -p "$dir/actions/capabilities/registry-cache" "$dir/broken"
+cat > "$dir/actions/capabilities/registry-cache/ensure_oras.sh" <<'STUB'
+echo ensure_oras >> "$CALLS"
+echo "available=${ORAS_AVAILABLE:-true}" >> "$RESULT_FILE"
+STUB
+printf '#!/bin/sh\nexit 1\n' > "$dir/broken/python3"
+chmod +x "$dir/broken/python3"
+oras_path='export PATH="/opt/oras:$PATH"'
+setup 0 "guest setup done"
+if grep ensure_oras "$dir/calls" > /dev/null; then fail "oras was installed for a row with no registry-cache"; fi
+setup 0 "no cache is restored or saved in the machine, the row builds from nothing: cache registry-cache" ROW_REGISTRY_CACHE=selfcheck
+grep ensure_oras "$dir/calls" > /dev/null || fail "the pinned oras was not installed: $(cat "$dir/calls")"
+grep -F "$oras_path" "$dir/state/env.sh" > /dev/null || fail "env.sh lacks the oras folder: $(cat "$dir/state/env.sh")"
+ok "a row with registry-cache gets the pinned oras on its path, and a line says its cache is left out"
+setup 0 "guest setup done" ROW_REGISTRY_CACHE=pana ORAS_AVAILABLE=false
+if grep -F "$oras_path" "$dir/state/env.sh" > /dev/null; then fail "the path names an oras that was not installed"; fi
+ok "an oras that could not be installed leaves the row going, with no path to it"
+setup 1 "this machine's python3 does not run" ROW_REGISTRY_CACHE=selfcheck PATH="$dir/broken:$dir/bin:$PATH"
+if grep ensure_oras "$dir/calls" > /dev/null; then fail "the setup went on with no python3"; fi
+ok "a python3 that does not run is red"
 echo "guest_macos_setup_test: all cases pass"
