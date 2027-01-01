@@ -1,0 +1,122 @@
+name: Probe, an iPhone simulator on Linux without macOS
+on:
+  push:
+    branches: [probe/x86sim]
+permissions: {}
+# Does x86Sim boot an iOS 27 simulator on a hosted Linux runner, and does Safari open a page?
+# The steps are those of its own action.yml, run from a clone: `uses:` cannot fetch the
+# repository, since cli/x86sim in it is a link to a program that is only there after a build.
+# The program is days old and by strangers: it runs with no secret and no rights, the
+# repository held to a commit and the release to a digest.
+defaults:
+  run:
+    shell: bash
+env:
+  S: ci/actions/capabilities/macos-vm
+  # Serves one page and logs what is asked for. The page's own script asks for /ran, so that
+  # line in the log proves that a browser loaded the page and ran it.
+  PAGE_SERVER: |
+    import http.server, sys, time
+    PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
+    <body style="font:32px sans-serif"><h1>The page is open</h1><p id=a></p>
+    <script>document.getElementById("a").textContent = navigator.userAgent;
+    fetch("/ran?" + encodeURIComponent(navigator.userAgent));</script>"""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(PAGE)))
+            self.end_headers()
+            self.wfile.write(PAGE)
+        def log_message(self, form, *words):
+            with open(sys.argv[1], "a") as log:
+                log.write(time.strftime("%H:%M:%S ") + form % words + "\n")
+    http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+jobs:
+  x86sim:
+    name: iOS 27 simulator on x86Sim, no macOS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      OUT: /tmp/x86sim
+      # What the action's first step sets: 24B8117 is iOS 27.2.
+      X86SIM_CI_RUNTIME: 24B8117
+      X86SIM_CI_MODEL: iPhone 17 Pro
+      X86SIM_CI_FIDELITY: fast
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - name: The host, and x86Sim at its commit
+        run: |
+          mkdir -p "$OUT"
+          # timed <name> <command>: its time and its end go to the job summary, whichever way it ends.
+          cat > "$RUNNER_TEMP/timed.sh" <<'EOF'
+          timed() {
+            local name="$1" began=$SECONDS code=0; shift
+            "$@" || code=$?
+            if [ "$code" = 0 ]; then echo "- **$name: passed, $((SECONDS - began)) s**"
+            else echo "- **$name: FAILED with $code after $((SECONDS - began)) s**, see the log of this step"; fi | tee -a "$GITHUB_STEP_SUMMARY"
+            return "$code"
+          }
+          EOF
+          echo "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash "$S/clear_disk.sh"
+          commit=6f5f799262bb87d4187921adf78808625ace73f8 # v0.23.0
+          git init -q x86sim
+          git -C x86sim fetch -q --depth 1 https://github.com/x86sim/x86sim "$commit"
+          git -C x86sim checkout -q FETCH_HEAD
+          [ "$(git -C x86sim rev-parse HEAD)" = "$commit" ]
+          cat x86sim/action.yml
+          D="$RUNNER_TEMP/x86sim-data"; mkdir -p "$D"
+          { echo "X86SIM_DATA=$D/data"; echo "X86SIM_CACHE=$D/cache"; echo "X86SIM_CI_DIR=$RUNNER_TEMP/x86sim-ci"; } >> "$GITHUB_ENV"
+      - name: Install the release, by its digest
+        run: |
+          source "$RUNNER_TEMP/timed.sh"
+          bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.23.0/x86sim-0.23.0-x86_64.AppImage \
+            dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466 "$RUNNER_TEMP/x86sim.AppImage"
+          # Given a file, the script downloads nothing.
+          timed "install" x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/timed.sh"
+          # `prepare` below does all of this too; taken first, the download has a time of its own.
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$X86SIM_DATA" "$X86SIM_CACHE"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+          df -h /
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/timed.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: Boot a device from it
+        id: boot
+        run: |
+          source "$RUNNER_TEMP/timed.sh"
+          timed "boot" x86sim/ci/x86sim-ci.sh boot 1
+      - name: A page in Safari
+        env: { DEVICE: "${{ steps.boot.outputs.device }}" }
+        run: |
+          printf '%s' "$PAGE_SERVER" > "$RUNNER_TEMP/page.py"
+          python3 "$RUNNER_TEMP/page.py" "$OUT/page.log" > /dev/null 2>&1 & server=$!
+          began=$SECONDS; opened=0; ran=0
+          timeout 180 x86sim --phone "$DEVICE" openurl http://127.0.0.1:8099/ && opened=1
+          for _ in $(seq 1 60); do grep 'GET /ran' "$OUT/page.log" > /dev/null 2>&1 && { ran=1; break; }; sleep 5; done
+          took=$((SECONDS - began))
+          timeout 120 x86sim --phone "$DEVICE" screenshot "$OUT/simulator.png" || echo "no screenshot"
+          timeout 120 x86sim --phone "$DEVICE" snapshot > "$OUT/snapshot.txt" 2>&1 || true
+          cat "$OUT/snapshot.txt"; kill "$server"
+          if [ "$ran" = 1 ]; then echo "- **Safari opened the page and ran its script: $took s**" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "- **FAILED: the page's script did not run in $took s** (openurl accepted: $opened)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: What the device and the host say at the end
+        if: always()
+        run: |
+          df -h /; free -m
+          sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
+          if [ -x "$RUNNER_TEMP/x86sim-ci/bin/x86sim" ]; then
+            timeout 600 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+            timeout 300 x86sim/ci/x86sim-ci.sh down || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: x86sim, path: /tmp/x86sim/, retention-days: 7 }
