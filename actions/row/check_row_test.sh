@@ -114,4 +114,20 @@ run Darwin ubuntu-20.04
 err_has "wanted a Linux machine for WHERE=ubuntu-20.04, found Darwin"
 ok "WHERE on a system that is not Linux fails"
 
+# A virtual Mac of the table of places: macOS at the table's version, no JDK and no display.
+printf '{"machines":{"mac-26":{"version":"26.6.2"}}}\n' > "$dir/places.json"
+stub "$dir/sw_vers" 0 "26.6.2"
+run Darwin mac-26 DISPLAY= MAKE_TARGET_JAVA="$dir/no-java" MAKE_TARGET_PLACES="$dir/places.json" MAKE_TARGET_SW_VERS="$dir/sw_vers"
+[ "$status" = 0 ] || fail "a row in a virtual Mac exited $status: $(cat "$dir/err")"
+[ ! -e "$dir/vm_check_where" ] || fail "the Linux machine's check ran for a virtual Mac"
+ok "a row in a virtual Mac passes on macOS at the table's version, with no JDK and no display"
+stub "$dir/sw_vers" 0 "27.2"
+run Darwin mac-26 DISPLAY= MAKE_TARGET_PLACES="$dir/places.json" MAKE_TARGET_SW_VERS="$dir/sw_vers"
+[ "$status" = 1 ] || fail "another macOS exited $status, expected 1"
+err_has "wanted macOS 26.6.2 for WHERE=mac-26, which the table of places names, found 27.2"
+run Linux mac-26 MAKE_TARGET_PLACES="$dir/places.json"
+[ "$status" = 1 ] || fail "a virtual Mac on Linux exited $status, expected 1"
+err_has "wanted macOS for WHERE=mac-26, found Linux"
+ok "another version and another system are red"
+
 echo "check_row_test: all cases pass"

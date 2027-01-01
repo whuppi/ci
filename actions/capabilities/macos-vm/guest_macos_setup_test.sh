@@ -16,8 +16,11 @@ ok() { echo "ok: $1"; }
 # The script runs in a copy of its tree with the real key list. A list from before the
 # one key `cache` still has the keys that it replaced, and is read without them.
 here="$dir/actions/capabilities/macos-vm"
-mkdir -p "$here" "$dir/tool/ci"
+mkdir -p "$here" "$dir/tool/ci" "$dir/actions/row-setup"
 cp "$real/guest_macos_setup.sh" "$here/"
+# The check of the system is a stub that writes down what it was asked; check_label_test.sh
+# proves the check itself.
+printf 'echo "check_label ${ROW_LABEL:-} ${ROW_VIRTUAL_MAC:-}" >> "$CALLS"\nexit "${LABEL_EXIT:-0}"\n' > "$dir/actions/row-setup/check_label.sh"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/tool/ci/"
 keys="$dir/tool/row_keys.txt"
 if grep -E '^[+]?cache([[:space:]]|$)' "$root/tool/row_keys.txt" > /dev/null; then
@@ -48,9 +51,9 @@ while IFS=$'\t' read -r key default; do
 done < "$keys"
 check 0 "" "${defaults[@]}"
 ok "the same row passes with every key written out, as actions/row-setup gives them"
-check 0 "" ROW_MACHINE=vm ROW_PAIR=x ROW_MACOS_VM=arm64 ROW_MACOS_VM_SYSTEM=26 ROW_MACOS_VM_SCREEN=login
-printf 'machine\npair\nmacos-vm\n' >> "$keys"
-check 0 "" ROW_MACHINE=vm ROW_PAIR=x ROW_MACOS_VM=arm64
+check 0 "" ROW_LABEL=macos-26 ROW_VIRTUAL_MAC=mac-26 ROW_MACOS_VM=arm64 ROW_MACOS_VM_SYSTEM=26 ROW_SCREEN=login
+printf 'macos-vm\n' >> "$keys"
+check 0 "" ROW_LABEL=macos-26 ROW_VIRTUAL_MAC=mac-26 ROW_MACOS_VM=arm64
 ok "the keys that choose the machine pass"
 printf 'new-key\ton\n' >> "$keys"
 check 1 "do not work inside the macOS machine: new-key" ROW_MAKE=probe
@@ -65,7 +68,7 @@ ok "the keys of a phone, which the host serves, pass"
 check 0 "gradle-cache" ROW_GRADLE_CACHE=true
 check 0 "artifact-cache" ROW_ARTIFACT_CACHE=true ROW_REGISTRY_CACHE=pana
 ok "a cache is named in a line and passes"
-check 1 "do not work inside the macOS machine: headless-display" ROW_HEADLESS_DISPLAY=true
+check 0 "headless-display is a Linux key, ignored on macOS" ROW_HEADLESS_DISPLAY=true
 check 1 "linux-vm" ROW_LINUX_VM=ubuntu-20.04
 check 1 "do not work inside the macOS machine: x86sim" ROW_X86SIM=true
 ok "a key the guest cannot serve is refused by name"
@@ -162,4 +165,9 @@ if grep pkill "$dir/calls" > /dev/null; then fail "something was ended with no s
 setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT=1
 grep -F 'sudo pkill -x Setup Assistant' "$dir/calls" > /dev/null || fail "it was not ended: $(cat "$dir/calls")"
 ok "a setup assistant over the desktop at the end of the setup is ended, with a warning"
+setup 0 "guest setup done" ROW_LABEL=macos-26 ROW_VIRTUAL_MAC=mac-26
+grep -F "check_label macos-26 mac-26" "$dir/calls" > /dev/null || fail "the system was not compared with the row's label: $(cat "$dir/calls")"
+setup 1 "" ROW_LABEL=macos-26 LABEL_EXIT=1 ROW_SAFARI=true
+if grep -F safaridriver "$dir/calls" > /dev/null; then fail "the setup went on after a system that is not the label's"; fi
+ok "the guest is compared with the row's label before anything is set up, and a difference ends the setup"
 echo "guest_macos_setup_test: all cases pass"

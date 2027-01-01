@@ -12,6 +12,8 @@
 #                    inside the machine alike
 #   inside linux-vm  the machine of check_linux_vm.sh: its release, kernel and
 #                    C library
+#   in a virtual Mac macOS, at the version the table of places names for it
+#                    (WHERE=mac-26); no JDK and no display are asked for
 # A row on macOS or Windows asks for no display: a virtual display exists on
 # Linux only. The kvm device is recorded and not asked for: hw-accel has its
 # own check.
@@ -32,6 +34,9 @@
 #   MAKE_TARGET_FVM        the fvm program (default fvm)
 #   MAKE_TARGET_VM_CHECK   the machine's check (default
 #                          actions/capabilities/linux-vm/check_linux_vm.sh)
+#   MAKE_TARGET_PLACES     the table of places (default
+#                          tool/support_matrix/data/places.json)
+#   MAKE_TARGET_SW_VERS    the program that prints macOS's version (default sw_vers)
 #
 # Usage: [WHERE=<image>] check_row.sh
 set -uo pipefail
@@ -51,6 +56,8 @@ kvm="${MAKE_TARGET_KVM:-/dev/kvm}"
 java_cmd="${MAKE_TARGET_JAVA:-java}"
 fvm_cmd="${MAKE_TARGET_FVM:-fvm}"
 vm_check="${MAKE_TARGET_VM_CHECK:-$here/../capabilities/linux-vm/check_linux_vm.sh}"
+places="${MAKE_TARGET_PLACES:-$here/../../tool/support_matrix/data/places.json}"
+sw_vers_cmd="${MAKE_TARGET_SW_VERS:-sw_vers}"
 
 system="$("$uname_cmd" -s)"
 mkdir -p "$(dirname "$report")"
@@ -78,7 +85,16 @@ has "Dart SDK version" || die "wanted the Dart SDK version in $report, found: $d
 if [ "$system" = Linux ]; then
   has "display=set" || die "wanted a display (display=set) on Linux, found none: the row's headless-display did not take effect"
 fi
-if [ "$where" = host ]; then
+# A WHERE that names a virtual Mac of the table of places is its macOS machine.
+machine_version=""
+if [ "$where" != host ] && [ -f "$places" ]; then
+  machine_version="$(jq -r --arg m "$where" '.machines[$m].version // ""' "$places")"
+fi
+if [ -n "$machine_version" ]; then
+  [ "$system" = Darwin ] || die "wanted macOS for WHERE=$where, found $system"
+  found="$("$sw_vers_cmd" -productVersion)"
+  [ "$found" = "$machine_version" ] || die "wanted macOS $machine_version for WHERE=$where, which the table of places names, found $found"
+elif [ "$where" = host ]; then
   has "java=present" || die "wanted a JDK (java=present) on the host, found none: the row's java did not take effect"
 else
   [ "$system" = Linux ] || die "wanted a Linux machine for WHERE=$where, found $system"

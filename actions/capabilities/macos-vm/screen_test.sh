@@ -65,19 +65,19 @@ ok "an unknown level is refused by name"
 key() {
   local want="$1" text="$2" got=0
   shift 2
-  env -u ROW_MACOS_VM -u ROW_MACOS_VM_SCREEN "$@" bash "$scripts/check_screen_key.sh" > "$dir/out" 2>&1 || got=$?
+  env -u ROW_MACOS_VM -u ROW_SCREEN "$@" bash "$scripts/check_screen_key.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "check_screen_key.sh: exit $got, expected $want, for: $*"; }
   if [ -n "$text" ]; then has "$dir/out" "$text"; fi
 }
 key 0 "" RUNNER_OS=Linux
 [ ! -s "$dir/out" ] || fail "a row without the key got a line about it"
-key 0 "asks for the screen 'login'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_MACOS_VM_SCREEN=login
-key 0 "changes nothing on this Mac" RUNNER_OS=macOS ROW_MACOS_VM_SCREEN=device
+key 0 "asks for the screen 'login'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_SCREEN=login
+key 0 "changes nothing on this Mac" RUNNER_OS=macOS ROW_SCREEN=device
 ok "the key is taken in the machine, and changes nothing on a Mac, which has its screen"
-key 1 "carries macos-vm-screen: login and runs on Linux with no macos-vm" RUNNER_OS=Linux ROW_MACOS_VM_SCREEN=login
-key 1 "carries macos-vm-screen: device and runs on Windows" RUNNER_OS=Windows ROW_MACOS_VM_SCREEN=device
-key 1 "is device or login, got 'window'" RUNNER_OS=macOS ROW_MACOS_VM_SCREEN=window
-key 1 "is device or login, got 'none'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_MACOS_VM_SCREEN=none
+key 1 "carries screen: login and runs on Linux with no macos-vm" RUNNER_OS=Linux ROW_SCREEN=login
+key 1 "carries screen: device and runs on Windows" RUNNER_OS=Windows ROW_SCREEN=device
+key 1 "is device or login, got 'window'" RUNNER_OS=macOS ROW_SCREEN=window
+key 1 "is device or login, got 'none'" RUNNER_OS=Linux ROW_MACOS_VM=arm64 ROW_SCREEN=none
 ok "a row of another runner that carries the key, and an unknown value, are refused by the key's name"
 
 # --- host ------------------------------------------------------------------

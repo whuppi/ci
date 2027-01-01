@@ -22,6 +22,8 @@ echo "ok: actions/row-run and the emulator capability agree on API $theirs"
 pinned="$(cat <<'TABLE'
 make	
 args	
+label	
+virtual_mac	
 timeout_minutes	
 hung	
 unread	drop
@@ -40,7 +42,7 @@ fat-volume
 linux-vm	
 macos-vm	
 macos-vm-system	
-macos-vm-screen	
+screen	
 gradle-cache	false
 android-emulator	false
 android-emulator-image	

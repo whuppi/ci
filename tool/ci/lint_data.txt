@@ -4,7 +4,6 @@
 # names one), so the rule reads them from here at run time. A rule whose line
 # is missing says so against this file.
 row-check-script	actions/capabilities/linux-vm/check_row_for_vm.sh
-runner-labels	tool/support_matrix/data/runner_labels.txt
 phone-command	"?[$][{]?[A-Za-z_]*[Xx][Cc][Rr][Uu][Nn][^  ]*[  ]+simctl[  ]
 phone-command	xcrun[  ]+simctl[  ]
 phone-command	"?[$][{]?(adb|ADB)([[]@[]])?[}]?"?[  ]

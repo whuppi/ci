@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
-# INPUTS_LABELS (space-separated hosted labels), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
+# INPUTS_LABELS (space-separated hosted labels, each a label or a pair
+# `<label>><machine>` of tool/support_matrix/data/places.json), INPUTS_VIRTUAL_MACS (on, off
+# or empty, which takes the variable VIRTUAL_MACS; absent is off), INPUTS_HOLDS_KEY (true when
+# this run holds the key of a machine's image), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
 # or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
 # runs in) and HEAD_REPO (the repository the pull request's head branch lives
 # in), PR_AUTHOR (the pull request's author) and RUN_ACTOR (whose push or click made
-# the run), all used when INPUTS_OWN is empty, and NOW for tests.
+# the run), all used when INPUTS_OWN is empty, and NOW for tests. PLACES_FILE names the
+# table of places for a test.
+#
+# A pair is answered by, in this order: an own machine that stands in for the label; else
+# the host of the pair's machine, when the switch is on, the pull request does not carry the
+# hosted label, and the machine needs no key or the run holds it; else the label.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -14,6 +22,7 @@ source "$here/../../tool/ci/capability_lib.sh"
 hosted_label="${INPUTS_HOSTED_LABEL:-}"
 [ -n "$hosted_label" ] || hosted_label="$(jq -r '.[] | select(.role == "hosted") | .name' "$here/../../tool/labels.json")"
 
+places="${PLACES_FILE:-$here/../../tool/support_matrix/data/places.json}"
 now="${NOW:-$(date +%s)}"
 variables="${INPUTS_VARIABLES:-}"
 [ -n "$variables" ] || variables='{}'
@@ -66,14 +75,59 @@ if [ -z "$own_allowed" ]; then
 fi
 if [ "$own_allowed" != true ]; then beats='[]'; fi
 
+# The switch for our machines: the input, else the variable; anything but on, off or nothing is a mistake,
+# so that a mistyped switch never reads as off.
+switch="${INPUTS_VIRTUAL_MACS:-}"
+source_name="the input virtual-macs"
+if [ -z "$switch" ]; then
+  switch="$(jq -r '.VIRTUAL_MACS // "" | tostring' <<<"$variables")"
+  source_name="the variable VIRTUAL_MACS"
+fi
+case "$switch" in
+  on | off | "") ;;
+  *) echo "::error::plan: $source_name is '$switch'; it is on or off" >&2; exit 1 ;;
+esac
+# The hosted label on a pull request keeps every row on its label; labels that could not
+# be read may include it.
+hosted_only=false
+if [ "${EVENT:-}" = pull_request ]; then
+  if [ "${LABELS_READ:-true}" != true ] || jq -e --arg l "$hosted_label" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
+    hosted_only=true
+  fi
+fi
+
 runners='{}'
 own=""
-for label in ${INPUTS_LABELS:-}; do
+for entry in ${INPUTS_LABELS:-}; do
+  label="${entry%%>*}"
+  machine=""
+  case "$entry" in *">"*) machine="${entry#*>}" ;; esac
   # A machine stands in for exactly the hosted labels it names: nothing is
   # inferred from a label's text, so an arm64 machine never takes an Intel row.
   value=$(jq -c --arg l "$label" '(map(select(.for | index($l))) | .[0].labels) // $l' <<<"$beats")
-  if [ "$value" != "$(jq -n --arg l "$label" '$l')" ]; then own="${own:+$own }$label"; fi
-  runners=$(jq -c --arg l "$label" --argjson v "$value" '. + {($l): $v}' <<<"$runners")
+  if [ "$value" != "$(jq -n --arg l "$label" '$l')" ]; then
+    case " $own " in *" $label "*) ;; *) own="${own:+$own }$label" ;; esac
+    if [ -n "$machine" ]; then
+      echo "::notice::plan: machine $machine: off, an own machine stands in for $label" >&2
+    fi
+  elif [ -n "$machine" ]; then
+    [ -f "$places" ] || { echo "::error::plan: the table of places $places is missing" >&2; exit 1; }
+    host="$(jq -r --arg m "$machine" '.machines[$m].host // ""' "$places")"
+    [ -n "$host" ] || { echo "::error::plan: $entry names a machine that $places does not list" >&2; exit 1; }
+    secret="$(jq -r --arg m "$machine" '.machines[$m].secret // false' "$places")"
+    why=""
+    if [ "$switch" != on ]; then why="$source_name is off or not set"
+    elif [ "$hosted_only" = true ]; then why="the pull request carries the label $hosted_label"
+    elif [ "$secret" = true ] && [ "${INPUTS_HOLDS_KEY:-}" != true ]; then why="this run holds no image key"
+    fi
+    if [ -z "$why" ]; then
+      value="$(jq -n --arg h "$host" '$h')"
+      echo "::notice::plan: machine $machine: on, the rows of $label run on it, on $host" >&2
+    else
+      echo "::notice::plan: machine $machine: off, $why" >&2
+    fi
+  fi
+  runners=$(jq -c --arg l "$entry" --argjson v "$value" '. + {($l): $v}' <<<"$runners")
 done
 
 write_result runners "$runners"

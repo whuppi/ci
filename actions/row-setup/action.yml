@@ -75,6 +75,17 @@ runs:
         INPUTS_ROW_EXTRA_KEYS: ${{ inputs.row-extra-keys }}
         INPUTS_ROW_OVERRIDES: ${{ inputs.row-overrides }}
 
+    # A Mac that is not the system the row claims is red before anything is
+    # installed. A row that runs in the macOS machine is compared inside it
+    # (macos-vm/guest_macos_setup.sh), since its host is a Linux runner.
+    - name: Check the system against the row's label
+      if: runner.os == 'macOS' && steps.row.outputs.macos-vm == ''
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/check_label.sh"
+      env:
+        ROW_LABEL: ${{ steps.row.outputs.label }}
+        ROW_VIRTUAL_MAC: ${{ steps.row.outputs.virtual_mac }}
+
     # What the row's `cache` key makes of this run (tool/ci/cache_mode.sh).
     - id: cache
       shell: bash
@@ -120,7 +131,7 @@ runs:
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
         ROW_MACOS_VM_SYSTEM: ${{ steps.row.outputs.macos-vm-system }}
-        ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
+        ROW_SCREEN: ${{ steps.row.outputs.screen }}
 
     # A row that names the macOS of the machine is checked the same way.
     - name: Check the row's system key
@@ -135,13 +146,13 @@ runs:
     # A row that names its screen is checked before any capability runs: a
     # runner that is no Mac and boots no macOS machine cannot give it one.
     - name: Check the row's screen key
-      if: steps.row.outputs.macos-vm-screen != ''
+      if: steps.row.outputs.screen != ''
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../capabilities/macos-vm/check_screen_key.sh"
       env:
         RUNNER_OS: ${{ runner.os }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
-        ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
+        ROW_SCREEN: ${{ steps.row.outputs.screen }}
 
     # A row that asks for x86Sim is checked before any capability runs: it needs
     # the iOS keys, a Linux X64 runner, no virtual machine and a runtime x86Sim boots.
@@ -177,9 +188,10 @@ runs:
     # processor. Every capability of the row is set up in the guest
     # (macos-vm/guest_macos_setup.sh), so the host sets up none of them. The
     # keys chrome, safari and ios-simulator tell the arm64 machine which screen
-    # the row needs (macos-vm/screen_level.sh), and macos-vm-screen names it for
+    # the row needs (macos-vm/screen_level.sh), and screen names it for
     # a row that has none of them. The
-    # image's key is the MACOS_VM_IMAGE_KEY of the step that uses this action.
+    # x64 image's key is the MACOS_VM_IMAGE_KEY of the step that uses this action; an
+    # arm64 machine needs none.
     # A machine that does not start fails the step with its reason.
     - id: macos-vm
       uses: whuppi/ci/actions/capabilities/macos-vm@main
@@ -188,7 +200,7 @@ runs:
         arch: ${{ steps.row.outputs.macos-vm }}
         android: ${{ steps.row.outputs.android-emulator }}
         macos: ${{ steps.row.outputs.macos-vm-system }}
-        screen: ${{ steps.row.outputs.macos-vm-screen }}
+        screen: ${{ steps.row.outputs.screen }}
         chrome: ${{ steps.row.outputs.chrome }}
         safari: ${{ steps.row.outputs.safari }}
         ios-simulator: ${{ steps.row.outputs.ios-simulator }}

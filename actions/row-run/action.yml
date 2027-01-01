@@ -194,7 +194,9 @@ runs:
         ROW_LINUX_VM: ${{ steps.row.outputs.linux-vm }}
         ROW_MACOS_VM: ${{ steps.row.outputs.macos-vm }}
         ROW_MACOS_VM_SYSTEM: ${{ steps.row.outputs.macos-vm-system }}
-        ROW_MACOS_VM_SCREEN: ${{ steps.row.outputs.macos-vm-screen }}
+        ROW_SCREEN: ${{ steps.row.outputs.screen }}
+        ROW_LABEL: ${{ steps.row.outputs.label }}
+        ROW_VIRTUAL_MAC: ${{ steps.row.outputs.virtual_mac }}
         ROW_CACHE: ${{ steps.row.outputs.cache }}
         ROW_GRADLE_CACHE: ${{ steps.row.outputs.gradle-cache }}
         ROW_REGISTRY_CACHE: ${{ steps.row.outputs.registry-cache }}

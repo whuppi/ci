@@ -107,17 +107,10 @@ build() {
   done
   printf '#!/usr/bin/env bash\n# Checks a row.\nfor key in java; do\n  :\ndone\nfor key in make; do\n  :\ndone\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm.sh"
   printf '#!/usr/bin/env bash\n# Proves it.\necho "check_row_for_vm_test: all cases pass"\n' > "$dir/actions/capabilities/linux-vm/check_row_for_vm_test.sh"
-  mkdir -p "$dir/tool/ci" "$dir/.github/workflows" "$dir/tool/support_matrix/data"
-  {
-    printf '# Fixture labels.\n'
-    printf 'ubuntu-24.04\tubuntu-x64\n'
-    printf 'macos-15\tmacos-arm64\n'
-    printf 'windows-2025-vs2026\twindows-x64\n'
-  } > "$dir/tool/support_matrix/data/runner_labels.txt"
+  mkdir -p "$dir/tool/ci" "$dir/.github/workflows"
   {
     printf '# Fixture rule data.\n'
     printf 'row-check-script\tactions/capabilities/linux-vm/check_row_for_vm.sh\n'
-    printf 'runner-labels\ttool/support_matrix/data/runner_labels.txt\n'
     # The commands that reach a phone, as this repository names them.
     grep '^phone-command' "$here/lint_data.txt"
   } > "$dir/tool/ci/lint_data.txt"

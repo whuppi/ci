@@ -260,4 +260,29 @@ for word in '"no"' '"0"' '"False"' '""'; do
   else bad "fvm $word is refused" "exit $code: $(cat "$work/err")"; fi
 done
 
+# A virtual_mac gets the keys of its machine from the table of places.
+places="$work/places.json"
+printf '{"machines":{"mac-26":{"keys":{"macos-vm":"arm64","macos-vm-system":"26"}},"mac-15-intel":{"keys":{"macos-vm":"x64"}}}}\n' > "$places"
+run '{"make":"t","virtual_mac":"mac-26","label":"macos-26"}' '' PLACES_FILE="$places"
+[ "$code" = 0 ] && ok "a row with a virtual_mac passes" || bad "a row with a virtual_mac passes" "$(cat "$work/err")"
+expect "a virtual_mac sets the machine's processor" macos-vm arm64
+expect "a virtual_mac sets the machine's system" macos-vm-system 26
+expect "a virtual_mac is read itself, for the check of the system" virtual_mac mac-26
+expect "the label is read" label macos-26
+run '{"make":"t","virtual_mac":"mac-15-intel"}' '' PLACES_FILE="$places"
+expect "the x64 machine sets the x64 key alone" macos-vm x64
+expect "and no system" macos-vm-system ""
+run '{"make":"t","virtual_mac":""}' '' PLACES_FILE="$places"
+[ "$code" = 0 ] && ok "an empty virtual_mac is the row on its own label" || bad "an empty virtual_mac is the row on its own label" "$(cat "$work/err")"
+expect "which keeps no machine key" macos-vm ""
+run '{"make":"t","virtual_mac":"mac-99"}' '' PLACES_FILE="$places"
+if [ "$code" = 1 ] && grep -qF "virtual_mac names 'mac-99', a machine that $places does not list" "$work/err"; then ok "a machine the table does not list is refused by name"
+else bad "a machine the table does not list is refused by name" "exit $code: $(cat "$work/err")"; fi
+run '{"make":"t","virtual_mac":"mac-26"}' '' PLACES_FILE="$work/none.json"
+if [ "$code" = 1 ] && grep -qF "the table of places $work/none.json is missing" "$work/err"; then ok "a missing table is refused"
+else bad "a missing table is refused" "exit $code: $(cat "$work/err")"; fi
+# The table in the tree beside the keys file is the one that is read.
+run '{"make":"t","virtual_mac":"mac-27","label":"xcode-27"}' ''
+expect "with no PLACES_FILE the table beside the keys file is read" macos-vm-system 27
+
 echo "resolve_row_test: all cases pass"

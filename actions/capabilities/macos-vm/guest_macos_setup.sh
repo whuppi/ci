@@ -83,10 +83,12 @@ while IFS= read -r key; do
     android-emulator | android-emulator-* | api-level | hw-accel | report-json) ;;
     # The row itself, and what the host does before or after the target.
     name | runner | class | portability | job_timeout_minutes) ;;
-    make | args | timeout_minutes | hung | unread | free-disk-space | machine | pair | macos-vm | macos-vm-system | macos-vm-screen) ;;
+    make | args | timeout_minutes | hung | unread | free-disk-space | label | virtual_mac | macos-vm | macos-vm-system | screen) ;;
     # The value keys of a cache or an emulator, which mean nothing without their own key.
     rust-cache-key | registry-cache-path | artifact-cache-name | artifact-cache-paths) ;;
     artifact-cache-ready-files | artifact-cache-key-paths | artifact-cache-key-files | artifact-cache-make) ;;
+    # A Linux row's virtual display, which a Mac has no need of.
+    headless-display) echo "macos-vm: headless-display is a Linux key, ignored on macOS" ;;
     # Caches that only save time.
     cache | gradle-cache | registry-cache | artifact-cache) saved="$saved $key" ;;
     *) bad="$bad $key" ;;
@@ -102,6 +104,8 @@ case "${1:-}" in
 esac
 
 [ "$(uname -s)" = Darwin ] || die "guest_macos_setup.sh sets up the macOS guest, and this is $(uname -s)"
+# The guest is the system the row claims, before anything is set up in it.
+bash "$root/actions/row-setup/check_label.sh"
 source "$root/tool/versions.env"
 state="${MACOS_VM_GUEST_DIR:-$HOME/setup}"
 rm -rf "${state:?}"

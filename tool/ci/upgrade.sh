@@ -133,6 +133,8 @@ large_asset_urls() {
   local version how url_var sha_var
   printf 'ubuntu-image\tlinux-vm\t%s\t%s\n' "$LINUX_VM_UBUNTU_2004_URL" "$LINUX_VM_UBUNTU_2004_SHA256"
   printf 'x86sim\tlinux-x64\t%s\t%s\n' "https://github.com/x86sim/x86sim/releases/download/v$X86SIM_VERSION/x86sim-$X86SIM_VERSION-x86_64.AppImage" "$X86SIM_SHA256_LINUX_X64"
+  # The build of the arm64 machine's emulator takes the notices of upstream's release.
+  printf 'reims-vgpu\tlinux-x64\t%s\t%s\n' "https://github.com/steelbrain/reims-vgpu/releases/download/$REIMS_VGPU_RELEASE/reims-vgpu-${REIMS_VGPU_RELEASE#nightly-}-linux-x86_64.tar.gz" "$REIMS_VGPU_RELEASE_SHA256_LINUX_X64"
   while IFS=$'\t' read -r version how _; do
     [ "$how" = package ] || continue
     url_var="IOS_RUNTIME_${version//./_}_URL"

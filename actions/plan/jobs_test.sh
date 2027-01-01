@@ -18,7 +18,9 @@ cat > "$dir/table.json" <<'EOF'
   {"id": "rows-base-unread-keep", "class": "base", "runners": {"ubuntu-24.04": 3}, "unread": "keep", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
   {"id": "rows-portability", "class": "portability", "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
   {"id": "rows-pairwise", "class": "pairwise", "runners": {"macos-15": 4}, "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
-  {"id": "rows-pairwise-packages-write", "class": "pairwise", "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base"], "same_repository": true, "one_at_a_time": false}
+  {"id": "rows-pairwise-packages-write", "class": "pairwise", "grant": ["packages: write"], "stage": null, "waits_for": ["rows-base"], "same_repository": true, "one_at_a_time": false},
+  {"id": "rows-floor-key", "class": "floor", "needs_key": true, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+  {"id": "rows-floor", "class": "floor", "needs_key": false, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false}
 ]}
 EOF
 
@@ -34,6 +36,13 @@ check() {
   if [ "$code" = 0 ] && [ "$out" = "$want" ]; then echo "ok: $name"
   else echo "FAIL: $name: exit $code, got \"$out\", expected \"$want\"" >&2; exit 1; fi
 }
+
+check "a run with the image key takes the jobs whose rows need it" \
+  '["rows-floor","rows-floor-key"]' CLASSES='["floor"]' HOLDS_KEY=true EVENT=push
+check "a run without the key drops them and keeps the others" \
+  '["rows-floor"]' CLASSES='["floor"]' EVENT=push
+check "a key that is said to be false or anything but true is no key" \
+  '["rows-floor"]' CLASSES='["floor"]' HOLDS_KEY=false EVENT=push
 
 pr_same=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci)
 pr_fork=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=someone/ci)

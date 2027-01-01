@@ -30,6 +30,57 @@ check "a second machine moves only the labels it names" \
 check "two machines for one label: the newest heartbeat wins" \
   '{"ubuntu-24.04":"ubuntu-24.04","macos-15":["b"],"macos-15-intel":"macos-15-intel","windows-2025-vs2026":"windows-2025-vs2026"}' \
   "$(jq -n '{OWN_RUNNER_A: ({seen:900,labels:["a"],for:["macos-15"]}|tojson), OWN_RUNNER_B: ({seen:950,labels:["b"],for:["macos-15"]}|tojson)}')"
+# --- pairs of a label and a machine --------------------------------
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cat > "$work/places.json" <<'JSON'
+{"machines": {"mac-15": {"host": "ubuntu-26.04", "secret": false}, "mac-15-intel": {"host": "ubuntu-24.04", "secret": true}}}
+JSON
+# pairs <name> <expected runners> VAR=value...
+pairs() {
+  local name="$1" want="$2" out got code=0
+  shift 2
+  out="$(env PLACES_FILE="$work/places.json" INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 \
+    INPUTS_LABELS="macos-15>mac-15 macos-15-intel>mac-15-intel macos-15" INPUTS_VARIABLES='{}' "$@" \
+    RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>"$work/err")" || code=$?
+  got="$(sed -n 's/^runners=//p' <<<"$out")"
+  if [ "$code" = 0 ] && [ "$got" = "$want" ]; then echo "ok: $name"
+  else echo "FAIL: $name: exit $code: $out $(cat "$work/err")" >&2; exit 1; fi
+}
+off='{"macos-15>mac-15":"macos-15","macos-15-intel>mac-15-intel":"macos-15-intel","macos-15":"macos-15"}'
+both='{"macos-15>mac-15":"ubuntu-26.04","macos-15-intel>mac-15-intel":"ubuntu-24.04","macos-15":"macos-15"}'
+free='{"macos-15>mac-15":"ubuntu-26.04","macos-15-intel>mac-15-intel":"macos-15-intel","macos-15":"macos-15"}'
+pairs "the switch not set: every pair is its label, and no machine is listed" "$off"
+pairs "off says the same" "$off" INPUTS_VIRTUAL_MACS=off
+pairs "on with the key: each pair is its machine's host, and a bare label beside it stays" "$both" INPUTS_VIRTUAL_MACS=on INPUTS_HOLDS_KEY=true
+pairs "on with no key: a machine that needs it stays on its label" "$free" INPUTS_VIRTUAL_MACS=on
+pairs "a key said to be false is no key" "$free" INPUTS_VIRTUAL_MACS=on INPUTS_HOLDS_KEY=false
+pairs "the variable VIRTUAL_MACS is the switch when the input is empty" "$free" INPUTS_VARIABLES='{"VIRTUAL_MACS":"on"}'
+pairs "the input goes before the variable" "$off" INPUTS_VIRTUAL_MACS=off INPUTS_VARIABLES='{"VIRTUAL_MACS":"on"}'
+pairs "the hosted label on a pull request keeps every pair on its label" "$off" INPUTS_VIRTUAL_MACS=on INPUTS_HOLDS_KEY=true \
+  EVENT=pull_request PR_LABELS='["hosted-runners"]' INPUTS_HOSTED_LABEL=hosted-runners
+pairs "labels that could not be read may hold it, so no machine stands in" "$off" INPUTS_VIRTUAL_MACS=on EVENT=pull_request LABELS_READ=false
+pairs "a pull request without the label uses the machines, own machines apart" "$free" INPUTS_VIRTUAL_MACS=on EVENT=pull_request PR_LABELS='["test-base"]'
+# Made apart: bash 3.2 expands the braces of a quoted string inside a command substitution.
+own_mac="$(jq -n '{OWN_RUNNER_MAC: ({seen:900,labels:["self-hosted","macOS","vm"],for:["macos-15"]}|tojson)}')"
+pairs "an own machine goes before the table's, which is then left out of the list" \
+  '{"macos-15>mac-15":["self-hosted","macOS","vm"],"macos-15-intel>mac-15-intel":"ubuntu-24.04","macos-15":["self-hosted","macOS","vm"]}' \
+  INPUTS_VIRTUAL_MACS=on INPUTS_HOLDS_KEY=true INPUTS_OWN=true INPUTS_VARIABLES="$own_mac"
+grep -F "::notice::plan: machine mac-15: off, an own machine stands in for macos-15" "$work/err" > /dev/null || { echo "FAIL: no notice that the own machine wins" >&2; exit 1; }
+echo "ok: each machine has one notice line that says on or off and why"
+# refused <name> <text> VAR=value...
+refused() {
+  local name="$1" text="$2" code=0
+  shift 2
+  env PLACES_FILE="$work/places.json" INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15>mac-15" INPUTS_VARIABLES='{}' "$@" \
+    RESULT_FILE=/dev/null bash "$here/resolve_runners.sh" > "$work/out" 2>&1 || code=$?
+  if [ "$code" = 1 ] && grep -F -- "$text" "$work/out" > /dev/null; then echo "ok: $name"; else echo "FAIL: $name: exit $code: $(cat "$work/out")" >&2; exit 1; fi
+}
+refused "a variable that is neither on nor off is an error that names it" "the variable VIRTUAL_MACS is 'yes'; it is on or off" INPUTS_VARIABLES='{"VIRTUAL_MACS":"yes"}'
+refused "an input that is neither on nor off is an error that names it" "the input virtual-macs is 'true'" INPUTS_VIRTUAL_MACS=true
+refused "a pair with a machine the table does not list is an error" "names a machine that" INPUTS_LABELS="macos-15>mac-99"
+refused "a table that is missing is an error" "the table of places" PLACES_FILE="$work/none.json"
+
 got=$(INPUTS_OWN=false NOW=1000 INPUTS_MAX_AGE=180 INPUTS_LABELS="macos-15" INPUTS_VARIABLES="$(beat '{"seen":900,"labels":["self-hosted","macOS","vm"],"for":["macos-15"]}')" \
       RESULT_FILE=/dev/stdout bash "$here/resolve_runners.sh" 2>/dev/null | sed -n 's/^runners=//p')
 if [ "$got" = '{"macos-15":"macos-15"}' ]; then echo "ok: own false: a fresh heartbeat is not used"; else echo "FAIL: own false: got $got" >&2; exit 1; fi

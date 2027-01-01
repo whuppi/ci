@@ -9,8 +9,9 @@ description: >
   ends it, both found in this folder. An arm64 machine has no screen unless the row
   needs one (screen_level.sh): then it is started a second time with a graphics device
   that the host draws on its processors, and for a window the user runner is logged in.
-  The image's key comes from the environment
-  variable MACOS_VM_IMAGE_KEY of the step that uses this action. A machine that
+  The x64 image's key comes from the environment
+  variable MACOS_VM_IMAGE_KEY of the step that uses this action; an arm64 machine
+  needs none. A machine that
   does not start fails the step with its reason.
 
 inputs:

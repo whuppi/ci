@@ -21,6 +21,12 @@ on:
     - cron: '17 4 * * 1'
     - cron: '17 3 1 * *'
   workflow_dispatch:
+    inputs:
+      virtual-macs:
+        description: "on or off: whether virtual Macs run the rows of the labels they can run; empty takes the variable VIRTUAL_MACS, and with neither it is off"
+        type: string
+        required: false
+        default: ''
 
 permissions: {}
 
@@ -56,6 +62,10 @@ jobs:
           labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           pull-number: ${{ github.event.pull_request.number }}
           variables: ${{ toJSON(vars) }}
+          virtual-macs: ${{ inputs.virtual-macs }}
+          # Whether this run holds the key of a machine's image: a pull request from
+          # a fork and one from Dependabot hold no secret.
+          holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}
           # support:begin runner-labels
           runner-labels: 'macos-15 macos-15-intel macos-15-intel>mac-15-intel macos-15>mac-15 macos-26 macos-26>mac-26 ubuntu-24.04 ubuntu-24.04-arm ubuntu-26.04 windows-11-arm windows-2025-vs2026 xcode-27'
           # support:end runner-labels
@@ -281,19 +291,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -323,19 +326,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -378,19 +374,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -425,19 +414,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -489,19 +471,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}
@@ -532,19 +507,12 @@ jobs:
       - name: Use this checkout's own actions, from a package beside it
         shell: bash
         run: bash ci/tool/ci/self_package.sh ci
-      # A row of two machines runs in one of its two jobs; the gate reads from the
-      # step below, by its name, which one ran it.
-      - name: Decide whether this job runs the row
-        id: switch
-        uses: ./ci/actions/switch
-        with:
-          row: ${{ toJSON(matrix) }}
       - name: Run the row with this checkout's own actions
         id: row
-        if: steps.switch.outputs.run == 'true'
         env:
-          # The key of a virtual machine's image; empty on a pull request from a fork.
-          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          # The key of the x64 machine's image, for the rows of that machine alone
+          # (tool/support_matrix/data/places.json: `secret`); empty on a pull request from a fork.
+          MACOS_VM_IMAGE_KEY: ${{ (fromJSON(toJSON(matrix)).virtual_mac == 'mac-15-intel' || fromJSON(toJSON(matrix)).macos-vm == 'x64') && secrets.MACOS_VM_IMAGE_KEY || '' }}
         uses: ./ci/actions/row
         with:
           row: ${{ toJSON(matrix) }}

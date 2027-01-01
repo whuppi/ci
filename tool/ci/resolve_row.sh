@@ -56,6 +56,18 @@ if [ "$(jq -r 'type' <<< "$row" 2>/dev/null || true)" != object ]; then
   exit 1
 fi
 
+# A row that a machine runs in place of its label (virtual_mac) gets the machine's keys from
+# the table of places, which lies in the tree beside the keys file; the support tool writes
+# the machine's name and no model writes those keys on such a row.
+virtual_mac="$(jq -r '.virtual_mac // ""' <<< "$row")"
+if [ -n "$virtual_mac" ]; then
+  places="${PLACES_FILE:-$(dirname "$keys_file")/support_matrix/data/places.json}"
+  [ -f "$places" ] || { echo "::error::row: the table of places $places is missing" >&2; exit 1; }
+  machine_keys="$(jq -c --arg m "$virtual_mac" '.machines[$m].keys // empty' "$places")"
+  [ -n "$machine_keys" ] || { echo "::error::row: virtual_mac names '$virtual_mac', a machine that $places does not list" >&2; exit 1; }
+  row="$(jq -c --argjson keys "$machine_keys" '. + $keys' <<< "$row")"
+fi
+
 known="$fields $reads ${INPUTS_ROW_EXTRA_KEYS:-}"
 known_json="$(printf '%s\n' $known | jq -R -s 'split("\n") | map(select(. != ""))')"
 unknown="$(jq -r --argjson known "$known_json" '[keys_unsorted[] | select(. as $k | $known | index($k) | not)] | .[0] // empty' <<< "$row")"

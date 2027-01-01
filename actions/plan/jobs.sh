@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The table job ids this run takes, printed as a sorted JSON array of text:
 # every job of the plan table whose class the run takes, minus the jobs whose
-# grant writes (same_repository) when the run is a pull request from a fork.
+# grant writes (same_repository) when the run is a pull request from a fork, and
+# minus the jobs whose rows need the image key (needs_key) when the run holds none.
 # A pull request is from a fork unless its head repository is the repository
 # the workflow runs in; an empty head repository (a deleted fork) is a fork,
 # as resolve_runners.sh decides. A run whose every changed file is unread
@@ -12,6 +13,7 @@
 #   CLASSES     the run's classes, a JSON array of text (classes.sh prints it)
 #   UNREAD_ONLY true for such a run (classes.sh reports it as unread), else false
 #   EVENT       the event name (github.event_name)
+#   HOLDS_KEY   true when the run holds the key of a machine's image; anything else is not
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
 #   RELEASE     the version whose release the merge of this pull request starts, empty
@@ -41,10 +43,14 @@ if [ "${EVENT:-}" = pull_request ]; then
   fi
 fi
 
-taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" '
+holds=false
+[ "${HOLDS_KEY:-}" != true ] || holds=true
+
+taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" --argjson holds "$holds" '
   [ .jobs[]
     | select(.class as $c | $classes | index($c) != null)
     | select(($fork | not) or (.same_repository | not))
+    | select($holds or ((.needs_key // false) | not))
     | select(($unread_only | not) or .unread == "keep")
     | .id
   ] | sort' "$table")"

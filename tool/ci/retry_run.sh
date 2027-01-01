@@ -29,13 +29,6 @@
 #     cancelled them nor that a higher-priority waiting request did, are
 #     re-run one by one by their job id. A real failure of a later attempt is
 #     never re-run again, so a genuine break stays red.
-#   - a row that two jobs of the run could run (tool/ci/row_pairs.sh pairs
-#     them, as the gate does) is read by what the gate reads, never by its
-#     jobs' own results. A first job of such a pair that never got a machine
-#     is not a dropped job while the row ran green in the other: nothing is
-#     missing. A row that ran in neither is re-run by its second job, the
-#     one that needs no scarce machine and claims the row at once on a
-#     later attempt.
 #   - past RETRY_MAX_ATTEMPTS: nothing. The shortage can outlast any number;
 #     a red run past the bound is a person's call.
 #
@@ -185,37 +178,6 @@ while IFS=$'\t' read -r id concl norunner steps; do
   esac
   dropped="$dropped $id"
 done <<<"$rows"
-
-# The rows of two jobs, as the gate judges them. A list of jobs that cannot be
-# read changes nothing here: the dropped jobs stay as the shape alone says.
-all_jobs="$(mktemp)"
-trap 'rm -f "$github_error" "$all_jobs"' EXIT
-lost=""  # second-job ids of the rows that ran in neither job
-if $GH api "repos/$repo/actions/runs/$run/jobs?per_page=100" --paginate --jq '.jobs[]' | jq -s '.' > "$all_jobs" \
-  && verdicts=$(JOBS_FILE="$all_jobs" bash "${BASH_SOURCE[0]%/*}/row_pairs.sh"); then
-  while IFS=$'\t' read -r verdict _ first second; do
-    case "$verdict" in
-      none)
-        for id in ${second//,/ }; do
-          printf '%s' "$id" | grep -E '^[0-9]+$' >/dev/null || continue
-          lost="$lost $id"
-        done
-        ;;
-    esac
-    # the first job of a pair is never re-run as a dropped job: the second
-    # ran the row, or is re-run for it
-    for id in ${first//,/ }; do
-      kept=""
-      for d in $dropped; do
-        [ "$d" = "$id" ] || kept="$kept $d"
-      done
-      dropped="$kept"
-    done
-  done <<<"$verdicts"
-else
-  echo "retry_run: the rows of two jobs could not be read; the dropped jobs are re-run by their shape alone" >&2
-fi
-dropped="$dropped$lost"
 
 if [ "$attempt" -eq 1 ]; then
   if [ "$failed" -eq 1 ] || [ -n "$dropped" ]; then

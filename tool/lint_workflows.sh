@@ -26,11 +26,7 @@
 #   6. a job given a machine has work — in a job of three or more steps, when
 #        every step after the first two is gated on an output of one of them,
 #        the job decides after its runner has started; it gates with a job-level
-#        if, or takes its matrix from a job's output. One exception, by name:
-#        a step with the id switch (actions/switch) is no such gate. A row of
-#        two machines is two jobs, and which of them runs it is known only
-#        once both have asked for their machine, so the one that leaves the
-#        row was given a machine on purpose.
+#        if, or takes its matrix from a job's output.
 #   7. every job with steps states its time — a job with steps has a
 #        timeout-minutes; a job with a job-level uses: has none.
 #   8. a workflow with a gate job has one gate — a workflow with a gate job or
@@ -410,7 +406,6 @@ begin "no job decides after the first two steps whether it runs"
 # One line per step: job, index, id, if, line.
 # The row resolver's outputs drive which capability each step runs: work,
 # not a decision whether the job runs; that step's id is never a gate.
-# The id switch is the named exception of the rule's own text.
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   rows=$(yq '(.jobs // {}) | to_entries[] | . as $j
     | ($j.value.steps // []) | to_entries[]
@@ -424,7 +419,7 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     [ "$n" -ge 3 ] || return 0  # passes: a job with no step after the first two has none to gate
     local gates="" g
     for g in "${ids[0]}" "${ids[1]}"; do
-      case "$g" in "-" | row | switch | *[!a-zA-Z0-9_-]*) continue ;; esac
+      case "$g" in "-" | row | *[!a-zA-Z0-9_-]*) continue ;; esac
       gates="$gates $g"
     done
     [ -n "${gates// /}" ] || return 0  # passes: a job gated by nothing is not judged by this rule
