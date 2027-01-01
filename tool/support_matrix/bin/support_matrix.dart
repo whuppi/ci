@@ -892,6 +892,9 @@ int _check(Model model, Map<String, String> runnerLabels, bool useCache) {
     }
   }
   _printProblems(problems);
+  for (final String notice in analysis.generated.notices) {
+    stdout.writeln('support: note: $notice');
+  }
   if (problems.isEmpty) {
     stdout.writeln('support: ok');
     return 0;
@@ -1114,6 +1117,9 @@ int _write(Model model, Map<String, String> runnerLabels) {
   } else if (unread == null && unreadStale) {
     File(unreadPath).deleteSync();
     stdout.writeln(unreadPath);
+  }
+  for (final String notice in analysis.generated.notices) {
+    stdout.writeln('support: note: $notice');
   }
   return 0;
 }

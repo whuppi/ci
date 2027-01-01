@@ -13,7 +13,7 @@ inputs:
     required: false
     default: 'tool/support.plan.json'
   row-step:
-    description: "How the name of the step that runs a row begins, in the jobs of the run. A row that a hosted machine or a virtual machine may run (actions/switch) is judged by it: one of its two jobs ran that step green and none ran it red, else the gate fails. The calling job needs the permission actions, at read"
+    description: "How the name of the step that runs a row begins, in the jobs of the run. A row that a hosted machine or a virtual machine may run (actions/switch) is judged by it: one of its two jobs ran that step green and none ran it red, else the gate fails; where the hosted job's name ends in [hosted], the virtual machine's job is the one required, except on a pull request from a fork. The calling job needs the permission actions, at read"
     required: false
     default: 'Run the row'
 runs:
@@ -35,6 +35,8 @@ runs:
         TABLE: ${{ inputs.table }}
         ROW_STEP: ${{ inputs.row-step }}
         REPOSITORY: ${{ github.repository }}
+        EVENT: ${{ github.event_name }}
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         RUN_ID: ${{ github.run_id }}
         RUN_ATTEMPT: ${{ github.run_attempt }}
         GH_TOKEN: ${{ github.token }}

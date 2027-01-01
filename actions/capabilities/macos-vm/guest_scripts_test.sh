@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests: guest_install.sh guest_user.sh guest_first.sh guest_arm64_user.sh guest_tools.sh guest_xcode.sh guest_cocoapods.sh
+# Tests: guest_quiet.sh guest_install.sh guest_user.sh guest_first.sh guest_arm64_user.sh guest_tools.sh guest_xcode.sh guest_cocoapods.sh
 # Proves the scripts that run inside macOS offline. Every program that would change a
 # system is a stub that writes down its words, and the test stops when one of them is
 # not found first: these scripts erase disks and shut machines down.
@@ -15,7 +15,7 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: $2"; fi; }
 
 mkdir -p "$dir/bin" "$dir/posts" "$dir/home"
-stubs="diskutil shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep"
+stubs="diskutil shutdown chown sysadminctl createhomedir pmset ssh-keygen launchctl sudo softwareupdate xcode-select clang lipo xcodebuild xip curl sleep stat pgrep"
 for stub in $stubs; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/bin/$stub"; done
 cat > "$dir/bin/curl" <<'STUB'
 #!/bin/sh
@@ -49,6 +49,13 @@ cat > "$dir/bin/softwareupdate" <<'STUB'
 STUB
 printf '#!/bin/sh\nexit "${TOOLS_ARE_THERE:-1}"\n' > "$dir/bin/xcode-select"
 printf '#!/bin/sh\necho "$ARCHS"\n' > "$dir/bin/lipo"
+printf '#!/bin/sh\necho "${CONSOLE:-}"\n' > "$dir/bin/stat"
+printf '#!/bin/sh\n[ -z "${SOUND:-}" ] || echo "$SOUND"\n' > "$dir/bin/pgrep"
+cat > "$dir/bin/sudo" <<'STUB'
+#!/bin/sh
+echo "sudo $*" >> "$CALLS"
+case "$*" in *"${SUDO_FAILS:-no such word}"*) exit 1 ;; esac
+STUB
 chmod +x "$dir"/bin/*
 export PATH="$dir/bin:$PATH"
 for stub in $stubs; do [ "$(command -v "$stub")" = "$dir/bin/$stub" ] || fail "the stub of $stub is not the one that runs"; done
@@ -109,10 +116,40 @@ has "$dir/posts/hostkey" "AAAAHOST"
 [ ! -e "$system/Library/LaunchDaemons/local.setup.first.plist" ] || fail "the job would run at every start"
 ok "the first start makes runner, turns ssh on, posts the host key and removes its job"
 rm -rf "$system/etc/sudoers.d"
+mkdir -p "$system/Users/admin"
+ln -s "$system/Users/admin" "$system/Users/runner"
 run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
 has "$dir/calls" "sysadminctl -addUser runner"
 [ "$(cat "$system/etc/sudoers.d/runner")" = "runner ALL=(ALL) NOPASSWD: ALL" ] || fail "runner has no sudo on arm64"
-ok "the arm64 system gets the same user"
+[ ! -L "$system/Users/runner" ] || fail "runner's home is still a link to admin's"
+[ -d "$system/Users/admin" ] || fail "admin's home was removed with the link"
+mkdir "$system/Users/runner"
+rm -rf "$system/etc/sudoers.d"
+run 0 sh "$here/guest_arm64_user.sh" SETUP_ROOT="$system" --
+[ -d "$system/Users/runner" ] || fail "a home that is no link was removed"
+ok "the arm64 system gets the same user, with a home of its own where the image had a link"
+
+run 0 bash "$here/guest_quiet.sh" --
+has "$dir/calls" "sudo -n mdutil -a -i off"
+has "$dir/calls" "sudo -n softwareupdate --schedule off"
+has "$dir/calls" "sudo -n tmutil disable"
+[ "$(grep -c '^sudo' "$dir/calls")" = 3 ] || { cat "$dir/calls" >&2; fail "more than the three was switched off"; }
+hasnt "$dir/calls" "STOP"
+for owner in admin runner; do
+  run 0 bash "$here/guest_quiet.sh" "CONSOLE=$owner" SOUND=343 --
+  hasnt "$dir/calls" "STOP"
+done
+for owner in root _windowserver loginwindow ''; do
+  run 0 bash "$here/guest_quiet.sh" "CONSOLE=$owner" SOUND=343 --
+  has "$dir/calls" "sudo -n kill -STOP 343"
+done
+run 0 bash "$here/guest_quiet.sh" CONSOLE=root --
+hasnt "$dir/calls" "STOP"
+ok "audiomxd is halted only while nobody is logged in at the screen"
+run 1 bash "$here/guest_quiet.sh" SUDO_FAILS=mdutil --
+has "$dir/out" "could not switch off: Spotlight's index"
+has "$dir/out" "switched off: Time Machine"
+ok "only the three named services go off, and one that stays on is named while the others go on"
 
 # --- the tools and Xcode ---------------------------------------------------
 

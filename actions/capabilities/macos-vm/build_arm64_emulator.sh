@@ -1,40 +1,74 @@
 #!/usr/bin/env bash
-# Builds the emulator of the arm64 machine and its firmware.
+# Builds what runs the arm64 machine: a QEMU whose accelerator Rootstock translates arm64
+# code inside a KVM machine, the program of Rootstock it loads, and the firmware.
 #
-# build.sh of a pinned commit of
-# github.com/steelbrain/experiment-macOS-arm64-on-linux-x86 does it, which pins its own
-# sources. The output folder is an arm64 image folder: qemu-system-aarch64,
-# ambrosia.bin, Config.cpio, packages.txt (the Ubuntu packages of every library the
-# emulator loads) and arch. pack_image.sh packs it, so that a row can fetch it instead of
-# building it. The folder appears only when the build succeeded. The host needs Rust,
-# which a hosted runner has.
+# tool/versions.env pins each part and says what it is. QEMU is built by reims-vgpu's own
+# installer, in folders of this build alone; Rootstock and the firmware are their releases,
+# by digest. The output folder is an arm64 image folder: qemu-system-aarch64,
+# rootstock.bin, ambrosia.bin, Config.cpio (the guest's kernel additions for reims-vgpu's
+# graphics device, made from the same commit as QEMU), packages.txt (the Ubuntu packages
+# of every library QEMU loads) and arch. pack_image.sh packs it, so that a row can fetch
+# it instead of building it. The folder appears only when the build succeeded.
+#
+# The build and the rows must run the same Ubuntu, since QEMU is bound to the libraries
+# of the one it was built on: both take ubuntu-26.04. The host needs Rust, which a hosted
+# runner has. The build takes about 20 minutes there.
 #
 # Usage: build_arm64_emulator.sh <work folder> <output folder>
 set -euo pipefail
 
-emulator_commit=300438153ef68adc65f6d86ec3fa6c850b81e64b
-
 here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../../.." && pwd)"
 [ $# -eq 2 ] || { echo "usage: $0 <work folder> <output folder>" >&2; exit 2; }
+source "$root/tool/versions.env"
 out="$2"
 rm -rf "${1:?}" "${out:?}" "$out.part"
 mkdir -p "$1" "$out.part"
 work="$(cd "$1" && pwd)"
+source="$work/reims-vgpu"
 began=$SECONDS
 
-bash "$here/../../../tool/ci/apt_install.sh" build-essential git ninja-build pkg-config flex bison bzip2 cmake \
-  python3-venv python3-tomli libglib2.0-dev libpixman-1-dev libslirp-dev zlib1g-dev device-tree-compiler libfdt-dev \
-  libgnutls28-dev libpipewire-0.3-dev libpulse-dev libasound2-dev libusb-1.0-0-dev libspice-server-dev \
-  libspice-protocol-dev libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
-  libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libgl1-mesa-dev \
-  libegl1-mesa-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev libgtk-3-dev clang lld cpio
+# The installer adds what else QEMU's build needs. These are for Config.cpio and the firmware.
+bash "$root/tool/ci/apt_install.sh" git make clang lld cpio python3 unzip
 
-git init -q "$work/emulator"
-git -C "$work/emulator" fetch -q --depth 1 https://github.com/steelbrain/experiment-macOS-arm64-on-linux-x86 "$emulator_commit"
-git -C "$work/emulator" checkout -q FETCH_HEAD
-WORK="$work/build" CONFIRM=1 bash "$work/emulator/scripts/build.sh"
-cp "$work/build/reims-vgpu/build/qemu-aarch64/qemu-system-aarch64" "$work/build/ambrosia/target/ambrosia.bin" \
-  "$work/build/reims-vgpu/firmware/ambrosia/build/Config.cpio" "$out.part/"
+releases=https://github.com/steelbrain
+bash "$root/tool/fetch_verified.sh" "$releases/rootstock/releases/download/v$ROOTSTOCK_VERSION/rootstock-$ROOTSTOCK_VERSION-x86_64.tar.gz" \
+  "$ROOTSTOCK_SHA256_LINUX_X64" "$work/rootstock.tar.gz"
+bash "$root/tool/fetch_verified.sh" "$releases/ambrosia/releases/download/v$AMBROSIA_VERSION/ambrosia-$AMBROSIA_VERSION.zip" \
+  "$AMBROSIA_SHA256" "$work/ambrosia.zip"
+mkdir "$work/rootstock"
+tar -C "$work/rootstock" --strip-components=1 --no-same-owner -xzf "$work/rootstock.tar.gz"
+unzip -q "$work/ambrosia.zip" -d "$work/firmware"
+cp "$work/rootstock/monitor/monitor.bin" "$out.part/rootstock.bin"
+cp "$work/firmware/ambrosia-$AMBROSIA_VERSION/ambrosia.bin" "$out.part/"
+
+git init -q "$source"
+git -C "$source" fetch -q --depth 1 https://github.com/steelbrain/reims-vgpu "$REIMS_VGPU_COMMIT"
+git -C "$source" checkout -q FETCH_HEAD
+git -C "$source" submodule update --init --depth 1 vendor/qemu
+qemu="$(git -C "$source/vendor/qemu" rev-parse HEAD)"
+if [ "$qemu" != "$REIMS_VGPU_QEMU_COMMIT" ]; then
+  echo "::error::macos-vm: reims-vgpu $REIMS_VGPU_COMMIT brings QEMU $qemu, and tool/versions.env pins $REIMS_VGPU_QEMU_COMMIT" >&2
+  exit 1
+fi
+(
+  cd "$source"
+  # Its checks of the host are for its graphics device, which the machine does not have.
+  export REIMS_INSTALL_SKIP_HOST_CHECKS=1
+  export XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" CARGO_INSTALL_ROOT="$work/cargo"
+  bash scripts/install-ctl.sh --yes
+)
+cp "$work/data/reims-ctl/qemu/current/bin/qemu-system-aarch64" "$out.part/"
+
+kexts="$source/guest/prebuilt-arm64e"
+make -C "$source/firmware/ambrosia" config-bundle GRAFT="$kexts/Graft-arm64e.kext" \
+  REIMS_GRAPHICS="$kexts/ReimsGraphics.kext" RGFXGATE="$kexts/RgfxGate.kext"
+cp "$source/firmware/ambrosia/build/Config.cpio" "$out.part/"
+
+# `check=abi` compares the two halves and needs no KVM.
+"$out.part/qemu-system-aarch64" -machine none -nodefaults -display none \
+  -accel "rootstock,monitor=$out.part/rootstock.bin,check=abi" ||
+  { echo "::error::macos-vm: this QEMU and Rootstock $ROOTSTOCK_VERSION do not fit together" >&2; exit 1; }
 
 ldd "$out.part/qemu-system-aarch64" | awk '$3 ~ /^\// { print $3 }' | while IFS= read -r library; do
   path="$(realpath "$library")"

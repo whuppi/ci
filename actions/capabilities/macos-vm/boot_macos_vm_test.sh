@@ -37,10 +37,16 @@ cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
 #!/usr/bin/env bash
 echo "qemu $*" >> "$CALLS"
 echo "key in qemu: ${MACOS_VM_IMAGE_KEY:-none}" >> "$CALLS"
+[ -z "${QEMU_DIES:-}" ] || kill -s "$QEMU_DIES" "$$"
+[ -z "${QEMU_REFUSES:-}" ] || { echo "$QEMU_REFUSES" >&2; exit "${QEMU_EXIT:-1}"; }
 echo "a line of qemu"
 exec sleep "${QEMU_LIVES:-60}"
 STUB
-cp "$dir/bin/qemu-system-x86_64" "$dir/arm/qemu-system-aarch64"
+{
+  head -n 1 "$dir/bin/qemu-system-x86_64"
+  echo 'case "$*" in *check=on*) echo "${CHECK_SAYS:-Rootstock can run here}"; exit "${CHECK_EXIT:-0}" ;; esac'
+  tail -n +2 "$dir/bin/qemu-system-x86_64"
+} > "$dir/arm/qemu-system-aarch64"
 cat > "$dir/bin/qemu-img" <<'STUB'
 #!/usr/bin/env bash
 echo "qemu-img $*" >> "$CALLS"
@@ -73,7 +79,10 @@ echo "$*" > "$SSH_WORDS"
 if [ -n "${BY_PASSWORD:-}" ] && [ -f "$KEY_IS_IN" ] && [ -z "${PASSWORD_STAYS:-}" ]; then exit 255; fi
 case "$last" in
   *authorized_keys*) cat > "$KEY_IS_IN" ;;
-  "bash -s") cat > /dev/null; sleep "${TOOLS_SLEEP:-0}" ;;
+  "sudo -n true"*) exit "${HOME_EXIT:-0}" ;;
+  "bash -s")
+    if grep mdutil > /dev/null; then echo "quiet as $user" >> "$CALLS"; exit "${QUIET_EXIT:-0}"; fi
+    sleep "${TOOLS_SLEEP:-0}" ;;
   sw_vers*) echo "a stub of macOS" ;;
 esac
 STUB
@@ -85,7 +94,7 @@ echo "ssh-ed25519 AAAAX64 a comment" > "$dir/image/ssh_host.pub"
 for name in OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 disk.qcow2; do echo "$name" > "$dir/image/$name"; done
 echo arm64 > "$dir/arm/arch"
 echo libslirp0 > "$dir/arm/packages.txt"
-for name in ambrosia.bin Config.cpio; do echo "$name" > "$dir/arm/$name"; done
+for name in rootstock.bin ambrosia.bin Config.cpio; do echo "$name" > "$dir/arm/$name"; done
 echo "the arm64 disk" > "$dir/system/disk.img"
 echo "sha256:x" > "$dir/system/digest"
 python3 - "$dir/system" <<'PYTHON'
@@ -147,8 +156,14 @@ has "$dir/out" "the virtual machine ended before ssh answered"
 has "$dir/out" "a line of qemu"
 ok "a machine that ends early is red, with the end of qemu's log"
 run 1 QEMU_LIVES=0
-has "$dir/out" "qemu ended right after its start"
-ok "a qemu that refuses its arguments is red at once"
+has "$dir/out" "qemu ended right after its start, by exit code 0; it said: a line of qemu"
+run 1 QEMU_DIES=ILL
+has "$dir/out" "qemu ended right after its start, by signal ILL; it said: nothing"
+run 1 QEMU_REFUSES="no such machine"
+has "$dir/out" "by exit code 1; it said: no such machine"
+run 1 QEMU_REFUSES="no such machine" QEMU_EXIT=255
+has "$dir/out" "by exit code 255; it said: no such machine"
+ok "a qemu that does not start is red at once and says why, also when a signal ended it without a word"
 run 1 SSH_HANGS=1 MACOS_VM_LOGIN_LIMIT=1 MACOS_VM_TRY_LIMIT=1
 has "$dir/out" "ssh did not answer within 1 seconds"
 has "$dir/out" "the last screen is $dir/vm/shots/last.png"
@@ -168,14 +183,28 @@ run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
 has "$dir/calls" "apt libslirp0"
 has "$dir/calls" "-M vmapple,uuid=4711,"
 has "$dir/calls" "-m 8192M"
+has "$dir/calls" "-accel rootstock,monitor=$dir/arm/rootstock.bin,store=$dir/vm/translated-code,store-size=15G"
+has "$dir/calls" "share=on,prealloc=on"
 hasnt "$dir/calls" "Config.cpio"
 [ "$(cat "$dir/vm/aux.img")" = "the rest" ] || fail "aux.img is not nvram.bin without its first 16 KiB"
 ok "the arm64 machine gets the number and the variables of the pulled system"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=1 CHECK_SAYS="this host's KVM lacks immediate exits"
+has "$dir/out" "cannot run an arm64 machine here (exit 1): this host's KVM lacks immediate exits"
+hasnt "$dir/calls" "-M vmapple"
+ok "a host Rootstock refuses is red with its own sentence, before the machine starts"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" CHECK_EXIT=2 MACOS_VM_TRANSLATED="$dir/elsewhere"
+has "$dir/calls" "store=$dir/elsewhere,"
+ok "a processor Rootstock could not test is no refusal, and the translated code goes where it is told"
 has "$dir/calls" "ssh password admin: cat > /tmp/user.sh"
-has "$dir/calls" "ssh password runner: sudo -n true"
+has "$dir/calls" "ssh password runner: sudo -n true && test -O ~ && test -w ~"
 has "$dir/calls" "ssh runner: sw_vers"
 has "$dir/vm/known_hosts" "ssh-ed25519 AAAAARM"
 ok "admin makes the user runner, whose key is then used"
+has "$dir/calls" "quiet as runner"
+hasnt "$dir/out" "::warning::"
+run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" QUIET_EXIT=1
+has "$dir/out" "::warning::macos-vm: not everything"
+ok "what a row never needs is switched off, and what cannot be is a warning, never red"
 run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" MACOS_VM_ARM64_BUNDLE=true
 has "$dir/calls" "Config.cpio"
 ok "the kernel additions are loaded when they are asked for"
@@ -186,6 +215,10 @@ ok "an arm64 machine that never answers is red and is ended"
 run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" TOOLS_SLEEP=30 MACOS_VM_ARM64_TOOLS_LIMIT=1
 has "$dir/out" "the Command Line Tools were not installed"
 ok "tools that hang are red at their limit"
+run 1 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm" HOME_EXIT=1
+has "$dir/out" "a home that is not its own"
+hasnt "$dir/calls" "quiet as"
+ok "a user whose home is another's is red at once, before the long steps"
 
 # --- a guest that does not shut down ---------------------------------------
 

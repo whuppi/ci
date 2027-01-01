@@ -2,7 +2,7 @@
 # Tests: prepare_arm64.sh pull_tart_image.sh build_arm64_emulator.sh
 # Proves offline how a row gets the arm64 system and its emulator. The scripts run in a
 # copy of their tree with pins of its own; go is a stub that "builds" a stub of the
-# puller, git one that brings a stub of the emulator's build.
+# puller, git one that brings a stub of QEMU's installer and of the firmware's Makefile.
 # Run by `make test-tools`.
 set -euo pipefail
 
@@ -22,7 +22,17 @@ cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/c
 printf '#!/usr/bin/env bash\necho "apt" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 pinned="sha256:$(printf '%064d' 7)"
 echo "CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST=\"$pinned\"" > "$dir/pins"
-cp "$dir/pins" "$dir/ci/tool/versions.env"
+{
+  cat "$dir/pins"
+  echo 'REIMS_VGPU_COMMIT=c0; REIMS_VGPU_QEMU_COMMIT=c1'
+  echo 'ROOTSTOCK_VERSION=9; ROOTSTOCK_SHA256_LINUX_X64=d9; AMBROSIA_VERSION=8; AMBROSIA_SHA256=d8'
+} > "$dir/build-pins"
+cp "$dir/build-pins" "$dir/ci/tool/versions.env"
+cat > "$dir/ci/tool/fetch_verified.sh" <<'STUB'
+echo "fetch $1 $2" >> "$CALLS"
+[ -z "${FETCH_FAILS:-}" ] || exit 1
+echo archive > "$3"
+STUB
 cat > "$scripts/fetch_image.sh" <<'STUB'
 echo "fetch_image $INPUTS_ARCH $INPUTS_IMAGE" >> "$CALLS"
 exit "${FETCH_EXIT:-0}"
@@ -43,15 +53,32 @@ STUB
 cat > "$dir/bin/git" <<'STUB'
 #!/usr/bin/env bash
 echo "git $*" >> "$CALLS"
+if [ "${3:-}" = rev-parse ]; then echo "${QEMU_COMMIT:-c1}"; fi
 [ "${3:-}" = checkout ] || exit 0
 mkdir -p "$2/scripts"
-cat > "$2/scripts/build.sh" <<'BUILD'
+cat > "$2/scripts/install-ctl.sh" <<'BUILD'
 [ -z "${BUILD_FAILS:-}" ] || exit 1
-mkdir -p "$WORK/reims-vgpu/build/qemu-aarch64" "$WORK/ambrosia/target" "$WORK/reims-vgpu/firmware/ambrosia/build"
-echo qemu > "$WORK/reims-vgpu/build/qemu-aarch64/qemu-system-aarch64"
-echo ambrosia > "$WORK/ambrosia/target/ambrosia.bin"
-echo bundle > "$WORK/reims-vgpu/firmware/ambrosia/build/Config.cpio"
+mkdir -p "$XDG_DATA_HOME/reims-ctl/qemu/current/bin"
+printf '#!/usr/bin/env bash\necho "qemu $*" >> "$CALLS"\nexit "${ABI_EXIT:-0}"\n' > "$XDG_DATA_HOME/reims-ctl/qemu/current/bin/qemu-system-aarch64"
+chmod +x "$XDG_DATA_HOME/reims-ctl/qemu/current/bin/qemu-system-aarch64"
 BUILD
+STUB
+# The archives are stubs, so what unpacks them puts the two files in their places.
+cat > "$dir/bin/tar" <<'STUB'
+#!/usr/bin/env bash
+mkdir -p "$2/monitor"
+echo rootstock > "$2/monitor/monitor.bin"
+STUB
+cat > "$dir/bin/unzip" <<'STUB'
+#!/usr/bin/env bash
+mkdir -p "$4/ambrosia-8"
+echo ambrosia > "$4/ambrosia-8/ambrosia.bin"
+STUB
+cat > "$dir/bin/make" <<'STUB'
+#!/usr/bin/env bash
+echo "make $*" >> "$CALLS"
+mkdir -p "$2/build"
+echo bundle > "$2/build/Config.cpio"
 STUB
 printf '#!/usr/bin/env bash\nprintf "\\tlinux-vdso.so.1 (0x1)\\n\\tlibb.so.1 => /lib/libb.so.1 (0x1)\\n\\tliba.so.0 => /lib/liba.so.0 (0x1)\\n"\n' > "$dir/bin/ldd"
 printf '#!/usr/bin/env bash\necho "/usr$1"\n' > "$dir/bin/realpath"
@@ -103,11 +130,15 @@ run 0 prepare_arm64.sh --
 has "$dir/out" "it is built here"
 has "$dir/calls" "pull cirruslabs/macos-golden-gate-xcode"
 hasnt "$dir/calls" "fetch_image"
-[ "$(ls "$dir/image" | tr '\n' ' ')" = "Config.cpio ambrosia.bin arch packages.txt qemu-system-aarch64 " ] || { ls "$dir/image" >&2; fail "the emulator's folder holds other files"; }
+[ "$(ls "$dir/image" | tr '\n' ' ')" = "Config.cpio ambrosia.bin arch packages.txt qemu-system-aarch64 rootstock.bin " ] || { ls "$dir/image" >&2; fail "the emulator's folder holds other files"; }
 [ "$(cat "$dir/image/arch")" = arm64 ] || fail "the emulator's folder does not say arm64"
 [ "$(tr '\n' ' ' < "$dir/image/packages.txt")" = "liba0 libb1 " ] || { cat "$dir/image/packages.txt" >&2; fail "wrong packages"; }
 [ ! -e "$dir/image.build" ] || fail "the build's own files are still there"
-ok "with no archive named the emulator is built, and the packages of its libraries are listed"
+has "$dir/calls" "fetch https://github.com/steelbrain/rootstock/releases/download/v9/rootstock-9-x86_64.tar.gz d9"
+has "$dir/calls" "fetch https://github.com/steelbrain/ambrosia/releases/download/v8/ambrosia-8.zip d8"
+has "$dir/calls" "https://github.com/steelbrain/reims-vgpu c0"
+has "$dir/calls" "check=abi"
+ok "with no archive named the emulator is built from the pins, and the packages of its libraries are listed"
 fresh
 run 0 prepare_arm64.sh INPUTS_IMAGE=ghcr.io/o/e@sha256:1 --
 has "$dir/calls" "fetch_image arm64 ghcr.io/o/e@sha256:1"
@@ -146,4 +177,14 @@ fresh
 run 1 prepare_arm64.sh BUILD_FAILS=1 --
 [ ! -e "$dir/image" ] || fail "a build that failed left an emulator"
 ok "a build that fails is red and leaves no emulator"
+fresh
+run 1 prepare_arm64.sh QEMU_COMMIT=c2 --
+has "$dir/out" "brings QEMU c2, and tool/versions.env pins c1"
+[ ! -e "$dir/image" ] || fail "a build of another QEMU left an emulator"
+run 1 prepare_arm64.sh FETCH_FAILS=1 --
+[ ! -e "$dir/image" ] || fail "a build without its firmware left an emulator"
+run 1 prepare_arm64.sh ABI_EXIT=1 --
+has "$dir/out" "do not fit together"
+[ ! -e "$dir/image" ] || fail "two halves that do not fit left an emulator"
+ok "another QEMU than the pinned one, a digest that fails and halves that do not fit are red"
 echo "prepare_arm64_test: all cases pass"

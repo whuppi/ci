@@ -7,6 +7,10 @@
 # SETUP_ROOT is for the offline test: a folder put before the system's own.
 root="${SETUP_ROOT:-}"
 set -e
+# Cirrus Labs' images with tools make /Users/runner a link to /Users/admin, for actions that
+# have that path in them. The new user would get admin's home, and could not write to it.
+# The vanilla images have no such link.
+if [ -L "$root/Users/runner" ]; then rm "$root/Users/runner"; fi
 sysadminctl -addUser runner -fullName runner -password runner -home /Users/runner -admin
 createhomedir -c -u runner
 mkdir -p "$root/etc/sudoers.d"

@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The time limits and pauses the macos-vm scripts share; every other limit of a script is
 # declared in its own block. macos_vm_lib.sh sources it. The numbers fit the x64 machine;
-# action.yml gives larger ones for the emulated arm64 machine.
+# action.yml gives larger ones for the arm64 machine, whose code is translated.
 : "${MACOS_VM_LOGIN_LIMIT:=900}"      # seconds the guest may take to answer ssh
 : "${MACOS_VM_LOGIN_PAUSE:=10}"       # seconds between two tries of ssh
 : "${MACOS_VM_TRY_LIMIT:=40}"         # seconds one short command over ssh may take

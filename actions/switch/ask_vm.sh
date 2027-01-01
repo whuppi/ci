@@ -3,12 +3,14 @@
 # leave or skip, and writes whether the virtual machine's job runs the row.
 #
 # Env: REPOSITORY (owner/name), RUN_ID, RUN_ATTEMPT, PARTNER (the hosted row's
-# name), EVENT and HEAD_REPO (a pull request whose head is another repository
-# is a fork's), CLAIM_FILE (the file the claim is written to when this job
+# name), REQUIRED (true for the job that always runs the row), EVENT and
+# HEAD_REPO (a pull request whose head is another repository is a fork's),
+# CLAIM_FILE (the file the claim is written to when this job
 # runs the row; the action uploads it), GH_TOKEN for the gh command, which is
 # $GH (default gh). SWITCH_LOOKS is the most looks at the hosted job (default
 # 60); when they are used up the job runs the row.
-# Result, written to the file RESULT_FILE names: `run`, true or false.
+# Results, written to the file RESULT_FILE names: `run`, true or false, and
+# `claim`, true when the claim file was written.
 # Usage: ask_vm.sh
 : "${SWITCH_PAUSE:=10}"   # seconds between two looks at the hosted job
 set -euo pipefail
@@ -45,11 +47,18 @@ case "$word" in
   leave | skip)
     echo "switch: this job leaves the row: $why"
     write_result run false
+    write_result claim false
+    ;;
+  always)
+    echo "switch: this job runs the row in the virtual machine and claims nothing: $why"
+    write_result run true
+    write_result claim false
     ;;
   *)
     echo "switch: this job claims the row and runs it in the virtual machine: $why"
     mkdir -p "$(dirname "${CLAIM_FILE:?switch: CLAIM_FILE is not set}")"
     printf '%s\n' "${PARTNER:-}" > "$CLAIM_FILE"
     write_result run true
+    write_result claim true
     ;;
 esac

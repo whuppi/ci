@@ -1,8 +1,8 @@
 name: macOS virtual machine
 description: >
   Boots macOS in a virtual machine on a GitHub-hosted x64 Linux runner and waits
-  until ssh answers: x64 under KVM, arm64 in an emulated Apple chip, which is far
-  slower. It frees the runner's disk and gets the system: for x64 our encrypted
+  until ssh answers, both under KVM; the code of an arm64 system is translated by
+  Rootstock, which is slower and needs an ubuntu-26.04 runner. It frees the runner's disk and gets the system: for x64 our encrypted
   image, by its digest; for arm64 one of Cirrus Labs' public images, by the
   digest tool/versions.env pins, with an emulator from our own archive or built here;
   run_row_in_macos_vm.sh runs a make target in the machine and stop_macos_vm.sh
@@ -40,7 +40,7 @@ inputs:
     required: false
     default: ""
   login-limit:
-    description: Seconds the machine may take to answer ssh; empty means 900 for x64 and 2700 for arm64.
+    description: Seconds the machine may take to answer ssh; empty means 900 for x64 and 1200 for arm64.
     required: false
     default: ""
   command-limit:
@@ -52,11 +52,11 @@ inputs:
     required: false
     default: ""
   copy-limit:
-    description: Seconds one copy into the machine may take; empty means 600 for x64 and 3600 for arm64.
+    description: Seconds one copy into the machine may take; empty means 600 for x64 and 1800 for arm64.
     required: false
     default: ""
   setup-limit:
-    description: Seconds the setup of a row's keys in the machine may take (SDKs, browsers, simulator); empty means 2400 for x64 and 10800 for arm64.
+    description: Seconds the setup of a row's keys in the machine may take (SDKs, browsers, simulator); empty means 2400 for x64 and 7200 for arm64.
     required: false
     default: ""
   results-limit:
@@ -85,11 +85,12 @@ runs:
         bash "$GITHUB_ACTION_PATH/prepare_host.sh"
         bash "$GITHUB_ACTION_PATH/clear_disk.sh"
 
-    # The arm64 disk is a raw file of up to 93 GB, which each boot copies.
+    # The arm64 disk is a raw file of up to 93 GB, which each boot copies. What stays free
+    # beside the volume holds the translated code, which grows to 15 GB at most.
     - name: Mount a compressed volume
       if: inputs.arch == 'arm64'
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/mount_volume.sh" "$RUNNER_TEMP/macos-vm-volume" 15
+      run: bash "$GITHUB_ACTION_PATH/mount_volume.sh" "$RUNNER_TEMP/macos-vm-volume" 25
 
     - name: Get the arm64 system and its emulator
       if: inputs.arch == 'arm64'
@@ -122,14 +123,15 @@ runs:
         MACOS_VM_SYSTEM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/system', runner.temp) || '' }}
         IOS_SIMULATOR_SCALE: ${{ inputs.simulator-scale || (inputs.arch == 'arm64' && '6' || '1') }}
         MACOS_VM_DIR: ${{ inputs.arch == 'arm64' && format('{0}/macos-vm-volume/state', runner.temp) || '' }}
+        MACOS_VM_TRANSLATED: ${{ runner.temp }}/macos-vm-translated-code
         INPUTS_CPUS: ${{ inputs.cpus }}
         MACOS_VM_ANDROID: ${{ inputs.android }}
         INPUTS_MEMORY_MB: ${{ inputs.memory-mb }}
-        MACOS_VM_LOGIN_LIMIT: ${{ inputs.login-limit || (inputs.arch == 'arm64' && '2700' || '900') }}
+        MACOS_VM_LOGIN_LIMIT: ${{ inputs.login-limit || (inputs.arch == 'arm64' && '1200' || '900') }}
         MACOS_VM_TRY_LIMIT: ${{ inputs.command-limit || (inputs.arch == 'arm64' && '300' || '40') }}
         MACOS_VM_LOST_LIMIT: ${{ inputs.lost-limit || (inputs.arch == 'arm64' && '600' || '120') }}
-        MACOS_VM_COPY_LIMIT: ${{ inputs.copy-limit || (inputs.arch == 'arm64' && '3600' || '600') }}
-        MACOS_VM_SETUP_LIMIT: ${{ inputs.setup-limit || (inputs.arch == 'arm64' && '10800' || '2400') }}
+        MACOS_VM_COPY_LIMIT: ${{ inputs.copy-limit || (inputs.arch == 'arm64' && '1800' || '600') }}
+        MACOS_VM_SETUP_LIMIT: ${{ inputs.setup-limit || (inputs.arch == 'arm64' && '7200' || '2400') }}
         MACOS_VM_RESULTS_LIMIT: ${{ inputs.results-limit || (inputs.arch == 'arm64' && '240' || '60') }}
       run: |
         set -euo pipefail

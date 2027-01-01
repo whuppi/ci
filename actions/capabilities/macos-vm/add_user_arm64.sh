@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes the user `runner` in a freshly started arm64 system, through the user `admin`
-# that Cirrus Labs' images have, and installs the Command Line Tools when it lacks them.
+# that Cirrus Labs' images have, switches off what costs time and no package calls
+# (guest_quiet.sh), and installs the Command Line Tools when the system lacks them.
 #
 # It runs after every boot, since the system is used as it was pulled. The guest's host
 # key is read by ssh-keyscan from 127.0.0.1, where only this machine's qemu listens; from
@@ -37,7 +38,12 @@ make_user() {
 bounded "$MACOS_VM_LOGIN_LIMIT" make_user || vm_fail "the user runner could not be made"
 
 export VM_LOGIN="runner"
-bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true' || vm_fail "the user runner cannot log in or has no sudo"
+bounded "$MACOS_VM_TRY_LIMIT" vm_ssh_password 'sudo -n true && test -O ~ && test -w ~' ||
+  vm_fail "the user runner cannot log in, has no sudo, or has a home that is not its own"
+quiet() {
+  vm_ssh_password 'bash -s' < "$here/guest_quiet.sh"
+}
+bounded "$MACOS_VM_LOGIN_LIMIT" quiet || echo "::warning::macos-vm: not everything a row never needs could be switched off, so the machine stays busy for longer" >&2
 tools() {
   vm_ssh_password 'bash -s' < "$here/guest_tools.sh"
 }

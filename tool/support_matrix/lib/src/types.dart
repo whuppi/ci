@@ -38,12 +38,32 @@ class Runner {
   final int? slowdown;
 }
 
+/// How a runner's rows use its virtual machine: a `vm`'s `use`.
+enum StandInUse {
+  /// Two jobs, and one of them runs the row: the runner's own when it gets a
+  /// machine in time, else the virtual machine's.
+  fallback,
+
+  /// One job, in the virtual machine. The runner's own machines are never
+  /// asked for.
+  always,
+
+  /// Two jobs: the virtual machine's always runs the row and must pass, and
+  /// the runner's own runs it too when it gets a machine.
+  both,
+}
+
 /// A virtual machine that stands in for a runner whose machines are not always
-/// to be had: a runner's `vm`. Each row of that runner is then two jobs of a
-/// run, one on the runner and one in the machine, and one of them runs it.
+/// to be had: a runner's `vm`. By its [use], each row of that runner is two
+/// jobs of a run, one on the runner and one in the machine, or the machine's
+/// job alone.
 class StandIn {
   /// Creates a substitute.
-  const StandIn(this.runner, this.keys, this.minutes);
+  const StandIn(this.runner, this.keys, this.minutes,
+      [this.use = StandInUse.fallback]);
+
+  /// How the runner's rows use the machine.
+  final StandInUse use;
 
   /// The runner key the virtual machine boots on.
   final String runner;
@@ -134,7 +154,12 @@ class Check {
     this.permissions = const <String, String>{},
     this.permissionsWhy,
     this.onForks = false,
+    this.noVmWhy,
   });
+
+  /// Why the check's rows never run in their runner's virtual machine (the
+  /// check's `vm: false` and its `vm_why`); null for a check that runs there.
+  final String? noVmWhy;
 
   /// Whether the check's rows run on a pull request from a fork although their
   /// grant writes: GitHub lowers a fork's token to read, and the capabilities

@@ -3,7 +3,7 @@
 # monitor and screen, the web server a guest is set up from, and ssh into the guest.
 #
 # Source it after setting `vm`, the folder of one machine, as an absolute path. It
-# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, monitor (qemu's control
+# sources tool/ci/capability_lib.sh and macos_vm_limits.sh. In the folder: pid, port, held, monitor (qemu's control
 # socket), qemu.log, known_hosts, id_ed25519, shots/last.png and the other screens;
 # while an image is built also web/ (what the guest may fetch), posts/ (the last text
 # the guest posted under each name) and guest.log (all of them).
@@ -26,12 +26,16 @@
 #   vm_quit                   ends qemu now
 #   vm_wait_end               waits until qemu ended by itself; status 1 at the limit
 #   vm_report                 names the last screen and prints the end of qemu's log
+#   vm_last_words             prints the last line of qemu's log, or `nothing`
 #   vm_give_up <text>         saves a last screen, reports, ends qemu and the script
 #   vm_known_host <file>      records the guest's host key, read from a .pub file
 #   vm_ssh_command            fills the array VM_SSH with ssh into the guest, with the
 #                             run's own key
 #   vm_ssh <command>          runs a command in the guest with that key
 #   vm_ssh_password <command> the same with the image's password
+#   vm_hold                   opens one connection that stays until the machine ends. With
+#                             nobody logged in at the screen, macOS may end a user's services,
+#                             a booted iOS simulator among them, after the last one closes
 #   vm_wait_login             waits until the password login works; status 1, with a
 #                             line that says why, when the machine ends or time is up
 #   vm_recovery <name>        picks the recovery system in the boot menu, opens its
@@ -61,7 +65,7 @@ vm_need_numbers() {
 image_files() {
   case "$1" in
     x64) printf '%s\n' arch OVMF_CODE.fd OVMF_VARS.fd OpenCore.qcow2 ssh_host.pub disk.qcow2 ;;
-    arm64) printf '%s\n' arch qemu-system-aarch64 ambrosia.bin Config.cpio packages.txt ;;
+    arm64) printf '%s\n' arch qemu-system-aarch64 rootstock.bin ambrosia.bin Config.cpio packages.txt ;;
     *) vm_fail "the arch is x64 or arm64, got '$1'" ;;
   esac
 }
@@ -101,14 +105,21 @@ vm_args() {
 }
 
 vm_start() {
+  local pid code=0 how
   mkdir -p "$vm/shots"
   rm -f "$vm/monitor" "$vm/pid"
   nohup "${VM_QEMU:-qemu-system-x86_64}" "${VM_ARGS[@]}" "$@" > "$vm/qemu.log" 2>&1 < /dev/null &
-  printf '%s\n' "$!" > "$vm/pid"
+  pid=$!
+  printf '%s\n' "$pid" > "$vm/pid"
   sleep "$MACOS_VM_START_PAUSE"
   if ! vm_alive; then
+    # A program that a signal ends writes nothing, so its exit code is the reason then.
+    wait "$pid" || code=$?
+    how="exit code $code"
+    # 255 is above 128 too, and no signal has that number.
+    if [ "$code" -gt 128 ] && kill -l "$((code - 128))" > /dev/null 2>&1; then how="signal $(kill -l "$((code - 128))")"; fi
     vm_report
-    vm_fail "qemu ended right after its start"
+    vm_fail "qemu ended right after its start, by $how; it said: $(vm_last_words)"
   fi
 }
 
@@ -143,6 +154,13 @@ vm_wait_end() {
     if clock_past "$(clock_at)" "$deadline"; then return 1; fi
     sleep 2
   done
+}
+
+# The last line qemu wrote that is not empty.
+vm_last_words() {
+  local line
+  line="$(awk 'NF { line = $0 } END { print line }' "$vm/qemu.log" 2>/dev/null)"
+  printf '%s' "${line:-nothing}"
 }
 
 vm_report() {
@@ -200,6 +218,12 @@ vm_ssh_password() {
   vm_ssh_options
   SSHPASS="$user" sshpass -e ssh "${SSH_OPTIONS[@]}" -o PubkeyAuthentication=no \
     -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 "$user@127.0.0.1" "$@"
+}
+
+vm_hold() {
+  vm_ssh_command
+  nohup "${VM_SSH[@]}" 'while :; do sleep 60; done' > /dev/null 2>&1 < /dev/null &
+  printf '%s\n' "$!" > "$vm/held"
 }
 
 vm_wait_login() {

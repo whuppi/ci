@@ -4,7 +4,7 @@
 # The image folder is only read, so every boot starts from the same bytes. x64 runs
 # under KVM, the same machine on Intel and AMD hosts (macos_vm_lib.sh): the disk and
 # OpenCore each get a qcow2 overlay in the state folder, and the firmware's variables are
-# copied there. arm64 is emulated without KVM and far slower (boot_arm64.sh): its image
+# copied there. arm64 is translated under KVM and slower (boot_arm64.sh): its image
 # folder holds the emulator, and the system comes from a folder of its own, whose disk is
 # copied, since that machine opens the disk twice and takes no overlay.
 #

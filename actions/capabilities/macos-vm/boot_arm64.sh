@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Starts the arm64 macOS machine: an Apple chip emulated in software, qemu's vmapple
-# machine with no graphics. It starts qemu and returns; the caller waits for ssh.
+# Starts the arm64 macOS machine: qemu's vmapple machine with no graphics, whose arm64
+# code Rootstock translates to x64 inside a KVM machine. It starts qemu and returns; the
+# caller waits for ssh.
+#
+# Rootstock is asked first whether it can run on this processor; its own sentence is the
+# error when it cannot. It keeps the code it translated in a file, so that code used twice
+# is translated once. It takes up to 5 GB of memory beside the guest's.
 #
 # The arguments of qemu follow boot-ambrosia.sh of
 # github.com/steelbrain/experiment-macOS-arm64-on-linux-x86, without its graphics card.
-# The emulator and its firmware (ambrosia.bin) come from the image folder. The machine's
+# The emulator, Rootstock and the firmware come from the image folder. The machine's
 # number and its aux.img are made from the pulled system's config.json and nvram.bin;
 # aux.img and disk.img, which the caller put there, are the state folder's own and are
 # written to.
 # An emulator that ends right away fails here, with the end of its log.
 #
-# Input by environment: MACOS_VM_ARM64_BUNDLE, `true` loads Config.cpio, the kernel
-# additions of that project; without it the guest starts as Apple made it (default false).
+# Input by environment:
+#   MACOS_VM_ARM64_BUNDLE   `true` loads Config.cpio, the kernel additions of that project;
+#                           without it the guest starts as Apple made it (default false)
+#   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
+#                           state folder). It grows to 15 GB at most; a row used 1 to 2
 #
 # Usage: boot_arm64.sh <image folder> <system folder> <state folder> <cpus> <memory in MB> <ssh port>
 set -euo pipefail
@@ -30,6 +38,15 @@ packages=()
 while IFS= read -r name; do packages+=("$name"); done < "$image/packages.txt"
 bash "$here/../../../tool/ci/apt_install.sh" "${packages[@]}"
 
+# 0: it can. 2: this processor could not be tested, which is no refusal.
+code=0
+answer="$(bounded_out "$MACOS_VM_TRY_LIMIT" "$image/qemu-system-aarch64" -machine none -nodefaults -display none \
+  -accel "rootstock,monitor=$image/rootstock.bin,check=on" 2>&1)" || code=$?
+echo "macos-vm: ${answer:-Rootstock gave no answer}"
+if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then
+  vm_fail "Rootstock cannot run an arm64 machine here (exit $code): ${answer:-no answer}"
+fi
+
 # The machine reads nvram.bin without its first 16 KiB, as boot-ambrosia.sh trims it.
 dd if="$system/nvram.bin" of="$vm/aux.img" bs=16384 skip=1 status=none
 ecid="$(python3 - "$system/config.json" <<'PYTHON'
@@ -44,9 +61,9 @@ PYTHON
 )"
 export VM_QEMU="$image/qemu-system-aarch64"
 VM_ARGS=(
-  -accel "tcg,thread=multi"
+  -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/translated-code},store-size=15G"
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
-  -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on"
+  -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on,prealloc=on"
   -smp "$cpus" -bios "$image/ambrosia.bin"
   -drive "file=$vm/aux.img,if=pflash,format=raw"
   -drive "file=$vm/disk.img,if=pflash,format=raw"

@@ -22,7 +22,7 @@ mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
 cp "$real"/*.sh "$here/"
 cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
 cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
-printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\n' > "$dir/ci/tool/row_keys.txt"
+printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\nios-simulator\tfalse\n' > "$dir/ci/tool/row_keys.txt"
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
@@ -61,6 +61,11 @@ has "$dir/calls" ".sh probe"
 ok "a target that passes is a pass"
 run 7 SSH_EXIT=7 GUEST_SAID=7
 ok "the target's exit code is passed on"
+
+[ ! -f "$dir/vm/held" ] || fail "a connection is held for a row with no simulator"
+run 0 GUEST_SAID=0 ROW_IOS_SIMULATOR=true
+[ -s "$dir/vm/held" ] || fail "no connection is held for a row with a simulator"
+ok "a row with a simulator keeps one connection open, and no other row does"
 
 run 1 SSH_EXIT=255
 has "$dir/out" "the connection was lost"

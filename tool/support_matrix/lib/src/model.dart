@@ -673,10 +673,11 @@ Runner _runner(
 }
 
 /// Reads a runner's `vm`: the runner the virtual machine boots on, the row
-/// keys of its job, and the minutes it adds to a row's limit.
+/// keys of its job, the minutes it adds to a row's limit, and how the
+/// runner's rows use it.
 StandIn _standIn(Object? node, String path) {
   final Map<String, Object?> map = _map(node, path);
-  _only(map, path, const <String>{'runner', 'keys', 'minutes'});
+  _only(map, path, const <String>{'runner', 'keys', 'minutes', 'use'});
   final int minutes = _int(_need(map, path, 'minutes'), '$path.minutes');
   if (minutes < 0) {
     throw FormatException('$path.minutes: must be a whole number of minutes, 0 or above');
@@ -685,7 +686,20 @@ StandIn _standIn(Object? node, String path) {
     _string(_need(map, path, 'runner'), '$path.runner'),
     _textMap(_need(map, path, 'keys'), '$path.keys'),
     minutes,
+    map.containsKey('use')
+        ? _standInUse(_string(map['use'], '$path.use'), '$path.use')
+        : StandInUse.fallback,
   );
+}
+
+StandInUse _standInUse(String text, String path) {
+  for (final StandInUse use in StandInUse.values) {
+    if (use.name == text) {
+      return use;
+    }
+  }
+  throw FormatException(
+      '$path: "$text" is not one of ${StandInUse.values.map((StandInUse u) => u.name).join(', ')}');
 }
 
 /// Reads a `slowdown` key of a runner or a factor value: a whole number above 0,
@@ -751,6 +765,8 @@ Check _check(
     'permissions',
     'permissions_why',
     'on_forks',
+    'vm',
+    'vm_why',
   });
   String? world;
   if (map.containsKey('world')) {
@@ -792,6 +808,23 @@ Check _check(
   final Map<String, String> permissions = statesPermissions
       ? _permissions(map['permissions'], '$path.permissions')
       : const <String, String>{};
+  String? noVmWhy;
+  if (map.containsKey('vm')) {
+    if (_flag(map['vm'], '$path.vm')) {
+      throw FormatException(
+          '$path.vm: only false is stated; a check runs in its runner\'s virtual machine unless it says otherwise');
+    }
+    noVmWhy = map.containsKey('vm_why') ? _string(map['vm_why'], '$path.vm_why') : null;
+    if (noVmWhy == null || noVmWhy.trim().isEmpty) {
+      throw FormatException(
+          '$path.vm_why: a check that states vm: false says why its rows cannot run in the virtual machine');
+    }
+    if (noVmWhy != noVmWhy.trim() || _hasControl(noVmWhy)) {
+      throw FormatException('$path.vm_why: must be one line without a control character');
+    }
+  } else if (map.containsKey('vm_why')) {
+    throw FormatException('$path.vm_why: only a check with vm: false has one');
+  }
   final bool onForks =
       map.containsKey('on_forks') ? _flag(map['on_forks'], '$path.on_forks') : false;
   if (map.containsKey('on_forks') && !permissions.values.contains('write')) {
@@ -819,6 +852,7 @@ Check _check(
     permissions: permissions,
     permissionsWhy: permissionsWhy,
     onForks: onForks,
+    noVmWhy: noVmWhy,
   );
 }
 
