@@ -1,0 +1,174 @@
+name: Probe, the Chrome floor, the switched-off agents and the iOS simulator on macOS 27
+# Three questions, one job each, all on this branch's tree through this repository's own row
+# actions in the arm64 macOS machine:
+#   chrome-floor  the floor build's row, three turns: its versions and a page it opens
+#   agents        do the disables in runner's user domain alone keep the agents of the
+#                 wallpaper, the widgets and the notification centre from starting
+#   simulator     ci's check-ios-simulator, two boots more, each on a machine of its own
+on:
+  push:
+    branches: [probe/two-ends]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+env:
+  REF: feat/screen
+jobs:
+  chrome-floor:
+    name: Chrome floor, three turns
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Three turns of the check
+        run: |
+          cat > turns.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          mkdir -p test-results
+          failed=0
+          for turn in 1 2 3; do
+            began=$SECONDS; code=0
+            echo "=== turn $turn ==="
+            make check-chrome-floor || code=$?
+            if [ "$code" = 0 ]; then echo "turn $turn: passed in $((SECONDS - began)) s" | tee -a test-results/turns.txt
+            else echo "turn $turn: FAILED with exit $code after $((SECONDS - began)) s" | tee -a test-results/turns.txt; failed=1; fi
+          done
+          exit "$failed"
+          EOF
+          printf '\n# Of the probe: three turns of the floor check.\nthrice-floor:\n\t@bash turns.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"Chrome floor, three turns","make":"thrice-floor","chrome":"92","macos-vm":"arm64","timeout_minutes":60,"job_timeout_minutes":75,"class":"base"}'
+      - name: What the turns said
+        if: always()
+        env:
+          OUTCOME: ${{ steps.row.outcome }}
+        run: |
+          {
+            echo "### Chrome floor: the row's step ended with $OUTCOME"
+            for turn in 1 2 3; do
+              line="$(grep "^turn $turn: " test-results/turns.txt 2> /dev/null || true)"
+              echo "- ${line:-turn $turn: no result, the row ended or was ended before this turn did}"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-floor
+          path: |
+            test-results/
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  agents:
+    name: Agents switched off in the user domain
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key, or on a tree that still disables in gui
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: |
+          [ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }
+          if grep -F '"$domain/$uid/$label"' ci/actions/capabilities/macos-vm/guest_screen.sh; then echo "::error::$REF still disables in the gui domain"; exit 1; fi
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: The look
+        run: |
+          cat > look.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          out="$PWD/test-results"
+          mkdir -p "$out"
+          say() { echo "$*" | tee -a "$out/facts.txt"; }
+          uid="$(id -u)"
+          say "runner's login window started: $(ps -Ao user,lstart,comm | grep -m1 'loginwindow')"
+          say "the look begins: $(date '+%T')"
+          sleep 300  # agents that start at a login have started by now
+          say "--- print-disabled of user/$uid: $(launchctl print-disabled "user/$uid" | grep -Ei 'wallpaper|chronod|notificationcenterui' | tr -s ' \t' ' ' | tr '\n' ';')"
+          say "--- print-disabled of gui/$uid: $(launchctl print-disabled "gui/$uid" 2>&1 | grep -Ei 'wallpaper|chronod|notificationcenterui' | tr -s ' \t' ' ' | tr '\n' ';')"
+          started=0
+          for file in /System/Library/LaunchAgents/*.plist; do
+            case "$(basename "$file" | tr 'A-Z' 'a-z')" in *wallpaper* | *chronod* | *notificationcenterui*) ;; *) continue ;; esac
+            label="$(plutil -extract Label raw "$file")"
+            program="$(plutil -extract ProgramArguments.0 raw "$file" 2> /dev/null || plutil -extract Program raw "$file" 2> /dev/null)"
+            state="$(launchctl print "gui/$uid/$label" 2>&1 | grep -m2 -E 'state =|pid =|Could not' | tr -s ' \t' ' ' | tr '\n' ' ')"
+            pids="$(pgrep -u runner -f "$program" | tr '\n' ' ')"
+            say "$label | program $program | in the session: ${state:-no such service} | processes of runner: ${pids:-none}"
+            [ -z "$pids" ] || started=1
+          done
+          if [ "$started" = 0 ]; then say "NONE of the agents runs after $(date '+%T')"; else say "an agent RUNS"; fi
+          exit 0  # the facts are the result
+          EOF
+          printf '\n# Of the probe.\nagents-look:\n\t@bash look.sh\n' >> Makefile
+      - name: Run the row with this checkout's own actions
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"agents","make":"agents-look","fvm":false,"macos-vm":"arm64","macos-vm-screen":"login","timeout_minutes":45,"job_timeout_minutes":60,"class":"base"}'
+      - name: The facts
+        if: always()
+        run: |
+          if [ -f test-results/facts.txt ]; then tee -a "$GITHUB_STEP_SUMMARY" < test-results/facts.txt
+          else echo "no facts came back"; fi
+
+  simulator:
+    name: iOS simulator, boot ${{ matrix.boot }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        boot: [2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whuppi/ci
+          ref: ${{ env.REF }}
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        id: row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: '{"name":"iOS simulator, newest runtime","make":"check-ios-simulator","ios-simulator":true,"ios-simulator-runtime":"newest","macos-vm":"arm64","timeout_minutes":105,"job_timeout_minutes":120,"class":"base"}'
+      - name: How it ended
+        if: always()
+        env:
+          OUTCOME: ${{ steps.row.outcome }}
+          BOOT: ${{ matrix.boot }}
+        run: echo "### iOS simulator, boot $BOOT of 3 - the row's step ended with $OUTCOME" | tee -a "$GITHUB_STEP_SUMMARY"
