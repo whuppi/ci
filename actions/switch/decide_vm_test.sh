@@ -2,7 +2,8 @@
 # Tests: decide_vm.sh ask_vm.sh
 # Proves the virtual machine's choice offline, case by case: a fork skips; a
 # re-run claims at once; a hosted job with its machine, or one that passed, is
-# left the row; one without a machine waits until it is two minutes old and is
+# left the row; a required job runs whatever the hosted job does, but for a
+# fork, and claims nothing; one without a machine waits until it is two minutes old and is
 # then claimed from; one that ended without success is claimed from; and every
 # doubt (no answer, no such job, two such jobs, no creation time, no clock)
 # means run. Then ask_vm.sh against a gh that answers from a file: it writes
@@ -44,6 +45,9 @@ expect() {
 jobs queued ""
 expect skip "a pull request from a fork" FORK=true
 expect run "a re-run claims at once" RUN_ATTEMPT=2
+expect always "a required job runs whatever the hosted job does" REQUIRED=true
+expect always "a required job runs on a re-run too, and claims nothing" REQUIRED=true RUN_ATTEMPT=2
+expect skip "a required job on a pull request from a fork" REQUIRED=true FORK=true
 expect wait "a hosted job without a machine, 30 seconds old"
 expect wait "a hosted job without a machine, 119 seconds old" NOW="$((born + 119))"
 expect run "a hosted job without a machine, 120 seconds old" NOW="$((born + 120))"
@@ -93,12 +97,17 @@ ask() {
 
 jobs in_progress ""
 [ "$(ask)" = false ] || fail "the wrapper runs the row although the hosted job has its machine"
+[ "$(sed -n 's/^claim=//p' "$dir/result")" = false ] || fail "the wrapper says it claimed a row it leaves"
+[ "$(ask REQUIRED=true)" = true ] || fail "a required job leaves the row to a hosted job with its machine"
+[ ! -e "$dir/claim/claim.txt" ] && [ "$(sed -n 's/^claim=//p' "$dir/result")" = false ] || fail "a required job claims its row, which would end the hosted job"
+ok "a required job runs the row beside a hosted job with its machine, and claims nothing"
 [ ! -e "$dir/claim/claim.txt" ] || fail "the wrapper claims a row it leaves"
 ok "the wrapper leaves the row and claims nothing when the hosted job has its machine"
 
 jobs completed cancelled
 [ "$(ask)" = true ] || fail "the wrapper leaves a row whose hosted job was cancelled"
 [ "$(cat "$dir/claim/claim.txt")" = "$row" ] || fail "the wrapper wrote no claim"
+[ "$(sed -n 's/^claim=//p' "$dir/result")" = true ] || fail "the wrapper does not say that it claimed"
 ok "the wrapper claims and runs the row when the hosted job ended without a machine"
 
 [ "$(ask GH_ANSWER="$dir/absent.json")" = true ] || fail "the wrapper leaves the row when the API fails"
@@ -113,6 +122,7 @@ ok "the wrapper runs the row when its looks are used up"
 
 jobs queued ""
 [ "$(ask EVENT=pull_request HEAD_REPO=fork/r)" = false ] || fail "the wrapper runs the row on a fork's pull request"
+[ "$(ask REQUIRED=true EVENT=pull_request HEAD_REPO=fork/r)" = false ] || fail "a required job runs the row on a fork's pull request"
 [ ! -e "$dir/claim/claim.txt" ] || fail "the wrapper claims on a fork's pull request"
 ok "the wrapper leaves the row on a pull request from a fork"
 

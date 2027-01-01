@@ -14,7 +14,7 @@ runners:
   windows-2025-vs2026: { title: windows-x64,  at: { system: windows } }
   macos-26:            { title: macos-arm64,  at: { system: macos } }
   xcode-27:            { title: macos-arm64,  at: { system: macos } }
-  macos-15-intel:      { title: macos-x64,    at: { system: macos }, slowdown: 6, vm: { runner: ubuntu-24.04, minutes: 20, keys: { macos-vm: x64 } } }
+  macos-15-intel:      { title: macos-x64,    at: { system: macos }, slowdown: 6, vm: { runner: ubuntu-24.04, minutes: 20, keys: { macos-vm: x64 }, use: both } }
   windows-11-arm:      { title: windows-arm64, at: { system: windows }, slowdown: 6 }
 
 # No row's make target reads these (checked: the capability, row and
