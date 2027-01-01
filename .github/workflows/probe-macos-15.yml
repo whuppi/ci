@@ -118,7 +118,7 @@ jobs:
               if [ "$now" != "$boot" ]; then
                 boot="$now"; since="$(date +%s)"; n=$((n + 1))
                 [ "$n" != 1 ] || say "$ARM, $name: first login by ssh $(($(date +%s) - T)) s after the start"
-                [ "$n" -gt 5 ] || { admin 25 "sw_vers; sysctl -n kern.bootargs; uptime; nvram -p | grep -a -i panic; ls -laR /Library/Logs/DiagnosticReports" > "$OUT/$name-boot-$n.txt" 2>&1 || true
+                [ "$n" -gt 5 ] || { admin 25 "sw_vers; sysctl -n kern.bootargs; uptime; last reboot shutdown | head -8; nvram -p | grep -a -i panic; ls -laR /Library/Logs/DiagnosticReports" > "$OUT/$name-boot-$n.txt" 2>&1 || true
                   admin 40 "$reports" > "$OUT/$name-reports-$n.tar" 2> /dev/null || true; }
               elif [ $(($(date +%s) - since)) -ge 300 ]; then UP=1; break; fi
               sleep 5
@@ -133,7 +133,8 @@ jobs:
             if [ -n "$at" ]; then sed -n "$((at > 40 ? at - 40 : 1)),$((at + 60))p" "$1" | cut -c1-500; say "$ARM: $(sed -n "${at}p" "$1" | cut -c1-600)"
             else echo "no panic line; its last 60 lines:"; tail -60 "$1" | cut -c1-500; fi
           }
-          reports='sudo tar -C / -cf - Library/Logs/DiagnosticReports $(cd / && ls -d Users/*/Library/Logs/DiagnosticReports 2> /dev/null) 2> /dev/null'
+          logs='Library/Logs/DiagnosticReports Users/*/Library/Logs/DiagnosticReports private/var/log/com.apple.xpc.launchd private/var/log/shutdown_monitor.log private/var/log/system.log private/var/log/install.log'
+          reports="cd / && sudo tar -cf - \$(ls -d $logs 2> /dev/null) 2> /dev/null"
           EOF
 
       - name: a. The host
@@ -201,9 +202,18 @@ jobs:
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "e. with the device"
           system="$MACOS_VM_SYSTEM_DIR"; [ "$ARM" = device ] || system="$V/system-kept"
+          # The archive's kernel additions as they are, with the kernel's messages on the serial line.
+          cp -R "$MACOS_VM_IMAGE_DIR" "$V/image-device"; chmod -R u+w "$V/image-device"
+          mkdir "$V/bundle"
+          (cd "$V/bundle" && cpio -idm --quiet --no-absolute-filenames < "$V/image-device/Config.cpio")
+          python3 -I -c 'import plistlib, sys
+          p = sys.argv[1]; c = plistlib.load(open(p, "rb"))
+          c["BootArgs"] = "serial=3 -v"
+          plistlib.dump(c, open(p, "wb"))' "$V/bundle/config.plist"
+          (cd "$V/bundle" && { echo config.plist; find . -type f ! -name config.plist | sed 's|^\./||' | LC_ALL=C sort; } | cpio -o --quiet -H newc > "$V/image-device/Config.cpio")
           [ -f "$system/nvram.bin" ] || stop "the start before it did not leave its NVRAM"
           date -u '+%Y-%m-%d %H:%M:%S+0000' > "$OUT/device-from.txt"
-          start true true "$MACOS_VM_IMAGE_DIR" "$system"
+          start true true "$V/image-device" "$system"
           watch device 1200 8
           cp "$vm/serial.log" "$OUT/serial-device.log"; cp "$vm/qemu.log" "$OUT/qemu-device.log"
           [ "$UP" = 1 ] || { words "$OUT/serial-device.log"; stop "no boot with the device stayed up for 5 minutes"; }
@@ -235,7 +245,7 @@ jobs:
             git -C "$V/apfs-fuse" fetch -q --depth 1 https://github.com/sgan81/apfs-fuse 66b86bd525e8cb90f9012543be89b1f092b75cf3
             git -C "$V/apfs-fuse" checkout -q FETCH_HEAD
             git -C "$V/apfs-fuse" submodule update -q --init
-            cmake -S "$V/apfs-fuse" -B "$V/apfs-fuse/build" > /dev/null; make -C "$V/apfs-fuse/build" -j 4 > "$OUT/apfs-build.txt" 2>&1 || { tail -20 "$OUT/apfs-build.txt"; stop "apfs-fuse did not build"; }
+            cmake -S "$V/apfs-fuse" -B "$V/apfs-fuse/build" -DCMAKE_POLICY_VERSION_MINIMUM=3.5 > /dev/null; make -C "$V/apfs-fuse/build" -j 4 > "$OUT/apfs-build.txt" 2>&1 || { tail -20 "$OUT/apfs-build.txt"; stop "apfs-fuse did not build"; }
             # The largest partition of the disk is the container of the system and its data.
             offset="$(python3 -I -c 'import struct, sys
           f = open(sys.argv[1], "rb")
@@ -262,12 +272,16 @@ jobs:
               sudo umount "$V/mnt"
             done
             [ -n "$found" ] || stop "no volume of the disk holds Library/Logs/DiagnosticReports"
-            sudo tar -C "$found" -cf "$OUT/disk-reports-1.tar" Library/Logs/DiagnosticReports || echo "some report could not be read"
+            sudo bash -c "cd '$found' && tar -cf '$OUT/disk-reports-1.tar' \$(ls -d $logs 2> /dev/null)" || echo "some report could not be read"
             sudo find "$found/Library/Logs/DiagnosticReports" -type f | sed "s|^$found||"
             sudo umount "$V/mnt"; sudo chown "$(id -u)" "$OUT/disk-reports-1.tar"
             cp "$OUT/disk-reports-1.tar" "$OUT/end-reports-disk.tar"
           fi
           unpack
+          echo "--- who asked for a shutdown"
+          find "$OUT/reports/private/var/log" -type f 2> /dev/null | while read -r f; do
+            case "$f" in *.gz) gzip -dc "$f" ;; *) cat "$f" ;; esac | grep -a -i -E 'SHUTDOWN_TIME|reboot\(|reboot (request|initiated)|shutdown (request|initiated|began|by)|initiat(ed|or).*(shutdown|reboot)|(shutdown|reboot).*initiat|userspace reboot|shutdown has begun|shutdown cause|restart(ing)? (the )?(system|computer|machine)' | sed "s|^|$(basename "$f"): |" | tail -25 | cut -c1-500 || true
+          done
           echo "--- crash reports"; find "$OUT/reports" -type f | sort
           n="$(find "$OUT/reports" -type f | wc -l)"; say "$ARM: $n report files taken"
           for f in $(find "$OUT/reports" -type f \( -name '*.panic' -o -name 'panic*' -o -name 'ResetCounter*' -o -name 'WindowServer*' -o -name 'watchdogd*' \) | sort | head -12); do echo "=== $f"; head -60 "$f" | cut -c1-600; done
