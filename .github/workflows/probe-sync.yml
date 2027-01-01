@@ -3,8 +3,8 @@ on:
   push:
     branches: [probe/sync]
 permissions: {}
-# No suite. One script (full syncs and wake-ups) runs on a hosted Mac and in the arm64 macOS
-# machine, there once for each way of attaching the root disk:
+# No suite. One script (full syncs and wake-ups) runs on a hosted Mac and, in a job that does
+# not wait for it, in the arm64 macOS machine, there once for each way of attaching the root disk:
 #   as-is      the drive as boot_arm64.sh has it: QEMU's default cache=writeback, aio=threads
 #   unsafe     cache=unsafe: a flush or barrier of the guest returns without reaching the
 #              host's disk; writes stay in the host's page cache, as they do now
@@ -129,7 +129,6 @@ jobs:
 
   machine:
     name: the arm64 machine, macOS 15
-    needs: hosted
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
@@ -151,8 +150,95 @@ jobs:
             echo "MACOS_VM_TRANSLATED=$RUNNER_TEMP/macos-vm-translated-code"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: sync-hosted, path: "${{ runner.temp }}/hosted" }
+      - name: The measuring script
+        run: |
+          cat > "$RUNNER_TEMP/measure.py" <<'EOF'
+          import fcntl, os, subprocess, sys, threading, time
+
+          FULL, BARRIER = 51, 85  # macOS: F_FULLFSYNC, F_BARRIERFSYNC
+
+          def spread(values):
+              values = sorted(values)
+              pick = lambda q: values[min(len(values) - 1, int(q * len(values)))] * 1000
+              return "median %.3f ms, p90 %.3f, p99 %.3f, most %.3f" % (pick(0.5), pick(0.9), pick(0.99), values[-1] * 1000)
+
+          def syncs(kind, count, path):
+              fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+              times = []
+              for i in range(count):
+                  os.pwrite(fd, os.urandom(4096), (i % 256) * 4096)
+                  began = time.perf_counter()
+                  if kind == "fsync":
+                      os.fsync(fd)
+                  else:
+                      fcntl.fcntl(fd, FULL if kind == "full" else BARRIER)
+                  times.append(time.perf_counter() - began)
+              os.close(fd)
+              os.unlink(path)
+              return times
+
+          def run(test):
+              base = "/tmp/sync.probe"
+              if test in ("fsync", "full", "barrier"):
+                  began = time.time()
+                  times = syncs(test, 1000, base)
+                  print("%s x1000: %.1f s, %s" % (test, time.time() - began, spread(times)))
+              elif test == "full-4":
+                  all_times, began = [], time.time()
+                  workers = [threading.Thread(target=lambda n=n: all_times.extend(syncs("full", 250, base + str(n)))) for n in range(4)]
+                  for w in workers:
+                      w.start()
+                  for w in workers:
+                      w.join()
+                  print("full, 4 at once x250 each: %.1f s, %s" % (time.time() - began, spread(all_times)))
+              elif test == "dirty":
+                  times = []
+                  for i in range(10):
+                      with open(base, "wb") as out:
+                          out.write(os.urandom(64 << 20))
+                          out.flush()
+                          began = time.perf_counter()
+                          fcntl.fcntl(out.fileno(), FULL)
+                          times.append(time.perf_counter() - began)
+                  os.unlink(base)
+                  print("full after 64 MB written x10: %s" % spread(times))
+              elif test == "wake":
+                  for length, count in ((0.001, 2000), (0.01, 500)):
+                      late = []
+                      for _ in range(count):
+                          began = time.perf_counter()
+                          time.sleep(length)
+                          late.append(time.perf_counter() - began - length)
+                      print("sleep %d ms x%d, late by: %s" % (length * 1000, count, spread(late)))
+                  # One thread wakes another that has been waiting for 5 ms.
+                  go, done, sent, late = threading.Event(), threading.Event(), [0.0], []
+                  def waiter():
+                      for _ in range(1000):
+                          go.wait()
+                          late.append(time.perf_counter() - sent[0])
+                          go.clear()
+                          done.set()
+                  thread = threading.Thread(target=waiter)
+                  thread.start()
+                  for _ in range(1000):
+                      time.sleep(0.005)
+                      sent[0] = time.perf_counter()
+                      go.set()
+                      done.wait()
+                      done.clear()
+                  thread.join()
+                  print("a sleeping thread woken by another x1000: %s" % spread(late))
+              elif test == "wake-busy":
+                  busy = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(2)]
+                  try:
+                      print("with two busy processes:")
+                      run("wake")
+                  finally:
+                      for one in busy:
+                          one.kill()
+
+          run(sys.argv[1])
+          EOF
       - name: The drive's words become a variable
         run: |
           file=ci/actions/capabilities/macos-vm/boot_arm64.sh
@@ -172,7 +258,6 @@ jobs:
             echo "io_uring in QEMU: $(ldd "$V/image/qemu-system-aarch64" | grep -o 'liburing[^ ]*' || echo none)"; } | tee "$OUT/result.txt"
       - name: Each way of attaching the disk
         run: |
-          cp "$RUNNER_TEMP/hosted/result.txt" "$OUT/hosted.txt"
           C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
           export vm="$MACOS_VM_DIR"
           mkdir -p "$vm"
