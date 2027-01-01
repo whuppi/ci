@@ -11,7 +11,7 @@ name: Probe machine walls
 
 on:
   push:
-    branches: ['probe/machine-walls']
+    branches: ['probe/machine-walls-x64']
 
 permissions: {}
 
@@ -26,18 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: arm64, screen
-            runner: ubuntu-26.04
-            mode: walls
-            row: '{"make":"check-probe-machine","args":"PROBE=walls PROBE_SCREEN=1","macos-vm":"arm64","macos-vm-system":"26","screen":"login","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":75}'
           - name: x64, phone on the runner
             runner: ubuntu-24.04
             mode: walls
-            row: '{"make":"check-probe-machine","args":"PROBE=walls","macos-vm":"x64","needs_key":true,"android-emulator":true,"android-emulator-reconcile":false,"hw-accel":true,"api-level":"30","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":75}'
-          - name: arm64, escape
-            runner: ubuntu-26.04
-            mode: escape
-            row: '{"make":"check-probe-machine","args":"PROBE=escape","macos-vm":"arm64","macos-vm-system":"26","free-disk-space":true,"fvm":false,"cache":"off","timeout_minutes":60}'
+            row: '{"make":"check-probe-machine","args":"PROBE=walls","macos-vm":"x64","needs_key":true,"android-emulator":true,"android-emulator-reconcile":false,"hw-accel":true,"api-level":"30","fvm":false,"cache":"off","timeout_minutes":75}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
