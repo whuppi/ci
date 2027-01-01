@@ -68,6 +68,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe" pkg
           V="$RUNNER_TEMP/macos-vm-volume"
+          # GITHUB_ENV reaches only the steps after this one.
+          P="$RUNNER_TEMP/probe"
           { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
             echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
           printf '%s' "$PINS" >> ci/tool/versions.env
@@ -114,7 +116,13 @@ jobs:
           { read -r udid; read -r version; } < /Users/runner/probe-phone
           out=/Users/runner/warm; mkdir -p "$out"; cd /Users/runner/work/pkg || exit 1
           t=$(date +%s)
-          if bash "$S/wait_simulator.sh" "$udid" "$version" > "$out/boot.log" 2>&1; then
+          # The second start leaves the phone shut down: ci's own boot, then ci's own wait.
+          if (set -e
+              source "$S/ios_simulator_limits.sh"; source "$S/mac_load.sh"
+              export BOUNDED_SUBJECT=ios-simulator
+              source "$S/boot_lib.sh"
+              boot_device warm "$udid" "$out"
+              bash "$S/wait_simulator.sh" "$udid" "$version") > "$out/boot.log" 2>&1; then
             echo "probe: $(date +%s) warm: phone booted in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
           else
             echo "probe: $(date +%s) warm: phone did not boot in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
