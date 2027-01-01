@@ -1,0 +1,30 @@
+name: Probe, check-registry-cache in the arm64 machine
+# The row of check-registry-cache through the tree's own row action, on macOS 27 in the
+# arm64 machine. The check talks to a registry of its own in the guest, with no token.
+# The branch holds the code under test, with the plain emulator's pin, so no secret is needed.
+on:
+  push:
+    branches: [probe/registry-cache-row]
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  row:
+    name: check-registry-cache on macOS 27 in the machine
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: '{"make":"check-registry-cache","fvm":false,"registry-cache":"selfcheck","registry-cache-path":"~/.selfcheck-cache","cache":"read","macos-vm":"arm64","macos-vm-system":"27","timeout_minutes":60,"job_timeout_minutes":75,"class":"base"}'
