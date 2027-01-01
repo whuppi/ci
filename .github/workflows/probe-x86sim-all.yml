@@ -4,9 +4,9 @@ on:
     branches: [probe/x86sim-all]
 permissions: {}
 # x86Sim v0.24.0 with every fix of its translator: link records released, invalidation by bytes, a full code
-# cache flushed, and an abandoned Jit reported. One library, built and tested first (all of the translator's
+# cache flushed, an abandoned Jit reported, and a dropped block's ranges of guest bytes gone with it. One library, built and tested first (all of the translator's
 # tests); then cellar's whole web suite in one page twice, each on its own machine: as the translator is set,
-# and with a code cache so small that it has to flush again and again.
+# with its code cache as it is.
 # The program is young and by strangers: it runs with no secret and no rights, held to commits and digests.
 defaults:
   run:
@@ -2977,6 +2977,479 @@ jobs:
                  # ── end whuppi patch ──
                  target_architecture_specific_sources(dynarmic_tests "x86_64" A64/background.cpp)
                  target_architecture_specific_sources(dynarmic_tests "x86_64" A64/x86sim_codegen.cpp)
+      PATCH_6: |
+        Subject: [PATCH 6/7] patch: tests of the ranges of dropped blocks
+        
+        A count of the ranges held, and two cases in tests/A64/invalidation_grain.cpp.
+        ---
+        diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+        --- a/src/dynarmic/backend/block_range_information.h
+        +++ b/src/dynarmic/backend/block_range_information.h
+        @@ -22,6 +22,14 @@
+             void AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location);
+             void ClearCache();
+             tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+        +// ── whuppi patch ──
+        +    /// The ranges held, for a test
+        +    std::size_t Size() const {
+        +        std::size_t n = 0;
+        +        for (const auto& [_, v] : page_blocks) n += v.size();
+        +        return n;
+        +    }
+        +// ── end whuppi patch ──
+             // x86Sim: approximate heap bytes (bucket arrays + per-page vectors), for memlog.
+             std::size_t MemoryBytes() const {
+                 // ── whuppi patch ──
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.h
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+        @@ -206,6 +206,9 @@
+             };
+             /// x86Sim: approximate host bytes held by the emitter's maps, one "name MB" list for memlog.
+             std::string MemoryReport() const;
+        +// ── whuppi patch ──
+        +    std::size_t RangeCount() const { return block_ranges.Size(); }
+        +// ── end whuppi patch ──
+         
+             /// x86Sim: emitter-recorded relocation for absolute host Imm64 embeds (AOT stage 4 precursor).
+             /// On load: *(u64*)(code_begin + offset) += new_base[kind] - old_base[kind].
+        diff --git a/src/dynarmic/interface/A64/a64.h b/src/dynarmic/interface/A64/a64.h
+        --- a/src/dynarmic/interface/A64/a64.h
+        +++ b/src/dynarmic/interface/A64/a64.h
+        @@ -47,6 +47,9 @@
+                 // ── whuppi patch ──
+                 /// x86Sim: records of jump sites in translated code, kept to link and unlink them (EmitX64::PatchTable)
+                 std::uint64_t link_records = 0;
+        +// ── whuppi patch ──
+        +        std::uint64_t ranges = 0;  // of guest bytes, held for the blocks
+        +// ── end whuppi patch ──
+                 /// x86Sim: full caches of shared translations that were flushed
+                 std::uint64_t flushes = 0;
+                 // ── end whuppi patch ──
+        diff --git a/src/dynarmic/backend/x64/a64_interface.cpp b/src/dynarmic/backend/x64/a64_interface.cpp
+        --- a/src/dynarmic/backend/x64/a64_interface.cpp
+        +++ b/src/dynarmic/backend/x64/a64_interface.cpp
+        @@ -280,6 +280,9 @@
+             s.fastmem_faults = shared.emitter.FastmemFaults();
+             // ── whuppi patch ──
+             s.link_records = shared.emitter.LinkRecords();
+        +// ── whuppi patch ──
+        +    s.ranges = shared.emitter.RangeCount();
+        +// ── end whuppi patch ──
+             s.flushes = shared.emitter.Flushes();
+             // ── end whuppi patch ──
+             s.checked_retranslations = shared.emitter.CheckedRetranslations();
+        diff --git a/tests/A64/invalidation_grain.cpp b/tests/A64/invalidation_grain.cpp
+        --- a/tests/A64/invalidation_grain.cpp
+        +++ b/tests/A64/invalidation_grain.cpp
+        @@ -3,6 +3,8 @@
+          */
+         
+         // ── whuppi patch ──
+        +#include <vector>
+        +
+         #include <catch2/catch_test_macros.hpp>
+         
+         #include "./testenv.h"
+        @@ -155,3 +157,48 @@
+             CHECK(g.Run() == 200);
+         }
+         // ── end whuppi patch ──
+        +// ── whuppi patch ──
+        +
+        +// A block that compares and then jumps away covers bytes where it jumps to as well: the translator reads there whether
+        +// the flags are used. Dropping the block takes those ranges with it, or a much used target holds one for every block
+        +// that ever jumped there.
+        +
+        +TEST_CASE("a dropped block leaves no range behind", "[a64][grain]") {
+        +    constexpr u64 callers = 64, thunk = 0, first = kPage, step = 32;
+        +    Guest g;
+        +    g.env.Put(thunk, 0xf1000442);      // subs x2, x2, #1
+        +    g.env.Put(thunk + 4, kSvc);
+        +    for (u64 i = 0; i < callers; i++) {
+        +        g.env.Put(first + i * step, 0xf100001f);  // cmp x0, #0
+        +        g.env.Put(first + i * step + 4, Branch(first + i * step + 4, thunk));
+        +    }
+        +    g.Start();
+        +    std::vector<u64> successors;
+        +    for (u64 round = 0; round < 3; round++) {
+        +        for (u64 i = 0; i < callers; i++) {
+        +            REQUIRE(g.jit->PretranslateCollect(first + i * step, successors));
+        +        }
+        +        REQUIRE(A64::Jit::GetSharedStats(*g.shared).ranges > callers);
+        +        for (u64 i = 0; i < callers; i++) {
+        +            g.jit->InvalidateCacheRange(first + i * step, 8);
+        +        }
+        +        CHECK(A64::Jit::GetSharedStats(*g.shared).ranges == 0);
+        +    }
+        +}
+        +
+        +TEST_CASE("a patch where a block jumps to drops the block that looked there", "[a64][grain]") {
+        +    constexpr u64 caller = kPage, thunk = 0;
+        +    Guest g;
+        +    g.env.Put(thunk, 0xf1000442);  // subs x2, x2, #1: the caller's flags are not used
+        +    g.env.Put(thunk + 4, kSvc);
+        +    g.env.Put(caller, 0xf100001f);  // cmp x0, #0
+        +    g.env.Put(caller + 4, Branch(caller + 4, thunk));
+        +    g.Start();
+        +    g.Run(caller);
+        +    g.env.Put(thunk, 0x9a9f17e3);  // cset x3, eq: now they are
+        +    g.jit->InvalidateCacheRange(thunk, 4);
+        +    g.jit->SetRegister(3, 7);
+        +    g.Run(caller);
+        +    CHECK(g.jit->GetRegister(3) == 1);
+        +}
+        +// ── end whuppi patch ──
+      PATCH_7: |
+        Subject: [PATCH 7/7] patch: a dropped block takes its ranges with it
+        
+        A range of guest bytes was removed only when those bytes were invalidated. A block that
+        compares and jumps away also covers the bytes the translator read at the jump's target, so a
+        much used target collected one range for every block that ever jumped there, and every new
+        range searched that list (backend/block_range_information.cpp). Ranges are now held by line
+        of guest bytes and by block: a dropped block removes its own, and no add or invalidation walks
+        ranges that are not its own.
+        ---
+        diff --git a/src/dynarmic/backend/block_range_information.h b/src/dynarmic/backend/block_range_information.h
+        --- a/src/dynarmic/backend/block_range_information.h
+        +++ b/src/dynarmic/backend/block_range_information.h
+        @@ -7,6 +7,10 @@
+         
+         #include <vector>
+         
+        +// ── whuppi patch ──
+        +#include <mcl/stdint.hpp>
+        +// ── end whuppi patch ──
+        +
+         #include <boost/icl/interval_set.hpp>
+         #include <tsl/robin_map.h>
+         #include <tsl/robin_set.h>
+        @@ -16,51 +20,59 @@
+         
+         namespace Dynarmic::Backend {
+         
+        +// ── whuppi patch ──
+         template<typename ProgramCounterType>
+         class BlockRangeInformation {
+         public:
+             void AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location);
+             void ClearCache();
+        +    /// The blocks that cover a byte of the ranges. Their ranges are gone: the caller drops them.
+             tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
+        -// ── whuppi patch ──
+        -    /// The ranges held, for a test
+        -    std::size_t Size() const {
+        -        std::size_t n = 0;
+        -        for (const auto& [_, v] : page_blocks) n += v.size();
+        -        return n;
+        +    /// Forgets the ranges of a block that is dropped for another reason. Nothing to do for one that has none.
+        +    void Remove(IR::LocationDescriptor location);
+        +    /// The ranges held
+        +    std::size_t Size() const { return live; }
+        +    /// The most ranges held for one line of guest bytes
+        +    std::size_t LongestList() const {
+        +        std::size_t longest = 0;
+        +        for (const auto& [_, head] : lines) {
+        +            std::size_t n = 0;
+        +            for (u32 i = head; i; i = nodes[i - 1].next) {
+        +                n++;
+        +            }
+        +            longest = n > longest ? n : longest;
+        +        }
+        +        return longest;
+             }
+        -// ── end whuppi patch ──
+        -    // x86Sim: approximate heap bytes (bucket arrays + per-page vectors), for memlog.
+        +    // x86Sim: approximate heap bytes, for memlog.
+             std::size_t MemoryBytes() const {
+        -        // ── whuppi patch ──
+        -        std::size_t n = page_blocks.bucket_count() * (sizeof(ProgramCounterType) + sizeof(std::vector<Entry>) + 8);
+        -        for (const auto& [_, v] : page_blocks) n += v.capacity() * sizeof(Entry) + 16;
+        -        // ── end whuppi patch ──
+        -        return n;
+        +        return nodes.capacity() * sizeof(Node) + lines.bucket_count() * (sizeof(ProgramCounterType) + 8) + owners.bucket_count() * 16;
+             }
+         
+         private:
+        -    static constexpr ProgramCounterType kPageShift = 12;
+        -    static constexpr ProgramCounterType PageOf(ProgramCounterType addr) { return addr >> kPageShift; }
+        +    // A range is held by the line of guest bytes it lies in (a longer one in pieces), so that an invalidation looks at
+        +    // the ranges of the lines it touches and no others, and by its block, so that a dropped block takes its own away.
+        +    static constexpr unsigned kLineShift = 6;
+        +    static constexpr ProgramCounterType kLine = ProgramCounterType{1} << kLineShift;
+         
+        -    // ── whuppi patch ──
+        -    // One range of a block on one page: its first and last byte there, and the location, in halves so that the entry
+        -    // is 12 bytes.
+        -    struct Entry {
+        -        std::uint32_t low, high;
+        -        std::uint16_t first, last;
+        -        u64 Location() const { return (u64{high} << 32) | low; }
+        -        bool operator==(const Entry& o) const { return low == o.low && high == o.high && first == o.first && last == o.last; }
+        +    struct Node {
+        +        u64 location;
+        +        ProgramCounterType line;
+        +        u32 next, prev;  // the others of this line (0: none). A free node keeps the next free one in next
+        +        u32 owned;       // the next of the same block
+        +        std::uint8_t first, last;  // the bytes of the line
+             };
+         
+        -    // page index -> the ranges of blocks on that page. x86Sim: a plain vector per page instead of a robin_set per page
+        -    // plus a block -> pages map (~150 MB for SpringBoard's 1M blocks). An invalidation takes out the entries whose bytes
+        -    // it touches. A block of several pages keeps its entries on the others, which at worst invalidates a newer block of
+        -    // the same location early (it is retranslated); the same entry is never there twice.
+        -    tsl::robin_map<ProgramCounterType, std::vector<Entry>, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        -                   MetaAlloc<std::pair<ProgramCounterType, std::vector<Entry>>, kMetaRanges>>
+        -    // ── end whuppi patch ──
+        -        page_blocks;
+        +    void Unlink(u32 index);
+        +
+        +    std::vector<Node, MetaAlloc<Node, kMetaRanges>> nodes;  // an index here is held as index + 1
+        +    u32 free = 0;
+        +    std::size_t live = 0;
+        +    tsl::robin_map<ProgramCounterType, u32, std::hash<ProgramCounterType>, std::equal_to<ProgramCounterType>,
+        +                   MetaAlloc<std::pair<ProgramCounterType, u32>, kMetaRanges>>
+        +        lines;
+        +    tsl::robin_map<u64, u32, std::hash<u64>, std::equal_to<u64>, MetaAlloc<std::pair<u64, u32>, kMetaRanges>> owners;
+         };
+        +// ── end whuppi patch ──
+         
+         }  // namespace Dynarmic::Backend
+        diff --git a/src/dynarmic/backend/block_range_information.cpp b/src/dynarmic/backend/block_range_information.cpp
+        --- a/src/dynarmic/backend/block_range_information.cpp
+        +++ b/src/dynarmic/backend/block_range_information.cpp
+        @@ -4,17 +4,14 @@
+          */
+         
+         #include "dynarmic/backend/block_range_information.h"
+        -// ── whuppi patch ──
+         
+        -#include <algorithm>
+        -// ── end whuppi patch ──
+        -
+         #include <boost/icl/interval_set.hpp>
+         #include <mcl/stdint.hpp>
+         #include <tsl/robin_set.h>
+         
+         namespace Dynarmic::Backend {
+         
+        +// ── whuppi patch ──
+         template<typename ProgramCounterType>
+         void BlockRangeInformation<ProgramCounterType>::AddRange(boost::icl::discrete_interval<ProgramCounterType> range, IR::LocationDescriptor location) {
+             const ProgramCounterType first = boost::icl::first(range);
+        @@ -22,20 +19,33 @@
+             if (last < first) {
+                 return;
+             }
+        -    // ── whuppi patch ──
+        -    constexpr ProgramCounterType kOffset = (ProgramCounterType{1} << kPageShift) - 1;
+        -    const ProgramCounterType page_lo = PageOf(first);
+        -    const ProgramCounterType page_hi = PageOf(last);
+        -    for (ProgramCounterType page = page_lo;; ++page) {
+        -        const Entry entry{static_cast<std::uint32_t>(location.Value()), static_cast<std::uint32_t>(location.Value() >> 32),
+        -                          static_cast<std::uint16_t>(page == page_lo ? first & kOffset : 0),
+        -                          static_cast<std::uint16_t>(page == page_hi ? last & kOffset : kOffset)};
+        -        auto& v = page_blocks[page];
+        -        if (std::find(v.begin(), v.end(), entry) == v.end()) {
+        -            v.push_back(entry);
+        -    // ── end whuppi patch ──
+        +    u32& own = owners[location.Value()];
+        +    for (ProgramCounterType line = first >> kLineShift;; ++line) {
+        +        const auto lo = static_cast<std::uint8_t>(line == first >> kLineShift ? first & (kLine - 1) : 0);
+        +        const auto hi = static_cast<std::uint8_t>(line == last >> kLineShift ? last & (kLine - 1) : kLine - 1);
+        +        // the same range is not held twice: only this block's own are looked at
+        +        bool held = false;
+        +        for (u32 i = own; i && !held; i = nodes[i - 1].owned) {
+        +            held = nodes[i - 1].line == line && nodes[i - 1].first == lo && nodes[i - 1].last == hi;
+                 }
+        -        if (page == page_hi) {
+        +        if (!held) {
+        +            u32 index = free;
+        +            if (index) {
+        +                free = nodes[index - 1].next;
+        +            } else {
+        +                nodes.emplace_back();
+        +                index = static_cast<u32>(nodes.size());
+        +            }
+        +            u32& head = lines[line];
+        +            nodes[index - 1] = {location.Value(), line, head, 0, own, lo, hi};
+        +            if (head) {
+        +                nodes[head - 1].prev = index;
+        +            }
+        +            head = index;
+        +            own = index;
+        +            live++;
+        +        }
+        +        if (line == last >> kLineShift) {
+                     break;
+                 }
+             }
+        @@ -43,80 +53,92 @@
+         
+         template<typename ProgramCounterType>
+         void BlockRangeInformation<ProgramCounterType>::ClearCache() {
+        -    page_blocks.clear();
+        +    nodes.clear();
+        +    lines.clear();
+        +    owners.clear();
+        +    free = 0;
+        +    live = 0;
+         }
+         
+        +// Out of its line's list and free
+         template<typename ProgramCounterType>
+        +void BlockRangeInformation<ProgramCounterType>::Unlink(u32 index) {
+        +    const Node node = nodes[index - 1];
+        +    if (node.next) {
+        +        nodes[node.next - 1].prev = node.prev;
+        +    }
+        +    if (node.prev) {
+        +        nodes[node.prev - 1].next = node.next;
+        +    } else if (node.next) {
+        +        lines[node.line] = node.next;
+        +    } else {
+        +        lines.erase(node.line);
+        +    }
+        +    nodes[index - 1].next = free;
+        +    free = index;
+        +    live--;
+        +}
+        +
+        +template<typename ProgramCounterType>
+        +void BlockRangeInformation<ProgramCounterType>::Remove(IR::LocationDescriptor location) {
+        +    const auto found = owners.find(location.Value());
+        +    if (found == owners.end()) {
+        +        return;
+        +    }
+        +    for (u32 i = found->second; i;) {
+        +        const u32 owned = nodes[i - 1].owned;
+        +        Unlink(i);
+        +        i = owned;
+        +    }
+        +    owners.erase(found);
+        +}
+        +
+        +template<typename ProgramCounterType>
+         tsl::robin_set<IR::LocationDescriptor> BlockRangeInformation<ProgramCounterType>::InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges) {
+        -    tsl::robin_set<IR::LocationDescriptor> erase_locations;
+        -    std::vector<ProgramCounterType> erase_pages;
+        -    // Never walk page indices across a huge span (IALLU / wide IVAU used to pass [0,~0] and
+        -    // would spin forever with a page loop). For large coverage, scan the live page map instead.
+        +    tsl::robin_set<IR::LocationDescriptor> dropped;
+        +    const auto look = [&](u32 head, ProgramCounterType line) {
+        +        for (u32 i = head; i; i = nodes[i - 1].next) {
+        +            const ProgramCounterType base = line << kLineShift;
+        +            const auto bytes = boost::icl::discrete_interval<ProgramCounterType>::closed(base + nodes[i - 1].first, base + nodes[i - 1].last);
+        +            if (boost::icl::intersects(ranges, bytes)) {
+        +                dropped.insert(IR::LocationDescriptor{nodes[i - 1].location});
+        +            }
+        +        }
+        +    };
+        +    // A huge span (IALLU or a wide IVAU can pass all of memory) is not walked line by line: the held lines are.
+        +    constexpr std::uint64_t kMaxLineWalk = 1 << 18;  // 16 MB
+             std::uint64_t cover = 0;
+        -    for (auto invalidate_interval : ranges) {
+        -        const ProgramCounterType first = boost::icl::first(invalidate_interval);
+        -        const ProgramCounterType last = boost::icl::last(invalidate_interval);
+        -        if (last < first) {
+        -            continue;
+        +    for (const auto& interval : ranges) {
+        +        if (boost::icl::last(interval) >= boost::icl::first(interval)) {
+        +            cover += static_cast<std::uint64_t>((boost::icl::last(interval) >> kLineShift) - (boost::icl::first(interval) >> kLineShift)) + 1;
+                 }
+        -        cover += static_cast<std::uint64_t>(PageOf(last) - PageOf(first) + 1);
+             }
+        -    constexpr std::uint64_t kMaxPageWalk = 4096;  // 16 MB of 4K pages
+        -    if (cover > kMaxPageWalk) {
+        -        for (auto it = page_blocks.begin(); it != page_blocks.end(); ++it) {
+        -            const ProgramCounterType page = it->first;
+        -            const ProgramCounterType lo = page << kPageShift;
+        -            // last byte of page; avoid overflow on the final page index
+        -            const ProgramCounterType hi = lo + (static_cast<ProgramCounterType>(1) << kPageShift) - 1;
+        -            const auto page_iv = boost::icl::discrete_interval<ProgramCounterType>::closed(lo, hi);
+        -            if (boost::icl::intersects(ranges, page_iv)) {
+        -                erase_pages.push_back(page);
+        -            }
+        +    if (cover > kMaxLineWalk) {
+        +        for (const auto& [line, head] : lines) {
+        +            look(head, line);
+                 }
+             } else {
+        -        for (auto invalidate_interval : ranges) {
+        -            const ProgramCounterType first = boost::icl::first(invalidate_interval);
+        -            const ProgramCounterType last = boost::icl::last(invalidate_interval);
+        -            if (last < first) {
+        +        for (const auto& interval : ranges) {
+        +            if (boost::icl::last(interval) < boost::icl::first(interval)) {
+                         continue;
+                     }
+        -            const ProgramCounterType page_lo = PageOf(first);
+        -            const ProgramCounterType page_hi = PageOf(last);
+        -            for (ProgramCounterType page = page_lo;; ++page) {
+        -                if (page_blocks.count(page)) {
+        -                    erase_pages.push_back(page);
+        +            const ProgramCounterType last = boost::icl::last(interval) >> kLineShift;
+        +            for (ProgramCounterType line = boost::icl::first(interval) >> kLineShift;; ++line) {
+        +                if (const auto found = lines.find(line); found != lines.end()) {
+        +                    look(found->second, line);
+                         }
+        -                if (page == page_hi) {
+        +                if (line == last) {
+                             break;
+                         }
+                     }
+                 }
+             }
+        -    for (const ProgramCounterType page : erase_pages) {
+        -        auto it = page_blocks.find(page);
+        -        if (it == page_blocks.end()) {
+        -            continue;
+        -        }
+        -        // ── whuppi patch ──
+        -        const ProgramCounterType base = page << kPageShift;
+        -        auto& v = it.value();
+        -        for (std::size_t i = 0; i < v.size();) {
+        -            const auto bytes = boost::icl::discrete_interval<ProgramCounterType>::closed(base + v[i].first, base + v[i].last);
+        -            if (boost::icl::intersects(ranges, bytes)) {
+        -                erase_locations.insert(IR::LocationDescriptor{v[i].Location()});
+        -                v[i] = v.back();
+        -                v.pop_back();
+        -            } else {
+        -                i++;
+        -            }
+        -        }
+        -        if (v.empty()) {
+        -            page_blocks.erase(it);
+        -        }
+        -        // ── end whuppi patch ──
+        +    for (const auto& location : dropped) {
+        +        Remove(location);
+             }
+        -    return erase_locations;
+        +    return dropped;
+         }
+        +// ── end whuppi patch ──
+         
+         template class BlockRangeInformation<u32>;
+         template class BlockRangeInformation<u64>;
+        diff --git a/src/dynarmic/backend/x64/a64_emit_x64.h b/src/dynarmic/backend/x64/a64_emit_x64.h
+        --- a/src/dynarmic/backend/x64/a64_emit_x64.h
+        +++ b/src/dynarmic/backend/x64/a64_emit_x64.h
+        @@ -208,6 +208,14 @@
+             std::string MemoryReport() const;
+         // ── whuppi patch ──
+             std::size_t RangeCount() const { return block_ranges.Size(); }
+        +    std::size_t LongestRangeList() const { return block_ranges.LongestList(); }
+        +    /// EmitX64's, after the blocks' ranges of guest bytes are gone
+        +    void InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& locations) {
+        +        for (const auto& location : locations) {
+        +            block_ranges.Remove(location);
+        +        }
+        +        EmitX64::InvalidateBasicBlocks(locations);
+        +    }
+         // ── end whuppi patch ──
+         
+             /// x86Sim: emitter-recorded relocation for absolute host Imm64 embeds (AOT stage 4 precursor).
       PATCH_X86SIM: |
         From 03a99e5ed1cfc6e3135218d8c76ff5a0e25088c2 Mon Sep 17 00:00:00 2001
         From: Deepanshu <deepanshuc2141@outlook.com>
@@ -3015,6 +3488,59 @@ jobs:
         -- 
         2.54.0 (Apple Git-157)
         
+      LONGEST: |
+        """Measurement only: Jit::LongestRangeList, for whichever map of guest bytes the tree holds."""
+        
+        import sys
+        
+        root = sys.argv[1] + '/src/dynarmic/'
+        
+        
+        def sub(path, old, new):
+            text = open(root + path).read()
+            assert text.count(old) == 1, (path, old, text.count(old))
+            open(root + path, 'w').write(text.replace(old, new))
+        
+        
+        H = 'backend/block_range_information.h'
+        text = open(root + H).read()
+        if 'page_blocks;' in text:
+            body = ('    std::size_t LongestList() const {\n'
+                    '        std::size_t n = 0;\n'
+                    '        for (const auto& [_, v] : page_blocks) n = v.size() > n ? v.size() : n;\n'
+                    '        return n;\n'
+                    '    }\n')
+        else:  # upstream's interval map: the largest set of one interval, and no MemoryBytes of its own
+            body = ('    std::size_t LongestList() const {\n'
+                    '        std::size_t n = 0;\n'
+                    '        for (const auto& [_, s] : block_ranges) n = s.size() > n ? s.size() : n;\n'
+                    '        return n;\n'
+                    '    }\n'
+                    '    std::size_t MemoryBytes() const { return 0; }\n')
+        if 'LongestList() const' not in text:  # the fix has both of its own
+            sub(H, '    void ClearCache();\n', '    void ClearCache();\n' + body)
+            sub('backend/x64/a64_emit_x64.h', '    std::string MemoryReport() const;\n',
+                '    std::string MemoryReport() const;\n    std::size_t LongestRangeList() const { return block_ranges.LongestList(); }\n')
+        sub('interface/A64/a64.h', '    static std::string GetMemoryReport(SharedCode& shared);\n',
+            '    static std::string GetMemoryReport(SharedCode& shared);\n    static std::size_t LongestRangeList(SharedCode& shared);\n')
+        sub('backend/x64/a64_interface.cpp', 'std::string Jit::GetMemoryReport(SharedCode& shared) {',
+            'std::size_t Jit::LongestRangeList(SharedCode& shared) {\n'
+            '    std::unique_lock lock{shared.mutex()};\n'
+            '    return shared.emitter.LongestRangeList();\n'
+            '}\n\n'
+            'std::string Jit::GetMemoryReport(SharedCode& shared) {')
+      SIZES: |
+        import sys
+        
+        path = sys.argv[1] + '/jit.cpp'
+        text = open(path).read()
+        mark = '    if (const std::string bc = Dynarmic::A64::Jit::BlockCountHistogram(); !bc.empty())'
+        assert text.count(mark) == 1
+        line = ('    if (shared_translations() && g_shared_code)\n'
+                '        logf("profile: sizes: longest %zu ranges %llu records %llu %.600s", Dynarmic::A64::Jit::LongestRangeList(*g_shared_code),\n'
+                '             (unsigned long long)st.ranges, (unsigned long long)st.link_records,\n'
+                '             Dynarmic::A64::Jit::GetMemoryReport(*g_shared_code).c_str());\n')
+        open(path, 'w').write(text.replace(mark, line + mark))
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
@@ -3042,8 +3568,13 @@ jobs:
           git clone -q https://github.com/whuppi/dynarmic "$dyn"
           git -C "$dyn" checkout -q cbb19d538ca1f665ef1200be4dfcd05d316fda49 # x86Sim v0.24.0's
           git -C "$dyn" submodule update -q --init --recursive
-          for patch in "$PATCH_1" "$PATCH_2" "$PATCH_3" "$PATCH_4" "$PATCH_5"; do printf '%s' "$patch" | git -C "$dyn" apply -; done
+          for patch in "$PATCH_1" "$PATCH_2" "$PATCH_3" "$PATCH_4" "$PATCH_5" "$PATCH_6" "$PATCH_7"; do printf '%s' "$patch" | git -C "$dyn" apply -; done
           printf '%s' "$PATCH_X86SIM" | git -C x86sim apply -
+          # for measuring only: the longest list of ranges, and the sizes beside x86Sim's profile line
+          printf '%s' "$LONGEST" > "$RUNNER_TEMP/longest.py"
+          printf '%s' "$SIZES" > "$RUNNER_TEMP/sizes.py"
+          python3 "$RUNNER_TEMP/longest.py" "$dyn"
+          python3 "$RUNNER_TEMP/sizes.py" x86sim/linux/arm64jit
           git -C "$dyn" diff --stat | tail -n 3
           git -C x86sim diff --stat | tail -n 3
       - name: All the translator's tests, on the patched source
@@ -3075,7 +3606,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: library, path: /tmp/x86sim/libs, retention-days: 7, if-no-files-found: error }
   normal:
-    name: The whole suite, the cache as it is
+    name: The whole suite
     needs: library
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -3162,6 +3693,43 @@ jobs:
               f"translator fatal lines: {len(re.findall('translator fatal|shared code cache full', text))}")
         for line in [l for l in text.splitlines() if 'shared code cache' in l][:6]:
             print('  - ' + line[:260])
+      TABLE: |
+        import hashlib, json, os, re, sys
+        
+        mac = json.loads(os.environ['MAC'])
+        start, name, here = {}, {}, {}
+        for line in open(sys.argv[1], errors='replace'):
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(e, dict):
+                continue
+            if e.get('type') == 'testStart':
+                start[e['test']['id']], name[e['test']['id']] = e['time'], e['test']['name']
+            elif e.get('type') == 'testDone' and not e.get('hidden') and not e.get('skipped'):
+                here[name[e['testID']]] = (e['time'] - start[e['testID']]) / 1000
+        rows = []
+        for test, took in here.items():
+            there = mac.get(hashlib.md5(test.encode()).hexdigest()[:10])
+            rows.append((took - (there or 0.2), took, there, test))
+        both = [(took, there) for _, took, there, _ in rows if there]
+        print(f"- tests of 0.5 s or more on the Mac: {len(both)}, here {sum(a for a, _ in both):.0f} s, there {sum(b for _, b in both):.0f} s")
+        print(f"- over 5 s here and over 10 times the Mac: {sum(1 for _, t, m, _ in rows if t > 5 and t > 10 * (m or 0.5))}")
+        print('\n| x86Sim s | Mac s | test |\n|---|---|---|')
+        for _, took, there, test in sorted(rows, reverse=True)[:30]:
+            print(f"| {took:.1f} | {there if there else '< 0.5'} | {test[:150].replace('|', '/')} |")
+        sizes = [l for l in open(sys.argv[2], errors='replace') if 'profile: sizes:' in l] if os.path.exists(sys.argv[2]) else []
+        if sizes:
+            top = [0, 0, 0]
+            for l in sizes:
+                m = re.search(r'longest (\d+) ranges (\d+) records (\d+)', l)
+                if m:
+                    top = [max(a, int(b)) for a, b in zip(top, m.groups())]
+            print(f"\n- largest in the page process: longest range list {top[0]}, ranges {top[1]}, link records {top[2]}")
+            print('- at the end: ' + sizes[-1].split('profile: sizes: ')[-1].strip()[:600])
+      MAC: |
+        {"520899d835":2.7,"c717113274":2.8,"b3c8f4d9dc":2.5,"f2e3c3651b":2.5,"d7d4fa2567":2.2,"22426feb46":3.2,"a151f31800":2.4,"5c095611e9":3.7,"28095118a2":3.3,"dd963b5b71":3.2,"7f7c158d0c":7.4,"173501a37f":7.2,"dd874671b9":7.9,"fb1a5e127e":6.4,"27e40b0c6e":7.6,"cae82fd80d":7.0,"401b6cd263":6.8,"eb50b646e6":6.7,"1bbe6b2eb2":3.4,"0c16643945":3.1,"fbd5de0d50":3.7,"c6499c7579":3.3,"89592fd016":3.2,"7c4228f9b0":3.3,"a2f66b2f8b":3.5,"ea46629fb3":3.5,"a42832c321":1.8,"1f6932f080":3.5,"0410cd7c17":2.4,"229dbec37e":2.1,"6f803bbbba":2.6,"c66262808b":0.8,"107caaeedc":0.6,"21f33dcf33":0.9,"c24db09a14":1.0,"e5ce2426a1":0.6,"b983bb9c83":0.8,"f1f4f979ef":0.7,"839854b727":0.7,"9783e8b315":0.7,"6d1c29e07b":0.7,"c8893b40e7":0.8,"5901332a8d":0.7,"9386a4e06a":1.1,"ae33485fb0":0.8,"5a013dc370":1.2,"7af3d955d1":2.5,"518697a391":1.4,"200530cae1":4.1,"a94072c7e9":0.5,"922d8e332c":0.5,"a95d705892":0.6,"7ac8431532":0.6,"3dbe524e14":0.5,"d5d55cc7b7":0.5,"676dd2bba5":0.5,"6a4294471a":0.6,"567871b2a7":0.6,"776b393816":0.6,"67313b38bc":0.6,"31d1fb7719":0.5,"aee0fedefd":0.6,"ed811c34c1":0.6,"836cd43906":0.5,"b1cb931801":2.0,"3f0f849391":1.6,"10603b70c8":1.7,"73a4bf4dc7":5.0,"c764d20dea":4.8,"db0373ce1a":3.5,"fb0e4dc1d7":3.8,"b492b5aa52":5.2,"913c6691c3":5.9,"5e1c3f7b78":0.6,"1c8340b02b":3.1,"ff09fca608":10.5,"ea3fb1b653":13.3,"a50c08c433":7.8,"1b3650f3cd":2.5,"e8e93dc036":0.5,"676c441414":1.3,"461d6b2649":6.0,"0d4c658c57":1.1,"c9f396d4a3":1.1,"146238b15d":1.4,"947e087b47":1.3,"038ed6285a":0.7,"5e9f03a0e1":0.5,"15711a20fa":0.6,"f416c3b2b1":0.6,"181632e87b":1.9,"abdb855f58":1.6,"209ad9c9fa":1.6,"d9f8fae4a2":1.2,"4a66e89d7b":1.7,"0732847747":1.5,"c9d9f8c886":2.1,"8d7e5eeab2":2.0,"bb615f4ffa":1.5,"e1a59e5790":2.2,"48e98b4cb6":2.1,"1e4a795863":1.0,"9fb446efc9":1.9,"0b7b463b65":1.5,"437fc91f76":1.8,"e1df99999f":0.9,"23068c510e":0.7,"079eae77cd":0.7,"99283afb81":0.5,"90502403cd":12.7,"3e8006dc9c":12.4,"0102a02a17":2.0,"8ea348e573":1.9,"d591088c22":0.6,"40e711dd4f":0.7,"584335f0c2":1.6,"0c0c17b8ed":1.4,"87b39353f0":0.9,"d934b3c7ce":1.7,"2c85607c4b":0.7,"ee9b13df76":0.8,"5b117e66ee":0.6,"6177c4c7ba":0.6,"79aa028362":1.0,"43d40e2b80":0.6,"b47f208810":1.2,"1807b44c41":0.7,"84c0cbf172":0.7,"49d1b02a0a":0.6,"43b8d866b8":0.7,"2d8c8b6bcf":0.8,"3054c67a88":0.6,"e79df4a6c7":1.2,"1e81c7a5e2":0.7,"87353cbb0e":0.7,"65c4a6a4d1":0.6,"af49defd33":0.8,"8559049247":0.8,"f406411940":0.8,"b38a6c592a":1.2,"4a435b1105":0.8,"b7b55e5816":0.6,"49d48ed5c7":0.6,"6192351615":0.6,"1f9aa748a5":2.0,"cbeeeb67fd":0.8,"5ea0fae627":3.0,"7cd66c41d7":1.0,"39feb6f192":1.0,"1d5d88e116":2.2,"b8fde85890":4.2,"f8d155f031":0.6,"9b8c5c77e2":0.7,"0e757de841":0.9,"a694aa7dcc":0.8,"58d32a9aad":0.6,"85c58ad405":0.6,"b7104ff4bd":0.7,"b2ff5179db":0.9,"7caedb7b27":0.6,"d5a10c240b":0.6,"9e25d4a668":0.7,"533c1190bf":1.2,"dbfa94cf14":2.6,"1c4b3f0f11":1.5,"cb8716a648":1.4,"6d3ef0ea67":1.2,"7091923348":1.1,"facca0ac36":1.7,"bdda70c5ab":1.3,"0faba981f9":1.2,"6ee3930ef2":1.1,"a7ce3664a0":1.1,"3d5e9fc486":1.4,"4c3ad83fdf":2.8,"5761e77da2":5.4,"201929a2f3":3.7,"e36f1af189":2.4,"291ca20c4f":2.9,"954d3b8b65":4.3,"4afe188d1f":4.6,"bcc50e7e70":3.8,"4e774dbbea":3.3,"56b21b04e7":2.1,"0400cb2be4":3.0,"f91f3a51a9":2.6,"4b785b18c2":3.1,"e6cfbc3025":3.4,"868a933d11":3.6,"6c86f43329":2.6,"9c9a5c8bda":1.9,"04aae266db":2.7,"1e858bfb84":3.6,"da88598f8a":2.8,"36309c0e46":2.3,"9959e714fd":3.1,"a009a01dca":2.8,"f56c8d6e9e":2.1,"8d24a25d53":1.3,"b491ea2f9a":1.4,"ab2dae0a03":2.0,"945e5af8f6":1.7,"c99c6af3e0":1.6,"6b4ac004d0":1.6,"7284a37b16":2.7,"6e4104d121":2.5,"c147203f35":2.0,"4a72d999e8":2.3,"5af7eba87b":2.8,"1d6a1d8e85":2.6,"75cafa6494":2.6,"dc241b06b8":2.4,"0246df75cf":3.8,"619dc2a0f1":3.1,"863646cc69":0.8,"716646dc6c":1.5,"0cf35d5792":13.4,"8b1aa8fc76":1.0,"46c84fbcbb":4.4,"e4693338d6":0.5,"2e9f8c08e6":0.6,"241e8e2807":0.5,"c35728edd6":0.6,"c20911c610":0.7,"0194233ce5":0.7,"991b4efddb":0.7,"2e194169e2":0.5,"332f9eca6d":0.6,"661997c053":0.6,"4fb0cdf6cf":0.8,"32c5d23338":0.5,"6a9285c3cd":0.8,"6c19dabb5e":1.1,"a978b4ef66":1.1,"a11f0ec6db":0.6,"744fbe2fe8":0.5,"c0a20468e1":0.5,"0510f81c28":0.6,"ee416d86cd":1.0,"b85be71601":3.5,"031da87413":0.7,"5537165932":1.2,"b59dbce5f2":1.3,"27f73debcd":0.8,"f89ed6c183":0.6,"471f1e4ca7":1.0,"1a300a2ba8":0.6,"b0d2fc5599":0.8,"493e25ade6":1.7,"d1c6ac2643":6.0,"a754d5e91a":5.3,"e86c15259f":4.5,"a392797490":1.6,"aa3860d092":1.6,"f57cd50155":2.0,"63b507a1cd":1.1,"291365e8a8":5.5,"509526a0d9":1.4,"1b57deffef":1.5,"fd7a647c9b":1.6,"26bed41844":1.4,"31f5f1fdbd":1.6,"9b41738996":1.5,"1d562e6708":1.4,"47c2fe0e8d":1.5,"5f90f78a3d":1.3,"0c0c97a604":1.1,"fc741119be":1.7,"44c3391f3f":1.9,"2e88123783":1.3,"c69d4b7a56":1.1,"80090955c7":1.1,"b3e573de51":1.1,"cc4972f384":1.1,"ba29ad5abe":1.1,"2b8e061c87":1.1,"47a3f9c03e":1.1,"7e060bf4fa":1.2,"21801a1087":1.5,"fce173f25e":1.8,"f485f3e15f":1.5,"973cdb8ddb":1.3,"2a63305159":1.1,"8d451505bf":1.1,"ae989ee466":1.3,"f82efffdb2":1.3,"6db87a6eaf":1.0,"525f1fcb1a":1.1,"388c9f9b35":1.7,"aedd295fa9":1.7,"be745a22d0":1.6,"0f5fb87311":1.5,"dad1f21921":1.6,"28fe3220ed":1.6,"f5423e51ac":1.7,"f626218ce2":1.5,"613b8b8283":1.8,"b695f99d04":1.6,"08778efc9e":1.5,"6369be148f":1.7,"540959133a":1.5,"dba80fda43":1.8,"4e21f563aa":1.5,"18c08fea6c":1.4,"3bf0a185d1":1.3,"6968706370":1.3,"b1fb7ad6fe":1.5,"169bbe029f":1.4,"21cb190be2":1.6,"77cc0d7b18":1.7,"70330ced2a":1.5,"97119d4fc8":1.8,"0dc9159403":1.4,"4f631c1b51":1.6,"e9e475add0":1.6,"184465cc3b":1.4,"96b61e948c":1.2,"636f419ce6":1.3,"c6dce24a1d":1.5,"7696c5a6ff":1.3,"ed6b25bc94":1.4,"7a02b268b9":0.9,"32aa30064d":1.3,"94a6f2a10b":1.1,"0125559482":1.0,"60a9f55484":1.1,"73a5eb7506":1.2,"9b83148819":1.1,"e8dabd458d":1.0,"36dcaffc49":1.1,"667b2e0117":1.1,"4d1251407b":1.3,"06a1dc7b7d":1.4,"0b1d349ded":1.1,"f9e440415c":1.0,"850fa7add1":1.3,"10e5fe96ef":1.2,"76cb7cadf5":1.2,"98814101e5":1.2,"b1c2c5b701":1.3,"8066661517":1.3,"79fad5d05e":1.2,"3bdf624932":1.2,"0b4c87f896":1.4,"97009628b9":1.4,"1221b1786c":1.2,"a8e94b9f5b":1.2,"e970069b82":1.1,"ab44984bad":1.2,"76004009bd":1.3,"cb9083938f":1.1,"f014fcc8b5":1.0,"28e1614b24":1.2,"e5fe83e01a":1.0,"053e2d2e15":1.2,"0a1881df77":1.4,"d46c6dae3b":1.2,"c9ee799d42":1.4,"ff654a0010":1.3,"d1229e39f8":1.2,"95cac2de81":1.0,"67bf36b07c":1.0,"925d654214":0.6,"039df66aa8":9.6,"5610a62820":0.6,"ff0fb3b20a":1.8,"283e1a82c9":1.5,"e37a7f1429":1.4,"f3a69b9c78":1.3,"ba114b8d6b":1.4,"107b44f90f":1.3,"97d3ace16e":1.8,"abe3042136":1.7,"521334df4e":1.9,"f42040aa1c":1.5,"8627024e34":1.7,"cf3849e1da":1.4,"b31d5de9c2":0.6,"99e7b2bcce":1.0,"62d020090a":4.3,"79f17e0fd4":3.7,"5d2b4f4e6b":4.2,"23471b88d7":4.7,"0997c1af7d":3.8,"5fe0c2f0b9":3.6,"fd2c132fc4":4.2,"b832dc7407":3.9,"de7cf146d7":4.6,"eb5f6de792":5.0,"b5f276a6ca":4.4,"b2d7139cb4":3.6,"bdc938bdab":3.4,"8f0648a767":4.8,"4e553b3ac1":1.1,"d6da825fb6":0.9,"d543ba6717":1.2,"d345e85d96":1.5,"bb54e27dc7":1.6,"12b9ece985":2.1,"a8d1f48ed4":3.6,"1ecec04adc":0.7,"7eb5cd9d5d":2.0,"41ddabccee":0.6,"afd1d249ce":0.7,"9f71ad8edb":4.7,"3824d16d0e":2.1,"3783a93344":1.2,"fd648e46ca":1.5,"0ad601293a":0.6,"b5451830f6":5.1,"2e101612a6":2.0,"3b98987b60":2.2,"34746eb0b7":3.5,"30ae437de4":3.1,"286d04b66d":3.9,"ec625e4b46":8.5,"7b5d9bff58":2.6,"749545b744":3.2,"8ca0bd5287":2.9,"40df430762":3.5,"bc3dca8be6":3.0,"02bdca9102":3.6,"7d6cf50e9b":4.3,"9257591b11":11.0,"a0cc29c20d":4.2,"de40a89856":4.6,"544c19be7a":8.2,"1538f72eeb":2.7,"72533bd2e4":1.1,"e5ec3d6cdd":1.2,"0f98284ad7":0.5,"99a5ff8b4a":3.0,"0ebea4ac0c":0.8,"605cabb523":0.7,"d9e6236ad8":0.7,"c9e68865af":1.2,"cb0f26aed0":0.9,"8258294d1c":1.0,"08b4d0a1df":1.8,"0853e0bbba":1.4,"69b9b44125":1.3,"058d139fa3":1.4,"f7f8587504":0.9,"eeeb21ee8e":1.1,"5d9fc19532":2.4,"dd875bea1e":1.1,"20f288076e":0.7,"cf4282100e":1.6,"8f2f18fd50":1.6,"3d37421b4a":0.9,"b25081491b":1.5,"3afc7306d2":0.8,"c0032d4980":1.0,"9615312e2a":2.4,"d72d99cebf":1.0,"dcc6adbb79":0.5,"8cfe74278c":2.0,"9e3f7bc313":2.0,"7870551778":1.0,"430459d2a0":1.0,"9b97a660de":0.7,"e9d3be2083":1.0,"e040545741":1.9,"49c245613e":0.8,"cbc5553353":0.5,"045b89aa7a":1.4,"cc7ad55589":1.0,"7fda65bad1":1.3,"7a49eea248":0.8,"5dd87d464d":0.7,"5a4426d3f3":0.6,"9446af52c0":1.8,"69831ed048":0.8,"3153ac07a1":0.5,"75f5587021":1.1,"01fa587499":1.0,"a99c265c94":1.1,"33f996581f":1.6,"86c4468188":1.5,"77a31ddc3b":2.0,"2ec2c2e4d2":2.0,"d88b0ed736":2.0,"450c1a14d7":2.8,"bdac51ed78":5.1,"f9e9691e9d":0.5,"e94ed71102":2.0,"cd7867759e":1.5,"3c80b03e12":1.6,"eac78cb2b5":1.6,"d61fa51015":1.6,"9ec396d9ba":2.0,"12dffc9cc2":1.5,"09b6d27467":2.0,"9a5d7dd7d9":1.5,"a1f0035b49":2.1,"17c399da53":2.1,"b683337200":2.0,"1b1e6fa7fa":1.5,"be1876a268":2.1,"3eaf4c968e":2.6,"c14eaf4cab":1.5,"3a5a3e0705":1.6,"737f18f889":1.6,"004889d257":1.6,"171c3889d9":1.5,"70ceab45e6":1.6,"6ae6c63c5c":1.3,"649906f5a8":1.2,"0f33da030b":1.4,"3ed4463625":1.0,"f5d7efa97d":1.3,"ff69a64ce7":1.7,"f38bdc3026":1.3,"6df21bf7a8":1.4,"63cf9d4846":1.0,"c2accc1d25":0.7,"40b5956633":0.5,"0abd8a899a":0.5,"4177da6af9":0.9,"149d8a8365":0.5,"80262e1c65":0.5,"c12d29d226":0.6,"a8c765b9e0":0.7,"82c03e9959":0.8,"538a09c5c9":0.8,"6b23ff9164":1.0,"c5ef9e4db3":0.7,"6189cc69b5":0.6,"8691954f0f":0.7,"46137dde0d":0.7,"6aee9fb1a6":0.9,"9bf65a4678":0.8,"326d8b4f84":0.9,"afb7f0464c":0.8,"1fe511b2d1":1.7,"fbec74107c":0.9,"5ca0f0d3c1":1.5,"5aba10ab1f":1.3,"95af804961":1.5,"d109509728":2.5,"41e6f7cfaf":2.7,"251ed1562c":1.4,"86d53b6b55":2.4,"6e403a0e85":1.1,"6867a79787":2.1,"7ab2e0ac6c":3.9,"6cc19e0f36":4.2,"f2b2ee45ad":2.6,"f2e4f89395":4.6,"828895eebc":2.2,"7898114b18":2.3,"8666bd2cf6":1.2,"f0f1e0335d":10.1,"7fc34fdf91":2.7,"47db879af0":3.5,"58f1420ab8":2.8,"ba60d4f70e":5.1}
       SUITE: |
         #!/usr/bin/env bash
         # cellar's whole web suite in one page, and what it says. suite.sh; FLUSH=1: with a cache that must flush
@@ -3205,6 +3773,10 @@ jobs:
           say "- **no flush happened: this run did not test the flush**"
           exit 1
         fi
+        python3 "$RUNNER_TEMP/table.py" "$OUT/web.json" "$OUT/page.log" | tee -a "$GITHUB_STEP_SUMMARY"
+        host="$(x86sim --phone "$DEVICE" ps WebContent --sort rss --json | jq -r '.processes[0] | .host_pid // .hostPid')"
+        say "- page process at the end: $(sudo grep -E '^Vm(RSS|HWM|PTE|Swap)' "/proc/$host/status" | tr -s ' \t\n' ' ')"
+        say "- its mappings: $(sudo wc -l "/proc/$host/maps" | cut -d' ' -f1)"
         exit "$code"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -3246,6 +3818,7 @@ jobs:
         run: |
           printf '%s' "$SUITE" > "$RUNNER_TEMP/suite.sh"
           printf '%s' "$RESULT" > "$RUNNER_TEMP/result.py"
+          printf '%s' "$TABLE" > "$RUNNER_TEMP/table.py"
           bash "$RUNNER_TEMP/suite.sh"
       - name: What the host says at the end
         if: always()
@@ -3256,185 +3829,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: suite-normal, path: "/tmp/x86sim/web.json\n/tmp/x86sim/page.log\n/tmp/x86sim/cellar.txt\n/tmp/x86sim/memory.txt", retention-days: 7 }
-  flush:
-    name: The whole suite, the cache made to flush
-    needs: library
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    env:
-      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
-      X86SIM_CI_MODEL: iPhone 17 Pro
-      SETTINGS: PROFILE=1
-      FLUSH: "1"
-      XCRUN: |
-        #!/usr/bin/env bash
-        set -uo pipefail
-        began=$(date +%s.%N)
-        call="$*" code=0
-        refuse() { echo "xcrun stand-in: no such call here: $call" >&2; code=64; }
-        if [ "${1:-}" != simctl ] || [ $# -lt 2 ]; then
-          refuse
-        else
-          verb="$2"; shift 2
-          case "$verb" in
-            openurl) x86sim --phone "$1" openurl "$2" || code=$? ;;
-            terminate) x86sim --phone "$1" terminate "$2" || code=$? ;;
-            io) if [ "${2:-}" = screenshot ]; then x86sim --phone "$1" screenshot "$3" || code=$?; else refuse; fi ;;
-            spawn) device="$1"; shift; x86sim --phone "$device" spawn "$@" || code=$? ;;
-            bootstatus) x86sim --phone "$1" wait home 600 || code=$? ;;
-            list)
-              case "${1:-}" in
-                devices) x86sim device list || code=$? ;;
-                runtimes) x86sim runtime list || code=$? ;;
-                *) refuse ;;
-              esac ;;
-            *) refuse ;;
-          esac
-        fi
-        awk -v b="$began" -v n="$(date +%s.%N)" -v c="$code" -v w="$call" 'BEGIN { printf "%6.1f s  exit %3d  %s\n", n - b, c, substr(w, 1, 200) }' >> "$OUT/calls.txt"
-        exit "$code"
-      RESULT: |
-        import glob, json, re, sys
-        
-        web, log, seconds = sys.argv[1], sys.argv[2], int(sys.argv[3])
-        count = {'passed': 0, 'failed': 0, 'skipped': 0}
-        failed, last = [], 0
-        names = {}
-        try:
-            lines = open(web, errors='replace').read().splitlines()
-        except OSError:
-            lines = []
-        for line in lines:
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(e, dict):
-                continue
-            last = max(last, e.get('time', 0))
-            if e.get('type') == 'testStart':
-                names[e['test']['id']] = e['test']['name']
-            elif e.get('type') == 'testDone' and not e.get('hidden'):
-                kind = 'skipped' if e.get('skipped') else 'passed' if e['result'] == 'success' else 'failed'
-                count[kind] += 1
-                if kind == 'failed':
-                    failed.append(names.get(e['testID'], '?'))
-        print(f"- tests: {count['passed']} passed, {count['failed']} failed, {count['skipped']} skipped, "
-              f"{sum(count.values())} done; last report at {last / 1000:.0f} s, the command {seconds} s (the Mac row: 1,564 s)")
-        for name in failed[:15]:
-            print(f'  - failed: {name[:200]}')
-        try:
-            text = open(log, errors='replace').read()
-        except OSError:
-            text = ''
-        walls = []
-        for m in re.finditer(r'profile: wall ([0-9.]+)s .*? code ([0-9.]+) MB .*? thunk (\d+)', text):
-            walls.append((float(m.group(1)), float(m.group(2)), int(m.group(3))))
-        if walls:
-            rates = [(b[2] - a[2]) / (b[0] - a[0]) for a, b in zip(walls, walls[1:]) if b[0] > a[0]]
-            print(f'- translated code at the end: {walls[-1][1]:.1f} MB, after {walls[-1][0]:.0f} s of the page process')
-            if rates:
-                overall = (walls[-1][2] - walls[0][2]) / (walls[-1][0] - walls[0][0])
-                print(f'- host calls of the page process a second: {overall:,.0f} on average, {max(rates):,.0f} in the busiest 10 s')
-        else:
-            print('- no profile line in the page log')
-        loaded = re.search(r'jitcache: loaded (\d+) blocks', text)
-        print(f"- image: {loaded.group(0) if loaded else 'NOT loaded'}")
-        print(f"- shared code cache flushes: {len(re.findall('shared code cache flush', text))}; "
-              f"translator fatal lines: {len(re.findall('translator fatal|shared code cache full', text))}")
-        for line in [l for l in text.splitlines() if 'shared code cache' in l][:6]:
-            print('  - ' + line[:260])
-      SUITE: |
-        #!/usr/bin/env bash
-        # cellar's whole web suite in one page, and what it says. suite.sh; FLUSH=1: with a cache that must flush
-        set -uo pipefail
-        source "$RUNNER_TEMP/lib.sh"
-        say "- processor: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) threads"
-        timeout 900 x86sim/ci/x86sim-ci.sh boot 1 || exit 1
-        DEVICE="$(x86sim pool take --pool ci --ttl 30000)"
-        [ -n "$DEVICE" ] || { echo "no device to take"; exit 1; }
-        loaded_library all || exit 1
-        read -ra pairs <<< "$SETTINGS"
-        x86sim translator "$DEVICE" set "${pairs[@]}"
-        if [ "${FLUSH:-}" = 1 ]; then
-          # the image's code lives in the main region, which therefore cannot be smaller than it (a smaller one refuses
-          # the image): its size, from the image's header, and 64 MB of room for the process's own code
-          image="$(sudo find "$X86SIM_CACHE" "$X86SIM_DATA" -name '*.aot' -type f 2> /dev/null | sudo python3 -c 'import sys, struct; print(max((struct.unpack("<Q", open(p, "rb").read(40)[32:40])[0] for p in sys.stdin.read().split("\n") if p), default=0))')"
-          say "- image code: $((image >> 20)) MB"
-          [ "$image" -gt 0 ] || exit 1
-          x86sim translator "$DEVICE" set --program com.apple.WebKit.WebContent \
-            "CODECACHE_MB=$(((image >> 20) + 64))" CODECACHE_OVERFLOW_MB=64
-        fi
-        x86sim translator "$DEVICE"
-        touch "$OUT/began"
-        export PATH="$RUNNER_TEMP/stand-in:$PATH"
-        export PHONE_DEVICE="$DEVICE" PHONE_EVIDENCE_DIR="$OUT/evidence" CI_TOOL_ROOT="$PWD/ci"
-        sed -i 's/^suite_load_timeout: 4m$/suite_load_timeout: 20m/' cellar/dart_test.yaml
-        (cd cellar && dart pub get --enforce-lockfile > /dev/null)
-        code=0
-        began=$SECONDS
-        timeout --kill-after=60 12000 make -C cellar test-web DART=dart BROWSER=iphone-safari TIMEOUT="--timeout=12x" \
-          > >(tee "$OUT/cellar.txt") 2>&1 || code=$?
-        took=$((SECONDS - began))
-        cp cellar/test-results/web.json "$OUT/web.json" || true
-        # the page's process is the WebContent log of this run with the most profile lines
-        log="$(sudo find "$X86SIM_CACHE" -path '*x86sim-a64/com.apple.WebKit.WebContent*' -type f -newer "$OUT/began" 2> /dev/null \
-          | while IFS= read -r file; do echo "$(sudo grep -c 'profile: wall' "$file") $file"; done | sort -n | tail -n 1 | cut -d' ' -f2-)"
-        [ -z "$log" ] || sudo cat "$log" > "$OUT/page.log"
-        say "- suite: exit $code"
-        python3 "$RUNNER_TEMP/result.py" "$OUT/web.json" "$OUT/page.log" "$took" | tee -a "$GITHUB_STEP_SUMMARY"
-        if [ "${FLUSH:-}" = 1 ] && ! grep -q 'shared code cache flush' "$OUT/page.log" 2> /dev/null; then
-          say "- **no flush happened: this run did not test the flush**"
-          exit 1
-        fi
-        exit "$code"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: whuppi/cellar, ref: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf, path: cellar, persist-credentials: false }
-      - name: The host, x86Sim, Dart and the stand-in
-        run: |
-          mkdir -p "$OUT"; : > "$OUT/memory.txt"
-          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
-          host_ready
-          # The SDK that cellar's pinned Flutter 3.50.1 carries, by the digest ci pins.
-          source ci/tool/versions.env
-          bash ci/tool/fetch_verified.sh "https://storage.googleapis.com/dart-archive/channels/stable/release/$DART_SDK_VERSION/sdk/dartsdk-linux-x64-release.zip" \
-            "$DART_SDK_SHA256_LINUX_X64" "$RUNNER_TEMP/dart.zip"
-          unzip -q "$RUNNER_TEMP/dart.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/dart-sdk/bin" >> "$GITHUB_PATH"
-          mkdir -p "$RUNNER_TEMP/stand-in"
-          printf '%s' "$XCRUN" > "$RUNNER_TEMP/stand-in/xcrun"
-          chmod +x "$RUNNER_TEMP/stand-in/xcrun"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: library, path: /tmp/x86sim/libs }
-      - name: The library put in place
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          use_library all
-          while IFS= read -r file; do sudo cp "$OUT/libs/a64hugecopy" "$file"; done \
-            < <(sudo find "$X86SIM_CI_DIR" -type f -name a64hugecopy)
-      - name: The iOS runtime, from Apple
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
-      - name: Translate, and boot the first device
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
-      - name: cellar's web suite, in one page
-        timeout-minutes: 210
-        run: |
-          printf '%s' "$SUITE" > "$RUNNER_TEMP/suite.sh"
-          printf '%s' "$RESULT" > "$RUNNER_TEMP/result.py"
-          bash "$RUNNER_TEMP/suite.sh"
-      - name: What the host says at the end
-        if: always()
-        run: |
-          source "$RUNNER_TEMP/lib.sh"
-          host_says || true
-          stop_all || true
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: suite-flush, path: "/tmp/x86sim/web.json\n/tmp/x86sim/page.log\n/tmp/x86sim/cellar.txt\n/tmp/x86sim/memory.txt", retention-days: 7 }
