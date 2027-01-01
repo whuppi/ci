@@ -3,12 +3,16 @@ on:
   push:
     branches: [probe/old-ios]
 permissions: {}
-# Our packages support iOS 15.5 as their floor. Two questions, each on its own machine:
+# Our packages support iOS 15.5 as their floor. Three questions, each on its own machine:
 #   new   macOS 27.2 with Xcode 27.2: does it take Apple's iOS 15.5 runtime at all? Apple's
 #         index gives that runtime maxHostVersion and maxXcodeVersion 26.99.0. "Refused" and
 #         "booted" are both answers, and the job is green with either.
 #   old   macOS 15 with Xcode 16.4: does it start on Rootstock, how fast is it, and does
 #         Safari in an iOS 15.5 iPhone open a page there, three times?
+#   mid   the same for macOS 26 with Xcode 26.5, whose simulators go down to iOS 15 by Apple's
+#         support page, and which Rootstock's README reports as tested far more than macOS 15.
+# The guest's memory never goes to a disk, or all of macOS stands still until it is read back
+# (Rootstock's docs/qemu.md). That needs 9 GiB beside the guest, so the guest gets 6.
 # Each job stops at the first thing that fails. "passed" is printed only by a step that came
 # to its own last line; a step ended from outside says so.
 # The programs are days old and by strangers: no secret, no rights, and every download is held
@@ -65,7 +69,10 @@ jobs:
         include:
           - { job: new, name: "new, macOS 27.2 and Xcode 27.2", system: "macos-golden-gate-xcode:27.2", check: "27.2", graphics: "false" }
           - { job: old, name: "old, macOS 15 and Xcode 16.4", system: "macos-sequoia-xcode:16.4", check: "15.6", graphics: "true" }
+          - { job: mid, name: "mid, macOS 26 and Xcode 26.5", system: "macos-tahoe-xcode:26.5", check: "26.6", graphics: "true" }
     env:
+      # ci pins the other two images itself. This is the digest GitHub's package page shows for the tag 26.5.
+      CIRRUS_MACOS_TAHOE_XCODE_26_5_DIGEST: sha256:923c98d32e40ffadb6e6815a9722124b7a57bdf7d7763a708a2b28d1970831bd
       SYSTEM: ${{ matrix.system }}
       CHECK: ${{ matrix.check }}
       GRAPHICS: ${{ matrix.graphics }}
@@ -76,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
-      - if: matrix.job == 'old'
+      - if: matrix.job != 'new'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with: { name: qemu, path: "${{ runner.temp }}/built" }
@@ -115,8 +122,9 @@ jobs:
           # host's load and memory are written down every 10 s until the machine ends.
           start_machine() {
             local t0; t0="$(date +%s)"; rm -f "$vm/hostkey"
-            bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 8192 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
+            bash "$S/boot_arm64.sh" "$V/image" "$V/system" "$vm" 4 6144 2222 || stop "the emulator did not start: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
             tr '\0' ' ' < "/proc/$(cat "$vm/pid")/cmdline" >> "$OUT/command.txt"; echo >> "$OUT/command.txt"
+            grep -x '0::/guest' "/proc/$(cat "$vm/pid")/cgroup" > /dev/null || stop "the emulator is not in the cgroup that may not swap"
             sampler "$(cat "$vm/pid")" >> "$OUT/host-use.txt" 2> /dev/null < /dev/null &
             until [ -s "$vm/hostkey" ]; do
               vm_alive || stop "the emulator ended before ssh answered: $(tail -1 "$vm/qemu.log" | cut -c1-300)"
@@ -130,12 +138,25 @@ jobs:
           sampler() {
             trap '' HUP; trap - EXIT INT TERM
             while [ -r "/proc/$1/status" ]; do
-              echo "$(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg) emulator $(awk '/^VmRSS/ { print int($2 / 1024) }' "/proc/$1/status") free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)"
+              echo "$(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg) emulator $(awk '/^VmRSS/ { print int($2 / 1024) }' "/proc/$1/status") free $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) $(awk '/^pswpin / { i = $2 } /^pswpout / { o = $2 } END { print "in", i, "out", o }' /proc/vmstat) guestswap $(cat /sys/fs/cgroup/guest/memory.swap.current)"
               sleep 10
             done
           }
           # least_free: the least free memory of the host while a machine ran.
           least_free() { awk 'NF >= 7 { if (!F || $7 < F) F = $7; if ($5 > M) M = $5; if ($3 > L) L = $3 } END { printf "%d MiB free at the least, the emulator %d MiB at most, load %.1f at most", F, M, L }' "$OUT/host-use.txt"; }
+          # swapped [all]: what the host swapped in and out in each minute, in MiB. Without `all` only
+          # the minutes that swapped, and the sum. The counters are in pages of 4 KiB.
+          swapped() {
+            awk -v all="${1:-}" 'NF >= 13 {
+              m = substr($1, 1, 5); if (!(m in seen)) { seen[m] = 1; order[++n] = m }
+              if (have) { I[m] += $9 - i; O[m] += $11 - o }
+              i = $9; o = $11; have = 1; if ($13 > G) G = $13
+            } END {
+              for (k = 1; k <= n; k++) { m = order[k]; a += I[m]; b += O[m]
+                if (all != "" || I[m] + O[m] > 0) printf "%s in %.1f out %.1f MiB; ", m, I[m] / 256, O[m] / 256 }
+              printf "in all in %.1f out %.1f MiB over %d minutes; of the guest at most %.1f MiB\n", a / 256, b / 256, n, G / 1048576
+            }' "$OUT/host-use.txt"
+          }
           at_screen() { guest 120 'stat -f %Su /dev/console' || echo "no answer"; }
           # guest <seconds> <command>: runs it in the guest, in bash.
           guest() { bounded "$1" vm_ssh_password "/bin/bash -c $(printf '%q' "$2")"; }
@@ -243,6 +264,27 @@ jobs:
           say "Config.cpio: $(stat -c %s "$R/Config.cpio") bytes"
           pass
 
+      - name: The host's swap
+        run: |
+          source "$RUNNER_TEMP/probe.sh"; phase "swap"
+          echo "before:"; swapon --show; free -m
+          sudo swapoff -a
+          # Compressed memory in the disk's place, for the host's own programs.
+          sudo modprobe zram 2> /dev/null || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 && sudo modprobe zram; } || true
+          if [ -e /sys/class/zram-control ]; then
+            z="$(sudo zramctl --find --size 4G --algorithm zstd)"
+            sudo mkswap "$z" > /dev/null; sudo swapon -p 100 "$z"
+          else say "this kernel has no zram, so the host has no swap at all"; fi
+          # The emulator joins this group before it takes its memory, and nothing of it is swapped.
+          sudo mkdir -p /sys/fs/cgroup/guest
+          [ -e /sys/fs/cgroup/guest/memory.swap.max ] || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control > /dev/null
+          echo 0 | sudo tee /sys/fs/cgroup/guest/memory.swap.max > /dev/null
+          [ "$(cat /sys/fs/cgroup/guest/memory.swap.max)" = 0 ] || stop "the cgroup took no memory.swap.max"
+          on_disk="$(swapon --show=NAME --noheadings | grep -v '^/dev/zram' || true)"
+          [ -z "$on_disk" ] || stop "a swap on a disk is still on: $on_disk"
+          say "swap of the host: $(swapon --show=NAME,SIZE --noheadings | tr -s ' ' | tr '\n' ' '), of the guest: $(cat /sys/fs/cgroup/guest/memory.swap.max)"
+          pass
+
       - name: b. The system, by its digest
         timeout-minutes: 60
         run: |
@@ -283,6 +325,7 @@ jobs:
             export VK_DRIVER_FILES="\$(cat "$R/icd")"
             if [ -f "$R/host-compat.so" ]; then export LD_PRELOAD="$R/host-compat.so"; fi
           fi
+          echo "\$\$" | sudo tee /sys/fs/cgroup/guest/cgroup.procs > /dev/null || exit 1
           exec "\$(cat "$R/qemu-path")" "\${words[@]}"
           EOF
           chmod +x "$V/image/qemu-system-aarch64"
@@ -341,8 +384,8 @@ jobs:
           say "**ANSWER: booted. An iOS 15.5 iPhone 13 came up in $(($(date +%s) - T)) s**"
           pass
 
-      - name: d. Dart's speed on macOS 15
-        if: matrix.job == 'old'
+      - name: d. Dart's speed
+        if: matrix.job != 'new'
         timeout-minutes: 40
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "d. Dart's speed"
@@ -371,7 +414,7 @@ jobs:
           pass
 
       - name: e. Second boot, with the graphics device and a login
-        if: matrix.job == 'old'
+        if: matrix.job != 'new'
         timeout-minutes: 50
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "e. graphics and login"
@@ -392,11 +435,11 @@ jobs:
           if vm_shot desktop; then cp "$vm/shots/desktop.png" "$OUT/desktop-host.png"; else say "the host got no picture of the display"; fi
           [ "$who" = admin ] || stop "nobody is logged in at the screen"
           grep Metal "$OUT/graphics.txt" > /dev/null || stop "macOS lists no Metal device"
-          say "memory so far: $(least_free)"
+          say "memory so far: $(least_free); swap: $(swapped | sed 's/.*in all/in all/')"
           pass
 
       - name: f. The iOS 15.5 runtime
-        if: matrix.job == 'old'
+        if: matrix.job != 'new'
         timeout-minutes: 110
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "f. the iOS 15.5 runtime"
@@ -416,7 +459,7 @@ jobs:
           pass
 
       - name: g. Safari on the iPhone, three tries
-        if: matrix.job == 'old'
+        if: matrix.job != 'new'
         timeout-minutes: 130
         run: |
           source "$RUNNER_TEMP/probe.sh"; phase "g. Safari in iOS 15.5, three tries"
@@ -452,7 +495,7 @@ jobs:
           done
           agent="$(grep -o 'GET /ran[^ ]*' "$OUT/page.log" | sed -n '1s/^[^&]*&//p' || true)"
           say "the browser calls itself: $(python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.argv[1]) or "nothing, it never reported")' "$agent")"
-          say "memory: $(least_free)"
+          say "memory: $(least_free); swap: $(swapped | sed 's/.*in all/in all/')"
           [ "$good" = 3 ] || stop "$good of 3 tries opened the page"
           pass
 
@@ -460,7 +503,11 @@ jobs:
         if: always()
         run: |
           source "$RUNNER_TEMP/probe.sh"
-          if [ -s "$OUT/host-use.txt" ]; then say "host over the whole job: $(least_free)"; fi
+          if [ -s "$OUT/host-use.txt" ]; then
+            say "host over the whole job: $(least_free)"
+            say "host swap, the minutes that had any: $(swapped)"
+            echo "host swap, every minute:"; swapped all | sed 's/; /\n/g'
+          fi
           say "translated code: $(du -h "$ROOTSTOCK_STORE_FILE" 2> /dev/null | cut -f1)"
           sudo dmesg | grep -iE 'out of memory|oom-kill|kvm' | tail -20 > "$OUT/kernel.txt" || true
           if vm_alive; then
