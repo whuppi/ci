@@ -29,7 +29,7 @@ oras version | sed -n 1p
 
 work="$(mktemp -d)"
 server=""
-trap '[ -z "$server" ] || kill "$server" 2> /dev/null || true; rm -rf "${work:?}"' EXIT
+trap '[ -z "$server" ] || { kill "$server" && wait "$server"; } 2> /dev/null || true; rm -rf "${work:?}"' EXIT
 python=python3
 command -v python3 > /dev/null 2>&1 || python=python
 "$python" "$here/registry_server.py" "$work/port" &
