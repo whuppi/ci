@@ -1,0 +1,442 @@
+name: Probe, an app built in macOS and run on x86Sim
+on:
+  push:
+    branches: [probe/app-on-x86sim]
+permissions: {}
+# Can an iOS row do without a Mac? Two jobs, each on a hosted Linux runner:
+#   build   pdf_manipulator's example for the iOS simulator, in an arm64 macOS guest with
+#           Xcode, where the package's own hook compiles the Rust engine inside that build
+#   run     the same .app in Apple's iOS 27.2 simulator on x86Sim, without macOS: it is
+#           installed, launched and photographed, then its integration test is driven
+# Both tools are young and by strangers: no secret, no rights, every download by its digest
+# and every repository held to a commit. Each job ends at the first thing that fails.
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: The app, built in the macOS guest
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    env:
+      S: ci/actions/capabilities/macos-vm
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      INPUTS_MEMORY_MB: "8192"
+      OUT: /tmp/build
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "1200"
+      MACOS_VM_ARM64_TOOLS_LIMIT: "600"
+    steps:
+      - name: Clock and folders
+        run: |
+          mkdir -p "$OUT"
+          { echo "BEGAN=$(date +%s)"; echo "MACOS_VM_IMAGE_DIR=$RUNNER_TEMP/v/image"
+            echo "MACOS_VM_SYSTEM_DIR=$RUNNER_TEMP/v/system"; echo "MACOS_VM_DIR=$RUNNER_TEMP/v/state"; } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: dev, path: pkg, submodules: recursive, persist-credentials: false }
+      - name: Rootstock in the emulator's place, and the system
+        run: |
+          echo "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "- pdf_manipulator $(git -C pkg log -1 --format='%h %s')" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The corrected halt of audiomxd, which the pinned commit does not have yet: here the
+          # login window's side owns the screen, never root.
+          sed -i 's/)" = root \]; then$/)" != admin ]; then/' "$S/guest_quiet.sh"; grep -F '" != admin ]; then' "$S/guest_quiet.sh"
+          libraries=(libfdt1 libslirp0 libspice-server1 libpipewire-0.3-0t64)
+          bash "$S/prepare_host.sh" "${libraries[@]}" unzip
+          [ -e /dev/kvm ] || { echo "::error::this machine has no /dev/kvm"; exit 1; }
+          sudo chmod 666 /dev/kvm
+          R="$RUNNER_TEMP/rootstock"; G=https://github.com/steelbrain; mkdir -p "$R/reims" "$R/rs"
+          bash ci/tool/fetch_verified.sh "$G/reims-vgpu/releases/download/nightly-2026-12-30.383581f/reims-vgpu-2026-12-30.383581f-linux-x86_64.tar.gz" \
+            f7e832142df28f3d3a616e125fd6779829e0aa14c8cd3c24f6e4cebc3f44fc5e "$R/reims.tgz"
+          bash ci/tool/fetch_verified.sh "$G/rootstock/releases/download/v0.1.0-beta.7/rootstock-0.1.0-beta.7-x86_64.tar.gz" \
+            9369a987f7b4985a7fe230709f3ace4109da30d3cb661b32ba4cd7336417782e "$R/rs.tgz"
+          bash ci/tool/fetch_verified.sh "$G/ambrosia/releases/download/v0.1.7/ambrosia-0.1.7.zip" \
+            1aa52b155a06ff8a85cb8bd680c6abf1783bc8a8955ec9107e111a5c2c5766cb "$R/ambrosia.zip"
+          tar -C "$R/reims" --strip-components=1 --no-same-owner -xzf "$R/reims.tgz"
+          tar -C "$R/rs" --strip-components=1 --no-same-owner -xzf "$R/rs.tgz"
+          unzip -q "$R/ambrosia.zip" -d "$R/firmware"
+          Q="$R/reims/qemu/bin/qemu-system-aarch64"; M="$R/rs/monitor/monitor.bin"
+          code=0; answer="$(timeout 120 "$Q" -machine none -nodefaults -display none -accel "rootstock,monitor=$M,check=27.2" 2>&1)" || code=$?
+          echo "- Rootstock's own check: exit $code, $answer" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 0 ] || [ "$code" = 2 ]
+          bash "$S/clear_disk.sh"
+          V="$RUNNER_TEMP/v"; bash "$S/mount_volume.sh" "$V" 25
+          bash "$S/pull_tart_image.sh" macos-golden-gate-xcode:27.2 "$V/system"
+          python3 "$S/asif_to_raw.py" "$V/system/disk.img" "$V/system/disk.raw"; mv "$V/system/disk.raw" "$V/system/disk.img"
+          # An image folder as boot_macos_vm.sh checks it. Config.cpio is for a graphics device,
+          # which this machine has not, so it is empty and never loaded.
+          mkdir -p "$V/image"; cp "$R/firmware/ambrosia-0.1.7/ambrosia.bin" "$V/image/"
+          echo arm64 > "$V/image/arch"; : > "$V/image/Config.cpio"; printf '%s\n' "${libraries[@]}" > "$V/image/packages.txt"
+          cat > "$V/image/qemu-system-aarch64" <<EOF
+          #!/usr/bin/env bash
+          # Changes two words of boot_arm64.sh: the accelerator, and the memory taken whole first.
+          words=(); before=""
+          for word; do
+            case "\$before" in
+              -accel) word="rootstock,monitor=$M,store=$RUNNER_TEMP/translated-code,store-size=15G" ;;
+              -object) word="\$word,prealloc=on" ;;
+            esac
+            words+=("\$word"); before="\$word"
+          done
+          exec "$Q" "\${words[@]}"
+          EOF
+          chmod +x "$V/image/qemu-system-aarch64"
+          df -h / "$V"
+          echo "PHASE host, pull and disk: $(($(date +%s) - BEGAN)) s" | tee -a "$OUT/phases.txt"
+      - name: Boot, the user and the quiet step
+        run: |
+          T0=$SECONDS
+          bash "$S/boot_macos_vm.sh" 2>&1 | while IFS= read -r line; do printf '%6d s  %s\n' $((SECONDS-T0)) "$line"; done | tee "$OUT/boot.txt"
+          echo "PHASE boot, the user and the quiet step: $((SECONDS-T0)) s" | tee -a "$OUT/phases.txt"
+      - name: flutter build ios --simulator, twice
+        working-directory: pkg
+        env:
+          ROW_FVM: "true"
+          ROW_RUST: "true"
+          ROW_RUST_VENDOR_PATHS: vendor/pdf_oxide vendor/office_oxide vendor/tiny_skia vendor/ttf_parser
+          ROW_RUST_TARGET_DIR_FILE: .pdf_manipulator/cargo-target-dir
+          ROW_CACHE: "off"
+        run: |
+          set -o pipefail
+          # What the job's 300 minutes leave, less 10 for the results.
+          export ROW_TIMEOUT=$(( (BEGAN + 290 * 60 - $(date +%s)) / 60 )); echo "the build has $ROW_TIMEOUT minutes"
+          # The row script of ci runs a make target in the guest and brings test-results/ back;
+          # the target of this probe is in a makefile of its own, which the package never sees.
+          printf 'probe-build:\n\tbash probe_build.sh\n' > probe.mk
+          cat > probe_build.sh <<'EOF'
+          #!/usr/bin/env bash
+          # In the guest: the example as an app for the iOS simulator, once as a person opens it
+          # and once with the integration test as its entry point, as `flutter test` builds it.
+          set -euo pipefail
+          results="$PWD/test-results"; mkdir -p "$results"
+          # `flutter test` on an arm64 Mac builds for the phone's own architecture; `flutter
+          # build` names none and would compile the engine for x86_64 as well.
+          export FLUTTER_XCODE_ARCHS=arm64
+          cd example
+          # step <name> <log> <command>: its time, and the end of its log when it fails.
+          step() {
+            local name="$1" log="$results/$2" began=$SECONDS code=0; shift 2
+            echo "probe: $name begins"
+            "$@" > "$log" 2>&1 < /dev/null || code=$?
+            echo "PHASE $name: $((SECONDS - began)) s, exit $code" | tee -a "$results/phases.txt"
+            [ "$code" = 0 ] || { tail -n 120 "$log"; exit "$code"; }
+          }
+          # keep <name>: what is in the app, and the app itself as a result.
+          keep() {
+            local products=build/ios/iphonesimulator
+            local app="$products/Runner.app"
+            {
+              echo "== $1"; du -sh "$app"; ls -l "$app" "$app/Frameworks"
+              for f in "$app/Runner" "$app"/Runner.debug.dylib "$app"/Frameworks/*.framework; do
+                [ -e "$f" ] || continue
+                case "$f" in *.framework) f="$f/$(basename "$f" .framework)" ;; esac
+                echo "$f: $(lipo -archs "$f"), $(vtool -show-build "$f" | awk '/platform|minos/ { printf "%s ", $0 }')"
+              done
+              codesign -dv "$app" 2>&1 || true
+              cat "$app/Frameworks/App.framework/flutter_assets/NativeAssetsManifest.json"; echo
+            } | tee -a "$results/apps.txt"
+            tar -C "$products" -czf "$results/$1.tgz" Runner.app
+          }
+          xcodebuild -version
+          step "flutter pub get" pub-get.txt fvm flutter pub get
+          step "flutter build ios --simulator, the engine in it" build-main.txt fvm flutter build ios --simulator --debug --verbose
+          keep main
+          step "flutter build ios --simulator, the integration test" build-test.txt fvm flutter build ios --simulator --debug --verbose --target integration_test/pdf_smoke_test.dart
+          keep test
+          EOF
+          cat > "$OUT/progress.sh" <<'EOF'
+          # Looks once a minute at what the guest builds: the build's own output goes to a file.
+          vm="$MACOS_VM_DIR"; source "$1/macos_vm_lib.sh"; T0=$SECONDS
+          while sleep 60; do
+            seen="$(bounded_out 300 vm_ssh 'n=$(pgrep -x rustc | wc -l); f=$(find ~/work/pkg/vendor -name "*.rlib" -path "*/target/*" 2>/dev/null | wc -l); x=$(pgrep -x xcodebuild | wc -l); w=$(pgrep -x swift-frontend | wc -l); echo "rustc $n, crates built $f, xcodebuild $x, swift $w"; tail -n 1 ~/work/pkg/test-results/build-*.txt 2>/dev/null | cut -c1-200' 2>/dev/null | tr '\n' ' ')"
+            echo "$((SECONDS-T0)) s: ${seen:-no answer}, free on the host $(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo) MiB"
+          done
+          EOF
+          bash "$OUT/progress.sh" "$GITHUB_WORKSPACE/$S" 2>&1 | tee "$OUT/progress.txt" | sed -u 's/^/    [guest] /' & watch=$!
+          code=0; T0=$SECONDS
+          bash ../"$S/run_row_in_macos_vm.sh" probe-build -f probe.mk 2>&1 |
+            while IFS= read -r line; do printf '%6d s  %s\n' $((SECONDS-T0)) "$line"; done | tee "$OUT/row.txt" || code=$?
+          kill "$watch" 2>/dev/null || true; pkill -f "$OUT/progress.sh" || true
+          echo "PHASE the whole step, with the guest's setup: $((SECONDS-T0)) s, exit $code" | tee -a "$OUT/phases.txt"
+          exit "$code"
+      - name: The phases and the app
+        if: always()
+        run: |
+          awk -F'free on the host ' '/free on the host/ { split($2, a, " "); if (!n++ || a[1] < m) m = a[1] } END { if (n) print "host: " m " MiB free at the least" }' "$OUT/progress.txt" >> "$OUT/phases.txt" || true
+          cp pkg/test-results/*.txt "$MACOS_VM_DIR"/*.log "$OUT/" 2>/dev/null || true
+          cat pkg/test-results/phases.txt >> "$OUT/phases.txt" 2>/dev/null || echo "the guest brought no phases back" >> "$OUT/phases.txt"
+          sudo dmesg | grep -iE 'out of memory|oom-kill' >> "$OUT/phases.txt" || true
+          cp "$OUT/phases.txt" "$OUT/all-phases.txt"
+          { echo '```'; cat "$OUT/all-phases.txt"; echo; cat pkg/test-results/apps.txt 2>/dev/null; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: build, path: /tmp/build/, retention-days: 7 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: apps, path: pkg/test-results/*.tgz, retention-days: 7, compression-level: 0, if-no-files-found: error }
+
+  run:
+    name: The app in iOS 27.2 on x86Sim, no macOS
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      OUT: /tmp/run
+      X86SIM_CI_RUNTIME: 24B8117 # iOS 27.2
+      X86SIM_CI_MODEL: iPhone 17 Pro
+      X86SIM_CI_FIDELITY: fast
+      BUNDLE: com.example.pdfManipulatorExample
+      # Functions of this job, written to a file by its first step.
+      LIB: |
+        say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+        # A cancelled job or a step at its time limit gets a signal, and a program that ends
+        # politely on it exits with 0. So the signal is remembered, and nothing passes after it.
+        ENDED=""
+        trap 'ENDED=1' INT TERM HUP
+        # timed <name> <command>: its time, its end and the least free memory meanwhile go to
+        # the job summary. A function given to it runs without `set -e`.
+        timed() {
+          local name="$1" began=$SECONDS first code=0 least; shift
+          first=$(($(wc -l < "$OUT/memory.txt") + 1))
+          "$@" || code=$?
+          least="$(tail -n "+$first" "$OUT/memory.txt" | awk 'NR == 1 || $2 < m { m = $2 } END { print (NR ? m " MiB" : "not measured") }')"
+          if [ -n "$ENDED" ]; then
+            say "- **$name: ENDED FROM OUTSIDE after $((SECONDS - began)) s**, no result"; return 143
+          elif [ "$code" = 0 ]; then say "- **$name: passed, $((SECONDS - began)) s** (least free memory $least)"
+          else say "- **$name: FAILED with $code after $((SECONDS - began)) s** (least free memory $least), see the log of this step"; fi
+          return "$code"
+        }
+        # log_on <name>, log_off: what the app writes to the device's log, where Flutter's
+        # engine puts its own lines and Dart's print.
+        log_on() {
+          x86sim --phone "$DEVICE" log stream --process Runner --style compact > "$OUT/$1-app.txt" 2>&1 < /dev/null & LOG_PID=$!
+          sleep 5
+        }
+        log_off() { kill "$LOG_PID" 2> /dev/null || true; }
+        # launch_app <name>: launched with the switches Flutter gives an app on a simulator,
+        # until its Dart VM service answers. The device shares this machine's network. The
+        # port is named here, so that the answer does not depend on the log line.
+        launch_app() {
+          local began=$SECONDS gone=0
+          timeout 300 x86sim --phone "$DEVICE" launch --terminate-running-process "$BUNDLE" \
+            --enable-dart-profiling=true --enable-checked-mode=true --verify-entry-points=true \
+            --vm-service-port=8181 --disable-service-auth-codes=true || { say "  - the launch itself was refused"; return 1; }
+          echo "launch answered after $((SECONDS - began)) s"
+          while [ $((SECONDS - began)) -lt 900 ]; do
+            if curl -s -m 5 -o /dev/null http://127.0.0.1:8181/; then
+              say "  - the Dart VM service answers $((SECONDS - began)) s after the launch"
+              sleep 3
+              if grep -m 1 -i 'Dart VM service is listening' "$OUT/$1-app.txt"; then say "  - the line Flutter waits for is in the app's log"
+              else say "  - the line Flutter waits for is not in the app's log"; fi
+              return 0
+            fi
+            if timeout 60 x86sim --phone "$DEVICE" pidof "$BUNDLE" > /dev/null 2>&1; then gone=0; else gone=$((gone + 1)); fi
+            if [ "$gone" -ge 5 ]; then say "  - the app is gone $((SECONDS - began)) s after the launch"; return 1; fi
+            sleep 2
+          done
+          say "  - the app runs, and its Dart VM service does not answer in $((SECONDS - began)) s"
+          return 1
+        }
+        # phone_says <name>: the screen, what is on it as text, and the app's own last run.
+        phone_says() {
+          local to="$OUT/$1"
+          timeout 120 x86sim --phone "$DEVICE" screenshot "$to.png" || echo "no screenshot"
+          timeout 120 x86sim --phone "$DEVICE" snapshot > "$to-screen.txt" 2>&1 || true
+          timeout 120 x86sim --phone "$DEVICE" logs "$BUNDLE" > "$to-run.txt" 2>&1 || true
+          timeout 60 x86sim --phone "$DEVICE" app-state "$BUNDLE" 2>&1 | tee "$to-state.txt" || true
+          echo "::group::the screen as text"; head -n 60 "$to-screen.txt"; echo "::endgroup::"
+          echo "::group::the app's last run"; tail -n 60 "$to-run.txt"; echo "::endgroup::"
+        }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: a00a7387c40b8471e4c1a2ddb92baade837cbd58, path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/pdf_manipulator, ref: dev, path: pkg, submodules: recursive, persist-credentials: false }
+      - name: The host, and x86Sim at its commit
+        run: |
+          mkdir -p "$OUT"; : > "$OUT/memory.txt"
+          printf '%s' "$LIB" > "$RUNNER_TEMP/lib.sh"; source "$RUNNER_TEMP/lib.sh"
+          say "- kernel $(uname -r), $(nproc) processors, $(free -g | awk '/^Mem/ { print $2 }') GiB, $(lscpu | sed -n 's/^Model name: *//p')"
+          nohup bash -c 'while :; do echo "$(date +%T) $(awk "/^MemAvailable/ { print int(\$2 / 1024) }" /proc/meminfo) $(cut -d" " -f1 /proc/loadavg)"; sleep 5; done' > "$OUT/memory.txt" 2> /dev/null < /dev/null &
+          bash ci/actions/capabilities/macos-vm/clear_disk.sh
+          commit=6f5f799262bb87d4187921adf78808625ace73f8 # v0.23.0
+          git init -q x86sim
+          git -C x86sim fetch -q --depth 1 https://github.com/x86sim/x86sim "$commit"
+          git -C x86sim checkout -q FETCH_HEAD
+          [ "$(git -C x86sim rev-parse HEAD)" = "$commit" ]
+          D="$RUNNER_TEMP/x86sim-data"; mkdir -p "$D/data" "$D/cache"
+          { echo "X86SIM_DATA=$D/data"; echo "X86SIM_CACHE=$D/cache"; echo "X86SIM_CI_DIR=$RUNNER_TEMP/x86sim-ci"
+            echo "FVM_CACHE_PATH=$HOME/.fvm_cache"; } >> "$GITHUB_ENV"
+          export X86SIM_DATA="$D/data" X86SIM_CACHE="$D/cache" X86SIM_CI_DIR="$RUNNER_TEMP/x86sim-ci"
+          bash ci/tool/fetch_verified.sh https://github.com/x86sim/x86sim/releases/download/v0.23.0/x86sim-0.23.0-x86_64.AppImage \
+            dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466 "$RUNNER_TEMP/x86sim.AppImage"
+          x86sim/ci/x86sim-ci.sh install "$RUNNER_TEMP/x86sim.AppImage"
+          rm "$RUNNER_TEMP/x86sim.AppImage"
+          # It refuses a boot while the load is over twice the processors, and its own
+          # translation, just before, leaves it higher than that. 0 switches the refusal off.
+          "$X86SIM_CI_DIR/bin/x86sim" limits set X86SIM_MAX_LOAD=0
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y -qq python3-pil > /dev/null
+      - name: The iOS runtime, from Apple
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "iOS runtime, download and unpack" timeout 5400 x86sim runtime fetch "$X86SIM_CI_RUNTIME"
+      - name: Translate, and boot the first device
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "translation and first boot" x86sim/ci/x86sim-ci.sh prepare
+      - name: Boot a device from it, and take it
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "boot" x86sim/ci/x86sim-ci.sh boot 1
+          # A booted device of the pool stands frozen until someone takes it; the lease outlasts the job.
+          DEVICE="$(x86sim pool take --pool ci --ttl 20000)"; echo "taken: $DEVICE"
+          [ -n "$DEVICE" ]
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          x86sim --phone "$DEVICE" screenshot "$OUT/home.png"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: apps, path: apps }
+      - name: The app, installed
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          for name in main test; do mkdir -p "apps/$name"; tar -C "apps/$name" -xzf "apps/$name.tgz"; done
+          timed "install the app Xcode built" timeout 900 x86sim --phone "$DEVICE" install apps/main/Runner.app
+          x86sim --phone "$DEVICE" listapps > "$OUT/listapps.txt"
+          grep -F "$BUNDLE" "$OUT/listapps.txt"
+      - name: The app, launched, and its first screen
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          log_on main
+          code=0; timed "launch the app" launch_app main || code=$?
+          for after in 5 30; do sleep "$after"; x86sim --phone "$DEVICE" screenshot "$OUT/first-screen-$after.png" || echo "no screenshot"; done
+          phone_says main; log_off; tail -n 60 "$OUT/main-app.txt"
+          [ "$code" = 0 ] || exit "$code"
+          # A launch is no picture. An engine that draws nothing leaves one flat colour, and an
+          # app that died leaves the home screen. The screenshots are for a person to judge.
+          cat > "$RUNNER_TEMP/drawn.py" <<'EOF'
+          import sys
+          from PIL import Image, ImageChops
+          home, app = (Image.open(p).convert("RGB") for p in sys.argv[1:3])
+          w, h = app.size
+          middle = app.crop((0, h // 10, w, h * 9 // 10))  # without the status bar and the home bar
+          colours = len(middle.getcolors(w * h))
+          same = home.size == app.size and ImageChops.difference(home, app).getbbox() is None
+          print("%dx%d, %d colours between the bars, %s the home screen" % (w, h, colours, "equal to" if same else "not"))
+          sys.exit(0 if colours > 16 and not same else 1)
+          EOF
+          drawn() { said="$(python3 "$RUNNER_TEMP/drawn.py" "$OUT/home.png" "$OUT/first-screen-30.png")"; code=$?; say "  - the screen: $said"; return "$code"; }
+          timed "the app drew its first screen" drawn
+          if grep -F 'PDF Manipulator' "$OUT/main-screen.txt"; then say "  - its title is on the screen as text"; else say "  - its title is not in the screen's text"; fi
+      - name: Flutter, for the test's side on this machine
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          echo /opt/fvm >> "$GITHUB_PATH"; export PATH="/opt/fvm:$PATH"
+          flutter_ready() {
+            bash ci/actions/capabilities/fvm/fvm.sh tool &&
+              (cd pkg && bash ../ci/actions/capabilities/fvm/fvm.sh sdk < /dev/null) &&
+              (cd pkg/example && fvm flutter pub get < /dev/null)
+          }
+          timed "Flutter on the host" flutter_ready
+      - name: The integration test, driven through the VM service
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          timed "install the integration test's app" timeout 900 x86sim --phone "$DEVICE" install apps/test/Runner.app
+          # The package's own driver is for a browser, so this one line of Flutter's stands in.
+          cat > pkg/example/test_driver/on_device.dart <<'EOF'
+          import 'package:integration_test/integration_test_driver.dart';
+
+          Future<void> main() => integrationDriver(timeout: const Duration(minutes: 75), writeResponseOnFailure: true);
+          EOF
+          log_on drive
+          code=0; timed "launch the integration test's app" launch_app drive || code=$?
+          if [ "$code" = 0 ]; then
+            # What `flutter drive` runs once it has an app: this program, with this variable.
+            drive() {
+              (cd pkg/example && VM_SERVICE_URL=http://127.0.0.1:8181/ timeout 4800 fvm dart --packages=.dart_tool/package_config.json \
+                test_driver/on_device.dart < /dev/null) 2>&1 | tee "$OUT/drive.txt"
+              return "${PIPESTATUS[0]}"
+            }
+            timed "the integration test, driven" drive || code=$?
+          fi
+          phone_says drive; log_off
+          cp pkg/example/build/integration_response_data.json "$OUT/" 2> /dev/null || true
+          last="$(grep -oE '[0-9]+:[0-9]+ \+[0-9]+( ~[0-9]+)?( -[0-9]+)?: .*' "$OUT/drive-app.txt" | tail -n 1)" || last="none"
+          say "  - the last count in the app's log: $last"
+          [ "$code" = 0 ] || { tail -n 150 "$OUT/drive-app.txt"; exit "$code"; }
+      - name: The row's own command, flutter test
+        run: |
+          source "$RUNNER_TEMP/lib.sh"
+          (cd pkg && INPUTS_TARGETS="" bash ../ci/actions/capabilities/rust/rust.sh toolchain)
+          # Flutter reaches a device it does not know through commands in a file. x86Sim writes
+          # such an entry itself, with a build of its own for this machine; here the app is the
+          # one Xcode built, and only the compiled Dart of the test, which Flutter makes anew
+          # for each run, is put into it. The platform only says for which system Flutter
+          # runs the package's hook here: that engine is thrown away, the app has its own.
+          X="$X86SIM_CI_DIR/bin/x86sim"; APP=build/ios-linux-sim/Runner.app
+          mkdir -p pkg/example/build/ios-linux-sim; cp -a apps/test/Runner.app "pkg/example/$APP"
+          cat > "$RUNNER_TEMP/put_dart.sh" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cp "$1/kernel_blob.bin" "$2/Frameworks/App.framework/flutter_assets/kernel_blob.bin"
+          ls -l "$2/Frameworks/App.framework/flutter_assets/kernel_blob.bin" >> "$OUT/put-dart.txt"
+          EOF
+          chmod +x "$RUNNER_TEMP/put_dart.sh"
+          jq -n --arg x "$X" --arg d "$DEVICE" --arg app "$APP" --arg put "$RUNNER_TEMP/put_dart.sh" '{"custom-devices": [{
+            id: "x86sim", label: "x86sim", sdkNameAndVersion: "iOS 27.2 on x86Sim", platform: "linux-x64", enabled: true,
+            ping: [$x, "dev", "flutter", "hook", "ping", $d], pingSuccessRegex: null,
+            postBuild: [$put, "${localPath}", $app],
+            install: [$x, "--phone", $d, "install", $app], uninstall: ["true"],
+            runDebug: [$x, "dev", "flutter", "hook", "run", $d, "${engineOptions}"],
+            forwardPort: null, forwardPortSuccessRegex: null, screenshot: null}]}' > "$OUT/custom_devices.json"
+          # Flutter reads the one or the other, as XDG_CONFIG_HOME is set or not.
+          mkdir -p "$HOME/.config/flutter"
+          cp "$OUT/custom_devices.json" "$HOME/.config/flutter/"; cp "$OUT/custom_devices.json" "${XDG_CONFIG_HOME:-$HOME/.config}/"
+          cd pkg/example
+          fvm flutter config --enable-custom-devices < /dev/null
+          fvm flutter devices --device-timeout 60 < /dev/null | tee "$OUT/flutter-devices.txt"
+          grep -F x86sim "$OUT/flutter-devices.txt" > /dev/null || { say "- **FAILED: Flutter does not list the device**"; exit 1; }
+          row() {
+            timeout 7200 fvm flutter test -v --timeout=30x integration_test/pdf_smoke_test.dart -d x86sim \
+              --file-reporter "json:$OUT/int-ios.json" < /dev/null 2>&1 | tee "$OUT/flutter-test.txt"
+            return "${PIPESTATUS[0]}"
+          }
+          code=0; timed "flutter test integration_test/pdf_smoke_test.dart" row || code=$?
+          phone_says row
+          cat > "$RUNNER_TEMP/count.py" <<'EOF'
+          import json, sys
+          names, ends = {}, {}
+          for line in open(sys.argv[1]):
+              try: event = json.loads(line)
+              except ValueError: continue
+              if event.get("type") == "testStart": names[event["test"]["id"]] = event["test"]["name"]
+              if event.get("type") == "testDone" and not event.get("hidden"):
+                  ends[event["testID"]] = "skipped" if event.get("skipped") else event["result"]
+          real = {i: end for i, end in ends.items() if not names[i].startswith("loading ")}
+          count = list(real.values())
+          print("the report: " + (", ".join("%d %s" % (count.count(e), e) for e in sorted(set(count))) or "no test ended"))
+          for i, end in real.items():
+              if end not in ("success", "skipped"): print("  - %s: %s" % (end, names[i]))
+          sys.exit(0 if "success" in count else 1)
+          EOF
+          counted=0; said="$(python3 "$RUNNER_TEMP/count.py" "$OUT/int-ios.json")" || counted=1
+          say "  - $said"
+          [ "$code" = 0 ] || exit "$code"
+          exit "$counted"
+      - name: What the phone and the host say at the end
+        if: always()
+        run: |
+          df -h /; free -m
+          sudo dmesg | grep -iE 'out of memory|oom-kill|segfault' | tail -20 > "$OUT/kernel.txt" || true
+          if [ -x "$RUNNER_TEMP/x86sim-ci/bin/x86sim" ]; then
+            timeout 600 x86sim/ci/x86sim-ci.sh collect "$OUT/device" || echo "not all could be collected"
+            timeout 300 x86sim/ci/x86sim-ci.sh down || true
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: run, path: /tmp/run/, retention-days: 7 }
