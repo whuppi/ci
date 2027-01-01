@@ -936,7 +936,7 @@ jobs:
                      cbi.code_end = extra_end;
                      sig_handler->AddCodeBlock(cbi);
         diff --git a/src/dynarmic/backend/x64/a64_emit_x64.cpp b/src/dynarmic/backend/x64/a64_emit_x64.cpp
-        index 05d8bf52..70978e42 100644
+        index 05d8bf52..45f7e7e7 100644
         --- a/src/dynarmic/backend/x64/a64_emit_x64.cpp
         +++ b/src/dynarmic/backend/x64/a64_emit_x64.cpp
         @@ -3,6 +3,7 @@
@@ -1212,7 +1212,7 @@ jobs:
         +            EmitPinnedLoad();
         +            code.mov(code.byte[r15 + JSO(exclusive_state)], u8(0));  // the kernel's ERET would clear it
         +            code.cmp(dword[r15 + JSO(halt_reason)], 0);
-        +            code.jne(code.GetForceReturnFromRunCodeAddress(), code.T_NEAR);
+        +            code.jne(code.GetForceReturnFromRunCodeAddress());
         +            code.mov(rax, qword[r15 + JSO(pc)]);
         +            code.jmp(store_pc_dispatch_entry, code.T_NEAR);  // the thread's dispatch table first
         +            PerfMapRegister(terminal_handler_call_supervisor, code.getCurr(), "a64_terminal_handler_call_supervisor");
@@ -2857,6 +2857,7 @@ jobs:
           cmake --build build --target flush_bench
           cp "$(find build -name flush_bench -type f -perm -u+x | head -n 1)" before_bench
       - name: Build with the change
+        id: build
         run: |
           printf '%s' "$CHANGE_PATCH" | git -C dynarmic apply -
           cmake -S dynarmic -B build > /dev/null
@@ -2883,7 +2884,7 @@ jobs:
           [ "$n" = 9 ] || { echo "found $n tests, not 9"; exit 1; }
           [ "$failed" = 0 ]
       - name: With one step of the change undone, its test must fail
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 40
         run: |
           mkdir -p out
@@ -2913,7 +2914,7 @@ jobs:
           cmake --build build --target dynarmic_tests > /dev/null
           [ "$missed" = 0 ]
       - name: All the A64 tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 30
         run: |
           code=0
@@ -2922,7 +2923,7 @@ jobs:
           echo "- all tests: exit $code; $(tail -n 2 out/tests.txt | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
       - name: Cost of a run that never fills the cache, five times without and with the change
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         run: |
           after="$(find build -name flush_bench -type f -perm -u+x | head -n 1)"
