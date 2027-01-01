@@ -9,7 +9,8 @@ on:
 #                    the 4 of its dart_test.yaml. The row action takes no make word that holds a
 #                    space or "=", so a GNUmakefile in the runner's copy adds the flag to the
 #                    words the package's Makefile passes to dart test. No file of cellar changes.
-# A watcher keeps a picture of the screen every two minutes and when the target ends, and notes
+# A watcher takes one picture of the screen when the target ends (an earlier one would make
+# macOS ask, on that screen, whether sshd may record it), and notes
 # when Safari started, when the suite had loaded and when the first test began.
 # The machine (macos-vm) and the limits, which count the machine's start, are not the package's.
 # pdf_manipulator's older ci release has cache keys that this one does not know: they are left out.
@@ -19,7 +20,7 @@ defaults:
     shell: bash
 env:
   # The commit of whuppi/ci under test.
-  REF: 182625afcac5ea7830b9077dd2d68dd8c09a2d44
+  REF: fefdaa3b8dc5144311ed0696401625a6ae861f4e
   # The emulator built from that branch's pins; the archive its versions.env names is older.
   EMULATOR: ghcr.io/whuppi/ci/macos-arm64-emulator@sha256:3fe002c503e0cfef72a2e94788af7f08ca49e4647e762f1609052b8b08fa4011
 jobs:
@@ -71,13 +72,13 @@ jobs:
             echo "- dart test gets: ${line#*test }" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # One connection into the session at the screen, once runner is logged in there. The guest
-      # sends its pictures and its notes down that connection, so nothing is left in the machine
+      # sends its picture and its notes down that connection, so nothing is left in the machine
       # when the row stops it.
       - name: Watch the screen and the host
         run: |
           cat > "$RUNNER_TEMP/guest.sh" <<'EOF'
           [ "$(stat -f %Su /dev/console)" = runner ] || exit 0
-          n=0; safari=none; assistant=none; seen=" "; ended=""
+          safari=none; assistant=none; seen=" "; ended=""
           shot() { screencapture -x -t jpg /tmp/probe.jpg 2> /dev/null && echo "SHOT $(date +%s) $1 $(base64 -i /tmp/probe.jpg | tr -d '\n')"; }
           while :; do
             now=$(date +%s)
@@ -96,8 +97,7 @@ jobs:
               esac
             done
             if [ -z "$ended" ] && ls /Users/runner/row-*.exit > /dev/null 2>&1; then ended=yes; echo "END $now"; shot end; fi
-            if [ $((n % 40)) = 0 ]; then shot every; fi
-            n=$((n + 1)); sleep 3
+            sleep 3
           done
           EOF
           cat > "$RUNNER_TEMP/watch.sh" <<'EOF'
