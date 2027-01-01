@@ -1,0 +1,74 @@
+name: Probe, the three macOS systems of the arm64 machine, through the row action
+# Each row runs through the row action of the tree this file is pushed with, in the arm64
+# macOS machine on Linux, with `macos-vm-system`:
+#   check-row      on 15, 26 and 27: no screen. The boot says which macOS and Xcode the row
+#                  runs in and fails another major version; the row's end says it again.
+#   check-safari   on 15 and 26: the device and a logged-in user, so the machine starts
+#                  twice and its watch of the host's memory is ended and started again.
+# A row's last lines hold the system and the host's memory. A last step fails the job when a
+# watch of the memory is still running after the row.
+on:
+  push:
+    branches: [probe/systems]
+permissions: {}
+# A later push of the branch replaces a run that is still going.
+concurrency:
+  group: probe-systems
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  rows:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "check-row, macOS 15", make: check-row, java: true, macos-vm: "arm64", macos-vm-system: "15", timeout_minutes: 75, job_timeout_minutes: 79, class: base }
+          - { name: "check-row, macOS 26", make: check-row, java: true, macos-vm: "arm64", macos-vm-system: "26", timeout_minutes: 75, job_timeout_minutes: 79, class: base }
+          - { name: "check-row, macOS 27", make: check-row, java: true, macos-vm: "arm64", macos-vm-system: "27", timeout_minutes: 75, job_timeout_minutes: 79, class: base }
+          - { name: "check-safari, macOS 15", make: check-safari, safari: true, macos-vm: "arm64", macos-vm-system: "15", timeout_minutes: 75, job_timeout_minutes: 79, class: base }
+          - { name: "check-safari, macOS 26", make: check-safari, safari: true, macos-vm: "arm64", macos-vm-system: "26", timeout_minutes: 75, job_timeout_minutes: 79, class: base }
+    runs-on: ubuntu-26.04
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    permissions:
+      contents: read # the checkout of the pushed tree
+      packages: read # the pull of the emulator's archive from our registry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+      - name: Refuse to start without the image's key
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        run: '[ -n "$MACOS_VM_IMAGE_KEY" ] || { echo "::error::the secret MACOS_VM_IMAGE_KEY does not reach this branch"; exit 1; }'
+      - name: Use this checkout's own actions, from a package beside it
+        run: bash ci/tool/ci/self_package.sh ci
+      - name: Run the row
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
+      - name: No watch of the memory is left
+        if: always()
+        run: |
+          if pgrep -af 'watch_memory[.]sh'; then
+            echo "::error::a watch of the host's memory still runs after the row"
+            exit 1
+          fi
+          echo "no watch of the host's memory runs"
+      - name: Keep what the machine left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: systems-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/macos-vm-volume/state/qemu.log
+            ${{ runner.temp }}/macos-vm-volume/state/serial.log
+            ${{ runner.temp }}/macos-vm-volume/state/shots/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
