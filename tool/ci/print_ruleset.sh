@@ -20,10 +20,32 @@
 #     gh api --method POST repos/OWNER/REPO/rulesets --input - <<< "$ruleset"; done
 # Printing needs no token. A tree with no computed check is refused.
 #
+# --brake prints instead the two rulesets of the branch `brake` of the
+# repository that holds the brake of the virtual Macs (docs/BRAKE.md), one a
+# line: only the repository admin pushes there, and nobody, the admin included,
+# force-pushes or deletes it. Two, since a bypass lifts every rule of its
+# ruleset. They need no tree, and no check is computed.
+#
 # Usage: print_ruleset.sh <root> <branch>...
+#        print_ruleset.sh --brake
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "${1:-}" = --brake ]; then
+  [ "$#" -eq 1 ] || { echo "print_ruleset: --brake takes no other word" >&2; exit 1; }
+  # brake_ruleset <name> <bypass actors JSON> <rule type>...
+  brake_ruleset() {
+    local name="$1" bypass="$2"
+    shift 2
+    jq -cn --arg name "$name" --argjson bypass "$bypass" --args '
+      { name: $name, target: "branch", enforcement: "active", bypass_actors: $bypass,
+        conditions: {ref_name: {include: ["refs/heads/brake"], exclude: []}},
+        rules: ($ARGS.positional | map({type: .})) }' "$@"
+  }
+  brake_ruleset "brake: only an admin pushes" '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]' creation update
+  brake_ruleset "brake: its history stays" '[]' non_fast_forward deletion
+  exit 0  # passes: the two rulesets are printed
+fi
 if [ "$#" -lt 2 ]; then
   echo "print_ruleset: usage: print_ruleset.sh <root> <branch>..." >&2
   exit 1

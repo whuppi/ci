@@ -79,6 +79,11 @@
 #        an input that switches its cache on, or only with the input that
 #        switches it off. An action with no line is a finding, so a new one is
 #        read before it is used.
+#  16. whuppi has one switch and one brake — in a repository of whuppi, a step
+#        that uses whuppi/ci's plan, row or row-setup action passes no
+#        `virtual-macs` (the model's virtual_macs is the switch) and no `brake`
+#        but whuppi/ci. A repository is whuppi's when GITHUB_REPOSITORY_OWNER
+#        says so, else when its origin is github.com/whuppi/.
 #
 # Files are read from git (tracked and new files that are not ignored), so a
 # file that is not added yet is linted too. The script needs yq and refuses to
@@ -742,6 +747,26 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
   done < <(yq -r '(.jobs[] | select(has("uses")) | .uses + "\t|"), ((.jobs[].steps[], .runs.steps[]) | select(has("uses")) | .uses + "\t|" + ((.with // {}) | to_entries | map(.key + "=" + (.value | tostring | sub("\n"; " ")) + "|") | join("")))' "$f" 2>/dev/null)
 done
 end_section "nothing here writes the Actions cache"
+
+# ── 16. whuppi has one switch and one brake ───────────────────────────
+begin "in a repository of whuppi, the virtual Macs have one switch, the model's, and one brake, whuppi/ci's"
+owner="${GITHUB_REPOSITORY_OWNER:-}"
+if [ -z "$owner" ]; then
+  owner="$(git remote get-url origin 2>/dev/null | sed -n 's#^.*github\.com[:/]\([^/]*\)/.*$#\1#p')" || owner=""
+fi
+if [ "$owner" = whuppi ]; then
+  for f in ${wf_files[@]+"${wf_files[@]}"}; do
+    while IFS=$'\t' read -r key value; do
+      [ -n "$key" ] || continue
+      case "$key=$value" in
+        brake=whuppi/ci) ;;
+        virtual-macs=*) finding "$f" "$(line_of "$f" 1 "virtual-macs:")" "it passes virtual-macs; the switch of the virtual Macs is virtual_macs in tool/support.yaml, alone" ;;
+        *) finding "$f" "$(line_of "$f" 1 "brake:")" "it names the brake '$value'; whuppi's brake is whuppi/ci's, which an absent brake input reads" ;;
+      esac
+    done < <(yq -r '(.jobs // {}) | .[] | (.steps // [])[] | select((.uses // "") | test("^whuppi/ci/actions/(plan|row|row-setup)@")) | (.with // {}) | to_entries[] | select(.key == "virtual-macs" or .key == "brake") | .key + "\t" + (.value | tostring)' "$f" 2>/dev/null)
+  done
+fi
+end_section "no workflow names another switch or another brake"
 
 echo ""
 if [ "$status" -eq 0 ]; then

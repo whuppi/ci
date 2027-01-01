@@ -319,7 +319,7 @@ String scalarOf(String value) =>
 /// states: one object with `jobs`, each job's id, class, whether its rows keep or
 /// drop the unread files, how many of its rows each runner label takes, grant,
 /// waits, and whether it is run only for a same-repository run. A model whose
-/// [virtualMacs] is on says so at the top, as the run's default switch.
+/// [virtualMacs] is on says so at the top, as the switch a run reads.
 String planTableJson(List<RowJob> jobs, {bool virtualMacs = false}) {
   final StringBuffer out = StringBuffer(
       '{\n${virtualMacs ? '  "virtual_macs": true,\n' : ''}  "jobs": [\n');

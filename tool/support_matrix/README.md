@@ -467,7 +467,7 @@ runners:
 
 A runner key names the system a row claims. A **virtual Mac** of ci's may run a row of that label in its place: `tool/support_matrix/data/places.json` is the only home of the labels and of the machines, each with the labels it serves (`for`), the label it boots on (`host`), the row keys that boot it, its system, its minutes and `slowdown`, whether it needs the image key (`secret`), the row keys it cannot serve (`lacks`) and what a run there does not show (`not_shown`). A machine serves only a label of the same macOS major, Xcode major and processor, so the row claims the same in both places; a machine with no Xcode states an empty one. A model says nothing about any of this.
 
-Whether a run uses the machines is `on` or `off`, and the `plan` action takes the first of these that says one: the run's input `virtual-macs`, the variable `VIRTUAL_MACS`, the model's `virtual_macs` ("virtual_macs", below). With none it is off. The model is the one that reaches a pull request from a fork, whose run reads no variable. Each row is one job, wherever it runs.
+Whether a run uses the machines is the model's `virtual_macs` ("virtual_macs", below), which the plan table carries to every run, a pull request from a fork among them; only the manual run of whuppi/ci's own checks names another answer, with the input `virtual-macs`. The brake of whuppi/ci can turn the machines off and never on (`docs/BRAKE.md`). Each row is one job, wherever it runs.
 
 The tool gives a row the machine of its label unless the check states `no_virtual_mac` or the row's keys name something the machine `lacks` (a key counts when its value is neither empty nor `false`). Such a row carries both answers, chosen by the run: the runner label asked for is `<label>><machine>`, which the plan answers with the machine's host label when the run uses the machine, and each value below is chosen by that answer. The field `virtual_mac` holds the machine's name or nothing, the limit in the machine is `boot_minutes` plus `slowdown` times the row's own limit, plus `login_minutes` when the row needs a login at a screen (the keys of the file's `login`), and a `SLOWDOWN` the check takes is multiplied by the machine's `slowdown`. A `virtual_mac_minutes` of the row, else of the check, replaces the computed limit. The job's name ends in `[<machine>]` when it ran there. A walk runs one machine at a time on the hosted runner, and together where every row of its job has one machine and the run uses it.
 
@@ -475,7 +475,7 @@ Every row on a label of macOS has the field `label`: the system it claims, which
 
 ### virtual_macs
 
-`true` or `false`, absent is `false`: whether a run that names no switch puts its Mac rows in the virtual Macs ("Virtual Macs", above). The tool writes `"virtual_macs": true` into the plan table for a model that says so, and the `plan` action reads it there, so a package's workflow gets no line. Errors: `virtual_macs: must be true or false`.
+`true` or `false`, absent is `false`: the one switch of the virtual Macs, whether a run puts its Mac rows in them ("Virtual Macs", above). The tool writes `"virtual_macs": true` into the plan table for a model that says so, and the `plan` action reads it there, so a package's workflow gets no line. Errors: `virtual_macs: must be true or false`.
 
 ```yaml
 virtual_macs: true

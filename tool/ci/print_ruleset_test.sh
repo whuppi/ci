@@ -152,4 +152,19 @@ printf 'approvals: 2\ncode_owners: true\ndismiss_stale: true\nextra: 1\n' > "$ba
 refuse "an unknown key in reviews.yml is refused" "$badkey" \
   "must hold approvals (a whole number, 0 or more), code_owners and dismiss_stale (true or false), and no other key"
 
+brake="$(bash "$here/print_ruleset.sh" --brake)" || fail "--brake: exit $?"
+[ "$(wc -l <<< "$brake" | tr -d ' ')" = 2 ] || fail "--brake: two rulesets expected, got: $brake"
+jq -es '
+  (.[0] | .conditions.ref_name.include == ["refs/heads/brake"]
+    and .bypass_actors == [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]
+    and ([.rules[].type] == ["creation", "update"]))
+  and (.[1] | .conditions.ref_name.include == ["refs/heads/brake"] and .bypass_actors == []
+    and ([.rules[].type] == ["non_fast_forward", "deletion"]))' <<< "$brake" > /dev/null ||
+  fail "--brake: the rulesets are not the brake's: $brake"
+ok "the brake's branch: the admin alone pushes, and nobody force-pushes or deletes it"
+refused_brake=0
+bash "$here/print_ruleset.sh" --brake more > /dev/null 2>&1 || refused_brake=$?
+[ "$refused_brake" = 1 ] || fail "--brake with another word: exit $refused_brake, expected 1"
+ok "--brake takes no other word"
+
 echo "print_ruleset_test: all cases pass"

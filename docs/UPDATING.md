@@ -84,6 +84,27 @@ Repository-specific asset hashing belongs in the repository's own `tool/ci/relea
 
 The hooks are tools: edit `tool/ci/check_commit_msg.sh` and `tool/ci/check_tracked.sh`, and the installer `tool/ci/install_hooks.sh`. An installed hook calls its tool through `tool/ci_tool.sh` at the package's pinned version, so a change reaches a clone at the next pin bump, with no reinstall. `tool/commit-types.txt` holds the commit types. A package reads it from the release it pins and keeps its own file only to override it.
 
+## Moving to 18.0.0
+
+The virtual Macs. Do these on the branch that moves the `whuppi/ci` pins, and only where the repository is to use them; without the model key nothing changes.
+
+1. In `tool/support.yaml`, set `virtual_macs: true`. It is the only switch: every Mac row of the repository runs in a virtual Mac, a pull request from a fork too. No variable turns it on or off.
+2. In `.github/row-steps.yml`, give the image key by what the row says and by no machine's name: `MACOS_VM_IMAGE_KEY: ${{ fromJSON(toJSON(matrix)).needs_key == true && secrets.MACOS_VM_IMAGE_KEY || '' }}`. Then run `make support-write`, which writes the field `needs_key` on the rows that need it.
+3. In the plan step, pass `holds-key: ${{ secrets.MACOS_VM_IMAGE_KEY != '' }}`. Without it the plan leaves out the jobs whose rows need the key and gives a machine that needs it no row.
+4. In `.github/zizmor.yml`, allow the one secret that stands outside an environment, beside the `unpinned-uses` policy:
+
+   ```yaml
+     # secrets-outside-env: the key of the encrypted macOS image. Every macOS row that
+     # needs it does, on pull requests of this repository too, so an environment with a
+     # protection rule would stop them. It opens that image and nothing else.
+     secrets-outside-env:
+       config:
+         allow:
+           - MACOS_VM_IMAGE_KEY
+   ```
+
+5. Nothing for the brake: the plan and the rows read the one of whuppi/ci on their own ([`BRAKE.md`](BRAKE.md)). Pass no `brake` input and no `virtual-macs` input; the workflow lint refuses both in a repository of whuppi.
+
 ## Moving to 17.0.0
 
 Do these on the branch that moves the `whuppi/ci` pins. The changelog's Breaking lines name every change; here are the ones with more than one step.

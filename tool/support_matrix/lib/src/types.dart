@@ -863,7 +863,7 @@ class Model {
     this.virtualMacs = false,
   });
 
-  /// Whether a run that names no switch puts its rows in the virtual Macs.
+  /// The one switch of the virtual Macs: whether a run puts its rows in them.
   final bool virtualMacs;
 
   /// The labels and machines the tool knows.

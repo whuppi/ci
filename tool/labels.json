@@ -17,7 +17,7 @@
   { "name": "test-base",             "kind": "request", "target": "pull-request", "setter": "person",  "adds": ["base"], "renamed_from": "test-full", "description": "Runs the base and portability rows, even when every file is unread. Taken off on a push" },
   { "name": "test-pairwise",        "kind": "request", "target": "pull-request", "setter": "person",  "adds": ["pairwise"], "renamed_from": "test-pair-wise", "description": "Runs the base and portability rows and the pairwise rows. Taken off on a push" },
   { "name": "test-sample",           "kind": "request", "target": "pull-request", "setter": "person",  "adds": ["sample"], "description": "Runs the base and portability rows and the sample rows. Taken off on a push" },
-  { "name": "hosted-runners",        "kind": "state",   "target": "pull-request", "setter": "person",  "runners": "hosted", "role": "hosted", "description": "This pull request's rows run on GitHub-hosted runners only. A person removes it" },
+  { "name": "hosted-runners",        "kind": "state",   "target": "pull-request", "setter": "person",  "runners": "hosted", "role": "hosted", "description": "This pull request's rows use no own machine; virtual Macs still run them. A person removes it" },
   { "name": "fix-released",          "kind": "stage",   "target": "issue",        "setter": "person",  "role": "fixed-stage", "renamed_from": "resolved", "description": "The fix is in a stable release and the reporter has a window to say otherwise" },
   { "name": "kept-open",             "kind": "stage",   "target": "issue",        "setter": "person",  "role": "kept-stage", "description": "The reporter objected to closing. A maintainer removes it after reading" }
 ]

@@ -70,10 +70,10 @@ worlds:
       check:  { from: check }
       system: { from: runner, values: [linux, macos, windows] }
     verdicts:
-      - at: { system: [macos, windows] }
+      - at: { check: check-chrome-floor, system: [macos, windows] }
         verdict: argued
         rests_on: { system: linux }
-        why: "the floor row runs on each supported host; this package pins a snapshot position and archive for every platform"
+        why: "one script installs the floor on every system, from a position and an archive that this package pins for each, so a run before a release is enough to prove those pins"
   # A suite of `dart test` in the browser of a phone (tool/phone_browser.sh).
   phones:
     view: [system]
@@ -123,8 +123,6 @@ worlds:
           exfat: { title: exFAT, keys: { fat-volume: exfat } }
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
-    verdicts:
-      - { at: { where: ubuntu-20.04, kind: fat }, verdict: argued, rests_on: { kind: exfat }, why: "the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools" }
   row:
     view: [system, where]
     factors:
@@ -149,11 +147,6 @@ worlds:
     never:
       - { at: { where: ubuntu-20.04, system: [macos, windows] }, why: "the machine boots under KVM on a Linux runner" }
       - { at: { where: [mac-15, mac-26, mac-27, mac-15-intel], system: [macos, windows] }, why: "the machine boots on a Linux runner" }
-    verdicts:
-      - at: { check: check-ci-tool, where: [mac-15, mac-26, mac-27, mac-15-intel] }
-        verdict: argued
-        rests_on: { system: macos, where: host }
-        why: "the row world proves each machine with check-row; ci_tool on a macOS runner proves the wrapper on macOS"
   # Every Android level the android-emulator capability accepts, one runner
   # each. levels.txt holds the table and each level's row class; the model
   # reads it, so a new level reaches the rows by a line of the table alone.
@@ -238,7 +231,10 @@ rows:
   - { cell: floors/check-chrome-floor/macos,                 runner: macos-26 }
   - { cell: floors/check-chrome-floor/windows,               runner: windows-2025-vs2026 }
   - { cell: volumes/check-fat-volume/linux/ubuntu-20.04/exfat, runner: ubuntu-24.04 }
+  - { cell: volumes/check-fat-volume/linux/ubuntu-20.04/fat,   runner: ubuntu-24.04 }
   - { cell: floors/check-firefox-floor/linux,               runner: ubuntu-24.04 }
+  - { cell: floors/check-firefox-floor/macos,               runner: macos-26 }
+  - { cell: floors/check-firefox-floor/windows,             runner: windows-2025-vs2026 }
   - { cell: capabilities/check-rust-vm/linux/ubuntu-20.04,   runner: ubuntu-24.04 }
   - { cell: capabilities/check-rust/linux/host,              runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
@@ -262,6 +258,10 @@ rows:
   - { cell: row/check-row/linux/mac-15-intel,               runner: ubuntu-24.04, timeout_minutes: 40 }
   - { cell: row/check-row/macos/host,                       runner: macos-15-intel }
   - { cell: row/check-ci-tool/linux/host,                   runner: ubuntu-24.04 }
+  - { cell: row/check-ci-tool/linux/mac-15,                 runner: ubuntu-26.04, timeout_minutes: 45 }
+  - { cell: row/check-ci-tool/linux/mac-26,                 runner: ubuntu-26.04, timeout_minutes: 45 }
+  - { cell: row/check-ci-tool/linux/mac-27,                 runner: ubuntu-26.04, timeout_minutes: 45 }
+  - { cell: row/check-ci-tool/linux/mac-15-intel,           runner: ubuntu-24.04, timeout_minutes: 40 }
   - { cell: row/check-ci-tool/linux/ubuntu-20.04,           runner: ubuntu-24.04 }
   - { cell: row/check-ci-tool/macos/host,                   runner: macos-26 }
   - { cell: row/check-ci-tool/windows/host,                 runner: windows-2025-vs2026 }

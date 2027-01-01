@@ -24,6 +24,10 @@ inputs:
     description: "Keys the caller's rows carry for its own use, separated by spaces (no key holds a space); the row check accepts them"
     required: false
     default: ''
+  brake:
+    description: "The repository whose brake is read before a virtual machine boots (the plan action's `brake`, docs/BRAKE.md): owner/name, or `none` for no brake"
+    required: false
+    default: 'whuppi/ci'
   row-overrides:
     description: "A JSON object whose keys win over the row's, for what only the run knows (the event, the schedule). Only the caching keys may be named: cache and artifact-cache. No other: an override of what a row proves makes its name and the support table untrue"
     required: false
@@ -48,6 +52,7 @@ runs:
         row: ${{ inputs.row }}
         row-extra-keys: ${{ inputs.row-extra-keys }}
         row-overrides: ${{ inputs.row-overrides }}
+        brake: ${{ inputs.brake }}
 
     - uses: whuppi/ci/actions/row-run@main
       env:

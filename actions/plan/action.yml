@@ -11,7 +11,8 @@ description: >
   changed file is unread takes only the jobs whose rows keep the unread files.
   A run without the image key (`holds-key`) drops the jobs whose rows need it.
   `runners` answers a pair `<label>><machine>` with the machine's host label when that
-  machine runs the rows of the label in this run, which is how a generated row knows it.
+  machine runs the rows of the label in this run, which is how a generated row knows it,
+  and holds under `_switch` the switch's decision as a sentence, which the gate repeats.
   The answer is the jobs output,
   a sorted JSON array of job ids, so each generated rows job is given a machine
   only when its id is in it. The runners output is one JSON object keyed by
@@ -98,7 +99,7 @@ inputs:
     required: false
     default: ''
   hosted-label:
-    description: "A pull request with this label runs on hosted runners only; empty takes the hosted label of tool/labels.json"
+    description: "A pull request with this label uses no own machine; it moves no row out of a virtual Mac. Empty takes the hosted label of tool/labels.json"
     required: false
     default: ''
   max-age:
@@ -106,9 +107,13 @@ inputs:
     required: false
     default: '180'
   virtual-macs:
-    description: "Whether the virtual Macs of tool/support_matrix/data/places.json run the rows of the hosted labels that name them: on or off; empty takes the variable VIRTUAL_MACS from `variables`, and that absent the key `virtual_macs` of the plan table, which a fork's run reads too; absent there is off. Any other value is an error"
+    description: "For the manual run of whuppi/ci's own checks alone: on or off, in place of the model's `virtual_macs`, which is the switch of the virtual Macs (the plan table holds it). No package and no release passes it. Empty (the default) takes the model's answer; any other value is an error"
     required: false
     default: ''
+  brake:
+    description: "The repository whose brake is read when the switch is on, owner/name: the file `brake` on its branch `brake` (docs/BRAKE.md). It can only turn the virtual Macs off. `none` is no brake, for a user outside the organization; inside it, leave it alone. A brake that cannot be read is pulled"
+    required: false
+    default: 'whuppi/ci'
   holds-key:
     description: "true when this run holds the key of a machine's image (pass `secrets.MACOS_VM_IMAGE_KEY != ''`); empty counts as false. A machine that needs the key is used only with it, and a job whose rows need it is dropped without it. A pull request from a fork and one from Dependabot hold no secret"
     required: false
@@ -196,6 +201,8 @@ runs:
         INPUTS_MAX_AGE: ${{ inputs.max-age }}
         INPUTS_OWN: ${{ inputs.own }}
         INPUTS_VIRTUAL_MACS: ${{ inputs.virtual-macs }}
+        INPUTS_BRAKE: ${{ inputs.brake }}
+        BRAKE_TOKEN: ${{ inputs.token }}
         INPUTS_HOLDS_KEY: ${{ inputs.holds-key }}
         INPUTS_HOSTED_LABEL: ${{ inputs.hosted-label }}
         EVENT: ${{ github.event_name }}

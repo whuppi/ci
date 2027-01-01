@@ -108,7 +108,7 @@ The support tool writes this form into a package's generated rows jobs by itself
 
 `<version>` is a release tag of whuppi/ci. A workflow keeps naming hosted labels, in its rows or its `runner` input; the lookup answers with the label itself or with an own machine's labels. A label the workflow uses that is not in the action's default list is added through its `runner-labels` input, or the lookup finds nothing for it.
 
-Only a pull request's run uses an own machine. A push, a schedule and a manual run always resolve to hosted runners: they are the runs that write the caches hosted runners read and that show what only a hosted image shows. A pull request that carries the label `hosted-runners` stays on hosted runners too, for debugging them or for comparing the two. A pull request from a fork stays on hosted runners as well, since it runs the fork's code; the action compares the head repository with the workflow's own. A branch of the repository itself can hold code from outside too, such as Dependabot's bump of a dependency, so both the pull request's author and the person whose push started the run must be in the organization variable `OWN_RUNNER_AUTHORS`. The action's `own` input overrides all of these.
+Only a pull request's run uses an own machine. A push, a schedule and a manual run always resolve to hosted runners: they are the runs that write the caches hosted runners read and that show what only a hosted image shows. A pull request that carries the label `hosted-runners` uses no own machine either, for debugging or for comparing; a row of a virtual Mac stays in it. A pull request from a fork stays on hosted runners as well, since it runs the fork's code; the action compares the head repository with the workflow's own. A branch of the repository itself can hold code from outside too, such as Dependabot's bump of a dependency, so both the pull request's author and the person whose push started the run must be in the organization variable `OWN_RUNNER_AUTHORS`. The action's `own` input overrides all of these.
 
 A machine stands in only for the hosted labels it was started with (`--stands-in-for`, default `macos-15`). An Apple Silicon Mac never names `macos-15-intel`; those rows stay hosted.
 
@@ -143,7 +143,7 @@ The image is a base macOS with the command line tools and Homebrew, not GitHub's
 
 ## Moving a run to a hosted runner
 
-A rerun of a run keeps the runners it resolved. To move a pull request's run to hosted runners, add the label `hosted-runners`. That starts a new run, which resolves again.
+A rerun of a run keeps the runners it resolved. To take a pull request's run off an own machine, add the label `hosted-runners`. That starts a new run, which resolves again.
 
 ## Commands
 

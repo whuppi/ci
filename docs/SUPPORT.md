@@ -22,23 +22,23 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-hw-accel` | test | product |  |  | `check-hw-accel` | capability: Hardware acceleration (ubuntu-x64) |
 | `check-sdk-floor` | test | product |  |  | `check-sdk-floor` | capability: SDK floor (ubuntu-x64); capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64); capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (windows-x64) [portability]; capability: SDK floor (macos-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
 | `check-unpack-zip` | test | product |  |  | `check-unpack-zip` | capability: Unpack zip (windows-x64) |
-| `check-fat-volume` | test | product |  |  | `check-fat-volume` | capability: FAT volume (ubuntu-x64); capability: FAT volume exFAT (ubuntu-x64); capability: FAT volume (macos-arm64) [portability]; capability: FAT volume exFAT (macos-arm64) [portability]; capability: FAT volume (windows-x64) [portability]; capability: FAT volume exFAT (windows-x64) [portability]; capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
+| `check-fat-volume` | test | product |  |  | `check-fat-volume` | capability: FAT volume (ubuntu-x64); capability: FAT volume exFAT (ubuntu-x64); capability: FAT volume (macos-arm64) [portability]; capability: FAT volume exFAT (macos-arm64) [portability]; capability: FAT volume (windows-x64) [portability]; capability: FAT volume exFAT (windows-x64) [portability]; capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]; capability: FAT volume in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `check-chrome-floor` | test | product |  |  | `check-chrome-floor` | capability: Chrome floor (ubuntu-x64); capability: Chrome floor (macos-arm64) [sample]; capability: Chrome floor (windows-x64) [sample] |
 | `check-rust-vm` | test | product |  |  | `check-rust-vm` | capability: Rust in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `rust` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `artifact-cache` | test | product |  |  | `check-rust` | capability: Rust on a host (ubuntu-x64) |
 | `check-commit-people` | lint | source | `tool/ai-tools.txt` |  | `check-commit-people` | no row and not in make check: what runs it is claimed, not checked |
-| `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64) |
+| `check-firefox-floor` | test | product |  |  | `check-firefox-floor` | capability: Firefox floor (ubuntu-x64); capability: Firefox floor (macos-arm64) [portability]; capability: Firefox floor (windows-x64) [portability] |
 | `check-phone-browser` | test | product |  |  | `check-phone-browser` | capability: Phone browser Safari on an iPhone (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64); capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64); capability: Phone browser Chrome on an Android emulator (ubuntu-x64); capability: Phone browser Firefox on an Android emulator (ubuntu-x64); capability: Phone browser Safari on x86Sim, iOS 27.2 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.5 (ubuntu-x64) [pairwise]; capability: Phone browser Safari on x86Sim, iOS 26.3.1 (ubuntu-x64) [pairwise] |
 | `check-row` | test | product |  |  | `check-row` | action: row (ubuntu-x64); action: row (ubuntu-arm64) [portability]; action: row (macos-arm64) [portability]; action: row (windows-x64) [portability]; action: row in linux-vm ubuntu-20.04 (ubuntu-x64); action: row in macos-vm mac-15 (ubuntu-x64); action: row in macos-vm mac-26 (ubuntu-x64); action: row in macos-vm mac-27 (ubuntu-x64); action: row in macos-vm mac-15-intel (ubuntu-x64); action: row (macos-x64) [portability]; action: row (windows-arm64) [portability] |
-| `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
+| `check-ci-tool` | test | product |  |  | `check-ci-tool` | action: ci_tool wrapper (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-15 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-26 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-27 (ubuntu-x64); action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64); action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64); action: ci_tool wrapper (macos-arm64) [portability]; action: ci_tool wrapper (windows-x64) [portability] |
 | `check-android-emulator` | test | product | `actions/capabilities/android-emulator/levels.txt` |  | `check-android-emulator` | capability: Android emulator API 21 (ubuntu-x64); capability: Android emulator API 22 (ubuntu-x64) [pairwise]; capability: Android emulator API 23 (ubuntu-x64) [pairwise]; capability: Android emulator API 24 (ubuntu-x64) [pairwise]; capability: Android emulator API 25 (ubuntu-x64) [pairwise]; capability: Android emulator API 26 (ubuntu-x64) [pairwise]; capability: Android emulator API 27 (ubuntu-x64) [pairwise]; capability: Android emulator API 28 (ubuntu-x64) [pairwise]; capability: Android emulator API 29 (ubuntu-x64); capability: Android emulator API 30 (ubuntu-x64); capability: Android emulator API 31 (ubuntu-x64) [pairwise]; capability: Android emulator API 32 (ubuntu-x64) [pairwise]; capability: Android emulator API 33 (ubuntu-x64) [pairwise]; capability: Android emulator API 34 (ubuntu-x64) [pairwise]; capability: Android emulator API 35 (ubuntu-x64) [pairwise]; capability: Android emulator API 36 (ubuntu-x64) [pairwise]; capability: Android emulator API 37.0 (ubuntu-x64) |
 | `check-ios-simulator` | test | product |  |  | `check-ios-simulator` | capability: iOS simulator, newest runtime (macos-arm64) |
 | `check-ios-runtimes` | test | product | `actions/capabilities/ios-simulator/runtimes.txt` |  | `check-ios-runtimes` | capability: iOS 15.2 (macos-arm64); capability: iOS runtimes 15 (macos-arm64) [pairwise]; capability: iOS runtimes 16 (macos-arm64) [pairwise]; capability: iOS runtimes 17 (macos-arm64) [pairwise]; capability: iOS runtimes 18 (macos-arm64) [pairwise]; capability: iOS runtimes 26 (macos-arm64) [pairwise]; capability: iOS 26.4 (macos-arm64); capability: iOS 26.4.1 (macos-arm64); capability: iOS 26.5 (macos-arm64); capability: iOS 27.0 (macos-arm64); capability: iOS 27.1 (macos-arm64); capability: iOS 27.2 (macos-arm64); capability: iOS 27.3 (macos-arm64) |
 
 ## Where the Mac rows run
 
-A run with the switch on (the run's input `virtual-macs`, else the variable `VIRTUAL_MACS`, else the model's `virtual_macs`) puts a row in the machine named here in place of the hosted runner of its label; any other run, and a row with no machine, uses the hosted runner of the label.
+A model whose `virtual_macs` is `true` puts a row in the machine named here in place of the hosted runner of its label, unless the brake is pulled or the run holds no key for a machine that needs one; any other run, and a row with no machine, uses the hosted runner of the label.
 
 | Row | Label | Machine |
 |---|---|---|
@@ -50,6 +50,7 @@ A run with the switch on (the run's input `virtual-macs`, else the variable `VIR
 | capability: FAT volume (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
 | capability: FAT volume exFAT (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
 | capability: Chrome floor (macos-arm64) [sample] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
+| capability: Firefox floor (macos-arm64) [portability] | `macos-26` | mac-26, macos 26.6.2, xcode 26.5 |
 | capability: Phone browser Safari on an iPhone (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
 | capability: Phone browser Safari on an iPhone, iOS 15.4 (macos-arm64) | `macos-15` | mac-15, macos 15.7.7, xcode 16.4 |
 | capability: Phone browser Safari on an iPhone, iOS 27.2 (macos-arm64) | `xcode-27` | none: mac-27 lacks ios-simulator: the simulator of iOS 27 opens no page in an hour on some of GitHub's processors |
@@ -236,7 +237,7 @@ What a run in a machine does not show:
 
 ## World: floors
 
-6 combinations, 6 exist: tested 4, argued 2.
+6 combinations, 6 exist: tested 6.
 
 ### `make check-chrome-floor`: each place, normal and with one thing changed
 
@@ -251,8 +252,8 @@ What a run in a machine does not show:
 | system | normal |
 |---|---|
 | linux | 🟩 tested |
-| macos | 🟨 argued |
-| windows | 🟨 argued |
+| macos | 🟩 tested |
+| windows | 🟩 tested |
 
 ### Rows that run
 
@@ -262,15 +263,17 @@ What a run in a machine does not show:
 | capability: Chrome floor (macos-arm64) [sample] | `make check-chrome-floor` with chrome: 92 |
 | capability: Chrome floor (windows-x64) [sample] | `make check-chrome-floor` with chrome: 92 |
 | capability: Firefox floor (ubuntu-x64) | `make check-firefox-floor` with firefox: 126 |
+| capability: Firefox floor (macos-arm64) [portability] | `make check-firefox-floor` with firefox: 126 |
+| capability: Firefox floor (windows-x64) [portability] | `make check-firefox-floor` with firefox: 126 |
 
 ### Rules for what does not run
 
 | Rule | Where | Verdict | Why | Cells |
 |---|---|---|---|---|
-| 1 | `system=macos\|windows` | argued | the floor row runs on each supported host; this package pins a snapshot position and archive for every platform | 2 |
+| 1 | `check=check-chrome-floor, system=macos\|windows` | argued | one script installs the floor on every system, from a position and an archive that this package pins for each, so a run before a release is enough to prove those pins | 0 |
 
 
-Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-firefox-floor with system=macos; check=check-firefox-floor with system=windows.
+Rule 1 is argued by its `rests_on` cell; every pair of its cells is shown by a tested cell.
 <details>
 <summary>All 6 cells of floors</summary>
 
@@ -280,8 +283,8 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `floors/check-chrome-floor/macos` | 🟩 tested | argued, sampled by capability: Chrome floor (macos-arm64) [sample] |
 | `floors/check-chrome-floor/windows` | 🟩 tested | argued, sampled by capability: Chrome floor (windows-x64) [sample] |
 | `floors/check-firefox-floor/linux` | 🟩 tested | capability: Firefox floor (ubuntu-x64) |
-| `floors/check-firefox-floor/macos` | 🟨 argued | rule 1 |
-| `floors/check-firefox-floor/windows` | 🟨 argued | rule 1 |
+| `floors/check-firefox-floor/macos` | 🟩 tested | capability: Firefox floor (macos-arm64) [portability] |
+| `floors/check-firefox-floor/windows` | 🟩 tested | capability: Firefox floor (windows-x64) [portability] |
 
 </details>
 
@@ -350,14 +353,14 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: volumes
 
-12 combinations, 8 exist: tested 7, argued 1.
+12 combinations, 8 exist: tested 8.
 
 ### `make check-fat-volume`: each place, normal and with one thing changed
 
 | system / where | normal | exFAT |
 |---|---|---|
 | linux / host | 🟩 tested | 🟩 tested |
-| linux / ubuntu-20.04 | 🟨 argued | 🟩 tested |
+| linux / ubuntu-20.04 | 🟩 tested | 🟩 tested |
 | macos / host | 🟩 tested | 🟩 tested |
 | windows / host | 🟩 tested | 🟩 tested |
 
@@ -372,15 +375,8 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | capability: FAT volume (windows-x64) [portability] | `make check-fat-volume` with fat-volume: fat |
 | capability: FAT volume exFAT (windows-x64) [portability] | `make check-fat-volume FAT_KIND=exfat` with fat-volume: exfat |
 | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] | `make check-fat-volume WHERE=ubuntu-20.04 FAT_KIND=exfat` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: exfat |
+| capability: FAT volume in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-fat-volume WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: exfat-fuse exfat-utils, fat-volume: fat |
 
-### Rules for what does not run
-
-| Rule | Where | Verdict | Why | Cells |
-|---|---|---|---|---|
-| 1 | `where=ubuntu-20.04, kind=fat` | argued | the machine exFAT row proves the FUSE path; FAT uses the same loop mount path with dosfstools | 1 |
-
-
-Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: where=ubuntu-20.04 with kind=fat.
 ### Cannot exist
 
 | Where | Why |
@@ -394,7 +390,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 |---|---|---|
 | `volumes/check-fat-volume/linux/host/fat` | 🟩 tested | capability: FAT volume (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/host/exfat` | 🟩 tested | capability: FAT volume exFAT (ubuntu-x64) |
-| `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟨 argued | rule 1 |
+| `volumes/check-fat-volume/linux/ubuntu-20.04/fat` | 🟩 tested | capability: FAT volume in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `volumes/check-fat-volume/linux/ubuntu-20.04/exfat` | 🟩 tested | capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise] |
 | `volumes/check-fat-volume/macos/host/fat` | 🟩 tested | capability: FAT volume (macos-arm64) [portability] |
 | `volumes/check-fat-volume/macos/host/exfat` | 🟩 tested | capability: FAT volume exFAT (macos-arm64) [portability] |
@@ -405,7 +401,7 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 
 ## World: row
 
-36 combinations, 16 exist: tested 12, argued 4.
+36 combinations, 16 exist: tested 16.
 
 ### `make check-row`: each place, normal and with one thing changed
 
@@ -426,10 +422,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 |---|---|
 | linux / host | 🟩 tested |
 | linux / ubuntu-20.04 | 🟩 tested |
-| linux / mac-15 | 🟨 argued |
-| linux / mac-26 | 🟨 argued |
-| linux / mac-27 | 🟨 argued |
-| linux / mac-15-intel | 🟨 argued |
+| linux / mac-15 | 🟩 tested |
+| linux / mac-26 | 🟩 tested |
+| linux / mac-27 | 🟩 tested |
+| linux / mac-15-intel | 🟩 tested |
 | macos / host | 🟩 tested |
 | windows / host | 🟩 tested |
 
@@ -448,19 +444,15 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | action: row in macos-vm mac-15-intel (ubuntu-x64) | `make check-row WHERE=mac-15-intel` with macos-vm: x64 |
 | action: row (macos-x64) [portability] | `make check-row` |
 | action: ci_tool wrapper (ubuntu-x64) | `make check-ci-tool` |
+| action: ci_tool wrapper in macos-vm mac-15 (ubuntu-x64) | `make check-ci-tool WHERE=mac-15` with macos-vm: arm64, macos-vm-system: 15 |
+| action: ci_tool wrapper in macos-vm mac-26 (ubuntu-x64) | `make check-ci-tool WHERE=mac-26` with macos-vm: arm64, macos-vm-system: 26 |
+| action: ci_tool wrapper in macos-vm mac-27 (ubuntu-x64) | `make check-ci-tool WHERE=mac-27` with macos-vm: arm64, macos-vm-system: 27 |
+| action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64) | `make check-ci-tool WHERE=mac-15-intel` with macos-vm: x64 |
 | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-ci-tool WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04 |
 | action: ci_tool wrapper (macos-arm64) [portability] | `make check-ci-tool` |
 | action: ci_tool wrapper (windows-x64) [portability] | `make check-ci-tool` |
 | action: row (windows-arm64) [portability] | `make check-row` |
 
-### Rules for what does not run
-
-| Rule | Where | Verdict | Why | Cells |
-|---|---|---|---|---|
-| 1 | `check=check-ci-tool, where=mac-15\|mac-26\|mac-27\|mac-15-intel` | argued | the row world proves each machine with check-row; ci_tool on a macOS runner proves the wrapper on macOS | 4 |
-
-
-Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact: check=check-ci-tool with where=mac-15; check=check-ci-tool with where=mac-26; check=check-ci-tool with where=mac-27; check=check-ci-tool with where=mac-15-intel.
 ### Cannot exist
 
 | Where | Why |
@@ -483,10 +475,10 @@ Rule 1 is argued by its `rests_on` cell and assumes these pairs do not interact:
 | `row/check-row/windows/host` | 🟩 tested | action: row (windows-x64) [portability]; action: row (windows-arm64) [portability] |
 | `row/check-ci-tool/linux/host` | 🟩 tested | action: ci_tool wrapper (ubuntu-x64) |
 | `row/check-ci-tool/linux/ubuntu-20.04` | 🟩 tested | action: ci_tool wrapper in linux-vm ubuntu-20.04 (ubuntu-x64) |
-| `row/check-ci-tool/linux/mac-15` | 🟨 argued | rule 1 |
-| `row/check-ci-tool/linux/mac-26` | 🟨 argued | rule 1 |
-| `row/check-ci-tool/linux/mac-27` | 🟨 argued | rule 1 |
-| `row/check-ci-tool/linux/mac-15-intel` | 🟨 argued | rule 1 |
+| `row/check-ci-tool/linux/mac-15` | 🟩 tested | action: ci_tool wrapper in macos-vm mac-15 (ubuntu-x64) |
+| `row/check-ci-tool/linux/mac-26` | 🟩 tested | action: ci_tool wrapper in macos-vm mac-26 (ubuntu-x64) |
+| `row/check-ci-tool/linux/mac-27` | 🟩 tested | action: ci_tool wrapper in macos-vm mac-27 (ubuntu-x64) |
+| `row/check-ci-tool/linux/mac-15-intel` | 🟩 tested | action: ci_tool wrapper in macos-vm mac-15-intel (ubuntu-x64) |
 | `row/check-ci-tool/macos/host` | 🟩 tested | action: ci_tool wrapper (macos-arm64) [portability] |
 | `row/check-ci-tool/windows/host` | 🟩 tested | action: ci_tool wrapper (windows-x64) [portability] |
 

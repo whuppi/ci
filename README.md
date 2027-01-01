@@ -492,7 +492,7 @@ Without those variables, a run behaves as if there were no Mac controller.
 
 The labels that the automations act on:
 
-- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that stays on hosted runners. No label starts a run: a test label counts from the next run on, and for the commit that stands you press "Re-run all jobs", or run `gh run rerun <id>`, once its run has ended
+- on a pull request: `test-base`, `test-pairwise`, `test-ahead`, `test-sample`, `test-all`, and `hosted-runners` for one that uses no own machine. No label starts a run: a test label counts from the next run on, and for the commit that stands you press "Re-run all jobs", or run `gh run rerun <id>`, once its run has ended
 - for auto-close: `fix-released` and `kept-open`
 
 A fork of this repository is not promised a release of its own: the internal references say `whuppi/ci` on purpose, because the tag is the unit of compatibility. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#this-repository-once) says what a fork changes.

@@ -2,19 +2,23 @@
 # Resolve runners: prints nothing a caller parses; writes `runners` and `own`
 # to the file RESULT_FILE names (the action sets it to GITHUB_OUTPUT). Inputs come by environment: INPUTS_VARIABLES (JSON object),
 # INPUTS_LABELS (space-separated hosted labels, each a label or a pair
-# `<label>><machine>` of tool/support_matrix/data/places.json), INPUTS_VIRTUAL_MACS (on, off
-# or empty, which takes the variable VIRTUAL_MACS, and that empty the key `virtual_macs` of the
-# plan table TABLE, absent is off; default tool/support.plan.json), INPUTS_HOLDS_KEY (true when
-# this run holds the key of a machine's image), INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false
-# or empty), EVENT, PR_LABELS, LABELS_READ (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
-# runs in) and HEAD_REPO (the repository the pull request's head branch lives
-# in), PR_AUTHOR (the pull request's author) and RUN_ACTOR (whose push or click made
-# the run), all used when INPUTS_OWN is empty, and NOW for tests. PLACES_FILE names the
-# table of places for a test.
+# `<label>><machine>` of tool/support_matrix/data/places.json), TABLE (the plan table, default
+# tool/support.plan.json, whose `virtual_macs` is the switch of the virtual Macs),
+# INPUTS_VIRTUAL_MACS (on or off, the manual run of whuppi/ci's own checks alone; empty takes
+# the table's answer), INPUTS_BRAKE (the repository whose brake is read when the switch is on,
+# default whuppi/ci, `none` for no brake; tool/ci/brake.sh), BRAKE_TOKEN (the token that reads
+# it, may be empty), INPUTS_HOLDS_KEY (true when this run holds the key of a machine's image),
+# INPUTS_MAX_AGE (seconds), INPUTS_OWN (true, false or empty), EVENT, PR_LABELS, LABELS_READ
+# (false when they could not be read), INPUTS_HOSTED_LABEL, REPO (the repository the workflow
+# runs in) and HEAD_REPO (the repository the pull request's head branch lives in), PR_AUTHOR
+# (the pull request's author) and RUN_ACTOR (whose push or click made the run), all used when
+# INPUTS_OWN is empty, and NOW for tests. PLACES_FILE names the table of places for a test.
 #
-# A pair is answered by, in this order: an own machine that stands in for the label; else
-# the host of the pair's machine, when the switch is on, the pull request does not carry the
-# hosted label, and the machine needs no key or the run holds it; else the label.
+# A pair is answered by, in this order: an own machine that stands in for the label; else the
+# host of the pair's machine, when the switch is on, the brake is not pulled and the machine
+# needs no key or the run holds it; else the label. The hosted label on a pull request keeps
+# an own machine away and moves no row out of a virtual Mac. Beside the labels the answer holds
+# `_switch`, the switch's decision as a sentence, when any row has a machine.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -76,41 +80,46 @@ if [ -z "$own_allowed" ]; then
 fi
 if [ "$own_allowed" != true ]; then beats='[]'; fi
 
-# The switch for our machines: the input, else the variable, else the plan table (the model's
-# `virtual_macs`, which reaches a fork's run, where the variables are empty); anything but on,
-# off or nothing is a mistake, so that a mistyped switch never reads as off.
+# The switch for our machines is the model's `virtual_macs`, which the plan table holds, so a
+# pull request from a fork has it too. Only the manual run of whuppi/ci's own checks names
+# another answer (INPUTS_VIRTUAL_MACS). The brake can turn the machines off and never on.
 table="${TABLE:-tool/support.plan.json}"
 [ -f "$table" ] || { echo "::error::plan: the plan table $table is missing" >&2; exit 1; }
-table_switch="$(jq -r 'if has("virtual_macs") | not then "off"
+switch="$(jq -r 'if has("virtual_macs") | not then "off"
   elif .virtual_macs == true then "on"
   elif .virtual_macs == false then "off"
-  else "bad" end' "$table" 2>/dev/null)" || table_switch=bad
-[ "$table_switch" != bad ] || { echo "::error::plan: the plan table $table has a virtual_macs that is not true or false" >&2; exit 1; }
-switch="${INPUTS_VIRTUAL_MACS:-}"
-source_name="the input virtual-macs"
-if [ -z "$switch" ]; then
-  switch="$(jq -r '.VIRTUAL_MACS // "" | tostring' <<<"$variables")"
-  source_name="the variable VIRTUAL_MACS"
-fi
-if [ -z "$switch" ]; then
-  switch="$table_switch"
-  source_name="the plan table $table"
-fi
-case "$switch" in
-  on | off) ;;
-  *) echo "::error::plan: $source_name is '$switch'; it is on or off" >&2; exit 1 ;;
+  else "bad" end' "$table" 2>/dev/null)" || switch=bad
+[ "$switch" != bad ] || { echo "::error::plan: the plan table $table has a virtual_macs that is not true or false" >&2; exit 1; }
+decided="by the model"
+case "${INPUTS_VIRTUAL_MACS:-}" in
+  "") ;;
+  on | off) switch="$INPUTS_VIRTUAL_MACS" decided="by the input virtual-macs" ;;
+  *) echo "::error::plan: the input virtual-macs is '$INPUTS_VIRTUAL_MACS'; it is on or off" >&2; exit 1 ;;
 esac
-# The hosted label on a pull request keeps every row on its label; labels that could not
-# be read may include it.
-hosted_only=false
-if [ "${EVENT:-}" = pull_request ]; then
-  if [ "${LABELS_READ:-true}" != true ] || jq -e --arg l "$hosted_label" '(. // []) | index($l)' >/dev/null 2>&1 <<<"${PR_LABELS:-null}"; then
-    hosted_only=true
-  fi
-fi
+
+# The brake is read once, and only when a machine is about to be used: its answer says
+# whether the switch's on still holds.
+brake_read=""
+brake_says=""
+read_brake() {
+  [ -z "$brake_read" ] || return 0  # passes: the brake was read for an earlier row
+  brake_read=yes
+  local answer state commit reason
+  answer="$(BRAKE_REPO="${INPUTS_BRAKE:-}" BRAKE_TOKEN="${BRAKE_TOKEN:-}" bash "$here/../../tool/ci/brake.sh")"
+  state="$(sed -n 's/^state=//p' <<< "$answer")"
+  commit="$(sed -n 's/^commit=//p' <<< "$answer")"
+  reason="$(sed -n 's/^reason=//p' <<< "$answer")"
+  case "$state" in
+    on) brake_says="" ;;
+    off) brake_says="off by the brake of ${INPUTS_BRAKE:-whuppi/ci} at ${commit:0:7}: $reason" ;;
+    *) brake_says="off: the brake could not be read ($reason)" ;;
+  esac
+  [ -z "$brake_says" ] || echo "::warning::plan: virtual Macs $brake_says; the rows run on hosted Macs" >&2
+}
 
 runners='{}'
 own=""
+macs_note=""
 for entry in ${INPUTS_LABELS:-}; do
   label="${entry%%>*}"
   machine=""
@@ -128,14 +137,19 @@ for entry in ${INPUTS_LABELS:-}; do
     host="$(jq -r --arg m "$machine" '.machines[$m].host // ""' "$places")"
     [ -n "$host" ] || { echo "::error::plan: $entry names a machine that $places does not list" >&2; exit 1; }
     secret="$(jq -r --arg m "$machine" '.machines[$m].secret // false' "$places")"
+    if [ "$switch" = on ]; then read_brake; fi
+    if [ "$switch" != on ]; then note="off $decided"
+    elif [ -n "$brake_says" ]; then note="$brake_says"
+    else note="on $decided"
+    fi
+    macs_note="$note"
     why=""
-    if [ "$switch" != on ]; then why="$source_name says off"
-    elif [ "$hosted_only" = true ]; then why="the pull request carries the label $hosted_label"
+    if [ "$note" != "on $decided" ]; then why="$note"
     elif [ "$secret" = true ] && [ "${INPUTS_HOLDS_KEY:-}" != true ]; then why="this run holds no image key"
     fi
     if [ -z "$why" ]; then
       value="$(jq -n --arg h "$host" '$h')"
-      echo "::notice::plan: machine $machine: on by $source_name, the rows of $label run on it, on $host" >&2
+      echo "::notice::plan: machine $machine: $note, the rows of $label run on it, on $host" >&2
     else
       echo "::notice::plan: machine $machine: off, $why" >&2
     fi
@@ -143,6 +157,9 @@ for entry in ${INPUTS_LABELS:-}; do
   runners=$(jq -c --arg l "$entry" --argjson v "$value" '. + {($l): $v}' <<<"$runners")
 done
 
+# The gate's summary repeats the switch's answer: it reads it from the runners, which
+# every package's plan job hands on already.
+if [ -n "$macs_note" ]; then runners="$(jq -c --arg n "$macs_note" '. + {"_switch": $n}' <<<"$runners")"; fi
 write_result runners "$runners"
 write_result own "$own"
 echo "plan: runners $runners" >&2

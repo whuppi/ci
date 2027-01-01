@@ -5,6 +5,7 @@
 #   JOBS   the plan's jobs output, a JSON array of text: the table job ids this
 #          run takes. Empty in a workflow with no plan.
 #   TABLE  the plan table, read from the workspace (default tool/support.plan.json)
+# The plan's `_switch` among its runners, when it is there, goes to the log and the summary.
 # With no JOBS, every needed job must succeed, and no table is read. A plan that
 # failed gives no JOBS either, and is a needed job that did not succeed.
 # With JOBS, the rules for each needed job:
@@ -19,6 +20,14 @@
 set -euo pipefail
 
 status=0
+
+# The plan's decision about the virtual Macs, repeated in the gate's summary: the plan
+# puts it in its runners under `_switch`.
+macs="$(jq -r '.plan.outputs.runners // "" | try (fromjson | ._switch // "") catch ""' <<<"${NEEDS:-null}" 2>/dev/null || true)"
+if [ -n "$macs" ]; then
+  echo "gate: virtual Macs $macs"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf 'Virtual Macs: %s\n' "$macs" >> "$GITHUB_STEP_SUMMARY"; fi
+fi
 
 fail_job() {
   printf 'needed job %s %s\n' "$1" "$2" >&2

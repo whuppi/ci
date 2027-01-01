@@ -1,11 +1,11 @@
 {
   "virtual_macs": true,
   "jobs": [
-    {"id": "rows-base", "class": "base", "unread": "drop", "runners": {"macos-15": 4, "macos-26": 4, "ubuntu-24.04": 27, "ubuntu-26.04": 3, "windows-2025-vs2026": 1, "xcode-27": 5}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
-    {"id": "rows-base-needs-key", "class": "base", "unread": "drop", "runners": {"ubuntu-24.04": 1}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "needs_key": true, "one_at_a_time": false},
+    {"id": "rows-base", "class": "base", "unread": "drop", "runners": {"macos-15": 4, "macos-26": 4, "ubuntu-24.04": 28, "ubuntu-26.04": 6, "windows-2025-vs2026": 1, "xcode-27": 5}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-base-needs-key", "class": "base", "unread": "drop", "runners": {"ubuntu-24.04": 2}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "needs_key": true, "one_at_a_time": false},
     {"id": "rows-pairwise", "class": "pairwise", "unread": "drop", "runners": {"ubuntu-24.04": 17}, "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-pairwise-one-at-a-time", "class": "pairwise", "unread": "drop", "runners": {"macos-15": 5}, "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": true},
-    {"id": "rows-portability", "class": "portability", "unread": "drop", "runners": {"macos-15-intel": 2, "macos-26": 8, "ubuntu-24.04-arm": 1, "windows-11-arm": 3, "windows-2025-vs2026": 8}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
+    {"id": "rows-portability", "class": "portability", "unread": "drop", "runners": {"macos-15-intel": 2, "macos-26": 9, "ubuntu-24.04-arm": 1, "windows-11-arm": 3, "windows-2025-vs2026": 9}, "grant": [], "stage": null, "waits_for": [], "same_repository": false, "one_at_a_time": false},
     {"id": "rows-sample", "class": "sample", "unread": "drop", "runners": {"macos-26": 1, "windows-2025-vs2026": 1}, "grant": [], "stage": null, "waits_for": ["rows-base"], "same_repository": false, "one_at_a_time": false}
   ]
 }

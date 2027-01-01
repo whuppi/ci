@@ -1256,6 +1256,39 @@ outside "$work/outside-java-off" actions/setup-java "java-version: 17"
 clean "$(outside_section "$out")" "the same action without it"
 ok "an outside action that writes the Actions cache, or that has no line in the table, is a finding"
 
+# --- one switch and one brake in whuppi ---------------------------------------
+
+brake_section() {
+  awk '/^── in a repository of whuppi, the virtual Macs have one switch/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+# planned <dir> <with lines>: a repository whose plan job passes them to whuppi/ci's plan.
+planned() {
+  new_repo "$1"
+  {
+    printf 'name: Demo\non:\n  push:\njobs:\n  plan:\n    name: "plan: The run"\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - uses: whuppi/ci/actions/plan@v18.0.0\n        with:\n'
+    printf '          %s\n' "${@:2}"
+  } > "$1/.github/workflows/demo.yml"
+  git -C "$1" add -A
+}
+planned "$work/brake-other" 'brake: someone/else'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-other"
+flagged "$(brake_section "$out")" "it names the brake 'someone/else'" "another brake in whuppi"
+planned "$work/brake-none" 'brake: none'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-none"
+flagged "$(brake_section "$out")" "it names the brake 'none'" "no brake in whuppi"
+planned "$work/brake-macs" 'virtual-macs: "on"'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-macs"
+flagged "$(brake_section "$out")" "it passes virtual-macs" "another switch in whuppi"
+planned "$work/brake-own" 'brake: whuppi/ci'
+GITHUB_REPOSITORY_OWNER=whuppi lint "$work/brake-own"
+clean "$(brake_section "$out")" "whuppi's own brake named"
+GITHUB_REPOSITORY_OWNER=someone lint "$work/brake-none"
+clean "$(brake_section "$out")" "a repository outside whuppi with no brake"
+git -C "$work/brake-none" remote add origin https://github.com/whuppi/demo.git
+GITHUB_REPOSITORY_OWNER='' lint "$work/brake-none"
+flagged "$(brake_section "$out")" "it names the brake 'none'" "the owner taken from the origin"
+ok "in whuppi a plan step passes no other switch and no other brake"
+
 # --- no yq, and a root that is not a folder ---------------------------------
 
 mkdir "$work/nobin"
