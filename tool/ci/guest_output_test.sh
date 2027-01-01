@@ -41,14 +41,15 @@ bash "$here/guest_output.sh" true > "$dir/b"
 ok "each run takes a new word"
 
 # Ended from outside, as a limit does: the group gets TERM.
+# A file of its own: one with text in it already would end the job before it started.
 set -m
-bash "$here/guest_output.sh" sleep 30 > "$dir/out" 2>&1 &
+bash "$here/guest_output.sh" sleep 30 > "$dir/ended" 2>&1 &
 job=$!
 # Wait for the stop line, so the end is sent to the script and not to the shell that starts it.
 end=$((SECONDS + 30))
-while [ ! -s "$dir/out" ]; do [ "$SECONDS" -lt "$end" ] || fail "no stop line"; done
+while [ ! -s "$dir/ended" ]; do [ "$SECONDS" -lt "$end" ] || fail "no stop line"; done
 kill -TERM -- -"$job" 2> /dev/null || fail "the job could not be ended"
 wait "$job" || true
-shaped "$dir/out" "an ended command"
+shaped "$dir/ended" "an ended command"
 ok "a command that is ended still ends the stop"
 echo "guest_output_test: all cases pass"
