@@ -1,0 +1,48 @@
+name: iOS simulator on x86Sim
+description: >
+  Boot Apple's iOS simulator on a Linux X64 runner with x86Sim, without macOS, for
+  Safari rows. The row's ios-simulator keys name the runtime and the model; with the
+  row key x86sim the ios-simulator capability does not run, and the row gets a program
+  named xcrun that answers the calls our scripts make, plus the IOS_SIMULATOR_* values
+  that capability gives a row, and stubs for the Mac programs the checks of that
+  capability use (a plist reader, the list of the phone's processes). It is not Apple's
+  simulator on a Mac: the kernel below
+  is Darling on Linux, the arm64 code is translated, and graphics are drawn on the CPU.
+  Safari has loaded a page before the action ends.
+
+inputs:
+  model:
+    description: "Simulator device model, such as 'iPhone 17e'"
+    required: false
+    default: 'iPhone 16'
+  runtime:
+    description: >
+      The iOS version: 27.x, 26.5 or 26.3.1; empty or 'newest' is the newest version
+      the pinned x86Sim was proven with (x86sim_runtimes.sh). 26.2, 15.4 and 15.5
+      crash at boot and are refused, as is any other.
+    required: false
+    default: ''
+
+outputs:
+  udid:
+    description: "Id of the booted device, also in IOS_SIMULATOR_UDID"
+    value: ${{ steps.boot.outputs.udid }}
+  ios:
+    description: "The iOS version booted, such as 27.2"
+    value: ${{ steps.boot.outputs.ios }}
+  build:
+    description: "Build of the runtime, such as 24B8117"
+    value: ${{ steps.boot.outputs.build }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install_x86sim.sh"
+
+    - id: boot
+      shell: bash
+      env:
+        INPUTS_RUNTIME: ${{ inputs.runtime }}
+        INPUTS_MODEL: ${{ inputs.model }}
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/boot_x86sim.sh"

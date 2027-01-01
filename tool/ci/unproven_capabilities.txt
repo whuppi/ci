@@ -2,4 +2,5 @@
 # line: <name><TAB><reason>. A capability that a hosted runner can prove gets a
 # job instead of a line here. tool/ci/lint_actions.sh reads this file; a
 # line for a capability that a job proves, and a line with no reason, fail it.
+x86sim	no model of tool/support.yaml names a phone on x86Sim yet; the capability's own rows were run by hand
 gradle-cache	its save and restore need the Gradle build of a Flutter app; a repository's Android row is its first verdict

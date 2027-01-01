@@ -67,6 +67,7 @@ check 0 "artifact-cache" ROW_ARTIFACT_CACHE=true ROW_REGISTRY_CACHE=pana
 ok "a cache is named in a line and passes"
 check 1 "do not work inside the macOS machine: headless-display" ROW_HEADLESS_DISPLAY=true
 check 1 "linux-vm" ROW_LINUX_VM=ubuntu-20.04
+check 1 "do not work inside the macOS machine: x86sim" ROW_X86SIM=true
 ok "a key the guest cannot serve is refused by name"
 check 0 "" ROW_HEADLESS_DISPLAY=false ROW_ANDROID_EMULATOR=false
 ok "a key that says false is not asked for"
