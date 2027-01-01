@@ -101,12 +101,12 @@ echo "sudo $*" >> "$CALLS"
 exec "$@"
 STUB
 printf '#!/bin/sh\necho "safaridriver $*" >> "$CALLS"\n' > "$dir/bin/safaridriver"
+printf '#!/bin/sh\necho "clang $*" >> "$CALLS"\nexit "${CLANG_EXIT:-0}"\n' > "$dir/bin/clang"
 # ASSISTANT: a setup assistant is over the desktop. The test never asks this machine.
 printf '#!/bin/sh\necho "pgrep $*" >> "$CALLS"\n[ -n "${ASSISTANT:-}" ]\n' > "$dir/bin/pgrep"
 printf '#!/bin/sh\necho "pkill $*" >> "$CALLS"\n' > "$dir/bin/pkill"
 printf '#!/bin/sh\necho plistbuddy >> "$CALLS"\n' > "$dir/bin/plistbuddy"
-mkdir -p "$dir/actions/capabilities/safari" "$dir/home"
-printf 'echo "check_safari $*" >> "$CALLS"\nexit "${WARM_EXIT:-0}"\n' > "$dir/actions/capabilities/safari/check_safari.sh"
+mkdir -p "$dir/home"
 chmod +x "$dir"/bin/*
 # setup <expected exit> <text of the output> [VAR=value...]
 setup() {
@@ -146,11 +146,17 @@ setup 1 "could not be handed to the row's user" CHOWN_EXIT=1
 ok "an SDK that cannot be handed over is red"
 rm -rf "${dir:?}/home/android-sdk" "${dir:?}/image-sdk"
 setup 0 "guest setup done" ROW_SAFARI=true
-[ "$(grep -E '^(check_safari|safaridriver --enable|plistbuddy)' "$dir/calls" | tr '\n' ' ')" = "safaridriver --enable check_safari --warm plistbuddy " ] ||
-  fail "the driver was not warmed after it was allowed: $(cat "$dir/calls")"
-setup 1 "" ROW_SAFARI=true WARM_EXIT=1
-if grep plistbuddy "$dir/calls" > /dev/null; then fail "the setup went on after a driver that never answered"; fi
-ok "a row with Safari warms its driver, and one that never answers ends the setup"
+[ "$(grep -E '^(clang|safaridriver --enable|plistbuddy)' "$dir/calls" | cut -d' ' -f1 | tr '\n' ' ')" = "safaridriver clang plistbuddy " ] ||
+  fail "the launcher was not built after the driver was allowed: $(cat "$dir/calls")"
+grep -F -- "-o $dir/state/safari_launch " "$dir/calls" > /dev/null || fail "the launcher was built elsewhere: $(cat "$dir/calls")"
+for line in "export SAFARI_EXECUTABLE=$dir/state/safari_launch" 'export SAFARI_LAUNCH_LIMIT=120'; do
+  grep -F "$line" "$dir/state/env.sh" > /dev/null || fail "env.sh lacks $line: $(cat "$dir/state/env.sh")"
+done
+setup 0 "guest setup done" ROW_SAFARI=true MACOS_VM_SAFARI_LISTEN_LIMIT=7
+grep -F 'export SAFARI_LAUNCH_LIMIT=7' "$dir/state/env.sh" > /dev/null || fail "a set limit did not reach the row"
+setup 1 "" ROW_SAFARI=true CLANG_EXIT=1
+if grep plistbuddy "$dir/calls" > /dev/null; then fail "the setup went on with no launcher"; fi
+ok "a row with Safari gets the launcher as the driver it starts, and a build that fails ends the setup"
 setup 0 "guest setup done"
 if grep pkill "$dir/calls" > /dev/null; then fail "something was ended with no setup assistant over the desktop"; fi
 setup 0 "::warning::macos-vm: the setup assistant was over the desktop at the end" ASSISTANT=1

@@ -18,8 +18,9 @@
 #                    CocoaPods (guest_cocoapods.sh), when the system has no pod
 #   chrome, firefox  their install scripts; a major version is the package's floor
 #   safari           remote automation switched on, as the safari capability does, and
-#                    safaridriver started once and ended again (check_safari.sh --warm),
-#                    since its first start in a busy guest takes longer than a test waits
+#                    safari/safari_launch.c built as SAFARI_EXECUTABLE, which a test program
+#                    starts in safaridriver's place: the driver takes longer to listen in a
+#                    busy guest than a test waits
 #   fat-volume       make_volume.sh
 #   android-emulator the Android command line tools, the phone's address and a JDK. The phone
 #                    itself runs on the Linux host under KVM (run_row_in_macos_vm.sh), with
@@ -45,6 +46,7 @@
 # /usr/libexec/PlistBuddy).
 #
 # Usage: guest_macos_setup.sh [--check]
+: "${MACOS_VM_SAFARI_LISTEN_LIMIT:=120}"   # seconds safaridriver may take to listen, once a test program started it
 : "${MACOS_VM_PHONE_CACHE_LIMIT:=900}"   # seconds simctl may take to list the devices, and then to build the shared cache of the phone's libraries
 set -euo pipefail
 
@@ -237,7 +239,9 @@ if [ -n "$(value_of safari)" ]; then
   echo "macos-vm: guest setup: safari"
   sudo safaridriver --enable
   safaridriver --version
-  bash "$capabilities/safari/check_safari.sh" --warm
+  clang -O2 -Wall -Werror -o "$state/safari_launch" "$capabilities/safari/safari_launch.c"
+  add_line "export SAFARI_EXECUTABLE=$(printf '%q' "$state/safari_launch")"
+  add_line "export SAFARI_LAUNCH_LIMIT=$MACOS_VM_SAFARI_LISTEN_LIMIT"
   "${MACOS_VM_PLISTBUDDY:-/usr/libexec/PlistBuddy}" -c "Print :CFBundleShortVersionString" /Applications/Safari.app/Contents/Info.plist
 fi
 

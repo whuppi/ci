@@ -8,26 +8,21 @@
 # which the driver refuses until automation is allowed. It fails on any other
 # system, since only macOS has Safari.
 #
-# With --warm it asks for no session: it starts the driver, waits until the driver answers
-# its status address, and ends it. The first start of safaridriver on a busy machine takes
-# longer than a test program waits for it; the start after this one is quick.
-#
-# Env: SAFARI_PORT, the port to start the driver on (default 4567).
+# Env: SAFARI_PORT, the port to start the driver on (default 4567); SAFARI_EXECUTABLE, what a
+# test program starts in the driver's place (safari_launch.c in the macOS machine), so that
+# the check goes the way a test does.
 #
 # Overrides for the offline test (check_safari_test.sh); each default is what a
 # runner uses, so nothing changes when they are unset:
 #   SAFARI_SYSTEM   the system name `uname -s` prints (default: ask uname)
-#   SAFARI_DRIVER   the driver to start (default safaridriver)
+#   SAFARI_DRIVER   the driver to start (default SAFARI_EXECUTABLE, else safaridriver)
 #   SAFARI_CURL     the program that posts the request (default /usr/bin/curl)
 #   SAFARI_ANSWER_LIMIT  seconds the driver may take to give an answer (block below, default 10)
-#   SAFARI_WARM_LIMIT    seconds the driver may take to answer its status address with
-#                        --warm (block below, default 120)
 #   SAFARI_ANSWER_PAUSE  seconds between two asks (block below, default 1)
 #
-# Usage: check_safari.sh [--warm]
+# Usage: check_safari.sh
 : "${SAFARI_ANSWER_LIMIT:=10}"   # seconds the driver may take to give a session
 : "${SAFARI_ANSWER_PAUSE:=1}"    # seconds between two asks
-: "${SAFARI_WARM_LIMIT:=120}"    # seconds the driver may take to answer its status address
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -41,14 +36,11 @@ die() {
 system="${SAFARI_SYSTEM:-$(uname -s)}"
 [ "$system" = Darwin ] || die "Safari exists on macOS only; this system is $system"
 
-driver="${SAFARI_DRIVER:-safaridriver}"
+driver="${SAFARI_DRIVER:-${SAFARI_EXECUTABLE:-safaridriver}}"
 curl="${SAFARI_CURL:-/usr/bin/curl}"
 port="${SAFARI_PORT:-4567}"
 
-case "${1:-}" in
-  "" | --warm) ;;
-  *) die "unknown argument '$1'; usage: check_safari.sh [--warm]" ;;
-esac
+[ $# -eq 0 ] || die "unknown argument '$1'; usage: check_safari.sh"
 
 "$driver" --port "$port" &
 pid=$!
@@ -59,23 +51,6 @@ ask_session() {
   answer="$("$curl" -fsS -m 60 -X POST -H 'Content-Type: application/json' -d '{"capabilities":{"alwaysMatch":{"browserName":"Safari"}}}' "http://127.0.0.1:$port/session" || true)"
   [ -n "$answer" ]
 }
-
-# ask_status: 0 when the driver answers, 1 not yet, 2 when it has ended.
-ask_status() {
-  kill -0 "$pid" 2>/dev/null || return 2
-  "$curl" -fsS -m 10 "http://127.0.0.1:$port/status" > /dev/null || return 1
-}
-
-if [ "${1:-}" = --warm ]; then
-  began=$SECONDS
-  code=0
-  WAIT_SUBJECT=safari wait_until "$SAFARI_WARM_LIMIT" "$SAFARI_ANSWER_PAUSE" ask_status || code=$?
-  case "$code" in
-    0) echo "safari: the driver answered after $((SECONDS - began)) s"; exit 0 ;;  # passes: the driver is warm
-    2) die "safaridriver on port $port ended before it answered" ;;
-    *) die "safaridriver on port $port did not answer its status address in $SAFARI_WARM_LIMIT seconds" ;;
-  esac
-fi
 
 answer=""
 WAIT_SUBJECT=safari wait_until "$SAFARI_ANSWER_LIMIT" "$SAFARI_ANSWER_PAUSE" ask_session || true
