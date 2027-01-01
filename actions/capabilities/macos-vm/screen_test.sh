@@ -124,7 +124,12 @@ ok "a host where the package brought no lavapipe is refused"
 system="$dir/mac"
 # The programs that change a system only write their words down; sudo runs the few that
 # write into the folder standing for the system.
-for stub in defaults launchctl sw_vers sync; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/guest-bin/$stub"; done
+for stub in defaults sw_vers sync; do printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$stub" > "$dir/guest-bin/$stub"; done
+cat > "$dir/guest-bin/launchctl" <<'STUB'
+#!/bin/sh
+echo "launchctl $*" >> "$CALLS"
+case "$*" in *"${LAUNCHCTL_REFUSES:-no such word}"*) echo "Could not find domain for: $2" >&2; exit 113 ;; esac
+STUB
 cat > "$dir/guest-bin/defaults" <<'STUB'
 #!/bin/sh
 echo "defaults $*" >> "$CALLS"
@@ -190,6 +195,12 @@ guest 3 DEFAULTS_REFUSES=reduceMotion -- login 0ffc3c4db7ceddeaa3b91f7d
 has "$dir/out" "could not set: no motion"
 has "$dir/calls" "launchctl disable"
 ok "a setting of the calm desktop that is refused is named, and the rest is still set"
+guest 3 LAUNCHCTL_REFUSES=gui/"$(id -u)"/com.apple.chronod -- login 0ffc3c4db7ceddeaa3b91f7d
+has "$dir/out" "could not set: no wallpaper, widgets or notification centre"
+has "$dir/out" "the agent com.apple.chronod was refused in gui/$(id -u), exit 113: Could not find domain for: gui/$(id -u)/com.apple.chronod"
+hasnt "$dir/out" "com.apple.wallpaper.agent was refused"
+has "$dir/calls" "launchctl disable gui/$(id -u)/com.apple.notificationcenterui"
+ok "a refused agent is named with the command's own words, and the other agents are still switched off"
 guest 1 DEFAULTS_REFUSES=autoLoginUser -- login 0ffc3c4db7ceddeaa3b91f7d
 guest 1 -- login
 guest 2 -- window

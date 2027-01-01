@@ -80,6 +80,11 @@ check-ios-runtimes:
 # capability installed from that file.
 check-chrome-floor:
 	@CHROME_FLOOR="$$(sed -n 's/^CHROME_FLOOR_VERSION="\([0-9]*\)\..*/\1/p' "$(CHROME_FLOOR_PINS)")" CHROME_FLOOR_PINS="$(CHROME_FLOOR_PINS)" bash actions/capabilities/chrome/check_chrome.sh
+	@bash actions/capabilities/chrome/check_chrome_page.sh
+# The versions, and then a page that the Chrome opens.
+check-chrome:
+	@bash actions/capabilities/chrome/check_chrome.sh
+	@bash actions/capabilities/chrome/check_chrome_page.sh
 check-firefox-floor:
 	@FIREFOX_FLOOR="$$(sed -n 's/^FIREFOX_FLOOR_VERSION="\([0-9]*\)\..*/\1/p' "$(FIREFOX_FLOOR_PINS)")" FIREFOX_FLOOR_PINS="$(FIREFOX_FLOOR_PINS)" bash actions/capabilities/firefox/check_firefox.sh
 check-internal-refs:

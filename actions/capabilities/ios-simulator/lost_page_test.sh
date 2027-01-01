@@ -29,7 +29,12 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 ok() { echo "ok: $1"; }
 has() { grep -F -- "$1" "$dir/out" > /dev/null || fail "the output lacks '$1': $(cut -c1-300 "$dir/out")"; }
 hasnt() { if grep -F -- "$1" "$dir/out" > /dev/null; then fail "the output has '$1': $(cut -c1-300 "$dir/out")"; fi; }
-first() { [ "$(sed -n 1p "$dir/out")" = "$1" ] || fail "the first line is '$(sed -n 1p "$dir/out")', expected '$1'"; }
+first() {
+  [ "$(sed -n 1p "$dir/out")" != "$1" ] || return 0  # passes: the line asked for
+  # The whole answer and what the stubs were asked for, which say why.
+  { cut -c1-300 "$dir/out"; echo "--- the calls"; cut -c1-300 "$dir/calls"; } >&2
+  fail "the first line is '$(sed -n 1p "$dir/out")', expected '$1'"
+}
 
 cat > "$dir/bin/xcrun" <<'STUB'
 #!/usr/bin/env bash
@@ -174,7 +179,8 @@ printf '%s\n' "2026-12-28 13:43:40.100 Df MobileSafari[93267:1] [com.apple.WebKi
 lost "" SAFARI="$dir/idle.txt" -- report
 first "ios-simulator: browser 1 (opened 13:43:36, closed 13:43:56): opened, never loaded"
 fresh; browser 1 13:44:00 13:44:01 13:44:20
-lost page LATE=3 -- report
+# The wait is for lines that do come, so its limit is one that no load reaches.
+lost page LATE=3 IOS_SIMULATOR_LATE_LIMIT=30 -- report
 first "ios-simulator: browser 1 (opened 13:44:00, closed 13:44:20): page process gone, reason Crash, process 93275, at 13:44:12"
 has "Safari's lines came at reading 3 of the log"
 fresh; browser 1 13:43:36 - 13:43:56

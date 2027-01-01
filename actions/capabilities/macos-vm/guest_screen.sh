@@ -32,28 +32,38 @@ window="$root/Library/Preferences/com.apple.loginwindow"
 
 refused=0
 calm() { # calm <what> <command…>
-  local what="$1"
+  local what="$1" said
   shift
-  if "$@" > /dev/null 2>&1; then
+  if said="$("$@" 2>&1)"; then
     echo "macos-vm: screen: $what"
   else
     echo "macos-vm: screen: could not set: $what" >&2
+    # The refused command's own words, which say why.
+    if [ -n "$said" ]; then printf '%s\n' "$said" | sed 's/^/macos-vm: screen:   /' >&2; fi
     refused=3
   fi
 }
 
 # agents_off: the agents that draw behind and beside the windows, for runner's logins.
 agents_off() {
-  local file label uid status=0
+  local file label uid domain said status=0
   uid="$(id -u)"
   for file in "$root"/System/Library/LaunchAgents/*.plist; do
     case "$(basename "$file" | tr 'A-Z' 'a-z')" in
       *wallpaper* | *chronod* | *notificationcenterui*) ;;
       *) continue ;;
     esac
-    label="$(plutil -extract Label raw "$file")" || { status=1; continue; }
-    sudo launchctl disable "user/$uid/$label" || status=1
-    sudo launchctl disable "gui/$uid/$label" || status=1
+    label="$(plutil -extract Label raw "$file" 2>&1)" || {
+      echo "the agent of $file has no label to switch off: $label"
+      status=1
+      continue
+    }
+    for domain in user gui; do
+      said="$(sudo launchctl disable "$domain/$uid/$label" 2>&1)" || {
+        echo "the agent $label was refused in $domain/$uid, exit $?: $said"
+        status=1
+      }
+    done
   done
   return "$status"
 }
