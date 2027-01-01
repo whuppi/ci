@@ -9,7 +9,7 @@ The row variants also get the guest's sampler and a line before each stage; `cor
 import sys
 
 tree, variant = sys.argv[1], sys.argv[2]
-if variant not in ("asis", "cores2", "held", "plain"):
+if variant not in ("asis", "cores2", "held", "plain", "fixed"):
     sys.exit(f"probe: no variant {variant!r}")
 
 
@@ -45,6 +45,12 @@ if variant == "cores2":
     change("actions/capabilities/android-emulator/emulator.sh",
            '-avd test ${accel_words[@]+"${accel_words[@]}"}',
            '-avd test ${accel_words[@]+"${accel_words[@]}"} -cores 2')
+
+if variant == "fixed":
+    # The one change under test: the setup ends only a setup assistant of the row's own user.
+    setup = f"{vm}/guest_macos_setup.sh"
+    change(setup, 'if pgrep -x "Setup Assistant"', 'if pgrep -u "$(id -u)" -x "Setup Assistant"')
+    change(setup, 'sudo pkill -x "Setup Assistant"', 'sudo pkill -u "$(id -u)" -x "Setup Assistant"')
 
 if variant == "held":
     change(f"{vm}/run_row_in_macos_vm.sh",

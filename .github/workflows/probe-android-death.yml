@@ -7,11 +7,15 @@ name: Probe - why the virtual Mac drops its connections while it boots the phone
 #   held    the same as asis, and one ssh connection stays open from before the setup
 #   plain   no row: the machine, and everything in one ssh connection, with the row's
 #           own emulator.sh
+#   fixed   asis with one change: the setup ends only a setup assistant of the row's
+#           own user, never the one macOS runs for its set-up user at the console
+# The first run showed asis and cores2 lose the guest 61 s after the setup ended that
+# assistant; this run is `fixed` alone, two copies.
 # In every one a root daemon in the guest posts a sample every 5 s to the runner, the
 # runner watches QEMU and the ssh port, and both are kept when the guest is gone.
 on:
   push:
-    branches: ['probe/android-death']
+    branches: ['probe/android-fixed']
 
 permissions: {}
 
@@ -26,7 +30,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        variant: [asis, cores2, held, plain]
+        variant: [fixed]
         copy: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
