@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v strace > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq strace; }
-          RUNNER_OS=Linux RUNNER_ARCH=X64 INPUTS_FLOOR=92 INPUTS_PINS_FILE="$PWD/tool/versions.env" \
+          RUNNER_OS=Linux RUNNER_ARCH=X64 INPUTS_FLOOR=92 INPUTS_PINS_FILE="$PWD/actions/row/fixtures/row-package/tool/versions.env" \
             RESULT_FILE="$RUNNER_TEMP/chrome.result" bash actions/capabilities/chrome/install_chrome.sh
           cat "$RUNNER_TEMP/chrome.result"
           { getconf GNU_LIBC_VERSION; uname -r; sysctl kernel.apparmor_restrict_unprivileged_userns; } || echo "a line of the machine was not read"
@@ -37,6 +37,10 @@ jobs:
           chrome="$(sed -n 's/^executable=//p' "$RUNNER_TEMP/chrome.result")"
           [ -x "$chrome" ] || { echo "::error::no floor Chromium was installed"; exit 1; }
           : > "$P/results"
+          echo "--- libraries the program itself needs"
+          program="$(sed -n 's/^exec "\([^"]*\)".*/\1/p' "$chrome")"
+          readelf -d "$program" | grep NEEDED | grep -oE '\[[^]]+\]' | tr '\n' ' ' || echo "not read"
+          echo
           # variant <name> <words before the program> <switches after its arguments>
           variant() {
             local name="$1" before="$2" after="$3" status=0 gpu
@@ -77,4 +81,4 @@ jobs:
         if: always()
         uses: ./ci/actions/row
         with:
-          row: '{"name":"probe","make":"check-chrome-floor","chrome":"92","linux-vm":"ubuntu-20.04","linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0","timeout_minutes":25}'
+          row: '{"name":"probe","make":"check-chrome-floor","chrome":"92","linux-vm":"ubuntu-20.04","linux-packages":"libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 libxshmfence1","timeout_minutes":25}'
