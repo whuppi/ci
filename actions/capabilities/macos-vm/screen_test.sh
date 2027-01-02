@@ -28,7 +28,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/guest-bin" "$dir/arm" "$dir/old" "$dir/system" "$dir/icd"
 cp "$here"/*.sh "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$root/tool/ci/grant_access.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 echo '{}' > "$dir/icd/lvp_icd.x86_64.json"
 
@@ -89,10 +89,15 @@ case "$1" in -E | --preserve-env=*) shift ;; esac
 if [ "$1" = tee ]; then cat > /dev/null; fi
 if [ "$1" = modprobe ] && [ -n "${MODULE_MAKES:-}" ]; then : > "$MODULE_MAKES"; fi
 # The machine's way to the host is closed (tool/ci/close_host.sh), and qemu starts under setpriv.
-case "$1" in setpriv | groupadd | iptables) exec "$@" ;; esac
+case "$1" in setpriv | groupadd | iptables | useradd | usermod | setfacl) exec "$@" ;; esac
 STUB
 printf '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
 printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+# The machine's user is made and granted by these (close_host.sh, grant_access.sh).
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/useradd"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/usermod"
+printf '#!/usr/bin/env bash\n[ -z "${CALLS:-}" ] || echo "setfacl $*" >> "$CALLS"\n' > "$dir/bin/setfacl"
+chmod +x "$dir/bin/useradd" "$dir/bin/usermod" "$dir/bin/setfacl"
 printf '#!/usr/bin/env bash\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
 chmod +x "$dir/bin/sudo" "$dir/bin/setpriv" "$dir/bin/getent" "$dir/bin/iptables" "$dir/bin/groupadd"

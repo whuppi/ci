@@ -32,7 +32,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/image" "$dir/arm" "$dir/system"
 cp "$here"/*.sh "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/close_host.sh" "$root/tool/ci/grant_access.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 
 cat > "$dir/bin/qemu-system-x86_64" <<'STUB'
@@ -101,6 +101,11 @@ STUB
 # setpriv runs what stands after --, and the firewall calls are written down.
 printf '#!/usr/bin/env bash\necho "setpriv $*" >> "$CALLS"\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "$dir/bin/setpriv"
 printf '#!/usr/bin/env bash\necho "ci-guest:x:997:"\n' > "$dir/bin/getent"
+# The machine's user is made and granted by these (close_host.sh, grant_access.sh).
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/useradd"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/usermod"
+printf '#!/usr/bin/env bash\n[ -z "${CALLS:-}" ] || echo "setfacl $*" >> "$CALLS"\n' > "$dir/bin/setfacl"
+chmod +x "$dir/bin/useradd" "$dir/bin/usermod" "$dir/bin/setfacl"
 printf '#!/usr/bin/env bash\necho "iptables $*" >> "$CALLS"\n[ "$1" != -C ] || exit 1\n' > "$dir/bin/iptables"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/bin/groupadd"
 chmod +x "$dir"/bin/* "$dir/arm/qemu-system-aarch64"
@@ -208,7 +213,7 @@ run 0 INPUTS_ARCH=arm64 MACOS_VM_IMAGE_DIR="$dir/arm"
 has "$dir/calls" "apt libslirp0"
 has "$dir/calls" "-M vmapple,uuid=4711,"
 has "$dir/calls" "-m 8192M"
-has "$dir/calls" "-accel rootstock,monitor=$dir/arm/rootstock.bin,store=$dir/vm/translated-code,store-size=15G"
+has "$dir/calls" "-accel rootstock,monitor=$dir/arm/rootstock.bin,store=$dir/vm/qemu/translated-code,store-size=15G"
 has "$dir/calls" "share=on,prealloc=on"
 has "$dir/calls" "-device virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2."
 hasnt "$dir/calls" "Config.cpio"
@@ -356,7 +361,11 @@ MACOS_VM_END_LIMIT=5 bash -c 'vm="$1"; source "$2/macos_vm_lib.sh"; vm_wait_end'
 ok "a guest that does not shut down in time is told from one that did"
 run 0
 grep -F "iptables -A CI_GUEST -d 169.254.0.0/16 -j REJECT" "$dir/calls" > /dev/null || fail "the machine's way to link-local is open"
-grep -F "sudo --preserve-env=HOME,REIMS_VGPU_WINDOW,REIMS_VGPU_LOG,REIMS_VGPU_LINUX_FLOOR,VK_DRIVER_FILES setpriv --reuid=$(id -u) --regid=997 --init-groups -- " "$dir/calls" > /dev/null || fail "qemu does not run under the closed group"
+grep -F "sudo --preserve-env=HOME,REIMS_VGPU_WINDOW,REIMS_VGPU_LOG,REIMS_VGPU_LINUX_FLOOR,VK_DRIVER_FILES setpriv --reuid=997 --regid=997 --init-groups -- " "$dir/calls" > /dev/null || fail "qemu does not run under the closed group"
+grep -E "^setfacl -m u:997:rw $dir/vm/disk.qcow2$" "$dir/calls" > /dev/null || fail "qemu's disk is not granted to its user"
+grep -E "^setfacl -R -m u:997:rX $dir/image$" "$dir/calls" > /dev/null || fail "the image folder is not granted to be read"
+if grep -E "^setfacl .*(limits\.sh|id_ed25519|clock\.sh)" "$dir/calls" > /dev/null; then fail "qemu's user was granted a file the runner reads or runs"; fi
+if grep -E "^setfacl .*u:997:rwx? [^ ]*/vm$|^setfacl -R -m u:997:rw" "$dir/calls" > /dev/null; then fail "qemu's user may write the state folder"; fi
 if grep -F -- "--dport 5555" "$dir/calls" > /dev/null; then fail "the adb port is open with no phone"; fi
 run 0 MACOS_VM_ANDROID=true
 grep -F "iptables -A CI_GUEST -p tcp -d 127.0.0.1 --dport 5555 -j RETURN" "$dir/calls" > /dev/null || fail "the phone's port is closed"

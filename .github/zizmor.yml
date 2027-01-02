@@ -34,7 +34,9 @@ rules:
       - self-triage.yml
   # secrets-outside-env: the key of the encrypted macOS image. Every macOS row
   # needs it, on pull requests of this repository too, so an environment with a
-  # protection rule would stop them. It opens that image and nothing else.
+  # protection rule would stop them. It opens that image and nothing else. The
+  # setup steps alone hold it in their environment; the runner's own process holds
+  # it until the job ends, so qemu runs as a user that cannot read that process.
   secrets-outside-env:
     config:
       allow:

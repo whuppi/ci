@@ -31,7 +31,8 @@ printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt
 printf 'import time\ntime.sleep(60)\n' > "$scripts/serve_guest.py"
 cat > "$scripts/type_keys.py" <<'STUB'
 import os, signal, sys
-folder, text = os.path.dirname(sys.argv[1]), sys.argv[2]
+# The monitor is in the folder qemu writes, inside the state folder.
+folder, text = os.path.dirname(os.path.dirname(sys.argv[1])), sys.argv[2]
 with open(os.environ["CALLS"], "a") as calls:
     calls.write("typed " + text + "\n")
 if "user.sh" in text:

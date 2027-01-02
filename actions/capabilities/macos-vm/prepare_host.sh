@@ -36,9 +36,9 @@ if [ "${INPUTS_ARCH:-x64}" = arm64 ]; then
     echo "::error::macos-vm: this machine's processor has no AVX2, which the arm64 machine needs" >&2
     exit 1
   fi
-  bash "$here/../../../tool/ci/apt_install.sh" socat imagemagick sshpass zstd "$@"
+  bash "$here/../../../tool/ci/apt_install.sh" acl socat imagemagick sshpass zstd "$@"
   exit 0  # passes: the arm64 machine brings its own qemu and needs no switch of KVM
 fi
 echo 1 | sudo tee /sys/module/kvm/parameters/ignore_msrs > /dev/null
 
-bash "$here/../../../tool/ci/apt_install.sh" qemu-system-x86 qemu-utils socat imagemagick sshpass zstd "$@"
+bash "$here/../../../tool/ci/apt_install.sh" qemu-system-x86 qemu-utils acl socat imagemagick sshpass zstd "$@"

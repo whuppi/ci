@@ -80,7 +80,7 @@ fast_disk="cache=unsafe,discard=unmap"
 # console port named tart-version-<2 or more>, the port Tart gives its guests, and with none
 # it sends launchd a SIGTERM, which shuts the system down. So the machine has that port.
 VM_ARGS=(
-  -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/translated-code},store-size=15G"
+  -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/qemu/translated-code},store-size=15G"
   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
   -m "${memory}M" -object "memory-backend-memfd,id=ram,size=${memory}M,share=on,prealloc=on"
   -smp "$cpus" -bios "$image/ambrosia.bin"
@@ -94,7 +94,7 @@ VM_ARGS=(
   -device "virtio-net-pci,netdev=net0,romfile="
   -device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
   -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0"
-  -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/monitor,server,nowait"
+  -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/qemu/monitor,server,nowait"
 )
 if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then
   source "$here/screen_lib.sh"
@@ -110,5 +110,6 @@ if [ "$beside" -ge 9216 ]; then
   if vm_no_swap; then echo "macos-vm: $beside MiB stay beside the guest, so it runs without the host's swap"
   else echo "::warning::macos-vm: the host gave no control group, so the guest's memory may go to its swap" >&2; fi
 fi
+mkdir -p "$vm/qemu"
 vm_start
 vm_watch_memory

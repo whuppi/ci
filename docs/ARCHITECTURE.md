@@ -161,7 +161,8 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 
 - **The results are read through first.** `tool/ci/take_results.sh` takes the guest's `test-results/` into a new folder of the runner's temporary space, refuses the whole archive for a link, a path that leaves, a special file or more than 512 MiB, and places only then, never through a link of the workspace.
 - **The output is no command.** `tool/ci/guest_output.sh` prints it between `::stop-commands::<a random word>` and its end.
-- **The way to the host is closed.** `tool/ci/close_host.sh` runs qemu under a group whose new connections to any address of the runner, to `169.254.0.0/16` and to Azure's platform address `168.63.129.16` are refused, but for name resolution and the adb port of a phone on the runner.
+- **qemu runs as a user that holds nothing.** `tool/ci/close_host.sh` makes it: no sudo, no right to read another user's process. It reads the image and writes its own disks, logs and one folder, each granted by name (`tool/ci/grant_access.sh`), so a guest that breaks out of qemu finds no file that the runner runs. The runner's own process keeps the job's secrets in memory until the job ends; this is why that user must not be the runner's.
+- **The way to the host is closed.** New connections of that user to any address of the runner, to `169.254.0.0/16` and to Azure's platform address `168.63.129.16` are refused, but for name resolution and the adb port of a phone on the runner.
 - **The image key reaches setup alone.** `actions/row` takes it as `image-key` and hands it to `row-setup`; `row-run`, which runs the package's code, has no copy.
 
 ### A stranger's rows that need the key
