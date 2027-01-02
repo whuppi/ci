@@ -1,0 +1,264 @@
+name: Probe, whether more memory and a swap in memory make macOS 27 faster
+on:
+  push:
+    branches: [probe/ios27-memory]
+permissions: {}
+# macOS 27 compresses about 2.8 GB of its own, in translated code. Here the host takes more of
+# that work: a larger guest, and the host's swap in compressed memory (zram) alone, no disk.
+# The emulator is the pinned one; the machine with the screen has no guest agent's port
+# (probe/no-port.patch), on which macOS 27 keeps a processor busy.
+#   sum    a guest of 9216 MB and the quiet list, without what serves a public framework. At
+#          this size the translator's monitor takes 3383 MB at most by itself, not 4064.
+#   zram8  a guest of 8192 MB, nothing else changed
+# Each job: a phone's first boot and five pages, a second start of the same disk and five more.
+# The guest writes its compressor's and kernel's numbers at each page; the host writes its
+# memory, zram's numbers and CPU time every 10 s.
+env:
+  CI_REF: 5a1076a53c07305d0f9202560fe6911f96252d07
+defaults:
+  run:
+    shell: bash
+jobs:
+  phone:
+    name: ${{ matrix.arm }} ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arm: sum, copy: 1, memory: "9216", quiet: "true" }
+          - { arm: zram8, copy: 1, memory: "8192", quiet: "false" }
+          - { arm: sum, copy: 2, memory: "9216", quiet: "true" }
+          - { arm: zram8, copy: 2, memory: "8192", quiet: "false" }
+          - { arm: sum, copy: 3, memory: "9216", quiet: "true" }
+    env:
+      ROW_IOS_SIMULATOR: "true"
+      ROW_IOS_SIMULATOR_RUNTIME: newest
+      ROW_IOS_SIMULATOR_MODEL: iPhone 17e
+      ROW_CACHE: "off"
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      INPUTS_MEMORY_MB: ${{ matrix.memory }}
+      QUIET: ${{ matrix.quiet }}
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: macos-golden-gate-xcode:27.2
+      MACOS_VM_MACOS: "27"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "900"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "600"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+    steps:
+      - name: The processor
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r), ${{ matrix.arm }}, guest ${{ matrix.memory }} MB" |
+            tee "$RUNNER_TEMP/out/phases.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/out/phases.txt"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: probe-src, persist-credentials: false }
+      - name: The pins, the package and the scripts
+        run: |
+          # The second start leaves the guest agent's port out. A ci that has that already
+          # refuses the patch, and the job is red.
+          git -C ci apply --verbose --include='actions/capabilities/macos-vm/*' "$GITHUB_WORKSPACE/probe-src/probe/no-port.patch"
+          mkdir -p "$RUNNER_TEMP/probe" pkg
+          V="$RUNNER_TEMP/macos-vm-volume"
+          P="$RUNNER_TEMP/probe"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$P"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          cp -R ci pkg/ci
+          (cd pkg && bash ci/tool/ci/self_package.sh ci)
+          mkdir -p pkg/probe
+          # Five pages for a phone that is booted: <cold|warm> <udid> <folder>.
+          cat > pkg/probe/pages.sh <<'EOF'
+          set -uo pipefail
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          phase="$1" udid="$2" out="$3"
+          mkdir -p "$out"
+          say() { echo "probe: $(date +%s) $*" | tee -a "$out/probe.txt"; }
+          # The guest's own account of its memory and of the kernel's CPU time.
+          mem() {
+            { echo "MEM $1 $(date +%s)"
+              vm_stat | grep -E "Pages free|wired|occupied by compressor|stored in compressor|Compressions|Decompressions|Swapins|Swapouts"
+              sysctl -n vm.swapusage
+              sudo -n top -l 1 -n 5000 -stats pid,time,command 2> /dev/null | grep -E "CPU usage| kernel_task"
+            } >> "$out/guest-mem.txt"
+          }
+          for i in 1 2 3 4 5; do
+            xcrun simctl terminate "$udid" com.apple.mobilesafari > /dev/null 2>&1 || true
+            sleep 10
+            mem "$phase-$i-start"
+            t=$(date +%s)
+            if IOS_SIMULATOR_PAGE_LIMIT=100 IOS_SIMULATOR_UDID="$udid" bash "$S/prove_safari_page.sh" > "$out/page-$phase-$i.log" 2>&1; then
+              say "$phase page $i: $(($(date +%s) - t)) s"
+            else
+              say "$phase page $i: FAILED after $(($(date +%s) - t)) s: $(grep -E '::error::' "$out/page-$phase-$i.log" | tail -1 | cut -c1-260)"
+            fi
+            mem "$phase-$i-end"
+          done
+          EOF
+          cat > pkg/probe/cold.sh <<'EOF'
+          set -uo pipefail
+          udid="$(xcrun simctl list devices booted -j | jq -r '.devices[][] | .udid' | head -1)"
+          runtime="$(xcrun simctl list devices -j | jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')"
+          version="$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | .version')"
+          [ -n "$udid" ] || { echo "probe: NOT MEASURED: no phone is booted"; exit 1; }
+          printf '%s\n%s\n' "$udid" "$version" > /Users/runner/probe-phone
+          bash probe/pages.sh cold "$udid" test-results
+          EOF
+          printf '\nprobe-row:\n\t@bash probe/cold.sh\n' >> pkg/Makefile
+          # After the second start: the same phone again.
+          cat > "$P/warm.sh" <<'EOF'
+          set -uo pipefail
+          . /Users/runner/setup/env.sh
+          export CI_TOOL_ROOT=/Users/runner/ci IOS_SIMULATOR_SCALE=6
+          source "$CI_TOOL_ROOT/tool/ci/capability_lib.sh"
+          S="$CI_TOOL_ROOT/actions/capabilities/ios-simulator"
+          [ -s /Users/runner/probe-phone ] || { echo "probe: NOT MEASURED warm: the cold half set no phone up"; exit 0; }
+          { read -r udid; read -r version; } < /Users/runner/probe-phone
+          out=/Users/runner/warm; mkdir -p "$out"; cd /Users/runner/work/pkg || exit 1
+          t=$(date +%s)
+          if (set -e
+              source "$S/ios_simulator_limits.sh"; source "$S/mac_load.sh"
+              export BOUNDED_SUBJECT=ios-simulator
+              source "$S/boot_lib.sh"
+              boot_device warm "$udid" "$out"
+              echo "$booted_udid" > "$out/udid"
+              bash "$S/wait_simulator.sh" "$booted_udid" "$version") > "$out/boot.log" 2>&1; then
+            echo "probe: $(date +%s) warm: phone booted in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
+          else
+            echo "probe: $(date +%s) warm: phone did not boot in $(($(date +%s) - t)) s" | tee -a "$out/probe.txt"
+          fi
+          [ ! -s "$out/udid" ] || udid="$(cat "$out/udid")"
+          bash probe/pages.sh warm "$udid" "$out"
+          EOF
+          # The relief probe's list without whatever serves a public framework: Siri, Shortcuts
+          # and App Intents, Spotlight, media analysis, speech and the on-device models stay.
+          cat > "$P/quiet.sh" <<'EOF'
+          export PATH="$PATH:/usr/bin:/usr/sbin:/bin:/sbin"
+          say() { echo "probe: $(date +%s) quiet: $*"; }
+          uid="$(id -u)"
+          pattern='parsec|suggestd|knowledgeconstruction|photoanalysis|assetsubscription'
+          for key in AutomaticDownload CriticalUpdateInstall AutomaticCheckEnabled; do
+            sudo -n defaults write /Library/Preferences/com.apple.SoftwareUpdate "$key" -bool false && say "software update $key: off"
+          done
+          for domain in system "user/$uid" "gui/$uid"; do
+            sudo -n launchctl print "$domain" 2> /dev/null | awk '/^[[:space:]]*services = \{/ { f = 1; next } f && /\}/ { f = 0 } f { print $NF }' |
+              grep -iE "$pattern" | while read -r label; do
+                sudo -n launchctl disable "$domain/$label" > /dev/null 2>&1; d=$?
+                sudo -n launchctl bootout "$domain/$label" > /dev/null 2>&1 < /dev/null; o=$?
+                say "$domain/$label disable=$d bootout=$o"
+              done
+          done
+          sleep 20
+          say "still running: $(ps -axo comm= | sed 's|.*/||' | grep -iE "$pattern" | sort | uniq -c | tr '\n' ' ')"
+          EOF
+          # The host every 10 s: memory, swap, zram's own numbers, and CPU time in seconds.
+          cat > "$P/host.sh" <<'EOF'
+          while :; do
+            qemu="$(cat "$MACOS_VM_DIR/pid" 2> /dev/null)"
+            cpu() { awk '{ printf "%d", ($14 + $15) / 100 }' "/proc/$1/stat" 2> /dev/null; }
+            read -r stored packed used _ < /sys/block/zram0/mm_stat
+            printf 'HOST %s available=%s MiB swap_used=%s MiB zram stored=%s MiB packed=%s MiB used=%s MiB qemu_cpu=%s s kswapd_cpu=%s s %s\n' \
+              "$(date +%s)" "$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)" \
+              "$(awk '/^SwapTotal:/ { t = $2 } /^SwapFree:/ { f = $2 } END { print int((t - f) / 1024) }' /proc/meminfo)" \
+              "$((stored / 1048576))" "$((packed / 1048576))" "$((used / 1048576))" \
+              "$(cpu "${qemu:-0}")" "$(cpu "$(pgrep -x kswapd0)")" "$(head -1 /proc/pressure/memory)"
+            sleep 10
+          done
+          EOF
+      - name: Host, its swap in memory alone, system and emulator
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          T=$SECONDS
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          sudo swapoff -a
+          sudo modprobe zram 2> /dev/null || { bash "$GITHUB_WORKSPACE/ci/tool/ci/apt_install.sh" "linux-modules-extra-$(uname -r)" && sudo modprobe zram; }
+          echo lz4 | sudo tee /sys/block/zram0/comp_algorithm > /dev/null
+          echo 10G | sudo tee /sys/block/zram0/disksize > /dev/null
+          sudo mkswap /dev/zram0 > /dev/null
+          sudo swapon -p 100 /dev/zram0
+          sudo sysctl -w vm.swappiness=150 vm.page-cluster=0
+          swapon --show | tee -a "$OUT/phases.txt"
+          [ "$(swapon --show=NAME --noheadings)" = /dev/zram0 ] || { echo "::error::the host's swap is not zram alone"; exit 1; }
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          echo "PHASE system and emulator: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+      - name: The machine, its screen, and the quiet list
+        run: |
+          T=$SECONDS
+          nohup bash "$P/host.sh" > "$OUT/host.txt" 2>&1 < /dev/null &
+          echo "$!" > "$P/host.pid"
+          RESULT_FILE="" bash ci/actions/capabilities/macos-vm/boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; tail -20 "$OUT/host.txt"; exit 1; }
+          grep -h "the monitor may use" "$MACOS_VM_DIR/qemu.log" | tail -1 | tee -a "$OUT/phases.txt" | grep "the guest ${{ matrix.memory }} MiB" ||
+            { echo "::error::the guest has not the memory this arm is for"; exit 1; }
+          [ "$(pgrep -af qemu-system-aarch64 | grep -c 'virtconsole,bus=tart' || true)" = 0 ] ||
+            { echo "::error::the machine with the screen still has the guest agent's port"; exit 1; }
+          echo "PHASE boot of macOS and its screen: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          if [ "$QUIET" = true ]; then
+            export vm="$MACOS_VM_DIR"
+            source "$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm/macos_vm_lib.sh"
+            vm_ssh 'cat > /tmp/quiet.sh' < "$P/quiet.sh"
+            bounded 900 vm_ssh 'bash /tmp/quiet.sh' > "$OUT/quiet.txt" 2>&1 || echo "probe: quiet.sh did not end well" >> "$OUT/quiet.txt"
+            cat "$OUT/quiet.txt"
+          fi
+      - name: Cold, the phone as a row sets it up, and five pages
+        working-directory: pkg
+        run: |
+          T=$SECONDS; code=0
+          # The host's lines in the job's log too, which stays when a runner is lost.
+          tail -n 0 -F "$OUT/host.txt" | awk 'NR % 6 == 1 { print; fflush() }' &
+          follow=$!
+          ROW_TIMEOUT=120 bash ../ci/actions/capabilities/macos-vm/run_row_in_macos_vm.sh probe-row 2>&1 | tee "$OUT/row.txt" || code=$?
+          kill "$follow" 2> /dev/null || true
+          echo "PHASE cold: $((SECONDS - T)) s, exit $code" | tee -a "$OUT/phases.txt"
+      - name: A clean shutdown, a second start and five warm pages
+        if: always()
+        run: |
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          export vm="$MACOS_VM_DIR"
+          source "$C/macos_vm_lib.sh"
+          mkdir -p "$OUT/cold" "$OUT/warm"
+          vm_ssh 'cd /Users/runner/work/pkg && tar -cf - test-results' > "$P/cold.tar" 2> /dev/null && tar -C "$OUT/cold" -xf "$P/cold.tar" || true
+          cp "$vm/qemu.log" "$OUT/qemu-cold.log" || true
+          T=$SECONDS
+          bash "$C/screen_arm64.sh" "$MACOS_VM_IMAGE_DIR" "$MACOS_VM_SYSTEM_DIR" "$vm" 4 "$INPUTS_MEMORY_MB" 2222 login > "$OUT/restart.txt" 2>&1 ||
+            { echo "NOT MEASURED: the second start failed: $(tail -3 "$OUT/restart.txt")" | tee -a "$OUT/phases.txt"; exit 0; }
+          echo "PHASE shutdown and second start: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          vm_ssh 'cat > /Users/runner/warm.sh' < "$P/warm.sh"
+          tar -C "$GITHUB_WORKSPACE/pkg" -cf - probe | vm_ssh 'mkdir -p /Users/runner/work/pkg && tar -C /Users/runner/work/pkg -xf -'
+          T=$SECONDS
+          bounded 5400 vm_ssh 'bash -l /Users/runner/warm.sh' 2>&1 | tee "$OUT/warm.txt" || true
+          echo "PHASE warm: $((SECONDS - T)) s" | tee -a "$OUT/phases.txt"
+          vm_ssh 'tar -C /Users/runner/warm -cf - .' > "$P/warm.tar" 2> /dev/null && tar -C "$OUT/warm" -xf "$P/warm.tar" || true
+      - name: The result
+        if: always()
+        run: |
+          kill "$(cat "$P/host.pid" 2> /dev/null)" 2> /dev/null || true
+          cp "$MACOS_VM_DIR/qemu.log" "$OUT/qemu-warm.log" 2> /dev/null || true
+          {
+            echo '```'; cat "$OUT/phases.txt"
+            find "$OUT/cold" "$OUT/warm" -name probe.txt -exec cat {} + | cut -c1-330
+            echo "the host at its least memory:"; awk '{ split($3, a, "="); print a[2], $0 }' "$OUT/host.txt" | sort -n | head -1 | cut -d' ' -f2- || true
+            echo "the host at the end:"; tail -1 "$OUT/host.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          MACOS_VM_DIR="$MACOS_VM_DIR" bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh || true
+          missing=0
+          for half in cold warm; do
+            find "$OUT/$half" -name probe.txt -exec cat {} + | grep -E "probe: [0-9]+ $half page [0-9]+:" > /dev/null ||
+              { echo "::error::the $half half has no pages, so this job measured nothing of it"; missing=1; }
+          done
+          exit "$missing"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ matrix.arm }}-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
