@@ -24,7 +24,7 @@ decrypt_from() {
 
 need_image_key() {
   [ -n "${MACOS_VM_IMAGE_KEY:-}" ] ||
-    vm_fail "MACOS_VM_IMAGE_KEY is not set: the image is encrypted, and its key comes from this environment variable only"
+    vm_fail "MACOS_VM_IMAGE_KEY is not set: the image is encrypted, and its key comes from this environment variable only; give the organization secret to this repository and pass it to actions/row as image-key (docs/ARCHITECTURE.md, \"A stranger's rows that need the key\")"
   [ "${#MACOS_VM_IMAGE_KEY}" -ge 32 ] || vm_fail "MACOS_VM_IMAGE_KEY is shorter than 32 characters"
   export MACOS_VM_IMAGE_KEY
 }

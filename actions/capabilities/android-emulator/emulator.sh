@@ -175,7 +175,6 @@ alive() {
 }
 
 crash_lines() { adb_ logcat -b crash -d 2>/dev/null | tail -60 || true; }
-
 # What the phone itself saw when a step on it failed: a crash of its system or
 # of an app.
 crash_log() {

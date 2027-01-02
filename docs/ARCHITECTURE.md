@@ -167,7 +167,7 @@ A row in a virtual machine runs the package's code, so nothing of the machine's 
 
 ### A stranger's rows that need the key
 
-A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its steps in `outside_steps`), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a run of it without the key is red.
+A pull request from a fork gets no secret, so its own run cannot open an encrypted macOS image. Its plan leaves those rows out and says so. They run in a third workflow the support tool writes (`outside.yml`, its steps in `outside_steps`), on `pull_request_target`: the workflow, the row list and the steps are the base branch's, and the plan takes those rows only for a pull request from a fork or from Dependabot. It never moves one to a hosted Mac, and a pull request of this repository whose own run holds no key is red, since a green gate would stand for rows that no run ran, and a run of it without the key is red.
 
 Its safety rests on the job holding nothing else, not on the machine's wall alone:
 

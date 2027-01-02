@@ -99,10 +99,20 @@ fi
 if [ "$holds" != true ]; then
   left="$(jq -r --argjson classes "$classes" '
     [.jobs[] | select((.needs_key // false) and (.class as $c | $classes | index($c) != null)) | (.runners // {}) | to_entries[].value] | add // 0' "$table")"
-  if [ "$left" -gt 0 ]; then
+  # A job that needs the key and states no runners counts too: the plan drops it all the same.
+  dropped="$(jq -r --argjson classes "$classes" '
+    [.jobs[] | select((.needs_key // false) and (.class as $c | $classes | index($c) != null))] | length' "$table")"
+  if [ "$dropped" -gt 0 ]; then
+    # A pull request of this repository is given the organization's secret, so a run
+    # of one without it is a fault: a green gate would stand for rows that no run ran.
+    if [ "${EVENT:-}" = pull_request ] && [ "$stranger" != true ]; then
+      echo "::error::plan: $dropped jobs need the image key and this run of a pull request of this repository holds none: give the organization secret MACOS_VM_IMAGE_KEY to this repository (the organization's Actions secrets page), and pass holds-key: \${{ secrets.MACOS_VM_IMAGE_KEY != '' }} to the plan" >&2
+      exit 1
+    fi
     where="they run where the image key is"
     if [ "$stranger" = true ]; then where="they run in the strangers' workflow, after the approval of its environment"; fi
-    echo "::notice::plan: $left rows need the image key, which this run does not hold, and are left out: $where; never on a hosted Mac" >&2
+    [ "$left" -eq 0 ] ||
+      echo "::notice::plan: $left rows need the image key, which this run does not hold, and are left out: $where; never on a hosted Mac" >&2
   fi
 fi
 echo "$taken"

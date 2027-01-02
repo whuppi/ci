@@ -46,6 +46,12 @@ check "a key that is said to be false or anything but true is no key" \
 
 pr_same=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=whuppi/ci)
 pr_fork=(EVENT=pull_request REPOSITORY=whuppi/ci HEAD_REPO=someone/ci)
+check "a pull request of this repository with rows that need the key and no key is red" \
+  error CLASSES='["floor"]' "${pr_same[@]}" PR_AUTHOR=ann
+check "one of Dependabot, which holds no key, leaves them out instead" \
+  '["rows-floor"]' CLASSES='["floor"]' "${pr_same[@]}" PR_AUTHOR='dependabot[bot]'
+check "and with the key it runs them" \
+  '["rows-floor","rows-floor-key"]' CLASSES='["floor"]' "${pr_same[@]}" HOLDS_KEY=true
 
 check "a plain run with base and portability takes their jobs, sorted" \
   '["rows-base","rows-base-packages-write","rows-base-unread-keep","rows-portability"]' \
