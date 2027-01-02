@@ -1,0 +1,125 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Deepanshu <deepanshuc2141@outlook.com>
+Date: Sat, 2 Jan 2027 23:30:00 +0530
+Subject: [PATCH] patch: link the virtio serial port's capabilities in address
+ order on vmapple
+
+macOS 27's virtio PCI driver does not get through a capability list whose
+links go down in address. vmapple already has the network and the sound
+device link theirs in address order, but not the serial port. There the
+driver reads the list again and again without end: a guest processor stays
+busy in kernel_task, and every read is an exit to QEMU.
+
+virtio-serial-pci gets the x-ascending-capabilities property that the two
+others have, and vmapple turns it on. Elsewhere it stays off, so nothing
+changes for another machine.
+
+Measured on macOS 27.2 under KVM with one serial port: about 27,000 exits
+to QEMU a second and kernel_task at 109 % of a processor before, 166 and
+3 % after.
+---
+ .github/README.md                  |  2 +-
+ hw/virtio/virtio-serial-pci.c      | 13 +++++++++++++
+ hw/vmapple/vmapple.c               |  8 ++++++++
+ tests/qtest/virtio-pci-caps-test.c | 11 +++++++++++
+ 4 files changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/.github/README.md b/.github/README.md
+--- a/.github/README.md
++++ b/.github/README.md
+@@ -1,7 +1,7 @@
+ <!-- ── ci patch: what this fork is ── -->
+ > **This is whuppi's fork of [qemu-reims-vgpu](https://github.com/steelbrain/qemu-reims-vgpu),** a QEMU with the Reims virtual GPU. [whuppi/ci](https://github.com/whuppi/ci), the shared CI of whuppi's packages, uses it for its macOS machines.
+ >
+-> This patch branch is the original at one fixed commit, plus one change. With `REIMS_VGPU_LINUX_FLOOR=cpu` in the environment, the graphics device `reims-graphics-pci` also starts on a Linux kernel older than 7.2, but only on a CPU Vulkan device such as Mesa's lavapipe. With a GPU on such a kernel the start is refused, because the GPU can read the wrong memory of the guest.
++> This patch branch is the original at one fixed commit, plus two changes. With `REIMS_VGPU_LINUX_FLOOR=cpu` in the environment, the graphics device `reims-graphics-pci` also starts on a Linux kernel older than 7.2, but only on a CPU Vulkan device such as Mesa's lavapipe. With a GPU on such a kernel the start is refused, because the GPU can read the wrong memory of the guest. And the `vmapple` machine gives the virtio serial port a capability list in address order, as it already gives the network and the sound device: on the other order, macOS 27 reads the list without end and keeps a processor busy.
+ >
+ > Build it with the library of [whuppi/reims-vgpu](https://github.com/whuppi/reims-vgpu), which makes that check. It does not compile against the original library. Each change sits between paired patch-marker comments, so that the branch can move to a newer commit of the original.
+ >
+diff --git a/hw/virtio/virtio-serial-pci.c b/hw/virtio/virtio-serial-pci.c
+--- a/hw/virtio/virtio-serial-pci.c
++++ b/hw/virtio/virtio-serial-pci.c
+@@ -35,6 +35,9 @@ struct VirtIOSerialPCI {
+ struct VirtIOSerialPCI {
+     VirtIOPCIProxy parent_obj;
+     VirtIOSerial vdev;
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    bool ascending_capabilities;
++    /* ── end ci patch ── */
+ };
+ 
+ static void virtio_serial_pci_realize(VirtIOPCIProxy *vpci_dev, Error **errp)
+@@ -67,9 +70,19 @@ static void virtio_serial_pci_realize(VirtIOPCIProxy *
+     }
+ 
+     qdev_realize(vdev, BUS(&vpci_dev->bus), errp);
++
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    if (dev->ascending_capabilities && qdev_is_realized(vdev)) {
++        pci_link_capabilities_ascending(&vpci_dev->pci_dev);
++    }
++    /* ── end ci patch ── */
+ }
+ 
+ static const Property virtio_serial_pci_properties[] = {
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    DEFINE_PROP_BOOL("x-ascending-capabilities", VirtIOSerialPCI,
++                     ascending_capabilities, false),
++    /* ── end ci patch ── */
+     DEFINE_PROP_BIT("ioeventfd", VirtIOPCIProxy, flags,
+                     VIRTIO_PCI_FLAG_USE_IOEVENTFD_BIT, true),
+     DEFINE_PROP_UINT32("vectors", VirtIOPCIProxy, nvectors, 2),
+diff --git a/hw/vmapple/vmapple.c b/hw/vmapple/vmapple.c
+--- a/hw/vmapple/vmapple.c
++++ b/hw/vmapple/vmapple.c
+@@ -758,6 +758,14 @@ static GlobalProperty vmapple_compat_defaults[] = {
+      */
+     { "virtio-net-pci-base", "x-ascending-capabilities", "on" },
+     { "virtio-sound-pci", "x-ascending-capabilities", "on" },
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    /*
++     * On a serial port with such a list, macOS 27's driver reads it again and
++     * again without end: one of the guest's processors stays busy, and every
++     * read is an exit to QEMU.
++     */
++    { "virtio-serial-pci-base", "x-ascending-capabilities", "on" },
++    /* ── end ci patch ── */
+     /*
+      * macOS's virtio-net driver can miss the completion of its first control
+      * command, and the interface then never comes up. The control queue has
+diff --git a/tests/qtest/virtio-pci-caps-test.c b/tests/qtest/virtio-pci-caps-test.c
+--- a/tests/qtest/virtio-pci-caps-test.c
++++ b/tests/qtest/virtio-pci-caps-test.c
+@@ -7,6 +7,10 @@
+  * capability keeps its contents and offset, and the list links them in address
+  * order.
+  *
++ * ── ci patch: an ascending capability list for the serial port ──
++ * vmapple turns it on for virtio-serial-pci too.
++ * ── end ci patch ──
++ *
+  * Queue sizes: the driver works out the used ring's place from the start of the
+  * queue's memory in two ways, which part where that memory does not start on a
+  * page. It gets pages of its own where twice its size is over a page, and an
+@@ -127,12 +131,19 @@ int main(int argc, char **argv)
+     static const CapsDevice sound = { "virtio-sound-pci", ",audiodev=snd", 4 };
+     static const CapsDevice net = { "virtio-net-pci", "", 2 };
+     static const CapsDevice blk = { "virtio-blk-pci", ",drive=disk", 1 };
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    static const CapsDevice serial = { "virtio-serial-pci", "", 0 };
++    /* ── end ci patch ── */
+ 
+     g_test_init(&argc, &argv, NULL);
+     qtest_add_data_func("/virtio-pci-caps/sound/ascending", &sound,
+                         test_ascending);
+     qtest_add_data_func("/virtio-pci-caps/net/ascending", &net,
+                         test_ascending);
++    /* ── ci patch: an ascending capability list for the serial port ── */
++    qtest_add_data_func("/virtio-pci-caps/serial/ascending", &serial,
++                        test_ascending);
++    /* ── end ci patch ── */
+     qtest_add_data_func("/virtio-pci-caps/sound/queue-sizes", &sound,
+                         test_queue_sizes);
+     /* The data queues: vmapple offers no control queue */
+-- 
+2.50.0
