@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -373,6 +374,27 @@ void main() {
     test('is true or false', () {
       expect(() => model('virtual_macs: on-always'),
           throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message', 'virtual_macs: must be true or false')));
+    });
+  });
+
+  group('the strangers\' jobs', () {
+    RunRow row(String name, Map<String, String> keys) => RunRow(name, RowClass.base, 'box', 't',
+        const <String>[], keys, 5, const <String>[], false, needsKey: true);
+
+    final RoadRule road =
+        RoadRule.parse(File('data/strangers_rows.yml').readAsStringSync());
+
+    test('leave out a row whose phone runs on the runner, and a job of such rows alone', () {
+      final List<RowJob> jobs = rowJobsOf(<RunRow>[
+        row('host', const <String, String>{'android-emulator': 'true'}),
+        row('guest', const <String, String>{'android-emulator': 'true', 'android-accel': 'none'}),
+        row('none', const <String, String>{}),
+      ]);
+      expect(strangersJobsOf(jobs, road).single.rows.map((RunRow r) => r.name), <String>['guest', 'none']);
+      expect(planTableJson(jobs, road: road), contains('"strangers_left_out": 1, '));
+      final List<RowJob> phones = rowJobsOf(<RunRow>[row('host', const <String, String>{'android-emulator': 'true'})]);
+      expect(strangersJobsOf(phones, road), isEmpty);
+      expect(planTableJson(phones, road: road), contains('"strangers": false, '));
     });
   });
 

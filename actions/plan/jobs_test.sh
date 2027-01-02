@@ -140,4 +140,10 @@ case "$left" in
   *"2 rows need the image key"*"strangers' workflow"*"never on a hosted Mac"*) echo "ok: a fork's own run says which rows it leaves out and where they run" ;;
   *) echo "FAIL: the notice of a fork's own run: $left" >&2; exit 1 ;;
 esac
+printf '%s' '{"jobs":[{"id":"rows-base-needs-key","class":"base","needs_key":true,"same_repository":false,"strangers_left_out":2},{"id":"rows-floor-key","class":"floor","needs_key":true,"same_repository":false,"strangers_left_out":1,"strangers":false}]}' > "$dir/phones.json"
+left="$(env -i PATH="$PATH" TABLE="$dir/phones.json" CLASSES='[]' "${target[@]}" HEAD_REPO=someone/ci bash "$here/jobs.sh" 2>"$dir/phones.err")"
+[ "$left" = '["rows-base-needs-key"]' ] || { echo "FAIL: a job with no row for the road was listed: $left" >&2; exit 1; }
+grep -F "3 rows that need the image key boot an Android phone on the runner" "$dir/phones.err" > /dev/null ||
+  { echo "FAIL: the rows left out are not said: $(cat "$dir/phones.err")" >&2; exit 1; }
+echo "ok: a job with a phone on the runner alone is not listed, and the rows left out are said"
 echo "jobs_test: all cases pass"
