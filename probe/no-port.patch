@@ -1,0 +1,126 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index c73267f..d4d77e9 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -44,6 +44,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
+ - Changed a row's limit in an arm64 virtual Mac to 20 minutes of boot plus four times its hosted limit, so a row on a slow hosted processor finishes instead of failing at it
+ - Changed the sweep of `auto-close.yml` to a script of this repository in place of `actions/stale`, which kept its state in the Actions cache; the window and the notices stay as they were
+ - Added `tool/ci/print_environments.sh` and `tool/ci/check_environments.sh`, and the organisation secret `MACOS_VM_IMAGE_KEY` in `org.secrets`
++- Fixed a macOS 27 virtual Mac with a screen losing one of its processors for as long as it ran: its driver read the capability list of the guest agent's serial port for ever. The machine that is started again with the screen no longer has that port
+ - Added to a failed simulator boot an account of itself, kept before the device is deleted: its log lines that name a migrator or a watchdog go to the job's log, its log files and crash reports to `test-results/`, which a failed row uploads
+ - Fixed `ios-simulator-runtime: newest` failing on a Mac whose newest iOS runtime is for one phone alone (iOS 27.1 has the iPhone Duo alone): it takes the newest runtime that has the row's phone, and the log names each newer one it passed over
+ - Fixed an iOS simulator that boots onto its lock screen, where it opens no app and every page failed with "Unable to launch": the device is booted once more, and fails by name if it stays locked
+diff --git a/actions/capabilities/macos-vm/boot_arm64.sh b/actions/capabilities/macos-vm/boot_arm64.sh
+index 2ac56bc..8e2030d 100644
+--- a/actions/capabilities/macos-vm/boot_arm64.sh
++++ b/actions/capabilities/macos-vm/boot_arm64.sh
+@@ -25,6 +25,8 @@
+ #                           without it the guest starts as Apple made it (default false)
+ #   MACOS_VM_GRAPHICS       `true` adds the graphics device that screen_lib.sh describes, and
+ #                           with it those kernel additions (default false)
++#   MACOS_VM_AGENT_OFF      `true` leaves the guest agent's port out; screen_arm64.sh sets it
++#                           for the second start when the guest says the agent is off
+ #   MACOS_VM_TRANSLATED     the file of the translated code (default translated-code in the
+ #                           state folder). It grows to 15 GB at most; a row used 1 to 2
+ # Overrides for the offline test: MACOS_VM_MEMINFO, the host's numbers, and MACOS_VM_CGROUP,
+@@ -78,7 +80,11 @@ export VM_QEMU="$image/qemu-system-aarch64"
+ fast_disk="cache=unsafe,discard=unmap"
+ # Cirrus' images start tart-guest-agent as root at every boot. On macOS it looks for a
+ # console port named tart-version-<2 or more>, the port Tart gives its guests, and with none
+-# it sends launchd a SIGTERM, which shuts the system down. So the machine has that port.
++# it sends launchd a SIGTERM, which shuts the system down. So a machine has that port
++# until the guest says the agent is off (MACOS_VM_AGENT_OFF), which guest_quiet.sh does at
++# the first boot. Without the port macOS 27 spends no time on it: its virtio PCI driver
++# reads the port's capability list, whose links go down in address, for ever, which costs
++# one processor and some 30,000 exits to qemu a second.
+ VM_ARGS=(
+   -accel "rootstock,monitor=$image/rootstock.bin,store=${MACOS_VM_TRANSLATED:-$vm/qemu/translated-code},store-size=15G"
+   -M "vmapple,uuid=$ecid,memory-backend=ram,dump-guest-core=off"
+@@ -92,10 +98,12 @@ VM_ARGS=(
+   -device "vmapple-virtio-blk-pci,variant=root,drive=root"
+   -netdev "user,id=net0,ipv6=off,hostfwd=tcp:127.0.0.1:$port-:22"
+   -device "virtio-net-pci,netdev=net0,romfile="
+-  -device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
+-  -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0"
+   -display none -serial "file:$vm/serial.log" -monitor "unix:$vm/qemu/monitor,server,nowait"
+ )
++if [ "${MACOS_VM_AGENT_OFF:-false}" != true ]; then
++  VM_ARGS+=(-device "virtio-serial-pci,id=tart" -chardev "null,id=tartversion"
++    -device "virtconsole,bus=tart.0,chardev=tartversion,name=tart-version-2.28.0")
++fi
+ if [ "${MACOS_VM_GRAPHICS:-false}" = true ]; then
+   source "$here/screen_lib.sh"
+   screen_device "$image"
+diff --git a/actions/capabilities/macos-vm/screen_arm64.sh b/actions/capabilities/macos-vm/screen_arm64.sh
+index 9a3fcfa..c677162 100644
+--- a/actions/capabilities/macos-vm/screen_arm64.sh
++++ b/actions/capabilities/macos-vm/screen_arm64.sh
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env bash
+ # Gives the running arm64 machine its screen: sets the guest up for it, switches the guest
+-# off, and starts it again with the graphics device.
++# off, and starts it again with the graphics device, without the guest agent's port where
++# the agent is off.
+ #
+ # boot_macos_vm.sh calls it after the run's key is in, for a row whose level is device or
+ # login (screen_level.sh says which rows). In order: guest_screen.sh writes the guest's
+@@ -56,12 +57,23 @@ case "$code" in
+   *) vm_fail "the guest could not be set up for its screen (exit $code)" ;;
+ esac
+ 
++
++# The second start drops the guest agent's port (boot_arm64.sh) only where the guest says the
++# agent is off: with it on and no port, the guest shuts itself down. Anything else keeps it.
++agent_off=false
++said="$(bounded_out "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo launchctl print-disabled system')" || said=""
++if grep -qE '"org\.cirruslabs\.tart-guest-daemon" => (disabled|true)' <<< "$said"; then
++  agent_off=true
++else
++  echo "::warning::macos-vm: the guest does not say its guest agent is off, so the second start keeps the agent's port" >&2
++fi
++
+ bounded "$MACOS_VM_TRY_LIMIT" vm_ssh 'sudo shutdown -h now' || true
+ if ! vm_wait_end; then
+   echo "macos-vm: the guest did not switch itself off in $MACOS_VM_END_LIMIT seconds, so it is ended"
+   vm_quit
+ fi
+-MACOS_VM_GRAPHICS=true bash "$here/boot_arm64.sh" "$1" "$2" "$vm" "$4" "$5" "$6"
++MACOS_VM_AGENT_OFF="$agent_off" MACOS_VM_GRAPHICS=true bash "$here/boot_arm64.sh" "$1" "$2" "$vm" "$4" "$5" "$6"
+ 
+ # answers, in_session: 0 for yes, 1 for not yet, 2 when the machine has ended.
+ answers() {
+diff --git a/actions/capabilities/macos-vm/screen_test.sh b/actions/capabilities/macos-vm/screen_test.sh
+index 4166031..f868fa5 100644
+--- a/actions/capabilities/macos-vm/screen_test.sh
++++ b/actions/capabilities/macos-vm/screen_test.sh
+@@ -277,6 +277,8 @@ case "$last" in
+   "cat > /tmp/user.sh"* | "bash -s") cat > /dev/null ;;
+   "cat > /tmp/screen.sh"*) cat > "$FLAGS/sent.sh"; exit "${GUEST_EXIT:-0}" ;;
+   "sudo shutdown -h now") [ -n "${NO_SHUTDOWN:-}" ] || kill "$(cat "$VM/pid")" ;;
++  # AGENT_SAYS: what launchd says of the guest agent; `nothing` is a guest that lists no such line.
++  "sudo launchctl print-disabled system") [ "${AGENT_SAYS:-}" = nothing ] || printf '\t"org.cirruslabs.tart-guest-daemon" => %s\n' "${AGENT_SAYS:-disabled}" ;;
+   SSH_ORIGINAL_COMMAND=*) echo "${SESSION_SAYS:-Aqua runner}" ;;
+   'echo "$(launchctl managername)'*) echo "${FORCED_SAYS:-Aqua runner}" ;;
+   "stat -f %Su /dev/console") echo "${OWNER:-root}" ;;
+@@ -338,6 +340,21 @@ alive || fail "no machine runs after a boot with a login"
+ [ "$(count "Config.cpio")" = 1 ] || fail "the kernel additions are not on the second start alone"
+ has "$dir/calls" "qemu's screen: floor=cpu window=0 driver=$dir/icd/lvp_icd.x86_64.json"
+ ok "with a screen the machine starts again with the device, on lavapipe alone, with 6 GB"
++
++# The guest agent shuts the Mac down without its port, and macOS 27 spins on the port.
++[ "$(count "virtconsole,bus=tart.0")" = 1 ] || fail "the agent's port is not on the first start alone: $(cat "$dir/calls")"
++hasnt "$dir/out" "the second start keeps the agent's port"
++ok "where the guest says the agent is off, the second start has no port for it"
++for said in enabled false nothing; do
++  boot 0 MACOS_VM_SCREEN=login AGENT_SAYS="$said"
++  [ "$(count "virtconsole,bus=tart.0")" = 2 ] || fail "with '$said' the port left the second start: $(cat "$dir/calls")"
++  has "$dir/out" "the second start keeps the agent's port"
++done
++ok "where the guest does not say so, the second start keeps the port, which a warning says"
++boot 0 MACOS_VM_SCREEN=login AGENT_SAYS=true
++[ "$(count "virtconsole,bus=tart.0")" = 1 ] || fail "an older launchd's 'true' was not read as off: $(cat "$dir/calls")"
++ok "the word an older launchd gives for off is read as off"
++boot 0 MACOS_VM_SCREEN=login
+ cmp "$dir/flags/sent.sh" "$scripts/guest_screen.sh" || fail "another script was sent to the guest"
+ has "$dir/calls" "ssh first boot: cat > /tmp/screen.sh && bash /tmp/screen.sh login 0ffc3c4db7ceddeaa3b91f7d < /dev/null"
+ has "$dir/calls" "ssh first boot: sudo shutdown -h now"
