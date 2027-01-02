@@ -91,6 +91,8 @@ grep -i 'unexpected .-prop\|vCPU\|virtual cores' "$out/emulator-kvm.log" | tee -
 stop
 
 # --- with no accelerator: the row's case ---
+# the emulator refuses software emulation without it (emulator.sh of android-emulator)
+export ANDROID_I_WANT_MY_TCG=yes
 start "$out/emulator-off.log" -accel off -cores 2
 t=$SECONDS
 if until_true 900 shell_answers; then
