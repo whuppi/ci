@@ -46,7 +46,7 @@ on:
   pull_request:
 jobs:
   gate-ci:
-    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Checks${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     steps:
       - run: echo gate
 EOF

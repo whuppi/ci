@@ -154,7 +154,7 @@ on:
     - cron: '1 1 * * 1'
 jobs:
   gate:
-    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Checks${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     steps:
       - run: echo gate
 YAML
@@ -195,7 +195,7 @@ on:
     branches: [main]
 jobs:
   gate:
-    name: "gate: A stranger's key rows${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: A stranger's key rows${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     steps:
       - run: echo gate
 YAML

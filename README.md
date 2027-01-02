@@ -117,8 +117,10 @@ A package has two workflows whose last job is a gate. The gate is the one check 
 
 | Workflow | It judges | It runs on `pull_request` types |
 |:---|:---|:---|
-| your checks workflow, with the rows | the tree | `opened, synchronize, reopened`, and on a schedule and by hand |
-| the pull request workflow | the pull request itself: its title, its commits' authors, its branches, the rules of its base branch | `opened, synchronize, reopened, edited` |
+| your checks workflow, with the rows | the tree | `opened, synchronize, reopened, ready_for_review, converted_to_draft`, and on a schedule and by hand |
+| the pull request workflow | the pull request itself: its title, its commits' authors, its branches, the rules of its base branch | `opened, synchronize, reopened, edited, ready_for_review, converted_to_draft` |
+
+A draft pull request runs no row: mark it "Ready for review" to start them. Until then its gates carry another name, so the required checks wait.
 
 **The pull request workflow.** Every package has it, as it stands here:
 
@@ -126,7 +128,7 @@ A package has two workflows whose last job is a gate. The gate is the one check 
 name: Pull request
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
     branches: [dev, prod]
 permissions: {}
 concurrency:
@@ -140,7 +142,7 @@ jobs:
       actions: read  # the required-checks job reads the environments
     uses: whuppi/ci/.github/workflows/pull-request.yml@vX.Y.Z
   gate:
-    name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Pull request${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     needs: [pull-request]
     if: always()
     runs-on: ubuntu-24.04
@@ -162,7 +164,7 @@ jobs:
       contents: read
     uses: whuppi/ci/.github/workflows/pr-checks.yml@vX.Y.Z
   gate:
-    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Checks${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     # replace YOUR-JOBS with every other job of this workflow.
     # the support tool writes this list, between its gate-needs markers
     needs: [plan, pull-request-checks, YOUR-JOBS]

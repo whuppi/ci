@@ -683,6 +683,16 @@ callers=()
 for f in ${wf_files[@]+"${wf_files[@]}"}; do
   types="$(pull_request_types "$f")" || continue
   line="$(line_of "$f" 1 "pull_request:")"
+  # A gate's name on a draft is not the required one, so a run must start when the
+  # pull request becomes ready, and one when it becomes a draft again, which ends
+  # the rows of the run before it. A list of types replaces GitHub's three, so
+  # those are named too.
+  if [ -n "$(gate_keys "$f")" ]; then
+    for t in opened synchronize reopened ready_for_review converted_to_draft; do
+      grep -Fxq -- "$t" <<<"$types" \
+        || finding "$f" "$line" "a workflow with a gate does not run on $t; its pull_request types name opened, synchronize, reopened, ready_for_review and converted_to_draft"
+    done
+  fi
   if calls_pull_request "$f"; then
     callers+=("$f")
     for t in opened synchronize reopened edited; do

@@ -74,6 +74,16 @@ check "label test-pairwise" '["base","portability","pairwise"]' EVENT=pull_reque
 check "label test-ahead" '["base","portability","ahead"]' EVENT=pull_request BASE_REF=dev LABELS='["test-ahead"]'
 # LABELS is what the pull request has now, EVENT_LABELS what it had when the run was started.
 check "a label that is not in the event and is on the pull request" "$all" EVENT=pull_request ACTION=opened BASE_REF=dev EVENT_LABELS='[]' LABELS='["test-all"]'
+# a draft takes no class, whatever its base, labels or a re-run of it; "Ready for review" takes them
+check "a draft into dev takes no class" '[]' EVENT=pull_request BASE_REF=dev DRAFT=true
+check "a draft into prod takes no class" '[]' EVENT=pull_request BASE_REF=prod DRAFT=true
+check "a draft with every label takes no class" '[]' EVENT=pull_request BASE_REF=dev DRAFT=true LABELS='["test-all"]'
+check "a draft on the strangers' road takes no class" '[]' EVENT=pull_request_target BASE_REF=main DRAFT=true
+check "a draft's run started again takes no class" '[]' EVENT=pull_request BASE_REF=dev DRAFT=true RUN_ATTEMPT=2
+said "and one notice says what starts the rows" 'this pull request is a draft, so no row runs; "Ready for review" starts the rows' EVENT=pull_request BASE_REF=dev DRAFT=true
+check "ready for review takes the classes of the pull request" "$common" EVENT=pull_request ACTION=ready_for_review BASE_REF=dev DRAFT=false
+check "a schedule is no draft" "$common" EVENT=schedule SCHEDULE='17 4 * * 1' DRAFT=
+
 new=(EVENT=pull_request ACTION=synchronize BASE_REF=dev)
 check "new commits: a label from before them adds no class, since triage takes it off" "$common" "${new[@]}" EVENT_LABELS='["test-all"]' LABELS='["test-all"]'
 said "and a notice says how to run its rows" "label test-all was added before these commits and is taken off" "${new[@]}" EVENT_LABELS='["test-all"]' LABELS='["test-all"]'

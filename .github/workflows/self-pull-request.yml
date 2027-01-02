@@ -9,7 +9,7 @@ name: Pull request
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
 
 permissions: {}
 
@@ -30,7 +30,7 @@ jobs:
   # base branch, as every gate of a pull request does (docs/ARCHITECTURE.md,
   # "What a gate's name says").
   gate:
-    name: "gate: Pull request${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Pull request${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     needs: [pull-request]
     if: always()
     runs-on: ubuntu-24.04

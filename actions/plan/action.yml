@@ -174,6 +174,7 @@ runs:
         ACTION: ${{ inputs.action }}
         SCHEDULE: ${{ inputs.schedule }}
         BASE_REF: ${{ inputs.base-ref }}
+        DRAFT: ${{ github.event.pull_request.draft }}
         LABELS: ${{ steps.labels.outputs.labels }}
         LABELS_READ: ${{ steps.labels.outputs.read }}
         EVENT_LABELS: ${{ inputs.labels }}
@@ -201,6 +202,7 @@ runs:
         HOLDS_KEY: ${{ inputs.holds-key }}
         STRANGERS: ${{ inputs.strangers-only == 'true' }}
         ACTOR: ${{ github.actor }}
+        DRAFT: ${{ github.event.pull_request.draft }}
       run: |
         out="$(bash "$GITHUB_ACTION_PATH/jobs.sh")"
         echo "jobs=$out" >> "$GITHUB_OUTPUT"

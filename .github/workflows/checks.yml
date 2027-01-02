@@ -14,7 +14,7 @@ on:
   # next run on, and "Re-run all jobs" makes that run for the commit that stands.
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # Weekly: the same checks on the runner images of the week. Monthly: also
   # every Android level and every iOS runtime the phone capabilities accept.
   schedule:
@@ -587,7 +587,7 @@ jobs:
   # goes in its needs; the workflow lint refuses a gate that misses one. On a
   # pull request its name carries the base branch, whose classes the plan took.
   gate:
-    name: "gate: Checks${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Checks${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     # support:begin gate-needs
     needs: [action-yaml-parse, dart-tool-tests, internal-refs-are-main, pin-availability, plan, pull-request-checks, repository-rules, rows-base, rows-base-needs-key, rows-pairwise, rows-pairwise-one-at-a-time, rows-portability, rows-portability-needs-key, rows-sample]
     # support:end gate-needs

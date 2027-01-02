@@ -6,7 +6,7 @@ name: A stranger's key rows
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 permissions: {}
 
@@ -107,7 +107,7 @@ jobs:
 # support:end strangers-rows
 
   gate:
-    name: "gate: A stranger's key rows${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: A stranger's key rows${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     # support:begin gate-needs
     needs: [plan, rows-base-needs-key, rows-portability-needs-key]
     # support:end gate-needs

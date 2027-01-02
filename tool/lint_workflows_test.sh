@@ -1064,13 +1064,13 @@ pr_repo() {
       printf '  gate:\n    name: "gate: Pull requestBASE"\n    needs: [pull-request]\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:\n      - run: echo gate\n'
     fi
   } > "$1/.github/workflows/pull-request.yml"
-  sed -i.bak 's/BASE"$/${{ github.base_ref \&\& format('"'"' into {0}'"'"', github.base_ref) || '"''"' }}"/' \
+  sed -i.bak 's/BASE"$/${{ github.event.pull_request.draft \&\& '"'"', a draft: no row ran'"'"' || (github.base_ref \&\& format('"'"' into {0}'"'"', github.base_ref) || '"''"') }}"/' \
     "$1/.github/workflows/checks.yml" "$1/.github/workflows/pull-request.yml"
   rm "$1"/.github/workflows/*.bak
   git -C "$1" add -A
 }
-pushes='opened, synchronize, reopened'
-edits='opened, synchronize, reopened, edited'
+pushes='opened, synchronize, reopened, ready_for_review, converted_to_draft'
+edits='opened, synchronize, reopened, edited, ready_for_review, converted_to_draft'
 remote='whuppi/ci/.github/workflows/pull-request.yml@v16.0.0'
 
 pr_repo "$work/pr-good" "$pushes" 'gate: ChecksBASE' "$edits" "$remote" yes
@@ -1079,6 +1079,17 @@ lint "$work/pr-good"
 clean "$(gate_section "$out")" "two gates named with the base branch"
 clean "$(edit_section "$out")" "one caller of pull-request.yml, with edited"
 
+for gone in ready_for_review converted_to_draft; do
+  pr_repo "$work/pr-no-$gone" "${pushes/, $gone/}" 'gate: ChecksBASE' "$edits" "$remote" yes
+  lint "$work/pr-no-$gone"
+  flagged "$(edit_section "$out")" "a workflow with a gate does not run on $gone" "a checks workflow without $gone"
+done
+ok "a gate's workflow that does not run when a pull request becomes ready, or a draft again, is a finding"
+pr_repo "$work/pr-no-ready-caller" "$pushes" 'gate: ChecksBASE' 'opened, synchronize, reopened, edited' "$remote" yes
+lint "$work/pr-no-ready-caller"
+flagged "$(edit_section "$out")" "a workflow with a gate does not run on ready_for_review" "the pull request workflow without ready_for_review"
+ok "the pull request workflow is held to it too"
+
 pr_repo "$work/pr-local" "$pushes" 'gate: ChecksBASE' "$edits" './.github/workflows/pull-request.yml' yes
 lint "$work/pr-local"
 clean "$(edit_section "$out")" "a caller of the repository's own pull-request.yml"
@@ -1086,7 +1097,7 @@ ok "a call of the repository's own pull-request.yml counts as the call"
 
 pr_repo "$work/pr-plain-name" "$pushes" 'gate: Checks' "$edits" "$remote" yes
 lint "$work/pr-plain-name"
-flagged "$(gate_section "$out")" "has no job named 'gate: Checks\${{ github.base_ref" "a gate of a pull request workflow with no base branch in its name"
+flagged "$(gate_section "$out")" "has no job named 'gate: Checks\${{ github.event.pull_request.draft" "a gate of a pull request workflow with no base branch in its name"
 ok "a gate of a pull request workflow whose name does not end with the base branch is a finding"
 
 repo="$work/push-based-name"
@@ -1095,7 +1106,7 @@ new_repo "$repo"
   printf 'name: Demo\non:\n  push:\njobs:\n%s\n%s\n' "$classes_job" "$rows_base"
   cat <<'YAML'
   gate:
-    name: "gate: Demo${{ github.base_ref && format(' into {0}', github.base_ref) || '' }}"
+    name: "gate: Demo${{ github.event.pull_request.draft && ', a draft: no row ran' || (github.base_ref && format(' into {0}', github.base_ref) || '') }}"
     needs: [classes, rows-base]
     if: always()
     runs-on: ubuntu-24.04

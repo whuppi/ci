@@ -132,14 +132,16 @@ So a repository has two workflows with a gate, and a third when its rows need th
 
 | Workflow | Started by | Judges | Gate on a pull request into `dev` |
 |---|---|---|---|
-| the checks workflow | a push to the pull request, a reopen; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
-| the strangers' workflow, on `pull_request_target` ([below](#a-strangers-rows-that-need-the-key)) | a push to the pull request, a reopen | the rows that need the image key, of a pull request from a fork; none for any other | `gate: A stranger's key rows into dev` |
-| the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
+| the checks workflow | a push to the pull request, a reopen, "Ready for review", a conversion to a draft; a schedule; a person | the tree: the static jobs and every row of the classes the plan takes | `gate: Checks into dev` |
+| the strangers' workflow, on `pull_request_target` ([below](#a-strangers-rows-that-need-the-key)) | a push to the pull request, a reopen, "Ready for review", a conversion to a draft | the rows that need the image key, of a pull request from a fork; none for any other | `gate: A stranger's key rows into dev` |
+| the pull request workflow, which calls `pull-request.yml` | a push to the pull request, a reopen, "Ready for review", a conversion to a draft, an edit of the title, the body or the base branch | the pull request: its title, the authors of its commits, its two branches, the rules of its base | `gate: Pull request into dev` |
 
 - **An edit starts the pull request workflow alone.** It changes nothing a row reads, so it starts no run of the checks workflow, and no run of the checks workflow takes fewer classes than the pull request's base and labels ask for.
 - **The name ends with the base branch**, written as one fixed expression (`tool/ci/gate_name_lib.sh`), and the ruleset of a branch requires the names that end with that branch. A gate judged with the classes of `dev` cannot satisfy `prod`.
 - **After a change of the base branch** the pull request has no checks gate for the new branch, and waits. Push a commit, or close and reopen the pull request, to start the run that judges it.
 - On a schedule or a run by hand there is no base branch, and the gate has its plain name, which no ruleset requires.
+
+**A draft pull request runs no row.** Machines open pull requests, and each one used to start every row at once. A draft takes no class, whatever its base or labels, and its static jobs still run. Its gates are named `gate: <workflow name>, a draft: no row ran`, so the name a ruleset requires is never reported on a draft: the required check stays "waiting", which is neither a green that hides rows nor a red that looks like a fault, and GitHub merges no draft anyway. "Ready for review" is an event, and its run takes the classes of the pull request. Each gate's workflow also runs on a conversion back to a draft: `cancel-in-progress` then ends the rows that run, and the ended run's gate, named for the base branch, is red on that commit until the pull request is ready again and its run judges it. A run of a draft that is started again reads the draft's event again, so it takes no row and reports no required name; in the same concurrency group it ends a run in progress, whose gate then fails and does not pass. A workflow of a package's own that runs rows on `pull_request` (`only_in`, `also_in`) takes no class from the plan, so it states `if: github.event.pull_request.draft != true` on its job.
 - **No label starts a run.** The plan reads the pull request's labels when it runs (`actions/plan/pull_labels.sh`), so a test label counts from the next run on, and a notice names the ones it read. For the commit that stands, a person re-runs all jobs once the run has ended: a re-run keeps its event and reads the labels anew. When the labels cannot be read, the run takes every class, on hosted runners, since a label may have asked for either.
 - **A re-run by hand counts as an attempt of the automatic retry** (`tool/ci/retry_run.sh`), which counts the attempts of a run whoever started them. So a job that fails after it is not run again by itself, and a job that never got a machine has fewer tries left. A person who re-ran the run is watching it, so nothing resets the count.
 
@@ -288,7 +290,8 @@ A check is a script beside its capability and a make target, so a developer runs
 
 | When | What runs |
 |---|---|
-| every push of a pull request | the static checks, and every base and portability row, on every system |
+| every push of a pull request that is no draft, and "Ready for review" | the static checks, and every base and portability row, on every system |
+| a draft pull request | the static checks; no row |
 | a pull request with the label `test-pairwise` or `test-all` | also the pairwise rows, once the base rows succeeded; a label asks for the commits it was added to, so a push of new commits takes it off (`triage.yml`) and runs without it |
 | the weekly run | every base and portability row, on the runner images of the week |
 | the monthly run, or a manual run | every row of every class; the rarer classes wait for the base rows and run whatever it concluded |
@@ -349,8 +352,21 @@ A fork is not promised a release of its own: the internal references say `whuppi
 
 1. State the `dev` and `prod` environments under `environments:` in `.github/reviews.yml` ([Releases wait for a person](#releases-wait-for-a-person)), make them with `bash .ci-tool/tool/ci/print_environments.sh . | bash` (an admin token), and set the `PUB_CREDENTIALS` secret in each environment; `release.yml` takes it as its secret `pub-credentials`. The caller of `release.yml` grants `contents: write` and `actions: read`, and the caller of `pull-request.yml` grants `actions: read`.
 2. Apply the repository rulesets that require the checks of the package's own workflows: `tool/ci/print_ruleset.sh` prints them from the tree, one a line, and the README's "What a merge needs" gives the one `gh api` command (whuppi's packages require their two gates, `gate: Checks into <branch>` and `gate: Pull request into <branch>`, and no job name of a reusable workflow). Classic branch protection is not used: a pull request's own token can read rulesets, and the `Required checks` job of `pull-request.yml` compares the required checks and the `pull_request` rule with the tree in both directions. [Merge rules](#merge-rules) says what each part of the ruleset means.
-3. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
-4. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
+3. Give Dependabot one pull request a month, which it does not rebase: it cannot open a draft, so each of its pull requests starts every row. In `.github/dependabot.yml`, with the folders of your `pubspec.yaml` files:
+
+   ```yaml
+   version: 2
+   updates:
+     - package-ecosystem: pub
+       directories: ["/", "/example"]
+       schedule: { interval: monthly }
+       open-pull-requests-limit: 1
+       rebase-strategy: disabled
+       groups: { all: { patterns: ["*"] } }
+   ```
+
+4. Dispatch the labels workflow once. It syncs the repository to `tool/labels.json` and a package's own `labels.extra.json` in its `.github` folder, in any repository that is not a fork (see *The repo guard*).
+5. If the repository takes the shared pull request review bot, give the bot access: add the repository to the bot's organization team with push (`gh api orgs/whuppi/teams/slopfairy-bot/repos/whuppi/<repo> -X PUT -f permission=push`), install the bot's GitHub App on the repository (org Settings → GitHub Apps → the app → Configure; the REST install endpoint is organization-owner-only, so this is a web step), and add `.github/slopfairy.yml`, starting from a copy of another package's file of the same kind. Without the team and the app the bot cannot see the repository's pull requests. Skip this step when the repository takes no review bot.
 
 ### Steady state
 

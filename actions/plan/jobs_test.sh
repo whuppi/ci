@@ -156,4 +156,12 @@ out="$(took EVENT=pull_request_target HEAD_REPO=f/r STRANGERS=true HOLDS_KEY=tru
 [ "$out" = '["rows-base-needs-key"]' ] || { echo "FAIL: the strangers' workflow takes its undrawn job and no draw: $out" >&2; exit 1; }
 echo "ok: the strangers' workflow takes its undrawn job and no draw"
 
+# A draft's strangers' run takes nothing, although the strangers' road takes every class.
+out="$(took EVENT=pull_request_target HEAD_REPO=f/r STRANGERS=true HOLDS_KEY=true DRAFT=true)"
+[ "$out" = '[]' ] || { echo "FAIL: a draft on the strangers' road takes a row: $out" >&2; exit 1; }
+echo "ok: a draft on the strangers' road takes no row"
+out="$(env TABLE="$dir/drawn.json" CLASSES='[]' REPOSITORY=o/r ACTOR=a EVENT=pull_request HEAD_REPO=o/r HOLDS_KEY=false DRAFT=true bash "$here/jobs.sh" 2>&1)"
+[ "$out" = '[]' ] || { echo "FAIL: a draft with no key is not a plain empty list: $out" >&2; exit 1; }
+echo "ok: a draft with no key takes nothing and is not red for the key"
+
 echo "jobs_test: all cases pass"

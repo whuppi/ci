@@ -13,6 +13,7 @@
 #   LABELS_READ  false when pull_labels.sh could not read them (default true)
 #   EVENT_LABELS the label names of the event, in the same form
 #   RUN_ATTEMPT  which attempt of the run this is (github.run_attempt, default 1)
+#   DRAFT        true when the pull request is a draft (github.event.pull_request.draft)
 #   INPUTS_PROD_BRANCH  the production branch (default prod)
 #   UNREAD       the unread gitignore patterns, one a line, empty for none
 #   UNREAD_AT_RELEASE  rows (the default) or reduce, see below
@@ -30,6 +31,11 @@
 # action that started the run: GitHub's required checks read the newest run of
 # a workflow on a commit, so each run's gate answers for the whole pull request.
 # The rule, in this order:
+#   a pull_request or pull_request_target that is a draft: no class, so no row,
+#     whatever its base, labels or files; one notice says what starts them.
+#     "Ready for review" is an event of its own, whose run takes the classes of
+#     the pull request then. A draft's run that is started again reads the draft's
+#     event again, and still takes none.
 #   workflow_dispatch: all classes. A person starting the run asked for the
 #     whole gate.
 #   schedule: a cron that names a weekday but no day of the month (a weekly
@@ -101,6 +107,14 @@ case "$at_release" in
   rows | reduce) ;;
   *) echo "::error::plan: unread-at-release is rows or reduce, not '$at_release'" >&2; exit 1 ;;
 esac
+
+if [ "${DRAFT:-false}" = true ] && { [ "$event" = pull_request ] || [ "$event" = pull_request_target ]; }; then
+  echo '::notice::plan: this pull request is a draft, so no row runs; "Ready for review" starts the rows' >&2
+  write_result unread false
+  write_result release ""
+  echo '[]'
+  exit 0  # passes: a draft takes no class
+fi
 
 chosen=""
 

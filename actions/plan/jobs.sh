@@ -23,6 +23,8 @@
 #   EVENT       the event name (github.event_name)
 #   HOLDS_KEY   true when the run holds the key of a machine's image; anything else is not
 #   STRANGERS     true in the strangers' workflow, else false
+#   DRAFT         true when the pull request is a draft; the strangers' workflow, which
+#                 takes rows of every class, takes none of them then
 #   ACTOR       the login that caused the run (github.actor)
 #   REPOSITORY  owner/name the workflow runs in
 #   HEAD_REPO   owner/name the pull request's head branch lives in
@@ -65,6 +67,10 @@ holds=false
 stranger="$fork"
 
 if [ "$strangers_mode" = true ]; then
+  if [ "${DRAFT:-false}" = true ]; then
+    echo '[]'
+    exit 0  # passes: a draft runs no row, as classes.sh says
+  fi
   if [ "$stranger" != true ]; then
     echo "::notice::plan: this pull request is from this repository, so its own run decides whether these rows run; none here" >&2
     echo '[]'

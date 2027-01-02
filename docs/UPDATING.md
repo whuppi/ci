@@ -94,6 +94,13 @@ Do these on the branch that moves the `whuppi/ci` pins. A repository on an older
 
 Move every `whuppi/ci` ref to `@v18.0.0`, the ones in `.github/row-steps.yml` too. Then run `bash tool/ci_tool.sh --root`, which fetches that release into `.ci-tool/`, and run `make support-write` after each change to the model. **An admin** marks a step that needs an admin of the repository or the organization.
 
+**A draft runs no row.** Everyone does these; the workflow lint is red until 1 and 2 are done.
+
+1. In every workflow with a gate, name all of `opened, synchronize, reopened, ready_for_review, converted_to_draft` in the `pull_request` types (or `pull_request_target`), and `edited` too in the one that calls `pull-request.yml`.
+2. Name each gate as the README's "Start" shows: the name ends with the expression that says `, a draft: no row ran` on a draft. The ruleset does not change, since the name on a ready pull request is the same.
+3. In `.github/dependabot.yml`, give `pub` one grouped pull request a month that is not rebased ([the form](ARCHITECTURE.md#a-package-that-consumes-it)); Dependabot opens no drafts.
+4. A job of your own that runs rows on `pull_request` takes `if: github.event.pull_request.draft != true`.
+
 **The steps of a row read `env.CI_ROW`.** The generated rows jobs set `CI_ROW` from their row, and `make support-write` refuses (`row-steps`) a `.github/row-steps.yml` that still reads `matrix`: write `row: ${{ env.CI_ROW }}` for `row: ${{ toJSON(matrix) }}`, and `fromJSON(env.CI_ROW).make` for `matrix.make`. A job you write yourself keeps its `matrix`. A row whose `hardware` may draw needs `id: row` on the step that runs `actions/row`, and a step after it that reads the row's results needs `if: steps.row.outputs.gave-back != 'true'`.
 
 **Caches.** Everyone does these.
