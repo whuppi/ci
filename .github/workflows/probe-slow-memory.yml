@@ -1,0 +1,375 @@
+name: Probe, do large pages end what two Intel processors lose in the arm64 machine
+# On the Xeon 8370C and 8573C everything in the arm64 machine runs several times slower, worst where the four
+# virtual processors share memory. A load there walks the guest's tables, our EPT and Hyper-V's: this times a
+# pointer chase on the host (small and large pages) and in the guest, then runs the Safari tests, with the
+# guest's memory on small pages, on transparent large pages (as a row has it) and on reserved 2 MiB pages.
+# The fast processors drawn by the first six copies are the control. It also prints what the host says of
+# split locks; the guest cannot take one, since ARM's atomics fault on a line they would cross.
+on:
+  push:
+    branches: [probe/slow-memory]
+permissions: {}
+env:
+  CI_REF: 975de1a0912e592d2d9ff898463133e4278812e4
+  CELLAR_REF: 71cfa2adba434eca5a441fc0b9fa8a33ef7c88cf
+  ROOTSTOCK_REF: 5078370405c78cb8b994d14d507a5378e6e9f34a
+defaults:
+  run:
+    shell: bash
+jobs:
+  machine:
+    name: runner ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    env:
+      MAKE_TARGET: test-web
+      MAKE_ARGS: BROWSER=safari SLOWDOWN=6
+      ROW_SAFARI: "true"
+      ROW_HUNG: test-hung
+      ROW_CACHE: "off"
+      ROW_LABEL: macos-15
+      ROW_VIRTUAL_MAC: mac-15
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: login
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "300"
+      MACOS_VM_LOST_LIMIT: "600"
+      MACOS_VM_COPY_LIMIT: "1800"
+      MACOS_VM_SETUP_LIMIT: "7200"
+      MACOS_VM_RESULTS_LIMIT: "240"
+      MACOS_VM_SCREEN_LIMIT: "900"
+      IOS_SIMULATOR_SCALE: "6"
+      CHASE_C: |
+        /* The time of one load that waits for memory, over 4 MB to 2 GB: every line of the buffer once, in a random
+         * ring, so that neither the prefetcher nor the TLB can help. One thread, then four, each on a quarter. On Linux
+         * the buffer is on small pages or on large ones; on a Mac it is what the system gives. */
+        #include <pthread.h>
+        #include <stdint.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <sys/mman.h>
+        #include <time.h>
+
+        static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
+        struct job { void **at; long steps; void *map; size_t bytes; };
+        static volatile uintptr_t sink;
+
+        static void *ring(size_t bytes, int huge, void **map) {
+            size_t lines = bytes / 64;
+            char *p = mmap(0, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+            if (p == MAP_FAILED) { perror("mmap"); exit(1); }
+            *map = p;
+        #ifdef MADV_HUGEPAGE
+            madvise(p, bytes, huge ? MADV_HUGEPAGE : MADV_NOHUGEPAGE);
+        #else
+            (void)huge;
+        #endif
+            uint32_t *order = malloc(lines * sizeof *order);
+            for (size_t i = 0; i < lines; i++) order[i] = (uint32_t)i;
+            uint64_t x = 88172645463325252ULL;
+            for (size_t i = lines - 1; i > 0; i--) {  /* one cycle through all lines (Sattolo) */
+                x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+                size_t j = x % i;
+                uint32_t swap = order[i]; order[i] = order[j]; order[j] = swap;
+            }
+            for (size_t i = 0; i < lines; i++) *(void **)(p + (size_t)order[i] * 64) = p + (size_t)order[(i + 1) % lines] * 64;
+            void *start = p + (size_t)order[0] * 64;
+            free(order);
+            return start;
+        }
+        static void *chase(void *given) {
+            struct job *job = given;
+            void **at = job->at;
+            for (long i = 0; i < job->steps; i++) at = *at;
+            sink += (uintptr_t)at;
+            return 0;
+        }
+        static void measure(size_t megabytes, int threads, int huge) {
+            struct job jobs[4];
+            const long steps = 10000000;
+            for (int i = 0; i < threads; i++) { jobs[i].bytes = (megabytes << 20) / threads; jobs[i].at = ring(jobs[i].bytes, huge, &jobs[i].map); jobs[i].steps = steps; }
+            pthread_t ids[4];
+            double began = now();
+            for (int i = 0; i < threads; i++) pthread_create(&ids[i], 0, chase, &jobs[i]);
+            for (int i = 0; i < threads; i++) pthread_join(ids[i], 0);
+            printf("chase-%zuMB-%dthreads%s %.1f ns\n", megabytes, threads, huge < 0 ? "" : huge ? "-2m" : "-4k", (now() - began) / steps);
+            fflush(stdout);
+            /* given back: the guest has 6 GB, and the next size needs them */
+            for (int i = 0; i < threads; i++) munmap(jobs[i].map, jobs[i].bytes);
+        }
+        int main(void) {
+            const size_t sizes[] = {4, 64, 512, 2048};
+            for (int threads = 1; threads <= 4; threads += 3)
+                for (int s = 0; s < 4; s++) {
+        #ifdef MADV_HUGEPAGE
+                    measure(sizes[s], threads, 0);
+                    measure(sizes[s], threads, 1);
+        #else
+                    measure(sizes[s], threads, -1);
+        #endif
+                }
+            return 0;
+        }
+    steps:
+      - name: Is this a processor we need
+        env:
+          COPY: ${{ matrix.copy }}
+        run: |
+          model="$(lscpu | sed -n 's/^Model name: *//p')"
+          echo "$model"
+          needed=false
+          case "$model" in
+            *8370C* | *8573C*) needed=true ;;
+            *9V45* | *6975P*) [ "$COPY" -le 6 ] && needed=true ;;
+          esac
+          echo "NEEDED=$needed" >> "$GITHUB_ENV"
+          echo "- $model: needed $needed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NEEDED == 'true'
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NEEDED == 'true'
+        with: { repository: whuppi/cellar, ref: "${{ env.CELLAR_REF }}", path: pkg, submodules: recursive, fetch-depth: "0", persist-credentials: false }
+      - name: The shared scripts
+        if: env.NEEDED == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; } >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/probe/names.txt" <<'EOF'
+          ^(broken fakes: the kit catches each promise it names|old tab: store access of IndexedDbBackend|a page with no Web Locks, the object replaced under a read of it:|the cipher contract|removal record: a change while a read is open|one version of an old object under a read|a later minor on indexed_db|hostile record: IndexedDbBackend|two writers: IndexedDbBackend|web: a database whose upgrade ran empty is repaired) 
+          EOF
+          cat > "$RUNNER_TEMP/probe/costs.c" <<'EOF'
+          #include <pthread.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <sys/mman.h>
+          #include <sys/wait.h>
+          #include <time.h>
+          #include <unistd.h>
+          static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+          static volatile long sink;
+          static int to[2], from[2];
+          static void *pong(void *unused) { char c; for (int i = 0; i < 20000; i++) { if (read(to[0], &c, 1) != 1 || write(from[1], &c, 1) != 1) break; } return unused; }
+          int main(void) {
+              double t = now(); for (int i = 0; i < 1000000; i++) sink = getppid();
+              printf("system-call %.3f us\n", (now() - t));
+              t = now(); for (int i = 0; i < 200; i++) { pid_t p = fork(); if (p == 0) { execl("/usr/bin/true", "true", (char *)0); _exit(1); } waitpid(p, 0, 0); }
+              printf("process-start %.0f us\n", (now() - t) * 1e6 / 200);
+              char c = 0; pthread_t thread; if (pipe(to) || pipe(from)) return 1; pthread_create(&thread, 0, pong, 0);
+              t = now(); for (int i = 0; i < 20000; i++) { if (write(to[1], &c, 1) != 1 || read(from[0], &c, 1) != 1) break; }
+              printf("thread-wake %.2f us\n", (now() - t) * 1e6 / 40000); pthread_join(thread, 0);
+              t = now();
+              for (int r = 0; r < 4; r++) { size_t n = 256UL << 20; char *p = mmap(0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+                  for (size_t i = 0; i < n; i += 16384) p[i] = 1; munmap(p, n); }
+              printf("page-fault %.2f us\n", (now() - t) * 1e6 / (4.0 * (256 << 20) / 16384));
+              return 0;
+          }
+          EOF
+          printf '%s' "$CHASE_C" > "$RUNNER_TEMP/probe/chase.c"
+          cat > "$RUNNER_TEMP/probe/late.py" <<'EOF'
+          import time
+          late = []
+          for _ in range(100):
+              began = time.perf_counter(); time.sleep(0.01); late.append(time.perf_counter() - began - 0.01)
+          late.sort()
+          print("LATE 10ms median %.3f ms p99 %.3f" % (late[50] * 1000, late[98] * 1000))
+          EOF
+          cat > "$RUNNER_TEMP/probe/sample.sh" <<'EOF'
+          here="$(dirname "$0")"
+          n=0
+          while :; do
+            n=$((n+1))
+            echo "AT $(date +%s) PID $(sh -c 'echo $$')"
+            # top's counters are absolute, so two samples give what lies between them.
+            sudo -n top -l 1 -c e -n 500 -o time -stats pid,command,time,idlew,csw,sysbsd,sysmach,faults | sed -n '/^PID /,$p'
+            [ $((n % 4)) = 0 ] && python3 -I "$here/late.py"
+            sleep 30
+          done
+          EOF
+          cat > "$RUNNER_TEMP/probe/stamp.py" <<'EOF'
+          import sys, time
+          with open(sys.argv[1], "a") as out:
+              for line in sys.stdin.buffer:
+                  text = line.decode("utf-8", "replace")
+                  out.write("%.1f %s" % (time.time(), text))
+                  out.flush()
+                  sys.stdout.write(text)
+                  sys.stdout.flush()
+          EOF
+      - name: The guest's memory may take words
+        if: env.NEEDED == 'true'
+        run: |
+          file=ci/actions/capabilities/macos-vm/boot_arm64.sh
+          words='size=${memory}M,share=on,prealloc=on'
+          [ "$(grep -cF "$words" "$file")" = 1 ] || { echo "::error::boot_arm64.sh no longer names the guest's memory so"; exit 1; }
+          sed -i 's|size=${memory}M,share=on,prealloc=on|size=${memory}M,share=on,prealloc=on${PROBE_MEM:-}|' "$file"
+          grep -F 'memory-backend-memfd' "$file"
+      - name: Host, system and emulator
+        if: env.NEEDED == 'true'
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "V=$V"; echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          export MACOS_VM_IMAGE_DIR="$V/image" MACOS_VM_SYSTEM_DIR="$V/system"
+          { echo "host: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) processors, kernel $(uname -r)"; } | tee "$RUNNER_TEMP/out/phases.txt"
+          { echo "host | split lock: $(sysctl -n kernel.split_lock_mitigate 2> /dev/null || echo "no such setting") $(grep -m1 -o 'split_lock_detect\|bus_lock_detect' /proc/cpuinfo || echo "neither flag")"
+            sudo dmesg | grep -iE 'split.lock|bus.lock' || echo "host | no line of split or bus locks in dmesg"
+            grep -m1 '^vmx flags' /proc/cpuinfo || echo "no vmx flags line"
+            gcc -O2 -pthread -o "$RUNNER_TEMP/probe/chase" "$RUNNER_TEMP/probe/chase.c" && "$RUNNER_TEMP/probe/chase" | sed 's/^/host | /'
+          } 2>&1 | tee -a "$RUNNER_TEMP/out/phases.txt"
+          bash prepare_host.sh
+          bash prepare_screen.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          bash ../../../tool/ci/apt_install.sh "linux-tools-$(uname -r)" linux-tools-common || echo "NOT MEASURED: perf could not be installed"
+          cat > "$RUNNER_TEMP/probe/host.py" <<'EOF'
+          import glob, json, os, sys, time
+          state, out = sys.argv[1], sys.argv[2]
+          def read(path):
+              try:
+                  with open(path) as handle:
+                      return handle.read()
+              except OSError:
+                  return ""
+          def task(path):
+              text = read(path + "/stat")
+              if not text:
+                  return None
+              name = text[text.index("(") + 1:text.rindex(")")]
+              rest = text[text.rindex(")") + 2:].split()
+              return name, int(rest[11]), int(rest[12]), int(rest[40])
+          while True:
+              row = {"t": time.time()}
+              row["stat"] = [int(x) for x in read("/proc/stat").split("\n")[0].split()[1:]]
+              qemu = read(state + "/pid").strip()
+              threads, others = {}, {}
+              for process in glob.glob("/proc/[0-9]*"):
+                  pid = process[6:]
+                  if pid == qemu:
+                      for one in glob.glob(process + "/task/*"):
+                          got = task(one)
+                          if got:
+                              threads[one.rsplit("/", 1)[1]] = got
+                  else:
+                      got = task(process)
+                      if got:
+                          sums = others.setdefault(got[0].split("/")[0], [0, 0])
+                          sums[0] += got[1]
+                          sums[1] += got[2]
+              row["qemu"] = threads
+              row["others"] = {k: v for k, v in others.items() if v[0] + v[1] > 100}
+              for what in ("cpu", "io", "memory"):
+                  row["psi_" + what] = read("/proc/pressure/" + what).strip()
+              row["disks"] = [l.split()[2:] for l in read("/proc/diskstats").split("\n")
+                              if len(l.split()) > 12 and l.split()[2].startswith(("sd", "loop"))
+                              and int(l.split()[5]) + int(l.split()[9]) > 0]
+              row["mem"] = {l.split(":")[0]: int(l.split()[1]) for l in read("/proc/meminfo").split("\n")
+                            if l.startswith(("MemAvailable", "SwapTotal", "SwapFree"))}
+              row["kvm"] = {name: sum(int(read(f) or 0) for f in glob.glob("/sys/kernel/debug/kvm/%s-*/%s" % (qemu, name)))
+                            for name in ("exits", "halt_exits", "io_exits", "mmio_exits", "halt_wait_ns", "halt_wakeup")}
+              try:
+                  row["qemu_log"] = os.path.getsize(state + "/qemu.log")
+              except OSError:
+                  row["qemu_log"] = 0
+              with open(out, "a") as handle:
+                  handle.write(json.dumps(row) + "\n")
+              time.sleep(5)
+          EOF
+          # Every 3 minutes: the machine's exits by kind, KVM's own report and the raw tracepoint.
+          cat > "$RUNNER_TEMP/probe/exits.sh" <<'EOF'
+          n=0
+          while sleep 180; do
+            n=$((n+1)); pid="$(cat "$MACOS_VM_DIR/pid" 2>/dev/null)" || continue
+            { echo "== $(date +%s) sample $n"
+              sudo perf kvm -o /tmp/kvm.data stat record -p "$pid" -- sleep 10 2>&1 | tail -2
+              sudo perf kvm -i /tmp/kvm.data stat report 2>&1 | sed -n 1,30p
+              sudo perf record -q -e kvm:kvm_exit -p "$pid" -o /tmp/exit.data -- sleep 5 2>&1 | tail -2
+              echo "tracepoint, 5 s:"
+              sudo perf script -i /tmp/exit.data 2>/dev/null | grep -oE 'reason [A-Za-z0-9_]+' | sort | uniq -c | sort -rn | head -12
+            } >> "$OUT/exits-$1.txt"
+          done
+          EOF
+          # The pass: boot, unit costs, row, shut down.
+          cat > "$RUNNER_TEMP/probe/pass.sh" <<'EOF'
+          set -uo pipefail
+          n="$1"
+          C="$GITHUB_WORKSPACE/ci/actions/capabilities/macos-vm"
+          say() { echo "$*" | tee -a "$OUT/phases.txt"; }
+          export vm="$MACOS_VM_DIR" MACOS_VM_TRANSLATED="$RUNNER_TEMP/translated-$n"
+          mkdir -p "$vm"
+          kind="$n"
+          shmem=/sys/kernel/mm/transparent_hugepage/shmem_enabled
+          export PROBE_MEM=""
+          case "$kind" in
+            as-is) echo advise | sudo tee "$shmem" > /dev/null ;;
+            small) echo never | sudo tee "$shmem" > /dev/null ;;
+            compact|hugetlb)
+              echo advise | sudo tee "$shmem" > /dev/null
+              sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+              echo 1 | sudo tee /proc/sys/vm/compact_memory > /dev/null
+              if [ "$kind" = hugetlb ]; then
+                echo 3072 | sudo tee /proc/sys/vm/nr_hugepages > /dev/null
+                export PROBE_MEM=",hugetlb=on,hugetlbsize=2M"
+              fi ;;
+          esac
+          say "$n | host: shmem $(cat "$shmem"), enabled $(cat /sys/kernel/mm/transparent_hugepage/enabled), reserved $(cat /proc/sys/vm/nr_hugepages), free 2 MiB pieces $(awk '/Normal/ { for (i = 5; i <= NF; i++) if (i == 14) print $i }' /proc/buddyinfo | head -1)"
+          # Every minute: what is in large pages, for the host and for QEMU.
+          ( while sleep 60; do
+              pid="$(cat "$vm/pid" 2>/dev/null)" || continue
+              echo "AT $(date +%s) $(grep -E '^(AnonHugePages|ShmemHugePages|ShmemPmdMapped|HugePages_Free|MemAvailable)' /proc/meminfo | tr -s ' ' | tr '\n' ' ') qemu: $(sudo grep -E '^(Rss|AnonHugePages|ShmemPmdMapped|Private_Hugetlb|Shared_Hugetlb)' "/proc/$pid/smaps_rollup" 2>/dev/null | tr -s ' ' | tr '\n' ' ')"
+            done >> "$OUT/pages-$n.txt" ) & pages=$!
+          sudo nohup python3 -I "$P/host.py" "$vm" "$OUT/host-$n.jsonl" > /dev/null 2>&1 < /dev/null &
+          nohup bash "$P/exits.sh" "$n" > /dev/null 2>&1 < /dev/null & perfs=$!
+          T=$SECONDS
+          RESULT_FILE="" bash "$C/boot_macos_vm.sh" > "$OUT/boot-$n.txt" 2>&1 || { say "$n | BOOT FAILED"; exit 1; }
+          say "$n | boot: $((SECONDS-T)) s"
+          source "$C/macos_vm_lib.sh"
+          tar -C "$P" -cf - costs.c chase.c sample.sh late.py | vm_ssh "tar -C /tmp -xf -"
+          bounded 900 vm_ssh 'cd /tmp && clang -O2 -o costs costs.c && sysctl -n machdep.cpu.brand_string && ./costs && clang -O2 -o chase chase.c && ./chase' |
+            tee "$OUT/costs-$n.txt" | sed "s/^/$n | /" | tee -a "$OUT/phases.txt" || say "$n | unit costs failed"
+          # One connection that stays open for the row; the guest writes its samples down it.
+          vm_ssh 'bash /tmp/sample.sh' > "$OUT/sample-$n.txt" 2>> "$OUT/sample-errors.txt" < /dev/null & watch=$!
+          T=$SECONDS; code=0
+          ( cd "$GITHUB_WORKSPACE/pkg"
+            printf '%s\n' 'include Makefile' "TIMEOUT += --suite-load-timeout=15m --name='$(cat "$P/names.txt")'" > GNUmakefile
+            ROW_TIMEOUT=70 bash "$C/run_row_in_macos_vm.sh" "$MAKE_TARGET" $MAKE_ARGS ) 2>&1 |
+            python3 -I -u "$P/stamp.py" "$OUT/row-$n.txt" || code=$?
+          say "$n | row: $((SECONDS-T)) s, exit $code"
+          kill "$watch" "$pages" 2>/dev/null || true
+          cp -R "$GITHUB_WORKSPACE/pkg/test-results" "$OUT/test-results-$n" 2>/dev/null || true
+          rm -rf "$GITHUB_WORKSPACE/pkg/test-results"
+          kill "$perfs" 2>/dev/null || true
+          bounded 60 vm_ssh 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=600 vm_wait_end || say "$n | the guest did not switch itself off"
+          sudo pkill -f "$P/host.py" || true
+          cp "$vm/qemu.log" "$OUT/qemu-$n.log" 2>/dev/null || true
+          bash "$C/stop_macos_vm.sh" | tee -a "$OUT/phases.txt"
+          grep -h "large pages:\|no free memory in pieces" "$OUT/qemu-$n.log" | sed "s/^.*rootstock: /$n | /" | cut -c1-200 | tee -a "$OUT/phases.txt" || true
+          echo 0 | sudo tee /proc/sys/vm/nr_hugepages > /dev/null
+          rm -f "$MACOS_VM_TRANSLATED"
+          exit 0
+          EOF
+      - name: as-is
+        if: env.NEEDED == 'true'
+        run: bash "$P/pass.sh" as-is
+      - name: hugetlb
+        if: env.NEEDED == 'true'
+        run: bash "$P/pass.sh" hugetlb
+      - name: small
+        if: env.NEEDED == 'true'
+        run: bash "$P/pass.sh" small
+      - if: always() && env.NEEDED == 'true'
+        run: |
+          { echo "### machine ${{ matrix.copy }}"; echo '```'; cat "$OUT/phases.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always() && env.NEEDED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "memory-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
