@@ -57,6 +57,8 @@ stop_tree() {
 # when bootstatus says that the boot failed, or says nothing new for
 # IOS_SIMULATOR_STILL_LIMIT, with the words in `boot_said`, and 1 after an error line for
 # anything else. <folder> takes its log.
+bootstatus_into() { exec xcrun simctl bootstatus "$1" -b > "$2" 2>&1; }
+
 bootstatus_wait() {
   local v="$1" udid="$2" log="$3/bootstatus.log" status_file="$3/bootstatus.status"
   local pid off=0 size st=0 terminal tline ttext finished_deadline="" still_deadline
@@ -64,7 +66,10 @@ bootstatus_wait() {
   boot_said=""
   : > "$log"
   rm -f "$status_file"
-  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" xcrun simctl bootstatus "$udid" -b > "$log" 2>&1
+  # The log is bootstatus's own. What bounded's helpers say as the tree is ended (perl,
+  # of a broken pipe, on a runner that ignores SIGPIPE) would be its last line, and a
+  # line written after the boot went quiet would count as the boot speaking.
+  (bounded "$IOS_SIMULATOR_BOOT_LIMIT" bootstatus_into "$udid" "$log" 2>/dev/null
    echo "$?" > "$status_file") &
   pid=$!
   while [ ! -s "$status_file" ]; do

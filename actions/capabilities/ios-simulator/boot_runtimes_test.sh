@@ -108,6 +108,7 @@ case "$1 $2" in
       printf '\tBooting\n\n'
       echo "[2026-12-17 10:07:40 +0000] Status=1, isTerminal=NO, Elapsed=00:06."
       printf '\tWaiting on BackBoard\n\n'
+      : > "$STATE/last_said"
       echo "$$" > "$STATE/hung.pid"
       exec sleep 30
     fi
@@ -195,6 +196,16 @@ echo "csrutil $*" >> "$STATE/calls"
 if [ -e "$STATE/sip" ]; then cat "$STATE/sip"; else echo "System Integrity Protection status: disabled."; fi
 STUB
 printf '#!/usr/bin/env bash\necho "quiet $1" >> "$STATE/calls"\n' > "$dir/bin/quiet"
+# perl is the clock of bounded. The one in noisy/, for the case that puts it first on PATH,
+# also says something on its error output once the boot has said its last line, as perl does
+# on a runner that ignores SIGPIPE when the shell that reads the time is ended first.
+mkdir "$dir/noisy"
+{
+  printf '#!/usr/bin/env bash\n'
+  printf '[ ! -e "$STATE/last_said" ] || echo "Unable to flush stdout: Broken pipe" >&2\n'
+  printf 'exec %q "$@"\n' "$(command -v perl)"
+} > "$dir/noisy/perl"
+chmod +x "$dir/noisy/perl"
 # The page in Safari: prove_safari_page.sh has its own test.
 printf '#!/usr/bin/env bash\necho "page $IOS_SIMULATOR_UDID" >> "$STATE/calls"\n[ -z "${FAIL_PAGE:-}" ]\n' > "$dir/bin/page"
 cat > "$dir/bin/wait" <<'STUB'
@@ -649,7 +660,7 @@ ok "a locked device is booted once more, fails by name when it stays locked, and
 stood="ios-simulator: 17.0: the device did not boot: it stood at 'Waiting on BackBoard' for 1 seconds"
 prep still
 touch "$dir/state-still/second_boots"
-run still '17.0' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+run still '17.0' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1 PATH="$dir/noisy:$dir/bin:$PATH"
 want_status 0 "a boot that stood still, and then one that did not"
 grep -Fx "::warning::$stood; booting once more, with a new device" "$out" > /dev/null || fail "the hang is not said, with its line: $(cat "$out")"
 grep -F "the booted devices of the stub" "$out" > /dev/null || fail "the load of the Mac is not printed at a hang: $(cat "$out")"
