@@ -40,16 +40,15 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { arm: d, copy: 1, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
+          # The image's iOS 27.1 is for iPhone Duo alone (runtimes.txt too), so its iOS 27.0 is asked for.
           - { arm: e, copy: 1, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
-          - { arm: d, copy: 2, system: "macos-golden-gate-xcode:27.3", install: "true", settle: "true" }
           - { arm: e, copy: 2, system: "macos-golden-gate-xcode:27.1", install: "false", settle: "false" }
     env:
       INSTALL: ${{ matrix.install }}
       SETTLE: ${{ matrix.settle }}
       ARM: ${{ matrix.arm }}
       ROW_IOS_SIMULATOR: "true"
-      ROW_IOS_SIMULATOR_RUNTIME: newest
+      ROW_IOS_SIMULATOR_RUNTIME: "27.0"
       ROW_IOS_SIMULATOR_MODEL: iPhone 17
       ROW_CACHE: "off"
       INPUTS_ARCH: arm64
