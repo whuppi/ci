@@ -19,6 +19,12 @@
 #       such a failure too. A second failure fails. Nothing else gets a second device: a
 #       slow boot that reaches IOS_SIMULATOR_BOOT_LIMIT would take that time twice.
 #
+#       One failure can be no failure (booted_despite): a terminal "Data Migration
+#       Failed" on a device that is booted, whose migration's plugins all succeeded, and
+#       on which Safari then shows a page. The simulator saves such a migration as failed
+#       on some device types, and a new device of the type fails the same way. The page
+#       decides: without one the device is a failed one like any other.
+#
 #       After Finished the process must exit within IOS_SIMULATOR_COMMAND_LIMIT, or it is
 #       ended there. Returns 1 after an error line that names the status or the limit; at
 #       the limit the booted devices and the load of the Mac follow.
@@ -148,6 +154,10 @@ keep_account() {
   bounded "$IOS_SIMULATOR_ACCOUNT_LIMIT" xcrun simctl spawn "$udid" log show --last 20m --style compact --predicate \
     'process == "datamigrator" OR eventMessage CONTAINS[c] "datamigrat" OR eventMessage CONTAINS[c] "watchdog" OR ((process == "launchd" OR process == "runningboardd") AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "exceeded"))' \
     2>&1 | tail -n 600 > "$base-device.log" || true
+  # The migrator's own lines, all of them and the info ones too: why it saved a migration
+  # as failed can stand at its start, long before the end, in no plugin's result.
+  bounded "$IOS_SIMULATOR_ACCOUNT_LIMIT" xcrun simctl spawn "$udid" log show --info --last 20m --style compact --predicate \
+    'process == "datamigrator"' > "$base-datamigrator.log" 2>&1 || true
   tail -n 400 "$home/Library/Logs/CoreSimulator/$udid/system.log" > "$base-system.log" 2>/dev/null || true
   # Crash and watchdog reports of this boot, the Mac's and the phone's, and the migrator's
   # own record. The names end in .txt, which the row uploads.
@@ -164,6 +174,7 @@ keep_account() {
   echo "::group::ios-simulator: $v: what the device that did not boot says of itself"
   cat "$base-device.log" "$base-system.log" 2>/dev/null |
     grep -iE 'datamigrat|watchdog|8badf00d|exceeded|timed out|terminat' | tail -n 40 | cut -c1-300 || echo "no line of its logs names a migrator or a watchdog"
+  grep -iE 'migration failure|progress window|screen class' "$base-datamigrator.log" 2>/dev/null | cut -c1-300 | sed -n 1,10p || true
   echo "kept: $(find "$out" -name "ios-simulator-failed-boot-$udid-*" 2>/dev/null | wc -l | tr -d ' ') files under test-results, uploaded when the row fails"
   echo "::endgroup::"
 }
@@ -194,6 +205,31 @@ remake_device() {
 }
 
 boot_lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# booted_despite <name> <udid>: 0 when the boot that ended with `boot_said` left a device
+# that serves: the status is "Data Migration Failed", every plugin the migrator saved
+# succeeded, the device is booted, and Safari shows a page on it. The saved record alone
+# proves nothing, since a device can be broken with every plugin done: the page decides.
+booted_despite() {
+  local v="$1" udid="$2" home="${IOS_SIMULATOR_HOME:-$HOME}" devices
+  case "$boot_said" in
+    *"Data Migration Failed") ;;
+    *) return 1 ;;
+  esac
+  python3 -c '
+import plistlib, sys
+with open(sys.argv[1], "rb") as file:
+    plugins = plistlib.load(file).get("DMMigrationPluginResults") or {}
+done = "kDMMigrationPhaseDescriptionDidFinishWithSuccess"
+sys.exit(not plugins or any(one.get("kDMMigrationPluginResultsPhaseDescription") != done for one in plugins.values()))
+' "$home/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences/com.apple.migration.plist" 2>/dev/null || return 1
+  devices="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j)" || return 1
+  jq -e --arg u "$udid" 'any(.devices[][]; .udid == $u and .state == "Booted")' <<< "$devices" > /dev/null || return 1
+  echo "::warning::ios-simulator: $v: bootstatus ended with Data Migration Failed, though every plugin of the migration succeeded and the device is booted; a page in Safari decides"
+  IOS_SIMULATOR_UDID="$udid" bash "${IOS_SIMULATOR_PAGE:-$boot_lib_dir/prove_safari_page.sh}" && return 0 # passes: a page on it is the proof
+  echo "::warning::ios-simulator: $v: no page on it, so the device did not boot"
+  return 1
+}
 
 # lock_state <udid>: prints 1 when SpringBoard says the screen is locked, 0 when it says it
 # is not, and nothing when it does not answer.
@@ -226,6 +262,8 @@ unlocked_device() {
     bounded "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl shutdown "$udid" ||
       { echo "::error::ios-simulator: $v: the locked device was not shut down" >&2; return 1; }
     bootstatus_wait "$v" "$udid" "$3" || status=$?
+    # A migration that was saved as failed is said to have failed on every boot after it.
+    if [ "$status" = 3 ] && booted_despite "$v" "$udid"; then status=0; fi
     if [ "$status" = 3 ]; then echo "::error::ios-simulator: $v: the locked device did not boot again: $boot_said" >&2; fi
     [ "$status" = 0 ] || return 1
     said=0
@@ -247,17 +285,25 @@ boot_device() {
   touch "$logs/boot-began"
   bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
   if [ "$status" = 3 ]; then
-    echo "::warning::ios-simulator: $v: the device did not boot: $boot_said; booting once more, with a new device"
-    status=0
     keep_account "$v" "$booted_udid" "$logs"
-    remake_device "$v" "$booted_udid" || status=1
-    if [ "$status" = 0 ]; then
-      touch "$logs/boot-began"
-      bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
-      if [ "$status" = 3 ]; then
-        echo "::error::ios-simulator: $v: the device did not boot: $boot_said; it was the second device" >&2
-        keep_account "$v" "$booted_udid" "$logs"
-        status=1
+    if booted_despite "$v" "$booted_udid"; then
+      status=0
+    else
+      echo "::warning::ios-simulator: $v: the device did not boot: $boot_said; booting once more, with a new device"
+      status=0
+      remake_device "$v" "$booted_udid" || status=1
+      if [ "$status" = 0 ]; then
+        touch "$logs/boot-began"
+        bootstatus_wait "$v" "$booted_udid" "$logs" || status=$?
+        if [ "$status" = 3 ]; then
+          keep_account "$v" "$booted_udid" "$logs"
+          if booted_despite "$v" "$booted_udid"; then
+            status=0
+          else
+            echo "::error::ios-simulator: $v: the device did not boot: $boot_said; it was the second device" >&2
+            status=1
+          fi
+        fi
       fi
     fi
   fi

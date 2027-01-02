@@ -6,6 +6,7 @@ tool/ci/upgrade.sh	one watcher for each pinned tool, each with its bump block an
 tool/ci/lint_actions.sh	one section for each rule, each independent of the others; a new rule is a new section
 tool/lint_workflows.sh	one section for each workflow rule, each independent of the others and reading the same file list; a new rule is a new section
 tool/ci/shared_pins.sh	one section for each pin group (pana, mdn-bcd, flutter-platforms, bionic, glibc), each reading its upstream and moving its keys as one set; a new group is a new section
+actions/capabilities/ios-simulator/boot_lib.sh	one boot's whole road in order: the wait, the account of a failed one, what of it serves, the second device, the lock
 actions/capabilities/ios-simulator/install_runtime.sh	one function per install path (package, download, device) behind the Xcode choice and input checks
 tool/lint_shell.sh	one section for each rule, each independent of the others and scanning the same file list; a new rule is a new section, and it is one file because a package runs it by its path
 tool/ci/check_commit_people.sh	one judgement for the commit-msg hook and the pull request: both modes read the same rules and share every matching function, so a split would be two halves of one rule

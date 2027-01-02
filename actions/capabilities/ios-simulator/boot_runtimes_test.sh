@@ -71,7 +71,7 @@ case "$1 $2 $3" in
   "simctl list devices")
     if [ "${4:-}" != -j ]; then echo "the booted devices of the stub"; exit 0; fi
     v="$(cat "$STATE/current")"
-    printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-%s":[{"udid":"OTHER","name":"iPhone 9","deviceTypeIdentifier":"other"},{"udid":"UDID-%s","name":"ci %s","deviceTypeIdentifier":"type-%s"}]}}\n' "${v//./-}" "$v" "$v" "$v"
+    printf '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-%s":[{"udid":"OTHER","name":"iPhone 9","deviceTypeIdentifier":"other"},{"udid":"UDID-%s","name":"ci %s","deviceTypeIdentifier":"type-%s","state":"%s"}]}}\n' "${v//./-}" "$v" "$v" "$v" "${DEVICE_STATE:-Booted}"
     exit 0 ;;
 esac
 case "$1 $2" in
@@ -623,6 +623,67 @@ if kill -0 "$pid" 2>/dev/null; then fail "the bootstatus of the terminal status 
 child="$(cat "$STATE/hung_child.pid")"
 if kill -0 "$child" 2>/dev/null; then fail "a child of the terminal-status bootstatus still runs"; fi
 ok "a second terminal bootstatus other than Finished fails its version, naming the status text, and no third device is made"
+
+# A migration saved as failed with every plugin done, on a booted device that shows a page,
+# is a device that booted: no second one is made, and a warning says what was taken for what.
+# Anything less is the failed boot above.
+# migrated <state-name> <phase of the second plugin>: the migrator's record of UDID-17.0.
+migrated() {
+  local prefs="$dir/state-$1/home/Library/Developer/CoreSimulator/Devices/UDID-17.0/data/Library/Preferences"
+  mkdir -p "$prefs"
+  python3 - "$prefs/com.apple.migration.plist" "$2" <<'PYTHON'
+import plistlib, sys
+key = "kDMMigrationPluginResultsPhaseDescription"
+done = "kDMMigrationPhaseDescriptionDidFinishWithSuccess"
+with open(sys.argv[1], "wb") as file:
+    plistlib.dump({"DMLastMigrationResults": {"success": False},
+                   "DMMigrationPluginResults": {"first": {key: done}, "second": {key: sys.argv[2]}}}, file)
+PYTHON
+}
+# saved_failed <state-name> <phase>: a state whose first device ends with Data Migration Failed.
+saved_failed() {
+  prep "$1"
+  echo 17.0 > "$dir/state-$1/boot_terminal_fail"
+  echo "Data Migration Failed" > "$dir/state-$1/boot_terminal_text"
+  touch "$dir/state-$1/second_boots"
+  migrated "$1" "$2"
+}
+success=kDMMigrationPhaseDescriptionDidFinishWithSuccess
+taken="::warning::ios-simulator: 17.0: bootstatus ended with Data Migration Failed, though every plugin"
+
+saved_failed done_page "$success"
+run done_page '17.0' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 0 "a migration saved as failed with every plugin done, and a page"
+grep -F "$taken" "$out" > /dev/null || fail "what was taken for a boot is not said: $(cat "$out")"
+has_call "page UDID-17.0" || fail "no page decided: $(cat "$STATE/calls")"
+if grep "xcrun simctl create" "$STATE/calls" > /dev/null; then fail "a device that serves was replaced: $(cat "$STATE/calls")"; fi
+grep -F "xcrun simctl spawn UDID-17.0 log show --info" "$STATE/calls" > /dev/null || fail "the migrator's info lines were not asked for: $(cat "$STATE/calls")"
+[ -e "$STATE/results/ios-simulator-failed-boot-UDID-17.0-datamigrator.log" ] || fail "the migrator's lines were not kept"
+ok "a booted device with every plugin done and a page is taken, with a warning, and its record is kept"
+
+saved_failed done_nopage "$success"
+run done_nopage '17.0' IOS_SIMULATOR_COMMAND_LIMIT=10 FAIL_PAGE=1
+want_status 1 "the same with no page"
+grep -F "::warning::ios-simulator: 17.0: no page on it, so the device did not boot" "$out" > /dev/null || fail "the missing page is not said: $(cat "$out")"
+has_call "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0" || fail "no second device after no page: $(cat "$STATE/calls")"
+ok "with no page the plist counts for nothing: a second device is made"
+
+saved_failed plugin_failed kDMMigrationPhaseDescriptionDidFinishWithFailure
+run plugin_failed '17.0' IOS_SIMULATOR_COMMAND_LIMIT=10
+want_status 0 "a plugin that failed: the second device"
+has_call "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0" || fail "a device with a failed plugin was taken: $(cat "$STATE/calls")"
+if has_call "page UDID-17.0"; then fail "a device with a failed plugin was asked for a page"; fi
+saved_failed not_booted "$success"
+run not_booted '17.0' IOS_SIMULATOR_COMMAND_LIMIT=10 DEVICE_STATE=Shutdown
+want_status 0 "a device that is not booted: the second device"
+has_call "xcrun simctl create ci 17.0 type-17.0 com.apple.CoreSimulator.SimRuntime.iOS-17-0" || fail "a device that is not booted was taken: $(cat "$STATE/calls")"
+prep stood_done
+touch "$dir/state-stood_done/second_boots"
+migrated stood_done "$success"
+run stood_done '17.0' STILL_BOOT=17.0 IOS_SIMULATOR_STILL_LIMIT=1
+want_status 0 "a boot that stood still: the second device"
+if has_call "page UDID-17.0"; then fail "a boot that hung was taken for a saved failure"; fi
+ok "a failed plugin, a device that is not booted and a boot that hung are failed boots as before"
 
 # --- a device on its lock screen --------------------------------------------
 

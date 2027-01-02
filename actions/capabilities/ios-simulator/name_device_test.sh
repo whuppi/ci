@@ -76,7 +76,7 @@ kept="$STATE/results/ios-simulator-failed-boot-FIRST"
 grep -F "datamigrator: plugin x exceeded its watchdog" "$kept-device.log" > /dev/null || fail "the phone's log is not kept: $(ls "$STATE/results")"
 grep -F "Data Migration Failed" "$kept-bootstatus.log" > /dev/null || fail "what bootstatus said is not kept"
 grep -F "datamigrator: plugin x exceeded its watchdog" "$STATE/out" > /dev/null || fail "the line is not in the job's log: $(cat "$STATE/out")"
-[ "$(grep -n -F -x "xcrun simctl delete FIRST" "$STATE/calls" | cut -d: -f1)" -gt "$(grep -n -F "log show" "$STATE/calls" | cut -d: -f1)" ] ||
+[ "$(grep -n -F -x "xcrun simctl delete FIRST" "$STATE/calls" | cut -d: -f1)" -gt "$(grep -n -F "log show" "$STATE/calls" | cut -d: -f1 | tail -n 1)" ] ||
   fail "the device was deleted before its log was read: $(cat "$STATE/calls")"
 ok "what the failed device says of itself is kept, and said in the log, before it is deleted"
 
