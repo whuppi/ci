@@ -1,0 +1,210 @@
+name: Probe, what two Intel processors do with code that rewrites itself
+# A browser's compiler writes code, runs it and writes it again; a compile of sources does not. This times
+# that, and loads and stores a processor can stumble on, inside the arm64 machine, on the two processors
+# that are slow in Safari's tests there (Xeon 8370C, 8573C) and on two fast ones, with the host's settings
+# and whether the host gives processor counters at all.
+on:
+  push:
+    branches: [probe/slow-intel-micro]
+permissions: {}
+env:
+  CI_REF: ab19d14047949bf804ffc39971c70550a2f0c418
+defaults:
+  run:
+    shell: bash
+jobs:
+  cpu:
+    name: processor ${{ matrix.copy }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      # Other runs keep their machines.
+      max-parallel: 6
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    env:
+      INPUTS_ARCH: arm64
+      INPUTS_CPUS: "4"
+      MACOS_VM_SCREEN: none
+      MACOS_VM_SYSTEM: "macos-sequoia-xcode:16.4"
+      MACOS_VM_MACOS: "15"
+      MACOS_VM_LOGIN_LIMIT: "1200"
+      MACOS_VM_TRY_LIMIT: "600"
+      MACOS_VM_LOST_LIMIT: "600"
+      JIT_C: |
+        /* What a browser's compiler does to a processor and a compile does not: writes code, runs it, writes it
+         * again. Each line is a name and the nanoseconds of one step. Built in the arm64 macOS machine. */
+        #include <libkern/OSCacheControl.h>
+        #include <pthread.h>
+        #include <stdatomic.h>
+        #include <stdint.h>
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #include <sys/mman.h>
+        #include <time.h>
+        #include <unistd.h>
+
+        static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
+        static volatile uint64_t sink;
+
+        enum { PAGE = 16384 };
+
+        /* mov w0, #value ; ret */
+        static void put(uint32_t *at, unsigned value) {
+            at[0] = 0x52800000u | ((value & 0xffff) << 5);
+            at[1] = 0xd65f03c0u;
+        }
+        static uint32_t *code(size_t bytes) {
+            void *p = mmap(0, bytes, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_JIT, -1, 0);
+            if (p == MAP_FAILED) { perror("mmap"); exit(1); }
+            return p;
+        }
+        static void write_one(uint32_t *at, unsigned value) {
+            pthread_jit_write_protect_np(0);
+            put(at, value);
+            pthread_jit_write_protect_np(1);
+            sys_icache_invalidate(at, 8);
+        }
+        static void run(uint32_t *at) { sink += ((unsigned (*)(void))at)(); }
+
+        /* Rewrites one function and runs it, over `places` functions on pages of their own. */
+        static void rewrite(const char *name, int places, int steps) {
+            uint32_t *base = code((size_t)places * PAGE);
+            for (int i = 0; i < places; i++) write_one(base + (size_t)i * PAGE / 4, i);
+            for (int i = 0; i < places; i++) run(base + (size_t)i * PAGE / 4);
+            double t = now();
+            for (int i = 0; i < steps; i++) {
+                uint32_t *at = base + (size_t)(i % places) * PAGE / 4;
+                write_one(at, i);
+                run(at);
+            }
+            printf("%s %.0f\n", name, (now() - t) / steps);
+            fflush(stdout);
+            munmap(base, (size_t)places * PAGE);
+        }
+        /* Runs many functions once: code met for the first time. */
+        static void fresh(void) {
+            const int count = 40000;
+            uint32_t *base = code((size_t)count * 64);
+            pthread_jit_write_protect_np(0);
+            for (int i = 0; i < count; i++) put(base + i * 16, i);
+            pthread_jit_write_protect_np(1);
+            sys_icache_invalidate(base, (size_t)count * 64);
+            double t = now();
+            for (int i = 0; i < count; i++) run(base + i * 16);
+            printf("first-run-of-code %.0f\n", (now() - t) / count);
+            t = now();
+            for (int r = 0; r < 20; r++)
+                for (int i = 0; i < count; i++) run(base + i * 16);
+            printf("later-run-of-code %.1f\n", (now() - t) / (20.0 * count));
+        }
+        static atomic_int stop;
+        static void *busy(void *unused) {
+            uint64_t x = 88172645463325252ULL;
+            while (!atomic_load_explicit(&stop, memory_order_relaxed)) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; }
+            sink += x;
+            return unused;
+        }
+        /* Loads and stores that a processor may stumble on: across a line, across a page, 4 KiB apart. */
+        static void memory(void) {
+            char *p = aligned_alloc(PAGE, 16 * PAGE);
+            memset(p, 1, 16 * PAGE);
+            struct { const char *name; size_t at, read; } cases[] = {
+                {"store-aligned", 0, 8}, {"store-across-a-line", 60, 8}, {"store-across-4k", 4092, 8}, {"load-4k-from-store", 0, 4096}};
+            for (unsigned c = 0; c < 4; c++) {
+                const int steps = 20000000;
+                volatile uint64_t *store = (volatile uint64_t *)(p + cases[c].at);
+                volatile uint64_t *load = (volatile uint64_t *)(p + cases[c].read);
+                double t = now();
+                for (int i = 0; i < steps; i++) { *store = i; sink += *load; }
+                printf("%s %.1f\n", cases[c].name, (now() - t) / steps);
+            }
+        }
+        int main(void) {
+            rewrite("rewrite-one-place", 1, 100000);
+            rewrite("rewrite-64-pages", 64, 100000);
+            pthread_t threads[3];
+            for (int i = 0; i < 3; i++) pthread_create(&threads[i], 0, busy, 0);
+            rewrite("rewrite-one-place-3-busy", 1, 20000);
+            rewrite("rewrite-64-pages-3-busy", 64, 20000);
+            atomic_store(&stop, 1);
+            for (int i = 0; i < 3; i++) pthread_join(threads[i], 0);
+            fresh();
+            memory();
+            return 0;
+        }
+    steps:
+      - name: Is this a processor we need
+        env:
+          COPY: ${{ matrix.copy }}
+        run: |
+          model="$(lscpu | sed -n 's/^Model name: *//p')"
+          needed=false
+          case "$model" in
+            *8370C* | *8573C*) needed=true ;;
+            *9V45* | *6975P*) [ "$COPY" -le 4 ] && needed=true ;;
+          esac
+          echo "NEEDED=$needed" >> "$GITHUB_ENV"
+          echo "- $model: needed $needed" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Folders and programs
+        if: env.NEEDED == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/probe"
+          V="$RUNNER_TEMP/macos-vm-volume"
+          { echo "OUT=$RUNNER_TEMP/out"; echo "P=$RUNNER_TEMP/probe"; echo "V=$V"
+            echo "MACOS_VM_IMAGE_DIR=$V/image"; echo "MACOS_VM_SYSTEM_DIR=$V/system"; echo "MACOS_VM_DIR=$V/state"; } >> "$GITHUB_ENV"
+          printf '%s' "$JIT_C" > "$RUNNER_TEMP/probe/jit.c"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NEEDED == 'true'
+        with: { repository: whuppi/ci, ref: "${{ env.CI_REF }}", path: ci, persist-credentials: false }
+      - name: The host's settings, and whether it gives counters
+        if: env.NEEDED == 'true'
+        run: |
+          { echo "model: $(lscpu | sed -n 's/^Model name: *//p')"; echo "kernel: $(uname -r)"
+            for f in /sys/module/kvm/parameters/* /sys/module/kvm_intel/parameters/* /sys/module/kvm_amd/parameters/*; do
+              [ -r "$f" ] && echo "${f#/sys/module/}=$(cat "$f" 2> /dev/null)"
+            done
+            grep -m1 '^vmx flags' /proc/cpuinfo
+            grep -H . /sys/devices/system/cpu/vulnerabilities/* | sed 's|.*/||'
+            sudo dmesg | grep -iE 'hyper-v|enlightened|evmcs|kvm|vmx' | tail -n 20
+            sudo apt-get install -qq -y "linux-tools-$(uname -r)" linux-tools-common > /dev/null 2>&1 || true
+            sudo perf stat -e cycles,instructions,branch-misses,cache-misses -- true 2>&1 | head -n 12
+          } | tee "$OUT/result.txt"
+      - name: The machine
+        if: env.NEEDED == 'true'
+        working-directory: ci/actions/capabilities/macos-vm
+        run: |
+          bash prepare_host.sh
+          bash clear_disk.sh
+          bash mount_volume.sh "$V" 25
+          bash prepare_arm64.sh
+          export vm="$MACOS_VM_DIR"; mkdir -p "$vm"
+          source ./macos_vm_lib.sh
+          RESULT_FILE="" bash boot_macos_vm.sh > "$OUT/boot.txt" 2>&1 || { tail -30 "$OUT/boot.txt"; exit 1; }
+          grep -hoE "(monitor: (version [^,]*, on a CPU .*|register plan [0-9]+|.*waits by [a-z ]+)|MWAIT.*|.*TLB of one.*)" "$vm/qemu.log" | sort -u | tee -a "$OUT/result.txt"
+          tar -C "$P" -cf - jit.c | vm_ssh "tar -C /tmp -xf -"
+          # The guest is left to finish its boot, so that both runs meet the same quiet system.
+          for _ in $(seq 1 40); do
+            load="$(bounded_out 300 vm_ssh 'sysctl -n vm.loadavg' | awk '{ print $2 }')" || load=99
+            awk -v l="${load:-99}" 'BEGIN { exit !(l < 2.0) }' && break
+            sleep 20
+          done
+          echo "guest load before: $load" | tee -a "$OUT/result.txt"
+          bounded 900 vm_ssh 'cd /tmp && clang -O2 -o jit jit.c' || echo "guest clang failed" | tee -a "$OUT/result.txt"
+          for run in first second; do
+            bounded 1500 vm_ssh 'cd /tmp && ./jit' | sed "s/^/guest-$run /" | tee -a "$OUT/result.txt" ||
+              echo "guest-$run failed" | tee -a "$OUT/result.txt"
+          done
+          bounded 60 vm_ssh 'sudo shutdown -h now' || true
+          MACOS_VM_END_LIMIT=600 vm_wait_end || vm_quit
+          cp "$vm/qemu.log" "$OUT/qemu.log" || true
+          bash stop_macos_vm.sh
+      - name: The result
+        if: always() && env.NEEDED == 'true'
+        run: |
+          { echo '```'; cat "$OUT/result.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always() && env.NEEDED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "cpu-${{ matrix.copy }}", path: "${{ runner.temp }}/out/", retention-days: 7 }
