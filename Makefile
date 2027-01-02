@@ -57,6 +57,8 @@ check-rust:
 	@cd "$(PACKAGE_ROOT)" && RUST_ENGINE_GLOB=fixture_engine bash "$(CURDIR)/actions/capabilities/rust/check_rust.sh"
 check-row:
 	@bash actions/row/check_row.sh
+check-probe-machine:
+	@PACKAGE_ROOT="$(PACKAGE_ROOT)" bash tool/ci/probe_machine.sh
 check-sdk-floor:
 	@bash actions/capabilities/fvm/check_sdk_floor.sh
 check-unpack-zip:
