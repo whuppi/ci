@@ -105,6 +105,10 @@
 #        secret but the image key and GITHUB_TOKEN, grants no write, uses only
 #        whuppi/ci's and pinned actions, names an environment with reviewers on
 #        every rows job, and gives every row the pull request's head.
+#  22. a job with the rows of a check runs on no draft — in a pull_request
+#        workflow, a job whose matrix holds a rows-of block has the condition
+#        github.event.pull_request.draft != true, outside every `||`, and the
+#        workflow's types name ready_for_review.
 #  19. a Mac job is a row the model writes — no label of the claimed system of
 #        the tool's data/places.json is a runs-on, a matrix runner or a choice or
 #        default of a runner input outside a support:begin block, in an
@@ -725,6 +729,33 @@ if [ "${#callers[@]}" -gt 1 ]; then
   done
 fi
 end_section "an edit starts the workflow that calls pull-request.yml, and no other workflow with a gate"
+
+# ── 22. rows of a workflow of one's own wait for a ready pull request ──
+begin "a job that takes rows of a check runs on no draft pull request"
+# The lines of a rows-of block are a job's matrix, which the support tool can write;
+# whether the job runs at all is the job's own key, which it cannot.
+draft_clause='github.event.pull_request.draft != true'
+for f in ${wf_files[@]+"${wf_files[@]}"}; do
+  types="$(pull_request_types "$f")" || continue
+  takers="$(awk '/^  [A-Za-z0-9_-]+:[[:space:]]*$/ { job = $1; sub(/:$/, "", job) }
+    /^[[:space:]]*# support:begin rows-of-/ { print job }' "$f" | sort -u)"
+  [ -n "$takers" ] || continue
+  if [ -z "$(gate_keys "$f")" ]; then  # a gate's workflow is held to its types above
+    for t in opened synchronize reopened ready_for_review converted_to_draft; do
+      grep -Fxq -- "$t" <<<"$types" \
+        || finding "$f" "$(line_of "$f" 1 "pull_request")" "a workflow that runs rows does not run on $t, so a pull request that becomes ready gets no run; its pull_request types name opened, synchronize, reopened, ready_for_review and converted_to_draft"
+    done
+  fi
+  while IFS= read -r key; do
+    cond="$(yq -r ".jobs[\"$key\"].if // \"\"" "$f" 2>/dev/null | tr '\n' ' ')"
+    cond="${cond#*\$\{\{}" cond="${cond%\}\}*}"
+    # What stands in parentheses can be passed by; the clause and every `||` are read outside them.
+    while [[ "$cond" == *"("*")"* ]]; do cond="$(sed -E 's/\([^()]*\)//g' <<<"$cond")"; done
+    [[ "$cond" != *'||'* && "$cond" =~ (^[[:space:]]*|\&\&[[:space:]]*)"$draft_clause"([[:space:]]*$|[[:space:]]*\&\&) ]] \
+      || finding "$f" "$(key_line "$f" "$key")" "job $key runs its rows on a draft pull request; write if: $draft_clause, alone or joined to the rest with && (a schedule and a run by hand have no pull request, and pass it)"
+  done <<<"$takers"
+done
+end_section "no job runs rows on a draft pull request"
 
 # ── 13. an upload to pub.dev is of a checked archive ──────────────────
 begin "an upload to pub.dev is of an archive that was checked"

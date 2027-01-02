@@ -534,6 +534,37 @@ lint "$repo"
 flagged "$(capability_section "$out")" "job cap is named 'capability: Demo'" "a capability job in a reusable workflow"
 echo "ok: a capability job in a reusable workflow is a finding"
 
+# --- rows in a workflow of one's own wait for a ready pull request -----------
+draft_section() { awk '/^── a job that takes rows of a check runs on no draft/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"; }
+# own <dir> <on: block> <if line of the job, or empty>
+own() {
+  new_repo "$1"
+  printf 'name: Sizes\non:\n%s\njobs:\n  measure:\n    name: ${{ matrix.name }}\n%s    strategy:\n      matrix:\n        include:\n          # support:begin rows-of-sizes\n          - { name: a, runner: ubuntu-24.04 }\n          # support:end rows-of-sizes\n    runs-on: ${{ matrix.runner }}\n    timeout-minutes: 5\n    steps:\n      - run: echo size\n' "$2" "$3" > "$1/.github/workflows/sizes.yml"
+  git -C "$1" add -A
+}
+on_pr=$'  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n  schedule:\n    - cron: \'0 1 * * 1\'\n  workflow_dispatch:'
+clause='github.event.pull_request.draft != true'
+own "$work/own-ok" "$on_pr" "    if: $clause"$'\n'
+lint "$work/own-ok"
+clean "$(draft_section "$out")" "rows that wait for a ready pull request"
+own "$work/own-joined" "$on_pr" "    if: \${{ needs.changes.outputs.run == 'true' && $clause }}"$'\n'
+lint "$work/own-joined"
+clean "$(draft_section "$out")" "the clause joined to another condition"
+for bad in '' "    if: needs.changes.outputs.run == 'true'"$'\n' "    if: $clause || github.actor == 'a'"$'\n' "    if: always() && (x == 'y' || $clause)"$'\n'; do
+  own "$work/own-bad" "$on_pr" "$bad"
+  lint "$work/own-bad"
+  flagged "$(draft_section "$out")" "job measure runs its rows on a draft pull request; write if: $clause" "condition '$bad'"
+  rm -rf "${work:?}/own-bad"
+done
+ok "a job with a rows-of block has to wait for a ready pull request, outside every ||"
+own "$work/own-types" $'  pull_request:' "    if: $clause"$'\n'
+lint "$work/own-types"
+flagged "$(draft_section "$out")" "does not run on ready_for_review" "a workflow whose rows never run once the pull request is ready"
+own "$work/own-timed" $'  schedule:\n    - cron: \'0 1 * * 1\'\n  workflow_dispatch:' ""
+lint "$work/own-timed"
+clean "$(draft_section "$out")" "rows on a schedule and by hand alone"
+ok "the types are held too, and a workflow no pull request starts is left alone"
+
 repo="$work/capability-generated"
 new_repo "$repo"
 printf 'name: Demo\non:\n  workflow_dispatch:\njobs:\n  # support:begin rows\n%s\n  # support:end rows\n' "$capability_job" > "$repo/.github/workflows/demo.yml"
