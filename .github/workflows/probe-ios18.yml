@@ -1,0 +1,111 @@
+name: Probe - why iOS 18.0 took no page as the first runtime of its walk
+
+# A probe branch only. The walk row of checks.yml in the virtual Mac, with two
+# runtimes: 18.0 first in two copies, and 18.1 first with 18.0 second. Around each
+# page it records every `simctl openurl` with its time and exit code, and each
+# minute what the simulator and the Mac are doing; a picture every 5 minutes. All
+# of it is kept with the job's screens, as test-results/ios-simulator-walk-*.
+on:
+  push:
+    branches: ['probe/ios18']
+
+permissions: {}
+
+jobs:
+  walk:
+    name: ${{ matrix.name }} [${{ matrix.virtual_mac }}]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.job_timeout_minutes }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { name: "18.0 first (1)", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1", screen: login, timeout_minutes: 300, job_timeout_minutes: 304, class: pairwise }
+          - { name: "18.0 first (2)", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.0,18.1", screen: login, timeout_minutes: 300, job_timeout_minutes: 304, class: pairwise }
+          - { name: "18.1 first", runner: "${{ 'ubuntu-26.04' }}", virtual_mac: "mac-15", label: "macos-15", make: check-ios-runtimes, args: "RUNTIMES=18.1,18.0", screen: login, timeout_minutes: 300, job_timeout_minutes: 304, class: pairwise }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f37eb27
+          persist-credentials: false
+          path: ci
+
+      - name: Use this checkout's own actions, from a package beside it
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Add the recorder around each page to the walk
+        shell: bash
+        run: |
+          cat > ci/tool/probe_watch.sh <<'WATCH'
+          #!/usr/bin/env bash
+          # probe_watch.sh <version> <udid> <out folder>: one look a minute until it is ended.
+          v="$1" udid="$2" out="$3"
+          mkdir -p "$out"
+          n=0
+          while :; do
+            n=$((n + 1))
+            {
+              echo "=== $(date -u +%H:%M:%S) look $n: $(uptime)"
+              echo "--- busiest"
+              ps -Ao pid,%cpu,rss,etime,comm -r | sed -n '1,9p' | cut -c1-160
+              echo "--- Safari in the app list"
+              perl -e 'alarm 60; exec @ARGV' xcrun simctl listapps "$udid" | grep -c 'CFBundleIdentifier' | sed 's/^/apps listed: /'
+              perl -e 'alarm 60; exec @ARGV' xcrun simctl listapps "$udid" | grep -A2 '"com.apple.mobilesafari"' | head -3
+              echo "--- services"
+              perl -e 'alarm 60; exec @ARGV' xcrun simctl spawn "$udid" launchctl list |
+                grep -i 'safari\|springboard\|lsd\|installcoordination\|mobile.installation\|datamigrat' | head -20
+              echo "--- log of the last minute"
+              perl -e 'alarm 90; exec @ARGV' xcrun simctl spawn "$udid" log show --last 1m --style compact \
+                --predicate 'process == "lsd" OR process == "installd" OR process == "CoreSimulatorBridge" OR eventMessage CONTAINS "LSApplicationWorkspace" OR (process == "SpringBoard" AND messageType == error)' |
+                tail -n 40 | cut -c1-260
+            } >> "$out/ios-simulator-walk-$v.log" 2>&1
+            if [ $((n % 5)) -eq 1 ]; then
+              perl -e 'alarm 60; exec @ARGV' xcrun simctl io "$udid" screenshot "$out/ios-simulator-walk-$v-look$n.png" > /dev/null 2>&1
+            fi
+            sleep 60
+          done
+          WATCH
+          cat > ci/tool/probe_xcrun.sh <<'XCRUN'
+          #!/usr/bin/env bash
+          # In place of xcrun for phone_browser.sh: every openurl leaves its time, length and code.
+          if [ "${2:-}" != openurl ]; then exec xcrun "$@"; fi
+          began="$(date -u +%H:%M:%S)" t=$SECONDS status=0
+          xcrun "$@" > "${TMPDIR:-/tmp}/probe-open.$$" 2>&1 || status=$?
+          echo "$began $((SECONDS - t))s exit $status $(tr '\n' ' ' < "${TMPDIR:-/tmp}/probe-open.$$" | cut -c1-220)" >> "$PROBE_OPEN_LOG"
+          cat "${TMPDIR:-/tmp}/probe-open.$$"
+          rm -f "${TMPDIR:-/tmp}/probe-open.$$"
+          exit "$status"
+          XCRUN
+          chmod +x ci/tool/probe_xcrun.sh
+          python3 - ci/actions/capabilities/ios-simulator/boot_runtimes.sh <<'PATCH'
+          import sys
+
+          path = sys.argv[1]
+          text = open(path, encoding="utf8").read()
+
+          old = ('      echo "::error::ios-simulator: Safari \'$sv\' does not begin with $mm" >&2\n'
+                 '      return 1\n'
+                 '      ;;\n'
+                 '  esac\n')
+          new = old + (
+              '  local out="${GITHUB_WORKSPACE:-$PWD}/test-results" tool="$here/../../../tool" watch opened=0 began=$SECONDS\n'
+              '  mkdir -p "$out"\n'
+              '  bash "$tool/probe_watch.sh" "$v" "$udid" "$out" > /dev/null 2>&1 &\n'
+              '  watch=$!\n'
+              '  (cd "${GITHUB_WORKSPACE:-$PWD}" && IOS_SIMULATOR_UDID="$udid" PHONE_XCRUN="$tool/probe_xcrun.sh" \\\n'
+              '    PROBE_OPEN_LOG="$out/ios-simulator-walk-open-$v.log" bash "$here/prove_safari_page.sh") || opened=$?\n'
+              '  kill "$watch" 2>/dev/null\n'
+              '  echo "::notice::probe: iOS $v: page $((SECONDS - began))s, ended $opened, openurl tries $(wc -l < "$out/ios-simulator-walk-open-$v.log" | tr -d \' \'), first: $(head -n 1 "$out/ios-simulator-walk-open-$v.log" | cut -c1-120)"\n'
+              '  [ "$opened" = 0 ] || return "$opened"\n'
+          )
+          if text.count(old) != 1:
+              sys.exit(f"probe: the walk changed, {text.count(old)} matches")
+          open(path, "w", encoding="utf8").write(text.replace(old, new))
+          PATCH
+
+      - name: Run the row with this checkout's own actions
+        uses: ./ci/actions/row
+        with:
+          row: ${{ toJSON(matrix) }}
