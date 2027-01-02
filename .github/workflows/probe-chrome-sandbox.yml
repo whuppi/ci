@@ -1,0 +1,37 @@
+name: Probe, the pinned Chrome opens its page with its sandbox
+# The chrome capability with its AppArmor profile, then the check that opens a page, with no
+# --no-sandbox and the machine's restriction left on: the pinned build and the floor's, on both
+# Ubuntu of the rows.
+on:
+  push:
+    branches: [probe/chrome-sandbox]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  chrome:
+    name: "probe: ${{ matrix.runner }}, ${{ matrix.target }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-26.04]
+        target: [check-chrome, check-chrome-floor]
+        include:
+          - { target: check-chrome-floor, floor: "92" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./actions/capabilities/chrome
+        with:
+          floor: ${{ matrix.floor }}
+      - name: The page, with the restriction as the image sets it
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          echo "restriction: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
+          make "$TARGET" CHROME_FLOOR_PINS="$PWD/tool/versions.env"
