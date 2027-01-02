@@ -725,6 +725,7 @@ A list of the CI rows, in the order of the generated `rows` jobs. Each entry is 
 | `runner` | text | yes | A key of `runners`. |
 | `timeout_minutes` | whole number | no | The row's timeout in minutes. Absent: the check's, plus its `inner_limit_seconds` sum (see `inner_limit_seconds`). Not a number: `rows[0].timeout_minutes: must be a whole number`. |
 | `virtual_mac_minutes` | whole number above 0 | no | The row's limit in minutes in a machine, in place of the check's and the computed one ("Virtual Macs"). |
+| `no_virtual_mac` | one line | no | Why this row never runs in a virtual Mac, as a check's `no_virtual_mac` says it for all its rows. A row that no machine would take anyway is `stale-no-virtual-mac`. A row line that names one value of a table takes that value out of the `*` row of the same runner, so one version of a walk can stay on the hosted runner. |
 
 A row entry takes no `class` key: a row is classed by what it proves. A typed class is a table factor's class column, with a `why` column beside it, and it only makes a row commoner than the class it computes to (`bad-row-class`). The model refuses `class` on a row: `rows[0].class: a row entry takes no class; ...`.
 
@@ -819,7 +820,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `walk-not-scarce` | A `*` row over a walking table runs on a runner the model does not mark `scarce`, without a `walk_why`. Walking answers a machine shortage; state the reason it stands here, or let the values take rows of their own. | Add `walk_why` with the reason, or take `walk_by` out. | `src/rows.dart` |
 | `machine-key` | A row on a label that has a machine carries a key that boots one. | Take the key off; the run writes it. | `src/rows.dart` |
 | `bad-release-block` | A check states `at_release` and no release workflow under `generated:` carries its block `release-<check>`, or a file with release blocks carries no `runner-labels` block. | Add the marker lines. | `bin/support_matrix.dart` |
-| `stale-no-virtual-mac` | A check states `no_virtual_mac` and none of its rows would run in a machine anyway. | Take the key off. | `src/rows.dart` |
+| `stale-no-virtual-mac` | A check states `no_virtual_mac` and none of its rows would run in a machine anyway, or a row states it and would run in none. | Take the key off. | `src/rows.dart` |
 | `stale-virtual-mac-minutes` | A check or a row states `virtual_mac_minutes` that no row in a machine reads. | Take the key off. | `src/rows.dart` |
 | `virtual-mac-system` | The tool's own places file, judged by its test: a machine serves a label of another macOS major, Xcode major or processor, or for an unknown label. | Fix `places.json`. | `src/places.dart` |
 | `virtual-mac-host` | The same file: a machine's host is a label it serves, is no label or has a machine itself, or one of its keys is not in `row_keys.txt`. | Fix `places.json`. | `src/places.dart` |

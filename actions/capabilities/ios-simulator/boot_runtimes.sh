@@ -19,13 +19,16 @@
 #      DEVELOPER_DIR to it for the install and the boot, and runs
 #      install_runtime.sh for it with the model of its line in runtimes.txt
 #      (the table beside this script), the script the ios-simulator action runs
-#   3. boots the device and waits with wait_simulator.sh until the Mac answers
+#   3. builds the shared cache of a runtime the machine already listed, boots the
+#      device and waits with wait_simulator.sh until the Mac answers
 #      quickly again (it also checks the daemons that install_runtime.sh wrote off
 #      on an iOS 27 device), then fails the version unless the version of the
 #      runtime the install made the device on begins with the version and
-#      Safari's CFBundleShortVersionString begins with the same major and minor.
-#      `simctl list` is not asked again: on a machine still busy with the boot
-#      it can take minutes, and `bootstatus` has already said the device booted
+#      Safari's CFBundleShortVersionString begins with the same major and minor,
+#      and Safari shows a page of this machine (prove_safari_page.sh).
+#      `simctl list` is not asked for runtimes again: on a machine still busy with
+#      the boot it can take minutes, and `bootstatus` has already said the device
+#      booted
 #   4. shuts the device down and deletes it
 #   5. removes the runtime again when this walk fetched it:
 #        download  `xcrun simctl runtime delete <id>`, the id being the key of
@@ -68,6 +71,7 @@
 #   IOS_SIMULATOR_INSTALL        the install script (default install_runtime.sh)
 #   IOS_SIMULATOR_WAIT           the wait after a boot (default wait_simulator.sh)
 #   IOS_SIMULATOR_QUIET          what writes off a new iOS 27 device's daemons (default quiet_simulator.sh)
+#   IOS_SIMULATOR_PAGE           what shows a page in the device's Safari (default prove_safari_page.sh)
 #   IOS_SIMULATOR_AS_ROOT        the command that removes a file as root; set
 #                                and empty runs it as the caller (default sudo)
 #   IOS_SIMULATOR_RUNTIMES_DIR   folder of package runtimes (default
@@ -84,6 +88,7 @@
 #   IOS_SIMULATOR_BOOT_LIMIT     seconds a device may take to boot (ios_simulator_limits.sh)
 #   IOS_SIMULATOR_VERSION_LIMIT  seconds one version may run (default 1500)
 #   IOS_SIMULATOR_REMOVAL_LIMIT  seconds one version's removal may run (default 300)
+#   IOS_SIMULATOR_CACHE_LIMIT    seconds the shared cache of a runtime may take (ios_simulator_limits.sh)
 #
 # Usage: RUNTIMES=15.2,15.4,15.5 boot_runtimes.sh
 : "${IOS_SIMULATOR_VERSION_LIMIT:=1500}"   # one runtime's install, boot and verdict
@@ -101,6 +106,7 @@ source "$here/reclaim_assets.sh"
 table="${IOS_SIMULATOR_TABLE:-$here/runtimes.txt}"
 install_script="${IOS_SIMULATOR_INSTALL:-$here/install_runtime.sh}"
 wait_script="${IOS_SIMULATOR_WAIT:-$here/wait_simulator.sh}"
+page_script="${IOS_SIMULATOR_PAGE:-$here/prove_safari_page.sh}"
 as_root="$(as_root IOS_SIMULATOR)"
 runtimes_dir="${IOS_SIMULATOR_RUNTIMES_DIR:-/Library/Developer/CoreSimulator/Profiles/Runtimes}"
 plistbuddy="${IOS_SIMULATOR_PLISTBUDDY:-/usr/libexec/PlistBuddy}"
@@ -186,6 +192,15 @@ install_and_prove() {
   udid="$(sed -n 's/^udid=//p' "$res")"
   [ -n "$udid" ] || { echo "::error::ios-simulator: $v: the install named no device" >&2; return 1; }
   echo "$udid" > "$work/udid-$v"
+  # A runtime of the image has no shared cache in a system pulled from a registry,
+  # and without one the phone's WebKit ends at its start. One that is there stays.
+  if [ "$(cat "$work/got-$v")" = listed ]; then
+    local runtime
+    runtime="$(bounded_out "$IOS_SIMULATOR_COMMAND_LIMIT" xcrun simctl list devices -j |
+      jq -r --arg u "$udid" '.devices | to_entries[] | select(any(.value[]; .udid == $u)) | .key')" &&
+      bounded "$IOS_SIMULATOR_CACHE_LIMIT" xcrun simctl runtime dyld_shared_cache update "$runtime" ||
+      { echo "::error::ios-simulator: $v: the shared cache of its runtime was not built" >&2; return 1; }
+  fi
   local up=0 booted_udid=""
   boot_device "$v" "$udid" "$work" || up=1
   udid="$booted_udid"
@@ -216,6 +231,8 @@ install_and_prove() {
       return 1
       ;;
   esac
+  # A runtime that boots may still open no page, so each one shows a page in Safari.
+  IOS_SIMULATOR_UDID="$udid" bash "$page_script" || return 1
 }
 
 # remove_one <version> <install status>: shuts the device down and deletes it,

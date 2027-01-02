@@ -22,6 +22,7 @@
 # IOS_SIMULATOR_SCALE multiplies every limit of the script that sources this file, its own
 # ones too: a Mac that is emulated needs several times as long. It is 1 when unset.
 : "${IOS_SIMULATOR_COMMAND_LIMIT:=120}"   # seconds a short simctl or disk command may run
+: "${IOS_SIMULATOR_CACHE_LIMIT:=600}"     # seconds the shared cache of a runtime may take
 : "${IOS_SIMULATOR_BOOT_LIMIT:=490}"      # seconds a device may take to boot
 : "${IOS_SIMULATOR_STILL_LIMIT:=210}"     # seconds a boot may say nothing new
 : "${IOS_SIMULATOR_PAGE_LIMIT:=600}"      # seconds the booted device may take to load a page in Safari

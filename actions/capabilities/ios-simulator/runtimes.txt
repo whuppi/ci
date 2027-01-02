@@ -6,8 +6,8 @@
 # a change of this file.
 # Blank lines and lines that start with # are skipped; the support tool reads
 # the columns line below.
-# columns: version how runner model major sdk class why safari
-# Format: <version><TAB><how><TAB><runner><TAB><model><TAB><major><TAB><sdk><TAB><class><TAB><why><TAB><safari>
+# columns: version how runner model major sdk class why safari walk
+# Format: <version><TAB><how><TAB><runner><TAB><model><TAB><major><TAB><sdk><TAB><class><TAB><why><TAB><safari><TAB><walk>
 #   version  as Apple's index writes it (15.5, 17.0.1, 18.3.1).
 #   how      package: Apple's public package, pinned and hash-verified; the pin
 #            is IOS_RUNTIME_<version with _>_URL and _SHA256 in tool/versions.env.
@@ -21,15 +21,15 @@
 #            is the one whose iOS Simulator SDK is the lowest SDK that is at
 #            least the line's sdk. macos-15 has Xcodes 16.0 to 16.4 and 26.0.1
 #            to 26.3 (simulator SDKs 18.0 to 26.2), so every line through
-#            26.3.1 runs there; macos-26 has Xcodes 26.0.1 to 26.6 (simulator
-#            SDKs 26.0 to 26.5), so 26.4, 26.4.1 and 26.5 run there; xcode-27
-#            has Xcodes 27.0 to 27.3 (simulator SDKs 27.0 to 27.3), so every
-#            iOS 27 line runs there.
+#            18.6 runs there; macos-26 has Xcodes 26.0.1 to 26.6 (simulator
+#            SDKs 26.0 to 26.5), so every iOS 26 line runs there, since the
+#            virtual Mac that stands for macos-15 holds Xcode 16.4 alone;
+#            xcode-27 has Xcodes 27.0 to 27.3 (simulator SDKs 27.0 to 27.3), so
+#            every iOS 27 line runs there.
 #   model    the phone the device of that version is made from, a model the
 #            runtime has.
-#   major    the version's first number: the column the rows walk by. One
-#            `check-ios-runtimes` row walks one major, and runtimes_test.sh
-#            fails when a line's major is not its version's first number.
+#   major    the version's first number. runtimes_test.sh fails when a line's
+#            major is not it.
 #   sdk      the minimum iOS Simulator SDK that covers the runtime, from
 #            Apple's index sdkToSimulatorMappings: 18.3.1 and 18.6 are covered
 #            by 18.2 and 18.5, 26.3.1 by 26.2, 26.4 and 26.4.1 by 26.4; a
@@ -40,13 +40,16 @@
 #   why      the reason for a typed class.
 #   safari   blank where the runtime's Safari has its major and minor number; the
 #            image's iOS 27.1 (build 24A94425) ships Safari 27.0.
+#   walk     the column the rows walk by: one `check-ios-runtimes` row walks one
+#            value of it. A major is one walk where its job ends in time, and
+#            two where it does not; a walk's name begins with its major.
 #
 # Why the rows walk. GitHub has been short of hosted macOS arm64 machines
 # since 2 November 2026: a job may wait long or be cancelled before its first
 # step (actions/runner-images#15291, community discussion 211885), and
 # tool/support.yaml marks macos-15 scarce for that reason. A scarce runner
-# therefore takes its table values in walks, one walk per major, and its walk
-# rows run one machine at a time.
+# therefore takes its table values in walks, and its walk rows run one machine
+# at a time.
 #
 # Why a walk fits on one Mac. `xcrun simctl runtime delete` for iOS 18.0 and
 # later can leave the runtime's asset — about 8 GB — under
@@ -80,44 +83,44 @@
 #
 # iOS 15: the packages of Apple's index; xcodebuild refuses them, the capability
 # installs them by hand.
-15.2	package	macos-15	iPhone 13	15	15.2			
-15.4	package	macos-15	iPhone 13	15	15.4			
-15.5	package	macos-15	iPhone 13	15	15.5			
+15.2	package	macos-15	iPhone 13	15	15.2				15
+15.4	package	macos-15	iPhone 13	15	15.4				15
+15.5	package	macos-15	iPhone 13	15	15.5				15
 # iOS 16 and 17: virtual-authentication disk images; no beta, no 17.1 or 17.3
 # (the index has none).
-16.0	download	macos-15	iPhone 14	16	16.0			
-16.1	download	macos-15	iPhone 14	16	16.1			
-16.2	download	macos-15	iPhone 14	16	16.2			
-16.4	download	macos-15	iPhone 14	16	16.4			
-17.0	download	macos-15	iPhone 15	17	17.0			
-17.0.1	download	macos-15	iPhone 15	17	17.0			
-17.2	download	macos-15	iPhone 15	17	17.2			
-17.4	download	macos-15	iPhone 15	17	17.4			
-17.5	download	macos-15	iPhone 15	17	17.5			
+16.0	download	macos-15	iPhone 14	16	16.0				16
+16.1	download	macos-15	iPhone 14	16	16.1				16
+16.2	download	macos-15	iPhone 14	16	16.2				16
+16.4	download	macos-15	iPhone 14	16	16.4				16
+17.0	download	macos-15	iPhone 15	17	17.0				17
+17.0.1	download	macos-15	iPhone 15	17	17.0				17
+17.2	download	macos-15	iPhone 15	17	17.2				17
+17.4	download	macos-15	iPhone 15	17	17.4				17
+17.5	download	macos-15	iPhone 15	17	17.5				17
 # iOS 18: 18.0 to 18.5 map to the SDKs iphoneos18.0 to 18.5 (Xcodes 16.0 to 16.4),
 # 18.3.1 to iphoneos18.2, 18.6 to iphoneos18.5. 18.5 and 18.6 are on the image.
-18.0	download	macos-15	iPhone 16	18	18.0			
-18.1	download	macos-15	iPhone 16	18	18.1			
-18.2	download	macos-15	iPhone 16	18	18.2			
-18.3.1	download	macos-15	iPhone 16	18	18.2			
-18.4	download	macos-15	iPhone 16	18	18.4			
-18.5	download	macos-15	iPhone SE (3rd generation)	18	18.5			
-18.6	download	macos-15	iPhone SE (3rd generation)	18	18.5			
+18.0	download	macos-15	iPhone 16	18	18.0				18.1-18.3.1
+18.1	download	macos-15	iPhone 16	18	18.1				18.1-18.3.1
+18.2	download	macos-15	iPhone 16	18	18.2				18.1-18.3.1
+18.3.1	download	macos-15	iPhone 16	18	18.2				18.1-18.3.1
+18.4	download	macos-15	iPhone 16	18	18.4				18.4-18.6
+18.5	download	macos-15	iPhone SE (3rd generation)	18	18.5				18.4-18.6
+18.6	download	macos-15	iPhone SE (3rd generation)	18	18.5				18.4-18.6
 # iOS 26: 26.0, 26.0.1 and 26.1 map to the SDKs iphoneos26.0 and 26.1, 26.2 and
 # 26.3.1 to iphoneos26.2 (Xcode 26.3). The macos-15 image lists 26.0.1 (which
 # answers 26.0), 26.1 and 26.2, so those need no download there; 26.3.1 does.
 # 26.4, 26.4.1 and 26.5 map to iphoneos26.4 and 26.5, which only macos-26 carries.
-26.0	download	macos-15	iPhone SE (3rd generation)	26	26.0			
-26.0.1	download	macos-15	iPhone SE (3rd generation)	26	26.0			
-26.1	download	macos-15	iPhone SE (3rd generation)	26	26.1			
-26.2	download	macos-15	iPhone SE (3rd generation)	26	26.2			
-26.3.1	download	macos-15	iPhone SE (3rd generation)	26	26.2			
-26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row	
-26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row	
-26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	macos-26 is not scarce, so each runtime has its own row	
+26.0	download	macos-26	iPhone SE (3rd generation)	26	26.0				26.0-26.1
+26.0.1	download	macos-26	iPhone SE (3rd generation)	26	26.0				26.0-26.1
+26.1	download	macos-26	iPhone SE (3rd generation)	26	26.1				26.0-26.1
+26.2	download	macos-26	iPhone SE (3rd generation)	26	26.2				26.2-26.3.1
+26.3.1	download	macos-26	iPhone SE (3rd generation)	26	26.2				26.2-26.3.1
+26.4	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
+26.4.1	download	macos-26	iPhone SE (3rd generation)	26	26.4	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
+26.5	download	macos-26	iPhone SE (3rd generation)	26	26.5	base	macos-26 is not scarce, so each runtime has its own row		26.4-26.5
 # iOS 27: every line maps to the SDK of its own number. The image carries 27.0,
 # 27.1 and 27.2; it lists only an iPhone Duo on 27.1.
-27.0	download	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row	
-27.1	download	xcode-27	iPhone Duo	27	27.1	base	xcode-27 is not scarce, so each runtime has its own row	27.0
-27.2	download	xcode-27	iPhone 17e	27	27.2	base	xcode-27 is not scarce, so each runtime has its own row	
-27.3	download	xcode-27	iPhone 17e	27	27.3			
+27.0	download	xcode-27	iPhone 17e	27	27.0	base	xcode-27 is not scarce, so each runtime has its own row		27
+27.1	download	xcode-27	iPhone Duo	27	27.1	base	xcode-27 is not scarce, so each runtime has its own row	27.0	27
+27.2	download	xcode-27	iPhone 17e	27	27.2	base	xcode-27 is not scarce, so each runtime has its own row		27
+27.3	download	xcode-27	iPhone 17e	27	27.3				27

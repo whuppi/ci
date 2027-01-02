@@ -420,6 +420,35 @@ void main() {
           <String>['capability: Runtimes 15 (here) [pairwise]']);
     });
 
+    test('a value with a row line of its own leaves its walk', () {
+      final Expanded result = filled(
+          tableModel(
+              map: walkMap,
+              factorExtra: '        arg: LEVELS',
+              runners: scarceRunners,
+              rows: <String>[
+                '{ cell: w/t/linux/16.0, runner: u1, timeout_minutes: 9 }',
+                '{ cell: w/t/linux/*, runner: u1, timeout_minutes: 5 }',
+              ]),
+          '''
+# columns: level tag class walk
+15.2	default		15
+16.0	default		16
+16.1	default		16
+17.0	default		17
+''');
+      expect(result.problems, isEmpty);
+      final Derived derived = deriveRows(result.model);
+      expect(derived.problems, isEmpty);
+      // The value's own line takes the line's minutes, and the name of a one-value row.
+      expect(derived.rows.map((RunRow r) => '${r.name} | ${r.args.single} ${r.timeoutMinutes} ${r.walked}'), <String>[
+        'capability: Phone 16.0 (here) [pairwise] | LEVELS=16.0 9 false',
+        'capability: Phone 15.2 (here) | LEVELS=15.2 5 false',
+        'capability: Phone 17.0 (here) | LEVELS=17.0 5 false',
+        'capability: Runtimes 16 (here) [pairwise] | LEVELS=16.1 5 true',
+      ]);
+    });
+
     test('a walk is pairwise; the table\'s ends are one-value base rows of their own', () {
       final Expanded result = filled(
           tableModel(

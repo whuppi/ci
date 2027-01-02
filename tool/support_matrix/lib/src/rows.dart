@@ -108,6 +108,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
   final Set<String> couldUseMac = <String>{};
   final Set<String> usingMac = <String>{};
   final Set<int> macSpecs = <int>{};
+  final Set<int> couldSpecs = <int>{};
 
   for (int i = 0; i < model.rows.length; i++) {
     for (final _Plan plan in _expandSpec(model, model.rows[i], problems)) {
@@ -347,11 +348,13 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         final String? lacked = machine.lackedBy(keys);
         if (lacked == null) {
           couldUseMac.add(check.name);
+          couldSpecs.add(i);
         }
+        final String? stated = spec.noVirtualMac ?? check.noVirtualMac;
         if (lacked != null) {
           why = '${machine.name} lacks $lacked: ${machine.lacks[lacked]}';
-        } else if (check.noVirtualMac != null) {
-          why = 'no_virtual_mac: ${check.noVirtualMac}';
+        } else if (stated != null) {
+          why = 'no_virtual_mac: $stated';
         } else {
           usingMac.add(check.name);
           macSpecs.add(i);
@@ -428,6 +431,10 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
     }
   }
   for (int i = 0; i < model.rows.length; i++) {
+    if (model.rows[i].noVirtualMac != null && !couldSpecs.contains(i)) {
+      problems.add(Problem('stale-no-virtual-mac',
+          'rows[$i].no_virtual_mac: the row would run in no machine anyway'));
+    }
     if (model.rows[i].virtualMacMinutes != null && !macSpecs.contains(i)) {
       problems.add(Problem('stale-virtual-mac-minutes',
           'rows[$i].virtual_mac_minutes: the row runs in no machine'));
@@ -512,6 +519,25 @@ int _healthyTimeout(RowSpec spec, Check check, _Plan plan) {
   return check.timeoutMinutes + ((plan.cells?.length ?? 1) * seconds + 59) ~/ 60;
 }
 
+/// The plan of a row line that names one cell: the row itself, and, where the
+/// cell is one value of a table that walks, named and timed as the one-value
+/// rows that the `*` row makes of that table.
+_Plan _ownLine(Model model, RowSpec spec) {
+  final int slash = spec.cell.indexOf('/');
+  for (final World world in model.worlds) {
+    if (slash < 0 || world.name != spec.cell.substring(0, slash)) continue;
+    final TableSource? source = world.factors.last.table;
+    if (source == null || source.walks == null) continue;
+    final String last = spec.cell.substring(spec.cell.lastIndexOf('/') + 1);
+    for (final FactorValue value in world.factors.last.values) {
+      if (value.name == last) {
+        return _Plan.alone(spec, value.title, '${world.factors.last.arg}=${value.name}', source.walkSeconds);
+      }
+    }
+  }
+  return _Plan(spec);
+}
+
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
 /// which is one row per value of the table factor it ends at — or, on a
 /// table that walks, one row per walk, sitting on every cell of the walk in
@@ -522,7 +548,7 @@ int _healthyTimeout(RowSpec spec, Check check, _Plan plan) {
 /// scarce without a `walk_why`, are problems.
 List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (!spec.cell.endsWith('/*')) {
-    return <_Plan>[_Plan(spec)];
+    return <_Plan>[_ownLine(model, spec)];
   }
   final String who = 'row ${spec.cell} on ${spec.runner}';
   final int slash = spec.cell.indexOf('/');
@@ -544,7 +570,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
     final String stageHead = spec.cell.substring(0, spec.cell.length - 1);
     return <_Plan>[
       for (final FactorValue value in world.factors.last.values)
-        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes)),
+        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac)),
     ];
   }
   final Factor table = world.factors.last;
@@ -566,17 +592,23 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   // A runner key the model does not know cannot filter lines: the row itself
   // is the unknown-runner problem.
   final bool filter = model.runners.containsKey(spec.runner);
+  // A value with a row line of its own on this runner is that line's alone.
+  final Set<String> own = <String>{
+    for (final RowSpec other in model.rows)
+      if (other.runner == spec.runner && other.cell.startsWith(head)) other.cell.substring(head.length),
+  };
   final List<FactorValue> lines = <FactorValue>[
     for (final FactorValue value in table.values)
-      if (!filter ||
-          value.tableRunner == null ||
-          value.tableRunner == spec.runner)
+      if (!own.contains(value.name) &&
+          (!filter ||
+              value.tableRunner == null ||
+              value.tableRunner == spec.runner))
         value,
   ];
   if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
-        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes)),
+        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac)),
     ];
   }
   // A walk is never base. The table's first and last value, and a value typed
@@ -591,7 +623,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
           value.name == lastName ||
           value.tableClass == RowClass.base)
         _Plan.alone(
-          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes),
+          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac),
           value.title,
           '${table.arg}=${value.name}',
           source.walkSeconds,
@@ -615,7 +647,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   for (final String walk in order) {
     final List<FactorValue> members = groups[walk]!;
     plans.add(_Plan.walk(
-      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes),
+      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
       source.walkTitle!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',

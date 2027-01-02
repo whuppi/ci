@@ -95,12 +95,11 @@
 #   IOS_SIMULATOR_COMMAND_LIMIT  seconds a short command may run (ios_simulator_limits.sh, default 120)
 #   IOS_SIMULATOR_INSTALL_LIMIT  seconds mount, expand, flatten, install and the
 #                                download may run (default 900)
-#   IOS_SIMULATOR_CACHE_LIMIT    seconds the shared cache of a fetched runtime may
+#   IOS_SIMULATOR_CACHE_LIMIT    (ios_simulator_limits.sh) seconds the shared cache of a fetched runtime may
 #                                take (default 600)
 #
 # Usage: INPUTS_RUNTIME=15.5 INPUTS_MODEL='iPhone 13' install_runtime.sh
 : "${IOS_SIMULATOR_INSTALL_LIMIT:=900}"   # seconds mount, expand, flatten, install and the download may run
-: "${IOS_SIMULATOR_CACHE_LIMIT:=600}"     # seconds the shared cache of a fetched runtime may take
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

@@ -34,7 +34,7 @@ prev=""
 seen=" "
 while IFS= read -r line; do
   fields="$(awk -F'\t' '{ print NF }' <<< "$line")"
-  [ "$fields" = 9 ] || fail "not nine tab-separated fields: $line"
+  [ "$fields" = 10 ] || fail "not ten tab-separated fields: $line"
   version="$(cut -f1 <<< "$line")"
   how="$(cut -f2 <<< "$line")"
   runner="$(cut -f3 <<< "$line")"
@@ -66,9 +66,8 @@ while IFS= read -r line; do
     exit 0
   }' || fail "sdk $sdk is above version $version: $line"
   want_runner=macos-15
-  if awk -v s="$sdk" 'BEGIN { n = split(s, S, "."); minor = (n >= 2 ? S[2] : 0) + 0; exit !(S[1] + 0 > 26 || (S[1] + 0 == 26 && minor > 2)) }'; then
-    want_runner=macos-26
-  fi
+  # Every iOS 26 runtime is macos-26's: the virtual Mac of macos-15 has no Xcode for one.
+  [ "${sdk%%.*}" -lt 26 ] || want_runner=macos-26
   [ "${sdk%%.*}" -lt 27 ] || want_runner=xcode-27
   [ "$runner" = "$want_runner" ] || fail "runner $runner does not match the image that covers sdk $sdk: $line"
   [ "$major" = "${version%%.*}" ] || fail "major is not the version's first number ($major for $version): $line"
@@ -87,22 +86,24 @@ while IFS= read -r line; do
 done <<< "$lines"
 ok "every line has a version, how, runner, model, major, sdk, class and why, its sdk fits its runtime and its runner, and the versions are unique and in order"
 
-# --- the majors, which are the walks ----------------------------------------
+# --- the walks --------------------------------------------------------------
 
 blocks=0
 blocks_seen=" "
-prev_major=""
+prev_walk=""
 while IFS= read -r line; do
   major="$(cut -f5 <<< "$line")"
-  if [ "$major" != "$prev_major" ]; then
-    case "$blocks_seen " in *" $major "*) fail "major $major is listed, left, and came back: a walk's lines must be adjacent";; esac
-    blocks_seen="$blocks_seen$major "
-    prev_major="$major"
+  walk="$(cut -f10 <<< "$line")"
+  case "$walk" in "$major" | "$major".*) ;; *) fail "the walk '$walk' does not begin with its major $major: $line" ;; esac
+  if [ "$walk" != "$prev_walk" ]; then
+    case "$blocks_seen " in *" $walk "*) fail "walk $walk is listed, left, and came back: a walk's lines must be adjacent";; esac
+    blocks_seen="$blocks_seen$walk "
+    prev_walk="$walk"
     blocks=$((blocks + 1))
   fi
 done <<< "$lines"
 [ "$blocks" -gt 0 ] || fail "the table names no walk"
-ok "one major is one block of adjacent lines, $blocks blocks in all: the walks a scarce runner runs"
+ok "one walk is one block of adjacent lines within one major, $blocks blocks in all"
 
 # --- the excluded versions --------------------------------------------------
 

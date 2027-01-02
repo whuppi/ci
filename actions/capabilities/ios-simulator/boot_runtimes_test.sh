@@ -67,6 +67,7 @@ case "$1 $2 $3" in
   "simctl list runtimes") cat "$STATE/runtimes.json"; exit 0 ;;
   "simctl runtime list") cat "$STATE/images.json"; exit 0 ;;
   "simctl runtime delete") exit 0 ;;
+  "simctl runtime dyld_shared_cache") [ -z "${FAIL_CACHE:-}" ] || exit 1; exit 0 ;;
   "simctl list devices")
     if [ "${4:-}" != -j ]; then echo "the booted devices of the stub"; exit 0; fi
     v="$(cat "$STATE/current")"
@@ -188,6 +189,8 @@ echo "csrutil $*" >> "$STATE/calls"
 if [ -e "$STATE/sip" ]; then cat "$STATE/sip"; else echo "System Integrity Protection status: disabled."; fi
 STUB
 printf '#!/usr/bin/env bash\necho "quiet $1" >> "$STATE/calls"\n' > "$dir/bin/quiet"
+# The page in Safari: prove_safari_page.sh has its own test.
+printf '#!/usr/bin/env bash\necho "page $IOS_SIMULATOR_UDID" >> "$STATE/calls"\n[ -z "${FAIL_PAGE:-}" ]\n' > "$dir/bin/page"
 cat > "$dir/bin/wait" <<'STUB'
 #!/usr/bin/env bash
 echo "wait $*" >> "$STATE/calls"
@@ -251,7 +254,7 @@ run() {
   # case's promise is measured by how fast the whole machine happens to be.
   bounded 20 env STATE="$STATE" PATH="$dir/bin:$PATH" \
     IOS_SIMULATOR_TABLE="$table" IOS_SIMULATOR_INSTALL="$dir/bin/install" \
-    IOS_SIMULATOR_WAIT="$dir/bin/wait" IOS_SIMULATOR_QUIET="$dir/bin/quiet" \
+    IOS_SIMULATOR_WAIT="$dir/bin/wait" IOS_SIMULATOR_QUIET="$dir/bin/quiet" IOS_SIMULATOR_PAGE="$dir/bin/page" \
     IOS_SIMULATOR_AS_ROOT="$dir/bin/asroot" IOS_SIMULATOR_RUNTIMES_DIR="$dir/runtimes" \
     IOS_SIMULATOR_ASSET_ROOT="$dir/assets" IOS_SIMULATOR_DYLD_ROOT="$dir/dyld" \
     IOS_SIMULATOR_PLISTBUDDY="$dir/bin/plist" IOS_SIMULATOR_TMP="$dir/tmp" \
@@ -345,6 +348,28 @@ add_xcode_27 waitfail
 run waitfail '27.2' FAIL_WAIT=1
 want_status 1 "a Mac that never answers"
 ok "every version is waited for after its boot and before Safari is asked for, and a failed wait fails the version"
+
+# --- the shared cache of a listed runtime, and the page -------------------------
+
+prep cache "16.0"
+run cache '16.0,18.6'
+want_status 0 "a listed and a fetched runtime"
+has_call "xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-16-0" || fail "the listed runtime got no shared cache: $(cat "$STATE/calls")"
+has_call "xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-18-6" && fail "a fetched runtime's cache was built again: $(cat "$STATE/calls")"
+[ "$(nth "xcrun simctl runtime dyld_shared_cache update com.apple.CoreSimulator.SimRuntime.iOS-16-0")" -lt "$(nth "xcrun simctl bootstatus UDID-16.0 -b")" ] ||
+  fail "the cache was built after the boot: $(cat "$STATE/calls")"
+for v in 16.0 18.6; do
+  [ "$(nth "xcrun simctl get_app_container UDID-$v com.apple.mobilesafari")" -lt "$(nth "page UDID-$v")" ] || fail "$v: the page was not opened after the version checks: $(cat "$STATE/calls")"
+done
+prep cachefail "16.0"
+run cachefail '16.0' FAIL_CACHE=1
+want_status 1 "a shared cache that is not built"
+has_call "xcrun simctl bootstatus UDID-16.0 -b" && fail "a device without its cache was booted: $(cat "$STATE/calls")"
+prep pagefail
+run pagefail '16.0,18.6' FAIL_PAGE=1
+want_status 1 "a page that does not load"
+has_call "page UDID-18.6" || fail "the version after a failed page was not walked: $(cat "$STATE/calls")"
+ok "a listed runtime gets its shared cache before the boot, every version a page in Safari, and either failing fails that version"
 
 # The image's iOS 27.1 ships Safari 27.0: its line says so.
 prep safari271 "27.1"

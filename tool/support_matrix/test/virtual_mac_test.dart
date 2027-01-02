@@ -144,6 +144,17 @@ void main() {
       expect(row.noVirtualMacWhy, 'no_virtual_mac: not shown yet');
     });
 
+    test('with no_virtual_mac of its own says the row\'s word, and its neighbour takes the machine', () {
+      final Derived derived = deriveRows(parsed(rows: <String>[
+        '{ cell: w/t/a1/b1/c1, runner: mac, no_virtual_mac: "not this one" }',
+        smallRow('a2', 'b1', 'c1', runner: 'mac'),
+      ]));
+      expect(derived.problems, isEmpty);
+      expect(derived.rows.first.virtualMac, isNull);
+      expect(derived.rows.first.noVirtualMacWhy, 'no_virtual_mac: not this one');
+      expect(derived.rows.last.virtualMac, isNotNull);
+    });
+
     test('of another system is written as ever, byte for byte', () {
       final Generated out = generated(parsed(rows: <String>[smallRow('a1', 'b1', 'c1', runner: 'box')]));
       expect(out.blocks['rows'], contains('    name: \${{ matrix.name }}\n'));
@@ -176,6 +187,14 @@ void main() {
           <String>['stale-no-virtual-mac: checks.t.no_virtual_mac: none of its rows would run in a machine anyway']);
       expect(problems(parsed(checks: check('keys: { chrome: true }, no_virtual_mac: "x"'))),
           <String>['stale-no-virtual-mac: checks.t.no_virtual_mac: none of its rows would run in a machine anyway']);
+    });
+
+    test('a row\'s no_virtual_mac that no machine would have taken is stale', () {
+      expect(problems(parsed(rows: <String>['{ cell: w/t/a1/b1/c1, runner: bare, no_virtual_mac: "x" }'])),
+          <String>['stale-no-virtual-mac: rows[0].no_virtual_mac: the row would run in no machine anyway']);
+      expect(() => parsed(rows: <String>['{ cell: w/t/a1/b1/c1, runner: mac, no_virtual_mac: " " }']),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message',
+              'rows[0].no_virtual_mac: is empty; say why the row cannot run in a machine')));
     });
 
     test('a key that boots a machine is refused on a label with a machine', () {

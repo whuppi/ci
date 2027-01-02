@@ -179,12 +179,13 @@ Model parseModel(String yamlText,
         throw FormatException(
             '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
       }
-      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes'});
+      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes', 'no_virtual_mac'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout_minutes') ? _int(item['timeout_minutes'], '$at.timeout_minutes') : null,
         _virtualMacMinutes(item, at),
+        _noVirtualMac(item, at),
       ));
     }
   }
@@ -230,6 +231,23 @@ Model parseModel(String yamlText,
         ? _flag(top['virtual_macs'], 'virtual_macs')
         : false,
   );
+}
+
+/// The `no_virtual_mac` of a check or a row: why it never runs in a machine, one
+/// line, or null when it states none.
+String? _noVirtualMac(Map<String, Object?> map, String path) {
+  if (!map.containsKey('no_virtual_mac')) {
+    return null;
+  }
+  final String why = _string(map['no_virtual_mac'], '$path.no_virtual_mac');
+  if (why.trim().isEmpty) {
+    final String what = path.startsWith('checks.') ? 'the check\'s rows' : 'the row';
+    throw FormatException('$path.no_virtual_mac: is empty; say why $what cannot run in a machine');
+  }
+  if (why != why.trim() || _hasControl(why)) {
+    throw FormatException('$path.no_virtual_mac: must be one line without a control character');
+  }
+  return why;
 }
 
 /// The `virtual_mac_minutes` of a check or a row: a whole number above 0, or null
@@ -787,16 +805,7 @@ Check _check(
   final Map<String, String> permissions = statesPermissions
       ? _permissions(map['permissions'], '$path.permissions')
       : const <String, String>{};
-  String? noVirtualMac;
-  if (map.containsKey('no_virtual_mac')) {
-    noVirtualMac = _string(map['no_virtual_mac'], '$path.no_virtual_mac');
-    if (noVirtualMac.trim().isEmpty) {
-      throw FormatException('$path.no_virtual_mac: is empty; say why the check\'s rows cannot run in a machine');
-    }
-    if (noVirtualMac != noVirtualMac.trim() || _hasControl(noVirtualMac)) {
-      throw FormatException('$path.no_virtual_mac: must be one line without a control character');
-    }
-  }
+  final String? noVirtualMac = _noVirtualMac(map, path);
   AtRelease? atRelease;
   if (map.containsKey('at_release')) {
     final String value = _string(map['at_release'], '$path.at_release');

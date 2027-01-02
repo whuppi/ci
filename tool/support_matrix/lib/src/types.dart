@@ -648,10 +648,14 @@ const int reportMinutes = 4;
 class RowSpec {
   /// Creates a row spec.
   const RowSpec(this.cell, this.runner,
-      [this.timeoutMinutes, this.virtualMacMinutes]);
+      [this.timeoutMinutes, this.virtualMacMinutes, this.noVirtualMac]);
 
   /// The row's limit in minutes in a machine, or null to take the check's.
   final int? virtualMacMinutes;
+
+  /// Why the row never runs in a virtual Mac, as a check's `no_virtual_mac`
+  /// says it for all its rows; null when the row states none.
+  final String? noVirtualMac;
 
   /// The id of the cell the row sits on.
   final String cell;
