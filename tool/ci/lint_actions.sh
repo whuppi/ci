@@ -652,6 +652,21 @@ for f in ${all_files[@]+"${all_files[@]}"}; do
 done
 end_section "no connection turns host verification off"
 
+# ── every call into a machine is guarded ──────────────────────────────
+# What a machine says is the package's code's. A script reaches a guest by ssh through
+# guarded (tool/ci/guard_lib.sh), through tool/ci/guest_output.sh, or with its output
+# thrown away, so no line of the guest is read as a workflow command.
+begin "every ssh into a machine is guarded"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in *_test.sh) continue ;; actions/*.sh) ;; *) continue ;; esac
+  while IFS= read -r hit; do
+    [ -n "$hit" ] || continue
+    finding "$f" "${hit%%:*}" "runs ssh into a machine unguarded: call vm_ssh, guarded (tool/ci/guard_lib.sh) or tool/ci/guest_output.sh, or send its output to /dev/null"
+  done < <(grep -n -E '("\$\{VM_SSH\[@\]\}"|(^|[^A-Za-z_-])ssh -F |sshpass -e ssh )' "$f" |
+    grep -v -E '^[0-9]+:[[:space:]]*#|guarded|guest_output\.sh|>[[:space:]]*/dev/null 2>&1|-e "ssh -F ' || true)
+done
+end_section "every ssh into a machine is guarded"
+
 # ── 20. a call to a phone ends with its limit ─────────────────────────
 begin "a call to a phone ends with its limit, and a captured one under bounded_out"
 # Every script is read twice: first for the functions that call bounded, then for

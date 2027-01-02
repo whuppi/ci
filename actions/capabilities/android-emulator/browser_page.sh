@@ -48,6 +48,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/page_lib.sh"
+source "$here/../../../tool/ci/guard_lib.sh"
 
 adb="${ANDROID_EMULATOR_ADB:-${ANDROID_HOME:?ANDROID_HOME is not set}/platform-tools/adb}"
 serial="${ANDROID_EMULATOR_SERIAL:-emulator-5554}"
@@ -108,11 +109,9 @@ watch() {
   done
 }
 
-# report [<port>]: see the header. Each part is printed whether or not the one
-# before it could be read.
-report() {
-  local port="${1:-}" shot=test-results/android-browser-page.png screens
-  echo "::group::the phone's ports, screen and load, and this machine's load"
+# What the phone says in a report, which its app can write: printed under the guard.
+phone_state() {
+  local port="$1"
   echo "forwarded to this machine:"
   adb_ reverse --list || true
   if [ -n "$port" ]; then
@@ -124,6 +123,17 @@ report() {
   adb_ shell dumpsys activity activities | grep -E 'ResumedActivity' || true
   adb_ shell cat /proc/loadavg || true
   adb_ shell cat /proc/meminfo | sed -n 1,3p || true
+}
+phone_log() {
+  adb_ logcat -d -t 4000 | grep -iE "$package|gecko|chromium *:|fenix|ActivityManager|ActivityTaskManager|lowmemorykiller|AndroidRuntime" | grep -v ' StrictMode' | tail -200 || true
+}
+
+# report [<port>]: see the header. Each part is printed whether or not the one
+# before it could be read.
+report() {
+  local port="${1:-}" shot=test-results/android-browser-page.png screens
+  echo "::group::the phone's ports, screen and load, and this machine's load"
+  guarded phone_state "$port"
   uptime || true
   echo "::endgroup::"
   if save_screen "$shot"; then
@@ -140,7 +150,7 @@ report() {
   fi
   if [ -n "$screens" ] || [ -s "$shot" ]; then page_kept; fi
   echo "::group::the phone's log: $package, the activity manager, memory kills and crashes"
-  adb_ logcat -d -t 4000 | grep -iE "$package|gecko|chromium *:|fenix|ActivityManager|ActivityTaskManager|lowmemorykiller|AndroidRuntime" | grep -v ' StrictMode' | tail -200 || true
+  guarded phone_log
   echo "::endgroup::"
 }
 

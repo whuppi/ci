@@ -16,7 +16,7 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin"
 cp "$here/extract_xcode.sh" "$here/macos_vm_lib.sh" "$here/macos_vm_limits.sh" "$here/vm_start.sh" "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$dir/ci/tool/ci/"
 for stub in ../../../tool/ci/apt_install.sh mount_volume.sh pull_tart_image.sh; do
   printf 'echo "%s $*" >> "$CALLS"\n' "${stub##*/}" > "$scripts/$stub"
 done

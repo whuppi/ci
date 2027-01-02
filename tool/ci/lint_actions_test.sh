@@ -790,6 +790,16 @@ done
 ok "every rule prints its findings in one run"
 
 fresh
+printf '#!/usr/bin/env bash\n# Connects.\nssh -F "$cfg" guest true\n"${VM_SSH[@]}" uname\n' > "$d/actions/capabilities/cap/y.sh"
+printf '#!/usr/bin/env bash\n# Does.\nguarded ssh -F "$cfg" guest true\nssh -F "$cfg" guest true > /dev/null 2>&1\n# ssh -F in words\n' > "$d/actions/capabilities/cap/z.sh"
+lint "$d"
+for want in 'cap/y.sh:3: runs ssh into a machine unguarded' 'cap/y.sh:4: runs ssh into a machine unguarded'; do
+  case "$out" in *"$want"*) ;; *) fail "guard: '$want' missing: $out" ;; esac
+done
+if grep 'cap/z.sh:[0-9]*: runs ssh' <<< "$out" > /dev/null; then fail "guard: a guarded, thrown-away or commented call is a finding: $out"; fi
+ok "an ssh into a machine with no guard is a finding, and a guarded one is not"
+
+fresh
 
 mkdir "$work/nobin"
 code=0

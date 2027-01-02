@@ -21,7 +21,7 @@ cp "$real/guest_macos_setup.sh" "$here/"
 # The check of the system is a stub that writes down what it was asked; check_label_test.sh
 # proves the check itself.
 printf 'echo "check_label ${ROW_LABEL:-} ${ROW_VIRTUAL_MAC:-}" >> "$CALLS"\nexit "${LABEL_EXIT:-0}"\n' > "$dir/actions/hardware/check_label.sh"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$dir/tool/ci/"
 keys="$dir/tool/row_keys.txt"
 if grep -E '^[+]?cache([[:space:]]|$)' "$root/tool/row_keys.txt" > /dev/null; then
   cp "$root/tool/row_keys.txt" "$keys"

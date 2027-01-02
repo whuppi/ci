@@ -85,6 +85,7 @@ source "$here/android_emulator_limits.sh"
 source "$here/../../../tool/ci/capability_lib.sh"
 source "$here/settle.sh"
 source "$here/adb_log.sh"
+source "$here/../../../tool/ci/guard_lib.sh"
 WATCHDOG="${ANDROID_EMULATOR_WATCHDOG:-$here/teardown_watchdog.sh}"
 INSTALL_FIREFOX="${ANDROID_EMULATOR_INSTALL_FIREFOX:-$here/install_firefox_android.sh}"
 BROWSER_PAGE="${ANDROID_EMULATOR_BROWSER_PAGE:-$here/browser_page.sh}"
@@ -173,11 +174,13 @@ alive() {
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
+crash_lines() { adb_ logcat -b crash -d 2>/dev/null | tail -60 || true; }
+
 # What the phone itself saw when a step on it failed: a crash of its system or
 # of an app.
 crash_log() {
   echo "::group::the phone's crash log"
-  adb_ logcat -b crash -d 2>/dev/null | tail -60 || true
+  guarded crash_lines
   echo "::endgroup::"
 }
 

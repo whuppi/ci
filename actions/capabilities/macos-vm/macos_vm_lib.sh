@@ -53,6 +53,7 @@
 lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$lib_dir/../../../tool/ci/capability_lib.sh"
 source "$lib_dir/macos_vm_limits.sh"
+source "$lib_dir/../../../tool/ci/guard_lib.sh"
 # shellcheck source=actions/capabilities/macos-vm/vm_start.sh
 source "$lib_dir/vm_start.sh"
 
@@ -219,9 +220,11 @@ vm_ssh_command() {
   VM_SSH=(ssh "${SSH_OPTIONS[@]}" -i "$vm/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes runner@127.0.0.1)
 }
 
+# Every call into the guest goes through vm_ssh or vm_ssh_password (or
+# tool/ci/guest_output.sh), so no word of the guest is a workflow command.
 vm_ssh() {
   vm_ssh_command
-  "${VM_SSH[@]}" "$@"
+  guarded "${VM_SSH[@]}" "$@"
 }
 
 # The password is the user's own name and no secret: ssh listens on 127.0.0.1 only, and
@@ -230,7 +233,7 @@ vm_ssh() {
 vm_ssh_password() {
   local user="${VM_LOGIN:-runner}"
   vm_ssh_options
-  SSHPASS="$user" sshpass -e ssh "${SSH_OPTIONS[@]}" -o PubkeyAuthentication=no \
+  SSHPASS="$user" guarded sshpass -e ssh "${SSH_OPTIONS[@]}" -o PubkeyAuthentication=no \
     -o PreferredAuthentications=password,keyboard-interactive -o NumberOfPasswordPrompts=1 "$user@127.0.0.1" "$@"
 }
 

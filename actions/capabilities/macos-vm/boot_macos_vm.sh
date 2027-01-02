@@ -119,6 +119,7 @@ else
   # Where the qemu here has the option, it may start no program and gain no right.
   if qemu-system-x86_64 -help 2> /dev/null | grep -e '-sandbox' > /dev/null; then
     VM_ARGS+=(-sandbox "on,spawn=deny,elevateprivileges=deny")
+    echo "macos-vm: qemu is sandboxed"
   fi
   vm_start -drive "id=hd,if=none,format=qcow2,cache=unsafe,discard=unmap,file=$vm/disk.qcow2" \
     -device "ide-hd,bus=sata.4,drive=hd,rotation_rate=1"

@@ -46,6 +46,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/../../../tool/ci/capability_lib.sh"
+source "$here/../../../tool/ci/guard_lib.sh"
 CI_ROOT="$(ci_root)"
 source "$CI_ROOT/tool/versions.env"
 
@@ -175,14 +176,14 @@ fi
 # ssh answers while cloud-init still writes the guest's files, /etc/apt/sources.list among them, and
 # an apt that reads half a list fails. Its own errors (1) and warnings (2) are not this row's.
 settled=0
-BOUNDED_SUBJECT=linux-vm bounded "$LINUX_VM_SSH_LIMIT" ssh -F "$dir/ssh_config" linux-vm 'cloud-init status --wait > /dev/null' || settled=$?
+BOUNDED_SUBJECT=linux-vm bounded "$LINUX_VM_SSH_LIMIT" guarded ssh -F "$dir/ssh_config" linux-vm 'cloud-init status --wait > /dev/null' || settled=$?
 case "$settled" in
   0 | 1 | 2) ;;
   *) echo "::error::linux-vm: cloud-init did not finish in the guest (exit $settled)" >&2; exit 1 ;;
 esac
 
 echo "linux-vm: up"
-ssh -F "$dir/ssh_config" linux-vm 'uname -r; ldd --version | sed -n 1p'
+guarded ssh -F "$dir/ssh_config" linux-vm 'uname -r; ldd --version | sed -n 1p'
 
 write_result dir "$dir"
 write_result port "$port"

@@ -21,7 +21,7 @@ here="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$here" "$dir/ci/actions/row-run" "$dir/ci/tool/ci"
 cp "$real"/*.sh "$here/"
 cp "$root/actions/row-run/row_limit.sh" "$dir/ci/actions/row-run/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guest_output.sh" \
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$root/tool/ci/guest_output.sh" \
   "$root/tool/ci/take_results.sh" "$root/tool/ci/take_results.py" "$dir/ci/tool/ci/"
 printf 'make\nfvm\ttrue\nlinux-packages\nandroid-emulator\tfalse\napi-level\nios-simulator\tfalse\n' > "$dir/ci/tool/row_keys.txt"
 

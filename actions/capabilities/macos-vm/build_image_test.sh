@@ -26,7 +26,7 @@ has() { grep -F -- "$2" "$1" > /dev/null || { cat "$1" >&2; fail "$1 lacks: $2";
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin" "$dir/tmp"
 cp "$here"/*.sh "$here"/*.py "$here"/*.plist "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt $*" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 printf 'import time\ntime.sleep(60)\n' > "$scripts/serve_guest.py"
 cat > "$scripts/type_keys.py" <<'STUB'

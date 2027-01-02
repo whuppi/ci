@@ -18,7 +18,7 @@ hasnt() { if grep -F -- "$2" "$1" > /dev/null; then cat "$1" >&2; fail "$1 has: 
 scripts="$dir/ci/actions/capabilities/macos-vm"
 mkdir -p "$scripts" "$dir/ci/tool/ci" "$dir/bin"
 cp "$here"/*.sh "$here"/*.go "$here"/*.py "$scripts/"
-cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$dir/ci/tool/ci/"
+cp "$root/tool/ci/capability_lib.sh" "$root/tool/ci/wait_lib.sh" "$root/tool/ci/guard_lib.sh" "$dir/ci/tool/ci/"
 printf '#!/usr/bin/env bash\necho "apt" >> "$CALLS"\n' > "$dir/ci/tool/ci/apt_install.sh"
 pinned="sha256:$(printf '%064d' 7)"
 echo "CIRRUS_MACOS_GOLDEN_GATE_XCODE_27_2_DIGEST=\"$pinned\"" > "$dir/pins"

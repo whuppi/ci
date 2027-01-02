@@ -43,8 +43,11 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || usage
 
-guest() { ssh -F "$cfg" linux-vm "$@"; }
-copy() { rsync -a -s -e "ssh -F $cfg" "$@"; }
+source "$here/../../../tool/ci/guard_lib.sh"
+# The guest's shell start file can print before any command, once the package's code
+# has run in it: every call is guarded.
+guest() { guarded ssh -F "$cfg" linux-vm "$@"; }
+copy() { guarded rsync -a -s -e "ssh -F $cfg" "$@"; }
 
 # prepare <folder>: the folder exists in the guest and `runner` owns it.
 prepare() {
