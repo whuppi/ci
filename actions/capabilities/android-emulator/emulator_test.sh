@@ -60,7 +60,9 @@ case "$*" in
   *"getprop init.svc.bootanim"*) case "${BOOTANIM:-stopped}" in none) ;; *) printf '%s\r\n' "${BOOTANIM:-stopped}" ;; esac ;;
   *"pm path android"*) echo "package:/system/framework/framework-res.apk" ;;
   *"input keyevent"*) [ -z "${PREPARE_FAIL:-}" ] || exit 1 ;;
-  *"am wait-for-broadcast-idle"*) [ -z "${BROADCASTS_BUSY:-}" ] || exec sleep 30 ;;
+  *"am wait-for-broadcast-idle"*) [ -z "${BROADCASTS_BUSY:-}" ] || exec sleep 30
+    # BROADCASTS_FAIL: that many calls end with an error of their own first.
+    if [ "$(cat "$STATE/idle-calls" 2>/dev/null | wc -l | tr -d ' ')" -lt "${BROADCASTS_FAIL:-0}" ]; then echo x >> "$STATE/idle-calls"; echo "cmd: Failure calling service activity" >&2; exit 20; fi ;;
   *"dumpsys window"*) if [ -n "${NO_FOCUS:-}" ]; then printf '  mCurrentFocus=null\r\n'; else printf '  mCurrentFocus=Window{1 u0 Home}\r\n'; fi ;;
   *"shell uptime"*) printf 'load average: 9.00, 8.00, 7.00\r\n' ;;
 esac
@@ -183,7 +185,7 @@ ok "snapshot: an emulator that never settles is an error, shows its log and leav
 # stub saying so. A device whose settings command gives no answer does not.
 fresh
 run 1 snapshot -- NO_SETTINGS=1 EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.3
-grep -E "the settings command did not answer: 'settings_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the settings step is not named with the time left"; }
+grep -E "the settings command did not answer in what was left of the 0\.3 s for the settling: 'settings_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the settings step is not named with the time left"; }
 
 # The services take their first 8 looks (about 1 s here) of one 6 s window; the
 # settings step must then be waited for with only the time left, so its expiry
@@ -191,7 +193,7 @@ grep -E "the settings command did not answer: 'settings_probe' did not succeed i
 # would show.
 fresh
 run 1 snapshot -- SERVICE_SLOW=8 NO_SETTINGS=1 EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=6 ANDROID_EMULATOR_SETTLE_PAUSE=0.1
-left="$(sed -n "s/^::error::the settings command did not answer: 'settings_probe' did not succeed in \([0-9.]*\) seconds$/\1/p" "$dir/out")"
+left="$(sed -n "s/^::error::the settings command did not answer in what was left of the 6 s for the settling: 'settings_probe' did not succeed in \([0-9.]*\) seconds$/\1/p" "$dir/out")"
 { [ -n "$left" ] && awk -v l="$left" 'BEGIN { exit !(l > 1 && l < 5.5) }'; } || { cat "$dir/out" >&2; fail "the settings step did not get only the time left: '$left'"; }
 ok "a services step that eats most of the window leaves the settings step only the rest"
 ok "snapshot: a device with no settings service settles, and one whose settings command gives no answer does not"
@@ -201,7 +203,7 @@ ok "snapshot: a device with no settings service settles, and one whose settings 
 # says running is not.
 fresh
 run 1 snapshot -- BOOTANIM=running EMU_PARTIAL=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.3
-grep -E "the package manager did not answer: 'package_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the package manager step is not named with the time left"; }
+grep -E "the package manager did not answer in what was left of the [0-9.]+ s for the settling: 'package_probe' did not succeed in [0-9.]+ seconds" "$dir/out" > /dev/null || { cat "$dir/out" >&2; fail "the package manager step is not named with the time left"; }
 ok "snapshot: a device with no boot animation service settles, and one whose animation still runs does not"
 
 # An adb call that never returns is ended, so the boot limit is still a limit.
@@ -241,7 +243,7 @@ ok "run: an AVD that exists is not created again, and an empty SNAP_FLAG adds no
 # android-accel: none boots with no accelerator and waits by the software limits.
 : > "$dir/log"
 run 0 run 'true' -- SNAP_FLAG=-no-snapshot INPUTS_ACCEL=none
-has "$dir/log" "emulator -port 5554 -avd test -accel off -no-snapshot -gpu swiftshader_indirect"
+has "$dir/log" "emulator -port 5554 -avd test -accel off -cores 1 -no-snapshot -gpu swiftshader_indirect"
 : > "$dir/log"
 run 1 run 'true' -- SNAP_FLAG= INPUTS_ACCEL=kvm
 has "$dir/out" "accel is empty or 'none', not 'kvm'"
@@ -440,6 +442,36 @@ has "$dir/out" "::error::android-emulator: the broadcasts of the boot were not d
 hasnt "$dir/log" "input keyevent"
 hasnt "$dir/log" "watchdog"
 ok "run: broadcasts that never go idle fail by name at ANDROID_EMULATOR_IDLE_LIMIT, before any input"
+
+# A call that ends with an error is asked again until the deadline, and what it said is kept.
+fresh
+rm -f "$dir/state/idle-calls"
+run 0 run 'true' -- BROADCASTS_FAIL=2 ANDROID_EMULATOR_SETTLE_PAUSE=0.1
+has "$dir/out" "am wait-for-broadcast-idle ended with 20: cmd: Failure calling service activity"
+has "$dir/out" "it is asked again"
+has "$dir/out" "broadcasts idle after"
+fresh
+rm -f "$dir/state/idle-calls"
+run 1 run 'true' -- BROADCASTS_FAIL=1000 ANDROID_EMULATOR_IDLE_LIMIT=3 ANDROID_EMULATOR_SETTLE_PAUSE=0.1
+has "$dir/out" "seconds of the 3 given"
+has "$dir/out" "the last answer ended with 20: cmd: Failure calling service activity"
+hasnt "$dir/log" "input keyevent"
+ok "run: an am that fails is asked again within the limit, and the error names the time taken and its last words"
+
+# With no accelerator every boot is cold, so a phone that does not settle is not booted again.
+fresh
+: > "$dir/log"
+run 1 run 'true' -- SNAP_FLAG=-no-snapshot INPUTS_ACCEL=none BOOT_MODE=never ANDROID_EMULATOR_BOOT_LIMIT=0.3
+has "$dir/out" "::error::android-emulator: the emulator did not settle; with no accelerator the boot was cold already"
+hasnt "$dir/out" "booting once more"
+[ "$(grep -c '^emulator -port' "$dir/log")" = 1 ] || fail "the phone was booted $(grep -c '^emulator -port' "$dir/log") times"
+ok "run: accel none boots once; a phone that does not settle is an error with no second boot"
+
+# What the settling was given is in the words of its failure.
+fresh
+run 1 run 'true' -- SNAP_FLAG=-no-snapshot NO_SETTINGS=1 ANDROID_EMULATOR_SETTLE_LIMIT=0.5
+has "$dir/out" "the settings command did not answer in what was left of the 0.5 s for the settling"
+ok "run: a settle step that ran out says how long the settling was given in all"
 
 fresh
 run 1 run 'true' -- NO_FOCUS=1 ANDROID_EMULATOR_FOCUS_LIMIT=0.3

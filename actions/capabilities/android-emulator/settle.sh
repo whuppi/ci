@@ -77,6 +77,12 @@ focus_probe() {
   adb_ shell dumpsys window 2>/dev/null | grep 'mCurrentFocus=Window{' >/dev/null || return 1
 }
 
+# One wait for the boot's broadcasts, ended at the seconds given.
+ask_idle() {
+  local limit="$1"
+  bounded_out "$limit" "$ADB" -s "$SERIAL" shell am wait-for-broadcast-idle
+}
+
 # Settled services are not yet a phone that takes input: after a boot, or a
 # resumed snapshot, a slow guest is still delivering the boot's broadcasts and
 # may have no window to give an event to, and `input` then waits for one. So
@@ -86,10 +92,25 @@ focus_probe() {
 ready_for_input() {
   local start=$SECONDS
   if [ "${API%%.*}" -ge 26 ]; then
-    if ! bounded "$ANDROID_EMULATOR_IDLE_LIMIT" "$ADB" -s "$SERIAL" shell am wait-for-broadcast-idle >/dev/null; then
-      echo "::error::android-emulator: the broadcasts of the boot were not delivered: 'am wait-for-broadcast-idle' did not succeed within $ANDROID_EMULATOR_IDLE_LIMIT seconds" >&2
-      return 1
-    fi
+    # A busy guest can end the call with an error long before the limit, so it is
+    # asked again until the deadline, and what it said is kept for the reader.
+    local deadline said status tries=0 last=""
+    deadline="$(clock_at "$ANDROID_EMULATOR_IDLE_LIMIT")"
+    while :; do
+      status=0
+      tries=$((tries + 1))
+      said="$(ask_idle "$(clock_left "$deadline")" 2>&1)" || status=$?
+      [ "$status" != 0 ] || break
+      said="$(grep -v '^ *$' <<< "$said" | tail -n 1)"
+      # A call the deadline cut says nothing of the phone; the answer before it does.
+      if [ "$status" != 124 ] || [ -z "$last" ]; then last="ended with $status: ${said:-it said nothing}"; fi
+      if clock_past "$(clock_at)" "$deadline"; then
+        echo "::error::android-emulator: the broadcasts of the boot were not delivered: 'am wait-for-broadcast-idle' did not succeed in $((SECONDS - start)) seconds of the $ANDROID_EMULATOR_IDLE_LIMIT given, over $tries tries; the last answer $last" >&2
+        return 1
+      fi
+      log "am wait-for-broadcast-idle $last, after $((SECONDS - start))s; it is asked again"
+      sleep "$ANDROID_EMULATOR_SETTLE_PAUSE"
+    done
     log "broadcasts idle after $((SECONDS - start))s"
   fi
   start=$SECONDS
@@ -142,10 +163,12 @@ settle() {
   log "boot_completed after $((SECONDS - start))s"
   start=$SECONDS
   deadline="$(clock_at "$ANDROID_EMULATOR_SETTLE_LIMIT")"
+  # The steps share one window, so a step's own seconds say little without it.
+  local window="in what was left of the $ANDROID_EMULATOR_SETTLE_LIMIT s for the settling"
   for svc in package activity input window; do
-    settle_step "service $svc not published" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" service_probe "$svc" || return 1
+    settle_step "service $svc not published $window" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" service_probe "$svc" || return 1
   done
-  settle_step "the settings command did not answer" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" settings_probe || return 1
-  settle_step "the package manager did not answer" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" package_probe || return 1
+  settle_step "the settings command did not answer $window" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" settings_probe || return 1
+  settle_step "the package manager did not answer $window" "$(clock_left "$deadline")" "$ANDROID_EMULATOR_SETTLE_PAUSE" package_probe || return 1
   log "settled after $((SECONDS - start))s more"
 }

@@ -1,0 +1,152 @@
+name: Probe - the Android row of the Mac as built, four copies
+
+# A probe branch only: the change to test and the folder probe/. The row of checks.yml
+# as the model writes it, through actions/row, four copies on whatever processors come,
+# so that a slow one has a fair chance. A root daemon in the guest posts a sample every
+# 5 s to the runner and the runner watches QEMU, so that a red copy can be read.
+on:
+  push:
+    branches: ['probe/android-limits']
+
+permissions: {}
+
+jobs:
+  death:
+    name: ${{ matrix.variant }} (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        variant: [asis]
+        copy: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: ci
+
+      - name: The runner, the change of this variant, and the recorders
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          model="$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')"
+          echo "::notice::probe: host processor '$model', $(nproc) processors"
+          python3 -I ci/probe/patch.py ci "$VARIANT"
+          mkdir -p "$RUNNER_TEMP/probe"
+          nohup python3 -I ci/probe/collect.py "$RUNNER_TEMP/probe/guest.log" > "$RUNNER_TEMP/probe/collect.log" 2>&1 &
+          nohup bash ci/probe/observer.sh "$RUNNER_TEMP/macos-vm" "$RUNNER_TEMP/probe" > "$RUNNER_TEMP/probe/host.log" 2>&1 &
+
+      - name: Use this checkout's own actions, from a package beside it
+        if: matrix.variant != 'plain'
+        shell: bash
+        run: bash ci/tool/ci/self_package.sh ci
+
+      - name: Run the row with this checkout's own actions
+        if: matrix.variant != 'plain'
+        uses: ./ci/actions/row
+        with:
+          image-key: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+          row: >-
+            {"name": "capability: Android emulator no accelerator, API 30 (macos-x64)",
+            "runner": "ubuntu-24.04", "virtual_mac": "mac-15-intel", "needs_key": true,
+            "label": "macos-15-intel", "make": "check-android-emulator", "android-emulator": true,
+            "android-emulator-reconcile": false, "hw-accel": true, "android-accel": "none",
+            "api-level": "30", "timeout_minutes": 60, "job_timeout_minutes": 64, "class": "base"}
+
+      - name: Boot the x64 machine
+        if: matrix.variant == 'plain'
+        id: vm
+        uses: ./ci/actions/capabilities/macos-vm
+        env:
+          MACOS_VM_IMAGE_KEY: ${{ secrets.MACOS_VM_IMAGE_KEY }}
+        with:
+          arch: x64
+
+      - name: Everything in one connection
+        if: matrix.variant == 'plain'
+        shell: bash
+        env:
+          DIR: ${{ steps.vm.outputs.dir }}
+        run: |
+          set -euo pipefail
+          sdk="$(cd "${ANDROID_HOME:?}" && pwd)"
+          cat > "$RUNNER_TEMP/probe/plain.sh" <<'GUEST'
+          set -uo pipefail
+          ci=/Users/runner/ci
+          cd "$ci" || exit 1
+          bash probe/sampler.sh install || exit 1
+          source tool/versions.env
+          echo "probe: stage jdk at $(date -u +%H:%M:%S)"
+          bash tool/fetch_verified.sh \
+            "https://aka.ms/download-jdk/microsoft-jdk-$JDK_VERSION-macos-x64.tar.gz" "$JDK_SHA256_MACOS_X64" /tmp/jdk.tar.gz || exit 1
+          mkdir -p /Users/runner/jdk && tar -xzf /tmp/jdk.tar.gz -C /Users/runner/jdk && rm -f /tmp/jdk.tar.gz || exit 1
+          java_bin="$(find /Users/runner/jdk -path '*/Contents/Home/bin/java' | sed -n 1p)"
+          [ -n "$java_bin" ] || exit 1
+          export JAVA_HOME="${java_bin%/bin/java}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export ANDROID_HOME=/Users/runner/android-sdk ANDROID_SDK_ROOT=/Users/runner/android-sdk
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export RUNNER_OS=macOS CI=true ANDROID_EMULATOR_LEVEL=30
+          echo "probe: stage sdk at $(date -u +%H:%M:%S)"
+          INPUTS_API_LEVEL=30 INPUTS_IMAGE="" RESULT_FILE="" bash actions/capabilities/android-emulator/emulator_version.sh || exit 1
+          echo "probe: stage adb at $(date -u +%H:%M:%S)"
+          bash actions/capabilities/android-emulator/adb_start.sh || exit 1
+          printf 'export SETUP_START_CLOCK=%s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" > /Users/runner/phone-env.sh
+          echo "probe: stage emulator at $(date -u +%H:%M:%S)"
+          INPUTS_ACCEL=none SNAP_FLAG=-no-snapshot INPUTS_API_LEVEL=30 INPUTS_IMAGE="" INPUTS_FIREFOX_ANDROID=false \
+            INPUTS_RECONCILE=false ROW_MAKE=check-android-emulator ROW_TIMEOUT=60 INPUTS_ENV_FILE=/Users/runner/phone-env.sh \
+            bash actions/capabilities/android-emulator/emulator.sh run "make -C $ci check-android-emulator"
+          GUEST
+          vm="$(cd "$DIR" && pwd)"
+          if [ -f "$vm/limits.sh" ]; then source "$vm/limits.sh"; fi
+          source ci/actions/capabilities/macos-vm/macos_vm_lib.sh
+          COPYFILE_DISABLE=1 tar -C ci -cf - . | vm_ssh 'rm -rf ci && mkdir ci && tar -C ci -xf -'
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort | tail -n 1)"
+          tar -C "${manager%/bin/sdkmanager}" -cf - . |
+            vm_ssh 'mkdir -p android-sdk/cmdline-tools/latest && tar -C android-sdk/cmdline-tools/latest -xf -'
+          vm_ssh 'cat > plain.sh' < "$RUNNER_TEMP/probe/plain.sh"
+          vm_ssh "bash -l plain.sh"
+
+      - name: Stop the machine
+        if: always() && matrix.variant == 'plain' && steps.vm.outputs.dir != ''
+        shell: bash
+        env:
+          MACOS_VM_DIR: ${{ steps.vm.outputs.dir }}
+        run: bash ci/actions/capabilities/macos-vm/stop_macos_vm.sh
+
+      - name: What the recorders saw
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          p="$RUNNER_TEMP/probe"
+          : > "$p/stop"
+          echo "::group::the runner's view"; cat "$p/host.log"; echo "::endgroup::"
+          echo "::group::the guest's last samples"; tail -n 400 "$p/guest.log"; echo "::endgroup::"
+          echo "::group::launchd, sshd and shutdown lines of the guest's log"
+          grep -a -E 'shutdown|bootstrap|removing|domain|signal|exited|killing|panic|sshd' "$p/guest.log" | tail -n 200
+          echo "::endgroup::"
+          echo "::group::processor resets"; grep -a -c 'CPU Reset' "$RUNNER_TEMP/macos-vm/reset.log" || true; echo "::endgroup::"
+          echo "::group::the serial log's end"; tail -n 60 "$RUNNER_TEMP/macos-vm/serial.log" | cut -c1-300; echo "::endgroup::"
+          samples="$(grep -a -c '^##### runner' "$p/guest.log" || true)"
+          echo "::notice::probe: ${samples:-0} samples from the guest, the last at $(grep -a '^##### runner' "$p/guest.log" | tail -n 1 | awk '{ print $3 }'); the runner's last line: $(tail -n 1 "$p/host.log")"
+
+      # The state folder also holds the machine's key and disks: these files alone leave it.
+      - name: Keep the records
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: death-${{ matrix.variant }}-${{ matrix.copy }}
+          path: |
+            ${{ runner.temp }}/probe/*.log
+            ${{ runner.temp }}/probe/screens/*.png
+            ${{ runner.temp }}/macos-vm/qemu.log
+            ${{ runner.temp }}/macos-vm/serial.log
+            ${{ runner.temp }}/macos-vm/reset.log
+          if-no-files-found: warn
