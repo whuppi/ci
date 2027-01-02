@@ -6,8 +6,8 @@
 # commands all call it. A command that outlasts the limit ends with 124 and a line
 # that names the target; its output and status are otherwise the command's own. At
 # the limit the command's whole process group ends, so a browser it started goes
-# too, and on a Mac runner every booted simulator is shut down, which the group does not
-# hold. Before that, a row with an iOS simulator saves what tells how its page was lost
+# too, and on a Mac runner the simulator the row booted (IOS_SIMULATOR_UDID of the env
+# file) is shut down, which the group does not hold; no other simulator is touched. Before that, a row with an iOS simulator saves what tells how its page was lost
 # (ios-simulator/lost_page.sh), since nothing can be read from a phone that is off.
 #
 #   row_limit.sh <command> [args...]
@@ -30,12 +30,12 @@
 # runner uses, so nothing changes when they are unset:
 #   ROW_RUN_RESERVE_LIMIT    seconds of the row's time kept back after the target (default 60)
 #   ROW_RUN_HUNG_LIMIT       seconds the hung target may run, kept back from the row (default 120)
-#   ROW_RUN_SHUTDOWN_LIMIT   seconds the simulators' shutdown may take (default 60)
+#   ROW_RUN_SHUTDOWN_LIMIT   seconds the simulator's shutdown may take (default 60)
 #   ROW_RUN_EVIDENCE_LIMIT   seconds the evidence of a lost page may take (default 120)
 #   ROW_RUN_AFTER_LIMIT      seconds of the job kept for the steps after this one (default 120)
 #   ROW_RUN_LOST_PAGE        the script that saves the evidence (default lost_page.sh of ios-simulator)
 : "${ROW_RUN_RESERVE_LIMIT:=60}"   # the post steps and the log upload after the target
-: "${ROW_RUN_SHUTDOWN_LIMIT:=60}"   # the simulators' shutdown at the limit
+: "${ROW_RUN_SHUTDOWN_LIMIT:=60}"   # the simulator's shutdown at the limit
 : "${ROW_RUN_EVIDENCE_LIMIT:=120}"   # what a lost page left, at the row's limit
 : "${ROW_RUN_AFTER_LIMIT:=120}"   # the uploads and post steps after the shutdown
 : "${ROW_RUN_HUNG_LIMIT:=120}"   # the row's hung target reads the files the target wrote
@@ -115,10 +115,13 @@ if [ "$status" -eq 124 ] && [ -n "${ROW_HUNG:-}" ]; then
   echo "::endgroup::"
 fi
 # A booted simulator belongs to the system, not to the target's group, and keeps a
-# small Mac busy while the steps that report the target run.
-# Only on a runner, where the machine is the row's own: a developer's simulators stay.
+# small Mac busy while the steps that report the target run. Only the device the row
+# booted is ci's: a kept Mac has its owner's simulators too.
 if [ "$status" -eq 124 ] && [ "${GITHUB_ACTIONS:-}" = true ] && command -v xcrun > /dev/null 2>&1; then
-  BOUNDED_SUBJECT="row" bounded "$ROW_RUN_SHUTDOWN_LIMIT" xcrun simctl shutdown all ||
-    echo "::warning::row: the simulators could not be shut down" >&2
+  udid="$(bash -c 'unset IOS_SIMULATOR_UDID; . "$1" > /dev/null 2>&1; printf %s "${IOS_SIMULATOR_UDID:-}"' _ "$INPUTS_ENV_FILE")"
+  if [ -n "$udid" ]; then
+    BOUNDED_SUBJECT="row" bounded "$ROW_RUN_SHUTDOWN_LIMIT" xcrun simctl shutdown "$udid" ||
+      echo "::warning::row: the simulator $udid could not be shut down" >&2
+  fi
 fi
 exit "$status"

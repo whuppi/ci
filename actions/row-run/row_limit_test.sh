@@ -3,7 +3,7 @@
 # no timeout, a run with no setup clock, and a row whose setup used all its time are
 # refused before the command runs; a command that outlasts the row's time ends with
 # 124 and a line naming the target; at the limit a process left behind ends too and
-# the simulators are shut down, after a row with an iOS simulator has saved what a lost page
+# the row's simulator is shut down, after a row with an iOS simulator has saved what a lost page
 # left, in the time the job has for it. Run by `make test-tools`.
 set -euo pipefail
 
@@ -108,26 +108,30 @@ ok "a hung command that hangs too ends at ROW_RUN_HUNG_LIMIT"
 printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
 printf '#!/usr/bin/env bash\n( sleep 30 & echo $! > "%s/orphan" )\nsleep 30\n' "$dir" > "$dir/orphaning.sh"
 chmod +x "$dir/orphaning.sh"
+echo 'export IOS_SIMULATOR_UDID=ROW-DEVICE' >> "$dir/short.sh"
 : > "$dir/xcrun.log"
 run 124 ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/orphaning.sh"
 orphan="$(cat "$dir/orphan")"
 kill -0 "$orphan" 2>/dev/null && { kill "$orphan" || true; fail "a process the target left behind, no child of it any more, still runs"; }
 ok "at the limit a process the target left behind ends with it"
-grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "the simulators were not shut down: $(cat "$dir/xcrun.log")"
+[ "$(cat "$dir/xcrun.log")" = "xcrun simctl shutdown ROW-DEVICE" ] || fail "not the row's simulator alone was shut down: $(cat "$dir/xcrun.log")"
 : > "$dir/xcrun.log"
 run 0 -- true
 [ ! -s "$dir/xcrun.log" ] || fail "a row that ended in time touched the simulators: $(cat "$dir/xcrun.log")"
-printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/none.sh"
+run 124 ROW_TIMEOUT=0.02 IOS_SIMULATOR_UDID=A-DESK-DEVICE INPUTS_ENV_FILE="$dir/none.sh" -- "$dir/hang.sh"
+[ ! -s "$dir/xcrun.log" ] || fail "a row that booted no simulator touched one: $(cat "$dir/xcrun.log")"
+printf 'export SETUP_START_CLOCK=%s\nexport IOS_SIMULATOR_UDID=ROW-DEVICE\n' "$(clock)" > "$dir/short.sh"
 run 124 GITHUB_ACTIONS= ROW_TIMEOUT=0.02 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
-[ ! -s "$dir/xcrun.log" ] || fail "off a runner the simulators were shut down: $(cat "$dir/xcrun.log")"
-ok "at the limit the simulators are shut down, and a row that ends in time leaves them"
+[ ! -s "$dir/xcrun.log" ] || fail "off a runner a simulator was shut down: $(cat "$dir/xcrun.log")"
+ok "at the limit the simulator the row booted is shut down and no other, and a row that ends in time leaves it"
 
 printf '#!/usr/bin/env bash\nexec sleep 30\n' > "$dir/bin/xcrun"
-printf 'export SETUP_START_CLOCK=%s\n' "$(clock)" > "$dir/short.sh"
+printf 'export SETUP_START_CLOCK=%s\nexport IOS_SIMULATOR_UDID=ROW-DEVICE\n' "$(clock)" > "$dir/short.sh"
 start=$SECONDS
 run 124 ROW_TIMEOUT=0.02 ROW_RUN_SHUTDOWN_LIMIT=1 INPUTS_ENV_FILE="$dir/short.sh" -- "$dir/hang.sh"
 [ $((SECONDS - start)) -lt 15 ] || fail "a shutdown that hangs ran past ROW_RUN_SHUTDOWN_LIMIT"
-grep -F "the simulators could not be shut down" "$dir/out" > /dev/null || fail "a failed shutdown is not named: $(cat "$dir/out")"
+grep -F "the simulator ROW-DEVICE could not be shut down" "$dir/out" > /dev/null || fail "a failed shutdown is not named: $(cat "$dir/out")"
 ok "a shutdown that hangs ends at ROW_RUN_SHUTDOWN_LIMIT, is named, and the status stays 124"
 printf '#!/usr/bin/env bash\necho "xcrun $*" >> "%s/xcrun.log"\n' "$dir" > "$dir/bin/xcrun"  # the one that answers, again
 
@@ -147,11 +151,12 @@ printf '#!/usr/bin/env bash\necho "lost_page $*" >> "%s/xcrun.log"\n[ -z "${LOST
 simulator_row() {  # a row that began now, with a simulator
   printf 'export SETUP_START_CLOCK=%s\nexport IOS_SIMULATOR_EVIDENCE=/w/test-results\n' "$(clock)" > "$dir/sim.sh"
   : > "$dir/xcrun.log"
+  echo 'export IOS_SIMULATOR_UDID=ROW-DEVICE' >> "$dir/sim.sh"
 }
 simulator_row
 run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
 [ "$(cat "$dir/xcrun.log")" = "lost_page save 108.000
-xcrun simctl shutdown all" ] || fail "the evidence is not saved before the shutdown: $(cat "$dir/xcrun.log")"
+xcrun simctl shutdown ROW-DEVICE" ] || fail "the evidence is not saved before the shutdown: $(cat "$dir/xcrun.log")"
 simulator_row
 run 124 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=4 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
 grep -E '^lost_page save 5[0-9][.][0-9]+$' "$dir/xcrun.log" > /dev/null || fail "the time of the evidence is not what the job has left: $(cat "$dir/xcrun.log")"
@@ -164,15 +169,15 @@ simulator_row
 start=$SECONDS
 run 124 LOST_HANG=1 ROW_RUN_EVIDENCE_LIMIT=1 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
 [ $((SECONDS - start)) -lt 15 ] || fail "evidence that never ends ran past ROW_RUN_EVIDENCE_LIMIT"
-grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "evidence that never ends kept the simulators up: $(cat "$dir/xcrun.log")"
+grep -F 'xcrun simctl shutdown ROW-DEVICE' "$dir/xcrun.log" > /dev/null || fail "evidence that never ends kept the simulator up: $(cat "$dir/xcrun.log")"
 simulator_row
 run 124 LOST_EXIT=3 ROW_TIMEOUT=0.02 ROW_JOB_TIMEOUT=10 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
-grep -F 'xcrun simctl shutdown all' "$dir/xcrun.log" > /dev/null || fail "evidence that failed kept the simulators up: $(cat "$dir/xcrun.log")"
+grep -F 'xcrun simctl shutdown ROW-DEVICE' "$dir/xcrun.log" > /dev/null || fail "evidence that failed kept the simulator up: $(cat "$dir/xcrun.log")"
 ok "the shutdown runs and the status stays 124 when the evidence never ends or fails"
 
 simulator_row
 run 124 ROW_TIMEOUT=0.02 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- "$dir/hang.sh"
-[ "$(cat "$dir/xcrun.log")" = "xcrun simctl shutdown all" ] || fail "a job with no time past its row took it for the evidence: $(cat "$dir/xcrun.log")"
+[ "$(cat "$dir/xcrun.log")" = "xcrun simctl shutdown ROW-DEVICE" ] || fail "a job with no time past its row took it for the evidence: $(cat "$dir/xcrun.log")"
 grep -F "give it job_timeout_minutes" "$dir/out" > /dev/null || fail "a job with no time for the evidence does not say so: $(cat "$dir/out")"
 simulator_row
 run 0 ROW_RUN_LOST_PAGE="$dir/lost.sh" INPUTS_ENV_FILE="$dir/sim.sh" -- true

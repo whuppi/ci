@@ -39,7 +39,7 @@
 #                                 step of the capability's setup
 #   lost_page.sh save <seconds>   writes ios-simulator-lost.txt in that time, and prints its
 #                                 first line. actions/row-run calls it when the row reached
-#                                 its limit, before the simulators are shut down
+#                                 its limit, before the row's simulator is shut down
 #   lost_page.sh report           prints that file, and writes it first when nothing
 #                                 has: within IOS_SIMULATOR_LOST_LIMIT, and never in the last
 #                                 IOS_SIMULATOR_KEPT_LIMIT seconds of the job. actions/row
