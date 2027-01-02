@@ -4,7 +4,7 @@ name: Probe, x86Sim 0.24.0 with our translator
 # row's own steps, the registry replaced by a folder. Nothing is pushed anywhere.
 on:
   push:
-    branches: [probe/x86sim-24]
+    branches: [probe/x86sim-24-copy]
 permissions:
   contents: read
 defaults:

@@ -40,7 +40,7 @@ runs:
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/install_x86sim.sh"
 
-    # Our translator over the release's own, before the first boot copies it anywhere.
+    # Our translator over the release's own and over the copy of it that x86Sim runs.
     - shell: bash
       run: bash "$GITHUB_ACTION_PATH/install_translator.sh"
 

@@ -11,7 +11,10 @@
 # digest the manifest gives, hashed after the download; the archive unpacked into a folder of
 # its own, which holds the library, the x86Sim version it was built for, SOURCES.txt and the
 # licences; that version against the pinned X86SIM_VERSION, since a library of one version in
-# another's release is a guess; then the library over every libarm64jit.so of the release.
+# another's release is a guess; then the library over every libarm64jit.so under the state
+# folder. Without root x86Sim does not run the library of its release: the first x86sim command
+# copies the release's Darling tree to data/app/<version>/darling, and the phones run that copy,
+# so the release's file alone would change nothing.
 # Its checksum goes to translator.sha256 in the state folder, which check_translator.sh
 # compares with what the running processes have mapped.
 #
@@ -89,7 +92,7 @@ while IFS= read -r file; do
   echo "x86sim: it replaces ${was:0:16}"
   echo "x86sim: our translator is in $file"
   found=$((found + 1))
-done < <(find "$state/appimage" -type f -name libarm64jit.so)
+done < <(find "$state" -path "$work" -prune -o -type f -name libarm64jit.so -print)
 [ "$found" -gt 0 ] || die "the release holds no libarm64jit.so to replace"
 sha256_of "$work/libarm64jit.so" > "$state/translator.sha256"
 echo "x86sim: translator $(cat "$state/translator.sha256") from $ref"

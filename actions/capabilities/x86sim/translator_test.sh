@@ -111,7 +111,13 @@ digest="$(sed -n 's/^digest=//p' "$dir/result")"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "no digest came out of the push: $(cat "$dir/out")"
 ref="ghcr.io/whuppi/ci/x86sim-translator@$digest"
 
-release() { rm -rf "$dir/state"; mkdir -p "$dir/state/x86sim/appimage/usr/lib"; echo theirs > "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so"; }
+# the release's library, and the copy of it that x86Sim runs, made before the translator is installed
+release() {
+  rm -rf "$dir/state"
+  mkdir -p "$dir/state/x86sim/appimage/usr/lib" "$dir/state/x86sim/data/app/0.24.0/darling/libexec"
+  echo theirs > "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so"
+  echo theirs > "$dir/state/x86sim/data/app/0.24.0/darling/libexec/libarm64jit.so"
+}
 release
 pins ""
 run 0 "$here/install_translator.sh"
@@ -123,6 +129,7 @@ ok "with no digest pinned, x86Sim's own library stays and nothing is checked"
 pins "$ref"
 X86SIM_TRANSLATOR_LIMIT=60 run 0 "$here/install_translator.sh"
 [ "$(cat "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so")" = "our library" ] || fail "the release's library was not replaced"
+[ "$(cat "$dir/state/x86sim/data/app/0.24.0/darling/libexec/libarm64jit.so")" = "our library" ] || fail "the copy x86Sim runs was not replaced"
 [ -f "$dir/state/x86sim/translator.sha256" ] || fail "no checksum for the check"
 has "$dir/out" "it replaces $(printf 'theirs\n' | openssl dgst -sha256 -r | cut -c1-16)"
 ok "the pinned archive is fetched by its digest and put over the release's library"
@@ -178,7 +185,7 @@ echo tampered >> "$dir/registry/${digest#sha256:}"
 release; pins "$ref"
 run 1 "$here/install_translator.sh"
 has "$dir/out" "does not have the digest"
-release; rm "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so"
+release; rm "$dir/state/x86sim/appimage/usr/lib/libarm64jit.so" "$dir/state/x86sim/data/app/0.24.0/darling/libexec/libarm64jit.so"
 rm "$dir/registry/"*; : > "$dir/result"
 run 0 "$here/push_translator.sh" "$dir/built" ghcr.io/whuppi/ci/x86sim-translator:run-2
 pins "ghcr.io/whuppi/ci/x86sim-translator@$(sed -n 's/^digest=//p' "$dir/result")"
