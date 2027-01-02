@@ -1,0 +1,40 @@
+name: Probe - a phone that can be told it is slow
+
+# A probe branch only: this file and probe/. No action of ours: each job takes one ATD
+# image, finds which boot route sets ro.hw_timeout_multiplier under KVM, and boots it once
+# with no accelerator with the property set over adb as root. Two copies of each level, on
+# whatever processors they get.
+on:
+  push:
+    branches: ['probe/atd-timeout']
+
+permissions: {}
+
+jobs:
+  atd:
+    name: API ${{ matrix.api }} (${{ matrix.copy }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 31, 32, 33, 34]
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Boot the image and read what it took
+        env:
+          API: ${{ matrix.api }}
+        run: bash probe/atd.sh "$API"
+
+      - name: Keep the records
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: atd-${{ matrix.api }}-${{ matrix.copy }}
+          path: probe-out/*.log
