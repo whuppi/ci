@@ -1,0 +1,173 @@
+# Probe only, on a throwaway branch: does the row as the job's env.ROW hold, in a job with
+# no strategy and in a matrix job. Each claim is printed as proved: or refuted:. Delete the
+# branch after.
+name: Probe env row
+
+on:
+  push:
+    branches: ['probe/env-row']
+
+permissions: {}
+
+jobs:
+  plan:
+    name: "probe: plan"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      runner: ubuntu-24.04
+      flag: "true"
+      minutes: "5"
+      word: hello
+    steps:
+      - run: echo planned
+
+  draw-1:
+    name: "probe: a drawn job (ubuntu-x64) [draw 1 of 2]"
+    needs: [plan]
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: ${{ needs.plan.outputs.flag == 'true' && 5 || 6 }}
+    outputs:
+      gave_back: ${{ steps.give.outputs.gave_back }}
+    permissions:
+      contents: read
+    env:
+      ROW: |
+        {"name": "probe", "needs_key": ${{ needs.plan.outputs.flag }}, "timeout_minutes": ${{ needs.plan.outputs.minutes }}, "word": "${{ needs.plan.outputs.word }}", "draw": 1, "draws": 2}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The row as the job holds it
+        shell: bash
+        env:
+          ROW_TEXT: ${{ env.ROW }}
+        run: printf '%s\n' "$ROW_TEXT"
+      - name: A step's env
+        shell: bash
+        env:
+          KEY: ${{ fromJSON(env.ROW).needs_key == true && 'boolean true' || 'not a boolean true' }}
+          MINUTES: ${{ fromJSON(env.ROW).timeout_minutes == 5 && 'number 5' || 'not the number 5' }}
+          WORD: ${{ fromJSON(env.ROW).word }}
+        run: |
+          bash tool/ci/probe_env_row.sh "a step's env reads a boolean" "boolean true" "$KEY"
+          bash tool/ci/probe_env_row.sh "a step's env reads a number" "number 5" "$MINUTES"
+          bash tool/ci/probe_env_row.sh "a step's env reads a string" "hello" "$WORD"
+      - name: A step's with
+        uses: ./actions/probe-env-row
+        with:
+          row: ${{ env.ROW }}
+      - name: The job's runner
+        shell: bash
+        run: bash tool/ci/probe_env_row.sh "runs-on read from needs or matrix" "Linux" "$RUNNER_OS"
+      - id: give
+        shell: bash
+        run: echo "gave_back=false" >> "$GITHUB_OUTPUT"
+
+  draw-2:
+    name: "probe: a drawn job (ubuntu-x64) [draw 2 of 2]"
+    needs: [plan, draw-1]
+    if: ${{ needs.draw-1.outputs.gave_back == 'true' }}
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: ${{ needs.plan.outputs.flag == 'true' && 5 || 6 }}
+    outputs:
+      gave_back: ${{ steps.give.outputs.gave_back }}
+    permissions:
+      contents: read
+    env:
+      ROW: |
+        {"name": "probe", "needs_key": ${{ needs.plan.outputs.flag }}, "timeout_minutes": ${{ needs.plan.outputs.minutes }}, "word": "${{ needs.plan.outputs.word }}", "draw": 2, "draws": 2}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The row as the job holds it
+        shell: bash
+        env:
+          ROW_TEXT: ${{ env.ROW }}
+        run: printf '%s\n' "$ROW_TEXT"
+      - name: A step's env
+        shell: bash
+        env:
+          KEY: ${{ fromJSON(env.ROW).needs_key == true && 'boolean true' || 'not a boolean true' }}
+          MINUTES: ${{ fromJSON(env.ROW).timeout_minutes == 5 && 'number 5' || 'not the number 5' }}
+          WORD: ${{ fromJSON(env.ROW).word }}
+        run: |
+          bash tool/ci/probe_env_row.sh "a step's env reads a boolean" "boolean true" "$KEY"
+          bash tool/ci/probe_env_row.sh "a step's env reads a number" "number 5" "$MINUTES"
+          bash tool/ci/probe_env_row.sh "a step's env reads a string" "hello" "$WORD"
+      - name: A step's with
+        uses: ./actions/probe-env-row
+        with:
+          row: ${{ env.ROW }}
+      - name: The job's runner
+        shell: bash
+        run: bash tool/ci/probe_env_row.sh "runs-on read from needs or matrix" "Linux" "$RUNNER_OS"
+      - id: give
+        shell: bash
+        run: echo "gave_back=false" >> "$GITHUB_OUTPUT"
+
+  matrix:
+    name: ${{ matrix.name }}
+    needs: [plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "probe: a matrix row (ubuntu-x64)", runner: "ubuntu-24.04", needs_key: true, timeout_minutes: 5, word: hello }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    permissions:
+      contents: read
+    env:
+      ROW: "${{ toJSON(matrix) }}"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The row as the job holds it
+        shell: bash
+        env:
+          ROW_TEXT: ${{ env.ROW }}
+        run: printf '%s\n' "$ROW_TEXT"
+      - name: A step's env
+        shell: bash
+        env:
+          KEY: ${{ fromJSON(env.ROW).needs_key == true && 'boolean true' || 'not a boolean true' }}
+          MINUTES: ${{ fromJSON(env.ROW).timeout_minutes == 5 && 'number 5' || 'not the number 5' }}
+          WORD: ${{ fromJSON(env.ROW).word }}
+        run: |
+          bash tool/ci/probe_env_row.sh "a step's env reads a boolean" "boolean true" "$KEY"
+          bash tool/ci/probe_env_row.sh "a step's env reads a number" "number 5" "$MINUTES"
+          bash tool/ci/probe_env_row.sh "a step's env reads a string" "hello" "$WORD"
+      - name: A step's with
+        uses: ./actions/probe-env-row
+        with:
+          row: ${{ env.ROW }}
+      - name: The job's runner
+        shell: bash
+        run: bash tool/ci/probe_env_row.sh "runs-on read from needs or matrix" "Linux" "$RUNNER_OS"
+
+  skipped-matrix:
+    name: ${{ matrix.name }}
+    needs: [plan]
+    if: ${{ needs.plan.outputs.word == 'never' }}
+    strategy:
+      matrix:
+        include:
+          - { name: "probe: a skipped matrix row (ubuntu-x64)" }
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: echo never
+
+  # A red here, "exceeded the maximum execution time of 1 minutes", proves the claim; a green
+  # after 90 seconds refutes it.
+  clock:
+    name: "probe: a clock from needs (red at 1 minute proves it)"
+    needs: [plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ needs.plan.outputs.flag == 'true' && 1 || 30 }}
+    permissions: {}
+    steps:
+      - run: |
+          sleep 90
+          echo "refuted: timeout-minutes read from needs (still running after 90 s)"

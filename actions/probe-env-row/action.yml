@@ -1,0 +1,19 @@
+name: probe env.ROW inside a composite action
+description: Probe only. Reads the row from its input and from the job's env.
+inputs:
+  row: { description: the row as JSON, required: true }
+runs:
+  using: composite
+  steps:
+    - name: The input
+      shell: bash
+      env:
+        KEY: ${{ fromJSON(inputs.row).needs_key == true && 'boolean true' || 'not a boolean true' }}
+        MINUTES: ${{ fromJSON(inputs.row).timeout_minutes == 5 && 'number 5' || 'not the number 5' }}
+        WORD: ${{ fromJSON(inputs.row).word }}
+        INHERITED: ${{ fromJSON(env.ROW).word }}
+      run: |
+        bash tool/ci/probe_env_row.sh "a composite input holds a boolean" "boolean true" "$KEY"
+        bash tool/ci/probe_env_row.sh "a composite input holds a number" "number 5" "$MINUTES"
+        bash tool/ci/probe_env_row.sh "a composite input holds a string" "hello" "$WORD"
+        bash tool/ci/probe_env_row.sh "a composite's step reads the job's env.ROW" "hello" "$INHERITED"
