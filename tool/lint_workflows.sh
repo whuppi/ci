@@ -97,6 +97,9 @@
 #        model's virtual_macs is the switch). A repository is whuppi's when
 #        GITHUB_REPOSITORY_OWNER says so, else when its origin is
 #        github.com/whuppi/.
+#  21. a call gives an action what it declares — no input an action does not
+#        declare, and every required one, of whuppi/ci's actions at the pinned
+#        release and of the repository's own.
 #  20. the strangers' road holds nothing — a workflow on pull_request_target with
 #        rows checks nothing out and brings no tree onto the runner, reads no
 #        secret but the image key and GITHUB_TOKEN, grants no write, uses only
@@ -958,6 +961,47 @@ for f in ${wf_files[@]+"${wf_files[@]}"}; do
     | strings' | LC_ALL=C sort -u)
 done
 end_section "no Mac label is written by hand"
+
+# ── 21. a call gives an action what it declares ───────────────────────
+# GitHub only warns about an input an action does not declare, and runs it with the
+# default; a composite action does not enforce `required`. A call of whuppi/ci is
+# compared with the action.yml of the whuppi/ci this script is in, the one the
+# repository pins; a call of the repository's own action with that file.
+begin "every call of an action passes inputs it declares, and every one it requires"
+for f in ${all_files[@]+"${all_files[@]}"}; do
+  case "$f" in
+    action.yml | action.yaml | */action.yml | */action.yaml) steps='(.runs.steps // [])[]' ;;
+    .github/workflows/*.yml | .github/workflows/*.yaml) steps='(.jobs // {})[] | (.steps // [])[]' ;;
+    *) continue ;;
+  esac
+  calls="$(yq -o=json '.' "$f" 2>/dev/null | jq -c "[$steps | select((.uses // \"\") | test(\"^(whuppi/ci/actions/|\\\\./)\")) | {uses, with: ((.with // {}) | keys)}] | .[]")" || { finding "$f" 1 "the calls of its steps could not be read, so none was checked"; continue; }
+  [ -n "$calls" ] || continue
+  while IFS= read -r call; do
+    uses="$(jq -r '.uses' <<<"$call")"
+    case "$uses" in
+      whuppi/ci/*) dir="${uses#whuppi/ci/}"; dir="$tool_root/${dir%@*}" ;;
+      *) dir="./${uses#./}" ;;
+    esac
+    line="$(line_of "$f" 1 "$uses")"
+    file="$dir/action.yml"
+    [ -f "$file" ] || file="$dir/action.yaml"
+    if [ ! -f "$file" ]; then
+      case "$uses" in
+        whuppi/ci/*) finding "$f" "$line" "$uses names no action of the pinned whuppi/ci" ;;
+      esac
+      continue
+    fi
+    inputs="$(yq -o=json '.inputs // {}' "$file")"
+    while IFS= read -r what; do
+      [ -n "$what" ] || continue
+      finding "$f" "$line" "$uses $what"
+    done < <(jq -r --argjson inputs "$inputs" '
+      (.with[] | . as $k | select($inputs | has($k) | not) | "is given the input \($k), which it does not declare"),
+      (. as $c | $inputs | to_entries[] | select(.value.required == true and (.value | has("default") | not) and (.key as $k | $c.with | index($k) | not))
+        | "is not given the input \(.key), which it requires")' <<<"$call")
+  done <<<"$calls"
+done
+end_section "every call passes what the action declares"
 
 # ── 20. the strangers' road holds nothing ─────────────────────────────
 # Why each is asked: docs/ARCHITECTURE.md, "A stranger's rows that need the key".

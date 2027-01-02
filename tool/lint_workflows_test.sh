@@ -1566,4 +1566,39 @@ lint "$repo"
 flagged "$(road_section "$out")" "hands every secret on" "secrets: inherit"
 ok "secrets: inherit is refused"
 
+# --- a call gives an action what it declares ---------------------------------
+call_section() {
+  awk '/^── every call of an action passes inputs/ { on = 1; next } /^(── |Workflow rules)/ { on = 0 } on' <<<"$1"
+}
+repo="$work/calls"
+new_repo "$repo"
+mkdir -p "$repo/tool/act"
+printf 'name: a\ndescription: d\ninputs:\n  one:\n    description: d\n    required: true\n  two:\n    description: d\nruns:\n  using: composite\n  steps:\n    - run: echo a\n      shell: bash\n' > "$repo/tool/act/action.yml"
+workflow "$repo" x.yml "$push" '  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: ./tool/act
+        with:
+          one: x
+          two: y'
+lint "$repo"
+clean "$(call_section "$out")" "a call with declared inputs"
+ok "a call that gives what the action declares passes"
+workflow "$repo" x.yml "$push" '  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: ./tool/act
+        with:
+          tow: y
+      - uses: whuppi/ci/actions/plan@main
+        with:
+          outside-only: true
+      - uses: whuppi/ci/actions/nothing@main'
+lint "$repo"
+flagged "$(call_section "$out")" "is given the input tow, which it does not declare" "an unknown input of a local action"
+flagged "$(call_section "$out")" "is not given the input one, which it requires" "a required input"
+flagged "$(call_section "$out")" "is given the input outside-only, which it does not declare" "an old input of a whuppi/ci action"
+flagged "$(call_section "$out")" "names no action of the pinned whuppi/ci" "an action that is not there"
+ok "an input an action does not declare, one it requires and an action that is not there are refused"
+
 echo "lint_workflows_test: all cases pass"
