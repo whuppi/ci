@@ -2,7 +2,9 @@ name: Chrome
 description: >
   Install pinned, hash-verified Chrome + ChromeDriver from Chrome for Testing
   (or, for an older floor build, from Google's Chromium snapshots).
-  Linux: apt remove old + install to /opt. macOS: install to /Applications,
+  Linux: apt remove old + install to /opt, with an AppArmor profile for that program
+  where the kernel restricts user namespaces (Ubuntu 23.10 and later), which Chrome's
+  sandbox needs; nothing is switched off for the machine. macOS: install to /Applications,
   with a launcher at the system Chrome's path. Windows floor rows keep the
   executable path, but Dart's Chrome arguments have no action-level override;
   the old-headless remote-debugging flag is therefore a known Windows gap.

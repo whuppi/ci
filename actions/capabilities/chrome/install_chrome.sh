@@ -10,7 +10,8 @@
 # tool/ci/browser_urls.sh, which the shared pins job asks too.
 #
 #   Linux    /opt/chrome-for-testing, links at the system Chrome's paths, the
-#            runner image's Chrome removed
+#            runner image's Chrome removed, and an AppArmor profile for the
+#            installed program where the kernel has Ubuntu's restriction
 #   macOS    /Applications/Google Chrome for Testing.app, ChromeDriver in
 #            /usr/local/bin, a launcher at the system Chrome's path
 #   Windows  RUNNER_TEMP/chrome-for-testing, copied to the two folders where
@@ -129,6 +130,29 @@ fi
 chrome_sha="${!chrome_var:-}"
 driver_sha="${!driver_var:-}"
 
+# allow_sandbox <program>: Ubuntu 23.10 and later let a program make a user
+# namespace only when an AppArmor profile says so, and Chrome's sandbox needs one:
+# without it Chrome ends at its start with "No usable sandbox!". Ubuntu's own profile
+# names Google's path alone, so ours names the installed program, as Chromium's
+# documentation gives it (docs/security/apparmor-userns-restrictions.md). It allows
+# that one program and switches nothing off; no profile is written where the kernel has
+# no such restriction (an older system's parser does not know these words either).
+allow_sandbox() {
+  [ -e "$root/proc/sys/kernel/apparmor_restrict_unprivileged_userns" ] || return 0  # passes: this kernel restricts no user namespaces
+  local profile="$root/etc/apparmor.d/whuppi-chrome-for-testing"
+  $as_root mkdir -p "$root/etc/apparmor.d"
+  printf '%s\n' \
+    '# Written by whuppi/ci (actions/capabilities/chrome/install_chrome.sh).' \
+    'abi <abi/4.0>,' \
+    'include <tunables/global>' \
+    "profile whuppi-chrome-for-testing \"$1\" flags=(unconfined) {" \
+    '  userns,' \
+    '  include if exists <local/whuppi-chrome-for-testing>' \
+    '}' | $as_root tee "$profile" > /dev/null
+  $as_root apparmor_parser -r "$profile" || { echo "::error::chrome: the AppArmor profile of $1 could not be loaded" >&2; exit 1; }
+  echo "chrome: AppArmor lets $1 make the namespaces of its sandbox"
+}
+
 # Sets starter to what the links and the result name: the Chrome binary, or,
 # for a snapshot build below 112, the launcher that opens a debugging port.
 install_linux() {
@@ -149,6 +173,7 @@ install_linux() {
   bash "$fetch" "$(chrome_url "$version" "$platform" driver "$position")" "$driver_sha" "$root/tmp/chromedriver.zip"
   $as_root bash "$CI_ROOT/tool/ci/unpack_zip.sh" "$root/tmp/chromedriver.zip" "$install_dir" && rm "$root/tmp/chromedriver.zip"
   $as_root chmod +x "$chrome_bin" "$driver_bin"
+  allow_sandbox "$chrome_bin"
   if [ -n "$position" ] && [ "${version%%.*}" -lt 112 ]; then
     starter="$install_dir/chrome-floor-launcher"
     printf '%s\n' '#!/bin/sh' \

@@ -5,7 +5,9 @@
 # root, for apt-get and dpkg, and install_chrome.sh's absolute paths move inside the
 # temporary folder through its CHROME_ROOT override. Covers:
 #   Linux    both archives unpacked, the links at the system Chrome's paths,
-#            the image's Chrome removed, the result file
+#            the image's Chrome removed, the result file; where the kernel restricts
+#            user namespaces, an AppArmor profile of the installed program, loaded,
+#            also for a floor, and none where it does not
 #   macOS    the app, ChromeDriver and the launcher; an install that is
 #            already there is left alone; the lock is always released
 #   Windows  both archives unpacked and copied to the two folders, the result
@@ -92,6 +94,9 @@ STUB
 for name in apt-get dpkg sleep; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$ORDER_LOG"\n' "$name" > "$dir/bin/$name"
 done
+# apparmor_parser: logged; PARSER_FAILS makes it refuse the profile.
+printf '#!/usr/bin/env bash\necho "apparmor_parser $*" >> "$ORDER_LOG"\n[ -z "${PARSER_FAILS:-}" ]\n' > "$dir/bin/apparmor_parser"
+chmod +x "$dir/bin/apparmor_parser"
 # file -b <path>: what macOS's file says of a program. A stub program here is a
 # script, so it states its machine on a line "# arch: <x86_64|arm64>"; without
 # one it is the arm64 of the runner the macOS cases stand for.
@@ -147,6 +152,7 @@ fresh() { s="$dir/$1"; rm -rf "$s"; mkdir -p "$s/tmp" "$s/usr/bin" "$s/usr/local
 
 fresh linux
 run 0 Linux CHROME_AS_ROOT="$dir/asroot.sh"
+[ ! -e "$s/etc/apparmor.d/whuppi-chrome-for-testing" ] || fail "Linux: a profile where the kernel restricts nothing"
 [ -x "$s/opt/chrome-for-testing/chrome-linux64/chrome" ] || fail "Linux: Chrome not unpacked or not executable"
 [ -x "$s/opt/chrome-for-testing/chromedriver-linux64/chromedriver" ] || fail "Linux: ChromeDriver not unpacked or not executable"
 [ ! -e "$s/tmp/chrome.zip" ] && [ ! -e "$s/tmp/chromedriver.zip" ] || fail "Linux: a download was left behind"
@@ -172,6 +178,24 @@ rm -f "$dir/result"
 run 0 Linux RESULT_FILE=
 [ ! -f "$dir/result" ] || fail "Linux: a result file was written with RESULT_FILE empty"
 ok "Linux: no result file is written when RESULT_FILE is empty"
+
+# Ubuntu 23.10 and later: the kernel has the restriction, and the program gets a profile.
+restricts() { mkdir -p "$s/proc/sys/kernel"; echo 1 > "$s/proc/sys/kernel/apparmor_restrict_unprivileged_userns"; }
+profile() { printf '%s' "$s/etc/apparmor.d/whuppi-chrome-for-testing"; }
+fresh linux-restricted
+restricts
+run 0 Linux CHROME_AS_ROOT="$dir/asroot.sh"
+has "$(profile)" "profile whuppi-chrome-for-testing \"$s/opt/chrome-for-testing/chrome-linux64/chrome\" flags=(unconfined) {"
+has "$(profile)" "abi <abi/4.0>,"
+has "$(profile)" "  userns,"
+has "$dir/order" "root apparmor_parser -r $(profile)"
+hasnt "$dir/order" "sysctl"
+ok "Linux: where the kernel restricts user namespaces, the installed Chrome gets an AppArmor profile, loaded as root"
+fresh linux-refused
+restricts
+run 1 Linux PARSER_FAILS=1
+has "$dir/out" "::error::chrome: the AppArmor profile of $s/opt/chrome-for-testing/chrome-linux64/chrome could not be loaded"
+ok "Linux: a profile that does not load is red"
 
 # --- macOS ---------------------------------------------------------------
 
@@ -380,6 +404,10 @@ has "$dir/order" "fetch $snap/chrome-linux.zip 111111111111111111111111111111111
 has "$dir/order" "fetch $snap/chromedriver_linux64.zip 2222222222222222222222222222222222222222222222222222222222222222"
 [ -x "$s/opt/chrome-for-testing/chrome-linux/chrome" ] && [ -x "$s/opt/chrome-for-testing/chromedriver_linux64/chromedriver" ] || fail "snapshot: the two builds are not installed and executable"
 ok "snapshot: Linux fetches the two snapshot addresses with the two floor hashes and installs both"
+restricts
+run 0 Linux INPUTS_FLOOR=92 INPUTS_PINS_FILE="$snap_pins"
+has "$(profile)" "\"$s/opt/chrome-for-testing/chrome-linux/chrome\""
+ok "snapshot: the profile names the build itself, which the launcher of a floor below 112 starts"
 launcher="$s/opt/chrome-for-testing/chrome-floor-launcher"
 [ -n "$(find "$launcher" -perm 755 2>/dev/null)" ] || fail "snapshot: no launcher of mode 755"
 want="$dir/launcher.want"
