@@ -20,6 +20,7 @@ The model states the name, kind and subject of each proof. What `make check` che
 | `check-silent-mirror` | test | product |  |  | `check-silent-mirror` | capability: Silent mirror (ubuntu-x64) |
 | `check-registry-cache` | test | product |  |  | `check-registry-cache` | capability: Registry cache (ubuntu-x64); capability: Registry cache (macos-arm64) [portability]; capability: Registry cache (windows-x64) [portability] |
 | `check-hw-accel` | test | product |  |  | `check-hw-accel` | capability: Hardware acceleration (ubuntu-x64) |
+| `check-phone-walls` | test | product |  |  | `check-phone-walls` | capability: Phone walls beside a virtual Mac (ubuntu-x64) |
 | `check-sdk-floor` | test | product |  |  | `check-sdk-floor` | capability: SDK floor (ubuntu-x64); capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64); capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (windows-x64) [portability]; capability: SDK floor (macos-x64) [portability]; capability: SDK floor (windows-arm64) [portability] |
 | `check-unpack-zip` | test | product |  |  | `check-unpack-zip` | capability: Unpack zip (windows-x64) |
 | `check-fat-volume` | test | product |  |  | `check-fat-volume` | capability: FAT volume (ubuntu-x64); capability: FAT volume exFAT (ubuntu-x64); capability: FAT volume (macos-arm64) [portability]; capability: FAT volume exFAT (macos-arm64) [portability]; capability: FAT volume (windows-x64) [portability]; capability: FAT volume exFAT (windows-x64) [portability]; capability: FAT volume in linux-vm ubuntu-20.04, exFAT (ubuntu-x64) [pairwise]; capability: FAT volume in linux-vm ubuntu-20.04 (ubuntu-x64) |
@@ -83,7 +84,7 @@ What a run in a machine does not show:
 
 ## World: capabilities
 
-72 combinations, 23 exist: tested 23.
+78 combinations, 24 exist: tested 24.
 
 ### `make check-support-browser`: each place, normal and with one thing changed
 
@@ -141,6 +142,12 @@ What a run in a machine does not show:
 |---|---|
 | linux / host | 🟩 tested |
 
+### `make check-phone-walls`: each place, normal and with one thing changed
+
+| system / where | normal |
+|---|---|
+| linux / host | 🟩 tested |
+
 ### `make check-sdk-floor`: each place, normal and with one thing changed
 
 | system / where | normal |
@@ -188,6 +195,7 @@ What a run in a machine does not show:
 | capability: Registry cache (macos-arm64) [portability] | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |
 | capability: Registry cache (windows-x64) [portability] | `make check-registry-cache` with registry-cache: selfcheck, registry-cache-path: ~/.selfcheck-cache, cache: read, fvm: false |
 | capability: Hardware acceleration (ubuntu-x64) | `make check-hw-accel` |
+| capability: Phone walls beside a virtual Mac (ubuntu-x64) | `make check-phone-walls` with macos-vm: x64, android-emulator-reconcile: false, api-level: 30, fvm: false |
 | capability: SDK floor (ubuntu-x64) | `make check-sdk-floor` |
 | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) | `make check-sdk-floor WHERE=ubuntu-20.04` with linux-vm: ubuntu-20.04, linux-packages: libgtk-3-0 libdbus-glib-1-2 libx11-xcb1 libxtst6 libasound2 libxt6 libnss3 libxss1 libgbm1 libatk-bridge2.0-0 exfat-fuse exfat-utils |
 | capability: SDK floor (macos-arm64) [portability] | `make check-sdk-floor` |
@@ -207,7 +215,7 @@ What a run in a machine does not show:
 | `check=check-rust-vm, where=host` | the host run is check-rust's |
 
 <details>
-<summary>All 23 cells of capabilities</summary>
+<summary>All 24 cells of capabilities</summary>
 
 | Cell | Verdict | From |
 |---|---|---|
@@ -227,6 +235,7 @@ What a run in a machine does not show:
 | `capabilities/check-registry-cache/macos/host` | 🟩 tested | capability: Registry cache (macos-arm64) [portability] |
 | `capabilities/check-registry-cache/windows/host` | 🟩 tested | capability: Registry cache (windows-x64) [portability] |
 | `capabilities/check-hw-accel/linux/host` | 🟩 tested | capability: Hardware acceleration (ubuntu-x64) |
+| `capabilities/check-phone-walls/linux/host` | 🟩 tested | capability: Phone walls beside a virtual Mac (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/host` | 🟩 tested | capability: SDK floor (ubuntu-x64) |
 | `capabilities/check-sdk-floor/linux/ubuntu-20.04` | 🟩 tested | capability: SDK floor in linux-vm ubuntu-20.04 (ubuntu-x64) |
 | `capabilities/check-sdk-floor/macos/host` | 🟩 tested | capability: SDK floor (macos-arm64) [portability]; capability: SDK floor (macos-x64) [portability] |

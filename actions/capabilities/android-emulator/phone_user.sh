@@ -19,6 +19,9 @@ phone_host_ports() { echo "$PHONE_DEVICE_PORT $PHONE_ADB_PORT $PHONE_PAGE_PORT";
 # localhost, so adb takes the server for one on another machine and never starts one
 # itself: the phone's shell and the machine can end the phone's server (host:kill), and a
 # server the runner then started on that port would connect anywhere they told it to.
+# A server it was made to start all the same (one of another version answers, faked by
+# code that broke out to that user) cannot listen: adb listens on no named host but
+# localhost (socket_spec.cpp, socket_spec_listen).
 phone_beside_machine() {
   export PHONE_USER=ci-guest ANDROID_ADB_SERVER_PORT="$PHONE_ADB_PORT" ANDROID_ADB_LOG_PATH="$phone_home/adb.log"
   export ADB_SERVER_SOCKET="tcp:127.0.0.1:$PHONE_ADB_PORT"

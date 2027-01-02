@@ -12,7 +12,9 @@ if ! log="$(sudo -n dmesg 2>/dev/null)"; then
   echo "$label: the kernel's log cannot be read, so what was refused is unknown"
   exit 0  # passes: a report, never a verdict
 fi
-found="$(grep 'ci-refused: ' <<< "$log" | sed -n 's/.* DST=\([^ ]*\) .* PROTO=\([^ ]*\) .*DPT=\([0-9]*\).*/\1:\3 \2/p' | sort | uniq -c | sort -rn | sed -n 1,12p)"
+found="$(grep 'ci-refused: ' <<< "$log" | sed -n 's/.* DST=\([^ ]*\) .* PROTO=\([^ ]*\) .*DPT=\([0-9]*\).*/\1:\3 \2/p' | sort | uniq -c | sort -rn)"
 [ -n "$found" ] || exit 0  # passes: nothing was refused
 echo "$label: refused to the machine's user (count, address:port, protocol):"
-sed "s/^ */$label:   /" <<< "$found"
+sed -n '1,40p' <<< "$found" | sed "s/^ */$label:   /"
+more=$(($(grep -c . <<< "$found") - 40))
+[ "$more" -le 0 ] || echo "$label:   and $more more addresses, each tried no more often than the last above"

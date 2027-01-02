@@ -35,6 +35,7 @@ checks:
   check-silent-mirror:  { group: capability, title: Silent mirror, world: capabilities, at: { system: linux, where: host }, kind: test, subject: product, timeout_minutes: 10, not_in_check: "it rewrites the machine's package sources, so a developer's make check never runs it" }
   check-registry-cache: { group: capability, title: Registry cache, world: capabilities, at: { where: host }, keys: { registry-cache: selfcheck, registry-cache-path: "~/.selfcheck-cache", cache: read, fvm: false }, kind: test, subject: product, timeout_minutes: 15, not_in_check: "it needs the pinned oras, which the capability installs on a row" }
   check-hw-accel:       { group: capability, title: Hardware acceleration, world: capabilities, at: { system: linux, where: host }, keys: { hw-accel: true }, kind: test, subject: product, timeout_minutes: 10 }
+  check-phone-walls:    { group: capability, title: "Phone walls beside a virtual Mac", world: capabilities, at: { system: linux, where: host }, keys: { macos-vm: x64, android-emulator: true, android-emulator-reconcile: false, hw-accel: true, api-level: "30", fvm: false }, kind: test, subject: product, timeout_minutes: 40, not_in_check: "it judges the shell of a phone beside a virtual Mac, which a row alone has" }
   check-sdk-floor:      { group: capability, title: SDK floor, world: capabilities, keys: { fvm-floor: true }, kind: test, subject: product, timeout_minutes: 20 }
   check-unpack-zip:     { group: capability, title: Unpack zip, world: capabilities, at: { system: windows, where: host }, kind: test, subject: product, timeout_minutes: 10, not_in_check: "it proves the tar.exe of Windows" }
   check-fat-volume:     { group: capability, title: FAT volume, world: volumes, kind: test, subject: product, timeout_minutes: 15 }
@@ -227,6 +228,9 @@ rows:
   - { cell: capabilities/check-registry-cache/macos/host, runner: macos-26 }
   - { cell: capabilities/check-registry-cache/windows/host, runner: windows-2025-vs2026 }
   - { cell: capabilities/check-hw-accel/linux/host,         runner: ubuntu-24.04 }
+  # The one row with a phone beside a machine: from the shell of that phone nothing of
+  # the runner opens (android-emulator/phone_user.sh).
+  - { cell: capabilities/check-phone-walls/linux/host,      runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/host,        runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/linux/ubuntu-20.04, runner: ubuntu-24.04 }
   - { cell: capabilities/check-sdk-floor/macos/host,        runner: macos-26 }
