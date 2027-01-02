@@ -38,6 +38,13 @@ done
 git -C "$dir/work" rev-parse --verify -q HEAD:vendor/engine > /dev/null || fail "the vendored crate is not in the commit"
 ok "the package is a repository with one commit that holds its vendored crate"
 
+# A check that writes a file and then never ends, as a walk that a row's limit ends: the
+# file is in the package's folder, which the row collects, before the check is over.
+printf 'check-probe:\n\tmkdir -p test-results && echo shot > test-results/shot.png && false\n' > "$dir/work/ci/Makefile"
+make -C "$dir/work" check-probe > /dev/null 2>&1 && fail "the probe check passed"
+[ "$(cat "$dir/work/test-results/shot.png" 2>/dev/null)" = shot ] || fail "what a check wrote is not in the package's test-results/"
+ok "what a check writes into test-results/ is in the package's test-results/ while it runs"
+
 mkdir -p "$dir/empty/ci/tool/ci"
 cp "$here/self_package.sh" "$here/local_refs.sh" "$dir/empty/ci/tool/ci/"
 status=0

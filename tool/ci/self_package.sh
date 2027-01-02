@@ -33,4 +33,17 @@ git -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixt
 # The row reads this checkout, so it loses the files the checkout's own
 # tool/unread.txt names, as a repository's row loses its unread files.
 bash "$checkout/actions/row-setup/drop_unread.sh" "$checkout"
+# The package's make runs the checks inside the checkout, and they write test-results/ where
+# they run, while a row collects the folder of the package: one folder under both names, so
+# that a row ended at its limit brings back what the checks had written by then. Git for
+# Windows copies in place of a link, and there the two stay apart.
+mkdir -p test-results
+ln -s ../test-results "$checkout/test-results"
+# .gitignore's `/test-results/` names a folder, and a link is none.
+if [ -e "$checkout/.git" ]; then
+  exclude="$(git -C "$checkout" rev-parse --git-path info/exclude)"
+  case "$exclude" in /*) ;; *) exclude="$checkout/$exclude" ;; esac
+  mkdir -p "$(dirname "$exclude")"
+  echo /test-results >> "$exclude"
+fi
 echo "self-package: the package of $fixture is in $(pwd)"
