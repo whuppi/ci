@@ -136,7 +136,7 @@ runs:
     # folder these paths start from. The upload uses the runner's own token, so
     # the caller's job needs no permission for it.
     - name: Keep the phone's pictures and adb's log
-      if: steps.draw.outputs.gave-back != 'true' && failure()
+      if: failure()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.screens.outputs.name }}

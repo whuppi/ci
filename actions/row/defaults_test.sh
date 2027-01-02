@@ -24,6 +24,8 @@ make
 args	
 label	
 virtual_mac	
+hardware	
+hardware_prefer	
 timeout_minutes	
 hung	
 unread	drop
