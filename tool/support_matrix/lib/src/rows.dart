@@ -434,6 +434,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
       if (clash != null) {
         problems.add(Problem('hardware-conflict', '$name: $clash'));
       }
+      int draws = 0;
       if (!asked.isEmpty) {
         final String? drawnHost = virtualMac != null
             ? virtualMac.host
@@ -446,6 +447,18 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
                 for (final MapEntry<String, String> e in model.places.paceByKey.entries)
                   if (keys[e.key] != null && keys[e.key] != 'false') e.value,
               ].firstOrNull;
+        // A draw can change the answer: the row's runners are many kinds, a
+        // wish can be judged there, and the row is one job of its own.
+        final bool judgeable = !asked.noMust ||
+            (asked.prefer != null && (asked.prefer!.speed == null || place != null));
+        draws = drawnHost == null || !judgeable || plan.cells != null || stage != null
+            ? 0
+            : asked.noMust
+                ? model.places.wishDraws
+                : model.places.mustDraws;
+        if (!asked.noMust && (check.alsoIn.isNotEmpty || check.onlyIn.isNotEmpty)) {
+          notes.add('$name: a workflow of the package\'s own judges hardware once and is never drawn');
+        }
         final (List<Problem> wrong, List<String> said) = judgeHardware(
           name,
           asked,
@@ -454,6 +467,7 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           place: place,
           minutes: virtualMac?.timeoutMinutes ?? timeoutMinutes,
           walk: plan.cells != null,
+          draws: draws,
           places: model.places,
         );
         problems.addAll(wrong);
@@ -473,7 +487,8 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
           needsKey: needsKey,
           alsoIn: check.alsoIn,
           onlyIn: check.onlyIn,
-          hardware: asked));
+          hardware: asked,
+          draws: draws));
     }
   }
   for (final MapEntry<String, Set<RowClass>> group in stageClasses.entries) {

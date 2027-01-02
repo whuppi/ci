@@ -160,7 +160,12 @@ class Places {
     this.levels = const <String, List<String>>{},
     this.pace = const Pace(),
     this.paceByKey = const <String, String>{},
+    this.mustDraws = 1,
+    this.wishDraws = 1,
   ]);
+
+  /// How many draws a row with a must, and one with only a wish, may take.
+  final int mustDraws, wishDraws;
 
   /// Processor name to the processor.
   final Map<String, Processor> processors;
@@ -236,7 +241,7 @@ Places parsePlaces(String text) {
     throw FormatException('places: ${error.message}');
   }
   final Map<String, Object?> top = _object(
-      root, 'places', const <String>{'claimed_os', 'tools', 'login', 'labels', 'machines', 'levels', 'processors', 'pace', 'pace_by_key'});
+      root, 'places', const <String>{'claimed_os', 'tools', 'login', 'labels', 'machines', 'levels', 'processors', 'pace', 'pace_by_key', 'draws'});
   final String claimed = _text(top, 'claimed_os', 'places');
   final Object? toolList = top['tools'];
   if (toolList is! List<Object?> || toolList.any((Object? t) => t is! String)) {
@@ -340,7 +345,13 @@ Places parsePlaces(String text) {
       }
     }
   }
-  return Places(labels, machines, claimed, login, processors, levels, pace, byKey);
+  int must = 1, wish = 1;
+  if (top.containsKey('draws')) {
+    final Map<String, Object?> draws = _object(top['draws'], 'places.draws', const <String>{'must', 'wish'});
+    must = _count(draws, 'must', 'places.draws', 2);
+    wish = _count(draws, 'wish', 'places.draws', 2);
+  }
+  return Places(labels, machines, claimed, login, processors, levels, pace, byKey, must, wish);
 }
 
 Map<String, List<String>> _lists(Object? node, String at) => <String, List<String>>{

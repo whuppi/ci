@@ -81,8 +81,13 @@ Generated generateBlocks(
     for (final RunRow row in rows)
       if (row.onlyIn.isEmpty) row,
   ], virtualMacs: model.virtualMacs);
-  final List<RowJob> strangers =
-      model.virtualMacs ? strangersJobsOf(jobs) : const <RowJob>[];
+  // A chain would ask the strangers' reviewer to approve every draw.
+  final List<RowJob> strangers = model.virtualMacs
+      ? strangersJobsOf(rowJobsOf(<RunRow>[
+          for (final RunRow row in rows)
+            if (row.onlyIn.isEmpty) row,
+        ], virtualMacs: model.virtualMacs, chained: false))
+      : const <RowJob>[];
   final List<String> strangersLabels = runnerKeysOf(strangers).toList()..sort();
   final Map<String, List<RunRow>> elsewhere = <String, List<RunRow>>{};
   for (final RunRow row in rows) {
@@ -150,7 +155,7 @@ Generated generateBlocks(
   },
       problems,
       rowJobs: jobs,
-      planTable: planTableJson(jobs, virtualMacs: model.virtualMacs),
+      planTable: planTableJson(jobs, virtualMacs: model.virtualMacs, strangers: strangers),
       notices: hostedNotices(rows),
       elsewhere: elsewhere,
       strangersJobs: strangers,

@@ -322,6 +322,21 @@ double shareOf(Hardware ask, String? place, Places places) {
   return all == 0 ? 0 : 100 * met / all;
 }
 
+/// What a must met by [share] percent of draws costs over [draws] draws.
+String _odds(double share, int draws) {
+  final double miss = 1 - share / 100;
+  if (draws <= 1) {
+    return 'judged once, so red in ${(100 * miss).round()} % of runs';
+  }
+  double red = 1;
+  double average = 0;
+  for (int i = 0; i < draws; i++) {
+    average += red;
+    red *= miss;
+  }
+  return '${average.toStringAsFixed(1)} draws on average, red after $draws in ${(100 * red).toStringAsFixed(1)} % of runs';
+}
+
 /// What is wrong with the musts and wishes [ask] of one row, and what is worth
 /// saying about them.
 ///
@@ -337,6 +352,7 @@ double shareOf(Hardware ask, String? place, Places places) {
   required String? place,
   required int minutes,
   required bool walk,
+  required int draws,
   required Places places,
 }) {
   final List<Problem> problems = <Problem>[];
@@ -370,11 +386,11 @@ double shareOf(Hardware ask, String? place, Places places) {
           if (meets(ask, p, place, places)) p.name,
       ];
       problems.add(Problem('hardware-rare',
-          '$row: ${ask.phrase()} is ${share.round()} % of draws${who.isEmpty ? '' : ' (the ${who.join(', ')} alone)'}; judged once, red in ${(100 - share).round()} % of runs'));
+          '$row: ${ask.phrase()} is ${share.round()} % of draws${who.isEmpty ? '' : ' (the ${who.join(', ')} alone)'}; ${_odds(share, draws)}'));
     } else if (share >= 100) {
       notes.add('$row: every processor ci has seen meets ${ask.phrase()}; the ask picks nothing');
     } else {
-      notes.add('$row: ${ask.phrase()} is ${share.round()} % of draws; judged once, so red in ${(100 - share).round()} % of runs');
+      notes.add('$row: ${ask.phrase()} is ${share.round()} % of draws; ${_odds(share, draws)}');
     }
   }
   final Hardware? wish = ask.prefer;
@@ -382,7 +398,9 @@ double shareOf(Hardware ask, String? place, Places places) {
     if (drawnHost == null) {
       notes.add('$row: a wish is not judged on $label, whose processors ci has not counted');
     } else {
-      notes.add('$row: a wish (${wish.phrase()}) is read and said, and not yet acted on');
+      if (draws > 0 && ask.noMust) {
+        notes.add('$row: a wish (${wish.phrase()}) gets $draws draws, and then the row runs on what came');
+      }
       if (minutes < _shortest) {
         problems.add(Problem('hardware-short',
             '$row: its limit is $minutes minutes; a draw given back waits in the queue again, 5 minutes in the median'));

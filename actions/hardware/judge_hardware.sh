@@ -9,6 +9,12 @@
 #     the support tool writes them). An ask that is not met is red. What the row wishes for
 #     (`hardware_prefer`) is said and never makes it red.
 #
+# A row that is drawn (ROW_DRAWS set) may give its runner back instead: a draw before the
+# last that meets neither the machine's musts nor the row's ask writes gave-back=true and
+# ends, and the next draw takes the row. The wishes are wanted of the first draw alone.
+# The last draw runs what came, and is red when a must is not met, naming every processor
+# the draws found.
+#
 # `has` words are the kernel's flag words, or a level of the table (x86-64-v3, x86-64-v4).
 # `speed` is judged by the table of the place that measured the row: the machine's, or
 # the place of a row key (`pace_by_key`). A processor ci did not measure there meets no
@@ -20,6 +26,9 @@
 #   ROW_HARDWARE         the row key hardware, or empty
 #   ROW_HARDWARE_PREFER  the row key hardware_prefer, or empty
 #   ROW_X86SIM           the row key x86sim, true for a row on the simulator
+#   ROW_DRAW, ROW_DRAWS  the row keys draw and draws, empty for a row that is not drawn
+#   ROW_FOUND            the row key found: the processors the draws before this one found
+# Output: gave-back (true or false) and found, as key=value lines in RESULT_FILE.
 # Overrides for the offline test (judge_hardware_test.sh): PLACES_FILE, MACHINE_PROC
 # (default /proc), and stubs of uname and sysctl on PATH.
 #
@@ -33,6 +42,8 @@ machine="${ROW_VIRTUAL_MAC:-}"
 arch="${ROW_MACOS_VM:-}"
 asks="${ROW_HARDWARE:-}"
 wishes="${ROW_HARDWARE_PREFER:-}"
+draw="${ROW_DRAW:-0}" draws="${ROW_DRAWS:-0}"
+result="${RESULT_FILE:-/dev/null}"
 
 die() { echo "::error::hardware: $*" >&2; exit 1; }
 
@@ -40,6 +51,9 @@ system="$(uname -s)"
 musts=""
 needs_machine=false
 [ "$system" != Linux ] || [ -z "$machine$arch" ] || needs_machine=true
+# A drawn row always asks something; with nothing here its ask was lost, and a
+# green end would stand for a row that never ran.
+[ "$draws" = 0 ] || [ -n "$asks$wishes" ] || die "draw $draw of $draws asks nothing of the processor: the row's hardware did not reach this step"
 [ "$needs_machine" = true ] || [ -n "$asks$wishes" ] || exit 0  # passes: nothing is asked of this runner
 [ -f "$places" ] || die "the table of places $places is missing"
 if [ "$needs_machine" = true ]; then
@@ -130,6 +144,26 @@ meets() {
   done
 }
 
+found="${ROW_FOUND:-}${ROW_FOUND:+, }$here_is"
+[ "$draws" = 0 ] || echo "found=$found" >> "$result"
+
+# A draw before the last gives its runner back for one it does not fit.
+if [ "$draw" -lt "$draws" ]; then
+  unfit=""
+  { [ -z "$musts" ] || meets "has=$musts"; } || unfit="the machine needs has=$musts"
+  [ -n "$unfit" ] || [ -z "$asks" ] || meets "$asks" || unfit="the row asks $asks"
+  [ -n "$unfit" ] || [ "$draw" != 1 ] || [ -z "$wishes" ] || meets "$wishes" || unfit="the row wishes $wishes"
+  if [ -n "$unfit" ]; then
+    echo "gave-back=true" >> "$result"
+    echo "::notice::hardware: $unfit: not met by $here_is. Gave the runner back; draw $((draw + 1)) of $draws takes the row"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] ||
+      echo "Draw $draw of $draws gave back $here_is: $unfit." >> "$GITHUB_STEP_SUMMARY"
+    exit 0  # passes: the row is the next draw's
+  fi
+fi
+[ "$draws" = 0 ] || echo "gave-back=false" >> "$result"
+[ "$draws" = 0 ] || [ -z "${GITHUB_STEP_SUMMARY:-}" ] ||
+  echo "Draw $draw of $draws runs the row on $here_is. Found: $found." >> "$GITHUB_STEP_SUMMARY"
 if [ -n "$musts" ]; then
   if meets "has=$musts"; then
     echo "hardware: the machine ${machine:-macos-vm $arch} needs has=$musts: met"
@@ -141,7 +175,10 @@ if [ -n "$asks" ]; then
   if meets "$asks"; then
     echo "hardware: the row asks $asks: met"
   else
-    die "the row asks $asks: not met; this runner is $here_is. Run this job again for another runner"
+    if [ "$draws" = 0 ]; then
+      die "the row asks $asks: not met; this runner is $here_is. Run this job again for another runner"
+    fi
+    die "the row asks $asks; $draws draws found $found. Run this job again for another draw"
   fi
 fi
 if [ -n "$wishes" ]; then

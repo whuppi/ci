@@ -4,8 +4,14 @@
 library;
 
 import 'permissions.dart';
+import 'package:yaml/yaml.dart';
+
 import 'hardware.dart';
 import 'types.dart';
+
+/// One link of a chain of draws: the [k]th of [of], after the link [previous],
+/// of the chain whose first link is [chain].
+typedef Draw = ({String chain, String? previous, int k, int of});
 
 /// One generated job: the rows of one class, under one grant, walked or
 /// staged or neither.
@@ -24,7 +30,16 @@ class RowJob {
     this.onForks = false,
     this.keepsUnread = false,
     this.needsKey = false,
+    this.draw,
+    this.chains = const <String>{},
   });
+
+  /// The link of a chain of draws this job is; null for a job of rows.
+  final Draw? draw;
+
+  /// The ids in [waitsFor] that are links of a chain: one that was not needed
+  /// is skipped, which is no failure.
+  final Set<String> chains;
 
   /// Whether the rows boot a machine that needs the image key, whatever the
   /// run's switch says: a run without the key leaves the job out.
@@ -109,7 +124,7 @@ bool _keepsUnread(RunRow row) => row.keys['unread'] == 'keep';
 /// that keep the unread files wait only for the base job of their own kind: a
 /// run of those rows alone leaves the other base job out, and a job that waits
 /// for one that never runs is skipped, which the gate would let pass.
-List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
+List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false, bool chained = true}) {
   // With the switch on, a row that a machine with an encrypted image runs needs the
   // key in every run that takes it, as a row that boots such a machine itself does:
   // a run without the key leaves its job out, and never moves it to a hosted Mac.
@@ -117,7 +132,26 @@ List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
       row.needsKey || (virtualMacs && (row.virtualMac?.secret ?? false));
   final Map<String, List<RunRow>> groups = <String, List<RunRow>>{};
   final Map<String, RunRow> first = <String, RunRow>{};
+  // A drawn row is a chain of jobs of its own; every other row is a line of its
+  // class's job. The links of a class are waited for as that class's job is.
+  final List<RunRow> drawn = <RunRow>[for (final RunRow r in rows) if (chained && r.draws > 0) r];
+  String chainId(RunRow row) => <String>[
+        rowJobId(row.rowClass, row.grant, false,
+            onForks: row.onForks, keepsUnread: _keepsUnread(row), needsKey: needs(row)),
+        'draw',
+        _slug(row.name),
+      ].join('-');
+  List<String> linksOf(String group) => <String>[
+        for (final RunRow r in drawn)
+          if (rowJobId(r.rowClass, r.grant, false,
+                  onForks: r.onForks, keepsUnread: _keepsUnread(r), needsKey: needs(r)) ==
+              group)
+            for (int k = 1; k <= r.draws; k++) '${chainId(r)}-$k',
+      ];
   for (final RunRow row in rows) {
+    if (chained && row.draws > 0) {
+      continue;
+    }
     final String id = rowJobId(row.rowClass, row.grant, row.walked,
         stage: row.stage,
         onForks: row.onForks,
@@ -130,12 +164,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
   for (final String id in groups.keys) {
     final RunRow sample = first[id]!;
     final bool keeps = _keepsUnread(sample);
-    final List<String> bases = <String>[
-      if (isRarerClass(sample.rowClass))
-        for (final bool kind in <bool>[if (!keeps) false, true])
-          rowJobId(RowClass.base, sample.grant, false,
-              onForks: sample.onForks, keepsUnread: kind, needsKey: needs(sample)),
-    ].where(groups.containsKey).toList();
+    final (List<String> bases, Set<String> links) = _bases(sample, needs(sample), keeps, groups, linksOf);
     final String? previous = sample.stageAfter == null
         ? null
         : rowJobId(sample.rowClass, sample.grant, false,
@@ -157,6 +186,7 @@ List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
       keepsUnread: keeps,
       needsKey: needs(sample),
       waitsFor: <String>[?stageWait, ...bases],
+      chains: links,
       oneAtATime: sample.walked,
       rows: groups[id]!,
       stage: sample.stage,
@@ -164,22 +194,80 @@ List<RowJob> rowJobsOf(List<RunRow> rows, {bool virtualMacs = false}) {
       grantWhy: whys.join('; '),
     ));
   }
+  for (final RunRow row in drawn) {
+    final bool keeps = _keepsUnread(row);
+    final (List<String> bases, Set<String> links) = _bases(row, needs(row), keeps, groups, linksOf);
+    for (int k = 1; k <= row.draws; k++) {
+      final String first = '${chainId(row)}-1';
+      final String? previous = k == 1 ? null : '${chainId(row)}-${k - 1}';
+      jobs.add(RowJob(
+        id: '${chainId(row)}-$k',
+        rowClass: row.rowClass,
+        grant: row.grant,
+        onForks: row.onForks,
+        keepsUnread: keeps,
+        needsKey: needs(row),
+        waitsFor: previous == null ? bases : <String>[previous],
+        chains: previous == null ? links : <String>{previous},
+        oneAtATime: false,
+        rows: <RunRow>[row],
+        grantWhy: row.grantWhy ?? '',
+        draw: (chain: first, previous: previous, k: k, of: row.draws),
+      ));
+    }
+  }
   jobs.sort((RowJob a, RowJob b) => a.id.compareTo(b.id));
   return jobs;
 }
+
+/// The jobs and the chain links of the base class a rarer class waits for, for
+/// the kind of [sample].
+(List<String>, Set<String>) _bases(RunRow sample, bool needsKey, bool keeps,
+    Map<String, List<RunRow>> groups, List<String> Function(String) linksOf) {
+  if (!isRarerClass(sample.rowClass)) {
+    return (<String>[], <String>{});
+  }
+  final List<String> ids = <String>[];
+  final Set<String> links = <String>{};
+  for (final bool kind in <bool>[if (!keeps) false, true]) {
+    final String group = rowJobId(RowClass.base, sample.grant, false,
+        onForks: sample.onForks, keepsUnread: kind, needsKey: needsKey);
+    if (groups.containsKey(group)) {
+      ids.add(group);
+    }
+    final List<String> more = linksOf(group);
+    ids.addAll(more);
+    links.addAll(more);
+  }
+  return (ids, links);
+}
+
+/// A row's name as part of a job id.
+String _slug(String name) =>
+    name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-|-$'), '');
 
 /// The `if` of a rows job: its own id is in the plan's list, and every job it
 /// waits for concluded as the run's kind requires.
 String ifOf(RowJob job) {
   final StringBuffer text = StringBuffer(
       "\${{ !cancelled() && contains(fromJSON(needs.plan.outputs.jobs), '${job.id}')");
+  final Draw? draw = job.draw;
+  if (draw != null && draw.previous != null) {
+    // Another draw only when the one before it gave its runner back. The
+    // result is read first: a cancelled draw hands out outputs too.
+    text.write(" && needs.${draw.previous}.result == 'success' && needs.${draw.previous}.outputs.gave_back == 'true'");
+    return '$text }}';
+  }
   for (final String wait in job.waitsFor) {
+    final String passed = job.chains.contains(wait)
+        ? "(needs.$wait.result == 'success' || needs.$wait.result == 'skipped')"
+        : "needs.$wait.result == 'success'";
     if (wait != job.stageWait && isRarerClass(job.rowClass)) {
       text.write(" && (github.event_name == 'pull_request' && "
-          "needs.$wait.result == 'success' || github.event_name != 'pull_request' && "
+          "$passed || github.event_name != 'pull_request' && "
           "needs.$wait.result != 'cancelled')");
     } else {
-      text.write(" && needs.$wait.result == 'success'");
+      text.write(' && $passed');
     }
   }
   return '$text }}';
@@ -221,6 +309,10 @@ const String rowVariable = 'CI_ROW';
 String rowJobsText(List<RowJob> jobs, String steps, {String? environment}) {
   final StringBuffer out = StringBuffer();
   for (final RowJob job in jobs) {
+    if (job.draw != null) {
+      _drawText(out, job, steps);
+      continue;
+    }
     out.writeln('  ${job.id}:');
     final bool hasVirtualMac = job.rows.any((RunRow r) => r.virtualMac != null);
     out.writeln(hasVirtualMac
@@ -270,6 +362,62 @@ String rowJobsText(List<RowJob> jobs, String steps, {String? environment}) {
     }
   }
   return out.toString();
+}
+
+/// The values a row's JSON holds bare, as the number or truth they are.
+const Set<String> _bare = <String>{'needs_key', 'timeout_minutes', 'job_timeout_minutes', 'draw', 'draws'};
+
+/// One link of a chain: a job with no strategy, its name written out, and its
+/// row written out in [rowVariable].
+void _drawText(StringBuffer out, RowJob job, String steps) {
+  final Draw draw = job.draw!;
+  final RunRow row = job.rows.single;
+  final Map<String, String> fields = <String, String>{
+    for (final String field in _matrixFields(row))
+      field.substring(0, field.indexOf(': ')): field.substring(field.indexOf(': ') + 2),
+  };
+  out.writeln('  ${job.id}:');
+  out.writeln('    name: "${row.name} [draw ${draw.k} of ${draw.of}]"');
+  out.writeln('    needs: [plan${job.waitsFor.map((String w) => ', $w').join()}]');
+  out.writeln('    if: ${ifOf(job)}');
+  out.writeln('    permissions:');
+  for (final MapEntry<String, String> entry in permissionsOf(job).entries) {
+    final String why = job.grant.containsKey(entry.key) ? job.grantWhy : defaultPermissionsWhy;
+    out.writeln('      ${entry.key}: ${entry.value}  # $why');
+  }
+  String unquoted(String value) =>
+      value.length > 1 && value.startsWith('"') && value.endsWith('"') ? value.substring(1, value.length - 1) : value;
+  out.writeln('    runs-on: ${unquoted(fields['runner']!)}');
+  out.writeln('    timeout-minutes: ${unquoted(fields['job_timeout_minutes']!)}');
+  out.writeln('    outputs:');
+  out.writeln('      gave_back: \${{ steps.row.outputs.gave-back }}');
+  out.writeln('      found: \${{ steps.row.outputs.found }}');
+  // A value keeps the type a matrix gives it: a truth or a number stays bare,
+  // since an expression reads the text "false" as true.
+  String held(String key, String value) {
+    if (_bare.contains(key)) {
+      return unquoted(value);
+    }
+    return value.startsWith('"') || value == 'true' || value == 'false' || int.tryParse(value) != null
+        ? value
+        : '"$value"';
+  }
+  final List<String> json = <String>[
+    for (final MapEntry<String, String> e in fields.entries) '"${e.key}": ${held(e.key, e.value)}',
+    '"draw": ${draw.k}',
+    '"draws": ${draw.of}',
+    if (draw.previous != null) '"found": "\${{ needs.${draw.previous}.outputs.found }}"',
+  ];
+  // A key a model writes with no quotes, true or false, stays one.
+  out.writeln('    env:');
+  out.writeln('      $rowVariable: |');
+  out.writeln('        {${json.join(', ')}}');
+  out.writeln('    steps:');
+  for (final String line in steps.split('\n')) {
+    if (line.isNotEmpty) {
+      out.writeln('      $line');
+    }
+  }
 }
 
 /// The expression that is true where the run puts [row], one a machine may
@@ -362,21 +510,43 @@ List<String> _matrixFields(RunRow row, {bool release = false}) {
 String scalarOf(String value) =>
     value == 'true' || value == 'false' ? value : '"$value"';
 
+/// Whether [steps], a `row_steps` file, has a step of id `row` that runs
+/// `actions/row`: a drawn row's job reads what its draw did from that step's
+/// outputs, and with none the gate cannot tell that the row ran.
+bool rowStepRunsTheRow(String steps) {
+  final Object? read;
+  try {
+    read = loadYaml(steps);
+  } on YamlException {
+    return false;
+  }
+  final RegExp action = RegExp(r'(?:^|/)actions/row(?:@|$)');
+  return read is YamlList &&
+      read.any((Object? step) =>
+          step is YamlMap && step['id'] == 'row' && action.hasMatch('${step['uses'] ?? ''}'));
+}
+
 /// The plan table of [jobs], as the JSON contract `tool/support.plan.json`
 /// states: one object with `jobs`, each job's id, class, whether its rows keep or
 /// drop the unread files, how many of its rows each runner label takes, grant,
 /// waits, and whether it is run only for a same-repository run. A model whose
 /// [virtualMacs] is on says so at the top, as the switch a run reads.
-String planTableJson(List<RowJob> jobs, {bool virtualMacs = false}) {
+String planTableJson(List<RowJob> jobs, {bool virtualMacs = false, List<RowJob> strangers = const <RowJob>[]}) {
+  // The strangers' workflow is never drawn, so a job of it may be one the checks
+  // hold only as chains: it is in the table for that workflow alone.
+  final Set<String> ids = <String>{for (final RowJob j in jobs) j.id};
+  final List<RowJob> all = <RowJob>[...jobs, for (final RowJob j in strangers) if (!ids.contains(j.id)) j];
   final StringBuffer out = StringBuffer(
       '{\n${virtualMacs ? '  "virtual_macs": true,\n' : ''}  "jobs": [\n');
-  for (int i = 0; i < jobs.length; i++) {
-    final RowJob job = jobs[i];
+  for (int i = 0; i < all.length; i++) {
+    final RowJob job = all[i];
     final List<String> grant = <String>[
       for (final String k in job.grant.keys.toList()..sort()) '"$k: ${job.grant[k]}"',
     ];
+    final Draw? draw = job.draw;
+    // A chain takes one runner at a time: its first link counts it.
     final Map<String, int> runners = <String, int>{};
-    for (final RunRow row in job.rows) {
+    for (final RunRow row in (draw?.k ?? 1) == 1 ? job.rows : const <RunRow>[]) {
       runners[row.runner] = (runners[row.runner] ?? 0) + 1;
     }
     final String counts = <String>[
@@ -389,8 +559,10 @@ String planTableJson(List<RowJob> jobs, {bool virtualMacs = false}) {
         '[${job.waitsFor.map((String w) => '"$w"').join(', ')}], '
         '"same_repository": ${job.sameRepository}, '
         '${job.needsKey ? '"needs_key": true, ' : ''}'
+        '${draw == null ? '' : '"draw": {"chain": "${draw.chain}", "k": ${draw.k}, "of": ${draw.of}}, '}'
+        '${i < jobs.length ? '' : '"strangers_only": true, '}'
         '"one_at_a_time": ${job.oneAtATime}}');
-    out.write(i == jobs.length - 1 ? '\n' : ',\n');
+    out.write(i == all.length - 1 ? '\n' : ',\n');
   }
   out.write('  ]\n}\n');
   return out.toString();

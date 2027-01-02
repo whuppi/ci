@@ -45,18 +45,44 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  gave-back:
+    description: "'true' when this draw gave its runner back (a drawn row); the next draw takes it"
+    value: ${{ steps.draw.outputs.gave-back }}
+  found:
+    description: "The processors the draws up to this one found (a drawn row)"
+    value: ${{ steps.draw.outputs.found }}
+
 runs:
   using: composite
   steps:
+    # A drawn row judges its runner before anything else: a runner that does not fit is
+    # given back, and nothing of the row runs on it.
+    - id: draw
+      if: fromJSON(inputs.row).draws
+      uses: whuppi/ci/actions/hardware@main
+      with:
+        label: ${{ fromJSON(inputs.row).label }}
+        virtual-mac: ${{ fromJSON(inputs.row).virtual_mac }}
+        macos-vm: ${{ fromJSON(inputs.row).macos-vm }}
+        hardware: ${{ fromJSON(inputs.row).hardware }}
+        hardware-prefer: ${{ fromJSON(inputs.row).hardware_prefer }}
+        x86sim: ${{ fromJSON(inputs.row).x86sim }}
+        draw: ${{ fromJSON(inputs.row).draw }}
+        draws: ${{ fromJSON(inputs.row).draws }}
+        found: ${{ fromJSON(inputs.row).found }}
+
     # The name of the artifact a failed row keeps its phone's pictures in. Both
     # halves get it, so the report of a failure can say where the pictures are.
-    - id: screens
+    - if: steps.draw.outputs.gave-back != 'true'
+      id: screens
       shell: bash
       env:
         INPUTS_ROW: ${{ inputs.row }}
       run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/artifact_name.sh"
 
-    - id: setup
+    - if: steps.draw.outputs.gave-back != 'true'
+      id: setup
       uses: whuppi/ci/actions/row-setup@main
       env:
         ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
@@ -68,7 +94,8 @@ runs:
         source-commit: ${{ inputs.source-commit }}
         source-folder: ${{ inputs.source-folder }}
 
-    - uses: whuppi/ci/actions/row-run@main
+    - if: steps.draw.outputs.gave-back != 'true'
+      uses: whuppi/ci/actions/row-run@main
       env:
         ROW_SCREENS_ARTIFACT: ${{ steps.screens.outputs.name }}
       with:
@@ -89,7 +116,7 @@ runs:
     # A row whose setup booted an iOS simulator (it has the watchdog) says how its page was lost.
     # A row that reached its limit saved that in row-run, while the phone was still up.
     - name: Say how the phone's page was lost
-      if: failure() && steps.setup.outputs.launch-watchdog != ''
+      if: steps.draw.outputs.gave-back != 'true' && failure() && steps.setup.outputs.launch-watchdog != ''
       shell: bash
       env:
         INPUTS_ENV_FILE: ${{ steps.setup.outputs.env-file }}
@@ -98,7 +125,7 @@ runs:
       run: bash "$GITHUB_ACTION_PATH/../capabilities/ios-simulator/lost_page.sh" report
 
     - name: Say what the evidence of the phone's pages took
-      if: success() && steps.setup.outputs.launch-watchdog != ''
+      if: steps.draw.outputs.gave-back != 'true' && success() && steps.setup.outputs.launch-watchdog != ''
       shell: bash
       env:
         INPUTS_ENV_FILE: ${{ steps.setup.outputs.env-file }}
@@ -109,7 +136,7 @@ runs:
     # folder these paths start from. The upload uses the runner's own token, so
     # the caller's job needs no permission for it.
     - name: Keep the phone's pictures and adb's log
-      if: failure()
+      if: steps.draw.outputs.gave-back != 'true' && failure()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.screens.outputs.name }}
@@ -127,7 +154,7 @@ runs:
     # far as it can be read: the upload of the caller's results and the job's
     # post steps come after this action.
     - name: Say how long the steps after a hung target took
-      if: always() && env.ROW_TARGET_ENDED != ''
+      if: steps.draw.outputs.gave-back != 'true' && always() && env.ROW_TARGET_ENDED != ''
       shell: bash
       run: |
         echo "row: $(($(date +%s) - ROW_TARGET_ENDED)) seconds from the end of the target to the end of actions/row; the caller's uploads and the post steps come after"

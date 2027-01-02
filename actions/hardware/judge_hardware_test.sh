@@ -35,7 +35,8 @@ cpu() { printf 'vendor_id\t: %s\nmodel name\t: %s\nflags\t\t: %s\n' "${3:-}" "${
 run() {
   local want="$1" text="$2" got=0
   shift 2
-  env -u ROW_VIRTUAL_MAC -u ROW_MACOS_VM -u ROW_HARDWARE -u ROW_HARDWARE_PREFER -u ROW_X86SIM PATH="$dir/bin:$PATH" PLACES_FILE="$dir/places.json" MACHINE_PROC="$dir/proc" "$@" \
+  : > "$dir/result"
+  env -u ROW_VIRTUAL_MAC -u ROW_MACOS_VM -u ROW_HARDWARE -u ROW_HARDWARE_PREFER -u ROW_X86SIM -u ROW_DRAW -u ROW_DRAWS -u ROW_FOUND RESULT_FILE="$dir/result" PATH="$dir/bin:$PATH" PLACES_FILE="$dir/places.json" MACHINE_PROC="$dir/proc" "$@" \
     bash "$here/judge_hardware.sh" > "$dir/out" 2>&1 || got=$?
   [ "$got" = "$want" ] || { cat "$dir/out" >&2; fail "exit $got, expected $want"; }
   if [ -z "$text" ]; then
@@ -93,4 +94,29 @@ STUB
 chmod +x "$dir/bin/sysctl"
 run 1 "the row asks maker=intel: not met; this runner is Apple M1" SYSTEM=Darwin "ROW_HARDWARE=maker=intel"
 ok "a Mac of another kind meets no maker"
+# ── a drawn row ───────────────────────────────────────────────────────
+result() { grep -Fx -- "$1" "$dir/result" > /dev/null || { cat "$dir/result" >&2; fail "result lacks $1"; }; }
+cpu "avx2" "$intel" GenuineIntel
+run 0 "Gave the runner back; draw 2 of 6 takes the row" ROW_DRAW=1 ROW_DRAWS=6 "ROW_HARDWARE=maker=amd"
+result "gave-back=true"
+result "found=$intel"
+ok "a draw before the last that does not fit gives its runner back, and the row goes on"
+run 0 "draw 2 of 6" ROW_DRAW=1 ROW_DRAWS=6 "ROW_HARDWARE_PREFER=maker=amd"
+result "gave-back=true"
+run 0 "the row wishes maker=amd: not met; it runs here" ROW_DRAW=2 ROW_DRAWS=6 "ROW_HARDWARE_PREFER=maker=amd"
+result "gave-back=false"
+ok "a wish is wanted of the first draw alone"
+run 0 "draw 3 of 6" ROW_DRAW=2 ROW_DRAWS=6 ROW_VIRTUAL_MAC=mac-wide "ROW_HARDWARE=maker=intel"
+result "gave-back=true"
+ok "a runner that cannot run the machine is given back too"
+run 0 "the row asks maker=intel: met" ROW_DRAW=1 ROW_DRAWS=6 "ROW_HARDWARE=maker=intel" ROW_FOUND=x
+result "gave-back=false"
+result "found=x, $intel"
+run 1 "the row asks maker=amd; 6 draws found EPYC A, EPYC B, $intel. Run this job again" ROW_DRAW=6 ROW_DRAWS=6 "ROW_HARDWARE=maker=amd" "ROW_FOUND=EPYC A, EPYC B"
+ok "the last draw is red on an unmet must, naming every processor the draws found"
+run 0 "the row wishes maker=amd: not met; it runs here" ROW_DRAW=2 ROW_DRAWS=2 "ROW_HARDWARE_PREFER=maker=amd"
+ok "the last draw of a wish runs on what came"
+run 1 "draw 1 of 6 asks nothing of the processor" ROW_DRAW=1 ROW_DRAWS=6
+! grep -q '^gave-back=' "$dir/result" || fail "a lost ask was answered"
+ok "a drawn row whose ask did not arrive is red and says nothing of the runner"
 echo "judge_hardware_test: all cases pass"

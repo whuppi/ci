@@ -70,12 +70,13 @@ if [ "$strangers_mode" = true ]; then
     echo '[]'
     exit 0  # passes: the rows are the own run's, which the gate of that workflow judges
   fi
-  jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not)) | .id] | sort' "$table"
+  jq -c '[.jobs[] | select((.needs_key // false) and (.same_repository | not) and (.draw == null)) | .id] | sort' "$table"
   exit 0  # passes: the rows of a stranger's pull request that need the key
 fi
 
 taken="$(jq -c --argjson classes "$classes" --argjson fork "$fork" --argjson unread_only "$unread_only" --argjson holds "$holds" '
   [ .jobs[]
+    | select((.strangers_only // false) | not)
     | select(.class as $c | $classes | index($c) != null)
     | select(($fork | not) or (.same_repository | not))
     | select($holds or ((.needs_key // false) | not))
@@ -98,10 +99,10 @@ if [ -n "${RELEASE:-}" ]; then
 fi
 if [ "$holds" != true ]; then
   left="$(jq -r --argjson classes "$classes" '
-    [.jobs[] | select((.needs_key // false) and (.class as $c | $classes | index($c) != null)) | (.runners // {}) | to_entries[].value] | add // 0' "$table")"
+    [.jobs[] | select((.needs_key // false) and ((.strangers_only // false) | not) and (.class as $c | $classes | index($c) != null)) | (.runners // {}) | to_entries[].value] | add // 0' "$table")"
   # A job that needs the key and states no runners counts too: the plan drops it all the same.
   dropped="$(jq -r --argjson classes "$classes" '
-    [.jobs[] | select((.needs_key // false) and (.class as $c | $classes | index($c) != null))] | length' "$table")"
+    [.jobs[] | select((.needs_key // false) and ((.strangers_only // false) | not) and (.class as $c | $classes | index($c) != null))] | length' "$table")"
   if [ "$dropped" -gt 0 ]; then
     # A pull request of this repository is given the organization's secret, so a run
     # of one without it is a fault: a green gate would stand for rows that no run ran.

@@ -29,6 +29,26 @@ inputs:
     description: "The row key x86sim, which says what measured this row's speed"
     required: false
     default: 'false'
+  draw:
+    description: "The row key draw: which draw of the runner this job is, or empty for a row that is not drawn"
+    required: false
+    default: ''
+  draws:
+    description: "The row key draws: how many the row may take"
+    required: false
+    default: ''
+  found:
+    description: "The row key found: the processors the draws before this one found"
+    required: false
+    default: ''
+
+outputs:
+  gave-back:
+    description: "'true' when this draw gave its runner back, so the row runs no further here"
+    value: ${{ steps.judge.outputs.gave-back }}
+  found:
+    description: "The processors the draws up to this one found"
+    value: ${{ steps.judge.outputs.found }}
 
 runs:
   using: composite
@@ -44,15 +64,19 @@ runs:
 
     # A host that cannot run the machine is red before anything is fetched.
     - name: Check the processor against what the machine needs and the row asks
-      if: inputs.virtual-mac != '' || inputs.macos-vm != '' || inputs.hardware != '' || inputs.hardware-prefer != ''
+      id: judge
+      if: inputs.virtual-mac != '' || inputs.macos-vm != '' || inputs.hardware != '' || inputs.hardware-prefer != '' || inputs.draws != ''
       shell: bash
-      run: bash "$GITHUB_ACTION_PATH/judge_hardware.sh"
+      run: RESULT_FILE="$GITHUB_OUTPUT" bash "$GITHUB_ACTION_PATH/judge_hardware.sh"
       env:
         ROW_VIRTUAL_MAC: ${{ inputs.virtual-mac }}
         ROW_MACOS_VM: ${{ inputs.macos-vm }}
         ROW_HARDWARE: ${{ inputs.hardware }}
         ROW_HARDWARE_PREFER: ${{ inputs.hardware-prefer }}
         ROW_X86SIM: ${{ inputs.x86sim }}
+        ROW_DRAW: ${{ inputs.draw }}
+        ROW_DRAWS: ${{ inputs.draws }}
+        ROW_FOUND: ${{ inputs.found }}
 
     # A Mac that is not the system the row claims is red before anything is
     # installed. A row that runs in the macOS machine is compared inside it

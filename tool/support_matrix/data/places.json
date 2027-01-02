@@ -34,6 +34,7 @@
     }
   },
   "pace_by_key": { "x86sim": "x86sim" },
+  "draws": { "must": 6, "wish": 2 },
   "labels": {
     "ubuntu-24.04": { "title": "ubuntu-x64", "os": "linux", "cpu": "x64",
       "drawn": true

@@ -764,11 +764,12 @@ hardware: { has: [avx2], lacks: [avx512f] }        # the AVX2 path
 hardware: { model: "EPYC 7763" }                   # one model
 ```
 
-- **A must** is everything outside `prefer`. The first step of the row holds the processor against it, before anything is fetched, and a row that does not meet it is red, naming what came. Run the job again for another runner.
-- **A wish** is everything inside `prefer`. It is said in the log and never makes a row red.
+- **A must** is everything outside `prefer`. The first step of the row holds the processor against it, before anything is fetched. Where the runner is one of many kinds, the row is drawn: up to 6 draws, and the last red, naming what each found. Elsewhere it is judged once. Run the job again for another draw.
+- **A wish** is everything inside `prefer`. A drawn row with only a wish gets 2 draws, the second taking what came; it never makes a row red.
 - **`and`** is every trait written; **`or`** is a list inside one trait: `maker: [intel, amd]` or `model: ["8370C", "8573C"]` is one of them, and `has: [avx2, bmi2]` is all of them.
 - **`speed`** is a fact of a processor and the place the row runs in. ci measured the arm64 virtual Macs and x86Sim; elsewhere a must on `speed` is `hardware-unmeasured`. `fast` is under 1.5 times the fastest processor measured there, `slow` is 1.5 or more, and a processor ci did not measure there is neither.
 - **A value that comes from the runner** may carry `hardware`, which makes it found: no label states it, a row's cell names it, and the first step judges it. One value of that factor may carry none, which is "whatever comes". Write it so where a green row on other hardware would make the document say something untrue, as "the limits hold on a slow processor".
+- **A drawn row** is a chain of jobs in the generated workflow, one a draw, named `<row> [draw k of N]`: a draw that gives its runner back ends green in seconds, the rest are skipped, and the gate is green only when exactly one draw ran the row. A drawn row needs the step of the `row_steps` file that runs `actions/row` to have `id: row` (`row-steps`), since the gate reads from its outputs whether a draw gave its runner back. The steps after that one run on a draw that gave its runner back too, where nothing of the row ran and `test-results/` is empty: an upload there finds nothing and passes, and a step that needs the results needs `if: steps.row.outputs.gave-back != 'true'`, or it turns the draw red. A release, a job of your own workflow and the strangers' road judge once and are never drawn, and so does a walk.
 - `support_matrix check` and `write` print, for each must on a drawn label, the share of GitHub's draws that meets it, and refuse one under 10 %.
 
 The words `has` and `lacks` take are the kernel's flag words, and the levels `x86-64-v3` and `x86-64-v4`, of the processors ci has seen.
@@ -847,6 +848,7 @@ Every problem name the tool can report. A row whose second column starts with `l
 | `no-verdict` | A cell has no verdict. | Add a row, or a rule. `suggest` lists rows. | `src/verdict.dart` |
 | `partial-support` | A call's data says a tracked browser has it only in part, and no exception covers the call. | Add an exception, or remove the call. | `src/calls.dart` |
 | `walk-gap` | A walk's lines in a `values_from` table are not adjacent: the lines carrying one value of the walk column are split by lines of another walk. A row runs its walk in the table's order, so a split walk means the machine comes back to it after moving on. | Move the lines together in the table file. | `src/tables.dart` |
+| `workflow-size` | A generated workflow is over 400 KB, which nears GitHub's limit of 500 KB. | Draw fewer rows. | `bin/support_matrix.dart` |
 | `hardware-conflict` | Two of the check, a value and the row give one trait two values. | Give the trait one value. | `src/rows.dart` |
 | `hardware-rare` | Under 10 % of the counted draws meet the musts. | Ask for less, or take the row's claim off. | `src/hardware.dart` |
 | `hardware-not-drawn` | A must on a label whose processors are of another kind than any the table counted, such as a maker on an arm64 label. | Put the row on a drawn label, or take the must off. | `src/hardware.dart` |

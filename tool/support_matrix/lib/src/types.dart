@@ -1082,7 +1082,11 @@ class RunRow {
     this.alsoIn = const <String>[],
     this.onlyIn = const <String>[],
     this.hardware = const Hardware(),
+    this.draws = 0,
   });
+
+  /// How many draws the row's runner may take; 0 for a row that is not drawn.
+  final int draws;
 
   /// What the row asks of its processor, joined from its check, its values and
   /// itself; empty when none ask.
