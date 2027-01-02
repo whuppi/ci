@@ -248,7 +248,7 @@ rows:
   - { cell: capabilities/check-rust/linux/host,              runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/newest, runner: macos-15 }
   - { cell: phones/check-phone-browser/macos/iphone-safari/oldest, runner: macos-15, timeout_minutes: 60 }
-  - { cell: phones/check-phone-browser/macos/iphone-safari/ios-27, runner: xcode-27, timeout_minutes: 60 }
+  - { cell: phones/check-phone-browser/macos/iphone-safari/ios-27, runner: xcode-27, timeout_minutes: 60, no_virtual_mac: "the simulator of iOS 27 opens no page in an hour in a virtual Mac on some of GitHub's processors", roadmap: "The iOS 27 simulator in a virtual Mac" }
   - { cell: phones/check-phone-browser/linux/android-chrome/newest, runner: ubuntu-24.04 }
   - { cell: phones/check-phone-browser/linux/android-firefox/newest, runner: ubuntu-24.04 }
   # Safari on x86Sim: the iOS versions the pinned release boots that the table's
@@ -296,7 +296,7 @@ rows:
   # a runtime measured, on a hosted runner's slowest processors.
   # iOS 18.0 stays on a hosted Mac until it is known why Safari took no page
   # there as the first runtime of a walk.
-  - { cell: runtimes/check-ios-runtimes/macos/18.0,         runner: macos-15, no_virtual_mac: "iOS 18.0 took no page in an hour as the first runtime of a walk in a virtual Mac, for a reason not yet known" }
+  - { cell: runtimes/check-ios-runtimes/macos/18.0,         runner: macos-15, no_virtual_mac: "iOS 18.0 took no page in an hour as the first runtime of a walk in a virtual Mac, for a reason not yet known", roadmap: "iOS 18.0 in a virtual Mac" }
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-15, virtual_mac_minutes: 240 }
   - { cell: runtimes/check-ios-runtimes/macos/*,            runner: macos-26, virtual_mac_minutes: 240 }
-  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: xcode-27, no_virtual_mac: "the simulator of iOS 27 opens no page in an hour in a virtual Mac on some of GitHub's processors" }
+  - { cell: runtimes/check-ios-runtimes/macos/*,            runner: xcode-27, no_virtual_mac: "the simulator of iOS 27 opens no page in an hour in a virtual Mac on some of GitHub's processors", roadmap: "The iOS 27 simulator in a virtual Mac" }

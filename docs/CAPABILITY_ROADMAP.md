@@ -86,6 +86,8 @@ outside whuppi" has the short version.
 
 | What | Status | Notes |
 |---|---|---|
+| The iOS 27 simulator in a virtual Mac | PLANNED | It opens no page in an hour there on some of GitHub's processors, so the iOS 27 rows stay on hosted Macs, the one open exception to the switch |
+| iOS 18.0 in a virtual Mac | PLANNED | As the first runtime of a walk it took no page in an hour, for a reason not yet known, so that row stays on a hosted Mac |
 | The page of each iOS version opened in the simulator of a virtual Mac | PLANNED | `check-phone-browser` opens no page in Safari of iOS 26.5 or 26.3.1 on macOS. The iOS runtime rows open a page of each version they walk |
 | The Android phone booted by a Mac itself with its hypervisor | PLANNED | A row boots API 30 in `mac-15-intel` with no accelerator, by software alone, and no row runs what a developer's Mac does. Nested virtualization in that machine never boots the phone on GitHub's runners (a tiny Linux kernel under it runs 16 to 25 times slower than in software), so it closes with a Mac that has its own hypervisor |
 | Every Android level booted by a Mac with no accelerator | PLANNED | Only API 30 is booted there; in software that phone takes 6 to 15 minutes to report that it has booted |

@@ -285,6 +285,46 @@ void main() {
     });
   });
 
+  group('with the switch on, a row of the claimed system', () {
+    Model on(String row, {String keys = ''}) => parseModel(
+        '${smallModel(runners: runners, checks: check(keys), rows: <String>[row])}\nvirtual_macs: true\n',
+        places: places);
+    const String stated = 'no_virtual_mac: "not yet", roadmap: "The row in a virtual Mac"';
+
+    test('that no machine runs is refused, naming why', () {
+      expect(problems(on(smallRow('a1', 'b1', 'c1', runner: 'bare'))), <String>[
+        'no-virtual-mac: row w/t/a1/b1/c1 on bare: virtual_macs is true and no virtual Mac runs the row (no virtual Mac for bare); give it a place a machine serves, or state no_virtual_mac with its roadmap line'
+      ]);
+      expect(problems(on(smallRow('a1', 'b1', 'c1', runner: 'mac'), keys: 'keys: { chrome: true }')).single,
+          startsWith('no-virtual-mac: '));
+      expect(problems(on('{ cell: w/t/a1/b1/c1, runner: mac, no_virtual_mac: "not yet" }')).single, startsWith('no-virtual-mac: '));
+    });
+
+    test('that states why, with a roadmap line, is let through', () {
+      expect(problems(on('{ cell: w/t/a1/b1/c1, runner: mac, $stated }')), isEmpty);
+      // Stated on a row the machine refuses anyway: the row's own word, and not stale.
+      expect(problems(on('{ cell: w/t/a1/b1/c1, runner: mac, $stated }', keys: 'keys: { chrome: true }')), isEmpty);
+      expect(problems(on(smallRow('a1', 'b1', 'c1', runner: 'mac'), keys: stated)), isEmpty);
+    });
+
+    test('a roadmap line that the roadmap no longer holds is refused', () {
+      final Model model = on('{ cell: w/t/a1/b1/c1, runner: mac, $stated }');
+      expect(roadmapProblems(model, '| The row in a virtual Mac |'), isEmpty);
+      expect(<String>[for (final Problem p in roadmapProblems(model, 'nothing')) '${p.kind}: ${p.message}'],
+          <String>['no-virtual-mac-roadmap: rows[0] names "The row in a virtual Mac", which the roadmap does not contain']);
+    });
+
+    test('of a system no machine stands for is not the wall\'s business', () {
+      expect(problems(on(smallRow('a1', 'b1', 'c1', runner: 'box'))), isEmpty);
+    });
+
+    test('a roadmap line without no_virtual_mac is refused', () {
+      expect(() => on('{ cell: w/t/a1/b1/c1, runner: mac, roadmap: "x" }'),
+          throwsA(isA<FormatException>().having((FormatException e) => e.message, 'message',
+              'rows[0].roadmap: names the roadmap line of no_virtual_mac, which the row does not state')));
+    });
+  });
+
   group('virtual_macs', () {
     Model model(String line) => parseModel(
         '${smallModel(runners: runners, checks: check(), rows: <String>[smallRow('a1', 'b1', 'c1', runner: 'mac')])}\n$line\n',

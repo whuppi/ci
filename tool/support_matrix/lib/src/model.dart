@@ -179,13 +179,14 @@ Model parseModel(String yamlText,
         throw FormatException(
             '$at.class: a row entry takes no class; a row is classed by what it proves, and a typed class is a table\'s class column with a why column');
       }
-      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes', 'no_virtual_mac'});
+      _only(item, at, const <String>{'cell', 'runner', 'timeout_minutes', 'virtual_mac_minutes', 'no_virtual_mac', 'roadmap'});
       rows.add(RowSpec(
         _string(_need(item, at, 'cell'), '$at.cell'),
         _string(_need(item, at, 'runner'), '$at.runner'),
         item.containsKey('timeout_minutes') ? _int(item['timeout_minutes'], '$at.timeout_minutes') : null,
         _virtualMacMinutes(item, at),
         _noVirtualMac(item, at),
+        _roadmap(item, at),
       ));
     }
   }
@@ -248,6 +249,19 @@ String? _noVirtualMac(Map<String, Object?> map, String path) {
     throw FormatException('$path.no_virtual_mac: must be one line without a control character');
   }
   return why;
+}
+
+/// The `roadmap` of a check or a row: the roadmap text that names the work behind
+/// its `no_virtual_mac`, without which there is nothing for it to name.
+String? _roadmap(Map<String, Object?> map, String path) {
+  if (!map.containsKey('roadmap')) {
+    return null;
+  }
+  if (!map.containsKey('no_virtual_mac')) {
+    final String who = path.startsWith('checks.') ? 'the check' : 'the row';
+    throw FormatException('$path.roadmap: names the roadmap line of no_virtual_mac, which $who does not state');
+  }
+  return _string(map['roadmap'], '$path.roadmap');
 }
 
 /// The `virtual_mac_minutes` of a check or a row: a whole number above 0, or null
@@ -762,6 +776,7 @@ Check _check(
     'permissions_why',
     'on_forks',
     'no_virtual_mac',
+    'roadmap',
     'virtual_mac_minutes',
     'at_release',
   });
@@ -846,6 +861,7 @@ Check _check(
     permissionsWhy: permissionsWhy,
     onForks: onForks,
     noVirtualMac: noVirtualMac,
+    roadmap: _roadmap(map, path),
     virtualMacMinutes: _virtualMacMinutes(map, path),
     atRelease: atRelease,
   );

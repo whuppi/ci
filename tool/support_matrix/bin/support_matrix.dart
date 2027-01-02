@@ -719,7 +719,7 @@ _Analysis _analyse(Model model, Lock? lock, Map<String, String> runnerLabels) {
     roadmapText = File(roadmapPath).readAsStringSync();
   }
   final Derived derived = deriveRows(model, lock);
-  final List<Problem> stepProblems = <Problem>[];
+  final List<Problem> stepProblems = <Problem>[...roadmapProblems(model, roadmapText)];
   final Generated generated = generateBlocks(model, derived.rows, lock,
       _pubspecText(model), _rowStepsText(model, stepProblems), _systemReleases());
   final List<Problem> artifactProblems = <Problem>[];

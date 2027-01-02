@@ -150,7 +150,11 @@ class Check {
     this.noVirtualMac,
     this.virtualMacMinutes,
     this.atRelease,
+    this.roadmap,
   });
+
+  /// The roadmap text that names the missing work behind [noVirtualMac].
+  final String? roadmap;
 
   /// Whether the check's rows are written into the release workflow too, or
   /// alone (`at_release`); null for a check the release does not run.
@@ -648,7 +652,13 @@ const int reportMinutes = 4;
 class RowSpec {
   /// Creates a row spec.
   const RowSpec(this.cell, this.runner,
-      [this.timeoutMinutes, this.virtualMacMinutes, this.noVirtualMac]);
+      [this.timeoutMinutes, this.virtualMacMinutes, this.noVirtualMac, this.roadmap]);
+
+  /// The roadmap text that names the missing work behind [noVirtualMac].
+  final String? roadmap;
+
+  /// The same line for one cell of those it stands for.
+  RowSpec withCell(String cell) => RowSpec(cell, runner, timeoutMinutes, virtualMacMinutes, noVirtualMac, roadmap);
 
   /// The row's limit in minutes in a machine, or null to take the check's.
   final int? virtualMacMinutes;

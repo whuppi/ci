@@ -29,6 +29,7 @@ Caches leave the GitHub Actions cache for one public package per repository, and
 - **Breaking:** `actions/gate` fails when the Actions cache holds an entry of the run's own ref → give the gate's job `actions: read`
 - **Breaking:** the reusable workflow `cache-cleanup.yml` is gone → delete the workflow that calls it
 - **Breaking:** `registry-cache-prune.yml` deletes a version with no tag after 2 days and every version after 30, `-latest` tags too, and a failed listing or delete is red → take the input `retention-days` off your call
+- **Breaking:** with `virtual_macs` on, the support check refuses a macOS row that no virtual Mac runs unless the row or its check states `no_virtual_mac` with its `roadmap` line → state both, or give the row a place a machine serves
 - Added the key `no_virtual_mac` to a row of the model, which keeps that row on a hosted runner with its reason, and a row line of one table value takes it out of the `*` row → add it to a row that no virtual Mac can run
 - Changed the walk of iOS runtimes to open a page in each version's Safari and to build the shared cache of a runtime the Mac already lists → give a walk the time for one page a version
 - Added the row key `android-accel: none`, which boots the Android phone with no accelerator, by an Intel Mac or the x64 machine itself, with wider limits and no snapshot; it is not what a developer's Mac does → add it to a row that has to show a Mac's own boot of a phone

@@ -420,6 +420,13 @@ void main() {
           <String>['capability: Runtimes 15 (here) [pairwise]']);
     });
 
+    test('the rows a line stands for keep all the line says', () {
+      const RowSpec line = RowSpec('w/t/linux/*', 'u1', 5, 7, 'why', 'the roadmap line');
+      final RowSpec one = line.withCell('w/t/linux/16.0');
+      expect(<Object?>[one.cell, one.runner, one.timeoutMinutes, one.virtualMacMinutes, one.noVirtualMac, one.roadmap],
+          <Object?>['w/t/linux/16.0', 'u1', 5, 7, 'why', 'the roadmap line']);
+    });
+
     test('a value with a row line of its own leaves its walk', () {
       final Expanded result = filled(
           tableModel(

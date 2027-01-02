@@ -348,8 +348,9 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
         final String? lacked = machine.lackedBy(keys);
         if (lacked == null) {
           couldUseMac.add(check.name);
-          couldSpecs.add(i);
         }
+        // A machine stands for the label: the row's own word about it is read.
+        couldSpecs.add(i);
         final String? stated = spec.noVirtualMac ?? check.noVirtualMac;
         if (lacked != null) {
           why = '${machine.name} lacks $lacked: ${machine.lacks[lacked]}';
@@ -373,6 +374,15 @@ Derived _deriveRows(Model model, Lock? lock, Map<String, int> firstRunner) {
                   ? 'SLOWDOWN=${slowdown * machine.slowdown}'
                   : arg,
           ], secret: machine.secret);
+        }
+      }
+      // The wall: with the switch on, no row needs a hosted Mac but one that says
+      // why and names the roadmap line of the work that would move it.
+      if (model.virtualMacs && claims && virtualMac == null) {
+        final bool own = spec.noVirtualMac != null;
+        if ((own ? spec.noVirtualMac : check.noVirtualMac) == null || (own ? spec.roadmap : check.roadmap) == null) {
+          problems.add(Problem('no-virtual-mac',
+              '$who: virtual_macs is true and no virtual Mac runs the row ($why); give it a place a machine serves, or state no_virtual_mac with its roadmap line'));
         }
       }
       final bool needsKey = model.places.machines.values.any((Machine m) =>
@@ -538,6 +548,23 @@ _Plan _ownLine(Model model, RowSpec spec) {
   return _Plan(spec);
 }
 
+/// The `roadmap` lines of rows and checks that state why they stay out of a
+/// machine and that [roadmapText] no longer holds: the day the work is struck
+/// from the roadmap, the exception stops standing.
+List<Problem> roadmapProblems(Model model, String? roadmapText) {
+  final Map<String, String> named = <String, String>{
+    for (int i = 0; i < model.rows.length; i++)
+      if (model.rows[i].roadmap != null) 'rows[$i]': model.rows[i].roadmap!,
+    for (final Check check in model.checks.values)
+      if (check.roadmap != null) 'checks.${check.name}': check.roadmap!,
+  };
+  return <Problem>[
+    for (final MapEntry<String, String> line in named.entries)
+      if (!(roadmapText?.contains(line.value) ?? false))
+        Problem('no-virtual-mac-roadmap', '${line.key} names "${line.value}", which the roadmap does not contain'),
+  ];
+}
+
 /// The row plans [spec] stands for: itself, unless its cell ends in `*`,
 /// which is one row per value of the table factor it ends at — or, on a
 /// table that walks, one row per walk, sitting on every cell of the walk in
@@ -570,7 +597,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
     final String stageHead = spec.cell.substring(0, spec.cell.length - 1);
     return <_Plan>[
       for (final FactorValue value in world.factors.last.values)
-        _Plan(RowSpec('$stageHead${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac)),
+        _Plan(spec.withCell('$stageHead${value.name}')),
     ];
   }
   final Factor table = world.factors.last;
@@ -608,7 +635,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   if (source.walks == null) {
     return <_Plan>[
       for (final FactorValue value in lines)
-        _Plan(RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac)),
+        _Plan(spec.withCell('$head${value.name}')),
     ];
   }
   // A walk is never base. The table's first and last value, and a value typed
@@ -623,7 +650,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
           value.name == lastName ||
           value.tableClass == RowClass.base)
         _Plan.alone(
-          RowSpec('$head${value.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac),
+          spec.withCell('$head${value.name}'),
           value.title,
           '${table.arg}=${value.name}',
           source.walkSeconds,
@@ -647,7 +674,7 @@ List<_Plan> _expandSpec(Model model, RowSpec spec, List<Problem> problems) {
   for (final String walk in order) {
     final List<FactorValue> members = groups[walk]!;
     plans.add(_Plan.walk(
-      RowSpec('$head${members.first.name}', spec.runner, spec.timeoutMinutes, spec.virtualMacMinutes, spec.noVirtualMac),
+      spec.withCell('$head${members.first.name}'),
       <String>[for (final FactorValue v in members) '$head${v.name}'],
       source.walkTitle!.replaceAll('{${source.walks}}', walk),
       '${table.arg}=${members.map((FactorValue v) => v.name).join(',')}',
