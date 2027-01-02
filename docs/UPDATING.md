@@ -56,13 +56,15 @@ On this image a booted iOS 27 simulator keeps the Mac overloaded for many minute
 
 | Missing | A test that needs it |
 |---|---|
-| remote push (`apsd`) | registering for push notifications, a device token, receiving a remote notification |
-| widgets and Live Activities (`chronod`), wallpaper and lock screen (`PosterBoard`) | a widget, a Live Activity |
-| Spotlight and search (`searchd`, `corespotlightservice`, `spotlightknowledged`) | indexing content for Spotlight, a search result |
-| photo and media analysis (`photoanalysisd`, `mediaanalysisd`) | face or object grouping in the photo library, analysis of a video |
-| Siri, Shortcuts and speech synthesis (`siri.acousticsignature`, `siriactionsd`, `siriinferenced`, `siriknowledged`, `sirittsd`) | an app intent run by Siri or Shortcuts, `AVSpeechSynthesizer` |
+| remote push (`apsd`) | registering for push notifications, a device token, receiving a remote notification, Web Push of an installed web app |
+| widgets and Live Activities (`chronod`), wallpaper and lock screen (`PosterBoard`) | a widget, a Live Activity (`WidgetKit`, `AccessoryLiveActivities`) |
+| Spotlight and search (`searchd`, `corespotlightservice`, `spotlightknowledged`) | indexing content for Spotlight, a search result (`CoreSpotlight`) |
+| photo and media analysis (`photoanalysisd`, `mediaanalysisd`) | face or object grouping in the photo library, analysis of a video (`Photos`, `ContactsUI`) |
+| Siri and Shortcuts (`siri.acousticsignature`, `siriactionsd`, `siriinferenced`, `siriknowledged`, `sirittsd`) | an app intent run by Siri or Shortcuts |
 | Apple Intelligence (`intelligence*`, `generativeexperiencesd`, `fitnessintelligenced`) | on-device model features |
 | App Store engagement prompts (`amsengagementd`) | an App Store prompt |
+
+Speech synthesis works with `sirittsd` off: a page's `getVoices` and an app's synthesis into a buffer gave the same with it off and on, with the voices a simulator has, which hold none of Siri's.
 
 A test that needs one of these runs on an older iOS row, whose daemons all run. Local notifications use no daemon of the list, but no row has tested them on iOS 27. The list goes when an image fixes the issue.
 

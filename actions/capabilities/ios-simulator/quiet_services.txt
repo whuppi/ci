@@ -27,7 +27,7 @@ com.apple.siri.acousticsignature            # Siri's voice signature
 com.apple.siriactionsd                      # Shortcuts and Siri actions
 com.apple.siriinferenced                    # Siri's suggestions
 com.apple.siriknowledged                    # Siri's knowledge
-com.apple.sirittsd                          # speech synthesis
+com.apple.sirittsd                          # Siri's text to speech
 com.apple.fitnessintelligenced              # fitness intelligence
 com.apple.generativeexperiencesd            # Apple Intelligence features
 com.apple.intelligencecontextd              # Apple Intelligence context
